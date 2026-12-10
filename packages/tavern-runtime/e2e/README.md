@@ -104,7 +104,7 @@ NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \
 
 The CLI builds a script-only runtime package (two releases) and a mixed
 Worldbook, Regex and script package with the production compiler and archive
-builder, and signs an Index v5 descriptor with a fresh test key. From the
+builder, and signs an Index descriptor with a fresh test key. From the
 repository root, with the isolated Tavern running:
 
 ```sh

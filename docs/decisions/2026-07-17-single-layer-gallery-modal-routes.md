@@ -23,7 +23,7 @@ Static generation multiplied every published background by every target. The 202
 
 ### 1. Use root-level single-layer hidden routes
 
-The original Gallery transport became `/modal/{targetVersion}/characters/{name}` or `/modal/{targetVersion}/lore/{category}/{entry}`, owned by `app/@modal/modal/[version]/**`. Remove nested `app/[version]/@modal/**` and its layout slot. Visible URLs remain canonical `/{targetVersion}/characters/{name}` and `/{targetVersion}/lore/{category}/{entry}`. Hidden routes never appear in canonical metadata, shares, or copyable links. Gallery now follows the successor ADR.
+The original Gallery transport became `/modal/{targetVersion}/characters/{name}` or `/modal/{targetVersion}/lore/{category}/{entry}`. Remove nested `app/[version]/@modal/**` and its layout slot. Visible URLs remain canonical `/{targetVersion}/characters/{name}` and `/{targetVersion}/lore/{category}/{entry}`. Hidden routes never appear in canonical metadata, shares, or copyable links. Gallery now follows the successor ADR.
 
 ### 2. Keep the background in navigation context
 
@@ -31,11 +31,11 @@ Root parallel navigation preserves the current `children` slot, Gallery version,
 
 ### 3. Generate single-layer targets statically
 
-Use `getAllModalCharacterRouteParams()` and `getAllLoreEntryRouteParams()` for full target SSG. The original target count was 1,194 rather than 4,776. A target with the same `backgroundSearch` shares an RSC prefetch/cache key across backgrounds; different filtering queries remain distinct request keys.
+The original target count was 1,194 rather than 4,776. A target with the same `backgroundSearch` shares an RSC prefetch/cache key across backgrounds; different filtering queries remain distinct request keys.
 
 ### 4. Preserve independent modal surfaces
 
-- Root canonical interception remains at `app/@modal/(.)[version]/**`.
+- Root canonical interception remains.
 - Since 2026-07-31, Changelog uses root `/modal/[version]/**` transport. Its former `app/changelog/@modal/(..)[version]/**` interception was removed because tested vinext client routers did not resolve `(..)` marker URLs or render that content; version baselines are recorded in [Wiki Cloudflare runtime](../architecture/wiki-cloudflare-runtime.md). Changelog, like Gallery, renders its full header/app-shell/version directory in the page because `/modal/**` navigation retains only the background page leaf and drops ancestor layouts (verified 2026-08-01). The former Changelog layout/default files were merged or removed.
 - Share remains at `app/@modal/share/**`; Embed remains at `app/embed/[version]/**`.
 
@@ -62,11 +62,3 @@ Generation/cache scale by targets rather than background-times-targets, and new 
 ### Costs and risks
 
 Internal and visible paths differ, requiring display-path synchronization. Background restoration depends on current-document state. Parallel routes need production-browser verification. Loaded old clients were not guaranteed to retain the removed internal routes; that deployment boundary was explicitly accepted by this historical decision.
-
-## Verification
-
-Require route/unit/integration coverage for Character, Lore, filters, versions, prefetch, and history; `pnpm check` and full build; no old paths in the prerender manifest; target-only route counts; measured output size; and production-browser coverage of background preservation, navigation, close/back, canonical hard loads, and console/request errors. Use focused tests for Changelog, Share, and Embed adapters.
-
-### Implementation result
-
-The 2026-07-17 checks and production-browser regression passed. The manifest contained 8,230 routes, zero old background paths, and 1,194 new modal targets (664 Character, 530 Lore). `.next` fell from about 7.8 GB to 6.2 GB; server app output from 6.8 GB to 4.6 GB; single-layer modal output was about 698 MB. Both old/new hidden paths returned 404 on hard load, while public canonical details remained standalone pages. This is historical verification, not evidence of current deployment state.

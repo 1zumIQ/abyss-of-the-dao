@@ -1,6 +1,6 @@
 # Site notifications and polls
 
-Status: Current design, from the [dedicated Worker decision](../decisions/2026-10-30-dedicated-notification-worker.md). Implemented locally; deployment and acceptance evidence are recorded separately and do not follow from this document.
+Status: Current design, from the [dedicated Worker decision](../decisions/2026-10-30-dedicated-notification-worker.md).
 
 ## Outcome and scope
 
@@ -97,25 +97,10 @@ The badge shows from a per-account localStorage value at once. Sockets connect a
 
 Wiki declares deletion tombstones for the retired `SharedFeedActor`, `InboxActor`
 and `NotificationActor` classes and no longer exports their inert implementations.
-On 2026-11-05 UTC, the Preview tombstone deployment deleted all three namespaces;
-Cloudflare readback confirmed their absence. Production still retains the three
-namespaces and their unread data until its tombstone is separately deployed.
-
-Run the deployment sequence within the selected environment. Remote writes,
-including a merge to its deployed branch, require authorization for that target:
-
-1. Fill `apps/notification-worker/.env.cloudflare.<target>` from [its template](../../apps/notification-worker/.env.cloudflare.example) and deploy the new Worker by hand with `cf:deploy:preview` or `cf:deploy:production`. Like Wiki and Workshop, it holds `DAOYUAN_AUTH_SESSION_SECRET` as a plaintext variable materialized from that file. Rotating the value now spans three Workers and their files. The route attaches here, so clients using the retired HTTP paths receive 404 and their bells stay quiet until the new Wiki client from step 3 is deployed, not merely until the route check in step 2. Old open tabs need a reload; no retired-route response adapter is kept. Workshop administration keeps working on the old Actors.
-2. Prove that the route beats the Custom Domain, and that the `101` and subprotocol echo work.
-3. Merge the change. Wiki and Workshop builds deploy the new client, the inert classes and the service binding, which needs the Worker from step 1 to exist. Publish a test notice and vote.
-4. Connect the Worker's own Workers Builds triggers for later changes, as the [Workers Builds runtime](./cloudflare-workers-builds-runtime.md) describes.
-5. After observing retired-URL traffic fall, deploy a tombstone: set `{ "type": "durable-object", "state": "deleted" }` per environment for the three classes. **This permanently deletes the data and needs its own authorization for each environment.** Afterwards only forward recovery exists.
-6. Remove tombstone entries only after Cloudflare reports them stale for every
-   intended environment.
-
-Before a tombstone, rolling back Wiki and Workshop and removing the route restores the
-old system but loses anything written to the new Worker. After deletion, the old
-data cannot be restored by a rollback. A lifecycle change requires `wrangler deploy`,
-not a version upload; deploy each environment from its own current source baseline.
+Preview has deleted all three namespaces; Production retains them until its tombstone
+is deployed with `wrangler deploy` (a version upload does not apply it), which
+permanently deletes the data and needs its own authorization. Remove tombstone
+entries only after Cloudflare reports them stale for every intended environment.
 
 ## Verification
 

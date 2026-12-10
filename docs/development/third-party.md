@@ -66,16 +66,6 @@ pull provider environments. Platform worktree support may copy the explicit
 [`.worktreeinclude`](../../.worktreeinclude) entries; otherwise configure each
 checkout from the owning app's examples.
 
-To add only the new extension checkout to an otherwise prepared worktree, run
-this while `third-party/ST-Prompt-Template` is absent:
-
-```bash
-mkdir -p third-party
-git clone --single-branch --branch main \
-  https://github.com/zonde306/ST-Prompt-Template.git \
-  third-party/ST-Prompt-Template
-```
-
 Cloning ST-Prompt-Template does not install or enable it in a Tavern host. Follow
 its [upstream installation instructions](https://github.com/zonde306/ST-Prompt-Template#installation)
 when a reproduction requires the extension. Its

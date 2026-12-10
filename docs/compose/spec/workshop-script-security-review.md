@@ -1,89 +1,10 @@
 # Workshop script security review
 
-> Status: Draft; basic design agreed on 2026-10-19. Attempt and report
-> persistence, attempt admission and dispatch implemented on 2026-10-28, and the
-> analysis Workflow core, settlement, Sandbox tool stages, classification,
-> Agent review, report presentation, review integration, decision binding,
-> observability, retention and environment rollout on 2026-10-29.
->
-> Decision timing and failure handling clarified on 2026-10-20.
->
-> Runtime, parallel stages, bypass policy and Think integration agreed on
-> 2026-10-21.
->
+> Status: Implemented, with its runtime in Preview and Production; each
+> environment's `workshop-script-review` Flagship key makes it available.
 > Related feature: [Workshop package scripts](./workshop-package-scripts.md).
->
-> Decision: [Add native character scripts as Workshop entries](../../decisions/2026-10-19-workshop-package-scripts.md).
->
-> Target ownership aligned on 2026-10-25 with the
-> [capability-package specification](../../architecture/capability-package-boundaries.md).
->
-> Agent tools, complete report presentation/delivery and storage/cleanup
-> responsibilities clarified on 2026-10-26.
->
-> Decoupled from package-script support on 2026-10-26: Submission admits no
-> analysis attempt and human decisions do not wait for analysis.
->
-> Attempt and report persistence implemented on 2026-10-28
-> ([#342](https://github.com/1zumIQ/abyss-of-the-dao/issues/342)).
->
-> Attempt admission and dispatch implemented on 2026-10-28
-> ([#343](https://github.com/1zumIQ/abyss-of-the-dao/issues/343)).
->
-> Analysis Workflow core and settlement implemented on 2026-10-29
-> ([#344](https://github.com/1zumIQ/abyss-of-the-dao/issues/344)).
->
-> Sandbox JS-X-Ray and webcrack stages implemented on 2026-10-29
-> ([#345](https://github.com/1zumIQ/abyss-of-the-dao/issues/345)); their
-> finding policy, failure semantics and the administrator retry/bypass seam
-> were agreed the same day.
->
-> Classification implemented on 2026-10-29
-> ([#346](https://github.com/1zumIQ/abyss-of-the-dao/issues/346)). The same day
-> the classifier changed from Clef to OpenAI Decisions (`gpt-6-luna`) through
-> Cloudflare AI Gateway, and its question set, size bound and routing record
-> were agreed.
->
-> Agent review implemented on 2026-10-29
-> ([#347](https://github.com/1zumIQ/abyss-of-the-dao/issues/347)). The same day
-> the operator-edited provider settings, their secrets, the pinned Tavern Helper
-> snapshot, location resolution and Agent release were agreed, and the Tavern
-> Helper reference wording was corrected: the JS-Slash-Runner checkout is not
-> committed.
->
-> Report presentation implemented on 2026-10-29
-> ([#348](https://github.com/1zumIQ/abyss-of-the-dao/issues/348)). The same day
-> its states, prose rendering, hidden-character marking and the locale of
-> recorded text were agreed, and its entry wording was corrected: a React view
-> is a client entry over a browser-safe view model.
->
-> Review integration and decision binding implemented on 2026-10-29
-> ([#349](https://github.com/1zumIQ/abyss-of-the-dao/issues/349)). The same day
-> the view token, the decision's analysis record and its storage in Script
-> Review through a participant port Review defines, the analysis delivery and
-> administrator retry and bypass were agreed, revising "Review records" the
-> analysis in its audit context to Script Review recording it in Review's
-> decision transaction.
->
-> Observability, retention and environment rollout implemented on 2026-10-29
-> ([#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350)). The same day
-> the cleanup of report objects an unpublished package's deletion leaves, the
-> `workshop-script-review` Flagship availability, the optional-artifact
-> lifecycle rule, stage spans and the deployment order were agreed, revising the
-> trigger: a committed script-bearing submission admits analysis only while its
-> environment has Script Review available.
->
-> Review SDK implemented on 2026-10-30
-> ([decision](../../decisions/2026-10-30-script-review-sdk.md)): the Agent's
-> instructions, documents and references moved to a private repository published
-> to R2 by commit, and the Agent gained commands in its own sandbox with logged,
-> allowlisted network access, revising the earlier read-only tool set.
->
-> Classifier size budget simplified on 2026-11-01
-> ([#419](https://github.com/1zumIQ/abyss-of-the-dao/issues/419)): the stage
-> classifies each script in one request of at most 828,000 bytes; when one does
-> not fit, classification is not applicable and the Agent classifies the lines
-> it chooses, replacing classification of large scripts in parts.
+> Decisions: [Add native character scripts as Workshop entries](../../decisions/2026-10-19-workshop-package-scripts.md),
+> [Run the Script Review Agent on a published SDK](../../decisions/2026-10-30-script-review-sdk.md).
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
@@ -107,14 +28,8 @@ administrators retry or bypass failed analysis there
 Deleting a package before its first publish removes its attempt rows with the
 Submission and hands their report objects to the
 [report cleanup](#report-cleanup) lane. Each environment's
-`workshop-script-review` Flagship key makes Script Review available there:
-Preview turns it on, and Production keeps it off until the
-[deployment order](#deployment-order-and-rollback) enables it. Preview has run
-the analysis end to end: attempt `01a18d12-…` (2026-10-30) settled `completed`
-with its stored report matching the recorded hash and size, and every
-applicable stage succeeded. A rejection recorded that attempt and its report as
-the view shown, and deleting another package settled its three report rows
-`deleted` with an empty dead-letter queue. Production has no analysis runtime.
+`workshop-script-review` Flagship key makes Script Review available there
+([deployment order](#deployment-order-and-rollback)).
 
 ## Purpose and scope
 
@@ -464,12 +379,9 @@ consecutive deltas of one content block, up to 4,096 characters, right after the
 provider. Nothing reads a review's tokens as they arrive. Deltas whose provider
 metadata differs stay apart, because that metadata can carry a reasoning
 signature. Parsing and validating each provider event still happens per token.
-On Preview, a review's Agent alarm used 62.5 seconds of CPU before batching and
-reset the object; the first review after it (`01a18d12-…`, a different
-submission) used 26 seconds. Production reviews at `xhigh` still used 38 to 62
-seconds in one alarm, 4 to 13 percent of the time it ran. Turns Think recovered
-after such a reset already ran across keepAlive alarms, and none used more than
-15 seconds of CPU in one.
+With batching alone, Production reviews at `xhigh` still used 38 to 62 seconds
+of CPU in one alarm, while turns running across keepAlive alarms used at most 15
+seconds in one.
 
 ### Agent answer gate
 
@@ -559,7 +471,6 @@ owns the AI binding, the gateway choice and its deployment.
 | Budgets | At most four requests in flight, each with a one-minute gateway timeout per attempt; the stage has 12 minutes inside the core's 15-minute step timeout, shared with the tool stages' budget. The `classify risk plan` step records the stage's deadline, so every script step, retry and replay shares it. A request starts only while its full retry budget remains (three one-minute attempts plus exponential retry delays), and the deadline aborts a request still running, the gateway's final attempt included, since that attempt ignores the gateway timeout. A submission that outlasts it settles as `SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT` (retryable) instead of a gateway error. No request starts after the first failure, and the stage reports the first failure in script order. |
 | Recording | Reports record `gpt-6-luna` as the classification model and the per-script probabilities under the question set's ID, apart from findings. The core derives the bypass score and applies the threshold as described in [the bypass threshold](#agent-bypass-threshold). Classification left to the Agent records only its detail; the Agent's own classifier answers stay in its turn and its review, never report scores. |
 | Local development | There is no AI binding unless `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true`, so classification fails as `SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE` (retryable) and the Agent still runs. Opting in classifies through the local gateway, a remote call billed to the account. |
-| Evidence | On 2026-10-29 the shared fixtures went through AI Gateway's REST `/ai/run` with the historical **v1** questions. The strongest risk was 0.05 for the clean script, and 1 for `hidden_behavior` (obfuscated-benign), `remote_code` (remote code loading), `data_exfiltration` (data exfiltration) and both `reviewer_manipulation` and `data_exfiltration` (prompt injection); calls took 0.7–4.5 s for about 1.3–2.5 thousand input tokens. Those measurements do not validate v2. Local tests establish exact metadata/excerpt transport, coverage and routing; model accuracy and end-to-end token/latency changes need an authorized paired evaluation. |
 
 ### Agent review stage
 
@@ -593,7 +504,6 @@ Agent's instructions, project documents, references and tools.
 | Failure | A turn still unanswered when its wait ends, which only a step outlasting the answer's reserve causes, is `SCRIPT_REVIEW_AGENT_TIMEOUT` (retryable). An answer that still needed a correction or restart when the conversation's budget held no further request is `SCRIPT_REVIEW_AGENT_BUDGET_EXHAUSTED` (retryable), never the last gate failure; an unreadable budget record fails the same way with its own safe message and a `conversation_budget` warning. A provider error, a turn without a final answer or an answer failing its schema throws and settles as `SCRIPT_REVIEW_AGENT_REVIEW_FAILED` (retryable). Unverifiable source is `SCRIPT_REVIEW_SOURCE_UNAVAILABLE`. A finished turn is only the stage's input: the Workflow still settles from every stage outcome. |
 | Release | After the report is saved and the attempt settled, a `release agent` step has the Agent schedule its own destruction on its alarm, so the call returns before the object aborts; a failed release is reported and never changes the outcome. |
 | Local development | Without `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true` there is no `AI` binding for AI Gateway access, and direct providers need their key secret in the local environment; otherwise the stage is unconfigured. Without `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true` and Docker there is no sandbox, so the stage fails as `SCRIPT_REVIEW_SANDBOX_UNAVAILABLE`. |
-| Evidence | Unit tests drive the stage with scripted answers over the shared fixtures, including the prompt-injection fixture. On 2026-10-30 the SDK's setup and tools ran in the built image under Docker, with direct internet access. No live provider run, Cloudflare container run or outbound interception run is recorded yet. |
 
 ### Agent sandbox
 
@@ -825,8 +735,7 @@ reads the private bucket's lifecycle rules through the Cloudflare API and, with
 other rule as it was, then reads them again to verify. It refuses any other
 expiry rule without a prefix or with one overlapping `packages/`, the review SDK
 publications or the artifacts prefix, so formal reports and references never
-expire. On 2026-10-29 each private bucket held only Cloudflare's default rule
-aborting incomplete multipart uploads after 7 days.
+expire.
 
 Cloudflare-native logs and traces use the existing attempt/workflow identities
 for correlation and the existing sanitization policy: each stage step opens a
@@ -854,15 +763,8 @@ does with its other objects.
 
 ## Deployment order and rollback
 
-Removing Script Review's startup columns requires one maintenance window with
-the matching Workshop release. Pause admission and retries, drain existing
-Workflow instances, and stop the old Worker, maintenance and operator writers
-before applying the forward database change. Resume with the matching Worker
-and verify that maintenance can start a pending attempt and that the Workflow
-can settle it. Attempts, reports and decision evidence retain their existing
-IDs and data. The old Worker cannot run against the contracted schema.
-
-For the original Script Review rollout, the resource order was as follows.
+Script Review's startup columns were removed by the
+[Workshop execution ownership cutover](../../architecture/schema-evolution.md#workshop-execution-ownership-cutover).
 
 Run this sequence within the selected environment under the authorized release
 scope. Resources and feature enablement belong to that environment.
@@ -881,7 +783,7 @@ scope. Resources and feature enablement belong to that environment.
    direct deployment that updates the selected environment. Earlier Workers
    ignore the new table, enum value and topic.
 3. Deploy Workshop (`wrangler deploy`, which also provisions the Durable Object
-   classes and builds the Sandbox image). A release to Production must contain
+   classes). A release to Production must contain
    this slice with the earlier ones, never Script Review without report cleanup.
 4. Add the boolean `workshop-script-review` key, default false, to the
    environment's Workshop Flagship App. Until it is on, nothing is admitted and
@@ -944,9 +846,8 @@ The chosen model API contract requires streaming tool calls and ThinkWorkflow's
 structured final-answer call. Tool/image/SDK and model/review configuration
 identities are recorded for reproducibility. Preview's reviews exercise that
 contract with the runtime versions and provider its settings name, and establish
-nothing for another provider or environment. Production verification remains
-pending; this document establishes no detection-rate, latency, cost or live-host
-claim.
+nothing for another provider or environment. This document establishes no
+detection-rate, latency, cost or live-host claim.
 
 ## Tool references
 
@@ -965,16 +866,4 @@ claim.
 - [`openai/decisions` through AI Gateway](https://developers.cloudflare.com/ai/models/openai/decisions/)
 - [AI Gateway Workers binding](https://developers.cloudflare.com/ai-gateway/usage/worker-binding-methods/)
 - [R2 object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
-
-Provider APIs and model capabilities were consulted on 2026-10-19; the Agent,
-Sandbox, Workflow and Think boundaries were checked on 2026-10-21. Think tool and
-result delivery, Cloudflare-native tracing and R2 lifecycle references were
-checked on 2026-10-26. The Decisions request and answer shapes were checked
-live through AI Gateway's REST `/ai/run` on 2026-10-29 (see the
-[classification stage](#classification-stage)). Think 0.22.0's tool assembly,
-skill seeding and structured-turn handling were read in the installed SDK on
-2026-10-29 for the [Agent review stage](#agent-review-stage), and its skill
-registry and per-turn system prompt on 2026-10-30 for the review SDK, along with
-[container outbound interception](https://developers.cloudflare.com/containers/configuration/outbound-traffic/). These dates record the design
-evidence, not implementation or runtime verification of the Script Review
-capability.
+- [Container outbound interception](https://developers.cloudflare.com/containers/configuration/outbound-traffic/)
