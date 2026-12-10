@@ -249,6 +249,9 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   pendingDeleteAt: timestamp('pending_delete_at', { withTimezone: true, mode: 'date' }),
   deleteFailureCode: text('delete_failure_code'),
   quotaReleasedAt: timestamp('quota_released_at', { withTimezone: true, mode: 'date' }),
+  // When a formal release first retained this Regex/script object. From then
+  // on the platform keeps it and the owner's private quota no longer counts it.
+  releaseRetainedAt: timestamp('release_retained_at', { withTimezone: true, mode: 'date' }),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
@@ -351,6 +354,12 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
     'workshop_private_images_quota_release_shape',
     sql`(${table.quotaReleasedAt} is not null)
       = (${table.state} = 'deleted')`,
+  ),
+  check(
+    'workshop_private_images_release_retention_shape',
+    sql`${table.releaseRetainedAt} is null
+      or (${table.resourceKind} <> 'image'
+        and ${table.releaseRetainedAt} >= ${table.createdAt})`,
   ),
   check(
     'workshop_private_images_timestamp_order',

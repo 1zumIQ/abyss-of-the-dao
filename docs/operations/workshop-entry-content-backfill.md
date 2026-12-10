@@ -56,7 +56,9 @@ the 8 MiB content quota. A historical resource is charged exactly like a new
 upload: its canonical byte length, once per package and canonical body. A body
 that the package already stores as an active object is reused without a
 charge, and an object planned by an interrupted run was charged when it was
-planned. A DLC's resources are charged to its creator.
+planned. A DLC's resources are charged to its creator. Objects that a formal
+release references later left the owner's space once, through the forward
+reconciliation `20261210022053_backfill_release_retained_private_quota`.
 
 The plan step (without `--apply`) runs a read-only capacity preflight over
 every package that still holds inline bodies. Per owner it adds the bytes
