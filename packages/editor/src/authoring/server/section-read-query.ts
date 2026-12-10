@@ -50,6 +50,7 @@ import { workshopDraftPrivateImageReferences, workshopPrivateImageObjects } from
 import { workshopPackageReleaseAssetLineage } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionPrivateImageReferences } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { readRevisionReleaseId } from '@daoyuan/publication/server/publication-evidence';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import {
@@ -207,6 +208,14 @@ async function loadAssetDescriptors(
   const assetUuids = assets.map(([assetId]) => assetId.slice('asset_'.length));
   const releaseIds = new Set<string>();
   if (row.workItemReleaseId) releaseIds.add(row.workItemReleaseId);
+  // A rejected version's private images leave once its revision publishes them unchanged.
+  const revisionReleaseId = row.workflowStatus === 'rejected' && row.submissionId
+    ? await readRevisionReleaseId(transaction, {
+        packageRecordId: row.packageRecordId,
+        submissionId: row.submissionId,
+      })
+    : null;
+  if (revisionReleaseId) releaseIds.add(revisionReleaseId);
   assets.forEach(([, asset]) => {
     if (asset.source.kind === 'inherited_release') releaseIds.add(asset.source.releaseId);
   });
@@ -341,6 +350,40 @@ async function loadAssetDescriptors(
     }
 
     const privateObject = privateById.get(asset.source.privateObjectId);
+    const revised = revisionReleaseId
+      && privateObject?.draftAssetId !== assetUuid
+      && privateObject?.submissionAssetId !== assetUuid
+      ? releaseByAddress.get(`${revisionReleaseId}:${assetUuid}`)
+      : undefined;
+    if (revised) {
+      if (
+        revised.packageRecordId !== row.packageRecordId
+        || revised.blobId !== asset.blobId
+        || revised.mimeType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
+        || revised.width === null
+        || revised.height === null
+      ) {
+        return authoringReadIntegrityFailure(
+          'Revised Workshop asset does not match its rejected Draft identity',
+        );
+      }
+      return {
+        assetId,
+        label: asset.label,
+        path: asset.path,
+        source: 'draft_private' as const,
+        mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+        width: revised.width,
+        height: revised.height,
+        byteLength: revised.byteLength,
+        previewTarget: {
+          kind: 'draft_asset' as const,
+          draftId: row.draftId,
+          assetId,
+          contentVersion: workshopDraftAssetContentVersion(asset.blobId),
+        },
+      };
+    }
     if (
       !privateObject
       || privateObject.packageRecordId !== row.packageRecordId

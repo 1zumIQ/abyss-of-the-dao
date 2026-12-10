@@ -6,6 +6,7 @@ import {
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import { decodeFrozenSubmissionAssetEntry } from '@daoyuan/domain/submission/content';
+import { readRevisionReleaseId } from '@daoyuan/publication/server/publication-evidence';
 import {
   readVerifiedPackageReleaseAssetIdentity,
 } from '@daoyuan/publication/server/release-asset-identity';
@@ -134,14 +135,10 @@ async function readSubmissionAsset(
     }));
   }
 
-  // A succeeded publication released the draft image into its release.
-  if (row.publicationStatus === 'succeeded') {
-    if (row.plannedReleaseId === null) {
-      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    }
-    const storageSource = await readReleaseAssetSource(transaction, {
+  const releasedTo = async (releaseId: string | null) => {
+    const storageSource = releaseId === null ? null : await readReleaseAssetSource(transaction, {
       packageRecordId,
-      releaseId: row.plannedReleaseId,
+      releaseId,
       assetId,
       frozen: source,
     });
@@ -153,7 +150,9 @@ async function readSubmissionAsset(
       assetId,
       source: storageSource,
     }));
-  }
+  };
+  // A succeeded publication released the draft image into its release.
+  if (row.publicationStatus === 'succeeded') return releasedTo(row.plannedReleaseId);
 
   const assetRecordId = assetId.slice('asset_'.length);
   const [storage] = await transaction.select({
@@ -182,7 +181,11 @@ async function readSubmissionAsset(
     eq(workshopSubmissionPrivateImageReferences.submissionId, submissionId),
     eq(workshopSubmissionPrivateImageReferences.assetId, assetRecordId),
   ));
-  if (!storage || storage.etag === null || storage.packageRecordId === null) {
+  // A rejected Submission's image leaves once its revision published it unchanged.
+  if (!storage) {
+    return releasedTo(await readRevisionReleaseId(transaction, { packageRecordId, submissionId }));
+  }
+  if (storage.etag === null || storage.packageRecordId === null) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
   const storageMetadata = normalizedPrivateImageMetadataSchemaV1.safeParse({

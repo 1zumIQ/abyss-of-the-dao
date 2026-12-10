@@ -199,9 +199,23 @@ function vitestWorkers(): string {
   return process.env.VITEST_MAX_WORKERS ?? String(Math.max(2, Math.round(availableParallelism() / 3)));
 }
 
+/**
+ * The environment of a related Vitest run. A commit hook exports the
+ * committing repository (`GIT_INDEX_FILE` and the like); Turbo's strict env
+ * never hands it to a test, and a test that builds its own fixture
+ * repository would otherwise write into the committing one.
+ */
+export function relatedTestEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return {
+    ...Object.fromEntries(Object.entries(environment).filter(([name]) => !name.startsWith('GIT_'))),
+    VITEST_MAX_WORKERS: vitestWorkers(),
+  };
+}
+
 /** Runs `plan`: Turbo's whole tasks first, then the related Vitest runs, a few at a time. */
 async function runRelated(repository: GitRepository, plan: RelatedPlan, changedFiles: readonly string[]): Promise<number> {
   const env = { ...process.env, VITEST_MAX_WORKERS: vitestWorkers() };
+  const testEnv = relatedTestEnvironment(process.env);
   if (plan.whole.length > 0) {
     const result = spawnSync(path.join(repository.root, 'node_modules/.bin/turbo'), [
       'run', ...plan.whole, '--output-logs=new-only', '--concurrency=8',
@@ -222,7 +236,7 @@ async function runRelated(repository: GitRepository, plan: RelatedPlan, changedF
       const cwd = path.join(repository.root, run.directory);
       const child = spawn(path.join(cwd, 'node_modules/.bin/vitest'), [
         'related', '--run', '--passWithNoTests', ...run.arguments, ...files,
-      ], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+      ], { cwd, env: testEnv, stdio: ['ignore', 'pipe', 'pipe'] });
       const chunks: Buffer[] = [];
       child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
       child.stderr.on('data', (chunk: Buffer) => chunks.push(chunk));
