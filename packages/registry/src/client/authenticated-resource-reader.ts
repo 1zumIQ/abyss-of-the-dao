@@ -151,8 +151,8 @@ async function readExactResponseBytes(
       offset += result.value.byteLength;
     }
   } catch (error) {
-    void reader.cancel(signal.aborted ? signal.reason : error)
-      .catch(() => undefined);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the read's own failure is thrown below; a failed cancel adds nothing to it
+    void reader.cancel(signal.aborted ? signal.reason : error).catch(() => undefined);
     if (signal.aborted || error instanceof WorkshopAuthenticatedResourceReadError) throw error;
     throw new WorkshopAuthenticatedResourceReadError({ cause: error }, {
       stage: 'body', expectedBytes: expectedByteLength, receivedBytes: offset,
@@ -160,9 +160,8 @@ async function readExactResponseBytes(
   } finally {
     try {
       reader.releaseLock();
-    } catch {
-      // An aborted pending read releases its lock after cancellation settles.
-    }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an aborted pending read releases its lock after cancellation settles
+    } catch {}
   }
   if (offset !== expectedByteLength) {
     throw new WorkshopAuthenticatedResourceReadError(undefined, {

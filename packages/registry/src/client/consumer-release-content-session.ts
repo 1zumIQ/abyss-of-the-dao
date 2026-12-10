@@ -25,12 +25,15 @@ import {
   projectConsumerReleaseStylePage,
   type ConsumerReleaseContentV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
+import * as Effect from 'effect/Effect';
+
+import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 import {
-  cancelGlobalTimeout,
-  scheduleGlobalTimeout,
-  type TimeoutCanceller,
-  type TimeoutScheduler,
-} from '@daoyuan/workshop-client/browser/timers';
+  resolveSessionNow,
+  resolveSessionRunner,
+  type ConsumerSessionTimeOptions,
+} from './session-runner';
 
 import {
   WorkshopConsumerReleaseContentCancelledError,
@@ -107,12 +110,10 @@ export type WorkshopConsumerReleaseContentSessionPort =
     dispose(): void;
   }>;
 
-export type WorkshopConsumerReleaseContentSessionOptions = Readonly<{
+export type WorkshopConsumerReleaseContentSessionOptions = ConsumerSessionTimeOptions & Readonly<{
   handle: WorkshopRegistrySnapshotHandle;
   now?: () => number;
   fetch?: WorkshopConsumerReleaseDocumentFetch;
-  scheduleTimeout?: TimeoutScheduler;
-  cancelTimeout?: TimeoutCanceller;
 }>;
 
 function releaseContentKey(packageId: string, version: string): string {
@@ -136,8 +137,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
   readonly #handle: WorkshopRegistrySnapshotHandle;
   readonly #now: () => number;
   readonly #fetch: WorkshopConsumerReleaseDocumentFetch | undefined;
-  readonly #scheduleTimeout: TimeoutScheduler;
-  readonly #cancelTimeout: TimeoutCanceller;
+  readonly #runner: EffectRunner;
   readonly #cache = new Map<string, CachedReleaseDocument>();
   readonly #inFlight = new Map<string, InFlightReleaseDocument>();
   #cachedBytes = 0;
@@ -147,10 +147,9 @@ implements WorkshopConsumerReleaseContentSessionPort {
 
   constructor(options: WorkshopConsumerReleaseContentSessionOptions) {
     this.#handle = options.handle;
-    this.#now = options.now ?? Date.now;
+    this.#runner = resolveSessionRunner(options);
+    this.#now = resolveSessionNow(options.now, options.runner);
     this.#fetch = options.fetch;
-    this.#scheduleTimeout = options.scheduleTimeout ?? scheduleGlobalTimeout;
-    this.#cancelTimeout = options.cancelTimeout ?? cancelGlobalTimeout;
   }
 
   readonly open = async (
@@ -183,6 +182,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
       if (!existing.controller.signal.aborted) {
         return this.#awaitInFlight(existing, options.signal);
       }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- this waits only for the aborted request to release its slot; its consumers received its failure
       await existing.promise.catch(() => undefined);
       this.#assertActive();
       return this.#loadDocument(packageId, version, options);
@@ -235,17 +235,16 @@ implements WorkshopConsumerReleaseContentSessionPort {
       millisecondsUntilExpiry
       <= RELEASE_DOCUMENT_DEADLINE_MS
     );
-    const deadline = this.#scheduleTimeout(
-      () => controller.abort(
-        expiresBeforeDeadline
-          ? new WorkshopConsumerReleaseDocumentSnapshotExpiryError()
-          : new WorkshopConsumerReleaseDocumentDeadlineError(),
-      ),
-      Math.min(
-        RELEASE_DOCUMENT_DEADLINE_MS,
-        millisecondsUntilExpiry,
-      ),
-    );
+    // The request's deadline, on the session's clock: the earlier of the
+    // document deadline and the snapshot's signed expiry.
+    const deadline = fork(timerSleep(Math.min(
+      RELEASE_DOCUMENT_DEADLINE_MS,
+      millisecondsUntilExpiry,
+    )).pipe(Effect.andThen(Effect.sync(() => controller.abort(
+      expiresBeforeDeadline
+        ? new WorkshopConsumerReleaseDocumentSnapshotExpiryError()
+        : new WorkshopConsumerReleaseDocumentDeadlineError(),
+    )))), { runner: this.#runner });
     let stage: 'fetch' | 'verify' | 'project' = 'fetch';
     const promise = (async (): Promise<CachedReleaseDocument> => {
       this.#assertCurrent(epoch, controller.signal, true);
@@ -332,7 +331,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
       });
       throw failure;
     }).finally(() => {
-      this.#cancelTimeout(deadline);
+      deadline.interruptUnsafe();
       if (this.#inFlight.get(key)?.promise === promise) {
         this.#inFlight.delete(key);
       }

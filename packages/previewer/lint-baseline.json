@@ -1,18 +1,5 @@
 {
   "daoyuan-effect/no-patched-time": {
-    "src/workshop/client/private-artifact-fetch.test.ts": 16,
-    "src/workshop/client/release-document-fetch.test.ts": 3,
-    "src/workshop/client/session.test.ts": 7,
-    "src/workshop/client/tavern-bridge.test.ts": 43,
-    "src/workshop/session/PackageIntentActions.test.tsx": 3,
-    "src/workshop/session/WorkshopPreviewSession.test.tsx": 4
-  },
-  "daoyuan-errors/no-silent-swallow": {
-    "src/domain/resolver/adapter.ts": 1,
-    "src/ui/components/ConfigurationWorkbench.tsx": 1,
-    "src/workshop/client/private-artifact-fetch.ts": 3,
-    "src/workshop/client/tavern-bridge-startup.ts": 2,
-    "src/workshop/client/tavern-bridge.ts": 4,
-    "src/workshop/session/tavern-apply-controller.ts": 3
+    "src/workshop/session/PackageIntentActions.test.tsx": 3
   }
 }

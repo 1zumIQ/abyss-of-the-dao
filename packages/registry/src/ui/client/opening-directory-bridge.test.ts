@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 
+import * as Effect from 'effect/Effect';
+import * as TestClock from 'effect/testing/TestClock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { encodeDpopTokenExchangeError } from '@daoyuan/auth/contracts';
 import {
   encodeOpeningDirectoryBridgeMessage,
@@ -47,7 +50,7 @@ function createHarness(load?: (signal: AbortSignal) => Promise<string>, accessEr
     addEventListener: actual.addEventListener.bind(actual),
     removeEventListener: actual.removeEventListener.bind(actual),
   } as unknown as Window : actual;
-  const dispose = installOpeningDirectoryBridge(frame, load, accessError);
+  const dispose = installOpeningDirectoryBridge(frame, load, accessError, { runner: clock.runner });
   disposals.push(dispose);
   function send(data: OpeningDirectoryBridgeMessageV1['data'], origin = parentOrigin, source: MessageEventSource | null = actual.parent) {
     actual.dispatchEvent(new MessageEvent('message', { data: encodeOpeningDirectoryBridgeMessage(data), origin, source }));
@@ -55,13 +58,21 @@ function createHarness(load?: (signal: AbortSignal) => Promise<string>, accessEr
   return { iframe, frame, actual, messages, send, dispose, reload };
 }
 
-beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => {
+/** The virtual clock the bridge's read deadline runs on. */
+let clock: TestRunner;
+
+/** Sleeps still waiting on the virtual clock, such as a deadline nobody stopped. */
+function pendingSleeps(): number {
+  return clock.runner.runSync(TestClock.testClockWith((testClock) => Effect.sync(() => testClock.stateUnsafe().sleeps.length)));
+}
+
+beforeEach(() => { clock = makeTestRunner(); });
+afterEach(async () => {
   for (const dispose of disposals.splice(0)) dispose();
   document.body.replaceChildren();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  vi.useRealTimers();
+  await clock.dispose();
 });
 
 describe('Opening directory iframe bridge', () => {
@@ -78,7 +89,7 @@ describe('Opening directory iframe bridge', () => {
     harness.send(request); await settle();
     expect(load).toHaveBeenCalledTimes(1);
     expect(harness.messages).toHaveLength(2);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(pendingSleeps()).toBe(0);
   });
 
   it('binds the parent source and first accepted origin while preserving correlation in responses', async () => {
@@ -111,7 +122,7 @@ describe('Opening directory iframe bridge', () => {
     expect(harness.messages).toHaveLength(1);
     second.resolve(directoryBytes); await settle();
     expect(harness.messages.at(-1)?.data).toEqual({ ...newRequest, type: 'result', directoryBytes });
-    expect(vi.getTimerCount()).toBe(0);
+    expect(pendingSleeps()).toBe(0);
   });
 
   it('uses an existing gate to report access failure without fetching or repeatedly navigating', async () => {
@@ -125,7 +136,7 @@ describe('Opening directory iframe bridge', () => {
       { data: { type: 'ready' }, origin: '*' },
       { data: { ...request, type: 'error', code: 'unauthenticated', reason: 'access-gate' }, origin: parentOrigin },
     ]);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(pendingSleeps()).toBe(0);
   });
 
   it('keeps the current login shell after access is lost and does not retry the same request', async () => {
@@ -134,14 +145,13 @@ describe('Opening directory iframe bridge', () => {
     const harness = createHarness(undefined, undefined, true);
     const request = loadMessage();
     harness.send(request);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unauthenticated', reason: 'http-status', httpStatus: 401 });
+    await vi.waitFor(() => expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unauthenticated', reason: 'http-status', httpStatus: 401 }));
     expect(harness.reload).not.toHaveBeenCalled();
     harness.send(request); await settle();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(harness.reload).not.toHaveBeenCalled();
     harness.dispose();
-    const gate = installOpeningDirectoryBridge(harness.frame, undefined, 'unauthenticated'); disposals.push(gate);
+    const gate = installOpeningDirectoryBridge(harness.frame, undefined, 'unauthenticated', { runner: clock.runner }); disposals.push(gate);
     harness.send(loadMessage()); await settle();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(harness.reload).not.toHaveBeenCalled();
@@ -152,12 +162,14 @@ describe('Opening directory iframe bridge', () => {
     let signal: AbortSignal | undefined;
     const harness = createHarness((current) => { signal = current; return pending.promise; });
     const request = loadMessage(); harness.send(request);
-    await vi.advanceTimersByTimeAsync(35_000);
+    await clock.advance(34_999);
+    expect(signal?.aborted).toBe(false);
+    await clock.advance(1);
     expect(signal?.aborted).toBe(true);
     expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'timeout' });
     pending.resolve(directoryBytes); await settle();
     expect(harness.messages).toHaveLength(2);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(pendingSleeps()).toBe(0);
   });
 
   it('aborts and removes the bridge listener on unmount without posting a stale result', async () => {
@@ -168,9 +180,9 @@ describe('Opening directory iframe bridge', () => {
     expect(signal?.aborted).toBe(true);
     pending.resolve(directoryBytes); await settle();
     harness.send(loadMessage());
-    await vi.advanceTimersByTimeAsync(35_000);
+    await clock.advance(35_000);
     expect(harness.messages).toHaveLength(1);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(pendingSleeps()).toBe(0);
   });
 });
 
@@ -254,7 +266,8 @@ describe('Opening directory HTTP boundary', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response()));
     const harness = createHarness();
     const request = loadMessage(); harness.send(request);
-    await vi.advanceTimersByTimeAsync(0);
+    // The parent receives readiness, then this request's one answer.
+    await vi.waitFor(() => expect(harness.messages).toHaveLength(2));
     expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'http-status', httpStatus: 403 });
   });
 
@@ -265,7 +278,8 @@ describe('Opening directory HTTP boundary', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(body, { status: 403 })));
     const harness = createHarness();
     const request = loadMessage(); harness.send(request);
-    await vi.advanceTimersByTimeAsync(0);
+    // The parent receives readiness, then this request's one answer.
+    await vi.waitFor(() => expect(harness.messages).toHaveLength(2));
     expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'forbidden', reason: 'http-status', httpStatus: 403 });
   });
 
@@ -302,7 +316,8 @@ describe('Opening directory HTTP boundary', () => {
     })));
     const harness = createHarness();
     const request = loadMessage(); harness.send(request);
-    await vi.advanceTimersByTimeAsync(0);
+    // The parent receives readiness, then this request's one answer.
+    await vi.waitFor(() => expect(harness.messages).toHaveLength(2));
     expect(harness.messages.at(-1)?.data).toEqual({
       ...request, type: 'error', code: 'unavailable', reason: 'http-status', httpStatus: 503, failureId, retryAfterSeconds: 30,
     });
@@ -312,7 +327,8 @@ describe('Opening directory HTTP boundary', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     const harness = createHarness();
     const request = loadMessage(); harness.send(request);
-    await vi.advanceTimersByTimeAsync(0);
+    // The parent receives readiness, then this request's one answer.
+    await vi.waitFor(() => expect(harness.messages).toHaveLength(2));
     expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'transport' });
   });
 

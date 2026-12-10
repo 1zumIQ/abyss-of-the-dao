@@ -1,6 +1,7 @@
 import { contentBaseUrl, createSignedChain, emptyIndex, keyId } from '../../../testing/signed-snapshot';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 import {
   RegistryIndexSchemaVersion,
@@ -140,19 +141,22 @@ describe('materialized Registry SSR reader', () => {
   });
 
   describe('concurrent cold reads of one generation', () => {
-    // A pending timer is a read waiting for another read's lease.
-    beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
-    afterEach(() => { vi.useRealTimers(); });
+    // A sleep on the virtual clock is a read waiting for another read's lease.
+    let clock: TestRunner;
+    beforeEach(() => { clock = makeTestRunner(); });
+    afterEach(async () => { await clock.dispose(); });
 
-    // Yields real event-loop turns, never fake time, until `done` holds. Reads
-    // verify with real WebCrypto off the event loop, so the bound is wall time:
-    // a loaded runner can spend any number of turns before the digest returns.
+    // Reads verify with real WebCrypto off the event loop, so a loaded runner
+    // can spend any number of turns before the digest returns: the bound is
+    // wall time, never the virtual clock the leases run on.
+    const verification = { timeout: 10_000, interval: 1 } as const;
     async function until(done: () => boolean) {
-      const deadline = performance.now() + 10_000;
-      while (!done() && performance.now() < deadline) {
-        await new Promise((resolve) => { setImmediate(resolve); });
-      }
-      expect(done()).toBe(true);
+      await vi.waitFor(() => expect(done()).toBe(true), verification);
+    }
+
+    /** Waits until a read polls for another read's lease on the virtual clock. */
+    async function waitingForLease() {
+      await vi.waitFor(() => clock.nextWakeUp(), verification);
     }
 
     async function blockedReader() {
@@ -168,6 +172,7 @@ describe('materialized Registry SSR reader', () => {
         readCurrentPointer: chainPointerReader(chain),
         fetchImmutableBytes,
         builtInTrustRoot: trustRoot(chain.rawPublicKey),
+        runner: clock.runner,
       });
       return { chain, fetches, fetchImmutableBytes, load };
     }
@@ -179,11 +184,11 @@ describe('materialized Registry SSR reader', () => {
       const first = load();
       await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const second = load();
-      await until(() => vi.getTimerCount() === 1);
+      await waitingForLease();
       expect(fetchImmutableBytes).toHaveBeenCalledOnce();
       fetches[0]!.resolve(chain.indexBytes);
       const firstSnapshot = await first;
-      await vi.advanceTimersByTimeAsync(100);
+      await clock.advance(100);
 
       await expect(second).resolves.toBe(firstSnapshot);
       expect(fetchImmutableBytes).toHaveBeenCalledOnce();
@@ -196,9 +201,11 @@ describe('materialized Registry SSR reader', () => {
       const canceled = load().catch((error: unknown) => error);
       await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const concurrent = load();
-      await until(() => vi.getTimerCount() === 1);
+      await waitingForLease();
       fetches[0]!.reject(Object.assign(new Error('synthetic canceled request'), { code: 'ETIMEDOUT' }));
       await expect(canceled).resolves.toMatchObject(unavailableRegistryFailure);
+      // Its next poll finds the lease released and reads the generation itself.
+      await clock.advance(await clock.nextWakeUp());
       await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
       fetches[1]!.resolve(chain.indexBytes);
 
@@ -212,9 +219,9 @@ describe('materialized Registry SSR reader', () => {
       const stranded = load();
       await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const waiting = load();
-      await until(() => vi.getTimerCount() === 1);
+      await waitingForLease();
       // Well past any lease: the first request's I/O is treated as stranded.
-      await vi.advanceTimersByTimeAsync(60_000);
+      await clock.advance(60_000);
       await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
       // Both bytes then arrive before either read has verified them.
       for (const fetch of fetches) fetch.resolve(chain.indexBytes);
