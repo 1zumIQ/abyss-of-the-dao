@@ -293,6 +293,51 @@ function ownProperties(
   return properties;
 }
 
+/** An own data property, never a getter; a throwing proxy reads as absent. */
+function ownData(value: object, key: string): unknown {
+  try {
+    const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+    return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The issues of a Zod error: Zod 4 marks its errors with an own `_zod`, Zod 3
+ * by their name. Undefined for any other value.
+ */
+function zodIssues(error: object): readonly unknown[] | undefined {
+  const issues = ownData(error, 'issues');
+  if (!Array.isArray(issues)) return undefined;
+  const internals = ownData(error, '_zod');
+  return (typeof internals === 'object' && internals !== null) || errorName(error) === 'ZodError'
+    ? issues : undefined;
+}
+
+/**
+ * One Zod issue as a record carries it: where, which check, the expected type
+ * and Zod's message. Its other fields are left out, because some of them can
+ * hold the parsed input (`input`, `received`, `keys`, `params`).
+ */
+function zodIssue(issue: unknown): Record<string, unknown> {
+  if (!isObject(issue)) return {};
+  const path = ownData(issue, 'path');
+  const code = ownData(issue, 'code');
+  const expected = ownData(issue, 'expected');
+  const message = ownData(issue, 'message');
+  return {
+    ...(Array.isArray(path) ? {
+      path: path.slice(0, MAX_COLLECTION_ITEMS).map((segment: unknown) => (
+        typeof segment === 'number' ? segment : loggedText(String(segment))
+      )),
+    } : {}),
+    ...(typeof code === 'string' ? { code: loggedText(code) } : {}),
+    ...(typeof expected === 'string' ? { expected: loggedText(expected) } : {}),
+    ...(typeof message === 'string' ? { message: loggedText(message) } : {}),
+  };
+}
+
 function serializeCause(cause: unknown, ancestors: readonly object[]): SerializedFailure {
   if (isObject(cause) && ancestors.includes(cause)) return { name: 'Circular', message: '' };
   return ancestors.length >= REPORTED_FAILURE_LIMITS.depth
@@ -303,13 +348,21 @@ function serializeValue(value: unknown, ancestors: readonly object[]): Serialize
   if (!isObject(value)) return { name: value === null ? 'null' : typeof value, message: loggedText(String(value)) };
   const nested = [...ancestors, value];
   const rawMessage = readText(value, 'message') ?? '';
+  // A Zod error repeats its issues in its message, its stack header and its
+  // internal `_zod`; the record keeps them once, as `issues`, with their count
+  // as the message.
+  const issues = zodIssues(value);
   // Drizzle includes bound values in both the message and its stack header.
-  const queryMessage = parameterizedQueryMessage(value, rawMessage);
-  const message = queryMessage ?? rawMessage;
+  const queryMessage = issues === undefined ? parameterizedQueryMessage(value, rawMessage) : undefined;
+  const message = issues !== undefined
+    ? `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`
+    : queryMessage ?? rawMessage;
   const rawStack = readText(value, 'stack');
   const stack = rawStack === undefined ? undefined
-    : loggedText(queryMessage === undefined ? rawStack : rawStack.replaceAll(rawMessage, () => message));
-  const properties = ownProperties(value, nested, queryMessage === undefined ? ERROR_FIELDS : QUERY_ERROR_FIELDS);
+    : loggedText(rawMessage === '' || message === rawMessage ? rawStack : rawStack.replaceAll(rawMessage, () => message));
+  const properties: Record<string, unknown> = issues !== undefined
+    ? { issues: issues.slice(0, MAX_COLLECTION_ITEMS).map(zodIssue) }
+    : ownProperties(value, nested, queryMessage === undefined ? ERROR_FIELDS : QUERY_ERROR_FIELDS);
   if (queryMessage !== undefined) properties.params = '[Redacted]';
   let cause: unknown;
   try {
