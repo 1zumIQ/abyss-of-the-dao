@@ -715,9 +715,8 @@ function restoreExtractedContent(args: {
       restoreRange.insertNode(fragment);
       return;
     }
-  } catch {
-    // continue to parent / root last resorts
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A failed strategy only selects the next one; the root fallback below always restores the text.
+  } catch {}
 
   try {
     if (insertParent.isConnected) {
@@ -728,9 +727,8 @@ function restoreExtractedContent(args: {
       }
       return;
     }
-  } catch {
-    // continue to end-anchor / root
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A failed strategy only selects the next one; the root fallback below always restores the text.
+  } catch {}
 
   try {
     if (endAnchor.node.isConnected) {
@@ -742,9 +740,8 @@ function restoreExtractedContent(args: {
         return;
       }
     }
-  } catch {
-    // fall through to root
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A failed strategy only selects the next one; the root fallback below always restores the text.
+  } catch {}
 
   // Ultimate fallback: message root — never leave match text detached.
   if (restoreRoot.isConnected) {

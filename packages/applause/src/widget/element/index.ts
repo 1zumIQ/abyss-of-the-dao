@@ -1,3 +1,4 @@
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { applauseWidgetText } from '../messages';
 import {
   type ApplauseEmbedAnchor,
@@ -52,7 +53,8 @@ function requireVersionPolicy(): ApplauseWidgetVersionPolicy {
   return configuredVersionPolicy;
 }
 
-export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): void {
+/** `timers` reach the surface runtime when this call installs it; tests pass virtual ones. */
+export function registerDaoyuanApplauseElement(surfaceWindow: Window = window, timers?: TimerPort): void {
   if (typeof HTMLElement === 'undefined' || typeof customElements === 'undefined') return;
   if (customElements.get(DAOYUAN_APPLAUSE_TAG)) return;
   const versionPolicy = requireVersionPolicy();
@@ -62,7 +64,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
   ) ?? DEFAULT_APPLAUSE_APP_ORIGIN;
   const surfaceHost = getApplauseSurfaceRuntime(surfaceWindow)
     ?? (surfaceWindow === window
-      ? installApplauseSurfaceRuntime(surfaceWindow, requestedOrigin)
+      ? installApplauseSurfaceRuntime(surfaceWindow, requestedOrigin, timers)
       : undefined);
   if (!surfaceHost) {
     throw new Error('DaoYuan applause surface runtime is not installed in the target window.');

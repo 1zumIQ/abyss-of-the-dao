@@ -1,7 +1,4 @@
 {
-  "daoyuan-effect/no-patched-time": {
-    "src/runtime/host.test.ts": 4
-  },
   "daoyuan-errors/no-silent-swallow": {
     "src/adapters/silly-tavern.ts": 1,
     "src/controller/controller.ts": 1,

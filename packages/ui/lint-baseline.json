@@ -1,13 +1,5 @@
 {
   "daoyuan-effect/no-patched-time": {
-    "src/components/app-entrance.test.tsx": 10,
     "src/components/toast.test.tsx": 7
-  },
-  "daoyuan-errors/no-silent-swallow": {
-    "src/components/code-block.tsx": 1,
-    "src/components/live-grid-reflow.ts": 1,
-    "src/components/route-error.tsx": 1,
-    "src/image/client.tsx": 1,
-    "src/lib/grid-reflow.ts": 2
   }
 }

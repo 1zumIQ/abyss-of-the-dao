@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { getSavedClientLocale, setClientLocale } from '@daoyuan/i18n/browser';
 import type { Locale } from '@daoyuan/i18n/core';
 import { replaceLocaleAddress } from '@daoyuan/i18n/react';
@@ -20,21 +21,23 @@ import { pathnameLocale, type LocaleBasePath } from '@daoyuan/i18n/routing';
  * projects its own address) controls the URL; the address is reconciled when
  * the pause ends.
  */
-export function LocaleAddress({ basePath = '', locale, paused = false }: Readonly<{
+export function LocaleAddress({ basePath = '', locale, paused = false, timers = systemTimers }: Readonly<{
   basePath?: LocaleBasePath;
   locale: Locale;
   paused?: boolean;
+  /** Times the settle where the browser has no idle callback (Safari); tests pass virtual ones. */
+  timers?: TimerPort;
 }>) {
   const pathname = usePathname();
 
   useEffect(() => {
     if (paused || window.parent !== window) return;
-    return afterDocumentSettles(() => {
+    return afterDocumentSettles(timers, () => {
       const explicit = pathnameLocale(window.location.pathname, basePath);
       if (explicit !== null && explicit === locale && getSavedClientLocale() === null) setClientLocale(explicit);
       replaceLocaleAddress(locale, basePath);
     });
-  }, [basePath, locale, pathname, paused]);
+  }, [basePath, locale, pathname, paused, timers]);
 
   return null;
 }
@@ -44,7 +47,7 @@ export function LocaleAddress({ basePath = '', locale, paused = false }: Readonl
  * boundaries still hydrating read the pathname the server rendered, so the
  * address must not change under them; later navigations settle at once.
  */
-function afterDocumentSettles(task: () => void): () => void {
+function afterDocumentSettles(timers: TimerPort, task: () => void): () => void {
   let cancelled = false;
   let cancelIdle = () => {};
   const runWhenIdle = () => {
@@ -53,8 +56,8 @@ function afterDocumentSettles(task: () => void): () => void {
       const handle = window.requestIdleCallback(() => { if (!cancelled) task(); }, { timeout: 2000 });
       cancelIdle = () => window.cancelIdleCallback(handle);
     } else {
-      const handle = window.setTimeout(() => { if (!cancelled) task(); }, 0);
-      cancelIdle = () => window.clearTimeout(handle);
+      const handle = timers.setTimeout(() => { if (!cancelled) task(); }, 0);
+      cancelIdle = () => { timers.clearTimeout(handle); };
     }
   };
   if (document.readyState === 'complete') runWhenIdle();

@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+
 import { ModalFrame } from '@daoyuan/modal/frame';
 import {
   ModalMedia,
@@ -55,6 +57,31 @@ function renderImage(request: ModalMediaRenderRequest<TestImage>) {
   );
 }
 
+const clock = installEffectTestClock();
+
+/**
+ * Animation frames the test runs by hand: jsdom paints no frames of its own
+ * that a test could wait for deterministically.
+ */
+function installFrames() {
+  let queued = new Map<number, FrameRequestCallback>();
+  let nextId = 1;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    const id = nextId++;
+    queued.set(id, callback);
+    return id;
+  });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { queued.delete(id); });
+  return {
+    /** Paints one frame: runs the callbacks queued before it. */
+    paint() {
+      const due = queued;
+      queued = new Map();
+      act(() => { for (const callback of due.values()) callback(0); });
+    },
+  };
+}
+
 function renderPortraitMedia(
   groups: readonly ModalMediaGroup<TestImage>[],
   isMobileViewport = false,
@@ -80,6 +107,7 @@ function renderPortraitMedia(
         )}
       />
     </ModalFrame>,
+    { wrapper: clock.Provider },
   );
 }
 
@@ -131,7 +159,7 @@ describe('modal image group projection', () => {
 
 describe('ModalPortraitControls', () => {
   afterEach(() => {
-    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('selects indices and resets to the first image across male, female, and special variants', () => {
@@ -160,16 +188,16 @@ describe('ModalPortraitControls', () => {
   });
 
   it('shows tap preview feedback after the next mobile paint', () => {
-    vi.useFakeTimers();
+    const frames = installFrames();
     renderPortraitMedia(projectCharacterModalImageGroups(characterImages), true);
 
     fireEvent.click(screen.getByRole('button', { name: 'portrait 2' }));
     expect(screen.getByRole('img', { name: 'NAI 立绘' })).toBeInTheDocument();
     expect(screen.queryByLabelText('NAI 立绘预览缩略图')).not.toBeInTheDocument();
 
-    act(() => {
-      vi.advanceTimersByTime(34);
-    });
+    frames.paint();
+    expect(screen.queryByLabelText('NAI 立绘预览缩略图')).not.toBeInTheDocument();
+    frames.paint();
 
     expect(screen.getByLabelText('NAI 立绘预览缩略图')).toBeVisible();
   });

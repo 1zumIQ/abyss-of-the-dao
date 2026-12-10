@@ -42,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   writeErrorReportingPreference(false);
+  vi.restoreAllMocks();
 });
 
 describe('route error screen', () => {
@@ -81,13 +82,17 @@ describe('route error screen', () => {
   });
 
   it('shows no diagnostics until a report resolves and keeps working when reporting fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const pending = deferred<string>();
+    const reportFailure = new Error('reporter unavailable');
     renderScreen({ report: () => pending.promise });
 
     expect(screen.queryByText('Diagnostics')).toBeNull();
-    await act(async () => { pending.reject(new Error('reporter unavailable')); });
+    await act(async () => { pending.reject(reportFailure); });
     expect(screen.queryByText('Diagnostics')).toBeNull();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+    // The failed report is not swallowed: the console keeps its cause.
+    expect(warn).toHaveBeenCalledWith(expect.any(String), reportFailure);
   });
 
   it('offers the upload switch only when the deployment can send diagnostics', async () => {

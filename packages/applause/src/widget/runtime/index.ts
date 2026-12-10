@@ -142,6 +142,8 @@ type SurfaceRuntimeWindow = Window & {
 export function installApplauseSurfaceRuntime(
   surfaceWindow: Window,
   appOrigin: string = DEFAULT_APPLAUSE_APP_ORIGIN,
+  /** The runtime's timers; tests pass virtual ones. Defaults to the page window's. */
+  timers?: TimerPort,
 ): ApplauseSurfaceRuntimeHost {
   const normalizedOrigin = normalizeHttpOrigin(appOrigin)
     ?? DEFAULT_APPLAUSE_APP_ORIGIN;
@@ -156,7 +158,7 @@ export function installApplauseSurfaceRuntime(
 
   const host: ApplauseSurfaceRuntimeHost = {
     appOrigin: normalizedOrigin,
-    runtime: new ApplauseSurfaceRuntime(normalizedOrigin, surfaceWindow),
+    runtime: new ApplauseSurfaceRuntime(normalizedOrigin, surfaceWindow, timers),
   };
   Object.defineProperty(runtimeWindow, SURFACE_RUNTIME_KEY, {
     configurable: true,
@@ -195,6 +197,11 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private passiveRetryAt = 0;
   /** The page window's own timers: the runtime lives in that window, and loads no Effect. */
   private readonly timers: TimerPort;
+  /**
+   * Timers for the shared regional probe, only when a caller chose them. By
+   * default the probe keeps the timers of the window that owns it.
+   */
+  private readonly probeTimers: TimerPort | undefined;
   private readyTimer: TimerHandle | undefined;
   private restoreFocusTo?: DaoyuanApplauseElementPort;
   private state: ApplauseRuntimeState = 'idle';
@@ -202,9 +209,10 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   constructor(
     readonly appOrigin: string,
     private readonly surfaceWindow: Window,
-    timers: TimerPort = surfaceWindowTimers(surfaceWindow),
+    timers?: TimerPort,
   ) {
-    this.timers = timers;
+    this.timers = timers ?? surfaceWindowTimers(surfaceWindow);
+    this.probeTimers = timers;
     this.surfaceDocument = surfaceWindow.document;
   }
 
@@ -275,7 +283,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       return;
     }
 
-    this.pending = new PendingApplauseGesture(intent);
+    this.pending = new PendingApplauseGesture(intent, () => this.timers.now());
     element.dataset.holdState = 'arming';
     this.prepare('active');
   }
@@ -349,7 +357,8 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       this.startReadyDeadline();
     }
     if (inFlight) return;
-    void probeRegionalAvailability(this.surfaceWindow, this.appOrigin).then((state) => {
+    const probeOptions = this.probeTimers === undefined ? {} : { timers: this.probeTimers };
+    void probeRegionalAvailability(this.surfaceWindow, this.appOrigin, probeOptions).then((state) => {
       if (this.preparation !== attempt) return;
       if (!this.hasEligibleElement() || (attempt.mode === 'passive' && state !== 'available')) {
         this.teardownFrame();
