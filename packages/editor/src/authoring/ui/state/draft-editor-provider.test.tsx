@@ -23,6 +23,8 @@ import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@daoyuan/valid
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { withSessionHistoryMarker, type SessionHistoryMarker } from '@daoyuan/workshop-client/browser/session-history';
+import { installWorkshopHistoryTracker } from '@daoyuan/workshop-client/browser/session-history-tracker';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { useDraftWebMcpStructuralAnchor } from '../webmcp/DraftWebMcpProvider';
 import {
@@ -32,6 +34,7 @@ import {
   useDraftSection,
   type DraftSectionController,
 } from './draft-editor-provider';
+import { messages } from '../messages';
 import type { DraftSectionAdapter } from './draft-mutation-coordinator';
 
 type Value = Readonly<{ text: string }>;
@@ -183,6 +186,11 @@ function installModelContext() {
   return activeTools;
 }
 
+/** The history state the Workshop tracker writes for an entry at `marker`. */
+function sessionStateAt(marker: SessionHistoryMarker): unknown {
+  return withSessionHistoryMarker(null, marker);
+}
+
 const sectionAdapter = (text: string): DraftSectionAdapter<Value> => ({
   load: async () => ({ revision: 1, value: { text } }),
   save: async (_value, revision) => ({ revision: revision + 1, changed: true }),
@@ -266,6 +274,50 @@ describe('DraftEditorProvider held traversals', () => {
       expect(section.readSnapshot()).toMatchObject({ state: 'clean', value: { text: 'changed' } });
     } finally {
       Reflect.deleteProperty(window, 'navigation');
+      consoleError.mockRestore();
+    }
+  });
+
+  it('abandons a held Back navigation that another navigation supersedes, without a report', async () => {
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
+    // A report would also record the failure in the page console.
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Without the Navigation API the guard reads the session markers the tracker writes.
+    const tracker = installWorkshopHistoryTracker(window);
+    window.history.pushState({}, '', window.location.href);
+    const here = tracker.current!;
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    const pendingMessage = translate(messages, 'en', 'drafteditorprovider.savingChangesNavigationWillContinueAutomatically');
+    try {
+      let section!: DraftSectionController<Value>;
+      function TraversalProbe() {
+        section = useDraftSection('basic', { revision: 1, value: { text: 'basic' } }, sectionAdapter('basic'));
+        return null;
+      }
+      render(<LocaleProvider><ToastProvider>
+        <DraftEditorProvider draftId="draft-superseded" revision={1}><TraversalProbe /></DraftEditorProvider>
+      </ToastProvider></LocaleProvider>);
+      act(() => section.update({ text: 'changed' }));
+
+      act(() => {
+        window.dispatchEvent(new PopStateEvent('popstate', {
+          state: sessionStateAt({ ...here, position: here.position - 1 }),
+        }));
+      });
+      // The guard holds the traversal and restores this entry before it saves.
+      expect(go).toHaveBeenCalledWith(1);
+      expect(await screen.findByText(pendingMessage)).toBeInTheDocument();
+
+      // A second Back lands outside the tracked session, where the guard cannot redirect.
+      act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+
+      await waitFor(() => expect(screen.queryByText(pendingMessage)).not.toBeInTheDocument());
+      expect(go).toHaveBeenCalledOnce();
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(reporter.reports).toEqual([]);
+    } finally {
+      go.mockRestore();
       consoleError.mockRestore();
     }
   });

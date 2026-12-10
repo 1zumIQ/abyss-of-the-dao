@@ -90,9 +90,21 @@ function browserNavigation(browser: Window): BrowserNavigation | null {
   return candidate as BrowserNavigation;
 }
 
-/** Restoring or replaying a held traversal ends this way when the editor unmounts first. */
-function editorClosedBeforeReplay(): DOMException {
-  return new DOMException('The draft editor closed before the navigation was replayed', 'AbortError');
+/** How a held traversal ends before it is replayed. */
+type HeldTraversalEnd = 'closed' | 'superseded';
+
+/**
+ * Ends restoring or replaying a held traversal: the editor closed, or another
+ * navigation superseded it by landing on an entry the guard cannot redirect
+ * from. Neither is a failure, so both are aborts.
+ */
+function heldTraversalAbandoned(end: HeldTraversalEnd): DOMException {
+  return new DOMException(
+    end === 'closed'
+      ? 'The draft editor closed before the held navigation was replayed'
+      : 'Another navigation superseded the held navigation',
+    'AbortError',
+  );
 }
 
 const PUBLICATION_POLL_INTERVAL = '5 seconds';
@@ -522,7 +534,7 @@ export function DraftEditorProvider({
     type PendingTraversal = {
       target: SessionHistoryMarker;
       resolve: () => void;
-      reject: () => void;
+      reject: (end: HeldTraversalEnd) => void;
     };
     let restoring: PendingTraversal | null = null;
     let replaying: PendingTraversal | null = null;
@@ -559,7 +571,7 @@ export function DraftEditorProvider({
         const { reject } = replaying;
         replaying = null;
         setCurrentMarker(destination);
-        reject();
+        reject('superseded');
         return;
       }
 
@@ -576,7 +588,7 @@ export function DraftEditorProvider({
         const { reject } = restoring;
         restoring = null;
         setCurrentMarker(destination);
-        reject();
+        reject('superseded');
         return;
       }
 
@@ -622,7 +634,7 @@ export function DraftEditorProvider({
       const origin = currentMarker!;
       const intendedDestination = destination!;
       const restored = new Promise<void>((resolve, reject) => {
-        restoring = { target: origin, resolve, reject: () => reject(editorClosedBeforeReplay()) };
+        restoring = { target: origin, resolve, reject: (end) => reject(heldTraversalAbandoned(end)) };
       });
       history.go(-delta);
 
@@ -633,13 +645,14 @@ export function DraftEditorProvider({
           replaying = {
             target: intendedDestination,
             resolve,
-            reject: () => reject(editorClosedBeforeReplay()),
+            reject: (end) => reject(heldTraversalAbandoned(end)),
           };
         });
         history.go(delta);
         await replayed;
-        // Restoring or replaying rejects only when the provider unmounts, and
-        // then nobody is left to navigate.
+        // Restoring or replaying rejects with an abort when the provider
+        // unmounts or another navigation supersedes this one, which then
+        // decides where the author is.
       })().catch(reportDraftNavigationReplayFailure).finally(() => {
         navigationPending.current = false;
         setFlushPendingNavigation(false);
@@ -650,8 +663,8 @@ export function DraftEditorProvider({
     return () => {
       active = false;
       window.removeEventListener('popstate', popState, true);
-      restoring?.reject();
-      replaying?.reject();
+      restoring?.reject('closed');
+      replaying?.reject('closed');
       restoring = null;
       replaying = null;
     };
