@@ -10,7 +10,7 @@
 >
 > [Vitest and Workflow testing](./2026-07-19-vitest-and-workflow-testing.md) supersedes only the section 13 Jest choice.
 >
-> Amended by [Wiki migration](./2026-07-29-wiki-vinext-cloudflare.md), [Workshop migration](./2026-07-30-workshop-vinext-cloudflare.md), [Workers Builds](./2026-08-01-cloudflare-workers-builds-github.md), [Check IP migration](./2026-08-04-check-ip-vinext-cloudflare.md), [post-launch compatibility](./2026-08-30-workshop-post-launch-compatibility.md), [Retiring the Workshop Vercel target](./2026-10-20-retire-workshop-vercel-target.md), the capability-ownership amendment in [Capability packages and Domain consolidation](./2026-10-24-capability-packages-and-domain-consolidation.md) (owner: [capability-package specification](../architecture/capability-package-boundaries.md)), and [One `daoyuan` CLI](./2026-11-03-daoyuan-cli-single-entry.md); the stable specification owns current state.
+> Amended by [Wiki migration](./2026-07-29-wiki-vinext-cloudflare.md), [Workshop migration](./2026-07-30-workshop-vinext-cloudflare.md), [Workers Builds](./2026-08-01-cloudflare-workers-builds-github.md), [Check IP migration](../architecture/project-structure.md#44-check-ip), [post-launch compatibility](./2026-08-30-workshop-post-launch-compatibility.md), [Retiring the Workshop Vercel target](./2026-10-20-retire-workshop-vercel-target.md), the capability-ownership amendment in [Capability packages and Domain consolidation](./2026-10-24-capability-packages-and-domain-consolidation.md) (owner: [capability-package specification](../architecture/capability-package-boundaries.md)), and [One `daoyuan` CLI](./2026-11-03-daoyuan-cli-single-entry.md); the stable specification owns current state.
 
 ## Context
 

@@ -9,157 +9,6 @@ manifest, the five capabilities retired through 1.4.7, the adjacent
 Cloudflare adapter and Response Store corrections (A01–A06), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
 
-The review recorded on **2026-10-18** used:
-
-| Item | Reviewed value |
-| --- | --- |
-| Packages | `vinext@1.1.0`, `@vinext/cloudflare@1.1.0` |
-| Installation contract | Schema 14, fourteen vinext capabilities |
-| Local branch and committed base | `preview-cf`, `792372e92ba8210542a95dc259f4bec952e63742` |
-| UI integration | Merge of `3896b8b97` into `7565449d8`, recorded by `792372e92` |
-| Additional reviewed changes | Context-free loading-shell normalization, empty-slot classification, and associated regressions were uncommitted at review time |
-| Vinext patch SHA-256 | `af4baf9da99ff8d9366893ff0b6f0b8906b0e755aeb36bf32b52f37b3347d320` |
-| Cloudflare adapter patch SHA-256 | `4b6ad77dfbd2403c8a812360561f60ca19194e57fb266e33b4a826cffc971931` |
-| Deployment evidence | Local builds and runtimes only; no push or deployment in this review |
-
-These are a dated evidence snapshot, not a claim that later working trees or
-deployments contain the same bytes. The [patch][vinext-patch], [adapter patch][cf-patch],
-[lockfile][lockfile], and [installed-capability verifier][verifier] determine the
-current implementation. The V11 extension, V14, associated regressions and this
-record are delivered together in the commit that introduces this file. Resolve
-that delivery commit from Git without embedding a commit's own hash in its contents:
-
-```sh
-git log --diff-filter=A --format='%H %s' -- docs/development/vinext-patch-regression-tracking.md
-```
-
-The pre-commit review baseline above remains historical. Local delivery does not
-establish deployment acceptance.
-
-### Vinext 1.3.0 upgrade
-
-The upgrade recorded on **2026-10-23** moved the installation to:
-
-| Item | Value |
-| --- | --- |
-| Packages | `vinext@1.3.0`, `@vinext/cloudflare@1.2.0`, `@cloudflare/workers-response-store@1.1.2` |
-| Framework peers | React, React DOM and `react-server-dom-webpack` 19.3.1; `@vitejs/plugin-rsc` 0.5.38 |
-| Installation contract | Schema 15, twelve vinext capabilities |
-| Retired capabilities | V04 and V05, now owned by the published release ([#190][issue-190]) |
-| Consumers | Wiki, Workshop and Check IP resolve the same `vinext` and plugin-rsc versions; `pnpm peers check` reports no issues |
-
-Plugin-rsc 0.5.38 vendors the newer Flight codec, so the Check IP Worker, which
-does not declare `react-server-dom-webpack`, uses the same codec generation as
-Wiki and Workshop. The regenerated patches were ported hunk by hunk against the
-published 1.3.0 and 1.2.0 `dist` files; each retained capability's linked
-regressions passed against the installed patched packages. The delivery commit
-is the one that introduces `patches/vinext@1.3.0.patch`:
-
-```sh
-git log --diff-filter=A --format='%H %s' -- patches/vinext@1.3.0.patch
-```
-
-Vinext 1.3.0 also contains upstream [cloudflare/vinext#3717][upstream-3717]: the
-Flight preload-hint normalizer forwards an incomplete non-hint row instead of
-carrying and rescanning it until its newline arrives ([#191][issue-191]). The
-issue's direct reproduction against the installed package produced 1,368 output
-chunks for 1,368 input chunks, the first after two input chunks, with identical
-SHA-256. The 1.4 series subsequently removed the stylesheet-hint transform
-([#4242](https://github.com/cloudflare/vinext/pull/4242)), so the normalizer and
-its two dedicated tests no longer exist; no replacement buffering transform is added.
-
-Historical origins below were traced through local Git diffs and commit messages.
-An origin identifies the retained implementation lineage; it does not imply that
-every original incident had a separate Issue or that the same code survived every
-framework upgrade. Inspect a cited change with `git show <commit> -- patches`.
-
-### Vinext 1.4.3 upgrade
-
-The upgrade on **2026-11-05** uses `vinext@1.4.3`,
-`@vinext/cloudflare@1.3.3` and `@cloudflare/workers-response-store@1.1.5`.
-React 19.3.1 and plugin-rsc 0.5.38 remain compatible. Installation schema 16
-identifies ten retained capabilities plus the new V15 correction; V09 and V11
-are now upstream-owned. The two adapter corrections remain local. Schema 17
-(2026-11-12) adds V16, schema 18 (2026-11-21) adds V17 and schema 19
-(2026-11-22) adds V18. Schema 20 (2026-12-01) adds V19 to the same package versions.
-
-V07 also preserves a Route Handler's complete request identity before cache
-lookup. Upstream [#4445](https://github.com/cloudflare/vinext/pull/4445) drops
-handler queries on the assumption that reading a URL makes the response
-uncacheable. V07 intentionally allows an explicit public provider policy for
-URL-dependent responses, so applying that new keying would conflate different
-queries or skip validation on a warm entry. Metadata routes keep upstream's
-query-free identity. The existing public JSON regression warms rankings and
-then requires `?unexpected=1` to remain an uncached 400.
-
-V13 keeps upstream's new optimistic-template params and segment-state rebinding
-while retaining response-owned route identity for hidden locale rewrites.
-The adapter port preserves upstream's intercepted response params and coordinated
-HTML/RSC fill and regeneration, alongside local validator ownership and purge
-failure propagation. Ordinary no-loading-boundary prefetches now return only
-the route tree, without rendering layouts; their response is not a reusable
-loading template or a stored shell. The built-artifact regression distinguishes
-this Lore response from Fortunes' cacheable loading boundary.
-
-The built-artifact Gallery modal regression also exposed V15: middleware response
-headers now enter the request context, and source/target `Vary` differs when only
-the detail route negotiates Markdown. Comparing those response negotiation fields
-rejected the otherwise valid hidden-locale source with 404. The source guard now
-ignores only `Vary`, retaining other request-header, cookie and authorization
-checks. A focused locale/cache regression covers this request-stage failure.
-
-Local verification for the upgrade baseline, before the P2 follow-up below:
-
-| Gate | Result |
-| --- | --- |
-| Installed framework/adapter regressions and public JSON integration | 12 files, 134 tests passed |
-| `pnpm check` | 112 static tasks and 56 test/workflow tasks passed; existing provider-only skips remain |
-| `pnpm build:cloudflare` | All 6 build tasks passed |
-| `pnpm peers check` | No peer dependency issues |
-| Wiki production-artifact browser/HTTP selection | 18 Chromium tests passed, including the new route-tree-only prefetch expectation |
-| Workshop production-artifact selection | 5 Chromium tests passed; startup also verifies local public HTTP/cache, conditional requests and signed Registry semantics |
-| Installation integrity | Installed patched files match both regenerated patches |
-
-Upgrade baseline patch SHA-256 values are
-`43b80c7732c2753c0abafaa9366fcde86dc24fdc244ed9baeb975ecf1f319964`
-for vinext and
-`0b8b488c50788356292d199288804ce3b76313b2dd5c9d96c22f674bcaa15378`
-for the Cloudflare adapter. Wiki ran the fresh artifact on Miniflare with local
-Response Store resources and synthetic provider configuration; Workshop used its
-existing signed local fixture. These results establish no deployment, real
-provider availability, deployed edge-purge behavior, WebKit acceptance or measured
-performance improvement.
-
-The P2 follow-up derives template params from the same internal response path
-used for route matching. One added manifest regression checks hidden-locale
-parameter extraction and cross-version layout rebinding; the six-test manifest
-suite, `pnpm check` and `pnpm build:cloudflare` pass. The updated vinext patch SHA-256 is
-`53de29115e5d409cc18fe7edce4e9b51f4ad8c14c7451f97bb74a96eb1a02626`.
-
-Pre-commit cache/ISR verification on the updated patch:
-
-- The 12 focused framework/adapter/public JSON files pass all 135 tests.
-- The current Wiki artifact, with real local R2/SQLite Response Store resources,
-  fills English and Chinese HTML from MISS to HIT and seeds the matching RSC
-  entries during the same render. Stored validators answer 304 and 412; session
-  responses remain private and bypass storage.
-- The existing weekly `revalidatePath` route invalidates both Gallery locales
-  in the backing store. Subsequent HTML reads go MISS to HIT with new ETags,
-  their RSC counterparts publish new revisions too, and an unrelated Fortunes
-  page retains its original HIT and ETag.
-- A temporary two-second ISR page built with the installed patched packages
-  serves the old generation at expiry, regenerates in the background, then
-  publishes matching new HTML/RSC generations and revision-specific ETags.
-- The Workshop artifact runner verifies lazy public-page ISR and conditional
-  requests against its signed local fixture; the completed-prefetch browser
-  regression passes on the updated patch.
-
-Miniflare does not provide `ctx.cache`: the Wiki invalidation request therefore
-returns 500 when native edge purge cannot be acknowledged, as the retained
-failure-propagation patch requires. Backing-store invalidation and refill still
-complete. This is not successful edge-purge or deployed acceptance evidence.
-The short-TTL fixture and operation scripts live outside the repository.
-
 ### Vinext 1.4.7 upgrade
 
 On 2026-12-02, [#753](https://github.com/1zumIQ/abyss-of-the-dao/issues/753)
@@ -274,50 +123,6 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   outside, rewritten, and ownerless cases; [Wiki prefetch regressions][budget-tests]
   and [modal routing][modal-tests] cover ordinary and intercepted navigation.
 
-### V04 — `browser-route-manifest-projection` (retired in 1.3.0)
-
-- **Retirement:** Published 1.3.0 encodes the browser manifest in its own
-  module (`toBrowserRouteManifestWire`/`decodeBrowserRouteManifest`), ships the
-  same six maps and route/layout/slot/interception/root-boundary fields, prunes
-  unused records and validates the decoded shape in the navigation runtime. The
-  local projector, its runtime map list and its duplicate declarations were
-  removed. The [manifest tests][manifest-tests] now execute the generated
-  manifest module and decode it as the browser does; their server-only exclusion,
-  loading-layout, encoded-param, dynamic-template and registration checks still pass.
-- **Origin:** `fb003738d` reduced the browser graph. `3d13c43db` aligned runtime
-  validation, `10c6602c8` aligned declarations, and `12e33a053` restored fields
-  required by optimistic loading after the beta9 upgrade.
-- **Original problem:** Sending the complete server graph adds unused payload.
-  Over-trimming it, or leaving runtime validation/types inconsistent with the
-  projection, breaks bootstrap registration, route params, or loading preservation.
-- **Design and owner:** `dist/entries/app-browser-entry.js` projects route/layout
-  fields; `dist/client/navigation-runtime.js` and `.d.ts` accept the same shape.
-  Route `paramNames` and layout `id`, `patternParts`, and `rootBoundaryId` remain.
-- **Interaction:** V13 uses these retained route and layout fields. The combined
-  patch preserves the projection and does not introduce a dependency on omitted maps.
-- **Regression evidence:** [Manifest projection tests][manifest-tests] execute the
-  generated bootstrap and real installed consumers, including omitted mounted
-  layouts, encoded params, direct dynamic templates, and runtime registration.
-
-### V05 — `cache-control-no-transform` (retired in 1.3.0)
-
-- **Retirement:** The only production authors are the Registry pointer and
-  Wiki search Route Handlers. Published admission keeps their authored browser
-  policy, including `no-transform`, both under an explicit storage veto and when
-  their public provider policy is admitted. The [admission tests][admission-tests]
-  cover both paths with body and ETag identity. The removed ordinary-page test
-  exercised a synthetic page policy that no production page authors.
-- **Origin:** `fccd85d8c` retained application byte contracts while adopting beta9
-  completed-response admission; `6a9764a2f` adapted the patch to vinext 1.1.0.
-- **Original problem:** Replacing cache headers can discard `no-transform`, which
-  protects Registry pointer and search resource bytes and ETag semantics.
-- **Design and owner:** `dist/server/cache-control.js` preserves one effective
-  `no-transform` directive while the existing code selects storage/browser policy.
-- **Interaction:** V11 changes eligible request normalization, not this response
-  constraint. `no-transform` does not override private/no-store or admission vetoes.
-- **Regression evidence:** [Completed-response admission tests][admission-tests]
-  cover the directive, provider policy, tags, response bodies, and final vetoes.
-
 ### V06 — `active-request-scope-exit`
 
 - **Origin:** `74b1d93c6` added the fix to beta9; `6a9764a2f` retained it for 1.1.0,
@@ -346,7 +151,9 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
 - **Interaction:** V11 is an App-page request normalization change; it does not
   expand the Handler exception or grant shared caching to private pages.
   Since 1.4.3, Handler dispatch keeps the complete request cache identity rather
-  than upstream's query-free identity; metadata dispatch remains upstream-owned.
+  than upstream's query-free identity ([#4445](https://github.com/cloudflare/vinext/pull/4445)),
+  which assumes a handler reading its URL is never admitted; applying it would
+  conflate different queries. Metadata dispatch remains upstream-owned.
 - **Regression evidence:** [Admission tests][admission-tests], [encoded Handler
   tests][encoded-tests], and [public JSON route tests][json-tests] retain policy,
   invalid-input, private-response, method, and query coverage.
@@ -366,24 +173,6 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
 - **Regression evidence:** [Gallery modal routing][modal-tests] covers changed
   source contexts; [reopening/history checks][scroll-tests] retain response reuse.
 
-### V09 — `browser-search-params-identity` (retired in 1.4.3)
-
-- **Retirement:** Upstream [#4250](https://github.com/cloudflare/vinext/pull/4250)
-  reads committed browser search params after hydration and preserves object
-  identity when browser and hydrated queries agree. The local snapshot hunk is
-  removed; query, locale and history regressions remain.
-- **Origin:** `c59a78e78`, alongside removal of the redundant Gallery query adapter.
-- **Original problem:** A retained server navigation context could keep supplying
-  stale search params after hydration, leaving sorting/filter controls out of
-  sync with the committed browser URL.
-- **Design and owner:** `getSearchParamsSnapshot` in `dist/shims/navigation.js`
-  reads committed browser state after hydration. SSR/hydration still use the
-  separate server snapshot, including server-rewritten queries.
-- **Interaction:** V13 adds metadata lookup in the same module but retains the
-  snapshot behavior. V11 does not replace application query identity with `_rsc`.
-- **Regression evidence:** [Gallery query-state tests][query-tests], [locale
-  history/input tests][locale-tests], and [modal background tests][modal-tests].
-
 ### V10 — `encoded-route-handler-cache-identity`
 
 - **Origin:** `10cc122ee`.
@@ -400,37 +189,6 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
 - **Regression evidence:** [Encoded Handler tests][encoded-tests] distinguish
   literal, encoded, percent-case and query variants, malformed encodings,
   response vetoes, ISR keys, and Handler conditional/Range bypasses.
-
-### V11 — `context-free-rsc-cache` (retired in 1.4.3)
-
-- **Retirement:** Upstream [#4253](https://github.com/cloudflare/vinext/pull/4253)
-  accepts resolved rewrite matches during canonical RSC normalization.
-  Loading-boundary shells retain canonicalization and locale separation.
-  Upstream [#4501](https://github.com/cloudflare/vinext/pull/4501) makes ordinary
-  no-loading-boundary prefetches route-tree-only, so extending cached-shell
-  normalization to those responses is obsolete. The full local normalization
-  hunk is removed. Unit coverage retains actual loading-boundary cache isolation;
-  the browser/HTTP regression verifies the uncached Lore route tree separately.
-- **Origin:** `f418ee1b4` added `rewritten-navigation-rsc-cache` for complete
-  navigation after locale rewrites. The reviewed 2026-10-18 working changes extend
-  it to loading shells and rename the capability; those changes were not yet committed.
-- **Original problem:** A `resolved` locale rewrite failed the normalization gate.
-  Source router state, Next-Url and the state fingerprint then prevented shared
-  admission. The earlier fix only covered `navigation`; loading-shell prefetches
-  remained MISS. Lore also lacked the route-level loading-boundary eligibility flag.
-- **Former design and owner:** The local hunk in `dist/server/app-rsc-handler.js` used the existing canonical
-  request helpers for ordinary or resolved, non-intercepted App-page RSC requests
-  without mounted slots. It retained shell mode, recomputed `_rsc`, and permitted
-  normalization without a loading boundary, subject to final storage proof.
-- **Interaction:** Full RSC, loading shells, and locales stayed separate. Raw-request
-  matches, actual slots/interceptions and final private/error vetoes stayed excluded.
-  This normalization never created a `LoadingBoundary` marker or disabled V13's
-  template acceptance and route-identity checks.
-- **Regression evidence:** [Locale/cache tests][locale-cache-tests] retain
-  loading-boundary locale separation, replay and private responses.
-  [Canonical request tests][canonical-tests] retain helper-level context exclusions.
-  [Real built-RSC tests][budget-tests] retain source-state headers and verify
-  shell hits, body stability, and separation from complete navigation.
 
 ### V12 — `locale-independent-client-state`
 
@@ -492,23 +250,6 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   components. [Built browser tests][budget-tests] cover open/switch/close context;
   [modal history][modal-tests] and [scroll checks][scroll-tests] preserve background,
   reopening, optimistic modal surfaces and back/forward behavior.
-
-### V15 — `interception-source-response-vary` (retired in 1.4.7)
-
-- **Origin:** Vinext 1.4.3 upgrade on 2026-11-05; exposed by the existing
-  Gallery modal and Chinese modal production-artifact regressions.
-- **Original problem:** Upstream now mirrors ordinary middleware response
-  headers onto the downstream request. Gallery advertises language negotiation,
-  while character details additionally negotiate `Accept`. Replaying the public
-  Gallery source through locale middleware changes that mirrored `Vary` and
-  caused the interception-source guard to return 404.
-- **Retirement:** 1.4.7 runs source middleware in its own request context and
-  applies its access decision independently. Upstream removed the source/target
-  header comparison, superseding the local exception for `Vary`. [cloudflare/vinext#4650][upstream-4650]
-- **Regression evidence:** [Locale/cache tests][locale-cache-tests] run the real
-  proxy and request stage with differing response negotiation. [Gallery modal
-  routing][modal-tests], [Chinese modal routing][locale-tests], and [mounted-slot
-  context][budget-tests] exercise the built browser path.
 
 ### V16 — `external-history-restore-url-state`
 
@@ -900,43 +641,17 @@ objects written by this patch for any version namespace it reuses.
 | Custom canonical client-reuse policy from `2c57c7481` | Upstream canonical RSC request helpers, with V11 retired in 1.4.3 | Do not reintroduce parallel application header/cache logic or cached shells for ordinary routes without loading boundaries |
 | Public middleware pass-through exception from `a44b63c2b` | 1.1.0 request/response stages in `6a9764a2f` | Routing/access control must still run before shared response reuse |
 | Legacy direct Workers Cache purge path | Official Response Store invalidation | Preserve A01's acceptance check and the existing caller's retry responsibility |
-| V04 browser manifest projector | Published 1.3.0 browser manifest module | Do not reintroduce a second projection or runtime map list |
-| V05 `no-transform` reinsertion | Published 1.3.0 Route Handler browser policy | Pages that need the directive must author it at their owner and add a regression |
-| V09 browser query snapshot | Published 1.4.3 browser/hydration snapshots | Keep browser query and SSR hydration coverage |
-| V11 rewritten RSC normalization | Published 1.4.3 canonicalization and route-tree-only prefetch | Preserve locale separation and real loading-boundary behavior |
-| V15 interception Vary exception | Source middleware uses its own context in 1.4.7 ([upstream #4650][upstream-4650]) | Keep the locale rewrite and target Vary regression |
+| V04 `browser-route-manifest-projection` | Published 1.3.0 browser manifest module ([#190][issue-190]) | Do not reintroduce a second projection or runtime map list |
+| V05 `cache-control-no-transform` reinsertion | Published 1.3.0 Route Handler browser policy ([#190][issue-190]) | Pages that need the directive must author it at their owner and add a regression |
+| V09 `browser-search-params-identity` snapshot | Published 1.4.3 browser/hydration snapshots ([upstream #4250](https://github.com/cloudflare/vinext/pull/4250)) | Keep browser query and SSR hydration coverage |
+| V11 `context-free-rsc-cache` normalization | Published 1.4.3 canonicalization ([upstream #4253](https://github.com/cloudflare/vinext/pull/4253)) and route-tree-only prefetch ([upstream #4501](https://github.com/cloudflare/vinext/pull/4501)) | Preserve locale separation and real loading-boundary behavior |
+| V15 `interception-source-response-vary` exception | Source middleware uses its own context in 1.4.7 ([upstream #4650][upstream-4650]) | Keep the locale rewrite and target Vary regression |
 
 The installation manifest is separate from these runtime/wire contracts. Its
 schema and capability tuple are current-only package metadata, installed together
 with the patch and lockfile. Schema 21 identifies the fourteen installed capabilities.
 
 ## Recorded regression review
-
-### Results for the reviewed patch hashes
-
-The following gates passed during the implementation/combination review on
-2026-10-18. This documentation pass checked their saved output and patch identity;
-it did not rerun the full suites solely for prose changes.
-
-| Gate | Recorded result | What it establishes |
-| --- | --- | --- |
-| Vinext and adapter focused suites | 11 files, 90 tests passed | Installed patch behavior, admission, identities, projection, scope isolation and adapter contracts |
-| `pnpm check` | 43 static-check tasks and 36 test tasks successful | Repository type/lint/boundary checks and configured unit/workflow gates; some tasks used Turbo cache |
-| Wiki unit tests within the full gate | 1,843 passed, 34 skipped | Current configured Wiki unit coverage; skipped provider tests are not accepted as passed |
-| Workshop unit tests within the full gate | 5,668 passed, 3 skipped | Current configured Workshop unit coverage |
-| `pnpm build:cloudflare` | 5 tasks successful | Current default build and artifact constraints |
-| Wiki production-artifact browser selection | 18 passed in Chromium | Loading/skeleton routing, cache representations, locale/query/history, empty/active modal behavior |
-| Workshop production-artifact browser selection | 5 passed in Chromium | Known shell, completed prefetch, unresolved-target preservation and private route/API behavior |
-| Final E2E typecheck/lint and diff integrity | Passed | Final test edits typecheck/lint; no unresolved conflict or whitespace errors |
-| Installation/merge integrity | Passed | Both patch hashes agree with the lockfile; fourteen installed capabilities; UI runtime hunks and both restored cache hunks preserved |
-
-The earlier HTTP replay used real source-state headers and the framework's
-`createRscRequestUrl()`, without test-side canonicalization. English and Chinese
-variants of Lore, Fortunes, Gallery and Changelog, for both full RSC and loading
-shells, produced sixteen MISS -> HIT -> HIT sequences with identical body hashes
-within each sequence. The combined review retained the same server correction
-and reran the built Lore/Fortunes shell and full-response separation regressions.
-This does not claim byte equality across different builds.
 
 ### Behavioral requirements retained by the browser tests
 
@@ -951,16 +666,10 @@ This does not claim byte equality across different builds.
 | Query and encoded URL variants | Controls follow the committed URL; Handler-observable URL variants remain separately keyed |
 | Dynamic/private/error response or actual slot context | Shared-cache admission remains rejected |
 
-Test repairs made during the review preserved these requirements: language tests
-select the combobox in the active Settings panel instead of an obsolete label;
-modal tests distinguish `aria-modal="true"` content from notification dialogs;
-loading tests hold an actual navigation response after obtaining a known shell
-instead of assuming network throttling will necessarily expose a fallback on HIT.
-
 ### Reproduction entrypoints
 
 The focused suites live under `apps/wiki/tooling/build/vinext`. Run the
-unit regression suites and the capability verifier linked by this document using
+unit regression suites and the [capability verifier][verifier] linked by this document using
 the Wiki `vitest run` command. Use the existing root `pnpm check` and
 `pnpm build:cloudflare` gates when the runtime patch changes.
 
@@ -1022,28 +731,13 @@ projection or loading changes, exercise the real generated manifest and pending
 browser transition. For cache changes, exercise the owning response stage/store
 and distinguish local backing-store evidence from deployed edge evidence.
 
-| Review date | Baseline / change | Outcome and next update |
-| --- | --- | --- |
-| 2026-10-18 | `792372e92` plus the two reviewed uncommitted cache corrections; hashes above | No remaining newly introduced product regression found in the recorded scope; this remains the pre-commit review snapshot. |
-| 2026-10-18 | Commit introducing this file, identified by the Git query above | V11 extension, V14, regression tests and this tracking record delivered together locally. No push or deployment. |
-| 2026-10-23 | Commit introducing `patches/vinext@1.3.0.patch` | Upgrade to vinext 1.3.0 and adapter 1.2.0; V04/V05 retired, twelve capabilities ported. Local verification only; no deployment. |
-| 2026-10-23 | Following A02 rework | Stored pages answer validation from their stored validator; Handler conditionals still reach the handler. Local verification only; no deployed CPU measurement. |
-| 2026-11-05 | Vinext 1.4.3, adapter 1.3.3 and Response Store 1.1.5 | V09/V11 retired; ten capabilities retained, V15 added, both adapter corrections ported. Local checks/build and 23 built-artifact browser tests passed; no deployment or performance claim. |
-| 2026-11-12 | V16 added to vinext 1.4.3; schema 17 | External history entries restore with their own URL state. Local dev-server browser checks only; no built-artifact run or deployment. |
-| 2026-11-21 | V17 added to vinext 1.4.3; schema 18 | Contextual loading shells of routes without a loading boundary skip the Response Store. Focused installed-runtime tests only; no built-artifact run or deployment. |
-| 2026-11-22 | V18 added to vinext 1.4.3; schema 19 | Route, intercept and App initialization loads share only completed modules. Installed-runtime tests and a local built Preview Worker run with canceled first requests; local workerd honors `waitUntil()`, so the Production failure itself was not reproduced locally. No deployment. |
-| 2026-11-30 | A04 added: Response Store 1.1.5 patch | Installed-store workerd tests only; no deployment, no measured edge acceptance. |
-| 2026-12-01 | V19 added to vinext 1.4.3; schema 20 | Local installed-runtime metadata tracing regression for missing pages and ordinary failures. |
-| 2026-12-02 | Vinext 1.4.7, adapter 1.5.0 and Response Store 1.2.1 | Schema 21 retires V15 and retains V19. A04 supports scheduled edge flushes alongside A05 revision fencing. See the [local upgrade verification](#vinext-147-upgrade). |
-| 2026-12-04 | A06 added to the Response Store 1.2.1 patch | Revisions store their edge tags in R2, so a tag purge can evict their copies. Installed-store workerd tests with a modeled edge only; no deployment, no measured edge acceptance. The upgrade table above keeps the 2026-12-02 hash; A06 records the current one. |
-
 [metadata-tracing-tests]: ../../apps/wiki/tooling/build/vinext/metadata-tracing.test.ts
 [issue-789]: https://github.com/1zumIQ/abyss-of-the-dao/issues/789
 [patch-index]: ../../patches/README.md
 [vinext-patch]: ../../patches/vinext@1.4.7.patch
 [cf-patch]: ../../patches/@vinext__cloudflare@1.5.0.patch
+[verifier]: ../../apps/wiki/tooling/build/vinext/verify-patches.ts
 [issue-190]: https://github.com/1zumIQ/abyss-of-the-dao/issues/190
-[issue-191]: https://github.com/1zumIQ/abyss-of-the-dao/issues/191
 [issue-676]: https://github.com/1zumIQ/abyss-of-the-dao/issues/676
 [issue-677]: https://github.com/1zumIQ/abyss-of-the-dao/issues/677
 [issue-692]: https://github.com/1zumIQ/abyss-of-the-dao/issues/692
@@ -1055,8 +749,6 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [upstream-4024]: https://github.com/cloudflare/vinext/pull/4024
 [issue-179]: https://github.com/1zumIQ/abyss-of-the-dao/issues/179
 [upstream-3832]: https://github.com/cloudflare/vinext/pull/3832
-[upstream-3717]: https://github.com/cloudflare/vinext/pull/3717
-[lockfile]: ../../pnpm-lock.yaml
 [verifier]: ../../apps/wiki/tooling/build/vinext/verify-patches.ts
 [public-directory-tests]: ../../apps/workshop/tooling/testing/browser-fixtures/public-production/public-production.spec.ts
 [directory-prefetch-tests]: ../../apps/workshop/src/app/workshop/%5Blocale%5D/(site)/(consumer)/directory-prefetch-cache.test.ts
@@ -1069,7 +761,6 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [module-load-tests]: ../../apps/wiki/tooling/build/vinext/request-owned-module-loads.test.ts
 [encoded-tests]: ../../apps/wiki/tooling/build/vinext/encoded-route-cache.test.ts
 [locale-cache-tests]: ../../apps/wiki/tooling/build/vinext/locale-cache.test.ts
-[canonical-tests]: ../../apps/wiki/tooling/build/vinext/canonical-rsc-request.test.ts
 [json-tests]: ../../apps/wiki/src/app/testing/integration/public-json-cache.test.ts
 [invalidation-tests]: ../../apps/wiki/tooling/build/vinext/response-store-invalidation.test.ts
 [transport-tests]: ../../apps/wiki/tooling/build/vinext/response-store-transport.test.ts
@@ -1078,7 +769,6 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [budget-tests]: ../../e2e/wiki-prefetch-budget.spec.ts
 [modal-tests]: ../../e2e/gallery-modal-routing.spec.ts
 [scroll-tests]: ../../e2e/wiki-scroll-navigation.spec.ts
-[query-tests]: ../../e2e/gallery-query-state.spec.ts
 [locale-tests]: ../../e2e/locale-routing.spec.ts
 [workshop-browser-tests]: ../../apps/workshop/tooling/testing/browser-fixtures/cloudflare-preview/preview-worker.spec.ts
 [workshop-runner]: ../../apps/workshop/tooling/testing/browser-fixtures/cloudflare-preview/run-preview.ts

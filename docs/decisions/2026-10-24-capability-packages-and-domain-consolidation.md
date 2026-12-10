@@ -15,21 +15,11 @@
 >
 > Amended: 2026-11-24 by [presentation and operator edges](./2026-11-24-presentation-and-operator-edges.md).
 > The iframe message and theme protocol and the business-free host-embedding
-> mechanisms belong to `@daoyuan/embed`, not Modal and UI as stated below, and
+> mechanisms belong to `@daoyuan/embed`, and
 > the administration console belongs to `@daoyuan/workshop-administration`.
 >
 > Implementation status: See [project structure](../architecture/project-structure.md)
 > for the current inventory. Target names do not establish feature delivery.
->
-> Script Review status: Partly implemented. Its workspace holds attempt and
-> report contracts and persistence, attempt admission, dispatch persistence,
-> the analysis Workflow core with its stages, its report presentation, the
-> review page's analysis view, the decision's analysis record and
-> administrator retry; observability, retention and environment rollout remain
-> target ownership defined by this decision.
-> Since 2026-10-26 Submission admission admits no analysis: Script Review
-> admits its own attempts after the Submission commit, and Editor does not
-> invoke it.
 >
 > Specification: [Capability package boundaries](../architecture/capability-package-boundaries.md).
 >
@@ -133,8 +123,8 @@ data foundation. The initially selected capability packages remain:
 Define `@daoyuan/redis` as a foundation package for Redis infrastructure. Complete
 the target ownership with Registry, Review, Validation, Assets, Workshop Governance,
 Workshop Client and IP Badge packages, plus the independent `@daoyuan/database` infrastructure package to own database
-schemas, migration histories, connections and transaction mechanisms. Their exact target names and complete
-directory mapping are in the [specification](../architecture/capability-package-boundaries.md#directory-ownership-and-completion).
+schemas, migration histories, connections and transaction mechanisms. Their exact target names are in the
+[specification](../architecture/capability-package-boundaries.md#package-boundaries).
 The current implementation inventory records which destinations are implemented.
 Auth and Notifications expand to own their complete existing capabilities, including
 server persistence and runtime implementations; configured issuer/Actor registration
@@ -185,16 +175,16 @@ capability owners; Rules does not acquire scheduling or Host write authority.
 Content owns game content and its content-specific semantics. UI owns neutral
 presentation primitives. Wiki owns its Modal asset projections, generation and
 delivery over Content definitions and Data readers. Shared Modal frame/media/cover
-behavior, focus/scroll/close lifecycle and iframe protocols/bridges belong to
-`@daoyuan/modal`, with React-free protocol entries. Concrete routes, data and
-authorization stay with their owners.
+behavior, focus/scroll/close lifecycle and iframe bridges belong to
+`@daoyuan/modal`; the React-free iframe protocol belongs to `@daoyuan/embed`.
+Concrete routes, data and authorization stay with their owners.
 Terms Widget owns scanning, streaming highlights, popover/embed lifecycle and
 the installed-entry term overlay. It consumes Content's term capabilities and
 Domain's public Host contracts, without importing Tavern installation internals.
 Applause owns its Widget interaction runtime; Tavern Runtime owns Host bootstrap
 coordination and lifecycle. Scripts owns their configured delivery entrypoints.
 Shared embedding mechanisms leave Scripts' `platform` modules: I18N owns host
-locale detection, each Widget package owns its messages, and UI owns business-free
+locale detection, each Widget package owns its messages, and Embed owns business-free
 host-embedding mechanisms.
 
 Sharing owns share contracts and historical codecs, link creation/read/expiry,
@@ -232,9 +222,9 @@ content definitions and necessary deterministic Rules entries. It has no authori
 to approve, modify submitted content, publish or install it.
 
 Script Review and Publication remain siblings; neither depends on the other.
-Editor owns atomic frozen-submission/analysis admission and invokes Script Review's
-post-commit dispatch/recovery operations. Script Review owns attempt/report
-persistence and evidence views. Review owns the human-decision/audit/publication-admission
+Editor owns atomic frozen-submission admission without analysis; Script Review
+admits and dispatches its own attempts after the Submission commit and owns
+attempt/report persistence and evidence views. Review owns the human-decision/audit/publication-admission
 transaction. Workshop registers configured runtime endpoints and connects these
 operations. Decisions retain their specific analysis attempt/report
 and frozen-content identity. Publication consumes approved frozen content without
@@ -243,11 +233,7 @@ models, deterministic policies, editing, preview and native installation retain
 their Domain, Rules, Editor, Previewer and Tavern Runtime owners. The
 [Script support specification](../compose/spec/workshop-package-scripts.md) and
 [Script Review specification](../compose/spec/workshop-script-security-review.md)
-define the target behavior. Script support is implemented; Script Review holds
-its attempt and report persistence, admission, dispatch persistence, analysis
-Workflow core with its stages, report presentation and review integration, and
-its remaining behavior is outside this documentation change's implementation
-scope.
+define the target behavior.
 
 Formal reports and displayed snippets are permanent private business data in R2;
 PostgreSQL stores attempt state, exact report descriptors and review references

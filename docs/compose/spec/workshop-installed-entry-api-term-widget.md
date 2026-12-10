@@ -1,7 +1,5 @@
 # Installed entry API and term widget integration
 
-Package ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md): Tavern Runtime owns the complete Host content scan/public API, Terms Widget owns overlay/scanning/popover lifecycle, and Content owns term semantics. Domain owns shared wire identities. Registry owns exact published entry reads; Workshop Governance owns access policy and Workshop Client owns shared Auth/embed integration. App pages/routes and Scripts entrypoints provide configured delivery. Target ownership does not imply all existing App modules have moved.
-
 ## Public contract
 
 The frozen `window.DaoyuanWorkshopAPI` has `open(): void`, `getEntry(): Promise<WorkshopEntryIndexV1>` and `getImages(): Promise<ImageIndexV2>`. `getEntry()` is a complete batch snapshot, not a single-entry lookup. Its Envelope v1 data is `{ revision, workshopOrigin, entries }`; each entry contains `packageId`, `packageDisplayName`, `version`, `entryId`, `kind: character | worldbook`, `displayName` and `primaryKeys`.

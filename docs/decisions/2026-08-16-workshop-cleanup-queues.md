@@ -2,7 +2,7 @@
 
 > Status: Implemented. Date: 2026-08-16.
 >
-> Workshop launched on 2026-08-30. The pre-launch reset described here is historical; subsequent database and durable message evolution follows [post-launch compatibility](./2026-08-30-workshop-post-launch-compatibility.md).
+> Workshop launched on 2026-08-30. Subsequent database and durable message evolution follows [post-launch compatibility](./2026-08-30-workshop-post-launch-compatibility.md).
 >
 > Historical upload expiry, Raw, and 24-hour GC policies are superseded by [immediate cleanup](../compose/spec/workshop-immediate-cleanup-rebaseline.md). The three cleanup lanes and Cron reconciliation remain effective. The former decision to run Registry directly from Cron is superseded by the separate [Registry metadata lane](./2026-08-27-workshop-registry-metadata-queue.md).
 >
@@ -31,26 +31,6 @@ Cloudflare push queues invoke no consumer while empty. Independent queues provid
 - One reconciliation branch failing must not cancel the others.
 
 ## Decision
-
-### 1. Three main queues and three independent DLQs
-
-| Domain | Production queue | Production DLQ |
-| --- | --- | --- |
-| Asset expiry | `daoyuan-workshop-asset-expiry` | `daoyuan-workshop-asset-expiry-dlq` |
-| Asset GC | `daoyuan-workshop-asset-gc` | `daoyuan-workshop-asset-gc-dlq` |
-| Publication cleanup | `daoyuan-workshop-publication-cleanup` | `daoyuan-workshop-publication-cleanup-dlq` |
-
-Preview inserts `preview` after `workshop`, for example `daoyuan-workshop-preview-asset-expiry`. Each queue has one consumer; they may share a Worker. DLQs remain separate. Registry metadata has its own later ADR and does not alter these cleanup lanes.
-
-### 2. Three narrow message contracts
-
-Physical queue identity selects the handler. Each handler decodes an `unknown` value through its own current Zod envelope with literal `schemaVersion: 1`:
-
-- expiry: `outboxId + uploadIntentId`;
-- GC: `outboxId + privateObjectId`;
-- Publication: `outboxId + cleanupBatchId`.
-
-Unknown versions fail closed. The original pre-launch cutover introduced only V1 bytes; future retirement must follow the launched-system policy. The top-level `queue()` verifies `batch.queue` and delegates directly. There is no payload `kind` switch or generic `WorkshopMaintenanceMessage`.
 
 ### 3. A pending-only cleanup outbox
 
@@ -84,10 +64,6 @@ A domain issue is unfinished work whose due time is at least one full two-hour w
 
 Use existing structured failure reporting. Cloudflare native metrics own backlog, saturation, delivery, and DLQ. Alert for any nonempty DLQ or explicit failed/DLQ delivery; warn on capacity only after 30 minutes of growing backlog with lane concurrency saturated. A valid delayed message's age alone is not an error. No Queue management API, metrics table, automatic replay/resurrection, or autoscaling is added.
 
-### 6. Historical final-state cutover
-
-The original pre-launch change switched schema, producers, exact-ID publisher, consumers, deployed-only reconciler, bindings, types, tests, and operations together. Old direct-Cron cleanup, dual writing, old message readers, scheduling backfill, shadow paths, and canary queues were removed. The final schema was later absorbed into the single pre-launch pair; shipped lineage is now immutable.
-
 ### 7. Development produces; deployed Preview owns consumption
 
 Development shares Preview Neon/R2, but its remote producer bindings point to the Preview physical queues with `remote: true`. It sends only the current request's outbox ID. Development configuration omits queue consumers and Cron; it never scans pending outbox or performs background cleanup/Registry maintenance.
@@ -112,31 +88,9 @@ Queue delivery attempts are the only attempt count. There is no domain age/attem
 
 ### 9. Transport parameters
 
-Initial lane batch/concurrency/capacity were expiry `20/2/4`, GC `20/4/4`, and Publication `2/2/2`; Publication item concurrency remains two. `max_retries` is 32/32/100. A Publication batch can have 102 items; four per delivery require up to 26 deliveries without failure, so a low default retry budget is insufficient.
+A Publication batch can have 102 items; four per delivery require up to 26 deliveries without failure, so a low default retry budget is insufficient.
 
-Do not configure global `retry_delay` or another exponential backoff based on message attempts. Use domain due times; immediate continuation stays immediate. A retry without a domain due time, such as database/settlement uncertainty or a poison message, uses a fixed 60-second fallback. `retryUntil(targetAt)` rounds up and bounds delay to Cloudflare's one-second–24-hour range.
-
-All remote main queues and DLQs retain messages for 14 days (`1209600` seconds); DLQs have no automatic consumer. Provisioning/readback must prove support for this retention or fail closed and reopen the decision. Expiry of retention never authorizes automatic replacement messages.
-
-### 10. Administrator recovery
-
-The existing `/workshop/admin` cleanup-issues page presents business objects, related MOD/DLC/publisher, state, due time, delay, recent attempts, and safe failure summaries. Three independent cursor sections show only overdue eligible issues, not normal backoff, active execution, or completed work. A pending outbox displays scheduling state and disables another recovery. Transport IDs belong only in folded technical details.
-
-Routes are domain-specific:
-
-```text
-/workshop/api/admin/uploads/{uploadIntentId}/reprocess
-/workshop/api/admin/private-objects/{privateObjectId}/reprocess
-/workshop/api/admin/publication-cleanups/{cleanupBatchId}/reprocess
-```
-
-Each V1 request contains browser-generated `clientRequestId` (UUIDv7), reused on network retry. No generic topic/aggregate/action/Queue input is accepted. Reuse browser mutation guard, primary-session administration, `withMutationActor()`, confirmation, failure presentation, and `manage_cleanup`; only active admins have this capability. Moderators, publishers, banned profiles, and embed sessions cannot perform it.
-
-Audit replay verifies actor/event/domain resource by `clientRequestId`. Matching prior success returns `reprocessing_scheduled`; another command's ID conflicts. Otherwise lock/reread domain state and audit/outbox: completed returns `completed`, pending handoff returns `already_scheduled`, or create recovery outbox and immutable audit atomically. No-op results create no audit or idempotency rows.
-
-Only new `reprocessing_scheduled` work sends after commit. No branch directly deletes R2 or resets domain failures or completion. Use existing security audit stream with separate event kinds and `eventId = clientRequestId`; details retain domain ID/new outbox ID, existing actor/time, and subject only when reliable. Outbox ID is not a FK or ordinary page output.
-
-There is no recovery CLI, DLQ replay UI, Queue management API, generic task center, automatic recovery scanner, or second recovery state machine.
+Do not configure global `retry_delay` or another exponential backoff based on message attempts.
 
 ### 11. Handoff ends at successful send
 
@@ -147,14 +101,6 @@ The rejected design retained successful outbox records until domain completion a
 Query at most four active runs per delivery with concurrency two. If any is explicitly active, retry the same message after two hours. If the page is terminal but more run pages remain, continue immediately. When the last run page makes the batch eligible, continue immediately into the next delivery's item wave.
 
 Unknown/failed status queries do not become terminal; use 60-second infrastructure retry. Cleanup advances at most four items with concurrency two, continuing immediately for ready items or at their authoritative future retry. Do not loop waves within an invocation, add polling state/callback/scheduler, or create another outbox. After reserving normal waves, the 100-retry budget allows about six days of active-Workflow waiting.
-
-### 13. Verification and historical operator cutover
-
-Verify atomic domain/outbox commit, successful-delete/failed-retain/duplicate send, queue codec/routing/no-op/delay/settlement, Cron 100/5/one-page/branch isolation/no-R2, RBAC/audit replay, environment bindings/retention, current-lineage catalog, typecheck/lint/tests, root check, and Cloudflare build. Narrow fault injection proves missed send recovery, safe duplicate after delete failure, fenced settlement interruption, branch isolation, and correct DLQ exhaustion without Cron revival.
-
-The separately authorized historical cutover reused fixed-environment `workshop:db:rebaseline:<environment>` operators: read-only default, exact preflight, persistent fence, quiescence, complete inventory, R2 before database, catalog/second apply, compatibility checkpoint, authenticated Registry rebuild, runtime smoke, and resumable checkpoints. No cleanup-specific destructive CLI was introduced.
-
-Provision and read back the environment's six queue resources without producers/consumers; fence and quiesce; purge exact R2 before reset; deploy the unique final Worker within the fence; verify compatibility; send a current no-op message with guaranteed nonexistent domain ID to each lane; prove routing/ack, no R2 mutation, main queues drained, DLQs empty; then release the fence. Preview precedes separately authorized Production. Failure after destructive work keeps the environment frozen for a forward fix, never old schema/reader/dual-write/Cron fallback.
 
 ## Shared and isolated surfaces
 

@@ -4,7 +4,7 @@
 >
 > Date: 2026-07-30.
 >
-> [Git deployment](./2026-08-01-cloudflare-workers-builds-github.md) · [migration specification](../architecture/workshop-vinext-cloudflare-migration-spec.md) · [target runtime](../architecture/workshop-cloudflare-runtime.md).
+> [Git deployment](./2026-08-01-cloudflare-workers-builds-github.md) · [target runtime](../architecture/workshop-cloudflare-runtime.md).
 >
 > Amendment (2026-08-10): Flagship replaced Production access KV and extended gating to Preview. The neutral port, raw Discord-ID targeting, default deny, and fail-closed rules are owned by the [access gate architecture](../architecture/workshop-production-access-gate.md); KV below is historical context.
 >

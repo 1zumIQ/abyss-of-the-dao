@@ -6,6 +6,8 @@
 >
 > Domain completion (2026-08-06): Preview/Production public origins are `https://preview.daoyuan.mayuworld.com` and `https://daoyuan.mayuworld.com`; intermediate `cf.` domains were removed.
 >
+> Amendment: The Vercel line is gone; `DAOYUAN_WIKI_PLATFORM_PROVIDER` accepts only `cloudflare`. Native KV, Durable Object and R2 state now exists; the [Wiki runtime](../architecture/wiki-cloudflare-runtime.md) owns it.
+>
 > [Target runtime](../architecture/wiki-cloudflare-runtime.md).
 
 ## Context
@@ -62,11 +64,9 @@ Local edits/tests/dry-run configuration are in scope. Resource creation, Text/JS
 
 During the historical parallel stage, existing Vercel and separately added Cloudflare coexisted. `dev-cf` did not trigger Vercel Git/CLI deployment or alter its environments/domains/canonical/redirect/code. Same-revision Next/vinext comparisons are local builds, not deployment authority; Vercel retirement needs its own decision.
 
-While Vercel remains an online authority, `DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare` explicitly selects the whole build closure. Vercel selects Next/rewrite/asset/cache/analytics; Cloudflare selects vinext/zone-404/its own adapters. Missing/invalid selection fails closed; never enable both in one artifact.
-
 ### 8. Share existing per-environment Upstash
 
-Cloudflare Preview/Production use corresponding Vercel Preview/Production databases and namespaces; development stays isolated without remote fallback. No Cloudflare-specific copies, dual writes, or synchronization. REST URL/token are Workers Text variables. The shared authority provides common state, but does not permit indefinitely incompatible writers. Launch must prove key/Lua/TTL/schema compatibility with the live writer.
+Cloudflare Preview/Production use corresponding Vercel Preview/Production databases and namespaces; development stays isolated without remote fallback. No Cloudflare-specific copies, dual writes, or synchronization. REST URL/token are Workers Text variables.
 
 ### 9. Use Upstash materialization and platform CDN caching
 
@@ -76,7 +76,7 @@ Build-selected response adapters emit Vercel headers/tags or `Cloudflare-CDN-Cac
 
 ### 10. Use Cloudflare Web Analytics only in its artifact
 
-Exclude Vercel Analytics/Speed Insights and `modal_open_sampled` from Cloudflare. Use Web Analytics for pageviews, SPA navigation, and Core Web Vitals, with no ingestion endpoint/Analytics Engine/second dataset. Vercel retains existing analytics until separately retired. Modal soft navigation may count as ordinary SPA views without URL/history changes. Never record query/body/Discord ID/Cookie/HMAC identifier/Auth/DPoP material/stable personal identifiers.
+Exclude Vercel Analytics/Speed Insights and `modal_open_sampled` from Cloudflare. Use Web Analytics for pageviews, SPA navigation, and Core Web Vitals, with no ingestion endpoint/Analytics Engine/second dataset. Modal soft navigation may count as ordinary SPA views without URL/history changes. Never record query/body/Discord ID/Cookie/HMAC identifier/Auth/DPoP material/stable personal identifiers.
 
 ### 11. Wiki does not connect to Neon
 
@@ -96,11 +96,11 @@ The 2026-07-30 amendment allows an optional anonymous Scripts proxy: only exact 
 
 The 2026-11-22 amendment limits that proxy to loopback HTTP origins, matching the Workshop's loopback-only composition. The deployed Scripts upstreams were gone: the Production hostname had no DNS record and the Preview one answered Vercel `DEPLOYMENT_NOT_FOUND`, so every main-origin Scripts path returned 530 or a cached upstream 404. No published loader, controller, term index or release manifest references main-origin Scripts paths; they load from the Scripts CDN. Deployed Wikis now answer `/scripts/**` and `/scripts-static/**` with the fail-closed `404`, and the Wiki deployment input no longer accepts the Scripts variables.
 
-### 14. Keep legacy migration inactive and preserve Vercel deployment
+### 14. Keep legacy migration inactive
 
-During the initial intermediate-domain stage, new `preview.cf`/`cf` domains did not take over/redirect existing domains. Final domains were subsequently amended as recorded above. Legacy origins were empty; do not activate cross-site preference/session/Cookie migration or alter Vercel canonical configuration implicitly.
+During the initial intermediate-domain stage, new `preview.cf`/`cf` domains did not take over/redirect existing domains. Final domains were subsequently amended as recorded above. Legacy origins were empty; do not activate cross-site preference/session/Cookie migration implicitly.
 
-Retain `/migrate`, preference codecs, `DomainMigrationBanner`, and `NEXT_PUBLIC_LEGACY_ORIGINS` for other branches/uses; an inactive feature is not deletion authority. Branch-local Vercel configuration removal cannot imply remote Vercel mutation. `dev-cf` is not a Vercel deployment branch.
+Retain `/migrate`, preference codecs, `DomainMigrationBanner`, and `NEXT_PUBLIC_LEGACY_ORIGINS` for other branches/uses; an inactive feature is not deletion authority.
 
 ### 15. Use Wrangler-only infrastructure declarations
 
@@ -108,7 +108,7 @@ Retain `/migrate`, preference codecs, `DomainMigrationBanner`, and `NEXT_PUBLIC_
 
 ### 16. Prohibit automatic Git deployments in the original v1
 
-Historical, now superseded: Workers Builds/Git integration stayed disconnected/disabled; push/PR/CI/build/check created local results only. Version upload/deploy/promotion/rollback/variables/domains required explicit uncached Wrangler commands outside build/install plus separate authorization. Follow the superseding Workers Builds ADR for current Git behavior.
+Superseded by [Workers Builds/GitHub](./2026-08-01-cloudflare-workers-builds-github.md).
 
 ### 17. Use single-version 100% deployment
 
@@ -125,8 +125,6 @@ Production reuses its Production application; Preview the existing nonproduction
 ### 20. Use nonsensitive Text/JSON variables
 
 The user explicitly accepted plaintext Workers Text/JSON instead of Secrets/Secrets Store; dashboard/API readers can see those values. Still validate credential/HMAC/key semantics and never print them in logs/errors/artifacts/audit summaries.
-
-During parallel operation, same-environment Discord secret, Upstash URL/token, and `APPLAUSE_IP_HMAC_SECRET` are shared with Vercel; Cloudflare session/readiness secrets are independent. All environments stay isolated; do not inject `BLOB_READ_WRITE_TOKEN`.
 
 Values come from ignored per-environment deploy inputs, not Git/Wrangler config. Explicit tooling Zod-validates exact keys/types/environment/content, creates temporary configuration outside the workspace, uploads Text/JSON values, and deletes it after command completion without printing values. Names/routes/bindings remain Wrangler-owned and variable contracts tooling-owned; no implicit dashboard fallback or second IaC.
 

@@ -1,6 +1,6 @@
 # Workshop cache invalidation
 
-This document inventories every Workshop App Router page and API, the data that
+This document lists Workshop App Router pages and APIs, the data that
 makes a cached response change, and the boundary that invalidates it. Registry
 owns published read projections and invalidation effects; the Workshop App binds
 those effects to page routes, response headers and the Cloudflare Response Store.

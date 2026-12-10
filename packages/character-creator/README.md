@@ -1,14 +1,12 @@
 # @daoyuan/character-creator
 
-Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
-## Owned capability
+## Opening behavior
 
-Vue character creator: preset selection, Draft state/persistence, random draws and selection, undo history, localized opening messages, startup preflight/failure presentation and creation-specific Host orchestration
-
-## Explicit entry examples
-
-`/app`, `/startup`
+- A successful directory response with `presets: []` is an empty catalog state. Connection, authentication and handshake failures are separate errors. The communication page is `/workshop/embed/opening-presets`; its directory API is `/workshop/api/registry/opening-directory`. The standalone communication page has no list UI: inspect it through the creator or a logged-in API context.
+- Local preset imports use the Domain schema's collection count, per-preset size and field limits. There is no separate 4 MiB file cap: valid collections can exceed it, and JSON indentation does not change their eligibility.
+- MVU validation reuses the card's `registerMvuSchema` phase `mag_command_parsed_for_zod` on a copy. It does not access private helper stores, intercept registration or duplicate extension schemas. Unaccepted writes and Zod catch/coercion rewrites cannot masquerade as user-supplied values.
 
 ## Wire lineages
 

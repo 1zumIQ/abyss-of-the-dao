@@ -8,7 +8,7 @@
 >
 > After freezing, only implementation evidence and nonsemantic corrections may be added; release behavior, permission boundaries, or branch-model changes require a new ADR.
 >
-> [Delivery specification](../architecture/cloudflare-git-deployment-spec.md) · [runtime architecture](../architecture/cloudflare-workers-builds-runtime.md).
+> [Runtime architecture](../architecture/cloudflare-workers-builds-runtime.md).
 
 ## Context
 
