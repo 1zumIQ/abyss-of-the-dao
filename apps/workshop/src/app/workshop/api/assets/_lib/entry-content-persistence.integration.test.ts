@@ -114,6 +114,7 @@ function createTestOperations(options: Readonly<{
   scriptAuthoringEnabled?: boolean;
   now?: () => Date;
   actor?: WorkshopActor;
+  persistence?: ReturnType<typeof createDrizzleWorkshopEntryContentPersistence>;
 }> = {}) {
   const operationActor = options.actor ?? actor;
   const blob = createMemoryBlobPlatform();
@@ -129,7 +130,7 @@ function createTestOperations(options: Readonly<{
   const requestIdentity = createFixedActorRequestIdentity(operationActor, inTransaction);
   const now = options.now ?? (() => new Date());
   const operations = createWorkshopEntryContentOperations({
-    persistence: createDrizzleWorkshopEntryContentPersistence(drizzleDraftAdmission),
+    persistence: options.persistence ?? createDrizzleWorkshopEntryContentPersistence(drizzleDraftAdmission),
     applyPreparedContent: attachWorkshopDraftEntryContent,
     requestIdentity,
     blobPlatform: { environment: 'preview', privateStore },
@@ -247,6 +248,61 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
       state: 'ready',
       resolved_private_object_id: object!.private_object_id,
     });
+  });
+
+  it('releases a reused upload reservation once when it expires before settlement commits', async () => {
+    const live = createTestOperations();
+    const first = await live.upload(nativeRegex('r+'));
+    const other = await live.operations.beginUpload(live.request(), {
+      schemaVersion: 1,
+      data: { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: 64 },
+    });
+    // The locked intent read sees a live deadline; every later clock read in
+    // the transaction is a day ahead, so expiry lands before the ready update.
+    await testDatabase.database.exec(`
+      create schema if not exists expired_clock;
+      create or replace function expired_clock.clock_timestamp() returns timestamptz
+        language plpgsql as $$
+        begin
+          if coalesce(current_setting('expired_clock.read', true), '') = '' then
+            perform set_config('expired_clock.read', 'yes', true);
+            return pg_catalog.clock_timestamp();
+          end if;
+          return pg_catalog.clock_timestamp() + interval '1 day';
+        end
+        $$;
+    `);
+    const persistence = createDrizzleWorkshopEntryContentPersistence(drizzleDraftAdmission);
+    const expiring = createTestOperations({
+      persistence: {
+        ...persistence,
+        async resolveContent(transaction, record) {
+          await transaction.execute('set local search_path = expired_clock, public, pg_catalog');
+          return persistence.resolveContent(transaction, record);
+        },
+      },
+    });
+    const body = nativeRegex('r+');
+    const begun = await expiring.operations.beginUpload(expiring.request(), {
+      schemaVersion: 1,
+      data: { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: body.byteLength },
+    });
+    await expect(errorCode(expiring.operations.uploadContent(expiring.request(), {
+      schemaVersion: 1,
+      data: { uploadIntentId: begun.data.uploadIntentId },
+    }, () => ({ byteLength: body.byteLength, readBytes: async () => body })))).resolves.toBe('UPLOAD_INTENT_EXPIRED');
+
+    expect(await intent(begun.data.uploadIntentId)).toMatchObject({
+      state: 'failed',
+      reserved_bytes: 0,
+      resolved_private_object_id: null,
+    });
+    expect(await intent(other.data.uploadIntentId)).toMatchObject({ state: 'reserved', reserved_bytes: 64 });
+    expect(await usage()).toEqual({
+      unpublished_private_blob_bytes: first.byteLength,
+      private_blob_reserved_bytes: 64,
+    });
+    expect(await objects()).toEqual([expect.objectContaining({ state: 'active', reference_count: 0 })]);
   });
 
   it('creates entries sharing one object, replaces keeping identity and leaves equal replacements unchanged', async () => {
