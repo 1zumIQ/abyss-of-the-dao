@@ -102,4 +102,30 @@ describe('Response Store retention Cloudflare adapter', () => {
       `Cloudflare API GET /r2/buckets/cache/objects failed: 10007: not found`,
     );
   });
+
+  it('names a non-JSON body as unexpected and keeps the cause of a body that breaks off', async () => {
+    const html = createCloudflareClient({
+      accountId,
+      token: 'test-token',
+      fetch: async () => new Response('<html>', { status: 502 }),
+    }).bucket('cache');
+    await expect(html.list({ prefix: 'runtime-cache/' })).rejects.toThrow(
+      'Cloudflare API GET /r2/buckets/cache/objects failed: HTTP 502, unexpected response body',
+    );
+
+    const broken = new TypeError('terminated');
+    const cut = createCloudflareClient({
+      accountId,
+      token: 'test-token',
+      fetch: async () => new Response(new ReadableStream({
+        start(controller) {
+          controller.error(broken);
+        },
+      })),
+    }).bucket('cache');
+    await expect(cut.list({ prefix: 'runtime-cache/' })).rejects.toMatchObject({
+      message: 'Cloudflare API GET /r2/buckets/cache/objects failed: the response could not be read',
+      cause: broken,
+    });
+  });
 });

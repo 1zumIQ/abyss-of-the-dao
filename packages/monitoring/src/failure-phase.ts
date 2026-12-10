@@ -238,9 +238,8 @@ function readText(error: object, key: 'message' | 'stack'): string | undefined {
         : ENGINE_ACCESSORS.has(property.get) ? property.get!.call(error) : undefined;
       return typeof value === 'string' ? value : undefined;
     }
-  } catch {
-    // A throwing accessor or proxy leaves the text unavailable.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A throwing accessor or proxy inside a reported error leaves its text unavailable; reporting it would recurse into this serializer.
+  } catch {}
   return undefined;
 }
 
@@ -276,9 +275,8 @@ function ownProperties(
       const item = CREDENTIAL_KEY.test(key) ? '[Redacted]' : jsonValue(descriptor.value, ancestors);
       if (item !== undefined) properties[key] = item;
     }
-  } catch {
-    // A throwing proxy keeps the properties read before it threw.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A throwing proxy inside a reported error keeps the properties read before it threw; reporting the proxy would recurse into this serializer.
+  } catch {}
   return properties;
 }
 

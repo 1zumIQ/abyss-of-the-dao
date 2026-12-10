@@ -317,7 +317,7 @@ function readSource(
     const sourceType = source.headers.get('Content-Type')?.split(';', 1)[0]?.trim();
     const sourceBody = source.body;
     if (source.status !== 200 || !sourceBody || !sourceType?.startsWith('image/')) {
-      // Discarding the rejected body cannot replace the rejection itself.
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Discarding the rejected source body is cleanup; the source rejection logged below is the failure, and a cancel error cannot replace it.
       yield* Effect.promise(() => sourceBody?.cancel().catch(() => undefined) ?? Promise.resolve());
       // A missing source is an expected 404, not an image pipeline failure.
       if (source.status === 404) return errorResponse(404, 'Image source unavailable');
@@ -374,6 +374,7 @@ export async function handleWikiImageOptimization(
       }));
     const response = transformed.response();
     if (!response.ok || !response.body) {
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Discarding the rejected transform body is cleanup; the transform rejection logged next is the failure, and a cancel error cannot replace it.
       await response.body?.cancel().catch(() => undefined);
       const failureId = logImageFailure('transform_response', imageRequest, {
         providerStatus: response.status,

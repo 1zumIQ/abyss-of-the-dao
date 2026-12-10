@@ -178,6 +178,7 @@ export default defineOperation(deployWaitContract, async (input, context) => {
   const reason = reasons[outcome];
   const artifactPath = await context.artifacts.writeJson(`${context.subject.name}-last-observation.json`, data);
   // A recorded failed step carries the debug command; the result keeps the last observation.
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- This rejection is the failure the line records as the evaluate step on purpose; the operation returns the same reason as its failed result next.
   await context.steps.run('evaluate', () => Promise.reject(failed(reason)), { debug }).catch(() => undefined);
   return { status: 'failed', reason, artifactPath, data };
 });

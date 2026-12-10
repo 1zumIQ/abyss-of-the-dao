@@ -64,7 +64,8 @@ async function runTest(command: Extract<StepCommand, { kind: 'test' }>, check: s
     });
   });
   log.end();
-  await finished(log).catch(() => undefined);
+  // The log is the check's evidence; a log that could not be written fails the step instead of pointing at a broken file.
+  await finished(log);
   return { code, durationMs: Date.now() - started, log: relative(context.repositoryRoot, context.artifacts.path(logName)) };
 }
 
@@ -216,9 +217,8 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
         }, context);
         if (recorded !== 'passed') throw failed(reason ?? `${step.check} ${recorded}`);
       });
-    } catch {
-      // The failed check is recorded above and in the step; later checks depend on it.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- context.steps.run already recorded this failure with its message as the step's detail; the check is reported failed below and later checks depend on it.
+    } catch {}
     // A step that threw before recording (the child could not start) reads its run, if any.
     status ??= runId ? checkStatusOfRun(await summarizeRun(context.repositoryRoot, context.environment, runId)) : 'failed';
     if (status === 'passed') previous[step.check] = { evidence };

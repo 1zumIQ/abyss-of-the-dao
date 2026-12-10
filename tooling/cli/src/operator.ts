@@ -58,10 +58,21 @@ export async function resolveOperatorCredential(target: Target, environment: Env
 }
 
 async function serverError(response: Response): Promise<Readonly<{ code: string; text: string }> | null> {
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The error body only details a rejection already decided by its status; an unreadable or non-JSON body leaves the rejection naming the HTTP status, which is still the failure printed.
   const parsed = errorResponseSchema.safeParse(await response.json().catch(() => null));
   return parsed.success
     ? { code: parsed.data.data.code, text: `${parsed.data.data.code}: ${parsed.data.data.message}` }
     : null;
+}
+
+/** The parsed body, or null when it is not JSON; a body that cannot be read (network, abort) still rejects. */
+async function readJsonBody(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
 }
 
 export function createOperatorClient(
@@ -126,7 +137,9 @@ export function createOperatorClient(
       if (!(request.statuses ?? [200]).includes(response.status)) {
         throw await rejection(method, request.path, response);
       }
-      const parsed = request.schema.safeParse(await response.json().catch(() => null));
+      const parsed = request.schema.safeParse(await readJsonBody(response).catch((error: unknown) => {
+        throw failed(`Could not read the response of ${method} ${url(request.path)}`, { cause: error });
+      }));
       if (!parsed.success) {
         throw failed(`${method} ${url(request.path)} returned an unrecognized response (HTTP ${response.status})`);
       }

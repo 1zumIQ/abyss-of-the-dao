@@ -85,4 +85,24 @@ describe('operator client', () => {
       message: 'Could not reach https://preview.example.com/workshop/api/x',
     });
   });
+
+  it('treats a non-JSON body as unrecognized and a body that breaks off as a failed read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', { status: 200 })));
+    await expect((await client()).json({ path: '/workshop/api/x', schema })).rejects.toMatchObject({
+      status: 'failed',
+      message: expect.stringContaining('unrecognized response'),
+    });
+
+    const broken = new TypeError('terminated');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+      start(controller) {
+        controller.error(broken);
+      },
+    }), { status: 200 })));
+    await expect((await client()).json({ path: '/workshop/api/x', schema })).rejects.toMatchObject({
+      status: 'failed',
+      message: 'Could not read the response of GET https://preview.example.com/workshop/api/x',
+      cause: broken,
+    });
+  });
 });
