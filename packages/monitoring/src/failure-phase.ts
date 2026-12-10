@@ -132,30 +132,43 @@ export function transferFailurePhase(source: unknown, target: unknown): void {
   if (recorded !== undefined) phases().set(target, recorded);
 }
 
+/** Milliseconds on a monotonic clock: what a failure phase's elapsed time is measured on. */
+export type MonotonicMillis = () => number;
+
+const monotonicMillis: MonotonicMillis = () => performance.now();
+
+/**
+ * Runs `operation` as a named phase: a failure records the phase and its
+ * elapsed time on `now` (the first, deepest phase wins). Tests pass their own
+ * `now`; Effect code takes `withFailurePhase`, which reads the `Clock`.
+ */
 export async function runFailurePhase<Result>(
   phase: string,
   operation: () => Result | Promise<Result>,
+  now: MonotonicMillis = monotonicMillis,
 ): Promise<Result> {
   return traceOperation(phase, async () => {
-    const startedAt = performance.now();
+    const startedAt = now();
     try {
       return await operation();
     } catch (error) {
-      recordFailurePhase(error, phase, performance.now() - startedAt);
+      recordFailurePhase(error, phase, now() - startedAt);
       throw error;
     }
   });
 }
 
+/** The synchronous form of `runFailurePhase`. */
 export function runFailurePhaseSync<Result>(
   phase: string,
   operation: () => Result,
+  now: MonotonicMillis = monotonicMillis,
 ): Result {
-  const startedAt = performance.now();
+  const startedAt = now();
   try {
     return operation();
   } catch (error) {
-    recordFailurePhase(error, phase, performance.now() - startedAt);
+    recordFailurePhase(error, phase, now() - startedAt);
     throw error;
   }
 }
@@ -238,9 +251,8 @@ function readText(error: object, key: 'message' | 'stack'): string | undefined {
         : ENGINE_ACCESSORS.has(property.get) ? property.get!.call(error) : undefined;
       return typeof value === 'string' ? value : undefined;
     }
-  } catch {
-    // A throwing accessor or proxy leaves the text unavailable.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A throwing accessor or proxy inside a reported error leaves its text unavailable; reporting it would recurse into this serializer.
+  } catch {}
   return undefined;
 }
 
@@ -276,9 +288,8 @@ function ownProperties(
       const item = CREDENTIAL_KEY.test(key) ? '[Redacted]' : jsonValue(descriptor.value, ancestors);
       if (item !== undefined) properties[key] = item;
     }
-  } catch {
-    // A throwing proxy keeps the properties read before it threw.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A throwing proxy inside a reported error keeps the properties read before it threw; reporting the proxy would recurse into this serializer.
+  } catch {}
   return properties;
 }
 

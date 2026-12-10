@@ -65,15 +65,12 @@ describe('Workshop failure phase diagnostics', () => {
     const error = Object.freeze(Object.assign(new Error('private SQL and credentials'), {
       code: '23505',
     }));
-    vi.spyOn(performance, 'now')
-      .mockReturnValueOnce(100)
-      .mockReturnValueOnce(103)
-      .mockReturnValueOnce(120)
-      .mockReturnValueOnce(140);
+    const readings = [100, 103, 120, 140];
+    const now = () => readings.shift()!;
 
     await expect(runFailurePhase('runtime_initialization', () => (
-      runFailurePhase('validation_snapshot', async () => { throw error; })
-    ))).rejects.toBe(error);
+      runFailurePhase('validation_snapshot', async () => { throw error; }, now)
+    ), now)).rejects.toBe(error);
     expect(readWorkshopFailurePhase(error)).toEqual({
       phase: 'validation_snapshot',
       durationMs: 17,

@@ -2,12 +2,5 @@
   "daoyuan-effect/no-patched-time": {
     "src/app/testing/integration/public-json-cache.test.ts": 1,
     "tooling/build/vinext/response-store-transport.test.ts": 1
-  },
-  "daoyuan-errors/no-silent-swallow": {
-    "src/app/cloudflare-worker.ts": 1,
-    "src/platform/applause/cron-revalidate.ts": 1,
-    "src/platform/catalog/unavailable.ts": 1,
-    "src/platform/providers/cloudflare/image-optimization.ts": 2,
-    "tooling/cloudflare/verify-image-cache.ts": 1
   }
 }

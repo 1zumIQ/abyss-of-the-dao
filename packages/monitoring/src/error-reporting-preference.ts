@@ -69,9 +69,8 @@ export function writeErrorReportingPreference(enabled: boolean): boolean {
     }
     const stored = storage.getItem(ERROR_REPORTING_STORAGE_KEY);
     committed = enabled ? decodePreference(stored) : stored === null;
-  } catch {
-    // Storage can be disabled or evicted between writing and reading back.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Storage disabled or evicted mid-write leaves committed false, which closes the send gate; that false is the answer the caller acts on.
+  } catch {}
   blockedByFailedWrite = !committed;
   notifyPreferenceChanged();
   return committed;
