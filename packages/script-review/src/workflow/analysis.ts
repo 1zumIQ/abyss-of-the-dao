@@ -386,8 +386,9 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       let accepted: StageAttempt<Accepted> | null = null;
       try {
         accepted = acceptStageResult(result, accept);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a check that throws on malformed output rejects that output too, and the rejection is reported below under its stage
       } catch {
-        // A check that throws on malformed output rejects that output too.
+        // See the directive above.
       }
       if (accepted === null) {
         reportFailure(new Error('Script Review stage output is invalid'), stage);
