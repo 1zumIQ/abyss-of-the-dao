@@ -387,8 +387,9 @@ export function createStreamingHighlightController(
       // Keep-only / no-op DOM path: still allow stamp self-heal for missing registry attrs.
       try {
         options.stampTerms?.(root, []);
-      } catch {
+      } catch (error) {
         // Enrichment must not block state commit.
+        if (options.debug) console.warn('DaoYuanTermWidget term stamping failed', error);
       }
       commitPresentation(messageId, advanced.state, mode);
       return;
@@ -409,8 +410,9 @@ export function createStreamingHighlightController(
         try {
           // Prefer stamping only newly created terms (differential insert path).
           options.stampTerms?.(root, result.createdTerms);
-        } catch {
+        } catch (error) {
           // Enrichment must not undo a successful apply; state still commits below.
+          if (options.debug) console.warn('DaoYuanTermWidget term stamping failed', error);
         }
       }
       return result;

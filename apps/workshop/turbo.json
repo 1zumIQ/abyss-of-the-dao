@@ -146,6 +146,7 @@
         "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",

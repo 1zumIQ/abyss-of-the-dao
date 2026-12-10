@@ -29,8 +29,10 @@ export function createWikiRedisStoreWithPolicy(
 export function createWikiRedisStore(
   config: RedisRestConfig,
   operationDeadlineMs: number,
+  options: Pick<WikiRedisStoreOptions, 'runner'> = {},
 ): RedisStore {
   return createWikiRedisStoreWithPolicy(config, {
+    ...options,
     operationDeadlineMs,
     retry: { retries: 0 },
     enableAutoPipelining: false,

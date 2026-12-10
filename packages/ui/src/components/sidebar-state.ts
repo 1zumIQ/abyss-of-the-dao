@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
+
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { holdGridReflow } from '@daoyuan/ui/grid-reflow';
 
 /** Every click commits immediately; live CSS handles reversal. The shared
@@ -8,21 +10,20 @@ import { holdGridReflow } from '@daoyuan/ui/grid-reflow';
 export function useSidebarState(initialState: boolean) {
   const [state, setState] = useState(initialState);
   const release = useRef<(() => void) | undefined>(undefined);
-  const timer = useRef<number | undefined>(undefined);
+  const releaseAfterMotion = useTimerSlot();
   const change = useCallback((next: SetStateAction<boolean>) => {
     release.current ??= holdGridReflow();
-    window.clearTimeout(timer.current);
     setState(next);
     const duration = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0
       : Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--grid-sidebar-duration')) || 300;
-    timer.current = window.setTimeout(() => {
+    releaseAfterMotion.arm(duration + 50, () => {
       release.current?.();
       release.current = undefined;
-    }, duration + 50);
-  }, []);
+    });
+  }, [releaseAfterMotion]);
   useEffect(() => () => {
-    window.clearTimeout(timer.current);
+    releaseAfterMotion.clear();
     release.current?.();
-  }, []);
+  }, [releaseAfterMotion]);
   return [state, change] as const;
 }

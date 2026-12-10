@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+
 import {
   createEmbedCloseMessage,
   createEmbedCloseRequestMessage,
@@ -15,11 +17,12 @@ import {
 import { EmbedFrameHost } from './index';
 
 const src = '/embed/characters/workshop/0198c0de-0000-7000-8000-000000000001';
+const clock = installEffectTestClock();
 
 function renderHost() {
   const onClose = vi.fn();
   const onUnavailable = vi.fn();
-  render(<EmbedFrameHost src={src} title="林雪" onClose={onClose} onUnavailable={onUnavailable} />);
+  render(<EmbedFrameHost src={src} title="林雪" onClose={onClose} onUnavailable={onUnavailable} />, { wrapper: clock.Provider });
   const frame = screen.getByTitle<HTMLIFrameElement>('林雪');
   return { frame, onClose, onUnavailable };
 }
@@ -34,7 +37,6 @@ function post(
 
 describe('EmbedFrameHost', () => {
   afterEach(() => {
-    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -108,11 +110,12 @@ describe('EmbedFrameHost', () => {
     expect(onUnavailable).not.toHaveBeenCalled();
   });
 
-  it('reports a frame that never becomes ready as unavailable', () => {
-    vi.useFakeTimers();
+  it('reports a frame that never becomes ready as unavailable', async () => {
     const { onUnavailable } = renderHost();
 
-    vi.advanceTimersByTime(15_000);
+    await clock.advance(14_999);
+    expect(onUnavailable).not.toHaveBeenCalled();
+    await clock.advance(1);
 
     expect(onUnavailable).toHaveBeenCalledOnce();
   });
@@ -122,7 +125,7 @@ describe('EmbedFrameHost', () => {
     document.body.append(opener);
     opener.focus();
     const onClose = vi.fn();
-    const view = render(<EmbedFrameHost src={src} title="林雪" onClose={onClose} onUnavailable={vi.fn()} />);
+    const view = render(<EmbedFrameHost src={src} title="林雪" onClose={onClose} onUnavailable={vi.fn()} />, { wrapper: clock.Provider });
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();

@@ -20,7 +20,7 @@ export const worldbookEntryForm: EditorEntryForm<'worldbook'> = {
         size="sm"
         variant="outline"
         disabled={!editable || pending !== null}
-        onClick={() => void convert('character').catch(() => undefined)}
+        onClick={() => convert('character')}
       >
         {pending === 'convert' ? translateCopy("entryeditor.converting") : translateCopy("entryeditor.convertToCharacter")}
       </Button>

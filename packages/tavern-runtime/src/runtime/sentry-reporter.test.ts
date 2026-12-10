@@ -190,6 +190,22 @@ describe('Tavern Sentry reporter', () => {
     });
   });
 
+  it('names the Effect operation a failure left as its stage when it carries no diagnostic', async () => {
+    const { recordFailureSpans } = await import('@daoyuan/effect-kit/failure-spans');
+    const error = new Error('The frame never answered');
+    recordFailureSpans(error, ['tavern.connect-frame', 'tavern.open-session']);
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+
+    send(reporter, 'session start', error);
+
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
+    expect(sentSentryEvent(delivery.envelopes[0]!).tags).toMatchObject({
+      'daoyuan.operation': 'session_start',
+      'daoyuan.stage': 'tavern.connect-frame',
+    });
+  });
+
   it('groups a host timeout by its host operation and delivers its allowlisted evidence', async () => {
     const { WorkshopTavernHostError } = await import('../host-operations/errors');
     const error = Object.assign(new WorkshopTavernHostError('host-operation-timeout', 'Tavern host read timed out'), {

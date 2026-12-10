@@ -2,6 +2,7 @@ import 'server-only';
 
 import { ZodError } from 'zod';
 
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import type {
   SanitizedWorkshopError,
   WorkshopFailureContext,
@@ -9,6 +10,7 @@ import type {
 import {
   readFailureErrorChain,
   readFailurePhase,
+  readFailureStage,
   readRuntimeFailureFacts,
   type FailurePhase,
 } from '@daoyuan/monitoring/failure-phase';
@@ -120,9 +122,8 @@ function classifyFailure(chain: readonly object[]): SafeFailureClassification {
       if (error instanceof ZodError) {
         return Object.freeze({ classification: 'schema_validation' });
       }
-    } catch {
-      // A hostile getter/proxy must not affect the application exception.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A hostile getter or proxy makes instanceof throw for this cause; it is skipped and the rest of the chain still classifies the failure (unknown when nothing matches), while reporting the proxy would recurse into this classifier.
+    } catch {}
   }
   return Object.freeze({ classification: 'unknown' });
 }
@@ -142,21 +143,35 @@ function classifyRuntimeFailure(error: unknown): SafeFailureClassification {
 export function readWorkshopFailurePhase(error: unknown): WorkshopFailurePhaseMetadata {
   try {
     const classified = classifyFailure(readFailureErrorChain(error));
+    const phase = readFailurePhase(error);
     return {
       ...(classified.classification === 'unknown' ? classifyRuntimeFailure(error) : classified),
-      ...readFailurePhase(error),
+      ...phase,
     };
   } catch {
     return { classification: 'unknown' };
   }
 }
 
+/**
+ * The stage migrated code names with its Effect spans when the owner recorded
+ * no phase. It is the record's `stage` (`daoyuan.stage`) only: an owner's
+ * recorded phase alone enters the error projection and the Sentry fingerprint,
+ * so a span never regroups an existing issue.
+ */
+function withSpanStage(error: unknown, context: WorkshopFailureContext): WorkshopFailureContext {
+  if (context.stage !== undefined || readFailurePhase(error) !== undefined) return context;
+  const stage = readFailureStage(error);
+  return stage === undefined ? context : { ...context, stage };
+}
+
 /** Owner projections retain their domain identity and more specific diagnostics. */
 export function enrichWorkshopFailureContext(
   error: unknown,
-  context: WorkshopFailureContext,
+  original: WorkshopFailureContext,
 ): WorkshopFailureContext {
   try {
+    const context = withSpanStage(error, original);
     const metadata = readWorkshopFailurePhase(error);
     if (
       metadata.phase === undefined
@@ -164,9 +179,7 @@ export function enrichWorkshopFailureContext(
       && metadata.retryable === undefined
     ) return context;
     // The final reporter validates the merged projection before serialization.
-    const projection: SanitizedWorkshopError = context.errorProjection === undefined
-      ? { kind: 'UnknownFailure' }
-      : context.errorProjection;
+    const projection: SanitizedWorkshopError = context.errorProjection ?? projectWorkshopError(error);
     return {
       ...context,
       errorProjection: {
@@ -184,6 +197,6 @@ export function enrichWorkshopFailureContext(
       },
     };
   } catch {
-    return context;
+    return original;
   }
 }

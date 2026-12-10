@@ -75,6 +75,7 @@ export function readWorkshopTavernGlobal(target: object, key: PropertyKey): unkn
     const descriptor = Object.getOwnPropertyDescriptor(target, key);
     if (descriptor === undefined && !(key in target)) return undefined;
     if (descriptor && 'value' in descriptor) return descriptor.value;
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Only a host proxy or exotic global throws here; it is treated as occupied and refused with the admission error below.
   } catch {
     // An unreadable or inherited global remains occupied by its existing owner.
   }

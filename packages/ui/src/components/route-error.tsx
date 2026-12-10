@@ -36,8 +36,10 @@ export function useRouteFailureDiagnostics(error: Error, reporting: RouteFailure
     let active = true;
     reporting.report(error).then(
       (diagnostics) => { if (active) setResult({ error, reporting, diagnostics }); },
-      () => {
-        // Error UI must remain usable when observability is unavailable.
+      (reportFailure: unknown) => {
+        // Error UI must remain usable when observability is unavailable: the
+        // screen keeps its initial diagnostics, and the console keeps the cause.
+        console.warn('The route failure report did not complete.', reportFailure);
       },
     );
     return () => { active = false; };

@@ -1,29 +1,31 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 
 import { withHostReadDeadline, withHostWriteDeadline } from './deadline';
 import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS, WorkshopTavernHostError } from './errors';
 import { createHostOperationScope } from './scope';
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 describe('host read deadlines', () => {
   it('aborts the read at its deadline and names the owned requests', async () => {
-    vi.useFakeTimers();
-    const scope = createHostOperationScope({ operation: 'apply preflight' });
+    const timers = createVirtualTimers();
+    const scope = createHostOperationScope({ operation: 'apply preflight', timers: timers.port });
     let signal: AbortSignal | undefined;
+    let respond!: () => void;
     const settingsArrived = vi.fn();
+    let lateResponse: Promise<void> | undefined;
     const read = withHostReadDeadline(scope, {
       hostOperation: 'readWorkshopWorldbookSnapshot',
       describeRequests: () => [{ endpoint: 'settings', phase: 'awaiting-response' }],
-    }, async (readSignal) => {
+    }, (readSignal) => {
       signal = readSignal;
-      await new Promise((resolve) => setTimeout(resolve, HOST_READ_TIMEOUT_MS + 1_000));
-      // A late response must not start the next stage of an abandoned read.
-      if (!readSignal.aborted) settingsArrived();
+      lateResponse = new Promise<void>((resolve) => { respond = resolve; }).then(() => {
+        // A late response must not start the next stage of an abandoned read.
+        if (!readSignal.aborted) settingsArrived();
+      });
+      return lateResponse;
     });
     const rejected = expect(read).rejects.toMatchObject({
       reason: 'host-operation-timeout',
@@ -31,13 +33,14 @@ describe('host read deadlines', () => {
       timeoutMs: HOST_READ_TIMEOUT_MS,
       reads: [{ endpoint: 'settings', phase: 'awaiting-response' }],
     });
-    await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
+    timers.advance(HOST_READ_TIMEOUT_MS);
     await rejected;
     expect(signal?.aborted).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_000);
+    respond();
+    await lateResponse;
     expect(settingsArrived).not.toHaveBeenCalled();
     expect(scope.ended).toBe(false);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(timers.pending()).toBe(0);
   });
 
   it('aborts the read when its operation ends and reports nothing new', async () => {
@@ -67,12 +70,18 @@ describe('host read deadlines', () => {
 
 describe('host write deadlines', () => {
   it('bounds the wait without cancelling the write and hands back the pending write', async () => {
-    vi.useFakeTimers();
+    const timers = createVirtualTimers();
     let finish!: () => void;
-    const write = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    let started!: () => void;
+    const writeStarted = new Promise<void>((resolve) => { started = resolve; });
+    const write = vi.fn(() => {
+      started();
+      return new Promise<void>((resolve) => { finish = resolve; });
+    });
     let pending: Promise<unknown> | undefined;
     const waited = withHostWriteDeadline({
       writeTarget: 'managed-worldbook',
+      timers: timers.port,
       onAbandoned: (abandoned) => { pending = abandoned; },
     }, write);
     const rejected = expect(waited).rejects.toMatchObject({
@@ -80,7 +89,8 @@ describe('host write deadlines', () => {
       writeTarget: 'managed-worldbook',
       timeoutMs: HOST_WRITE_TIMEOUT_MS,
     });
-    await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
+    await writeStarted;
+    timers.advance(HOST_WRITE_TIMEOUT_MS);
     await rejected;
     // The page derives its host-read evidence from a named read; a write is not one.
     await expect(waited.catch((error: unknown) => error)).resolves.not.toHaveProperty('hostOperation');

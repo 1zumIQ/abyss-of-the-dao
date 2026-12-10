@@ -151,9 +151,8 @@ function projectAuthoringCheck(error: unknown): SanitizedWorkshopError | undefin
       }
       current = ownDataProperty(current, 'cause');
     }
-  } catch {
-    // Hostile proxies or accessors inside a check must not replace the failure response.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Hostile proxies or accessors inside a check must not replace the failure response; the response keeps its generic projection.
+  } catch {}
   return undefined;
 }
 

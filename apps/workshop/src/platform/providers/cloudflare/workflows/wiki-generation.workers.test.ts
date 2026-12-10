@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import type { WikiGenerationLaneResult, WikiGenerationStep } from '@daoyuan/wiki-authoring/agent/generation';
 
-import { WorkshopWikiGenerationWorkflow } from '@/platform/providers/cloudflare/workflows/wiki-generation';
+import { WorkshopWikiGenerationWorkflowBase } from '@/platform/providers/cloudflare/workflows/wiki-generation';
 
 const mocks = vi.hoisted(() => ({
   lane: vi.fn(),
@@ -16,10 +16,12 @@ vi.mock('@daoyuan/wiki-authoring/agent/generation', async (importOriginal) => ({
   ...await importOriginal<typeof import('@daoyuan/wiki-authoring/agent/generation')>(),
   runWikiGenerationLane: mocks.lane,
 }));
-vi.mock('@/platform/providers/cloudflare/observability-server', () => ({
+vi.mock('@/platform/providers/cloudflare/observability-server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/providers/cloudflare/observability-server')>(),
   registerWorkshopObservability: mocks.register,
 }));
-vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
+vi.mock('@daoyuan/workshop-observability/server/reporter', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-observability/server/reporter')>(),
   reportWorkshopFailure: mocks.report,
 }));
 vi.mock('@/platform/providers/cloudflare/wiki-generation-runtime', () => ({
@@ -60,7 +62,7 @@ it('prompts the lane\'s Agent under the group\'s own deadline, which alone cance
     return result;
   });
   const step = createStep(answer);
-  const workflow = new WorkshopWikiGenerationWorkflow({} as never, {} as never);
+  const workflow = new WorkshopWikiGenerationWorkflowBase({} as never, {} as never);
   // The SDK supplies the lane's Agent stub once the Agent started the run.
   Object.defineProperty(workflow, 'agent', { value: { cancelSubmission: vi.fn() } });
 

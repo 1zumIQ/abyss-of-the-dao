@@ -18,6 +18,7 @@ export default {
   ],
   allowedEdges: {
     'assets.server': [
+      'effect-kit.run',
       'monitoring.expected-rejection',
       'domain.entry-content.resource',
       'schema.canonical-json',

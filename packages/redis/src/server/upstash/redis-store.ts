@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { Redis, type RedisConfigNodejs } from '@upstash/redis';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import type { RedisRestConfig } from '@daoyuan/redis/config';
 import type { RedisExpiry } from '../contracts/redis-string-store';
@@ -15,6 +16,8 @@ type UpstashRedisRuntimeConfig = RedisRestConfig & {
   automaticDeserialization?: boolean;
   enableAutoPipelining?: boolean;
   enableTelemetry?: boolean;
+  /** Runs the operation deadline; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 };
 
 export type UpstashRedisStoreConfig = UpstashRedisRuntimeConfig & UpstashRedisClientOptions;
@@ -105,13 +108,18 @@ export function createUpstashRedisStoreFromClient(
   };
 }
 
-export function createUpstashRedisRuntime(config: UpstashRedisRuntimeConfig): Readonly<{
+export function createUpstashRedisRuntime(
+  config: UpstashRedisRuntimeConfig & Partial<Pick<UpstashRedisClientOptions, 'failurePhasePrefix'>>,
+): Readonly<{
   redis: Redis;
   runOperation: RunRedisOperation;
 }> {
   const deadline = config.operationDeadlineMs === undefined
     ? null
-    : createRedisOperationDeadline(config.operationDeadlineMs);
+    : createRedisOperationDeadline(config.operationDeadlineMs, {
+      ...(config.failurePhasePrefix === undefined ? {} : { operation: config.failurePhasePrefix }),
+      ...(config.runner === undefined ? {} : { runner: config.runner }),
+    });
   const redisConfig: RedisConfigNodejs = {
     url: config.url,
     token: config.token,

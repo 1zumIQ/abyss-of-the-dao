@@ -3,6 +3,11 @@ import {
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
 import pMap from 'p-map';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+
+import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 
 import type {
   WorkshopArtifactCapabilityFetch,
@@ -161,15 +166,23 @@ export class WorkshopTavernApplyController<
   #capture: Promise<boolean> | null = null;
   #artifactAbortController: AbortController | null = null;
   #artifactClient: WorkshopPrivateArtifactClient | null = null;
+  readonly #runner: EffectRunner;
 
   constructor(
     host: WorkshopTavernApplyHost<Session>,
     artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
     reportingAvailable: boolean,
+    runner: EffectRunner = liveRunner,
   ) {
     this.#host = host;
     this.#reportingAvailable = reportingAvailable;
     this.#artifactAuthorization = artifactAuthorization;
+    this.#runner = runner;
+  }
+
+  /** Milliseconds on the runner's monotonic clock; only differences mean anything. */
+  #monotonicNow(): number {
+    return Number(this.#runner.runSync(Clock.monotonicTimeNanos)) / 1_000_000;
   }
 
   /** Supersedes in-flight Tavern work and cancels any prepared apply. */
@@ -517,20 +530,24 @@ export class WorkshopTavernApplyController<
     this.#setOperation(Object.freeze({ status: 'preparing' }));
     const controller = new AbortController();
     this.#artifactAbortController = controller;
-    const preparationStartedAt = performance.now();
+    const preparationStartedAt = this.#monotonicNow();
     let preparationStage: WorkshopTavernTransportDiagnostic['stage'] = 'session-activation';
-    const preparationDeadline = setTimeout(() => {
-      controller.abort(new WorkshopTavernBridgeTransportError(
-        'prepare',
-        'timeout',
-        undefined,
-        {
-          stage: preparationStage,
-          durationMs: Math.max(0, Math.round(performance.now() - preparationStartedAt)),
-          budgetMs: TAVERN_APPLY_PREPARATION_DEADLINE_MS,
-        },
-      ));
-    }, TAVERN_APPLY_PREPARATION_DEADLINE_MS);
+    // The deadline aborts the preparation's signal with the stage it stalled in.
+    const preparationDeadline = fork(timerSleep(TAVERN_APPLY_PREPARATION_DEADLINE_MS).pipe(
+      Effect.andThen(Effect.sync(() => {
+        controller.abort(new WorkshopTavernBridgeTransportError(
+          'prepare',
+          'timeout',
+          undefined,
+          {
+            stage: preparationStage,
+            durationMs: Math.max(0, Math.round(this.#monotonicNow() - preparationStartedAt)),
+            budgetMs: TAVERN_APPLY_PREPARATION_DEADLINE_MS,
+          },
+        ));
+      })),
+      Effect.withSpan('previewer.tavern-prepare-deadline'),
+    ), { runner: this.#runner });
     const signal = controller.signal;
     let bridge: WorkshopTavernBridgeClient | null = null;
     try {
@@ -620,6 +637,7 @@ export class WorkshopTavernApplyController<
         if (!artifactClient) {
           artifactClient = createWorkshopPrivateArtifactClient({
             fetchCapability: artifactAuthorization.fetchCapability,
+            runner: this.#runner,
           });
           this.#artifactClient = artifactClient;
         }
@@ -696,6 +714,7 @@ export class WorkshopTavernApplyController<
       return preview;
     } catch (error) {
       if (bridge) {
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the preparation's own failure is handled below; cancelling its half-prepared apply is best-effort cleanup that must not replace that failure
         void bridge.cancelPrepared().catch(() => undefined);
       }
       this.#handleActionFailure(
@@ -706,7 +725,7 @@ export class WorkshopTavernApplyController<
       );
       return null;
     } finally {
-      clearTimeout(preparationDeadline);
+      preparationDeadline.interruptUnsafe();
       if (this.#artifactAbortController === controller) {
         this.#artifactAbortController = null;
       }
@@ -789,15 +808,15 @@ export class WorkshopTavernApplyController<
                 preview: prepared.preview,
                 state,
               }));
-            } catch {
-              // A stale apply must not publish progress into a new UI lifetime.
-            }
+            // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a stale apply fails its currency check here and must not publish progress into a new UI lifetime
+            } catch {}
           },
         );
       } catch (error) {
         if (this.#prepared === prepared) {
           this.#prepared = null;
         }
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the apply's own failure is handled below; cancelling the prepared apply is best-effort cleanup that must not replace that failure
         void bridge.cancelPrepared().catch(() => undefined);
         this.#invalidatePreparedBaseline(prepared);
         this.#handleActionFailure(

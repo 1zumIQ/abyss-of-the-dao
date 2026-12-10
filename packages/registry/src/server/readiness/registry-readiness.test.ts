@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
@@ -249,6 +251,7 @@ function probe(
   chain: SignedChain,
   blob: WorkshopRegistryReadinessBlobPort,
   database: WorkshopRegistryReadinessDatabasePort = readinessDatabase(chain),
+  runner?: EffectRunner,
 ) {
   return probeWorkshopRegistryReadiness(
     () => ({
@@ -259,6 +262,7 @@ function probe(
       publicKeys: publicKeys(chain.rawPublicKey),
     }),
     observedAtEpochMilliseconds,
+    runner === undefined ? {} : { runner },
   );
 }
 
@@ -701,23 +705,23 @@ describe('Workshop Registry production readiness', () => {
       ),
     };
     const blob = readinessBlob(chain);
-    vi.useFakeTimers();
+    const clock = makeTestRunner();
     try {
-      const result = probe(chain, blob, database);
+      const result = probe(chain, blob, database, clock.runner);
       const assertion = expect(result).rejects.toThrow(
         'Workshop Registry readiness deadline exceeded',
       );
 
-      await vi.advanceTimersByTimeAsync(12_000);
+      await clock.advance(12_000);
 
       await assertion;
       expect(database.readState).toHaveBeenCalledWith({
         signal: expect.objectContaining({ aborted: true }),
       });
       expect(blob.readCurrentPointerFresh).not.toHaveBeenCalled();
-      expect(vi.getTimerCount()).toBe(0);
+      expect(clock.pendingSleeps()).toBe(0);
     } finally {
-      vi.useRealTimers();
+      await clock.dispose();
     }
   });
 

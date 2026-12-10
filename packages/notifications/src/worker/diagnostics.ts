@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
+import { logServerFailure } from '@daoyuan/monitoring/failure-record';
 
 type NotificationFailureTarget = Readonly<{
   /** Opaque NotificationUser ID string; never a Discord ID. */
@@ -11,22 +11,12 @@ type NotificationFailureTarget = Readonly<{
 
 /**
  * One structured Workers Logs record for an unexpected failure, with its original
- * exception facts. Expected domain rejections never reach it. Returns the failure
- * ID a response can carry to the browser.
+ * exception facts. Expected domain rejections never reach it. It is the shared
+ * server failure record (`@daoyuan/monitoring/failure-record`) that Wiki and
+ * Check IP write, under the `notification_failure` event the Notification
+ * Worker's filters already use. Returns the failure ID a response can carry
+ * to the browser; an error recorded once keeps that record's ID.
  */
 export function logNotificationFailure(operation: string, error: unknown, target: NotificationFailureTarget = {}): string {
-  const failureId = crypto.randomUUID();
-  try {
-    console.error(JSON.stringify({
-      event: 'notification_failure',
-      failureId,
-      operation,
-      ...target,
-      ...readRuntimeFailureFacts(error),
-      ...readFailurePhase(error),
-    }));
-  } catch {
-    // Diagnostics never replace the notification response.
-  }
-  return failureId;
+  return logServerFailure('notifications', { event: 'notification_failure', operation, ...target }, error);
 }

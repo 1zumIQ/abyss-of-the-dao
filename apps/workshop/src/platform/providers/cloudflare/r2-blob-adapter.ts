@@ -27,6 +27,7 @@ import {
   type WorkshopR2Buckets,
 } from './r2-blob-read';
 import type { WorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 function bodySize(body: WorkshopBlobBody): number {
   if (typeof body === 'string') return new TextEncoder().encode(body).byteLength;
@@ -95,8 +96,9 @@ function createStore<Access extends WorkshopBlobAccess>(
   access: Access,
   bucket: R2Bucket,
   config: WorkshopR2RuntimeConfig,
+  runner: EffectRunner,
 ): WorkshopBlobStorePort<Access> {
-  const readStore = createWorkshopR2ReadStore(access, bucket, config);
+  const readStore = createWorkshopR2ReadStore(access, bucket, config, runner);
   const store: WorkshopBlobStorePort<Access> = Object.freeze({
     ...readStore,
     async put(input) {
@@ -119,7 +121,7 @@ function createStore<Access extends WorkshopBlobAccess>(
       input.signal?.throwIfAborted();
       const object = input.waitForCompletion
         ? await put()
-        : await runWorkshopR2Bounded(input.signal, put);
+        : await runWorkshopR2Bounded(input.signal, put, runner);
       if (object === null) throw new WorkshopBlobPreconditionFailedError();
       const verifiedSha256 = input.expectedSha256 === undefined
         ? undefined
@@ -131,7 +133,7 @@ function createStore<Access extends WorkshopBlobAccess>(
     },
     async delete(pathname, options) {
       if (options?.ifMatch !== undefined) {
-        const current = await runWorkshopR2Bounded(options.signal, () => bucket.head(pathname));
+        const current = await runWorkshopR2Bounded(options.signal, () => bucket.head(pathname), runner);
         if (current === null) return;
         if (!sameWorkshopBlobEtag(current.etag, options.ifMatch)) {
           throw new WorkshopBlobPreconditionFailedError();
@@ -141,7 +143,7 @@ function createStore<Access extends WorkshopBlobAccess>(
         options.signal?.throwIfAborted();
         await bucket.delete(pathname);
       } else {
-        await runWorkshopR2Bounded(options?.signal, () => bucket.delete(pathname));
+        await runWorkshopR2Bounded(options?.signal, () => bucket.delete(pathname), runner);
       }
     },
   });
@@ -187,7 +189,7 @@ export function createWorkshopR2RegistryCurrentPointerStore(
   privateBucket: R2Bucket,
 ): WorkshopRegistryCurrentPointerStorePort {
   const pathname = buildRegistryCurrentBlobPathname();
-  const privateStore = createStore('private', privateBucket, config);
+  const privateStore = createStore('private', privateBucket, config, liveRunner);
   return Object.freeze({
     readFresh: (options?: WorkshopBlobReadOptions) => privateStore.get(pathname, options),
     async createIfAbsent(input) {
@@ -205,12 +207,14 @@ export function createWorkshopR2RegistryCurrentPointerStore(
   });
 }
 
+/** `runner` runs the R2 deadlines; tests pass one with a virtual clock. */
 export function createWorkshopR2BlobPlatform(
   config: WorkshopR2RuntimeConfig,
   buckets: WorkshopR2Buckets,
+  { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {},
 ): WorkshopBlobPlatformPort {
-  const publicStore = createStore('public', buckets.public, config);
-  const privateStore = createStore('private', buckets.private, config);
+  const publicStore = createStore('public', buckets.public, config, runner);
+  const privateStore = createStore('private', buckets.private, config, runner);
   return Object.freeze({
     environment: config.environment,
     publicStore,

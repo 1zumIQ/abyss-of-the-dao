@@ -75,9 +75,8 @@ export function redactCommandEcho(error: unknown, operation: string): unknown {
     try {
       const name = ownValue(chain[0]!, 'name');
       if (typeof name === 'string') define(replacement, 'name', name);
-    } catch {
-      // The replacement keeps the generic name.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A name that cannot be read leaves the replacement's generic name; the redacted replacement is still returned.
+    } catch {}
     return replacement;
   }
 }

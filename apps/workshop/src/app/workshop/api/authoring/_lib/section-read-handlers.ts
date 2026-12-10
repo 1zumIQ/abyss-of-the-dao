@@ -15,7 +15,7 @@ import { readWorkshopRouteParameters } from '../../_lib/http';
 import { workshopAuthoringHttpError } from './http';
 import {
   preflightAuthoringRead,
-  reportAuthoringReadError,
+  respondAuthoringRead,
   workshopAuthoringReadResponse,
   type DynamicParameters,
 } from './read-http';
@@ -30,7 +30,7 @@ export async function readWorkshopDraftSection<Locator, Result>(
   if (rejected) return rejected;
   const parameters = await readWorkshopRouteParameters(params, section.parametersSchema);
   if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-  try {
+  return respondAuthoringRead(section.operation, request, async () => {
     const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
       request,
       (actor, transaction) => section.read(transaction, actor, parameters),
@@ -39,9 +39,7 @@ export async function readWorkshopDraftSection<Locator, Result>(
     const result = outcome?.result;
     if (!result) return workshopAuthoringHttpError('NOT_FOUND', 404);
     return workshopAuthoringReadResponse(section.section, result, section.schemaVersion);
-  } catch (error) {
-    return reportAuthoringReadError(error, section.operation, request);
-  }
+  });
 }
 
 /**
@@ -56,7 +54,7 @@ export async function readWorkshopDraftEntrySource(
   if (rejected) return rejected;
   const parameters = await readWorkshopRouteParameters(params, workshopDraftEntryLocatorSchema);
   if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-  try {
+  return respondAuthoringRead('get_entry_source', request, async () => {
     const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
       request,
       (actor, transaction) => readAuthoringEntryResourceReference(transaction, actor, parameters),
@@ -69,7 +67,5 @@ export async function readWorkshopDraftEntrySource(
       packageRecordId: reference.packageRecordId,
     }));
     return workshopAuthoringReadResponse('entry source', source, WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION);
-  } catch (error) {
-    return reportAuthoringReadError(error, 'get_entry_source', request);
-  }
+  });
 }

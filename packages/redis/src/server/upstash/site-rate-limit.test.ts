@@ -1,6 +1,9 @@
 import { errors } from '@upstash/redis';
 import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
+import * as Effect from 'effect/Effect';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 const connection = {
   url: 'https://site-rate-limit.example',
@@ -47,7 +50,7 @@ function upstash(...plan: Transport[]) {
     return new Promise<Response>((resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       if (typeof transport === 'object' && 'replyAfterMs' in transport) {
-        setTimeout(() => resolve(reply(init)), transport.replyAfterMs);
+        later(transport.replyAfterMs, () => resolve(reply(init)));
       }
     });
   });
@@ -59,25 +62,39 @@ function commands(fetch: ReturnType<typeof upstash>) {
   return fetch.mock.calls.map(([, init]) => (JSON.parse(String(init.body)) as [string, ...unknown[]])[0]);
 }
 
-/** Fake clock for `AbortSignal.timeout`, which Vitest's timers do not drive. */
-function useFakeClock() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-  vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
-    const controller = new AbortController();
-    setTimeout(() => controller.abort(
-      new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
-    ), milliseconds);
-    return controller.signal;
-  });
+/** The attempt deadlines and the fake endpoint's slow replies run on this virtual clock. */
+let clock: TestRunner | undefined;
+
+function useVirtualClock(): TestRunner {
+  clock = makeTestRunner();
+  return clock;
+}
+
+/** Runs `task` once `ms` of the test's virtual time has passed. */
+function later(ms: number, task: () => void): void {
+  if (!clock) throw new Error('A delayed reply needs useVirtualClock()');
+  clock.runner.runFork(Effect.delay(Effect.sync(task), ms));
+}
+
+/** Moves the virtual clock, then lets the SDK's Promise chain settle without time passing. */
+async function advance(ms: number): Promise<void> {
+  await clock!.advance(ms);
+  await clock!.advance(0);
 }
 
 async function siteRateLimiter() {
   vi.resetModules();
   const { createUpstashSiteRateLimiter } = await import('./site-rate-limit');
-  return createUpstashSiteRateLimiter({ ...connection, environment: 'development' });
+  return createUpstashSiteRateLimiter({
+    ...connection,
+    environment: 'development',
+    ...(clock === undefined ? {} : { runner: clock.runner }),
+  });
 }
 
-afterEach(() => {
+afterEach(async () => {
+  await clock?.dispose();
+  clock = undefined;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -85,6 +102,7 @@ afterEach(() => {
 
 describe('site request quota', () => {
   it('shares a quota across independent Worker runtimes and isolates users and environments', async () => {
+    // @upstash/ratelimit places a request in its fixed window by Date.now(); only a fake Date moves that clock.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-11T12:00:01Z'));
     upstash();
@@ -108,11 +126,11 @@ describe('site request quota', () => {
   });
 
   it('waits for a slow reply inside the attempt deadline', async () => {
-    useFakeClock();
+    useVirtualClock();
     const fetch = upstash({ replyAfterMs: 900 });
     const admission = (await siteRateLimiter())(subject);
 
-    await vi.advanceTimersByTimeAsync(900);
+    await advance(900);
 
     await expect(admission).resolves.toEqual({ allowed: true });
     expect(fetch).toHaveBeenCalledOnce();
@@ -121,11 +139,11 @@ describe('site request quota', () => {
   it.each(['network failure', 'no reply'] as const)(
     'retries once and admits after a pre-header %s',
     async (transport) => {
-      useFakeClock();
+      useVirtualClock();
       const fetch = upstash(transport);
       const admission = (await siteRateLimiter())(subject);
 
-      await vi.advanceTimersByTimeAsync(1_000);
+      await advance(1_000);
 
       await expect(admission).resolves.toEqual({ allowed: true });
       expect(fetch).toHaveBeenCalledTimes(2);
@@ -133,36 +151,36 @@ describe('site request quota', () => {
   );
 
   it('propagates the body timeout after HTTP 200 headers without charging again', async () => {
-    useFakeClock();
+    useVirtualClock();
     const fetch = upstash('stalled body');
     const admission = (await siteRateLimiter())(subject);
 
-    await Promise.allSettled([admission, vi.advanceTimersByTimeAsync(1_000)]);
+    await Promise.allSettled([admission, advance(1_000)]);
 
     expect(fetch).toHaveBeenCalledOnce();
     await expect(admission).rejects.toBe(fetch.mock.calls[0][1].signal!.reason);
   });
 
   it('stops after two requests when a network failure is followed by a timeout', async () => {
-    useFakeClock();
+    useVirtualClock();
     const fetch = upstash('network failure', 'no reply');
     const admission = (await siteRateLimiter())(subject);
 
     await Promise.all([
       expect(admission).rejects.toMatchObject({ name: 'TimeoutError' }),
-      vi.advanceTimersByTimeAsync(1_000),
+      advance(1_000),
     ]);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('fails closed within two attempt deadlines when Redis never replies', async () => {
-    useFakeClock();
+    useVirtualClock();
     const fetch = upstash('no reply', 'no reply');
     const admission = (await siteRateLimiter())(subject);
     const settled = vi.fn();
     admission.then(settled, settled);
 
-    await vi.advanceTimersByTimeAsync(2_000);
+    await advance(2_000);
 
     expect(settled).toHaveBeenCalledOnce();
     await expect(admission).rejects.toMatchObject({ name: 'TimeoutError' });

@@ -19,6 +19,7 @@ import {
 } from '@daoyuan/domain/entry-content';
 import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import type { getAssets, getStyle, getStyleList } from '../api/assets';
 import type { getBasicSection } from '../api/basic';
@@ -396,9 +397,10 @@ export function invalidateRemovedTarget(
   runtime.invalidateCurrentBinding(binding.token);
   try {
     binding.onTargetRemoved?.();
-  } catch {
+  } catch (error) {
     // The domain mutation is already committed. Page-local focus cleanup must
-    // not turn that success into an unknown write outcome.
+    // not turn that success into an unknown write outcome, so it is reported instead.
+    reportWorkshopClientFailure(error, { subsystem: 'authoring', operation: 'clear_removed_draft_target' });
   }
 }
 

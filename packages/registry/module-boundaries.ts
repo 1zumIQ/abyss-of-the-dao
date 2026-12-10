@@ -17,6 +17,7 @@ export default {
     areaRoots: [
       `${root}/action-slots`,
       `${root}/client`,
+      `${root}/client/snapshot-bytes`,
       `${root}/domain`,
       `${root}/messages`,
       `${root}/server`,
@@ -49,7 +50,13 @@ export default {
       'ui.badge',
     ],
     'registry.action-slots': ['registry.domain'],
+    'registry.client.snapshot-bytes': ['registry.client'],
     'registry.client': [
+      'effect-kit.timer-port',
+      'effect-kit.lifetime',
+      'effect-kit.run',
+      'effect-kit.timer-runner',
+      'effect-kit.timers',
       'schema.deep-freeze',
       'domain.dymod',
       'domain.registry',
@@ -61,6 +68,9 @@ export default {
       'workshop-observability.failure',
     ],
     'registry.ui.client': [
+      'effect-kit.lifetime',
+      'effect-kit.react',
+      'effect-kit.run',
       'content.workshop-identity',
       'monitoring.failure-reference',
       'modal.embed.ui.frame-host',
@@ -143,6 +153,9 @@ export default {
       'ui.stable-random',
     ],
     'registry.ui.client.session': [
+      'effect-kit.lifetime',
+      'effect-kit.react',
+      'effect-kit.run',
       'domain.registry',
       'i18n.react',
       'registry.client',
@@ -160,6 +173,9 @@ export default {
       'ui.intent-prefetch-link',
     ],
     'registry.server': [
+      'effect-kit.run',
+      'effect-kit.timers',
+      'monitoring.effect',
       'schema.deep-freeze',
       'blob.workshop',
       'cache.contracts',
@@ -207,4 +223,13 @@ export default {
   },
   srcTopLevelRoots: [root],
   strictSourceRoots: [root],
+  entryClosures: [
+    // The preview Worker accepts verified Registry bytes through this entry
+    // and must not load the Effect runtime.
+    {
+      entry: 'registry.client.snapshot-bytes',
+      allowedRoots: ['packages'],
+      forbiddenPackages: ['effect'],
+    },
+  ],
 } satisfies WorkspaceBoundaries;

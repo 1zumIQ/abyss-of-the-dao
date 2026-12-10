@@ -5,13 +5,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { ComponentProps } from 'react';
 import { useState } from 'react';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 
 import type { WorkshopAuthoringDashboardPackageV1 } from '@daoyuan/editor/authoring/domain';
 import { createUnprovisionedAuthoringDashboard } from '@daoyuan/editor/authoring/domain';
 import { DEFAULT_AUTHORING_DASHBOARD_QUERY, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { messages as authoringMessages } from '../messages';
 import { messages } from './messages';
 
@@ -77,6 +77,8 @@ type DashboardHarnessProps = Omit<ComponentProps<typeof AuthoringDashboard>,
   & Partial<Pick<ComponentProps<typeof AuthoringDashboard>,
     'query' | 'onQueryChange' | 'totalCount' | 'modCount'>>;
 
+const clock = installEffectTestClock();
+
 function DashboardHarness(props: DashboardHarnessProps) {
   const [localQuery, setLocalQuery] = useState(props.query ?? DEFAULT_AUTHORING_DASHBOARD_QUERY);
   const query = props.query ?? localQuery;
@@ -84,14 +86,19 @@ function DashboardHarness(props: DashboardHarnessProps) {
     if (!props.query) setLocalQuery(next);
     props.onQueryChange?.(next);
   };
-  return <AuthoringDashboard
-    {...props}
-    query={query}
-    onQueryChange={onQueryChange}
-    totalCount={props.totalCount ?? props.dashboard.packages.length}
-    modCount={props.modCount ?? props.dashboard.counts.ownedModCount}
-  />;
+  return <clock.Provider>
+    <AuthoringDashboard
+      {...props}
+      query={query}
+      onQueryChange={onQueryChange}
+      totalCount={props.totalCount ?? props.dashboard.packages.length}
+      modCount={props.modCount ?? props.dashboard.counts.ownedModCount}
+    />
+  </clock.Provider>;
 }
+
+/** The search waits this long after the last keystroke before it changes the server query. */
+const SEARCH_DEBOUNCE_MS = 250;
 
 beforeAll(async () => {
   ({
@@ -254,7 +261,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -269,14 +275,13 @@ const rowNames = (hidden = false) => screen.getAllByRole('heading', { level: 3, 
 
 async function openMenu(trigger: HTMLElement) {
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-  await flushPendingUpdates();
+  await screen.findByRole('menu');
 }
 
 async function openDeleteDialog() {
   await openMenu(moreActions('雪景增强'));
   fireEvent.click(screen.getByRole('menuitem', { name: t('dashboardpackageactions.deleteWork') }));
-  await flushPendingUpdates();
-  return screen.getByRole('dialog', { name: t('deleteWork2') });
+  return screen.findByRole('dialog', { name: t('deleteWork2') });
 }
 
 describe('authoringDashboardRefreshInterval', () => {
@@ -317,14 +322,14 @@ describe('AuthoringDashboard rows', () => {
       .toHaveAttribute('aria-valuenow', String(usage.privateBlobUsedBytes));
   });
 
-  it('updates a retained row’s relative time when the dashboard re-renders', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-07-19T12:00:00.000Z'));
+  it('updates a retained row’s relative time when the dashboard re-renders', async () => {
+    // The virtual clock starts at the Unix epoch.
+    await clock.advance(Date.parse('2026-07-19T12:00:00.000Z'));
     const minutesAgo = (count: number) => new Intl.RelativeTimeFormat('en-US').format(-count, 'minute');
     render(<DashboardHarness dashboard={dashboardOf(dashboardPackage({ lastChangedAt: '2026-07-19T11:59:00.000Z' }))} />);
     expect(screen.getByText(minutesAgo(1))).toBeInTheDocument();
 
-    vi.setSystemTime(new Date('2026-07-19T12:01:00.000Z'));
+    await clock.advance('1 minute');
     fireEvent.change(searchBox(), { target: { value: '雪景' } });
 
     expect(screen.getByText(minutesAgo(2))).toBeInTheDocument();
@@ -383,10 +388,8 @@ describe('AuthoringDashboard rows', () => {
 
     fireEvent.click(screen.getByRole('button', { name: t('dashboardpackagerow.copyPackageIdentifier') }));
 
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(packageId);
-    });
-    expect(screen.getByRole('button', { name: authoring('copytextbutton.copied') })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: authoring('copytextbutton.copied') })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(packageId);
   });
 
   it('renders the empty state with creation and directory links', () => {
@@ -416,15 +419,28 @@ describe('AuthoringDashboard server queries', () => {
     expect(rowNames()).toEqual(['雪景增强', '官方扩展']);
   });
 
+  it('waits a quarter second after typing before it sends the search', async () => {
+    const onQueryChange = vi.fn();
+    render(<DashboardHarness dashboard={twoPackages()} onQueryChange={onQueryChange} />);
+    fireEvent.change(searchBox(), { target: { value: 'snow' } });
+
+    await clock.advance(SEARCH_DEBOUNCE_MS - 1);
+    expect(onQueryChange).not.toHaveBeenCalled();
+
+    await clock.advance(1);
+    expect(onQueryChange).toHaveBeenCalledOnce();
+  });
+
   it('sends a debounced search as a reset server query without filtering the returned page', async () => {
     const onQueryChange = vi.fn();
     render(<DashboardHarness dashboard={twoPackages()} onQueryChange={onQueryChange} />);
 
     fireEvent.change(searchBox(), { target: { value: 'pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow' } });
+    await clock.advance(SEARCH_DEBOUNCE_MS);
 
-    await waitFor(() => expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({
+    expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({
       query: 'pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow', offset: 0,
-    })));
+    }));
     expect(rowNames()).toEqual(['雪景增强', '官方扩展']);
   });
 
@@ -464,7 +480,8 @@ describe('AuthoringDashboard server queries', () => {
 
     expect(search).toHaveValue('Aster');
     expect(search).toHaveFocus();
-    await waitFor(() => expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'Aster', offset: 0 })));
+    await clock.advance(SEARCH_DEBOUNCE_MS);
+    expect(onQueryChange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ query: 'Aster', offset: 0 }));
   });
 
   it('keeps the returned rows and focus for a search that matches nothing locally', async () => {
@@ -474,8 +491,9 @@ describe('AuthoringDashboard server queries', () => {
     search.focus();
 
     fireEvent.change(search, { target: { value: 'missing' } });
+    await clock.advance(SEARCH_DEBOUNCE_MS);
 
-    await waitFor(() => expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'missing', offset: 0 })));
+    expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'missing', offset: 0 }));
     expect(search).toHaveFocus();
     expect(rowNames()).toEqual(['雪景增强', '官方扩展']);
   });
@@ -487,7 +505,6 @@ describe('AuthoringDashboard server queries', () => {
 
     await openMenu(trigger);
     fireEvent.click(screen.getByRole('menuitemradio', { name: t('dashboardpackagerow.officialDlc') }));
-    await flushPendingUpdates();
 
     expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'dlc', offset: 0 }));
     expect(trigger).toHaveAccessibleName(new RegExp(t('dashboardfiltermenu.filtersAndSorting', {
@@ -562,7 +579,6 @@ describe('AuthoringDashboard package actions', () => {
     expect(within(dialog).getByRole('button', { name: t('dashboardpackageactions.confirmDeletion') })).toBeEnabled();
 
     view.rerender(<DashboardHarness actionsDisabled dashboard={dashboard} />);
-    await flushPendingUpdates();
 
     expect(screen.queryByRole('dialog', { name: t('deleteWork2') })).not.toBeInTheDocument();
     expect(moreActions('雪景增强')).toBeDisabled();
@@ -574,10 +590,8 @@ describe('AuthoringDashboard package actions', () => {
     fireEvent.change(searchBox(), { target: { value: '雪景' } });
     await openDeleteDialog();
     view.rerender(<DashboardHarness actionsDisabled dashboard={dashboard} />);
-    await flushPendingUpdates();
 
     view.rerender(<DashboardHarness dashboard={dashboard} />);
-    await flushPendingUpdates();
 
     expect(screen.queryByRole('dialog', { name: t('deleteWork2') })).not.toBeInTheDocument();
     expect(searchBox()).toHaveValue('雪景');
@@ -772,8 +786,9 @@ describe('AuthoringDashboard administrator scope', () => {
       render(<DashboardHarness dashboard={emptyAdmin()} query={othersPage} totalCount={0} onQueryChange={onQueryChange} />);
 
       fireEvent.change(searchBox(), { target: { value: 'specific work' } });
+      await clock.advance(SEARCH_DEBOUNCE_MS);
 
-      await waitFor(() => expect(onQueryChange).toHaveBeenLastCalledWith({ ...othersPage, query: 'specific work', offset: 0 }));
+      expect(onQueryChange).toHaveBeenLastCalledWith({ ...othersPage, query: 'specific work', offset: 0 });
     });
 
     it('clears every condition back to the default query', () => {

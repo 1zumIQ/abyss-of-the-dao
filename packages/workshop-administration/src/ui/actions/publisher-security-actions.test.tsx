@@ -2,7 +2,6 @@
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPublisherDetailReadModelV1 } from '@daoyuan/workshop-governance/identity/domain';
@@ -100,11 +99,10 @@ const menuItems = {
 async function choose(operation: keyof typeof menuItems = 'status') {
   const trigger = screen.getByRole('button', { name: MANAGE_ACCOUNT });
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-  await flushPendingUpdates();
-  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', {
+  fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', {
     name: t('publisheraccountmenu.item', { action: t(menuItems[operation]) }),
   }));
-  await flushPendingUpdates();
+  await screen.findByRole('dialog');
   return trigger;
 }
 

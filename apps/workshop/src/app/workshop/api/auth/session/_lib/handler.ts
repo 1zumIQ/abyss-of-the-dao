@@ -16,7 +16,7 @@ import {
   WORKSHOP_API_NO_STORE_HEADERS,
 } from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 export type WorkshopSessionHandlerDependencies = Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;
@@ -30,7 +30,7 @@ export function createWorkshopSessionHandler(
   const now = dependencies.now ?? (() => new Date());
 
   return async function workshopSessionHandler(request: Request): Promise<Response> {
-    try {
+    return respondWorkshopRoute('session', async () => {
       const config = readAuthSessionRuntimeConfig(environment);
       if (config.environment === 'production') {
         return new Response(null, {
@@ -69,20 +69,17 @@ export function createWorkshopSessionHandler(
         authSessionResponseCodec.encode(session),
         { headers: WORKSHOP_API_NO_STORE_HEADERS },
       );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'session',
-        'inspect_session',
-        () => new Response(null, {
-          status: 503,
-          headers: {
-            ...WORKSHOP_API_NO_STORE_HEADERS,
-            'Content-Length': '0',
-          },
-        }),
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'session',
+      operation: 'inspect_session',
+      project: () => new Response(null, {
+        status: 503,
+        headers: {
+          ...WORKSHOP_API_NO_STORE_HEADERS,
+          'Content-Length': '0',
+        },
+      }),
+    });
   };
 }

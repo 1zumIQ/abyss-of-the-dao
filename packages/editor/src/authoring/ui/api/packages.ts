@@ -16,40 +16,44 @@ import {
   requestData,
   requestEnvelope,
 } from './request';
+import { sendWithin, type RequestTiming } from './request-deadline';
 
-const PACKAGE_REQUEST_DEADLINE_MS = 15_000;
+const PACKAGE_REQUEST_DEADLINE = '15 seconds';
 
-function packageRequest(init?: RequestInit): RequestInit {
-  return {
-    ...init,
-    signal: AbortSignal.timeout(PACKAGE_REQUEST_DEADLINE_MS),
-  };
+/** Sends a package request that the platform aborts after the package deadline. */
+function packageRequest<Value>(
+  send: (signal: AbortSignal) => Promise<Value>,
+  timing?: RequestTiming,
+): Promise<Value> {
+  return sendWithin(PACKAGE_REQUEST_DEADLINE, send, timing);
 }
 
 export function createNextVersionDraft(
   packageRecordId: string,
   clientRequestId: string,
+  timing?: RequestTiming,
 ) {
-  return requestData(
+  return packageRequest((signal) => requestData(
     `/workshop/api/authoring/packages/${encoded(packageRecordId)}/next-version`,
     createdNextVersionDraftSchemaV1,
-    packageRequest(
-      jsonRequest('POST', {
+    {
+      ...jsonRequest('POST', {
         schemaVersion: 1,
         data: { clientRequestId },
       }),
-    ),
-  );
+      signal,
+    },
+  ), timing);
 }
 
 export async function getSubmissionRejection(
   submissionId: string,
 ): Promise<AuthorSubmissionRejectionTransportV1> {
-  const response = await requestEnvelope(
+  const response = await packageRequest((signal) => requestEnvelope(
     `/workshop/api/authoring/submissions/${encoded(submissionId)}/rejection`,
     authorSubmissionRejectionTransportResponseSchemaV1,
-    packageRequest(),
-  );
+    { signal },
+  ));
   return response.data;
 }
 
@@ -57,24 +61,30 @@ export async function createRejectedRevision(
   submissionId: string,
   revisionCasToken: string,
 ): Promise<AuthorRejectedRevisionTransportV1> {
-  const response = await requestEnvelope(
+  const response = await packageRequest((signal) => requestEnvelope(
     `/workshop/api/authoring/submissions/${encoded(submissionId)}/revision`,
     authorRejectedRevisionTransportResponseSchemaV1,
-    packageRequest(jsonRequest('POST', {
-      schemaVersion: 1,
-      data: { revisionCasToken },
-    })),
-  );
+    {
+      ...jsonRequest('POST', {
+        schemaVersion: 1,
+        data: { revisionCasToken },
+      }),
+      signal,
+    },
+  ));
   return response.data;
 }
 
 export function deleteUnpublishedPackage(packageRecordId: string) {
-  return requestData(
+  return packageRequest((signal) => requestData(
     `/workshop/api/authoring/packages/${encoded(packageRecordId)}`,
     deletedUnpublishedPackageSchemaV1,
-    packageRequest(jsonRequest('DELETE', {
-      schemaVersion: 1,
-      data: {},
-    })),
-  );
+    {
+      ...jsonRequest('DELETE', {
+        schemaVersion: 1,
+        data: {},
+      }),
+      signal,
+    },
+  ));
 }

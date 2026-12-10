@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
+
 import type { NotificationFailureRecorder } from './notification-request-error';
 import { NotificationStore } from './notification-store';
 
@@ -19,7 +21,8 @@ export function useNotifications(
   listVisible: boolean,
   reporting?: NotificationFailureRecorder,
 ) {
-  const [store] = useState(() => new NotificationStore(scope, reporting));
+  const runner = useEffectRunner();
+  const [store] = useState(() => new NotificationStore(scope, reporting, runner));
   const view = useSyncExternalStore(store.subscribe, store.getView, store.getView);
 
   useEffect(() => {

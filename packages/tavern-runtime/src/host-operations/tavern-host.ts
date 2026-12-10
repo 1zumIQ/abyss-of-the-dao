@@ -193,6 +193,7 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
     const held = holds.get(scope.traceId);
     return withHostWriteDeadline({
       writeTarget,
+      timers: scope.timers,
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       // Callers await their writes, so only one whose wait expired is still pending.
       ...(held === undefined ? {} : { onAbandoned: (pending: Promise<unknown>) => { held.add(pending); } }),
@@ -263,6 +264,7 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
         try {
           if (findTavernHelper(ownerWindow) === originHelper
             && requireHostFunction(originHelper, 'stopGenerationById').call(ownerWindow, generationId) === false) return;
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The generation was already abandoned with its operation's ending; Helper teardown removes the stop function or its controller, which leaves nothing to stop.
         } catch {
           // Helper teardown can remove the stop function or invalidate its controller.
         }
@@ -397,6 +399,7 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
           'host-operation-timeout',
           'An earlier Tavern write for this operation is still unconfirmed',
         ));
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Marks the fence handled: every later caller receives this same rejection as its result.
         settling.catch(() => undefined);
         locks.set(key, settling);
         void Promise.allSettled(held).then(() => {

@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
 
 import { translate } from '@daoyuan/i18n/core';
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 import { registryMessages } from '@daoyuan/registry/messages';
 import { REVEAL_WINDOW_MS } from '@daoyuan/ui/reveal';
@@ -22,28 +24,22 @@ function reveal(orderPending: boolean, label?: string, itemCount = ITEM_COUNT) {
   );
 }
 
+// The reveal window is `useRevealPhase` from @daoyuan/ui/reveal, which waits on a
+// `useTimerSlot`, so the tree runs on the virtual clock and the window ends when it moves.
+const clock = installEffectTestClock();
+
 function renderReveal(orderPending: boolean) {
-  return render(reveal(orderPending));
+  return render(reveal(orderPending), { wrapper: clock.Provider });
 }
 
 function endRevealWindow(ms = REVEAL_WINDOW_MS) {
-  act(() => {
-    vi.advanceTimersByTime(ms);
-  });
+  return clock.advance(ms);
 }
 
 // The exiting skeleton is aria-hidden, so it has no role to query; its screen-reader text is the only handle.
 const exitingSkeleton = (label = t('arranging_directory_content')) => screen.queryByText(label);
 
 describe('directory order reveal', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it('hides the grid behind the skeleton while the order is pending', () => {
     renderReveal(true);
 
@@ -60,21 +56,21 @@ describe('directory order reveal', () => {
     expect(exitingSkeleton()).toBeInTheDocument();
   });
 
-  it('drops the skeleton once the reveal window ends', () => {
+  it('drops the skeleton once the reveal window ends', async () => {
     const view = renderReveal(true);
     view.rerender(reveal(false));
 
-    endRevealWindow();
+    await endRevealWindow();
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(exitingSkeleton()).not.toBeInTheDocument();
     expect(screen.getByText('grid content')).toBeVisible();
   });
 
-  it('does not replay the skeleton when rerendered after the reveal settles', () => {
+  it('does not replay the skeleton when rerendered after the reveal settles', async () => {
     const view = renderReveal(true);
     view.rerender(reveal(false));
-    endRevealWindow();
+    await endRevealWindow();
 
     view.rerender(reveal(false));
 
@@ -100,14 +96,14 @@ describe('directory order reveal', () => {
     expect(screen.getByText('grid content')).not.toBeVisible();
   });
 
-  it('reveals again and removes the re-entered skeleton when the wait clears', () => {
+  it('reveals again and removes the re-entered skeleton when the wait clears', async () => {
     const view = renderReveal(false);
     view.rerender(reveal(true, countsLabel));
 
     view.rerender(reveal(false, countsLabel));
     expect(screen.getByText('grid content')).toBeVisible();
     expect(exitingSkeleton(countsLabel)).toBeInTheDocument();
-    endRevealWindow();
+    await endRevealWindow();
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByText('grid content')).toBeVisible();
@@ -123,16 +119,16 @@ describe('directory order reveal', () => {
     expect(screen.getByText('grid content')).not.toBeVisible();
   });
 
-  it('restarts the reveal window when a mid-window wait clears', () => {
+  it('restarts the reveal window when a mid-window wait clears', async () => {
     const view = renderReveal(true);
     view.rerender(reveal(false));
     view.rerender(reveal(true, countsLabel));
 
     view.rerender(reveal(false));
     expect(screen.getByText('grid content')).toBeVisible();
-    endRevealWindow(REVEAL_WINDOW_MS - 1);
+    await endRevealWindow(REVEAL_WINDOW_MS - 1);
     expect(exitingSkeleton()).toBeInTheDocument();
-    endRevealWindow(1);
+    await endRevealWindow(1);
 
     expect(exitingSkeleton()).not.toBeInTheDocument();
   });

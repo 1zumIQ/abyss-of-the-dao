@@ -42,6 +42,9 @@ import { workshopPreviewHeaderStats, workshopPreviewSessionStatus } from './pres
 import { tavernSnapshotMessages } from './tavern-snapshot-messages';
 
 import { ToastProvider } from '@daoyuan/ui/toast';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+
+const clock = installEffectTestClock();
 
 const t = (key: keyof typeof localPreviewMessages.en, parameters?: MessageParameters) => (
   translate(localPreviewMessages, 'en', key, parameters)
@@ -116,7 +119,11 @@ const inspectorTab = (key: 'inspector.details' | 'inspector.checks' | 'inspector
   screen.getByRole('tab', { name: new RegExp(`^${cfg(key)}`, 'u') })
 );
 
-/** Lets Radix finish registering its outside-press listeners after the dock opens. */
+/**
+ * Lets Radix finish registering its outside-press listeners after the dock opens. Radix's
+ * DismissableLayer registers them from its own `setTimeout(0)`, a third-party timer the test can
+ * only wait out.
+ */
 async function settleLayer() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
@@ -636,6 +643,19 @@ describe('PreviewPanel', () => {
 
       expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
       expect(await screen.findByText(t(feedback))).toBeInTheDocument();
+    });
+
+    it('clears the repair feedback after five seconds', async () => {
+      const preview = createPreview('resolution-incomplete');
+      testState.preview = { ...preview, actions: { ...preview.actions, repair: vi.fn(async () => 'applied' as const) } };
+      render(<clock.Provider><ToastProvider><Panel /></ToastProvider></clock.Provider>);
+      fireEvent.click(await screen.findByRole('button', { name: t('resolve_automatically') }));
+      await screen.findByText(t('adjusted_automatically'));
+
+      await clock.advance(4_999);
+      expect(screen.getByText(t('adjusted_automatically'))).toBeInTheDocument();
+      await clock.advance(1);
+      expect(screen.queryByText(t('adjusted_automatically'))).not.toBeInTheDocument();
     });
 
     it('keeps one Auto-resolve in the frame once expanded, beside the Checks note’s own', async () => {

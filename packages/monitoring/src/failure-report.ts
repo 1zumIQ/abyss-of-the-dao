@@ -140,9 +140,8 @@ function errorName(value: object): string | null {
       }
       target = Object.getPrototypeOf(target) as object | null;
     }
-  } catch {
-    // A revoked proxy or exotic object names nothing.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A revoked proxy or exotic error has no readable name; the copied report omits the name rather than failing to format.
+  } catch {}
   return null;
 }
 

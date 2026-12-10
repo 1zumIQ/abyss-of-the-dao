@@ -51,6 +51,7 @@ export class ScriptReviewReportTooLargeError extends Error {
 }
 
 export class ScriptReviewReportIntegrityError extends Error {
+  readonly _tag = 'ScriptReviewReportIntegrityError' as const;
   readonly code = 'SCRIPT_REVIEW_REPORT_INTEGRITY';
 
   constructor(message: string, options?: ErrorOptions) {
@@ -61,6 +62,7 @@ export class ScriptReviewReportIntegrityError extends Error {
 
 /** The object was still present after its verified delete; deleting again may succeed. */
 export class ScriptReviewReportDeleteUnconfirmedError extends Error {
+  readonly _tag = 'ScriptReviewReportDeleteUnconfirmedError' as const;
   readonly code = 'SCRIPT_REVIEW_REPORT_DELETE_UNCONFIRMED';
 
   constructor(options?: ErrorOptions) {
@@ -91,6 +93,7 @@ async function readVerifiedBytes(
     read.metadata.size !== expected.byteLength
     || !sameWorkshopBlobEtag(read.metadata.etag, expected.etag)
   ) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasing a body this read already rejected; the integrity error below is the failure
     void read.stream.cancel().catch(() => undefined);
     throw new ScriptReviewReportIntegrityError('Script Review report object was replaced');
   }

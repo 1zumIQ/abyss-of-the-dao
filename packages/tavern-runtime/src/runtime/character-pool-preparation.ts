@@ -145,7 +145,8 @@ export function connectCharacterPoolPreparation(
   bridge: unknown,
   select: (seed: RuntimeCharacterSeed) => Promise<LegacySelection | null>,
   scanTerms: (names: readonly string[], slotIndexes: readonly number[], coreVersion: string) => readonly string[],
-  report: (error: unknown) => void,
+  /** Without an operation, the failure interrupted the preparation itself. */
+  report: (error: unknown, operation?: 'character pool release') => void,
   characterEntries: (names: readonly string[]) => readonly WorkshopCharacterEntry[],
 ): CharacterPoolPreparation | null {
   const host = generationBridge(bridge);
@@ -256,16 +257,19 @@ export function connectCharacterPoolPreparation(
       stopped = true;
       epoch += 1;
       retained = null;
-      // A replaced bridge may already be gone; the next one clears the key at start.
-      for (const release of [
-        ...subscriptions.map((subscription) => () => subscription.stop()),
-        () => host.setCharacterPoolScanInput(null),
-      ]) {
+      for (const subscription of subscriptions) {
         try {
-          release();
-        } catch {
-          // Keep releasing the remaining host resources.
+          subscription.stop();
+        } catch (error) {
+          // Keep releasing the remaining host resources; a listener left behind may still clear the scan input.
+          report(error, 'character pool release');
         }
+      }
+      try {
+        host.setCharacterPoolScanInput(null);
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A host without extension prompts has no scan input to clear, and a replaced bridge that is already gone leaves its key for the next one to clear at start.
+      } catch {
+        // The preparation is stopped either way.
       }
     },
   });

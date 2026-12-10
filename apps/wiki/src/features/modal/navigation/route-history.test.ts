@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { cleanModalRoutePath, resolveModalRoute } from './route-path';
 import { isRootModalSlotPath, parseCanonicalModalRoute, rootModalSlotPath } from './canonical-modal-route';
 import { scheduleModalDisplayPath } from './route-history';
@@ -58,25 +60,66 @@ describe('modal route contracts', () => {
 describe('modal display path scheduling', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 
-  it.each(['animation-frame', 'timeout'] as const)('cancels %s retries before they can overwrite a later portrait selection', (scheduler) => {
-    vi.useFakeTimers();
-    if (scheduler === 'timeout') vi.stubGlobal('requestAnimationFrame', undefined);
+  /** Animation frames requested and not yet run, run on demand as paints would. */
+  function stubAnimationFrames() {
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextFrame = 1;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      const handle = nextFrame++;
+      frames.set(handle, callback);
+      return handle;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (handle: number) => {
+      frames.delete(handle);
+    });
+    return {
+      /** Runs the frames due now, as one paint does; frames they request wait for the next paint. */
+      paint() {
+        const due = [...frames];
+        frames.clear();
+        for (const [, callback] of due) callback(0);
+      },
+    };
+  }
+
+  function scheduleFemalePortrait(runner?: EffectRunner) {
     window.history.replaceState({}, '', '/v51');
     const canonicalPath = '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
     const cancel = scheduleModalDisplayPath(
       `${canonicalPath}?portrait=female` as import('next').Route,
       `/modal${canonicalPath}` as import('next').Route,
+      runner === undefined ? {} : { runner },
     );
-    vi.advanceTimersByTime(20);
+    return { canonicalPath, cancel };
+  }
+
+  it('cancels animation-frame retries before they can overwrite a later portrait selection', () => {
+    const frames = stubAnimationFrames();
+    const { canonicalPath, cancel } = scheduleFemalePortrait();
+    frames.paint();
     cancel?.();
     window.history.replaceState({}, '', `${canonicalPath}?portrait=male`);
 
-    vi.advanceTimersByTime(1_000);
+    for (let paint = 0; paint < 60; paint += 1) frames.paint();
 
     expect(window.location.pathname).toBe(canonicalPath);
     expect(window.location.search).toBe('?portrait=male');
+  });
+
+  it('cancels timed retries before they can overwrite a later portrait selection on a page without animation frames', async () => {
+    vi.stubGlobal('requestAnimationFrame', undefined);
+    const test = makeTestRunner();
+    const { canonicalPath, cancel } = scheduleFemalePortrait(test.runner);
+    await test.advance(20);
+    cancel?.();
+    window.history.replaceState({}, '', `${canonicalPath}?portrait=male`);
+
+    await test.advance(1_000);
+
+    expect(window.location.pathname).toBe(canonicalPath);
+    expect(window.location.search).toBe('?portrait=male');
+    await test.dispose();
   });
 });

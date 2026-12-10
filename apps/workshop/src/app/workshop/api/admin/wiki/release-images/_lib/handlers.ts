@@ -17,7 +17,6 @@ import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/bro
 import {
   requireWikiContentAdministrationAccess,
 } from '@daoyuan/workshop-administration/server/access-policy';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import {
@@ -37,6 +36,7 @@ import {
   projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from '../../../_lib/http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -98,7 +98,7 @@ export function createWikiReleaseImagesHttpHandlers(dependencies: WikiReleaseIma
           boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
         );
       }
-      try {
+      return respondWorkshopRoute('administration', async () => {
         await dependencies.requireAccess(request, environment);
         if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
           return workshopPublisherAdminHttpError('INVALID_REQUEST');
@@ -121,15 +121,12 @@ export function createWikiReleaseImagesHttpHandlers(dependencies: WikiReleaseIma
           { schemaVersion: 1, data: { ...identity, ...preparation } },
           { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
         );
-      } catch (error) {
-        return mapAndReportWorkshopHttpFailure(
-          error,
-          'administration',
-          'prepare_wiki_release_images',
-          projectWorkshopPublisherAdminHttpError,
-          request,
-        );
-      }
+      }, {
+        request,
+        subsystem: 'administration',
+        operation: 'prepare_wiki_release_images',
+        project: projectWorkshopPublisherAdminHttpError,
+      });
     },
   });
 }

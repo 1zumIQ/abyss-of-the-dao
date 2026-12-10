@@ -61,9 +61,8 @@ function restoreLocalStorageValue(key: string, value: string | null): void {
     } else {
       window.localStorage.setItem(key, value);
     }
-  } catch {
-    // Best effort rollback only.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Best effort rollback only.
+  } catch {}
 }
 
 function restoreDefaultVersionCookie(value: string | undefined): void {

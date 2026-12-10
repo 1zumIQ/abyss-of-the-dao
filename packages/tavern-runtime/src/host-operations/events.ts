@@ -25,8 +25,8 @@ export function subscribeHostEvent(
 export interface HostEventWatch {
   /**
    * Resolves with the arguments of the latest accepted event since the last
-   * call, at once if one is waiting, or `null` once `deadlineAt` (a
-   * `performance.now()` time) passes first. Events received together are
+   * call, at once if one is waiting, or `null` once `deadlineAt` (a time on
+   * the scope's `timers.now()` clock) passes first. Events received together are
    * taken together. Rejects with the scope's reason when it ends.
    */
   next(deadlineAt: number): Promise<readonly unknown[] | null>;
@@ -49,6 +49,7 @@ export function watchHostEvent(
     let accepted = false;
     try {
       accepted = accept(...args);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A malformed host event confirms nothing; the watch keeps waiting, and at its deadline the caller handles the missing confirmation.
     } catch {
       // A malformed host event confirms nothing.
     }
@@ -59,20 +60,22 @@ export function watchHostEvent(
   return Object.freeze({
     next: async (deadlineAt: number) => {
       scope.throwIfEnded();
-      const remaining = deadlineAt - performance.now();
+      const { timers } = scope;
+      const remaining = deadlineAt - timers.now();
       if (latest === null && remaining > 0) {
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        let timer: unknown;
         let onAbort: (() => void) | undefined;
-        const withdraw = scope.defer(() => clearTimeout(timer));
+        const release = () => { if (timer !== undefined) timers.clearTimeout(timer); };
+        const withdraw = scope.defer(release);
         try {
           await new Promise<void>((resolve, reject) => {
             wake = resolve;
             onAbort = () => reject(readAbortReason(scope.signal));
-            timer = setTimeout(resolve, remaining);
+            timer = timers.setTimeout(resolve, remaining);
             scope.signal.addEventListener('abort', onAbort, { once: true });
           });
         } finally {
-          clearTimeout(timer);
+          release();
           withdraw();
           wake = undefined;
           if (onAbort !== undefined) scope.signal.removeEventListener('abort', onAbort);

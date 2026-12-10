@@ -137,8 +137,6 @@ async function showSubmission(wrapper: Wrapper) {
   return view;
 }
 
-const settle = () => new Promise((resolve) => { setTimeout(resolve, 5); });
-
 beforeEach(() => {
   // Section pages are recorded per history entry; every test starts on a fresh one.
   window.history.replaceState(null, '', window.location.href);
@@ -153,18 +151,22 @@ describe('useReviewSubmissionSection', () => {
     const api = createReviewApi(detail());
     const wrapper = createWrapper(new Map());
     (await showSection(wrapper, { kind: 'package' })).unmount();
-    await settle();
     (await showSection(wrapper, { kind: 'relations', offset: 0 })).unmount();
-    await settle();
 
     await showSection(wrapper, { kind: 'package' });
     act(() => {
       window.dispatchEvent(new Event('focus'));
       window.dispatchEvent(new Event('online'));
     });
-    await settle();
+    // A later read shows that the return and the events have been answered: a section that
+    // revalidated would be read again before it.
+    await showSection(wrapper, { kind: 'readme' });
 
-    expect(api.sectionReads()).toEqual([`${sectionPath}?section=package`, `${sectionPath}?section=relations`]);
+    expect(api.sectionReads()).toEqual([
+      `${sectionPath}?section=package`,
+      `${sectionPath}?section=relations`,
+      `${sectionPath}?section=readme`,
+    ]);
   });
 
   it('reads a frozen section again only on an explicit reload', async () => {

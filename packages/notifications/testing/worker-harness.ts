@@ -101,11 +101,15 @@ export class TestSocket {
   async request(op: string, fields: Frame = {}): Promise<Frame> {
     const id = this.nextId++;
     this.socket.send(JSON.stringify({ id, op, ...fields }));
+    // Events that arrive first stay queued, in order, for the test to read next.
+    const earlier: Frame[] = [];
     for (;;) {
       const frame = await this.next();
-      if (frame.type === 'res' && frame.id === id) return frame;
-      this.frames.push(frame);
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      if (frame.type === 'res' && frame.id === id) {
+        this.frames.unshift(...earlier);
+        return frame;
+      }
+      earlier.push(frame);
     }
   }
 

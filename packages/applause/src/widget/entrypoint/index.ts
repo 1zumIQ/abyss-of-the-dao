@@ -8,6 +8,7 @@ import {
 import {
   normalizeHttpOrigin,
 } from '@daoyuan/auth/external-auth-host';
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import {
   configureDaoyuanApplauseVersionPolicy,
   DAOYUAN_APPLAUSE_TAG,
@@ -25,10 +26,13 @@ const PARENT_INSTALLATION_TIMEOUT_MS = 4_000;
 
 export type ApplauseWidgetEntrypointOptions = {
   versionPolicy: ApplauseWidgetVersionPolicy;
+  /** The widget loads no Effect; its installation deadline runs on these timers. */
+  timers?: TimerPort;
 };
 
 export async function initializeDaoyuanApplauseWidget({
   versionPolicy,
+  timers = systemTimers,
 }: ApplauseWidgetEntrypointOptions): Promise<void> {
   configureDaoyuanApplauseVersionPolicy(versionPolicy);
   const controller = new AbortController();
@@ -37,7 +41,7 @@ export async function initializeDaoyuanApplauseWidget({
   };
   window.addEventListener('pagehide', stop);
   try {
-    await boot(controller.signal);
+    await boot(controller.signal, timers);
   } catch (error) {
     if (!controller.signal.aborted) throw error;
   } finally {
@@ -52,7 +56,7 @@ export function findApplauseSurfaceOwnerWindow(
   return findAccessibleParentWindow(currentWindow, isTavernChatWindow);
 }
 
-async function boot(signal: AbortSignal): Promise<void> {
+async function boot(signal: AbortSignal, timers: TimerPort): Promise<void> {
   const appOrigin = normalizeHttpOrigin(
     findApplauseScriptAppOrigin() ?? DEFAULT_APPLAUSE_APP_ORIGIN,
   ) ?? DEFAULT_APPLAUSE_APP_ORIGIN;
@@ -70,7 +74,7 @@ async function boot(signal: AbortSignal): Promise<void> {
 
   if (isLocalMode) {
     if (parentWindow) {
-      await ensureParentSurfaceRuntime(parentWindow, appOrigin, signal);
+      await ensureParentSurfaceRuntime(parentWindow, appOrigin, signal, timers);
     }
     signal.throwIfAborted();
     registerDaoyuanApplauseElement(parentWindow ?? window);
@@ -87,6 +91,7 @@ async function boot(signal: AbortSignal): Promise<void> {
     module: { url: import.meta.url, dataset: { appOrigin, daoyuanApplause: '' } },
     probe: () => parentWindow.customElements?.get(DAOYUAN_APPLAUSE_TAG),
     signal,
+    timers,
     timeoutMessage: 'Timed out while registering the DaoYuan applause element in the Tavern page.',
   });
 }
@@ -95,6 +100,7 @@ async function ensureParentSurfaceRuntime(
   parentWindow: Window,
   appOrigin: string,
   signal: AbortSignal,
+  timers: TimerPort,
 ): Promise<void> {
   const selector = 'script[data-daoyuan-applause-surface]';
   let module: ParentModule | undefined;
@@ -109,6 +115,7 @@ async function ensureParentSurfaceRuntime(
     module,
     probe: () => getApplauseSurfaceRuntime(parentWindow),
     signal,
+    timers,
     timeoutMessage: 'Timed out while installing the DaoYuan applause surface runtime.',
   });
   if (host.appOrigin !== appOrigin) {
@@ -124,19 +131,20 @@ type ParentModule = Readonly<{ url: string; dataset: Readonly<Record<string, str
  * once; one that never reports evaluation meets the same deadline as one that
  * evaluates without installing.
  */
-function installInParent<T>({ parentWindow, module, probe, signal, timeoutMessage }: Readonly<{
+function installInParent<T>({ parentWindow, module, probe, signal, timers, timeoutMessage }: Readonly<{
   parentWindow: Window;
   module: ParentModule | undefined;
   probe: () => T | undefined;
   signal: AbortSignal;
+  timers: TimerPort;
   timeoutMessage: string;
 }>): Promise<T> {
-  const timeoutAt = Date.now() + PARENT_INSTALLATION_TIMEOUT_MS;
+  const timeoutAt = timers.now() + PARENT_INSTALLATION_TIMEOUT_MS;
   return new Promise<T>((resolve, reject) => {
-    let timer: number | undefined;
+    let timer: unknown;
     const stop = () => finish(() => reject(new DOMException('Applause installation ended', 'AbortError')));
     const finish = (settle: () => void) => {
-      window.clearTimeout(timer);
+      if (timer !== undefined) timers.clearTimeout(timer);
       signal.removeEventListener('abort', stop);
       settle();
     };
@@ -155,11 +163,11 @@ function installInParent<T>({ parentWindow, module, probe, signal, timeoutMessag
         finish(() => resolve(installed));
         return;
       }
-      if (Date.now() >= timeoutAt) {
+      if (timers.now() >= timeoutAt) {
         finish(() => reject(new Error(timeoutMessage)));
         return;
       }
-      timer = window.setTimeout(inspect, 10);
+      timer = timers.setTimeout(inspect, 10);
     };
     signal.addEventListener('abort', stop, { once: true });
     inspect();

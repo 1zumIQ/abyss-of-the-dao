@@ -5,7 +5,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import type {
   WikiEntryEditorView,
@@ -130,8 +129,7 @@ describe('Wiki pages after a command commits', () => {
     fireEvent.click(await screen.findByRole('button', {
       name: `${tWork('packagemoderationaction.unlist')} ${title}`,
     }));
-    await flushPendingUpdates();
-    fireEvent.change(screen.getByRole('textbox', { name: tWork('packagemoderationaction.unlistingReason') }), {
+    fireEvent.change(await screen.findByRole('textbox', { name: tWork('packagemoderationaction.unlistingReason') }), {
       target: { value: 'Policy violation' },
     });
     fireEvent.click(screen.getByRole('button', {

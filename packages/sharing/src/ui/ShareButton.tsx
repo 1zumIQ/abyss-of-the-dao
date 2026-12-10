@@ -128,6 +128,8 @@ export function ShareButton({
         try {
           linkText = await createShareLinkText();
         } catch {
+          // The App's share action records its own failure where it runs; here
+          // the person only needs to see that no link was made and try again.
           setShareFailed(true);
           return;
         }

@@ -213,14 +213,19 @@ export function createOramaSearchProvider<
   ): readonly Pick<SearchHit<TKey, TProvider>, 'key' | 'matchTier'>[];
 }>): SearchProvider<TKey, TProvider> {
   let loadPromise: Promise<RestoredOramaSearchIndex<TKey>> | null = null;
+  // A failed load is forgotten, so the next preload or search loads the index again.
   const ensureLoaded = () => {
-    loadPromise ??= loadIndex();
+    loadPromise ??= loadIndex().catch((error: unknown) => {
+      loadPromise = null;
+      throw error;
+    });
     return loadPromise;
   };
   type Candidate = SearchHit<TKey, TProvider>;
 
   return Object.freeze({
     preload(): void {
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the index; a failed load is forgotten, so the search that needs it loads again and returns its failure as an outcome.
       void ensureLoaded().catch(() => undefined);
     },
 

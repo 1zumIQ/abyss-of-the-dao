@@ -1,0 +1,6 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/app/workshop/api/assets/_lib/attachment-lock-order.integration.test.ts": 3,
+    "src/platform/providers/cloudflare/database.workers.test.ts": 3
+  }
+}

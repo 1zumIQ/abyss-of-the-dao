@@ -11,7 +11,6 @@ import { LoreCategoryPage, LoreIndexPage } from '@/features/lore/LoreDirectoryPa
 import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
 import { builtinLoreSource } from '@/features/lore/lore-source';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { navigateDocumentHref } from '@daoyuan/term-popover/element';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
@@ -438,7 +437,6 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     expect(screen.getByRole('link', { name: "Characters", current: "page" })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: "Lore" })).toHaveAttribute('href', '/v51/lore');
     expect(screen.getByRole('link', { name: "Daoyuan Workshop" })).toHaveAttribute('href', '/workshop');
-    await flushPendingUpdates();
   });
 
   it('renders the neighboring character links it is given', () => {
@@ -653,8 +651,6 @@ describe('LoreEntryPage detail route prefetching', () => {
     const results = within(reader).getByLabelText(lore('loreSearchResults'));
     expect(within(results).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(results).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
-
-    await flushPendingUpdates();
   });
 
   it('restores lore search text from the URL when returning to a filtered page', async () => {

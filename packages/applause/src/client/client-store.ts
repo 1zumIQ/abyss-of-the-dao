@@ -1,4 +1,13 @@
 'use client';
+import * as Clock from 'effect/Clock';
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+
+import { createLifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
+import { reportDefect } from '@daoyuan/effect-kit/defect';
+import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
+
 import { messages } from './messages';
 import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
 
@@ -90,7 +99,6 @@ const DEFAULT_RATE_COOLDOWN_SECONDS = 10;
 const MAX_READ_RETRY_AFTER_SECONDS = 86_400;
 const NOTICE_DEDUPE_MS = 10_000;
 
-type Timer = ReturnType<typeof globalThis.setTimeout>;
 
 type Freshness = {
   authorityAtMs: number;
@@ -139,16 +147,54 @@ type SingleCharacterBatch = {
 
 type QuotaRequestMarker = ApplauseQuotaSessionRecord['request'];
 
-function defaultMonoNow(): number {
+/** The environment with both clocks settled: the caller's, else the runner's. */
+type ClockedEnvironment = ApplauseClientEnvironment & Readonly<{
+  runner: EffectRunner;
+  wallNow: () => number;
+  monoNow: () => number;
+}>;
+
+/**
+ * A caller that still passes the deprecated timers keeps them: given together
+ * and with no runner, they become the runner's Clock, with its `monoNow` as the
+ * time they are measured on.
+ */
+function legacyRunner(env: ApplauseClientEnvironment): EffectRunner | undefined {
+  const { setTimeout, clearTimeout } = env;
+  if (!setTimeout || !clearTimeout) return undefined;
+  const monoNow = env.monoNow ?? platformMonoNow;
+  return runnerOnTimers({
+    now: monoNow,
+    setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+    clearTimeout: (timer) => { clearTimeout(timer); },
+  });
+}
+
+function platformMonoNow(): number {
   return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
 
+function withClocks(env: ApplauseClientEnvironment): ClockedEnvironment {
+  // A runner other than the live one brings its own clocks. Otherwise the
+  // store reads the platform clocks it has always used (Effect's live
+  // monotonic clock reads process.hrtime under Node).
+  const injected = env.runner === liveRunner ? undefined : env.runner;
+  return {
+    ...env,
+    runner: env.runner ?? legacyRunner(env) ?? liveRunner,
+    wallNow: env.wallNow ?? (injected ? () => injected.runSync(Clock.currentTimeMillis) : Date.now),
+    monoNow: env.monoNow ?? (injected ? () => Number(injected.runSync(Clock.monotonicTimeNanos)) / 1_000_000 : platformMonoNow),
+  };
+}
+
+/** A request that outlasted its deadline; the store treats it like any unreachable read or write. */
+export class ApplauseRequestTimedOut extends Data.TaggedError('ApplauseRequestTimedOut')<{
+  readonly path: string;
+  readonly timeoutMs: number;
+}> {}
+
 const defaultEnvironment: ApplauseClientEnvironment = {
   fetch: (...args) => globalThis.fetch(...args),
-  wallNow: Date.now,
-  monoNow: defaultMonoNow,
-  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
-  clearTimeout: (timer) => globalThis.clearTimeout(timer),
   sessionStorage: (() => {
     if (typeof window === 'undefined') return undefined;
     try {
@@ -204,7 +250,7 @@ function computeFreshness(
   timestamp: string,
   cacheAgeMs: number,
   periods: Partial<ApplausePeriods> | undefined,
-  env: ApplauseClientEnvironment,
+  env: ClockedEnvironment,
   options: FreshnessOptions,
 ): Freshness | null {
   const authorityAtMs = parseCanonicalIsoTimestamp(timestamp);
@@ -262,6 +308,7 @@ function computeFreshness(
 }
 
 function safeJson(response: Response): Promise<unknown> {
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A truncated, aborted or non-JSON body reads as null, which every caller already handles as an unreadable response (a write becomes applauseUnconfirmed); the server records the request itself.
   return response.json().catch(() => null);
 }
 
@@ -339,6 +386,8 @@ export class ApplauseStore implements ApplauseStorePort {
   private readonly rankingListeners = new Set<() => void>();
   private readonly quotaListeners = new Set<() => void>();
   private readonly actionFailureListeners = new Set<(failure: ApplauseActionFailure) => void>();
+  /** A broken listener throws on every failure, so the store reports it once. */
+  private actionFailureListenerDefectReported = false;
   /** Advanced each time a batch is sealed; pending applause belongs to the current value. */
   private writeSequence = 1;
   /** Writes a service cooldown stopped tracking; their outcome is still reported when they settle. */
@@ -359,11 +408,12 @@ export class ApplauseStore implements ApplauseStorePort {
   private rankingRequest?: Promise<void>;
   private weeklyConsumerCount = 0;
   private weeklyBoundaryRefreshPending = false;
-  private idleTimer?: Timer;
-  private maxTimer?: Timer;
-  private cooldownTimer?: Timer;
-  private weekBoundaryTimer?: Timer;
-  private quotaResetTimer?: Timer;
+  private readonly idleTimer: TimerSlot;
+  private readonly maxTimer: TimerSlot;
+  private readonly cooldownTimer: TimerSlot;
+  private readonly weekBoundaryTimer: TimerSlot;
+  private readonly quotaResetTimer: TimerSlot;
+  private readonly env: ClockedEnvironment;
   private firstPendingMono?: number;
   private lastClickMono?: number;
   private cursorAfterId?: number;
@@ -414,9 +464,17 @@ export class ApplauseStore implements ApplauseStorePort {
   private authorizationPersistence: ApplauseAuthorizationBinding['persistence'] = 'memory-only';
   private restoredQuotaSession?: ApplauseQuotaSessionRecord;
 
-  constructor(
-    private readonly env: ApplauseClientEnvironment = defaultEnvironment,
-  ) {
+  /** `runner` applies when the environment names none, as for the default environment. */
+  constructor(environment: ApplauseClientEnvironment = defaultEnvironment, runner?: EffectRunner) {
+    const env = withClocks(environment.runner || !runner ? environment : { ...environment, runner });
+    this.env = env;
+    // The timers live as long as the store; lifecycle cleanup clears each slot.
+    const timers = createLifetime(env.runner);
+    this.idleTimer = timers.slot();
+    this.maxTimer = timers.slot();
+    this.cooldownTimer = timers.slot();
+    this.weekBoundaryTimer = timers.slot();
+    this.quotaResetTimer = timers.slot();
     this.quotaStorage = env.sessionStorage;
     this.authorizationFetch = env.fetch;
     this.restoreQuotaSession();
@@ -465,6 +523,7 @@ export class ApplauseStore implements ApplauseStorePort {
   private removeQuotaSession(): void {
     try {
       this.quotaStorage?.removeItem(APPLAUSE_QUOTA_STORAGE_KEY);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Session Storage is refused in private mode and storage-partitioned frames; the quota record only dedupes requests and restores the UI.
     } catch {
       // Storage is a best-effort request dedupe and UI restoration layer.
     }
@@ -558,6 +617,7 @@ export class ApplauseStore implements ApplauseStorePort {
         APPLAUSE_QUOTA_STORAGE_KEY,
         encodeApplauseQuotaSessionRecord(record),
       );
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Two expected failures keep the last stored record: Session Storage refused (private mode, partitioned frames, quota), and a record the codec rejects while a new day's account window lands before the character windows follow; the in-memory marker still dedupes this page's requests and the next write stores the settled record.
     } catch {
       // Keep the in-memory marker when storage is unavailable.
     }
@@ -693,8 +753,7 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private clearQuotaResetTimer(): void {
-    if (this.quotaResetTimer) this.env.clearTimeout(this.quotaResetTimer);
-    this.quotaResetTimer = undefined;
+    this.quotaResetTimer.clear();
   }
 
   private scheduleQuotaReset(): void {
@@ -706,10 +765,9 @@ export class ApplauseStore implements ApplauseStorePort {
       this.expireQuotaIfNeeded(true);
       return;
     }
-    this.quotaResetTimer = this.env.setTimeout(() => {
-      this.quotaResetTimer = undefined;
+    this.quotaResetTimer.arm(deadline - now, () => {
       this.expireQuotaIfNeeded(true);
-    }, deadline - now);
+    });
   }
 
   private expireQuotaIfNeeded(notify: boolean): boolean {
@@ -1033,20 +1091,18 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private scheduleCooldownNotification(): void {
-    if (this.cooldownTimer) this.env.clearTimeout(this.cooldownTimer);
+    this.cooldownTimer.clear();
     const now = this.env.monoNow();
     const futureDeadlines = [this.writeDisabledUntilMono, this.readDisabledUntilMono]
       .filter((deadline) => deadline > now);
     if (futureDeadlines.length === 0) {
-      this.cooldownTimer = undefined;
       this.notifyGlobal();
       return;
     }
     const deadline = Math.min(...futureDeadlines);
-    this.cooldownTimer = this.env.setTimeout(() => {
-      this.cooldownTimer = undefined;
+    this.cooldownTimer.arm(Math.max(0, deadline - now), () => {
       this.scheduleCooldownNotification();
-    }, Math.max(0, deadline - now));
+    });
   }
 
   private setReadCooldown(seconds: number): void {
@@ -1068,10 +1124,8 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private clearSchedulerTimers(): void {
-    if (this.idleTimer) this.env.clearTimeout(this.idleTimer);
-    if (this.maxTimer) this.env.clearTimeout(this.maxTimer);
-    this.idleTimer = undefined;
-    this.maxTimer = undefined;
+    this.idleTimer.clear();
+    this.maxTimer.clear();
   }
 
   private clearAllOptimistic(invalidateNetwork: boolean): void {
@@ -1126,8 +1180,13 @@ export class ApplauseStore implements ApplauseStorePort {
     for (const listener of [...this.actionFailureListeners]) {
       try {
         listener(failure);
-      } catch {
-        // A failure observer cannot change the store's outcome.
+      } catch (error) {
+        // A failure observer cannot change the store's outcome or stop the
+        // other observers, so its own failure goes to the page's handler.
+        if (!this.actionFailureListenerDefectReported) {
+          this.actionFailureListenerDefectReported = true;
+          reportDefect(new Error('Applause action failure listener threw', { cause: error }));
+        }
       }
     }
   }
@@ -1351,35 +1410,41 @@ export class ApplauseStore implements ApplauseStorePort {
     });
   }
 
-  private async activeFetch(
-    input: string,
-    init?: RequestInit,
-    timeoutMs = ACTIVE_REQUEST_TIMEOUT_MS,
+  /**
+   * One request with a deadline on the store's clock. Running out of time
+   * aborts the request's signal with ApplauseRequestTimedOut, which the fetch
+   * rejects with; any other failure is raised as the fetch raised it.
+   */
+  private async request(
+    send: (signal: AbortSignal) => Promise<Response>,
+    path: string,
+    timeoutMs: number,
   ): Promise<Response> {
     const controller = new AbortController();
-    const timer = this.env.setTimeout(() => controller.abort(), timeoutMs);
+    const deadline = fork(Effect.sleep(timeoutMs).pipe(Effect.andThen(Effect.sync(() => {
+      controller.abort(new ApplauseRequestTimedOut({ path, timeoutMs }));
+    }))), { runner: this.env.runner });
     try {
-      return await this.env.fetch(input, { ...init, signal: controller.signal });
+      return await send(controller.signal);
     } finally {
-      this.env.clearTimeout(timer);
+      deadline.interruptUnsafe();
     }
   }
 
-  private async activeAuthorizationFetch(
+  private activeFetch(
     input: string,
     init?: RequestInit,
     timeoutMs = ACTIVE_REQUEST_TIMEOUT_MS,
   ): Promise<Response> {
-    const controller = new AbortController();
-    const timer = this.env.setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      return await this.authorizationFetch(input, {
-        ...init,
-        signal: controller.signal,
-      });
-    } finally {
-      this.env.clearTimeout(timer);
-    }
+    return this.request((signal) => this.env.fetch(input, { ...init, signal }), input, timeoutMs);
+  }
+
+  private activeAuthorizationFetch(
+    input: string,
+    init?: RequestInit,
+    timeoutMs = ACTIVE_REQUEST_TIMEOUT_MS,
+  ): Promise<Response> {
+    return this.request((signal) => this.authorizationFetch(input, { ...init, signal }), input, timeoutMs);
   }
 
   private broadcastLocalQuota(): void {
@@ -1389,6 +1454,7 @@ export class ApplauseStore implements ApplauseStorePort {
     );
     try {
       this.quotaChannel?.postMessage(message);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- postMessage throws on a channel already closed by dispose; cross-tab quota hints are optional and never affect write authority.
     } catch {
       // Cross-tab quota hints are optional and never affect write authority.
     }
@@ -1403,6 +1469,7 @@ export class ApplauseStore implements ApplauseStorePort {
     );
     try {
       this.quotaChannel?.postMessage(message);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- postMessage throws on a channel already closed by dispose; cross-tab quota hints are optional and never affect write authority.
     } catch {
       // Cross-tab quota hints are optional and never affect write authority.
     }
@@ -1782,8 +1849,7 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private scheduleWeekBoundary(): void {
-    if (this.weekBoundaryTimer) this.env.clearTimeout(this.weekBoundaryTimer);
-    this.weekBoundaryTimer = undefined;
+    this.weekBoundaryTimer.clear();
     const now = this.env.monoNow();
     const deadlines = [
       ...Array.from(this.entries.values(), (entry) => entry.buttonWeek?.boundaryDeadlineMono),
@@ -1791,10 +1857,9 @@ export class ApplauseStore implements ApplauseStorePort {
       this.weeklyRankingSnapshot.boundaryDeadlineMono,
     ].filter((deadline): deadline is number => typeof deadline === 'number' && deadline > now);
     if (deadlines.length === 0) return;
-    this.weekBoundaryTimer = this.env.setTimeout(() => {
-      this.weekBoundaryTimer = undefined;
+    this.weekBoundaryTimer.arm(Math.max(0, Math.min(...deadlines) - now), () => {
       this.expireWeekState();
-    }, Math.max(0, Math.min(...deadlines) - now));
+    });
   }
 
   private expireWeekState(): void {
@@ -2587,16 +2652,13 @@ export class ApplauseStore implements ApplauseStorePort {
     const now = this.env.monoNow();
     const idleDelay = Math.max(0, IDLE_FLUSH_MS - (now - (this.lastClickMono ?? now)));
     const maxDelay = Math.max(0, MAX_FLUSH_MS - (now - (this.firstPendingMono ?? now)));
-    if (this.idleTimer) this.env.clearTimeout(this.idleTimer);
-    this.idleTimer = this.env.setTimeout(() => {
-      this.idleTimer = undefined;
+    this.idleTimer.arm(idleDelay, () => {
       void this.drain();
-    }, idleDelay);
-    if (!this.maxTimer) {
-      this.maxTimer = this.env.setTimeout(() => {
-        this.maxTimer = undefined;
+    });
+    if (!this.maxTimer.armed) {
+      this.maxTimer.arm(maxDelay, () => {
         void this.drain();
-      }, maxDelay);
+      });
     }
   }
 
@@ -3003,10 +3065,8 @@ export class ApplauseStore implements ApplauseStorePort {
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
       this.clearSchedulerTimers();
-      if (this.cooldownTimer) this.env.clearTimeout(this.cooldownTimer);
-      this.cooldownTimer = undefined;
-      if (this.weekBoundaryTimer) this.env.clearTimeout(this.weekBoundaryTimer);
-      this.weekBoundaryTimer = undefined;
+      this.cooldownTimer.clear();
+      this.weekBoundaryTimer.clear();
       this.clearQuotaResetTimer();
       this.quotaChannel?.removeEventListener('message', onQuotaBroadcast);
       this.quotaChannel?.close();

@@ -92,8 +92,9 @@ function validateRedisScriptModule(): void {
   let actual = '';
   try {
     actual = readFileSync(REDIS_SCRIPT_MODULE_PATH, 'utf8');
-  } catch {
-    // Report a single actionable stale-artifact error below.
+  } catch (error) {
+    // A missing module is reported below as one actionable stale-artifact error.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   if (actual !== expected) {
     throw new Error('Redis script sources are stale. Run pnpm generate:redis-scripts.');

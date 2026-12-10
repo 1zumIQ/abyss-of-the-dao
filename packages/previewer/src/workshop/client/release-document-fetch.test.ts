@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
@@ -8,6 +10,18 @@ import {
   RELEASE_DOCUMENT_FETCH_CONCURRENCY,
   createWorkshopPreviewRegistryResourceBytesPort,
 } from './release-document-fetch';
+
+const runners: TestRunner[] = [];
+
+afterEach(async () => {
+  for (const test of runners.splice(0)) await test.dispose();
+});
+
+function testRunner(): TestRunner {
+  const test = makeTestRunner();
+  runners.push(test);
+  return test;
+}
 
 describe('Preview closure resource admission and scheduling', () => {
   it('rejects per-document and aggregate budget violations before reading resources', async () => {
@@ -75,30 +89,29 @@ describe('Preview closure resource admission and scheduling', () => {
   });
 
   it('times out a stalled active read without starting queued documents', async () => {
-    vi.useFakeTimers();
-    try {
-      const signals: AbortSignal[] = [];
-      const port = createWorkshopPreviewRegistryResourceBytesPort({
-        assertResource: (resource) => resource,
-        readBytes: (_resource, { signal }) => new Promise((_resolve, reject) => {
-          signals.push(signal);
-          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-        }),
-      });
-      const fetching = port.fetchReleaseDocuments(Array.from({ length: 8 }, (_, index) => ({
-        url: `https://content.example/${index}.json`, byteLength: 1,
-      })), { signal: new AbortController().signal });
-      const outcome = expect(fetching).rejects.toMatchObject({
-        cause: { name: 'TimeoutError' },
-        workload: { completedDocumentCount: 0 },
-      });
-      await vi.advanceTimersByTimeAsync(30_000);
-      await outcome;
-      expect(signals).toHaveLength(6);
-      expect(signals.every((signal) => signal.aborted)).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
+    const test = testRunner();
+    const signals: AbortSignal[] = [];
+    const port = createWorkshopPreviewRegistryResourceBytesPort({
+      assertResource: (resource) => resource,
+      readBytes: (_resource, { signal }) => new Promise((_resolve, reject) => {
+        signals.push(signal);
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      }),
+    }, { runner: test.runner });
+    const fetching = port.fetchReleaseDocuments(Array.from({ length: 8 }, (_, index) => ({
+      url: `https://content.example/${index}.json`, byteLength: 1,
+    })), { signal: new AbortController().signal });
+    const outcome = expect(fetching).rejects.toMatchObject({
+      cause: { name: 'TimeoutError' },
+      workload: { completedDocumentCount: 0 },
+    });
+    await vi.waitFor(() => expect(signals).toHaveLength(6));
+    await test.advance(29_999);
+    expect(signals.some((signal) => signal.aborted)).toBe(false);
+    await test.advance(1);
+    await outcome;
+    expect(signals).toHaveLength(6);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
 });
 

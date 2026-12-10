@@ -18,7 +18,6 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   createWorkshopValidationRuntime,
@@ -37,6 +36,7 @@ import {
   workshopSubmitDraftHttpResponse,
   workshopValidationHttpError,
 } from './http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 const draftMutationBodySchemaV1 = createEnvelopeSchema(
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
@@ -96,7 +96,7 @@ export function createWorkshopValidationHttpHandlers(
     );
     if (!body.ok) return workshopValidationHttpError(body.code, body.status);
 
-    try {
+    return respondWorkshopRoute('validation', async () => {
       const command = runFailurePhaseSync('request_decode', () => validateDraftCommandSchemaV1.parse({
         schemaVersion: body.value.schemaVersion,
         data: { draftId: parameters.draftId, ...body.value.data },
@@ -126,15 +126,12 @@ export function createWorkshopValidationHttpHandlers(
             : {}),
         },
       });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'validation',
-        'validate_draft',
-        projectWorkshopValidationHttpError,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'validation',
+      operation: 'validate_draft',
+      project: projectWorkshopValidationHttpError,
+    });
   }
 
   async function submitDraft(
@@ -158,7 +155,7 @@ export function createWorkshopValidationHttpHandlers(
     );
     if (!body.ok) return workshopValidationHttpError(body.code, body.status);
 
-    try {
+    return respondWorkshopRoute('validation', async () => {
       const command = runFailurePhaseSync('request_decode', () => submitDraftCommandSchemaV1.parse({
         schemaVersion: body.value.schemaVersion,
         data: { draftId: parameters.draftId, ...body.value.data },
@@ -174,15 +171,12 @@ export function createWorkshopValidationHttpHandlers(
       return runFailurePhaseSync('response_projection', () => (
         workshopSubmitDraftHttpResponse(outcome)
       ));
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'validation',
-        'submit_draft',
-        projectWorkshopValidationHttpError,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'validation',
+      operation: 'submit_draft',
+      project: projectWorkshopValidationHttpError,
+    });
   }
 
   return Object.freeze({
