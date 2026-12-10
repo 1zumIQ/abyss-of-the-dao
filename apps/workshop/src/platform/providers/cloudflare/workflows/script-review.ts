@@ -2,11 +2,10 @@ import 'server-only';
 
 import { ThinkWorkflow, type ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import type { AgentWorkflowEvent } from 'agents/workflows';
-import { runInvocation } from '@daoyuan/monitoring/invocation';
 
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { registerWorkshopObservability } from '@/platform/providers/cloudflare/observability-server';
+import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 import { createWorkshopScriptReviewAnalysis } from '@/platform/script-review/analysis';
 
 import type { WorkshopScriptReviewAgent } from '../script-review-agent';
@@ -18,19 +17,12 @@ import { openWorkshopScriptReviewSandbox } from '../script-review-sandbox';
  * Configured Script Review analysis Workflow, started only by the attempt's
  * Agent. Script Review owns the stages, their wiring to the Agent and
  * settlement; this class binds the Sandbox, classifier, settings and the
- * attempt's Agent. The SDK wraps only a `run` this class declares itself, so
- * it is not Sentry-instrumented; failures reach Cloudflare observability
- * through the Workshop reporter.
+ * attempt's Agent.
  */
-export class WorkshopScriptReviewWorkflow extends ThinkWorkflow<WorkshopScriptReviewAgent> {
-  override async run(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
-    registerWorkshopObservability();
-    // Each replay of the run is an invocation of its own, which a runtime termination may end.
-    return runInvocation(
-      { trigger: 'workflow', operation: 'run_script_review_workflow', executionId: event.instanceId },
-      () => this.analyse(event, step),
-      { announce: true },
-    );
+/** The run itself; tests drive it with the step the Agents SDK would extend. */
+export class WorkshopScriptReviewWorkflowBase extends ThinkWorkflow<WorkshopScriptReviewAgent> {
+  override run(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
+    return this.analyse(event, step);
   }
 
   private async analyse(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
@@ -64,3 +56,18 @@ export class WorkshopScriptReviewWorkflow extends ThinkWorkflow<WorkshopScriptRe
     }
   }
 }
+
+/**
+ * Each replay of the run is an announced invocation of its own. The Agents SDK
+ * wraps only a `run` the exported class declares itself, which the observed
+ * class does, so the run is Sentry-instrumented too.
+ */
+export const WorkshopScriptReviewWorkflow = workshopWorkflow(WorkshopScriptReviewWorkflowBase, {
+  operation: 'run_script_review_workflow',
+  subsystem: 'script_review',
+  identify: (event) => {
+    const input = scriptReviewWorkflowInputCodec.safeDecode(event.payload);
+    return input.success ? { workItemId: input.data.data.attemptId } : {};
+  },
+});
+export type WorkshopScriptReviewWorkflow = WorkshopScriptReviewWorkflowBase;

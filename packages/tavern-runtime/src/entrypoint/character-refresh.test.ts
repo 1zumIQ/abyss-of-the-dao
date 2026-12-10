@@ -1,3 +1,4 @@
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveWorkshopTavernCharacterRefresh } from './character-refresh';
 
@@ -7,7 +8,6 @@ function source(context: Record<string, unknown>): Window {
 
 afterEach(() => {
   document.head.replaceChildren();
-  vi.useRealTimers();
 });
 
 describe('Workshop native character refresh', () => {
@@ -38,14 +38,15 @@ describe('Workshop native character refresh', () => {
   });
 
   it('bounds waiting when the host never evaluates the injected module', async () => {
-    vi.useFakeTimers();
+    const timers = createVirtualTimers();
     const script = document.createElement('script');
     script.type = 'module';
     script.src = new URL('script.js', document.baseURI).href;
     document.head.append(script);
-    const outcome = resolveWorkshopTavernCharacterRefresh(source({}), window);
+    const outcome = resolveWorkshopTavernCharacterRefresh(source({}), window, timers.port);
     const rejected = expect(outcome).rejects.toThrow('did not become ready');
-    await vi.advanceTimersByTimeAsync(20_000);
+    timers.advance(20_000);
     await rejected;
+    expect(Object.keys(window).filter((key) => key.startsWith('__daoyuanCharacterRefresh_'))).toEqual([]);
   });
 });

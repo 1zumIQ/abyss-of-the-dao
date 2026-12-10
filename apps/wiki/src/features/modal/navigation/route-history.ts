@@ -1,3 +1,6 @@
+import * as Effect from 'effect/Effect';
+import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 import { isRootModalSlotPath } from "./canonical-modal-route";
 import { cleanModalRoutePath, parseModalRoutePath } from '@/features/modal/navigation/route-path';
 import { modalNavigationHistoryState } from './modal-history';
@@ -38,9 +41,13 @@ export function restoreModalRouterHistoryPath(routerPath: import('next').Route) 
   replaceModalHistoryUrl(routerPath);
 }
 
+/** About one frame, for a page without animation frames. */
+const FRAME_FALLBACK_MS = 16;
+
 export function scheduleModalDisplayPath(
   displayPath: import('next').Route | undefined,
   activePath?: import('next').Route,
+  { runner = liveRunner }: { runner?: EffectRunner } = {},
 ) {
   if (typeof window === 'undefined' || !displayPath) return;
 
@@ -58,8 +65,8 @@ export function scheduleModalDisplayPath(
       cancelScheduled = () => window.cancelAnimationFrame(frame);
       return;
     }
-    const timeout = window.setTimeout(callback, 16);
-    cancelScheduled = () => window.clearTimeout(timeout);
+    const fiber = fork(timerSleep(FRAME_FALLBACK_MS).pipe(Effect.andThen(Effect.sync(callback))), { runner });
+    cancelScheduled = () => fiber.interruptUnsafe();
   };
   const replacePath = (attempt = 0) => {
     if (cancelled) return;

@@ -484,6 +484,8 @@ describe('directory registry status', () => {
   });
 
   it('closes loading feedback on its own, and hides nothing once the directory is ready', () => {
+    // The toast's own expiry runs on Base UI's Toast timer (`@base-ui/react/toast`, behind
+    // `@daoyuan/ui/toast`), which reads the realm's timers; nothing here takes a runner.
     vi.useFakeTimers();
     try {
       const view = renderStatus({ status: 'loading' });

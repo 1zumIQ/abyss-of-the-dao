@@ -55,7 +55,6 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  vi.useRealTimers();
   await vi.dynamicImportSettled();
   await getClient()?.close(1_000);
   getCurrentScope().setClient(undefined);

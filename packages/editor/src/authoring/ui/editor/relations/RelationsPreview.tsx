@@ -117,7 +117,14 @@ export function RelationsPreview({
           <p className="c-relations-preview__summary" role="status">{previewMessage}</p>
         ) : null}
         {projectionSafe && previewState.error ? (
-          <Button disabled={checking} onClick={() => { void previewState.mutate().catch(() => undefined); }} size="sm" type="button" variant="outline">
+          <Button
+            disabled={checking}
+            // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry lands in the read's SWR error state, which this view shows, and its request transport reports it
+            onClick={() => { void previewState.mutate().catch(() => undefined); }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
             {translateCopy("relationspreview.retryChecks")}</Button>
         ) : null}
         {preview ? (

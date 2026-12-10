@@ -31,6 +31,10 @@ import {
 } from '@daoyuan/blob/workshop';
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+
+import { runWorkshopAssetCallWithin } from './deadline';
+
 import { entryContentAttachmentFingerprint } from './drizzle-entry-content-attachment';
 import {
   identifyEntryContentBytes,
@@ -122,6 +126,8 @@ type CreateWorkshopEntryContentOperationsOptions<Transaction> = Readonly<{
   generateId?: WorkshopImageIdGenerator;
   generateRegexId?: WorkshopImageIdGenerator;
   now?: WorkshopImageClock;
+  /** Runs the upload deadline; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 }>;
 
 function attachMutationFingerprint(input: AttachEntryContentCommandV1['data']): string {
@@ -160,6 +166,7 @@ export function createWorkshopEntryContentOperations<Transaction>(
     generateId = uuidV7,
     generateRegexId = uuidV4,
     now = () => new Date(),
+    runner = liveRunner,
   } = options;
   const environment = blobPlatform.environment;
 
@@ -183,18 +190,16 @@ export function createWorkshopEntryContentOperations<Transaction>(
         'The entry-content upload deadline has expired',
       ));
     }
-    const deadline = new AbortController();
-    const timeoutId = setTimeout(() => {
-      deadline.abort(markExpectedRejection(new WorkshopImageError(
+    // An intent deadline never exceeds one upload window; the bound also keeps
+    // a stored deadline from extending the wait.
+    return runWorkshopAssetCallWithin((signal) => upload.readBytes(signal), {
+      operation: 'entry_content_read',
+      durationMs: Math.min(remainingMs, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS),
+      expired: () => markExpectedRejection(new WorkshopImageError(
         'UPLOAD_INTENT_EXPIRED',
         'The entry-content upload exceeded its deadline',
-      )));
-    }, Math.min(remainingMs, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS));
-    try {
-      return await upload.readBytes(AbortSignal.any([callerSignal, deadline.signal]));
-    } finally {
-      clearTimeout(timeoutId);
-    }
+      )),
+    }, { signal: callerSignal, runner });
   }
 
   async function authorize(

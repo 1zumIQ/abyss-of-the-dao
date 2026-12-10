@@ -1,5 +1,11 @@
 import 'server-only';
 
+import * as Data from 'effect/Data';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+
 import {
   deleteScriptReviewReport,
   ScriptReviewReportDeleteUnconfirmedError,
@@ -13,7 +19,7 @@ import type {
 
 /** Report objects deleted per delivery; more pending rows continue in a fresh delivery. */
 const SCRIPT_REVIEW_REPORT_CLEANUP_BATCH = 4;
-const DELETE_TIMEOUT_MS = 45_000;
+const DELETE_TIMEOUT = Duration.seconds(45);
 
 export type ScriptReviewReportCleanupFailure = Readonly<{
   cause: unknown;
@@ -37,6 +43,33 @@ export type ScriptReviewReportCleanupBlocked = (
   item: ScriptReviewReportCleanupItem,
 ) => void;
 
+/** A report object's delete did not settle within its deadline; it was aborted and the Queue retries it. */
+class ScriptReviewReportDeleteTimedOut extends Data.TaggedError('ScriptReviewReportDeleteTimedOut') {}
+
+/**
+ * Deletes one report object within its deadline. The deadline aborts the
+ * store's requests and does not wait for them to settle.
+ */
+const deleteReport = Effect.fn('script-review.report-cleanup.delete')(function* (
+  store: ScriptReviewReportEraser,
+  item: ScriptReviewReportCleanupItem,
+) {
+  yield* Effect.tryPromise({
+    try: (signal) => deleteScriptReviewReport(store, {
+      packageRecordId: item.packageRecordId,
+      attemptId: item.attemptId,
+      submissionId: item.submissionId,
+      report: item.report,
+      signal,
+    }),
+    // The store's failures keep their identity: the cleanup classifies them by class and reports them as raised.
+    catch: (cause) => cause,
+  }).pipe(Effect.timeoutOrElse({
+    duration: DELETE_TIMEOUT,
+    orElse: () => Effect.fail(new ScriptReviewReportDeleteTimedOut()),
+  }));
+});
+
 /**
  * Deletes the report objects an unpublished package's deletion left in the
  * ledger. A missing object is already deleted; an object that is not the
@@ -48,16 +81,14 @@ export function createScriptReviewReportCleanup<Transaction>(options: Readonly<{
   store: ScriptReviewReportEraser;
   runTransaction: <Result>(operation: (transaction: Transaction) => Promise<Result>) => Promise<Result>;
   onBlocked: ScriptReviewReportCleanupBlocked;
+  /** The clock for each delete's deadline; tests pass a virtual one. */
+  runner?: EffectRunner;
 }>): ScriptReviewReportCleanupService {
+  const runner = options.runner ?? liveRunner;
+
   async function cleanItem(item: ScriptReviewReportCleanupItem): Promise<ScriptReviewReportCleanupFailure | null> {
     try {
-      await deleteScriptReviewReport(options.store, {
-        packageRecordId: item.packageRecordId,
-        attemptId: item.attemptId,
-        submissionId: item.submissionId,
-        report: item.report,
-        signal: AbortSignal.timeout(DELETE_TIMEOUT_MS),
-      });
+      await runPromise(deleteReport(options.store, item), { runner });
     } catch (cause) {
       if (cause instanceof ScriptReviewReportIntegrityError) {
         const blocked = await options.runTransaction((transaction) => options.persistence.recordBlocked(transaction, {
@@ -67,6 +98,7 @@ export function createScriptReviewReportCleanup<Transaction>(options: Readonly<{
         if (blocked) options.onBlocked(cause, item);
         return null;
       }
+      // A delete that outlived its deadline failed like any other transient delete.
       const code = cause instanceof ScriptReviewReportDeleteUnconfirmedError
         ? 'REPORT_DELETE_UNCONFIRMED'
         : 'REPORT_DELETE_FAILED';

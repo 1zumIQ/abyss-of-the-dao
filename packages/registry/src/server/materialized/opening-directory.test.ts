@@ -1,5 +1,6 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
@@ -223,27 +224,30 @@ describe('materialized interactive opening directory', () => {
   });
 
   describe('concurrent cold reads of one directory', () => {
-    afterEach(() => { vi.useRealTimers(); });
+    // A sleep on the virtual clock is a read waiting for another read's lease.
+    let clock: TestRunner;
+    beforeEach(() => { clock = makeTestRunner(); });
+    afterEach(async () => { await clock.dispose(); });
 
-    // Yields real event-loop turns, never fake time, until `done` holds. Reads
-    // verify with real WebCrypto off the event loop, so the bound is wall time:
-    // a loaded runner can spend any number of turns before the digest returns.
+    // Reads verify with real WebCrypto off the event loop, so a loaded runner
+    // can spend any number of turns before the digest returns: the bound is
+    // wall time, never the virtual clock the leases run on.
+    const verification = { timeout: 10_000, interval: 1 } as const;
     async function until(done: () => boolean) {
-      const deadline = performance.now() + 10_000;
-      while (!done() && performance.now() < deadline) {
-        await new Promise((resolve) => { setImmediate(resolve); });
-      }
-      expect(done()).toBe(true);
+      await vi.waitFor(() => expect(done()).toBe(true), verification);
+    }
+
+    /** Waits until a read polls for another read's lease on the virtual clock. */
+    async function waitingForLease() {
+      await vi.waitFor(() => clock.nextWakeUp(), verification);
     }
 
     async function blockedReader() {
       const source = await fixture();
       const snapshot = await source.runtime.loadSnapshot();
-      // A pending timer is a read waiting for another read's lease.
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
       const releases: Array<(bytes: Uint8Array) => void> = [];
       const fetchBytes = vi.fn(() => new Promise<Uint8Array>((resolve) => { releases.push(resolve); }));
-      const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshot, fetchBytes });
+      const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshot, fetchBytes, runner: clock.runner });
       return { source, releases, fetchBytes, read };
     }
 
@@ -254,12 +258,12 @@ describe('materialized interactive opening directory', () => {
       const first = read();
       await until(() => fetchBytes.mock.calls.length === 1);
       const second = read();
-      await until(() => vi.getTimerCount() === 1);
+      await waitingForLease();
       expect(fetchBytes).toHaveBeenCalledOnce();
       releases[0]!(source.directory.identity.bytes);
       await expect(first).resolves.toBe(source.directory.identity.canonicalJson);
       // The waiting read wakes on its next poll and finds the settled directory.
-      await vi.advanceTimersByTimeAsync(100);
+      await clock.advance(100);
 
       await expect(second).resolves.toBe(source.directory.identity.canonicalJson);
       expect(fetchBytes).toHaveBeenCalledOnce();
@@ -273,9 +277,9 @@ describe('materialized interactive opening directory', () => {
       const stranded = read();
       await until(() => fetchBytes.mock.calls.length === 1);
       const waiting = read();
-      await until(() => vi.getTimerCount() === 1);
+      await waitingForLease();
       // Well past any lease: the first request's I/O is treated as stranded.
-      await vi.advanceTimersByTimeAsync(60_000);
+      await clock.advance(60_000);
       await vi.waitFor(() => expect(fetchBytes).toHaveBeenCalledTimes(2));
       for (const release of releases) release(source.directory.identity.bytes);
 
@@ -295,8 +299,13 @@ describe('materialized interactive opening directory', () => {
       }
       return source.directory.identity.bytes;
     });
-    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshot, fetchBytes });
-    const [failed, succeeded] = await Promise.allSettled([read(), read()]);
+    const clock = makeTestRunner();
+    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshot, fetchBytes, runner: clock.runner });
+    const reads = Promise.allSettled([read(), read()]);
+    // The second read polls the first read's lease; its next poll finds it released.
+    await clock.advance(await clock.nextWakeUp());
+    const [failed, succeeded] = await reads;
+    await clock.dispose();
     expect(failed).toMatchObject({ status: 'rejected', reason: { code: 'unavailable' } });
     expect(succeeded).toEqual({ status: 'fulfilled', value: source.directory.identity.canonicalJson });
   });

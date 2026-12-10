@@ -61,6 +61,8 @@ function ControlledToastProbe({ onDismiss }: { onDismiss?: () => void }) {
 
 describe('ToastProvider', () => {
   it('shows a toast message and expires it after its duration', () => {
+    // Exception: the expiry timer is @base-ui/react/toast's own, scheduled on
+    // the global setTimeout with no clock to pass, so this test fakes it.
     vi.useFakeTimers();
     try {
       render(
@@ -95,6 +97,8 @@ describe('ToastProvider', () => {
   });
 
   it('keeps persistent toasts until dismissed and announces warnings assertively', () => {
+    // Exception: @base-ui/react/toast schedules expiry on the global
+    // setTimeout; faking it shows a persistent toast never arms one.
     vi.useFakeTimers();
     try {
       render(

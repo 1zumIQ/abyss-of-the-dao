@@ -49,7 +49,10 @@ export default defineOperation(workshopDraftEntryImportContract, async (input, c
       },
     }), { debug: { operation: 'workshop.draft.get', input: { target: input.target, draft: input.draft } } });
   } catch (error) {
-    for (const upload of prepared) await cancelEntryUpload(client, upload.uploadIntentId).catch(() => undefined);
+    for (const upload of prepared) {
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Cancelling the prepared uploads is cleanup after the import failed; that failure is rethrown below, and an intent left open expires on the server.
+      await cancelEntryUpload(client, upload.uploadIntentId).catch(() => undefined);
+    }
     throw error;
   }
   const readback = await context.steps.run('read-imported-entries', () => readDraftEntries(client, input.draft));

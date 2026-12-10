@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { createPackageDraftCommandSchemaV1 } from '@daoyuan/editor/authoring/domain';
@@ -15,7 +17,6 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { findPostgresError } from '@daoyuan/database/workshop/server';
 import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
@@ -27,6 +28,7 @@ import {
   type WorkshopEnvironment,
 } from './mutation-http';
 import { WORKSHOP_API_NO_STORE_HEADERS } from '../../_lib/http';
+import { runWorkshopRoute, workshopRouteStep } from '@/app/workshop/api/_lib/http-effect';
 
 const PACKAGE_SLUG_CONSTRAINTS = Object.freeze([
   'workshop_packages_package_id_unique',
@@ -68,26 +70,29 @@ export function createWorkshopPackageCreateHttpHandlers(
     );
     if (!parsed.ok) return parsed.response;
 
-    try {
-      const created = await runCommittedWorkshopMutation(
-        dependencies.requestIdentity,
-        request,
-        (actor, transaction) => createWorkshopPackageDraft(actor, transaction, type, parsed.command),
-        dependencies.environment,
+    const operation = type === 'mod' ? 'create_mod' : 'create_dlc';
+    const create = Effect.fn(`authoring.${operation}`)(function* () {
+      const created = yield* workshopRouteStep(
+        () => runCommittedWorkshopMutation(
+          dependencies.requestIdentity,
+          request,
+          (actor, transaction) => createWorkshopPackageDraft(actor, transaction, type, parsed.command),
+          dependencies.environment,
+        ),
+        projectWorkshopAuthoringHttpError,
+        mapPackageSlugConflict,
       );
       return workshopBrowserJsonResponse(workshopCreatedPackageDraftHttpResponseSchemaV1, {
         schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
         data: created,
       }, { status: 201, headers: WORKSHOP_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        mapPackageSlugConflict(error),
-        'authoring',
-        type === 'mod' ? 'create_mod' : 'create_dlc',
-        projectWorkshopAuthoringHttpError,
-        request,
-      );
-    }
+    });
+    return runWorkshopRoute(create(), {
+      request,
+      subsystem: 'authoring',
+      operation,
+      project: projectWorkshopAuthoringHttpError,
+    });
   }
 
   return Object.freeze({

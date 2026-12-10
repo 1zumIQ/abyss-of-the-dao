@@ -1,6 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 
+import * as Clock from 'effect/Clock';
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
   formatJsonArtifact,
@@ -10,12 +14,24 @@ import {
   type OperationStatus,
   type StepRecorder,
 } from '@daoyuan/cli/operation';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { SubjectReference } from './declarations';
 import { importDeclaration } from './declarations';
 import { inputJsonSchema } from './flags';
 import type { CapabilityContext, Operation } from './operation';
 import type { OperationProbe, ProbeBatch, WorkerMessage, WorkerStart } from './protocol';
+
+/**
+ * The abort reason an operation's signal carries once its deadline passes.
+ * The operation decides how to end; the supervisor kills the worker after a
+ * grace period if it does not.
+ */
+class OperationDeadlineExceeded extends Data.TaggedError('OperationDeadlineExceeded')<{
+  readonly waitedFor: string;
+  readonly deadline: number;
+  readonly message: string;
+}> {}
 
 /**
  * Operation worker entry. The supervisor forks it inside the target's
@@ -128,13 +144,25 @@ async function loadOperation(start: OperationProbe): Promise<Operation> {
   return operation;
 }
 
-async function execute(start: WorkerStart): Promise<WorkerMessage> {
-  const operation = await loadOperation(start);
+/**
+ * Runs the operation with a signal that aborts at the deadline. The signal is
+ * the operation's cancellation token for the platform APIs it calls; aborting
+ * it does not abandon the operation, which still reports its own result.
+ */
+const execute = Effect.fn('ops-cli.worker.execute')(function* (start: WorkerStart) {
+  const operation = yield* Effect.tryPromise({ try: () => loadOperation(start), catch: (cause) => cause });
   const controller = new AbortController();
-  const deadline = start.deadline === undefined
-    ? undefined
-    : setTimeout(() => controller.abort(new Error('Operation deadline exceeded')), Math.max(0, start.deadline - Date.now()));
-  deadline?.unref();
+  if (start.deadline !== undefined) {
+    const deadline = start.deadline;
+    const remaining = Math.max(0, deadline - (yield* Clock.currentTimeMillis));
+    yield* Effect.forkScoped(Effect.sleep(remaining).pipe(Effect.andThen(Effect.sync(() => {
+      controller.abort(new OperationDeadlineExceeded({
+        waitedFor: start.operationId,
+        deadline,
+        message: 'Operation deadline exceeded',
+      }));
+    }))));
+  }
   const context: CapabilityContext = {
     runId: start.runId,
     log: {
@@ -149,12 +177,11 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
     workspaceRoot: process.cwd(),
     environment: process.env,
     ...(start.secretInput === undefined ? {} : { secretInput: start.secretInput }),
-    subject: await resolveSubject(start.repositoryRoot, start.subject),
+    subject: yield* Effect.tryPromise({ try: () => resolveSubject(start.repositoryRoot, start.subject), catch: (cause) => cause }),
   };
-  const result: OperationResult = await operation.run(operation.input.parse(start.input), context);
-  if (deadline !== undefined) clearTimeout(deadline);
-  return { type: 'result', result, ...(process.exitCode ? { exitCode: Number(process.exitCode) } : {}) };
-}
+  const result: OperationResult = yield* Effect.tryPromise({ try: () => operation.run(operation.input.parse(start.input), context), catch: (cause) => cause });
+  return { type: 'result', result, ...(process.exitCode ? { exitCode: Number(process.exitCode) } : {}) } satisfies WorkerMessage;
+}, Effect.scoped);
 
 // A supervisor that dies without stopping the group must not leave a write running unobserved.
 process.once('disconnect', () => process.exit(1));
@@ -173,7 +200,7 @@ async function handleStart(start: WorkerStart | ProbeBatch): Promise<void> {
     }
     process.exit(0);
   }
-  await execute(start)
+  await runPromise(execute(start))
     .catch((error: unknown): WorkerMessage => {
       const outcome = outcomeOf(error);
       return {

@@ -1,8 +1,12 @@
-import { setTimeout as sleep } from 'node:timers/promises';
+import * as Clock from 'effect/Clock';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 
 import { failed, type OperationReference } from '@daoyuan/cli/operation';
 
 import { defineOperation } from '../../kernel/operation';
+import { runWait } from '../../kernel/waiting';
 import { readRegexArtifact } from './artifact';
 import { CREATOR_SNAPSHOT_WAIT_MS, creatorReleaseContract } from './contract';
 import { ReleaseNotListedError, verifyPublishedRegex, type VerifiedRelease } from './release-verification';
@@ -83,6 +87,7 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
     runId = (await steps.run('validate-draft', () => validateRevision(client, input.draft, revision, {
       timeoutMs: WORKSHOP_VALIDATION_WAIT_MS,
       signal: context.signal,
+      runner: context.runner,
     }), debug('workshop.draft.validate', { draft: input.draft }))).validationRunId;
     const submitted = await steps.run('submit-draft', () => submitRevision(client, input.draft, revision), debug('workshop.draft.submit', {
       draft: input.draft, expectedRevision: String(revision),
@@ -112,6 +117,7 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
     publication = await steps.run('wait-publication', () => waitForPublication(client, pendingPublication, {
       timeoutMs: PUBLICATION_WAIT_MS,
       signal: context.signal,
+      runner: context.runner,
     }), debug('workshop.publication.wait', { publicationId: pendingPublication }));
   } else {
     const pendingPublication = releasePublicationId;
@@ -127,18 +133,18 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
   } else {
     const release = { packageId: publication.packageId, version: publication.version };
     const waitMs = input.apply ? CREATOR_SNAPSHOT_WAIT_MS : 0;
-    verified = await steps.run('verify-release', async () => {
-      const deadline = Date.now() + waitMs;
-      for (;;) {
-        try {
-          return await verifyPublishedRegex(client, release, artifact, { signal: context.signal, step: (_name, run) => run() });
-        } catch (error) {
-          const remaining = deadline - Date.now();
-          if (!(error instanceof ReleaseNotListedError) || remaining <= 0) throw error;
-          await sleep(Math.min(SNAPSHOT_RETRY_MS, remaining), undefined, { signal: context.signal });
-        }
-      }
-    }, debug('creator.publication.verify', { package: release.packageId, version: release.version, artifact: artifact.path }));
+    // A release the snapshot does not list yet is retried until the wait ends; any other failure ends it.
+    verified = await steps.run('verify-release', () => runWait(Effect.gen(function* () {
+      const deadline = (yield* Clock.currentTimeMillis) + waitMs;
+      return yield* Effect.tryPromise({
+        try: () => verifyPublishedRegex(client, release, artifact, { signal: context.signal, step: (_name, run) => run() }),
+        catch: (cause) => cause,
+      }).pipe(Effect.retry(Schedule.spaced(SNAPSHOT_RETRY_MS).pipe(
+        Schedule.setInputType<unknown>(),
+        Schedule.while(({ input, now }) => input instanceof ReleaseNotListedError && now < deadline),
+        Schedule.modifyDelay(({ now, duration }) => Effect.succeed(Math.min(Duration.toMillis(duration), deadline - now))),
+      )));
+    }).pipe(Effect.withSpan('ops-cli.creator.verify-release')), context), debug('creator.publication.verify', { package: release.packageId, version: release.version, artifact: artifact.path }));
   }
 
   return {

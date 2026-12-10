@@ -3,13 +3,13 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 
 import { packageDownloadCountsCodec, registryPackageDownloadCountsApiUrl } from '@daoyuan/registry/domain';
 import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
@@ -230,6 +230,7 @@ const emptyReleaseContent: ConsumerReleaseContentV1 = {
 };
 
 beforeEach(() => {
+  installSynchronousAnimationFrame();
   mockedNavigation.pathname = '/workshop';
   registryQuery.mockReset();
   registryRetry.mockReset().mockResolvedValue(true);
@@ -251,10 +252,18 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(serveDownloadCounts));
 });
 
-afterEach(async () => {
-  await flushPendingUpdates();
+afterEach(() => {
+  // Unmount before the stubs go, so no deferred read outlives them.
+  cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
+
+/**
+ * Lets committed effects finish: the window virtualizer enables itself on a microtask, and
+ * animation frames run synchronously (see `beforeEach`).
+ */
+const settle = () => act(async () => {});
 
 describe('consumer directory SSR first page', () => {
   it.each([
@@ -459,9 +468,7 @@ describe('consumer directory filters', () => {
     renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
       directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
     )} />);
-    // The window virtualizer enables itself through queueMicrotask; settle
-    // that deferred update inside act before asserting.
-    await flushPendingUpdates();
+    await settle();
 
     expect(directoryFilters().getByRole('radio', { name: t('all_types') })).toBeChecked();
     expect(directoryFilters().getByRole('radio', { name: t('all_themes') })).toBeChecked();
@@ -476,7 +483,7 @@ describe('consumer directory filters', () => {
 
   it('summarizes an active search as a removable chip above the empty result', async () => {
     renderEmptySearch();
-    await flushPendingUpdates();
+    await settle();
 
     expect(screen.getByRole('heading', { level: 1, name: t('public_directory') })).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: t('active_filters') })).getByRole('button', {
@@ -487,7 +494,7 @@ describe('consumer directory filters', () => {
 
   it('recovers an empty result by clearing filters from the empty state', async () => {
     renderEmptySearch();
-    await flushPendingUpdates();
+    await settle();
 
     fireEvent.click(screen.getByRole('button', { name: t('clear_filter_selection') }));
 
@@ -503,7 +510,7 @@ describe('consumer directory filters', () => {
     if (count === 2) page.items.push(directoryPage('dlc:daoyuan.beta', 'Beta', '1.0.0').items[0]);
     registryQuery.mockReturnValue(new Promise(() => undefined));
     renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(page)} />);
-    await flushPendingUpdates();
+    await settle();
 
     expect(screen.getByText(t('official_dlc_and_community_mod'), { exact: false }))
       .toHaveTextContent(new RegExp(`${count}\\s+${t(unitKey)}$`, 'u'));
@@ -730,7 +737,7 @@ describe('package links slot', () => {
         <ConsumerPackagePage initialProjection={initialProjection} packageId={detailPackageId} />
       </ConsumerRegistryActionsContext.Provider>,
     );
-    await flushPendingUpdates();
+    await settle();
 
     expect(screen.getByRole('link', { name: 'Package elsewhere' }))
       .toHaveAttribute('href', `/elsewhere/${detailPackageId}`);
@@ -743,7 +750,7 @@ describe('package links slot', () => {
         <ConsumerExactReleasePage initialProjection={exactProjection} packageId={detailPackageId} version="2.0.0" />
       </ConsumerRegistryActionsContext.Provider>,
     );
-    await flushPendingUpdates();
+    await settle();
 
     expect(screen.getByRole('heading', { name: releaseSummary.displayName })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Package elsewhere' })).not.toBeInTheDocument();

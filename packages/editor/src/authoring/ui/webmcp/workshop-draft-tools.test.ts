@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   workshopAuthoringBasicValueSchemaV1,
@@ -1087,6 +1090,40 @@ describe('createWorkshopDraftTools', () => {
       expect(binding.active).toBe(mode === 'append');
     },
   );
+
+  it('keeps a committed replacement import successful and reports the page cleanup that threw', async () => {
+    vi.stubGlobal('window', {
+      location: { origin: 'https://daoyuan.example', href: 'https://daoyuan.example/workshop/editor' },
+    });
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
+    // The reporter also records the failure in the page console.
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { coordinator } = coordinatorWithMountedSection('entries', emptyEntries());
+      const { section, onTargetRemoved } = mountCurrentEntry(
+        coordinator,
+        vi.fn(async () => ({ revision: 4, value: currentEntryValue })),
+      );
+      onTargetRemoved.mockImplementation(() => { throw new Error('focus target detached'); });
+      const importEntries = vi.fn<WorkshopDraftToolApi['importEntries']>(async () => ({ revision: 4, changed: true }));
+      const { tools } = createBoundTools(section, { coordinator, api: { importEntries } });
+
+      await expect(tool(tools, 'daoyuan.workshop.manage_entries').execute({
+        action: 'import',
+        expectedRevision: 3,
+        mode: 'replace',
+        tavernJson: JSON.stringify({ entries: { 7: { uid: 7, comment: '北境', content: '雪原传说' } } }),
+      }, invocation())).resolves.toMatchObject({ ok: true, data: { action: 'import', revision: 4 } });
+      await vi.waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
+        subsystem: 'authoring',
+        operation: 'clear_removed_draft_target',
+      }));
+    } finally {
+      consoleError.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 
   it.each([
     {

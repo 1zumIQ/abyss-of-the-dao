@@ -1,6 +1,7 @@
 import { classifyClipboardFailure, recordClipboardFailure, type ClipboardFailureReason } from '@daoyuan/ui/clipboard';
 import { termWidgetText } from '../../messages';
 import { z } from 'zod';
+import { systemTimers, windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import {
   concludePreviewDiagnostics,
   formatPreviewDiagnosticsReport,
@@ -14,6 +15,8 @@ export const PREVIEW_DIAGNOSTICS_STYLE_ID = 'dao-term-preview-diagnostics-style'
 const PREVIEW_DIAGNOSTICS_CLEANUP_KEY = '__DaoYuanTermWidgetPreviewDiagnosticsCleanup__';
 
 const POSITION_STORAGE_KEY = '__daoyuan_term_widget_preview_diagnostics_position_v1__';
+const DOCUMENT_BODY_TIMEOUT_MS = 10_000;
+const COPY_FEEDBACK_MS = 1_800;
 const savedPositionSchema = z.object({
   left: z.number().finite(),
   top: z.number().finite(),
@@ -27,6 +30,12 @@ type PreviewDiagnosticsViewOptions = {
   targetWindow: Window;
   onRetry(): void | Promise<void>;
   onRefresh(): void | Promise<void>;
+  /**
+   * The wait for the page body and the copy feedback; tests pass virtual
+   * timers. By default the wait uses the system's timers and the feedback
+   * the target window's.
+   */
+  timers?: TimerPort;
 };
 
 export type PreviewDiagnosticsView = {
@@ -54,15 +63,18 @@ export async function mountPreviewDiagnosticsView({
   targetWindow,
   onRetry,
   onRefresh,
+  timers,
 }: PreviewDiagnosticsViewOptions): Promise<PreviewDiagnosticsView> {
   const document = targetWindow.document;
-  const body = await waitForDocumentBody(targetWindow);
+  const body = await waitForDocumentBody(targetWindow, timers ?? systemTimers);
+  const feedbackTimers = timers ?? windowTimers(targetWindow);
   const hostWindow = targetWindow as PreviewDiagnosticsHostWindow;
 
   try {
     hostWindow[PREVIEW_DIAGNOSTICS_CLEANUP_KEY]?.();
-  } catch {
+  } catch (error) {
     // A stale preview diagnostic surface must not block the next loader run.
+    console.warn('[daoyuan-term-widget] The previous Preview diagnostics panel failed to clean up.', error);
   }
 
   for (const id of [
@@ -193,9 +205,8 @@ export async function mountPreviewDiagnosticsView({
         left: rect.left,
         top: rect.top,
       }));
-    } catch {
-      // Storage can be unavailable in sandboxed or opaque iframe contexts.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Storage is unavailable in sandboxed or opaque contexts; the bubble then just forgets its position.
+    } catch {}
   };
   const restoreBubblePosition = (): void => {
     try {
@@ -208,9 +219,8 @@ export async function mountPreviewDiagnosticsView({
       }
       setFixedPosition(bubble, position.data.left, position.data.top);
       clampElement(bubble);
-    } catch {
-      // Keep the CSS default position when storage is unavailable or malformed.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Unavailable storage or a malformed saved position keeps the CSS default position.
+    } catch {}
   };
   const positionPanel = (): void => {
     const bounds = viewport();
@@ -290,6 +300,7 @@ export async function mountPreviewDiagnosticsView({
     void copyReport({
       sourceWindow: window,
       targetWindow,
+      timers: feedbackTimers,
       report,
       value: currentReport,
       button: copyButton,
@@ -341,9 +352,8 @@ export function installPreviewDiagnosticsCleanup(targetWindow: Window, cleanup: 
     cleanup();
     try {
       delete hostWindow[PREVIEW_DIAGNOSTICS_CLEANUP_KEY];
-    } catch {
-      // Deleting expandos is best-effort in unusual WebView Window proxies.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Some WebView Window proxies refuse deletes; the cleanup already ran, and a second call only repeats it.
+    } catch {}
   };
 }
 
@@ -578,15 +588,30 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-async function waitForDocumentBody(targetWindow: Window): Promise<HTMLElement> {
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    if (targetWindow.document.body) {
-      return targetWindow.document.body;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error('Preview diagnostics could not find the visible document.body within 10000ms.');
+/**
+ * The Preview loader can run while the Tavern page is still parsing its head,
+ * so the panel waits for the parser to insert the body, up to a deadline.
+ */
+function waitForDocumentBody(targetWindow: Window, timers: TimerPort): Promise<HTMLElement> {
+  const document = targetWindow.document;
+  if (document.body) return Promise.resolve(document.body);
+  return new Promise((resolve, reject) => {
+    // The body arrives in the target document, so observe it from that realm.
+    const Observer = (targetWindow as Window & { MutationObserver?: typeof MutationObserver }).MutationObserver
+      ?? MutationObserver;
+    const observer = new Observer(() => {
+      const { body } = document;
+      if (!body) return;
+      observer.disconnect();
+      timers.clearTimeout(deadline);
+      resolve(body);
+    });
+    const deadline = timers.setTimeout(() => {
+      observer.disconnect();
+      reject(new Error(`Preview diagnostics could not find the visible document.body within ${DOCUMENT_BODY_TIMEOUT_MS}ms.`));
+    }, DOCUMENT_BODY_TIMEOUT_MS);
+    observer.observe(document, { childList: true, subtree: true });
+  });
 }
 
 function makeDraggable(
@@ -629,9 +654,8 @@ function makeDraggable(
     if ('pointerId' in event && handle.setPointerCapture) {
       try {
         handle.setPointerCapture(event.pointerId);
-      } catch {
-        // Some WebViews expose setPointerCapture but reject synthetic pointers.
-      }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Some WebViews expose setPointerCapture but reject synthetic pointers; the drag then follows the document's pointer events.
+      } catch {}
     }
     preventAndStop(event);
   };
@@ -760,12 +784,14 @@ async function runAction(
 async function copyReport({
   sourceWindow,
   targetWindow,
+  timers,
   report,
   value,
   button,
 }: {
   sourceWindow: Window;
   targetWindow: Window;
+  timers: TimerPort;
   report: HTMLTextAreaElement;
   value: string;
   button: HTMLButtonElement;
@@ -802,7 +828,7 @@ async function copyReport({
   }
 
   button.textContent = copied ? termWidgetText("Copied") : termWidgetText("Copy failed; the results are selected");
-  targetWindow.setTimeout(() => {
+  timers.setTimeout(() => {
     button.textContent = termWidgetText("Copy diagnostic results");
-  }, 1_800);
+  }, COPY_FEEDBACK_MS);
 }

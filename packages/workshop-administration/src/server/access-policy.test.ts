@@ -1,7 +1,7 @@
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   requireCardManifestAdministrationAccess,
@@ -16,15 +16,8 @@ const environment = Object.freeze({
   VERCEL_ENV: 'development',
   DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
 });
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-08-10T00:00:00Z'));
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-});
+/** The session is issued and verified at the same moment. */
+const now = () => new Date('2026-08-10T00:00:00Z');
 
 async function primarySessionRequest(): Promise<Request> {
   const { token } = await createDiscordSessionToken({
@@ -32,7 +25,7 @@ async function primarySessionRequest(): Promise<Request> {
     username: 'reader',
     displayName: 'Reader',
     avatarHash: null,
-  }, readAuthSessionRuntimeConfig(environment), DAOYUAN_WIKI_LEGAL_VERSION);
+  }, readAuthSessionRuntimeConfig(environment), DAOYUAN_WIKI_LEGAL_VERSION, now());
   return new Request(
     'https://preview.example.com/workshop/api/admin/card-manifests',
     { headers: { Cookie: `daoyuan-session-development=${token}` } },
@@ -51,7 +44,7 @@ function profileWithRoles(...roles: ('admin' | 'moderator')[]) {
 describe('Workshop administration access policy', () => {
   it('requires a primary session before looking up notification administration authority', async () => {
     const requestIdentity = { readActor: vi.fn(async () => null) };
-    await expect(requireNotificationAdministrationAccess(new Request('https://example.com/workshop/api/admin/notifications'), requestIdentity, environment)).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    await expect(requireNotificationAdministrationAccess(new Request('https://example.com/workshop/api/admin/notifications'), requestIdentity, environment, now)).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
     expect(requestIdentity.readActor).not.toHaveBeenCalled();
   });
 
@@ -62,25 +55,26 @@ describe('Workshop administration access policy', () => {
       request,
       requestIdentity,
       environment,
+      now,
     )).resolves.toBeUndefined();
     expect(requestIdentity.readActor).toHaveBeenCalledWith(request, environment);
   });
 
   it.each(['moderator', 'admin'] as const)('returns the authorized Wiki %s profile', async (role) => {
-    await expect(requireWikiContentAdministrationAccess(await primarySessionRequest(), profileWithRoles(role), environment))
+    await expect(requireWikiContentAdministrationAccess(await primarySessionRequest(), profileWithRoles(role), environment, now))
       .resolves.toBe(profileId);
   });
 
   it('denies Wiki moderation to a profile without the capability', async () => {
-    await expect(requireWikiContentAdministrationAccess(await primarySessionRequest(), profileWithRoles(), environment))
+    await expect(requireWikiContentAdministrationAccess(await primarySessionRequest(), profileWithRoles(), environment, now))
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
   it('shows Script Review administration only to an active administrator', async () => {
     const request = await primarySessionRequest();
-    await expect(requireScriptReviewAdministrationAccess(request, profileWithRoles('admin'), environment))
+    await expect(requireScriptReviewAdministrationAccess(request, profileWithRoles('admin'), environment, now))
       .resolves.toBeUndefined();
-    await expect(requireScriptReviewAdministrationAccess(request, profileWithRoles('moderator'), environment))
+    await expect(requireScriptReviewAdministrationAccess(request, profileWithRoles('moderator'), environment, now))
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
@@ -92,6 +86,7 @@ describe('Workshop administration access policy', () => {
       request,
       requestIdentity,
       environment,
+      now,
     )).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(requestIdentity.readActor).toHaveBeenCalledOnce();
   });

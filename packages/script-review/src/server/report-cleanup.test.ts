@@ -2,6 +2,8 @@ import { setImmediate } from 'node:timers/promises';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
 
 import { createMemoryScriptReviewReportStore, failedScriptReviewReport } from './__fixtures__/test-fixtures';
@@ -11,7 +13,7 @@ import type {
   ScriptReviewReportCleanupItem,
   ScriptReviewReportCleanupPersistence,
 } from './report-cleanup-persistence';
-import { writeScriptReviewReport } from './report-storage';
+import { writeScriptReviewReport, type ScriptReviewReportEraser } from './report-storage';
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac36102';
 const { attemptId, laterAttemptId, submissionId } = scriptReviewReportFixtureIds;
@@ -26,7 +28,11 @@ async function storedItem(memory: MemoryStore, id: string = attemptId): Promise<
   return { attemptId: id, submissionId, packageRecordId, report };
 }
 
-function harness(memory: MemoryStore, due: Partial<ScriptReviewReportCleanupPage> & Pick<ScriptReviewReportCleanupPage, 'items'>) {
+function harness(
+  memory: MemoryStore,
+  due: Partial<ScriptReviewReportCleanupPage> & Pick<ScriptReviewReportCleanupPage, 'items'>,
+  overrides: Readonly<{ store?: ScriptReviewReportEraser; runner?: EffectRunner }> = {},
+) {
   const persistence = {
     transferPackageReports: vi.fn(),
     readPendingReports: vi.fn(async () => ({ hasMore: false, ...due })),
@@ -37,9 +43,10 @@ function harness(memory: MemoryStore, due: Partial<ScriptReviewReportCleanupPage
   const onBlocked = vi.fn();
   const cleanup = createScriptReviewReportCleanup({
     persistence,
-    store: memory.store,
+    store: overrides.store ?? memory.store,
     runTransaction: (operation) => operation('transaction'),
     onBlocked,
+    ...(overrides.runner === undefined ? {} : { runner: overrides.runner }),
   });
   return { cleanup, persistence, onBlocked };
 }
@@ -94,6 +101,42 @@ describe('Script Review report cleanup', () => {
       attemptId,
       failureCode: 'REPORT_DELETE_FAILED',
     });
+  });
+
+  it('aborts a delete that outlives its deadline and reports it for the Queue to retry', async () => {
+    const test = makeTestRunner();
+    const memory = createMemoryScriptReviewReportStore();
+    const item = await storedItem(memory);
+    let requested!: () => void;
+    const deleting = new Promise<void>((resolve) => { requested = resolve; });
+    let deleteSignal: AbortSignal | undefined;
+    // A delete that never answers, whatever its signal says.
+    const store: ScriptReviewReportEraser = {
+      head: (pathname) => memory.store.head(pathname),
+      delete: (_pathname, options) => {
+        deleteSignal = options?.signal;
+        requested();
+        return new Promise(() => {});
+      },
+    };
+    const { cleanup, persistence } = harness(memory, { items: [item] }, { store, runner: test.runner });
+
+    const result = cleanup.runCleanup(packageRecordId);
+    await deleting;
+    await test.advance('44999 millis');
+    expect(deleteSignal?.aborted).toBe(false);
+    await test.advance('1 milli');
+
+    await expect(result).resolves.toEqual({
+      status: 'retryable',
+      failure: { cause: expect.objectContaining({ _tag: 'ScriptReviewReportDeleteTimedOut' }), code: 'REPORT_DELETE_FAILED' },
+    });
+    expect(deleteSignal?.aborted).toBe(true);
+    expect(persistence.recordFailure).toHaveBeenCalledWith('transaction', {
+      attemptId,
+      failureCode: 'REPORT_DELETE_FAILED',
+    });
+    await test.dispose();
   });
 
   it('retries a delete the store did not confirm', async () => {

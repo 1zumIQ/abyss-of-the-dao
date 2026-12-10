@@ -117,6 +117,7 @@ export async function verifyPublicationObjectStream(
       throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
     }
   } catch (error) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The read's own failure is the outcome; a cancel that also fails has nothing to add.
     await reader.cancel().catch(() => undefined);
     throw error;
   } finally {

@@ -26,7 +26,10 @@ import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { presentDraftSaveMessage, withAuthoringFailureUpload } from '../failures';
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
+
 import {
+  settleBackgroundSave,
   useDraftCoordinatorSelector,
   useDraftDiscardAndReload,
   useDraftSavePendingChanges,
@@ -106,6 +109,7 @@ export function AutosaveStatus({ compact = false, mobileShell = false }: Autosav
   const [failureOpen, setFailureOpen] = useState(false);
   const discardAndReload = useDraftDiscardAndReload();
   const savePendingChanges = useDraftSavePendingChanges();
+  const runner = useEffectRunner();
   const [conflictOpen, setConflictOpen] = useState(false);
   const stateCopy = compact ? COMPACT_STATE_COPY : getStateCopy(locale);
   const blockedLabel = failure?.code === 'DRAFT_REVISION_CONFLICT'
@@ -113,7 +117,7 @@ export function AutosaveStatus({ compact = false, mobileShell = false }: Autosav
     : getStateCopy(locale).conflict;
 
   const requestSave = () => {
-    void savePendingChanges().catch(() => undefined);
+    settleBackgroundSave(savePendingChanges(), runner);
   };
 
   return (

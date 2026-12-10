@@ -1,6 +1,7 @@
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
 import {
@@ -17,11 +18,17 @@ import type { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-li
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
+import {
+  respondWorkshopRoute,
+  runWorkshopRoute,
+  workshopRouteStep,
+} from '@/app/workshop/api/_lib/http-effect';
 
 import {
   projectWorkshopRegistryHttpError,
@@ -34,6 +41,10 @@ const ARTIFACT_RESPONSE_HEADERS = Object.freeze({
 } as const);
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
+type AuthenticatedArtifactConsumer = Extract<
+  Awaited<ReturnType<ArtifactConsumerAuthenticator>>,
+  Readonly<{ kind: 'authenticated' }>
+>['principal'];
 type DynamicParameters = Readonly<Record<string, string>>;
 
 const artifactParametersSchema = z.strictObject({
@@ -68,12 +79,52 @@ function hasCanonicalRequestShape(
   }
 }
 
+function artifactUnavailable(): Response {
+  return workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
+    'Referrer-Policy': 'no-referrer',
+    'Retry-After': '5',
+  });
+}
+
+/** Every admission failure answers a retryable 503; its record keeps the limiter step's projection. */
+function projectArtifactAdmissionFailure(error: unknown): WorkshopHttpFailureOutcome {
+  return {
+    response: artifactUnavailable(),
+    status: 503,
+    code: 'SERVICE_UNAVAILABLE',
+    errorProjection: error instanceof ArtifactDownloadStepError ? error.projection : undefined,
+  };
+}
+
+/** A missing package or release keeps its Registry status; anything else is a retryable 503. */
+function projectArtifactIssueFailure(error: unknown): WorkshopHttpFailureOutcome {
+  const mapped = projectWorkshopRegistryHttpError(
+    error instanceof ArtifactDownloadStepError ? error.cause : error,
+  );
+  const errorProjection = error instanceof ArtifactDownloadStepError ? error.projection : undefined;
+  if (mapped.status !== 503) return { ...mapped, errorProjection };
+  return { response: artifactUnavailable(), status: 503, code: 'SERVICE_UNAVAILABLE', errorProjection };
+}
+
 export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly<{
   environment: WorkshopEnvironment;
   authenticate: ArtifactConsumerAuthenticator;
   admitSiteRequest: typeof admitWorkshopSiteRequest;
   service: ArtifactDownloadService;
+  /** Times the limiter step for its failure diagnostics, in monotonic milliseconds; `performance.now` by default. */
+  stepClock?: () => number;
 }>) {
+  /** The site quota for one consumer, timed and classified as the limiter step. */
+  const admitArtifactDownload = Effect.fn('registry.admit_artifact_download')(function* (
+    input: z.infer<typeof artifactParametersSchema>,
+    method: 'GET' | 'HEAD',
+    principal: AuthenticatedArtifactConsumer,
+  ) {
+    return yield* workshopRouteStep(() => runArtifactDownloadStep('limiter', () => dependencies.admitSiteRequest(
+      principal.subject, dependencies.environment,
+    ), { ...input, method, consumerTransport: principal.transport }, dependencies.stepClock), projectArtifactAdmissionFailure);
+  });
+
   async function handle(
     method: 'GET' | 'HEAD',
     request: Request,
@@ -116,28 +167,13 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
       );
     }
 
-    let admission;
-    try {
-      admission = await runArtifactDownloadStep('limiter', () => dependencies.admitSiteRequest(
-        authentication.principal.subject, dependencies.environment,
-      ), { ...input, method, consumerTransport: authentication.principal.transport });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        'admit_artifact_download',
-        () => ({
-          response: workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
-            'Referrer-Policy': 'no-referrer',
-            'Retry-After': '5',
-          }),
-          status: 503,
-          code: 'SERVICE_UNAVAILABLE',
-          errorProjection: error instanceof ArtifactDownloadStepError ? error.projection : undefined,
-        }),
-        request,
-      );
-    }
+    const admission = await runWorkshopRoute(admitArtifactDownload(input, method, authentication.principal), {
+      request,
+      subsystem: 'registry',
+      operation: 'admit_artifact_download',
+      project: projectArtifactAdmissionFailure,
+    });
+    if (admission instanceof Response) return admission;
     if (!admission.allowed) {
       return workshopRegistryHttpError('RATE_LIMITED', {
         'Referrer-Policy': 'no-referrer',
@@ -145,7 +181,7 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
       });
     }
 
-    try {
+    return respondWorkshopRoute('registry', async () => {
       if (method === 'HEAD') {
         const preflight = await dependencies.service.preflight(input);
         const headers = privateHeaders();
@@ -170,35 +206,12 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
         { schemaVersion: 1, data: capability },
         { status: 200, headers: privateHeaders() },
       );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        method === 'HEAD'
-          ? 'preflight_private_artifact'
-          : 'issue_private_artifact',
-        (caught) => {
-          const mapped = projectWorkshopRegistryHttpError(
-            caught instanceof ArtifactDownloadStepError ? caught.cause : caught,
-          );
-          const outcome = {
-            ...mapped,
-            errorProjection: caught instanceof ArtifactDownloadStepError ? caught.projection : undefined,
-          };
-          if (outcome.status !== 503) return outcome;
-          return {
-            response: workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
-              'Referrer-Policy': 'no-referrer',
-              'Retry-After': '5',
-            }),
-            status: 503,
-            code: 'SERVICE_UNAVAILABLE',
-            errorProjection: outcome.errorProjection,
-          };
-        },
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'registry',
+      operation: method === 'HEAD' ? 'preflight_private_artifact' : 'issue_private_artifact',
+      project: projectArtifactIssueFailure,
+    });
   }
 
   return Object.freeze({

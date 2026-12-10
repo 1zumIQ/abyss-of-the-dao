@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import { useLocale } from '@daoyuan/i18n/react';
 import {
   createBrowserAuthFacade,
@@ -131,8 +132,10 @@ export function AuthProvider({
   Dialogs,
 }: AuthProviderProps) {
   const { locale } = useLocale();
+  const runner = useEffectRunner();
   const [facade] = useState<BrowserAuthFacade>(() => createBrowserAuthFacade({
     surface: isEmbed ? 'wiki-iframe' : 'wiki-top-level',
+    runner,
     onFailure(failure) {
       if (!failure.diagnostics || failure.kind === 'capability-unavailable') return;
       reportFailure?.(failure.diagnostics.error, { failureId: failure.diagnostics.failureId, details: {

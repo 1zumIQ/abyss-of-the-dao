@@ -23,7 +23,8 @@ function persistenceFailure(
 
 /**
  * What one response body has done so far, for timeout diagnostics. Times are
- * `performance.now()` readings and sizes are counts: it carries framing facts,
+ * readings of the observer's clock (`performance.now()` unless it carries its
+ * own `now`) and sizes are counts: it carries framing facts,
  * never body content. `postTavernJson` keeps updating the same object while
  * the body downloads and parses, so a holder can read it while the request is
  * still unsettled.
@@ -47,7 +48,14 @@ export type TavernBodyProgress = {
 };
 
 /** Called once the response headers arrive, with the progress object that stays live. */
-export type TavernResponseObserver = (progress: TavernBodyProgress) => void;
+/**
+ * Receives a response's body progress. It may carry the clock the progress
+ * times are read from, so they compare with its owner's other timings; the
+ * default is `performance.now()`.
+ */
+export type TavernResponseObserver = ((progress: TavernBodyProgress) => void) & Readonly<{ now?: () => number }>;
+
+const systemNow = (): number => performance.now();
 
 function readFramingHeaders(response: Record<string, unknown>): TavernBodyProgress {
   const headers = response.headers;
@@ -163,6 +171,7 @@ function describeResponse(
 async function readBodyText(
   response: Record<string, unknown>,
   progress: TavernBodyProgress,
+  now: () => number,
 ): Promise<string | undefined> {
   const stream = response.body;
   if (stream === null) return '';
@@ -182,11 +191,11 @@ async function readBodyText(
       throw new WorkshopTavernHostError('host-response-invalid', 'SillyTavern response body chunk is not binary');
     }
     progress.receivedBytes += value.byteLength;
-    progress.lastChunkAt = performance.now();
+    progress.lastChunkAt = now();
     parts.push(decoder.decode(value, { stream: true }));
   }
   parts.push(decoder.decode());
-  progress.downloadedAt = performance.now();
+  progress.downloadedAt = now();
   return parts.join('');
 }
 
@@ -200,6 +209,7 @@ export async function postTavernJson(
   onSubmissionStarted?: () => void,
 ): Promise<unknown> {
   const startedAt = performance.now();
+  const now = onResponse?.now ?? systemNow;
   const response = await postTavern(
     sourceWindow,
     context,
@@ -227,7 +237,7 @@ export async function postTavernJson(
   };
   let text: string | undefined;
   try {
-    text = await readBodyText(response, progress);
+    text = await readBodyText(response, progress, now);
   } catch (cause) {
     throw bodyFailure(cause);
   }
@@ -255,7 +265,7 @@ export async function postTavernJson(
       undefined, undefined, describeResponse(response, progress, text),
     );
   }
-  progress.parsedAt = performance.now();
+  progress.parsedAt = now();
   return parsed;
 }
 

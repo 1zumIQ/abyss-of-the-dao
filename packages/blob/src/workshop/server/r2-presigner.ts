@@ -16,7 +16,20 @@ function s3ObjectUrl(
   );
 }
 
-export function createWorkshopR2Presigner(config: WorkshopR2RuntimeConfig) {
+export type WorkshopR2PresignerOptions = Readonly<{
+  /** The wall clock in epoch milliseconds; the expiry and the signature date both read it once. */
+  now?: () => number;
+}>;
+
+/** SigV4's `X-Amz-Date` form: `20260724T120000Z`. */
+function amzDatetime(epochMs: number): string {
+  return new Date(epochMs).toISOString().replace(/[:-]|\.\d{3}/gu, '');
+}
+
+export function createWorkshopR2Presigner(
+  config: WorkshopR2RuntimeConfig,
+  { now: readNow = Date.now }: WorkshopR2PresignerOptions = {},
+) {
   const client = new AwsClient({
     accessKeyId: config.accessKeyId,
     secretAccessKey: config.secretAccessKey,
@@ -29,7 +42,7 @@ export function createWorkshopR2Presigner(config: WorkshopR2RuntimeConfig) {
     pathname: ServerOwnedBlobPathname | string,
     validUntilMs: number,
   ): Promise<Request> {
-    const now = Date.now();
+    const now = readNow();
     const expiresInSeconds = Math.ceil((validUntilMs - now) / 1_000);
     if (
       !Number.isSafeInteger(validUntilMs)
@@ -43,6 +56,7 @@ export function createWorkshopR2Presigner(config: WorkshopR2RuntimeConfig) {
     return client.sign(url, {
       method: 'GET',
       aws: {
+        datetime: amzDatetime(now),
         allHeaders: true,
         signQuery: true,
       },

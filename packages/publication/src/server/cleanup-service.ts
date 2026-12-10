@@ -26,6 +26,9 @@ import {
   workshopPublicDownloadUrl,
 } from '@daoyuan/domain/assets/object-url';
 
+import { runWorkshopAssetWorkWithDeadlineSignal } from '@daoyuan/assets/server/deadline';
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+
 import { classifyPublicationFailure } from './errors';
 import {
   deleteVerifiedPublicationObject,
@@ -115,6 +118,8 @@ type CreateWorkshopPublicationCleanupServiceOptions<Transaction> = Readonly<{
   blobPlatform: WorkshopBlobPlatformPort;
   workflow: PublicationCleanupWorkflowStatusPort;
   now?: () => Date;
+  /** Runs the per-item and workflow-poll deadlines; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 }>;
 
 export type WorkshopPublicationCleanupService = Readonly<{
@@ -157,6 +162,20 @@ class PublicationCleanupDeadlineError extends Error {
   constructor(options?: ErrorOptions) {
     super('Publication cleanup reached its bounded execution deadline', options);
     this.name = 'PublicationCleanupDeadlineError';
+  }
+}
+
+/**
+ * One cleanup item or Workflow poll ran past its deadline: the abort reason of
+ * its storage signal. Its `name` is `TimeoutError`, as the platform deadline's
+ * was, so records classify it as a network timeout exactly as before.
+ */
+class PublicationCleanupItemTimedOut extends Error {
+  readonly _tag = 'PublicationCleanupItemTimedOut';
+
+  constructor(readonly operation: string, readonly timeoutMs: number, options?: ErrorOptions) {
+    super(`Publication cleanup ${operation} exceeded ${timeoutMs} ms`, options);
+    this.name = 'TimeoutError';
   }
 }
 
@@ -263,6 +282,19 @@ export function createWorkshopPublicationCleanupService<Transaction>(
   options: CreateWorkshopPublicationCleanupServiceOptions<Transaction>,
 ): WorkshopPublicationCleanupService {
   const now = options.now ?? (() => new Date());
+  const runner = options.runner ?? liveRunner;
+
+  /** Bounds one item's or one poll's storage and workflow calls; its settlement always completes. */
+  function withinItemDeadline<Result>(
+    operation: string,
+    work: (signal: AbortSignal) => Promise<Result>,
+  ): Promise<Result> {
+    return runWorkshopAssetWorkWithDeadlineSignal(work, {
+      operation,
+      durationMs: CLEANUP_ITEM_TIMEOUT_MS,
+      expired: () => new PublicationCleanupItemTimedOut(operation, CLEANUP_ITEM_TIMEOUT_MS),
+    }, { runner });
+  }
 
   async function settle<Result>(
     operation: (transaction: Transaction) => Promise<Result>,
@@ -278,7 +310,14 @@ export function createWorkshopPublicationCleanupService<Transaction>(
     cleanupBatchId: string,
     item: BlobCleanupItemDataV1,
   ): Promise<CleanupItemFailure | null> {
-    const signal = AbortSignal.timeout(CLEANUP_ITEM_TIMEOUT_MS);
+    return withinItemDeadline('publication_cleanup_item', signal => processItemWithin(cleanupBatchId, item, signal));
+  }
+
+  async function processItemWithin(
+    cleanupBatchId: string,
+    item: BlobCleanupItemDataV1,
+    signal: AbortSignal,
+  ): Promise<CleanupItemFailure | null> {
     try {
       // The repository's cleanup item decoder has checked the exact owner and pathname.
       const pathname = asServerOwnedPathname(item.pathname);
@@ -345,14 +384,15 @@ export function createWorkshopPublicationCleanupService<Transaction>(
     cleanupBatchId: string,
     workflowRunIds: readonly string[],
   ): Promise<WorkshopPublicationCleanupExecutionResult> {
-    const signal = AbortSignal.timeout(CLEANUP_ITEM_TIMEOUT_MS);
-    const polled = await pMap(workflowRunIds, async (workflowRunId) => {
-      const status = workflowStatusSchema.parse(await raceWithSignal(
-        () => options.workflow.readStatus(workflowRunId),
-        signal,
-      ));
-      return TERMINAL_WORKFLOW_STATUSES.has(status) ? workflowRunId : null;
-    }, { concurrency: CLEANUP_ITEM_CONCURRENCY });
+    const polled = await withinItemDeadline('publication_cleanup_workflow_poll', signal => (
+      pMap(workflowRunIds, async (workflowRunId) => {
+        const status = workflowStatusSchema.parse(await raceWithSignal(
+          () => options.workflow.readStatus(workflowRunId),
+          signal,
+        ));
+        return TERMINAL_WORKFLOW_STATUSES.has(status) ? workflowRunId : null;
+      }, { concurrency: CLEANUP_ITEM_CONCURRENCY })
+    ));
     const terminalIds = polled.filter(id => id !== null);
     if (terminalIds.length > 0) {
       await settle(transaction => options.persistence.forgetTerminalWorkflowRuns(transaction, {

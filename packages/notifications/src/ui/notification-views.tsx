@@ -2,7 +2,10 @@
 
 import { memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
 import { ArrowLeft, Bell, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RefreshCw, Undo2, X } from 'lucide-react';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
 
+import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
 import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type {
@@ -158,10 +161,11 @@ function NotificationListEntry({ item, index, dismissible, itemButtons, onOpenDe
 }) {
   const t = useTranslations(notificationMessages);
   const entry = useRef<HTMLLIElement>(null);
+  const readClock = useClock();
   const closed = useClosedDeadline(item.closesAt);
   const activePoll = item.pollCount > 0 && item.currentStage === 1 && !closed;
   const votingProgress = activePoll && item.closesAt !== null && item.closesAt > item.publishedAt
-    ? Math.min(1, Math.max(0, (Date.now() - item.publishedAt) / (item.closesAt - item.publishedAt)))
+    ? Math.min(1, Math.max(0, (readClock() - item.publishedAt) / (item.closesAt - item.publishedAt)))
     : null;
   return (
     <li
@@ -343,14 +347,24 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
   );
 }
 
+/** Platform timers overflow past this; a later deadline is re-armed when the timer fires. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+function useClock(): () => number {
+  const runner = useEffectRunner();
+  return () => runner.runSync(Clock.currentTimeMillis);
+}
+
 function useClosedDeadline(closesAt: number | null) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (closesAt === null || closesAt <= Date.now()) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(closesAt - Date.now(), 2_147_483_647));
-    return () => clearTimeout(timer);
-  }, [closesAt, now]);
-  return closesAt !== null && closesAt <= Math.max(now, Date.now());
+  const readClock = useClock();
+  const [now, setNow] = useState(readClock);
+  useScopedEffect(() => Effect.gen(function* () {
+    const current = yield* Clock.currentTimeMillis;
+    if (closesAt === null || closesAt <= current) return;
+    yield* Effect.sleep(Math.min(closesAt - current, MAX_TIMER_MS));
+    setNow(yield* Clock.currentTimeMillis);
+  }), [closesAt, now]);
+  return closesAt !== null && closesAt <= Math.max(now, readClock());
 }
 
 type PollGalleryEntry = {
@@ -464,6 +478,7 @@ function Poll({
     setPending(true);
     try {
       await onVote({ pollId: poll.id, selectedOptionIds: selected, contentRevision });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- onVote has already reported the failure through the store and shown it with its diagnostics above the polls; the form only ends its pending state.
     } catch {
       // The notification surface displays the owning mutation error.
     } finally {

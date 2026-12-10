@@ -71,8 +71,11 @@ function redirectPathname(response: Response): string | null {
 
 /**
  * One `applause_cron_failure` record for this run. The rethrown error still
- * fails the scheduled invocation, and the Sentry client skips the error it
- * has already captured here.
+ * fails the scheduled invocation, whose `withSentry` wrapper captures it once
+ * more: the Sentry client marks an error it captured and skips it the second
+ * time, which holds without the dedupe integration that
+ * `cloudflareServerSentryOptions` leaves out (proved in the Worker's Sentry
+ * test), and the Worker's entry wrapper skips an error a record already holds.
  */
 function reportWeeklyCronFailure(
   phase: WeeklyCronFailurePhase,
@@ -124,6 +127,7 @@ export async function dispatchWeeklyCronRevalidation(
     throw error;
   }
   if (response.status !== 204 || response.redirected) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Discarding the rejected body is cleanup; the status failure reported and thrown below is the one to diagnose.
     await response.body?.cancel().catch(() => undefined);
     const error = new Error(`Weekly applause cron revalidation returned HTTP ${response.status}`);
     reportWeeklyCronFailure('response', options, error, response);

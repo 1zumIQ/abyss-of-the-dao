@@ -216,9 +216,8 @@ function metadataMatches(
 async function cancelQuietly(stream: ReadableStream<Uint8Array>): Promise<void> {
   try {
     await stream.cancel();
-  } catch {
-    // The stable publication failure remains authoritative if cleanup also fails.
-  }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the stable publication failure remains authoritative if cleanup also fails
+  } catch {}
 }
 
 async function verifyReadback(

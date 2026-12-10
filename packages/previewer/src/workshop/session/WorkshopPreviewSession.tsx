@@ -17,6 +17,8 @@ import {
 } from 'react';
 
 import type { WorkshopTavernCapturedSnapshotV1 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import type {
   WorkshopPreviewCardFile,
@@ -249,6 +251,7 @@ class WorkshopPreviewReactStore {
     artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
     lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null,
     reportingAvailable: boolean,
+    runner: EffectRunner,
   ) {
     this.#createSession = createSession;
     this.#lifecycleTarget = lifecycleTarget;
@@ -264,7 +267,7 @@ class WorkshopPreviewReactStore {
         this.#snapshot = Object.freeze({ ...this.#snapshot, tavern });
         this.#notify();
       },
-    }, artifactAuthorization, reportingAvailable);
+    }, artifactAuthorization, reportingAvailable, runner);
     this.actions = Object.freeze({
       activateTavernBridge: () => this.#tavern.activateBridge(),
       start: () => this.#runAction('start', (session) => session.start()),
@@ -1015,6 +1018,7 @@ export function WorkshopPreviewSessionBoundary({
   reportingAvailable,
   lifecycleTarget,
 }: WorkshopPreviewSessionBoundaryProps) {
+  const runner = useEffectRunner();
   const [store] = useState(() => new WorkshopPreviewReactStore(
     createSession,
     artifactAuthorization ?? null,
@@ -1026,6 +1030,7 @@ export function WorkshopPreviewSessionBoundary({
         )
       : lifecycleTarget,
     reportingAvailable,
+    runner,
   ));
   const snapshot = useSyncExternalStore(
     store.subscribe,

@@ -1,4 +1,6 @@
+import * as TestClock from 'effect/testing/TestClock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import * as publicIndexQuery from '@daoyuan/registry/domain/public-index-query';
 
 import {
@@ -126,6 +128,22 @@ describe('WorkshopConsumerRegistrySession', () => {
     });
     expect(load).toHaveBeenCalledTimes(1);
     disconnect();
+  });
+
+  it('turns read-only when the signed expiry passes', async () => {
+    const clock = makeTestRunner();
+    await clock.runner.runPromiseExit(TestClock.setTime(createdAt + 1));
+    const session = createWorkshopConsumerRegistrySession({
+      createSnapshotClient: () => ({ load: async () => acceptance() }),
+      runner: clock.runner,
+    });
+    expect(await session.retry()).toBe(true);
+
+    await clock.advance(expiresAt - createdAt - 2);
+    expect(session.getSnapshot()).toMatchObject({ status: 'ready', readOnly: false });
+    await clock.advance(1);
+    expect(session.getSnapshot()).toMatchObject({ status: 'expired', readOnly: true });
+    await clock.dispose();
   });
 
   it('retries a failed bootstrap but never drifts after the first success', async () => {

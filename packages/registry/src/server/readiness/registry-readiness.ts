@@ -1,4 +1,7 @@
 import 'server-only';
+import * as Effect from 'effect/Effect';
+import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import type { DymodPublicKeyRegistryDataV1 } from '@daoyuan/domain/dymod/key-registry';
@@ -98,10 +101,10 @@ function rejectRegistryBlob(
     `Workshop Registry readiness object is invalid: ${object}`,
   );
   try {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- keep one stable readiness failure even when provider cleanup also fails
     void blob.stream.cancel(error).catch(() => undefined);
-  } catch {
-    // Keep one stable readiness failure even when provider cleanup also fails.
-  }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- keep one stable readiness failure even when provider cleanup also fails
+  } catch {}
   throw error;
 }
 
@@ -303,12 +306,13 @@ export async function probeWorkshopRegistryReadiness(
   /** Resolved inside the probe, so configuration failures are readiness failures. */
   resolveConfiguration: () => WorkshopRegistryReadinessConfiguration,
   observedAtEpochMilliseconds: number = Date.now(),
+  /** Runs the probe's deadline; tests pass a runner with a virtual clock. */
+  { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {},
 ): Promise<void> {
   const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    REGISTRY_READINESS_DEADLINE_MILLISECONDS,
-  );
+  const timeout = fork(timerSleep(REGISTRY_READINESS_DEADLINE_MILLISECONDS).pipe(
+    Effect.andThen(Effect.sync(() => controller.abort())),
+  ), { runner });
   try {
     const {
       publication,
@@ -397,7 +401,7 @@ export async function probeWorkshopRegistryReadiness(
       cause: error,
     });
   } finally {
-    clearTimeout(timeout);
+    timeout.interruptUnsafe();
     controller.abort();
   }
 }

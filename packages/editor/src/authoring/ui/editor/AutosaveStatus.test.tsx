@@ -12,7 +12,6 @@ import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 import {
   DraftEditorProvider,
@@ -309,7 +308,7 @@ describe('AutosaveStatus pending changes', () => {
       expect(basicAttempts).toBe(1);
       expect(readmeAttempts).toBe(1);
     });
-    await flushPendingUpdates();
+    await screen.findByRole('button', { name: t('stateCopy.saveFailedClickToRetry') });
     expect(savedBasic).toBe('basic-initial');
     expect(savedReadme).toBe('readme-initial');
 

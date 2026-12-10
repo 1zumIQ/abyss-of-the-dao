@@ -34,7 +34,7 @@ import type {
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 const workshopModerationPublicHttpErrorCodeSchema = z.union([
@@ -191,18 +191,18 @@ export type WorkshopModerationMutationHandlerDependencies =
     ) => WorkshopBrowserMutationGuardResult;
   }>;
 
-export function reportWorkshopModerationFailure(
-  error: unknown,
+/** Runs a moderation route core; its failures are declared by the moderation projection. */
+export function respondWorkshopModerationRoute<Result extends Response | null>(
   operation: string,
   request: Request,
-): Response {
-  return mapAndReportWorkshopHttpFailure(
-    error,
-    'moderation',
-    operation,
-    projectWorkshopModerationHttpError,
+  read: () => Promise<Result>,
+): Promise<Result | Response> {
+  return respondWorkshopRoute('moderation', read, {
     request,
-  );
+    subsystem: 'moderation',
+    operation,
+    project: projectWorkshopModerationHttpError,
+  });
 }
 
 export function workshopModerationJsonResponse<Data>(
@@ -226,12 +226,10 @@ export async function openWorkshopModerationRequest(
   if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
     return workshopModerationHttpError('NOT_FOUND');
   }
-  try {
+  return respondWorkshopModerationRoute(operation, request, async () => {
     await dependencies.requirePrimarySession(request, dependencies.environment);
     return null;
-  } catch (error) {
-    return reportWorkshopModerationFailure(error, operation, request);
-  }
+  });
 }
 
 /**
@@ -302,9 +300,7 @@ export async function handleWorkshopModerationMutation<Parameters, Command, Muta
   if (!route.targetsRoute(body.value, parameters)) {
     return workshopModerationHttpError('INVALID_REQUEST');
   }
-  try {
+  return respondWorkshopModerationRoute(route.operation, request, async () => {
     return route.respond(await route.execute(body.value));
-  } catch (error) {
-    return reportWorkshopModerationFailure(error, route.operation, request);
-  }
+  });
 }

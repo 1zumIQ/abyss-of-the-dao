@@ -49,17 +49,24 @@ export class ArtifactDownloadStepError extends Error {
   }
 }
 
+/** Milliseconds on a monotonic clock, which a step's elapsed time is measured on. */
+export type ArtifactDownloadStepClock = () => number;
+
+const monotonicMillis: ArtifactDownloadStepClock = () => performance.now();
+
+/** Runs one download step; a failure becomes its `ArtifactDownloadStepError`, timed on `now`. */
 export async function runArtifactDownloadStep<T>(
   phase: DownloadPhase,
   operation: () => Promise<T>,
   diagnostics?: ArtifactDownloadStepError['diagnostics'],
+  now: ArtifactDownloadStepClock = monotonicMillis,
 ): Promise<T> {
-  const startedAt = performance.now();
+  const startedAt = now();
   try {
     return await operation();
   } catch (cause) {
     throw new ArtifactDownloadStepError(
-      phase, Math.max(0, Math.round(performance.now() - startedAt)), cause, diagnostics,
+      phase, Math.max(0, Math.round(now() - startedAt)), cause, diagnostics,
     );
   }
 }

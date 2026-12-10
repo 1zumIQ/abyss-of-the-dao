@@ -25,6 +25,12 @@ export default {
   ],
   allowedEdges: {
     'tavern-runtime': [
+      'effect-kit.defect',
+      'effect-kit.failure-spans',
+      'effect-kit.lifetime',
+      'effect-kit.run',
+      'effect-kit.timer-port',
+      'effect-kit.timers',
       'tavern-runtime.host-operations.kernel',
       'tavern-runtime.controller.kinds',
       'tavern-runtime.controller.support',
@@ -61,16 +67,20 @@ export default {
     'tavern-runtime.controller.support': ['crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
     'tavern-runtime.domain': ['content.workshop-identity', 'domain.entry-content', 'domain.tavern'],
     'tavern-runtime.host-operations': ['tavern-runtime.host-operations.kernel'],
-    'tavern-runtime.host-operations.kernel': ['domain.tavern', 'monitoring.failure-limits'],
+    'tavern-runtime.host-operations.kernel': ['domain.tavern', 'effect-kit.timer-port', 'monitoring.failure-limits'],
   },
   entryClosures: [
-    // Scripts loading the host-operations entry load only the kernel and the
-    // reported-failure limits: no installation, controller or domain code, and
-    // no schema runtime.
+    // Scripts loading the host-operations entry load only the kernel, its
+    // timer seam and the reported-failure limits: no installation, controller
+    // or domain code, no schema runtime and no Effect runtime.
     {
       entry: 'tavern-runtime.host-operations',
-      allowedRoots: ['packages/tavern-runtime/src/host-operations', 'packages/monitoring/src/failure-limits.ts'],
-      forbiddenPackages: ['zod'],
+      allowedRoots: [
+        'packages/tavern-runtime/src/host-operations',
+        'packages/effect-kit/src/timer-port.ts',
+        'packages/monitoring/src/failure-limits.ts',
+      ],
+      forbiddenPackages: ['effect', 'zod'],
     },
   ],
   entryFamilies: {

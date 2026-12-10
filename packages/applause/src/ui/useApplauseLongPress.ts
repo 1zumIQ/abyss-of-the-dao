@@ -1,4 +1,5 @@
 'use client';
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 
 import {
   useCallback,
@@ -128,6 +129,7 @@ function tryVibrate(durationMs: number, input: ActiveInput | undefined): void {
   if (input?.kind !== 'pointer' || input.pointerType !== 'touch') return;
   try {
     navigator.vibrate?.(durationMs);
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Haptics are optional; a frame or WebView whose vibrate() refuses by throwing must never interrupt the gesture.
   } catch {
     // Haptics are best-effort and never affect the gesture.
   }
@@ -169,9 +171,9 @@ export function useApplauseLongPress({
   const [holdState, setHoldState] = useState<ApplauseHoldState>('idle');
   const stateRef = useRef<ApplauseHoldState>('idle');
   const inputRef = useRef<ActiveInput | undefined>(undefined);
-  const activationTimerRef = useRef<number | undefined>(undefined);
-  const tickTimerRef = useRef<number | undefined>(undefined);
-  const suppressTimerRef = useRef<number | undefined>(undefined);
+  const activationTimer = useTimerSlot();
+  const tickTimer = useTimerSlot();
+  const suppressTimer = useTimerSlot();
   const suppressClickRef = useRef(false);
   const sessionIdRef = useRef<number | undefined>(undefined);
   const generatedRef = useRef(0);
@@ -194,31 +196,23 @@ export function useApplauseLongPress({
   }, []);
 
   const clearActivationTimer = useCallback(() => {
-    if (activationTimerRef.current === undefined) return;
-    window.clearTimeout(activationTimerRef.current);
-    activationTimerRef.current = undefined;
-  }, []);
+    activationTimer.clear();
+  }, [activationTimer]);
 
   const clearTickTimer = useCallback(() => {
-    if (tickTimerRef.current === undefined) return;
-    window.clearTimeout(tickTimerRef.current);
-    tickTimerRef.current = undefined;
-  }, []);
+    tickTimer.clear();
+  }, [tickTimer]);
 
   const clearSuppressTimer = useCallback(() => {
-    if (suppressTimerRef.current === undefined) return;
-    window.clearTimeout(suppressTimerRef.current);
-    suppressTimerRef.current = undefined;
-  }, []);
+    suppressTimer.clear();
+  }, [suppressTimer]);
 
   const suppressNextClick = useCallback((fallbackMs = 1000) => {
-    clearSuppressTimer();
     suppressClickRef.current = true;
-    suppressTimerRef.current = window.setTimeout(() => {
-      suppressTimerRef.current = undefined;
+    suppressTimer.arm(fallbackMs, () => {
       suppressClickRef.current = false;
-    }, fallbackMs);
-  }, [clearSuppressTimer]);
+    });
+  }, [suppressTimer]);
 
   const detachStoreObservers = useCallback(() => {
     quotaUnsubscribeRef.current?.();
@@ -234,6 +228,7 @@ export function useApplauseLongPress({
       if (input.target?.hasPointerCapture(input.pointerId)) {
         input.target.releasePointerCapture(input.pointerId);
       }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasePointerCapture throws NotFoundError once the pointer is gone or the node detached, which is the released state we want.
     } catch {
       // The node may already be detached or the browser may have canceled it.
     }
@@ -341,11 +336,10 @@ export function useApplauseLongPress({
     const generated = generatedRef.current;
     const nextDeadline = startedAtMonoRef.current + generated * LONG_PRESS_INTERVAL_MS;
     const delay = Math.max(0, nextDeadline - store.getMonoNow());
-    tickTimerRef.current = window.setTimeout(() => {
-      tickTimerRef.current = undefined;
+    tickTimer.arm(delay, () => {
       tickRef.current();
-    }, delay);
-  }, [clearTickTimer, store]);
+    });
+  }, [clearTickTimer, store, tickTimer]);
 
   const tick = useCallback(() => {
     const sessionId = sessionIdRef.current;
@@ -399,7 +393,6 @@ export function useApplauseLongPress({
   }, [characterId, settleQuotaIntent, store]);
 
   const activateLongPress = useCallback(() => {
-    activationTimerRef.current = undefined;
     if (stateRef.current !== 'arming' || disabled || quotaExhausted) return;
     const authorization = authorizationIntentRef.current;
     if (!authorization?.settled) {
@@ -430,6 +423,7 @@ export function useApplauseLongPress({
     if (input?.kind === 'pointer') {
       try {
         input.target?.setPointerCapture(input.pointerId);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- setPointerCapture throws NotFoundError when the pointer ended before authorization settled; capture only adds drift tolerance.
       } catch {
         // Pointer capture is a drift-tolerance enhancement, not a requirement.
       }
@@ -529,10 +523,7 @@ export function useApplauseLongPress({
     authorizationIntentRef.current = intent;
     updateState('arming');
     if (!activationAlreadyDue) {
-      activationTimerRef.current = window.setTimeout(
-        activateLongPress,
-        LONG_PRESS_DELAY_MS - elapsedMs,
-      );
+      activationTimer.arm(LONG_PRESS_DELAY_MS - elapsedMs, activateLongPress);
     }
 
     // Resolve from the original input boundary. First-party buttons invoke

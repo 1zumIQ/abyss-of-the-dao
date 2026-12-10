@@ -204,7 +204,6 @@ export function reportWorkshopClientWatermark(
     });
     if (!watermark.success) return;
     watermarkReporter?.(watermark.data);
-  } catch {
-    // A water level is diagnostics; it must never break the preview.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A capacity watermark is a warning about the reporter's own inputs; a failure to send it has no channel left and must never break the preview.
+  } catch {}
 }

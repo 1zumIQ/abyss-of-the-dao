@@ -1,5 +1,7 @@
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { createMvuValidator } from './fixtures/mvu-validator';
+import type { TimerHandle, TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { createHash } from 'node:crypto';
@@ -11,7 +13,7 @@ import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { createHostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
 import { createCharacterCreatorSession } from './character-creator-host';
-import { createTavernOpeningAdapter, messageValues, type OpeningMessage, type OpeningWorldbook } from './tavern-adapter';
+import { createTavernOpeningAdapter, messageValues, REPLY_CONFIRMATION_TIMEOUT_MS, type OpeningMessage, type OpeningWorldbook } from './tavern-adapter';
 import { createUnstartedStatData } from './initial-state';
 import { OPENING_OWNERSHIP_KEY, OPENING_REPLY_KEY, OPENING_SETUP_KEY, openingChatDraftCodec, openingRecoveryCodec, openingSetupReceiptCodec } from '../persistence/contracts';
 import { openingDraftKey } from '../persistence/chat-draft';
@@ -47,10 +49,60 @@ beforeEach(() => {
   vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
   vi.stubGlobal('indexedDB', new IDBFactory());
 });
+/** Fixture sessions; one a failed test left running would hold its chat's opening lock. */
+const sessions: { dispose(): void }[] = [];
 afterEach(() => {
-  vi.useRealTimers(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  for (const session of sessions.splice(0)) session.dispose();
+  localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals();
   document.querySelectorAll('[role="alert"]').forEach((element) => element.remove());
 });
+
+type ObservedTimers = VirtualTimers & Readonly<{
+  /**
+   * Resolves when the code under test arms a timer of `delayMs`, at once if
+   * one is already pending. A wait that loops through promises (a poll, a
+   * deadline armed after a read) arms its timer only after earlier work, so a
+   * test awaits this before `advance` instead of flushing microtasks.
+   */
+  armed: (delayMs: number) => Promise<void>;
+}>;
+
+/**
+ * Virtual timers that also say when the code arms one. Kit request: the same
+ * helper lives in tavern-runtime's host-operation fixtures, which this
+ * workspace cannot import; it belongs beside `createVirtualTimers`.
+ */
+function createObservedTimers(): ObservedTimers {
+  const virtual = createVirtualTimers();
+  const delays = new Map<TimerHandle, number>();
+  let waiting: { delayMs: number; resolve: () => void }[] = [];
+  const port: TimerPort = {
+    ...virtual.port,
+    setTimeout: (callback, delayMs) => {
+      const handle = virtual.port.setTimeout(() => {
+        delays.delete(handle);
+        callback();
+      }, delayMs);
+      delays.set(handle, delayMs);
+      const woken = waiting.filter((wait) => wait.delayMs === delayMs);
+      waiting = waiting.filter((wait) => !woken.includes(wait));
+      for (const wait of woken) wait.resolve();
+      return handle;
+    },
+    clearTimeout: (handle) => {
+      delays.delete(handle);
+      virtual.port.clearTimeout(handle);
+    },
+  };
+  return {
+    ...virtual,
+    port,
+    armed: (delayMs) => new Promise<void>((resolve) => {
+      if ([...delays.values()].includes(delayMs)) resolve();
+      else waiting.push({ delayMs, resolve });
+    }),
+  };
+}
 
 // Stock Tavern forwards each SSE chunk without a response Content-Type.
 function modelStream(...events: object[]) {
@@ -223,12 +275,14 @@ async function hostFixture(version = '5.3.0', swipeId = 0, mvuSchema?: z.ZodType
   Object.assign(window, exposed, { TavernHelper: exposed });
   Object.assign(window.parent, exposed, { TavernHelper: exposed });
   const adapter = { ...createTavernOpeningAdapter(window), reload: async () => { state.reloads += 1; } };
-  const host = await createCharacterCreatorSession(adapter, window);
+  const timers = createObservedTimers();
+  const host = await createCharacterCreatorSession(adapter, window, { timers: timers.port });
+  sessions.push(host);
   const draft = createOpeningDraft('simple');
   draft.protagonist.name = '青.禾'; draft.protagonist.gender = '女'; draft.protagonist.race = '人族';
   draft.protagonist.appearance = '青衫'; draft.protagonist.identity = '游方散修';
   draft.opening = { kind: 'fixed', text: '晨光映入山门，你踏上新的旅途。' };
-  return { bindings, host, draft, books, shared, state, context, adapter, helper: exposed, modelRequests, streamReplies, processReply, modelFailure,
+  return { bindings, host, timers, draft, books, shared, state, context, adapter, helper: exposed, modelRequests, streamReplies, processReply, modelFailure,
     injectPrompts: exposed.injectPrompts,
     exportWorldbook: () => clone(editor.data),
     server: () => clone(server),
@@ -278,17 +332,28 @@ function writeFutureCheckpoint() {
   return future;
 }
 
-function useHostTimers() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-  // Advance IndexedDB tasks and host timeouts on the same clock.
-  vi.stubGlobal('setImmediate', (run: () => void) => setTimeout(run, 0));
-}
+/** Host deadlines of the fixture's Tavern adapter. */
+const HOST_TIMEOUT_MS = 20_000;
+/** The interval of every host state poll. */
+const POLL_INTERVAL_MS = 100;
 
-async function expectMvuTimeout(operation: Promise<void>): Promise<void> {
+/** Runs the MVU reply wait to its deadline once its first poll has found no parsed reply. */
+async function expectMvuTimeout(f: HostFixture, operation: Promise<void>): Promise<void> {
   const failed = expect(operation).rejects.toMatchObject(
     creatorFailure('The opening reply was added. Continue the opening later to check whether MVU has finished processing it.'));
-  await vi.advanceTimersByTimeAsync(181_000);
+  const polls = vi.spyOn(f.adapter, 'mvuReplyReady');
+  await vi.waitFor(() => expect(polls).toHaveReturnedWith(false), { interval: 1 });
+  polls.mockRestore();
+  f.timers.advance(REPLY_CONFIRMATION_TIMEOUT_MS);
   await failed;
+}
+
+/** Lets one host state poll run and resolves once it has read the chat target. */
+async function runPoll(f: HostFixture): Promise<void> {
+  const reads = vi.spyOn(f.adapter, 'identifyTarget');
+  f.timers.advance(POLL_INTERVAL_MS);
+  await vi.waitFor(() => expect(reads).toHaveBeenCalled(), { interval: 1 });
+  reads.mockRestore();
 }
 
 async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>) {
@@ -491,7 +556,6 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
 
   it.each(['saved', 'unsaved', 'server-only', 'debounced'])('preserves a %s chat-scoped Quick Reply link across a fixed opening and reload', async (timing) => {
     const f = await hostFixture();
-    useHostTimers();
     const selected = { name: 'Default' };
     const link: unknown = runInNewContext(`new class QuickReplySetLink {
       set = selected; isVisible = false; onUpdate = () => {}; settingsDom = document.createElement('div');
@@ -502,10 +566,14 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     if (timing === 'server-only') Reflect.deleteProperty(f.context.chatMetadata, 'quickReply');
     if (timing === 'debounced') {
       f.setServerMetadata({ ...f.context.chatMetadata, quickReply: { setList: [] } });
-      setTimeout(() => { void f.context.saveChat(); }, 1_000);
+      f.timers.port.setTimeout(() => { void f.context.saveChat(); }, 1_000);
     }
     const started = f.host.start(f.draft, 4);
-    await vi.advanceTimersByTimeAsync(timing === 'debounced' ? 3_000 : 100);
+    if (timing === 'debounced') {
+      // The grace wait polls until Tavern's debounced save has had time to land.
+      await f.timers.armed(POLL_INTERVAL_MS);
+      f.timers.advance(3_000);
+    }
     await started;
 
     const header = f.server()[0] as { chat_metadata: { quickReply: unknown } };
@@ -518,7 +586,6 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
 
   it.each(['still different', 'changed on the server', 'cancelled'])('preserves both Quick Reply selections when the wait is %s', async (outcome) => {
     const f = await hostFixture();
-    useHostTimers();
     const original = { setList: [] };
     const selected = { setList: [{ set: 'Default', isVisible: false }] };
     const competing = { setList: [{ set: 'Default', isVisible: true }] };
@@ -527,10 +594,11 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const saves = vi.spyOn(f.context, 'saveChat');
     const checkpoint = vi.spyOn(IDBObjectStore.prototype, 'put');
     const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(500);
+    await f.timers.armed(POLL_INTERVAL_MS);
+    f.timers.advance(500);
     if (outcome === 'changed on the server') f.setServerMetadata({ ...f.context.chatMetadata, quickReply: competing });
     if (outcome === 'cancelled') expect(f.host.cancel()).toBe(true);
-    await vi.advanceTimersByTimeAsync(3_000);
+    f.timers.advance(3_000);
 
     const error = await started;
     expect(error).toMatchObject(outcome === 'cancelled' ? { ending: 'cancelled' } :
@@ -820,7 +888,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await vi.waitFor(() => expect(nativeReturned).toBe(true));
     expect(settled).toBe(false); expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(0);
     expect(f.host.pending()).not.toBeNull();
-    f.processReply(); await started;
+    await f.timers.armed(POLL_INTERVAL_MS);
+    f.processReply(); f.timers.advance(POLL_INTERVAL_MS); await started;
     expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(1);
     expect(messageValues(f.context.chat[1]!).schema).toBe(serializedMvuSchema);
     expect(messageValues(f.context.chat[1]!).stat_data).toMatchObject({ 主角: { 生命: 87 } });
@@ -873,14 +942,14 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
   });
   it('keeps an unparsed native reply pending and finishes after a manual MVU retry without appending it again', async () => {
     const errors = captureConsoleErrors();
-    const f = await hostFixture(); f.state.failMvu = true; useHostTimers();
-    await expectMvuTimeout(f.host.start(f.draft, 4));
+    const f = await hostFixture(); f.state.failMvu = true;
+    await expectMvuTimeout(f, f.host.start(f.draft, 4));
     const pending = f.host.pending();
     expect(pending).not.toBeNull(); expect(f.context.chat).toHaveLength(2);
     expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(0);
-    await expectMvuTimeout(f.host.resume());
+    await expectMvuTimeout(f, f.host.resume());
     expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(0);
-    vi.useRealTimers(); f.processReply(); await f.context.saveChat();
+    f.processReply(); await f.context.saveChat();
     await f.host.resume();
     expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(1);
     expect(f.host.pending()).toBeNull(); f.host.dispose();
@@ -900,9 +969,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
 
   it.each(['receipt', 'role'] as const)('preserves an externally replaced reply %s instead of completing or appending again', async (changed) => {
     const errors = captureConsoleErrors();
-    const f = await hostFixture(); f.state.failMvu = true; useHostTimers();
-    await expectMvuTimeout(f.host.start(f.draft, 4));
-    vi.useRealTimers();
+    const f = await hostFixture(); f.state.failMvu = true;
+    await expectMvuTimeout(f, f.host.start(f.draft, 4));
     const reply = f.context.chat[1]!;
     if (changed === 'receipt') Reflect.deleteProperty(reply.extra, 'daoyuanOpeningReply');
     else reply.is_user = true;
@@ -2288,10 +2356,11 @@ describe('opening operation lifetimes', () => {
     let finishGeneration!: (text: string) => void;
     const generate = vi.spyOn(f.helper, 'generate').mockImplementationOnce(() => new Promise((resolve) => { finishGeneration = resolve; }));
     vi.spyOn(f.helper, 'stopGenerationById').mockImplementationOnce(() => { finishGeneration(''); return true; });
-    useHostTimers();
+    const saving = vi.mocked(f.context.saveChat);
     const stopped = expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ ending: 'cancelled' });
-    await vi.advanceTimersByTimeAsync(21_000);
-    expect(generate).toHaveBeenCalled();
+    await vi.waitFor(() => expect(saving).toHaveBeenCalled());
+    f.timers.advance(HOST_TIMEOUT_MS);
+    await vi.waitFor(() => expect(generate).toHaveBeenCalled());
     expect(f.host.cancel()).toBe(true);
     await stopped;
     expect(f.host.pending()?.firstText).toBeNull();
@@ -2303,18 +2372,21 @@ describe('opening operation lifetimes', () => {
     let release!: () => void;
     const waiting = new Promise<void>((resolve) => { release = resolve; });
     const save = f.context.saveChat;
-    vi.spyOn(f.context, 'saveChat').mockImplementationOnce(async () => { await save(); await waiting; });
+    let settled = false;
+    vi.spyOn(f.context, 'saveChat').mockImplementationOnce(async () => { await save(); await waiting; settled = true; });
     f.adapter.generate = async () => {
       vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => { throw new DOMException('Full', 'QuotaExceededError'); });
       return 'The saved story.';
     };
-    useHostTimers();
+    const saving = vi.mocked(f.context.saveChat);
     const failed = expect(f.host.start(f.draft, 4)).rejects.toMatchObject({ code: 'quota' });
-    await vi.advanceTimersByTimeAsync(21_000); await failed;
+    await vi.waitFor(() => expect(saving).toHaveBeenCalled());
+    f.timers.advance(HOST_TIMEOUT_MS); await failed;
     await expect(f.host.resume()).rejects.toMatchObject({ reason: 'host-operation-timeout' });
     expect(f.host.pending()?.firstText).toBe('The saved story.');
-    release(); await vi.advanceTimersByTimeAsync(1);
-    vi.useRealTimers();
+    release();
+    // The chat stays locked until the abandoned write settles.
+    await vi.waitFor(() => expect(settled).toBe(true));
     await f.host.resume();
     expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining('The saved story.') });
     f.host.dispose();
@@ -2473,17 +2545,16 @@ describe('opening operation lifetimes', () => {
   it('stops on the first MVU readiness poll that observes an unavailable target', async () => {
     const f = await hostFixture();
     f.state.deferMvu = true;
-    useHostTimers();
     const errors = captureConsoleErrors();
     const probe = vi.spyOn(f.adapter, 'mvuReplyReady');
     const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
     await vi.waitFor(() => expect(probe).toHaveReturnedWith(false));
     const pending = f.host.pending();
     Object.assign(f.context, { characterId: undefined });
-    await vi.advanceTimersByTimeAsync(100);
+    await runPoll(f);
     f.context.characterId = 0;
     f.processReply();
-    await vi.advanceTimersByTimeAsync(100);
+    f.timers.advance(POLL_INTERVAL_MS);
 
     const report = creatorFailureOf(await started, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
     expect(report).toMatchObject({ ...TARGET_UNAVAILABLE, reason: 'creator' });
@@ -2542,21 +2613,20 @@ describe('opening operation lifetimes', () => {
   it('requires Resume after the target disappears for one MVU initialization poll', async () => {
     const f = await hostFixture();
     for (const owner of [window, window.parent]) Reflect.deleteProperty(owner, 'Mvu');
-    useHostTimers();
     const errors = captureConsoleErrors();
     const waiting = vi.spyOn(f.adapter, 'waitForMvu');
     const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
     await vi.waitFor(() => expect(waiting).toHaveBeenCalledOnce());
+    await f.timers.armed(POLL_INTERVAL_MS);
     const pending = f.host.pending();
     Object.assign(f.context, { characterId: undefined });
-    await vi.advanceTimersByTimeAsync(100);
+    await runPoll(f);
     f.context.characterId = 0;
     for (const owner of [window, window.parent]) Object.assign(owner, { Mvu: {} });
-    await vi.advanceTimersByTimeAsync(300);
+    f.timers.advance(POLL_INTERVAL_MS);
     expect(await started).toMatchObject(TARGET_UNAVAILABLE);
     expect(f.host.pending()).toEqual(pending);
     expect(f.state.appended).toBe(0); expect(errors).not.toHaveBeenCalled();
-    vi.useRealTimers();
     await f.host.resume();
     expect(f.state.appended).toBe(1); f.host.dispose();
   });
@@ -2564,14 +2634,17 @@ describe('opening operation lifetimes', () => {
   it('creates the opening reply only after MVU has initialized for the reloaded page', async () => {
     const f = await hostFixture();
     for (const owner of [window, window.parent]) Reflect.deleteProperty(owner, 'Mvu');
-    useHostTimers();
     const started = f.host.start(f.draft, 4);
     await vi.waitFor(() => expect(f.server()[1]).toMatchObject({ extra: { type: 'narrator' } }));
     // Several MVU readiness polls pass without the reply being created.
-    await vi.advanceTimersByTimeAsync(300);
+    for (let poll = 0; poll < 3; poll += 1) {
+      await f.timers.armed(POLL_INTERVAL_MS);
+      f.timers.advance(POLL_INTERVAL_MS);
+    }
+    await f.timers.armed(POLL_INTERVAL_MS);
     expect(f.state.appended).toBe(0);
     for (const owner of [window, window.parent]) Object.assign(owner, { Mvu: {} });
-    await vi.advanceTimersByTimeAsync(1_000);
+    f.timers.advance(POLL_INTERVAL_MS);
     await started;
     expect(f.state.appended).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
@@ -2581,22 +2654,24 @@ describe('opening operation lifetimes', () => {
     const f = await hostFixture();
     const save = f.context.saveChat;
     let land: (() => void) | undefined;
+    let landed = false;
     f.context.saveChat = async (...args) => {
       f.context.saveChat = save;
       await new Promise<void>((resolve) => { land = resolve; });
-      return save(...args);
+      try { return await save(...args); } finally { landed = true; }
     };
-    useHostTimers();
     const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(21_000);
+    await vi.waitFor(() => expect(land).toBeTypeOf('function'));
+    f.timers.advance(HOST_TIMEOUT_MS);
     expect(creatorFailureOf(await started, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' }))
       .toMatchObject({ key: 'The saved result still needs confirmation.' });
     expect(f.host.pending()).not.toBeNull();
-    vi.useRealTimers();
     const held = await f.host.resume().catch((error: unknown) => error);
     expect(creatorFailureOf(held, 'The operation did not complete. Retry.', { operation: 'resume-opening', outcome: 'opening-pending' }))
       .toMatchObject({ key: 'The operation stopped or confirmation timed out. Check the saved result first.', reason: 'host.host-operation-timeout' });
-    land?.(); await new Promise((resolve) => setTimeout(resolve, 0));
+    land?.();
+    // The chat stays locked until the abandoned save settles.
+    await vi.waitFor(() => expect(landed).toBe(true));
     expect(f.server()).toHaveLength(2);
     await f.host.resume();
     expect(f.host.pending()).toBeNull(); expect(f.state.appended).toBe(1); f.host.dispose();
@@ -2605,13 +2680,18 @@ describe('opening operation lifetimes', () => {
   it('reports a host timeout once with the trace and host evidence the copied diagnostic shows', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const f = await hostFixture();
+    const chatReads = vi.fn();
     for (const owner of [window, window.parent]) {
       const fetch = Reflect.get(owner, 'fetch') as (url: string, init: RequestInit) => Promise<unknown>;
-      Object.assign(owner, { fetch: (url: string, init: RequestInit) => url === '/api/chats/get' ? new Promise(() => undefined) : fetch(url, init) });
+      Object.assign(owner, { fetch: (url: string, init: RequestInit) => {
+        if (url !== '/api/chats/get') return fetch(url, init);
+        chatReads();
+        return new Promise(() => undefined);
+      } });
     }
-    useHostTimers();
     const started = f.host.start(f.draft, 4).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(21_000);
+    await vi.waitFor(() => expect(chatReads).toHaveBeenCalled());
+    f.timers.advance(HOST_TIMEOUT_MS);
     const failure = creatorFailureOf(await started, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'chat-unchanged' });
     expect(failure).toMatchObject({ reason: 'host.host-operation-timeout',
       key: 'The operation stopped or confirmation timed out. Check the saved result first.' });

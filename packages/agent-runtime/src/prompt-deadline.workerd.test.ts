@@ -9,8 +9,8 @@ import { z } from 'zod';
  * The installed Think's prompt step in workerd, behind `promptWithDeadline`.
  * One Workflow instance keeps its step results across invocations, as the
  * engine does; each invocation's wait ends as the scenario says, and the
- * scenario moves the clock. The Agent keeps each submission's status, which
- * every invocation reports as it ends.
+ * scenario moves the clock the deadline reads. The Agent keeps each
+ * submission's status, which every invocation reports as it ends.
  */
 const PROBE_WORKER = `
 import { ThinkWorkflow } from '@cloudflare/think/workflows';
@@ -19,7 +19,7 @@ import { z } from 'zod';
 import { promptWithDeadline } from './prompt-deadline.ts';
 
 let clock = 0;
-Date.now = () => clock;
+const now = () => clock;
 
 function named(name) {
   return Object.assign(new Error(name), { name });
@@ -71,7 +71,7 @@ async function invoke(instance, { startAt, timeout = '1 minute' }, endWait) {
         prompt: 'Review the scripts.',
         output: z.object({ verdict: z.string() }),
         timeout,
-      }),
+      }, { now }),
     };
   } catch (error) {
     outcome = { error: { name: error.name, submissionId: error.submissionId ?? null, cause: error.cause?.name ?? null } };
@@ -150,6 +150,8 @@ let miniflare: Miniflare;
 /** Node built-ins some SDK dependencies import without the `node:` prefix, which `nodejs_compat` serves. */
 const UNPREFIXED_BUILTINS = ['async_hooks', 'buffer', 'crypto', 'events', 'path', 'stream', 'util'];
 
+// Bundling the installed Think and booting workerd is real work, which a
+// machine the root check loads can stretch past the default hook timeout.
 beforeAll(async () => {
   const bundled = await build({
     bundle: true, platform: 'browser', format: 'esm', write: false, logLevel: 'silent',
@@ -161,7 +163,11 @@ beforeAll(async () => {
     name: 'prompt-deadline', modules: true, script: bundled.outputFiles[0]!.text,
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
   }));
+  await miniflare.ready;
 }, 120_000);
+
+/** Each scenario runs several Workflow invocations in workerd: real work a loaded machine stretches, not a wait. */
+const SCENARIO_TIMEOUT_MS = 60_000;
 
 afterAll(async () => {
   await miniflare?.dispose();
@@ -178,7 +184,7 @@ it('leaves the submission running when the invocation shuts down before the dead
     { error: promptWaitEnded('InvocationShutDown'), submissions: ['running'] },
     { answer: { verdict: 'safe' }, submissions: ['running'] },
   ]);
-}, 60_000);
+}, SCENARIO_TIMEOUT_MS);
 
 it.each([
   ['the wait times out in the invocation that submitted', 'deadline', 'WaitTimedOut'],
@@ -189,14 +195,14 @@ it.each([
   const invocations = await run(scenario);
 
   expect(invocations.at(-1)).toEqual({ error: promptWaitEnded(cause), submissions: ['aborted'] });
-}, 60_000);
+}, SCENARIO_TIMEOUT_MS);
 
 it('measures a deadline given in seconds', async () => {
   await expect(run('seconds-timeout')).resolves.toEqual([
     { error: promptWaitEnded('InvocationShutDown'), submissions: ['running'] },
     { error: promptWaitEnded('WaitTimedOut'), submissions: ['aborted'] },
   ]);
-}, 60_000);
+}, SCENARIO_TIMEOUT_MS);
 
 it.each([
   ['rejects', 'cancel-rejects'],
@@ -205,4 +211,4 @@ it.each([
   await expect(run(scenario)).resolves.toEqual([
     { error: promptWaitEnded('WaitTimedOut'), submissions: ['running'] },
   ]);
-}, 60_000);
+}, SCENARIO_TIMEOUT_MS);

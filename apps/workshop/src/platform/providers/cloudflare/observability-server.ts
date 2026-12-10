@@ -77,12 +77,6 @@ export function workshopCloudflareSentryOptions(
   });
 }
 
-export function workshopCloudflareWorkflowSentryOptions(
-  environment: CloudflareEnv,
-): CloudflareOptions {
-  return workshopCloudflareSentryOptions(environment);
-}
-
 export function registerWorkshopObservability(): void {
   installWorkshopFailureReporter((error, context, request) => (
     reportWorkshopServerFailure(
@@ -143,9 +137,8 @@ function linkRenderDigest(error: unknown, renderDigest: string | null, requestId
       renderDigest,
       ...(requestId === null ? {} : { requestId }),
     }));
-  } catch {
-    // Diagnostics never alter the fallback response.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Diagnostics never alter the fallback response; the failure record itself was already written.
+  } catch {}
 }
 
 export const onWorkshopRequestError: Instrumentation.onRequestError = (
@@ -194,7 +187,6 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
       });
       Sentry.captureException(error);
     });
-  } catch {
-    // Vinext error reporting must never alter the fallback response.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Vinext error reporting must never alter the fallback response; the record was already written.
+  } catch {}
 };

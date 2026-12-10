@@ -14,7 +14,10 @@ import { X } from 'lucide-react';
 // browser, so startTransition and the hooks arrived undefined and
 // /workshop/configurations crashed. The shim's regex reads comments too.
 import * as React from 'react';
-import { startTransition, useEffect, useId, useState } from 'react';
+import { startTransition, useId, useState } from 'react';
+import * as Effect from 'effect/Effect';
+
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
   localPreviewInteractionEntryContentDetailSchemaV1,
@@ -154,32 +157,28 @@ export function LocalPreviewEntryContentDiff({
     ? state
     : { requestKey, status: 'loading', detail: null };
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadDetail({ packageId, version, entryId }, {
-      signal: controller.signal,
-    }).then(
-      (detail) => {
-        if (controller.signal.aborted) return;
-        const parsed = localPreviewInteractionEntryContentDetailSchemaV1.safeParse(detail);
-        startTransition(() => {
-          React.addTransitionType('preview-entry');
-          setState(parsed.success
-            ? { requestKey, status: 'ready', detail: parsed.data }
-            : { requestKey, status: 'failed', detail: null });
-        });
-      },
-      () => {
-        if (!controller.signal.aborted) {
-          startTransition(() => {
-            React.addTransitionType('preview-entry');
-            setState({ requestKey, status: 'failed', detail: null });
-          });
-        }
-      },
-    );
-    return () => controller.abort();
-  }, [entryId, loadDetail, packageId, requestKey, version]);
+  // Unmounting or another entry interrupts the load and aborts its request.
+  useScopedEffect(() => Effect.tryPromise({
+    try: (signal) => loadDetail({ packageId, version, entryId }, { signal }),
+    catch: (cause) => cause,
+  }).pipe(Effect.match({
+    onSuccess: (detail) => {
+      const parsed = localPreviewInteractionEntryContentDetailSchemaV1.safeParse(detail);
+      startTransition(() => {
+        React.addTransitionType('preview-entry');
+        setState(parsed.success
+          ? { requestKey, status: 'ready', detail: parsed.data }
+          : { requestKey, status: 'failed', detail: null });
+      });
+    },
+    // The panel shows the failed state, as before.
+    onFailure: () => {
+      startTransition(() => {
+        React.addTransitionType('preview-entry');
+        setState({ requestKey, status: 'failed', detail: null });
+      });
+    },
+  })), [entryId, loadDetail, packageId, requestKey, version]);
 
   return (
     <section

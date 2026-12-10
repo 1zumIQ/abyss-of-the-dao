@@ -30,3 +30,24 @@ export function isFrameworkControlFlow(error: unknown): boolean {
     return false;
   }
 }
+
+/** A span `end` closes; a failure is passed as raised, so an `undefined` error is still a failure. */
+export type OperationSpan = Readonly<{
+  end: (failure?: Readonly<{ error: unknown }>) => void;
+}>;
+
+/** The async context current when it was captured: `run` enters it, `release` frees it. */
+export type CapturedAsyncContext = Readonly<{
+  run: <X>(work: () => X) => X;
+  release: () => void;
+}>;
+
+/**
+ * An operation span that work can run inside. `enter` is present only while
+ * the invocation is traced: it runs `work` with the span active, so the spans
+ * and subrequests `work` starts are the span's children. After `end` it runs
+ * `work` where it is.
+ */
+export type ActiveOperationSpan = OperationSpan & Readonly<{
+  enter?: <X>(work: () => X) => X;
+}>;

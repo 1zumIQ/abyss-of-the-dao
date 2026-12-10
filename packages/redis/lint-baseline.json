@@ -1,0 +1,5 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/server/upstash/site-rate-limit.test.ts": 4
+  }
+}

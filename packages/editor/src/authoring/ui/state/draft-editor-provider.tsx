@@ -18,6 +18,10 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { useSWRConfig } from 'swr';
+import * as Effect from 'effect/Effect';
+
+import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import { isWorkshopDataPaused } from '@daoyuan/workshop-client/data';
@@ -32,6 +36,7 @@ import {
 import { getEditorShell } from '../api/editor-shell';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { DraftWebMcpProvider } from '../webmcp/DraftWebMcpProvider';
+import { reportDraftNavigationReplayFailure } from './unanswered-failures';
 import type { DraftReleaseCommandResult } from './release-command';
 import {
   DraftMutationCoordinator,
@@ -43,6 +48,7 @@ import {
   type DraftStructuralMutationResult,
   type DraftStructuralOperation,
 } from './draft-mutation-coordinator';
+import { settleBackgroundSave } from './background-save';
 import {
   draftNavigationBlockReason,
   draftPendingSaveSectionIds,
@@ -84,8 +90,45 @@ function browserNavigation(browser: Window): BrowserNavigation | null {
   return candidate as BrowserNavigation;
 }
 
-function waitForCanceledNavigationToSettle(browser: Window): Promise<void> {
-  return new Promise((resolve) => browser.setTimeout(resolve, 0));
+/** How a held traversal ends before it is replayed. */
+type HeldTraversalEnd = 'closed' | 'superseded';
+
+/**
+ * Ends restoring or replaying a held traversal: the editor closed, or another
+ * navigation superseded it by landing on an entry the guard cannot redirect
+ * from. Neither is a failure, so both are aborts.
+ */
+function heldTraversalAbandoned(end: HeldTraversalEnd): DOMException {
+  return new DOMException(
+    end === 'closed'
+      ? 'The draft editor closed before the held navigation was replayed'
+      : 'Another navigation superseded the held navigation',
+    'AbortError',
+  );
+}
+
+const PUBLICATION_POLL_INTERVAL = '5 seconds';
+
+/**
+ * Waits one browser task: a zero-delay timer, so the replay runs after the
+ * cancelled navigate dispatch settles, which Chromium requires before
+ * `traverseTo` accepts the key. This is a task hop, not timed work, and the
+ * editor's one raw timer: a channel message, delivered earlier, is not enough.
+ * Interruption clears the timer.
+ */
+const waitForCanceledNavigationToSettle: Effect.Effect<void> = Effect.callback<void>((resume) => {
+  const handle = globalThis.setTimeout(() => { resume(Effect.void); }, 0);
+  return Effect.sync(() => { globalThis.clearTimeout(handle); });
+});
+
+/**
+ * Refreshes the editor in the background. A failed read keeps the read model
+ * the author already sees, and focus, reconnecting and the next publication
+ * poll each read again, so the failure needs nothing more here.
+ */
+function refreshInBackground(refreshEditor: () => Promise<unknown>): Effect.Effect<void> {
+  // The author keeps the read model on screen, and the next trigger reads again.
+  return Effect.tryPromise(() => refreshEditor()).pipe(Effect.catch(() => Effect.void));
 }
 
 type DraftEditorContextValue = Readonly<{
@@ -206,6 +249,7 @@ export function DraftEditorProvider({
 }: DraftEditorProviderProps) {
   const translateCopy = useTranslations(messages);
   const { showToast, closeToast } = useToast();
+  const runner = useEffectRunner();
   const [coordinator] = useState(() => new DraftMutationCoordinator({ draftId, revision }));
   const [editorLifecycle] = useState(() => new DraftEditorLifecycleStore(
     draftId,
@@ -264,8 +308,8 @@ export function DraftEditorProvider({
         canSubmit: false,
       },
     }));
-    void refreshEditor().catch(() => undefined);
-  }, [editorLifecycle, mutate, refreshEditor]);
+    fork(refreshInBackground(refreshEditor), { runner });
+  }, [editorLifecycle, mutate, refreshEditor, runner]);
   const shouldDiscardOnUnmount = useCallback(() => discardOnUnmount.current, []);
   const discardAndReload = useCallback(() => {
     // The author confirmed discarding local input; reload without the native
@@ -379,7 +423,7 @@ export function DraftEditorProvider({
     if (!editorEnabled) return undefined;
     const refresh = () => {
       if (isWorkshopDataPaused()) return;
-      void refreshEditor().catch(() => undefined);
+      fork(refreshInBackground(refreshEditor), { runner });
     };
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('focus', refresh);
@@ -389,28 +433,18 @@ export function DraftEditorProvider({
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
     };
-  }, [editorEnabled, refreshEditor]);
+  }, [editorEnabled, refreshEditor, runner]);
 
-  useEffect(() => {
-    if (currentEditor?.stage !== 'approved' && currentEditor?.stage !== 'publishing') {
-      return undefined;
-    }
-    let active = true;
-    let timeout = window.setTimeout(() => void poll(), 5_000);
-    async function poll() {
-      try {
-        if (!isWorkshopDataPaused()) await refreshEditor();
-      } catch {
-        // Focus/online and the next bounded poll remain the recovery paths.
-      } finally {
-        if (active) timeout = window.setTimeout(() => void poll(), 5_000);
-      }
-    }
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-    };
-  }, [currentEditor?.stage, refreshEditor]);
+  // Publication runs on the server; poll until its stage settles, one read at
+  // a time, five seconds after the previous read finished.
+  const publicationPending = currentEditor?.stage === 'approved' || currentEditor?.stage === 'publishing';
+  useScopedEffect(() => {
+    if (!publicationPending) return Effect.void;
+    return Effect.sleep(PUBLICATION_POLL_INTERVAL).pipe(
+      Effect.andThen(Effect.suspend(() => isWorkshopDataPaused() ? Effect.void : refreshInBackground(refreshEditor))),
+      Effect.forever,
+    );
+  }, [publicationPending, refreshEditor]);
 
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
@@ -469,12 +503,16 @@ export function DraftEditorProvider({
           // Chromium rejects traverseTo(destination.key) while the canceled
           // navigate dispatch is still settling, even though the key remains
           // in navigation.entries(). Replay from the next task instead.
-          await waitForCanceledNavigationToSettle(window);
+          await runPromise(waitForCanceledNavigationToSettle);
           if (!active) return;
           const result = navigation.traverseTo(targetKey, { info: bypassToken });
           await result.committed;
-          void result.finished.catch(() => undefined);
-        })().catch(() => undefined).finally(() => {
+          // A later navigation or a stopped load may abort the replay after it
+          // committed; the browser then shows wherever that one led.
+          void result.finished.catch(reportDraftNavigationReplayFailure);
+          // A replay the browser refuses leaves the author on this page with
+          // their changes saved, which is the outcome of declining to leave.
+        })().catch(reportDraftNavigationReplayFailure).finally(() => {
           navigationPending.current = false;
           setFlushPendingNavigation(false);
         });
@@ -496,7 +534,7 @@ export function DraftEditorProvider({
     type PendingTraversal = {
       target: SessionHistoryMarker;
       resolve: () => void;
-      reject: () => void;
+      reject: (end: HeldTraversalEnd) => void;
     };
     let restoring: PendingTraversal | null = null;
     let replaying: PendingTraversal | null = null;
@@ -533,7 +571,7 @@ export function DraftEditorProvider({
         const { reject } = replaying;
         replaying = null;
         setCurrentMarker(destination);
-        reject();
+        reject('superseded');
         return;
       }
 
@@ -550,7 +588,7 @@ export function DraftEditorProvider({
         const { reject } = restoring;
         restoring = null;
         setCurrentMarker(destination);
-        reject();
+        reject('superseded');
         return;
       }
 
@@ -596,7 +634,7 @@ export function DraftEditorProvider({
       const origin = currentMarker!;
       const intendedDestination = destination!;
       const restored = new Promise<void>((resolve, reject) => {
-        restoring = { target: origin, resolve, reject: () => reject(new Error('restore failed')) };
+        restoring = { target: origin, resolve, reject: (end) => reject(heldTraversalAbandoned(end)) };
       });
       history.go(-delta);
 
@@ -607,12 +645,15 @@ export function DraftEditorProvider({
           replaying = {
             target: intendedDestination,
             resolve,
-            reject: () => reject(new Error('replay failed')),
+            reject: (end) => reject(heldTraversalAbandoned(end)),
           };
         });
         history.go(delta);
         await replayed;
-      })().catch(() => undefined).finally(() => {
+        // Restoring or replaying rejects with an abort when the provider
+        // unmounts or another navigation supersedes this one, which then
+        // decides where the author is.
+      })().catch(reportDraftNavigationReplayFailure).finally(() => {
         navigationPending.current = false;
         setFlushPendingNavigation(false);
       });
@@ -622,8 +663,8 @@ export function DraftEditorProvider({
     return () => {
       active = false;
       window.removeEventListener('popstate', popState, true);
-      restoring?.reject();
-      replaying?.reject();
+      restoring?.reject('closed');
+      replaying?.reject('closed');
       restoring = null;
       replaying = null;
     };
@@ -853,6 +894,7 @@ export function useDraftSection<Value>(
     throw new Error('useDraftSection must be used within DraftEditorProvider');
   }
   const { coordinator, shouldDiscardOnUnmount } = context;
+  const runner = useEffectRunner();
   const [firstRead] = useState(initial);
   const [stableAdapter] = useState(adapter);
   useEffect(() => {
@@ -866,11 +908,11 @@ export function useDraftSection<Value>(
         && section
         && section.generation !== section.savedGeneration
       ) {
-        void coordinator.flush(sectionId).catch(() => undefined);
+        settleBackgroundSave(coordinator.flush(sectionId), runner);
       }
       coordinator.unregister(sectionId);
     };
-  }, [coordinator, firstRead, sectionId, shouldDiscardOnUnmount, stableAdapter]);
+  }, [coordinator, firstRead, runner, sectionId, shouldDiscardOnUnmount, stableAdapter]);
 
   const subscribe = useCallback(
     (listener: () => void) => coordinator.subscribeSection(sectionId, listener),

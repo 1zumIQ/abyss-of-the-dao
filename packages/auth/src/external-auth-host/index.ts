@@ -147,6 +147,7 @@ export function createExternalAuthHostBridge({
     try {
       frameWindow.postMessage(capability, normalizedOrigin);
       frameWindow.postMessage(recoveryCapability, normalizedOrigin);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- postMessage throws once the frame is detached or replaced between ready and announce; a replacement frame asks again.
     } catch {
       // A detached or replaced frame can disappear between ready and announce.
     }
@@ -189,6 +190,7 @@ export function createExternalAuthHostBridge({
           type: 'external-auth-open-failed',
           bridgeId,
         }), normalizedOrigin);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The opener failure was already warned above; a detached frame cannot receive the notice and ends on its bounded timeout.
       } catch {
         // A detached frame keeps its bounded timeout.
       }

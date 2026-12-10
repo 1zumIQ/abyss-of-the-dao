@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ChangelogTimeline } from './ChangelogTimeline';
 import { type ChangelogItem } from '../_lib/changelog-item';
 import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 const mockPush = vi.hoisted(() => vi.fn());
 const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
@@ -118,15 +117,21 @@ function ModalInteractionSnapshot() {
   );
 }
 
-function renderChangelogTimeline(items: ChangelogItem[]) {
-  return render(
-    <ModalInteractionProvider>
-      <RouteModalCoordinatorProvider>
-        <ChangelogTimeline items={items} />
-        <ModalInteractionSnapshot />
-      </RouteModalCoordinatorProvider>
-    </ModalInteractionProvider>,
-  );
+/**
+ * Renders inside an async act so the window virtualizer's queued enable
+ * (one microtask after mount) commits before the test reads the timeline.
+ */
+async function renderChangelogTimeline(items: ChangelogItem[]) {
+  await act(async () => {
+    render(
+      <ModalInteractionProvider>
+        <RouteModalCoordinatorProvider>
+          <ChangelogTimeline items={items} />
+          <ModalInteractionSnapshot />
+        </RouteModalCoordinatorProvider>
+      </ModalInteractionProvider>,
+    );
+  });
 }
 
 describe('ChangelogTimeline', () => {
@@ -135,6 +140,19 @@ describe('ChangelogTimeline', () => {
   });
 
   beforeEach(() => {
+    // Row measurement repeats on the next animation frame. The assertions read
+    // the first committed layout, so frames are queued and never run: no frame
+    // lands after the test on jsdom's frame timer.
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextFrame = 1;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      const handle = nextFrame++;
+      frames.set(handle, callback);
+      return handle;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (handle: number) => {
+      frames.delete(handle);
+    });
     mockPush.mockClear();
     mockMeasureElement.mockClear();
     mockMeasure.mockClear();
@@ -155,7 +173,7 @@ describe('ChangelogTimeline', () => {
       { field: '宗门/势力', oldValue: '旧势力', newValue: '新势力' },
       { field: '境界', oldValue: '筑基期', newValue: '金丹期' },
     ];
-    renderChangelogTimeline([makeChangelogItem({ updated: [character] })]);
+    await renderChangelogTimeline([makeChangelogItem({ updated: [character] })]);
 
     expect(screen.getByRole('heading', { name: "Lore and artwork changes" })).toBeInTheDocument();
     expect(screen.getByText('Character lore updated:')).toBeInTheDocument();
@@ -165,23 +183,21 @@ describe('ChangelogTimeline', () => {
     expect(screen.getByText('筑基期')).toBeInTheDocument();
     expect(screen.getByText('金丹期')).toBeInTheDocument();
     expect(screen.queryByText('rawText')).not.toBeInTheDocument();
-    await flushPendingUpdates();
   });
 
   it('shows only a short notice for worldbook-only changes', async () => {
     const character = makeUpdatedCharacter(0);
     character.textUpdatedFields = ['rawText'];
-    renderChangelogTimeline([makeChangelogItem({ updated: [character] })]);
+    await renderChangelogTimeline([makeChangelogItem({ updated: [character] })]);
 
     expect(screen.getByText("Character lore updated")).toBeInTheDocument();
-    await flushPendingUpdates();
   });
 
   it('renders long changelog character lists through virtual rows', async () => {
     const added = Array.from({ length: 30 }, (_, index) => makeAddedCharacter(index));
     const updated = Array.from({ length: 14 }, (_, index) => makeUpdatedCharacter(index));
 
-    renderChangelogTimeline([
+    await renderChangelogTimeline([
       makeChangelogItem({ added, updated }),
     ]);
 
@@ -189,23 +205,19 @@ describe('ChangelogTimeline', () => {
     expect(screen.queryByText('新增角色29')).not.toBeInTheDocument();
     expect(screen.getByText('更新角色0')).toBeInTheDocument();
     expect(screen.queryByText('更新角色13')).not.toBeInTheDocument();
-
-    await flushPendingUpdates();
   });
 
   it('keeps short changelog character lists fully rendered', async () => {
     const added = Array.from({ length: 4 }, (_, index) => makeAddedCharacter(index));
 
-    renderChangelogTimeline([makeChangelogItem({ added })]);
+    await renderChangelogTimeline([makeChangelogItem({ added })]);
 
     expect(screen.getByText('新增角色0')).toBeInTheDocument();
     expect(screen.getByText('新增角色3')).toBeInTheDocument();
-
-    await flushPendingUpdates();
   });
 
   it('stores changelog modal navigation entries in the shared modal interaction context', async () => {
-    renderChangelogTimeline([
+    await renderChangelogTimeline([
       makeChangelogItem({
         version: 'v51',
         added: [makeAddedCharacter(0)],
@@ -231,7 +243,5 @@ describe('ChangelogTimeline', () => {
       ],
       hasResolveRoute: true,
     });
-
-    await flushPendingUpdates();
   });
 });

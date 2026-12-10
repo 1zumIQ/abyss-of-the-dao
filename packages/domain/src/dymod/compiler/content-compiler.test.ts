@@ -706,6 +706,14 @@ describe('dymod content compiler', () => {
     );
   });
 
+  it('rejects a resource reference that leaves the package as an invalid reference', () => {
+    const content = createContent();
+    expect(() => compileDymodContent(createInput({
+      ...content,
+      readme: '![Snow](../../outside/snow.webp)',
+    }))).toThrow(expect.objectContaining({ code: 'RESOURCE_REFERENCE_INVALID' }));
+  });
+
   it('requires exact entry/style order and exact asset-to-public-Blob metadata closure', () => {
     const content = createContent();
     expect(() => compileDymodContent(createInput({

@@ -93,6 +93,7 @@ function CommonRelationShortcut({
         <Button
           aria-label={translateCopy("commonrelationshortcut.retryLoading", { value1: String(item.label) })}
           disabled={loading}
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry lands in the read's SWR error state, which this view shows, and its request transport reports it
           onClick={() => { void search.mutate().catch(() => undefined); }}
           size="sm"
           type="button"

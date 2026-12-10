@@ -55,9 +55,8 @@ function writeInternalFailure(
       ...(exception === undefined ? {} : { exception: serializeFailure(exception) }),
       invocation: readInvocationFacts(),
     }));
-  } catch {
-    // Internal failure reporting is deliberately terminal and non-recursive.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- This is the last-resort write for a failure inside reporting; a console that throws here has no channel left, and recursing would loop.
+  } catch {}
 }
 
 function writeJson(
@@ -176,6 +175,41 @@ export function configureWorkshopServerObservability(options: Readonly<{
   } catch (error) {
     // Initialization remains best-effort.
     writeInternalFailure(console, error);
+  }
+}
+
+/**
+ * Reports a failure in an isolate whose Workshop reporter was never installed,
+ * such as an entry point that bypassed its wrapper. The failure still gets a
+ * record and an ID, so a response that carries the ID resolves to it; the
+ * record is an error-level line with `reporter: "unregistered"`, whatever
+ * the failure's own level, so the missing installation is visible.
+ */
+export function reportUnregisteredWorkshopFailure(
+  error: unknown,
+  context: WorkshopFailureContext,
+): SanitizedWorkshopFailure | null {
+  try {
+    const enriched = enrichWorkshopFailureContext(error, context);
+    const failure = createSanitizedWorkshopFailure(error, 'cloudflare-worker', enriched)
+      // An invalid owner projection must not cost the failure its record.
+      ?? createSanitizedWorkshopFailure(error, 'cloudflare-worker', { ...enriched, errorProjection: { kind: 'UnknownFailure' } });
+    if (failure === null) {
+      writeInternalFailure(console, error, context);
+      return null;
+    }
+    if (markWorkshopErrorReported(error, failure.level)) return null;
+    rememberWorkshopFailureId(error, failure.failureId);
+    console.error(JSON.stringify({
+      ...failure,
+      reporter: 'unregistered',
+      ...(error === undefined ? {} : { exception: serializeFailure(error) }),
+      invocation: readInvocationFacts(),
+    }));
+    return failure;
+  } catch {
+    writeInternalFailure(console, error, context);
+    return null;
   }
 }
 

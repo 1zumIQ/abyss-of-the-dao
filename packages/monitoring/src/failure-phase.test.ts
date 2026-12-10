@@ -32,12 +32,11 @@ describe('shared failure-phase diagnostics', () => {
 
   it('keeps the deepest synchronous phase and original error inside an async operation', async () => {
     const error = Object.freeze(new Error('private input'));
-    vi.spyOn(performance, 'now')
-      .mockReturnValueOnce(100).mockReturnValueOnce(103)
-      .mockReturnValueOnce(120).mockReturnValueOnce(140);
+    const readings = [100, 103, 120, 140];
+    const now = () => readings.shift()!;
     await expect(runFailurePhase('read', () => (
-      runFailurePhaseSync('decode', () => { throw error; })
-    ))).rejects.toBe(error);
+      runFailurePhaseSync('decode', () => { throw error; }, now)
+    ), now)).rejects.toBe(error);
     expect(readFailurePhase(error)).toEqual({ phase: 'decode', durationMs: 17 });
   });
 

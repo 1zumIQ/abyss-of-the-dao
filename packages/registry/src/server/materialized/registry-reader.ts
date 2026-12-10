@@ -20,6 +20,8 @@ import type {
 } from '@daoyuan/domain/registry/snapshot';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+
 import { createColdReadLeases } from './cold-read-lease';
 
 type MaterializedRegistryFetchOptions = Readonly<{
@@ -88,6 +90,8 @@ export type MaterializedRegistryReaderOptions = Readonly<{
     maxEntries: number;
     maxCanonicalBytes: number;
   }>;
+  /** Runs the cold-read leases and object deadlines; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 }>;
 
 type StableTrustRoot = Readonly<{
@@ -207,7 +211,7 @@ export function createMaterializedRegistryReader(
   // leases of generations being read cold. In-flight reads stay with the
   // request that started them, so a canceled request cannot strand another.
   const verifiedSnapshots = new Map<string, VerifiedSnapshotCacheEntry>();
-  const coldReads = createColdReadLeases();
+  const coldReads = createColdReadLeases({ runner: options.runner });
   let cachedCanonicalByteLength = 0;
 
   const readCachedSnapshot = (
