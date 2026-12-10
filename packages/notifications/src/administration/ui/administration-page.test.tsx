@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   adminAnnouncementPageCodec,
@@ -66,7 +66,11 @@ beforeEach(() => { administrationTestSession.key = 'admin-first-session'; });
 /** The search delays run on this virtual clock. */
 let test: TestRunner;
 beforeEach(() => { test = makeTestRunner(); });
-afterEach(() => test.dispose());
+// Unmount first: work the tree starts on its way out still needs the runtime.
+afterEach(async () => {
+  cleanup();
+  await test.dispose();
+});
 
 
 afterEach(() => vi.unstubAllGlobals());
