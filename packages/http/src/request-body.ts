@@ -32,6 +32,7 @@ export async function readBoundedRequestBody(
       if (!value) continue;
       byteLength += value.byteLength;
       if (byteLength > maxBytes) {
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the body is already rejected as too large; a sender that fails to stop changes nothing
         await reader.cancel().catch(() => undefined);
         return 'too-large';
       }

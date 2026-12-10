@@ -1,6 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "src/dymod/archive/container.ts": 1,
-    "src/dymod/compiler/content-compiler.ts": 1
-  }
-}

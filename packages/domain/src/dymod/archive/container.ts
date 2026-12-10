@@ -83,6 +83,7 @@ export async function writeDymodArchiveContainer(
     return artifactBytes;
   } catch (error) {
     if (!writerClosed) {
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasing a writer that already failed; the assembly failure below is what the caller gets
       await zipWriter.close(new Uint8Array(0), { zip64: false }).catch(() => undefined);
     }
     if (error instanceof DymodArchiveError || signal?.aborted) throw error;
