@@ -251,6 +251,7 @@ it('rejects an instance ID that belongs to a different run before touching persi
   expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
     executionId: 'validation-another-run',
     workItemId: validationWorkflowTestRunId,
+    error: { kind: 'ValidationWorkflowRejected', reason: 'instance_mismatch' },
   });
 });
 
@@ -277,8 +278,37 @@ it('keeps the decoder issues of an invalid durable Workflow payload', async () =
   expect(record).toMatchObject({
     operation: 'run_validation_workflow',
     executionId: instanceId,
-    exception: { cause: { name: 'ZodError' } },
+    error: { kind: 'ValidationWorkflowRejected', reason: 'input_invalid', classification: 'schema_validation' },
+    exception: {
+      cause: {
+        name: 'ZodError',
+        properties: { issues: [expect.objectContaining({ path: ['data', 'validationRunId'], code: 'invalid_type' })] },
+      },
+    },
   });
+  expect(JSON.stringify(record)).not.toContain('_zod');
   // An unreadable payload has no run identity to report.
   expect(record).not.toHaveProperty('workItemId');
+});
+
+it('reports an invalid durable payload as its own Sentry issue, named by its reason', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { events, environment } = recordWorkflowSentryEvents();
+  installValidationWorkflowTestContext();
+  const context = createWorkflowEntrypointTestContext();
+  const waitUntil = vi.spyOn(context, 'waitUntil');
+  const workflow = new WorkshopValidationWorkflow(context, environment as unknown as CloudflareEnv);
+
+  await expect(workflow.run(
+    { ...createWorkflowEvent(), payload: { schemaVersion: 1, data: { validationRunId: 7 } } },
+    createRecordingWorkflowStep().step,
+  )).rejects.toThrow();
+  await Promise.all(waitUntil.mock.calls.map(([pending]) => pending));
+
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({
+    fingerprint: ['workshop', 'validation', 'run_validation_workflow', 'input_invalid'],
+    tags: { 'daoyuan.reason': 'input_invalid', 'workshop.reason': 'input_invalid' },
+  });
+  expect(JSON.stringify(events[0])).not.toContain('_zod');
 });

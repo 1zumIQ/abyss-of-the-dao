@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
@@ -204,6 +205,31 @@ describe('shared failure-phase diagnostics', () => {
       name: 'Error', message, stack: error.stack,
       properties: { query: 'lookup', params: ['diagnostic context'] },
     });
+  });
+
+  it('records a Zod error by its issues once, without Zod internals or the parsed input', () => {
+    const parsed = z.strictObject({ runId: z.uuid(), attempt: z.string() })
+      .safeParse({ runId: 'private-input-value', attempt: 7, extra: true }, { reportInput: true });
+    const error = new Error('Workflow input is invalid', { cause: parsed.error });
+
+    const serialized = serializeFailure(error);
+
+    expect(serialized.cause).toEqual({
+      name: 'ZodError',
+      message: '3 issues',
+      stack: expect.stringMatching(/^ZodError: 3 issues\n/u),
+      properties: {
+        issues: [
+          { path: ['runId'], code: 'invalid_format', message: expect.any(String) },
+          { path: ['attempt'], code: 'invalid_type', expected: 'string', message: expect.any(String) },
+          { path: [], code: 'unrecognized_keys', message: expect.any(String) },
+        ],
+      },
+    });
+    const logged = JSON.stringify(serialized);
+    expect(logged.split('invalid_format')).toHaveLength(2);
+    expect(logged).not.toContain('_zod');
+    expect(logged).not.toContain('private-input-value');
   });
 
   it('bounds circular causes and serializes primitive throws', () => {

@@ -19,6 +19,7 @@ import { getWorkshopValidationWorkflowStepService } from '@/platform/validation/
 import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { cloudflareWorkflowInstanceId } from '../workflow-instance-id';
+import { workflowRejection } from './workflow-rejection';
 
 const {
   executeValidationRunOperation,
@@ -84,9 +85,11 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
   ) {
     const decodedInput = validationExecutionWorkflowInputCodec.safeDecode(event.payload);
     if (!decodedInput.success) {
-      const error = Object.assign(
-        new NonRetryableError('Validation Workflow durable boundary is invalid'),
-        { cause: decodedInput.error },
+      const error = workflowRejection(
+        'ValidationWorkflowRejected',
+        'input_invalid',
+        'Validation Workflow durable boundary is invalid',
+        decodedInput.error,
       );
       reportFailure(error, { executionId: event.instanceId });
       throw error;
@@ -97,7 +100,11 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
       workItemId: validationRunId,
     };
     if (event.instanceId !== cloudflareWorkflowInstanceId('validation', validationRunId)) {
-      const error = new NonRetryableError('Validation Workflow instance does not match its run');
+      const error = workflowRejection(
+        'ValidationWorkflowRejected',
+        'instance_mismatch',
+        'Validation Workflow instance does not match its run',
+      );
       reportFailure(error, identity);
       throw error;
     }

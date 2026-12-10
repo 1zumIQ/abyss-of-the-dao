@@ -194,6 +194,24 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     expect(notDue.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
   });
 
+  it('names an undecodable message by its own kind and reason and keeps the decoder issues', async () => {
+    const reports: Array<Readonly<{ error: unknown; context: WorkshopFailureContext }>> = [];
+    installWorkshopFailureReporter((error, context) => { reports.push({ error, context }); });
+    const poison = queueMessage({ schemaVersion: 1, data: { outboxId: 'invalid' } });
+
+    await handlePublicationCleanupBatch(queueBatch('publication', [poison.message]), () => {
+      throw new Error('a message that does not decode reaches no service');
+    });
+
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.context).toMatchObject({
+      operation: 'consume_publication_cleanup',
+      errorProjection: { kind: 'CleanupQueueMessageRejected', reason: 'message_invalid', phase: 'decode_message' },
+    });
+    expect(reports[0]?.error).toMatchObject({ cause: { name: 'ZodError' } });
+    expect(poison.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
+  });
+
   it('rounds and clamps authoritative retry times to the Queue delay range', () => {
     expect(retryWorkshopQueueUntil(new Date(now - 1), now)).toBe(1);
     expect(retryWorkshopQueueUntil(new Date(now + 1_001), now)).toBe(2);

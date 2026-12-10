@@ -24,6 +24,8 @@ import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry
 import { wikiPublishedDatasets } from '@/platform/providers/cloudflare/wiki-publication';
 import { publishWorkshopWikiCatalog } from '@/platform/wiki/publication-source';
 
+import { workflowRejection } from './workflow-rejection';
+
 // KV limits one key to one write per second; a retry must outwait it.
 const RETRIES = Object.freeze({
   limit: 5,
@@ -98,16 +100,19 @@ class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unkn
     const input = decoded.success ? decoded.data.data : undefined;
     try {
       if (input === undefined) {
-        throw Object.assign(new NonRetryableError('Wiki publication Workflow input is invalid'), {
-          reason: 'input_invalid',
-          ...(decoded.success ? {} : { cause: decoded.error }),
-        });
+        throw workflowRejection(
+          'WikiPublicationWorkflowRejected',
+          'input_invalid',
+          'Wiki publication Workflow input is invalid',
+          decoded.success ? undefined : decoded.error,
+        );
       }
       const published = wikiPublishedDatasets(this.env);
       if (published === null) {
-        throw Object.assign(
-          new NonRetryableError('The Wiki Dataset namespace or the Wiki catalog pointer is not bound'),
-          { reason: 'binding_missing' },
+        throw workflowRejection(
+          'WikiPublicationWorkflowRejected',
+          'binding_missing',
+          'The Wiki Dataset namespace or the Wiki catalog pointer is not bound',
         );
       }
       const name = TASKS[input.task].step;
