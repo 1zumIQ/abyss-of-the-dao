@@ -222,6 +222,18 @@ it('reads keys from Secrets Store bindings, treating a missing store secret as u
     .resolves.toBeNull();
 });
 
+it('names the Secrets Store rejection as the cause when a model needs a stored key it could not read', async () => {
+  const stored = { ...settings('anthropic').provider, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_STORED' };
+  const storeFailure = new Error('Secrets Store unavailable');
+  const storeEnv = { ...env, SCRIPT_REVIEW_AGENT_KEY_STORED: { get: () => Promise.reject(storeFailure) } };
+
+  await expect(createAgentModel(storeEnv as never, modelAccess, settings('anthropic', { provider: stored }), metadata))
+    .rejects.toMatchObject({
+      message: 'The Script Review Agent key secret of provider direct is not set',
+      cause: storeFailure,
+    });
+});
+
 it('reads another task\'s key secrets only under that task\'s prefix', async () => {
   const wiki = { ...modelAccess, agent: 'Wiki Summary Agent', keySecretPrefix: 'WIKI_AGENT_KEY_' };
   const direct = settings('anthropic').provider;

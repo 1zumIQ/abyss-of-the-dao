@@ -96,7 +96,7 @@ function useHighlightTokens(code: string): readonly (readonly CodeBlockHighlight
     void import('@daoyuan/ui/code-block-highlighter')
       .then(({ highlightJavaScriptTokens }) => highlightJavaScriptTokens(code))
       .then((tokens) => { if (current) setHighlighted({ code, tokens }); })
-      // Plain text is a complete presentation of the code.
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- colors are optional: plain text is a complete presentation of the code, so a highlighter that cannot load or tokenize it costs the reader nothing
       .catch(() => undefined);
     return () => { current = false; };
   }, [code]);
