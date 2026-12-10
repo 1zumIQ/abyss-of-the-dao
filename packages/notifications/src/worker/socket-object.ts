@@ -112,6 +112,7 @@ export abstract class NotificationSocketObject<Env, Request_ extends Readonly<{ 
       try {
         socket.send(frame);
       } catch {
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- workerd throws when closing a socket the peer already closed; a dead socket must not block the broadcast to the rest.
         try { socket.close(1011, 'Connection unavailable'); } catch { /* Already closed. */ }
       }
     }
@@ -121,6 +122,7 @@ export abstract class NotificationSocketObject<Env, Request_ extends Readonly<{ 
     // This object wrote the attachment at accept, and a deployment drops every socket.
     const connection = socket.deserializeAttachment() as NotificationConnection;
     if (connection.expiresAt > Date.now()) return connection;
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- workerd throws when closing a socket the peer already closed, which is the outcome an expired connection needs.
     try { socket.close(NOTIFICATION_AUTH_CLOSE_CODE, 'Authentication expired'); } catch { /* Already closed. */ }
     return null;
   }
