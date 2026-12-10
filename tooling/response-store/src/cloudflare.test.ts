@@ -135,7 +135,9 @@ describe('Response Store retention Cloudflare adapter', () => {
           .finally(() => { settled = true; })
           .catch((error: unknown) => error);
 
-        await test.advance(await test.nextWakeUp() - 1);
+        const deadline = await test.nextWakeUp();
+        expect(deadline).toBe(30_000);
+        await test.advance(deadline - 1);
         expect(settled).toBe(false);
         await test.advance(1);
 
@@ -170,7 +172,7 @@ describe('Response Store retention Cloudflare adapter', () => {
       })),
     }).bucket('cache');
     await expect(cut.list({ prefix: 'runtime-cache/' })).rejects.toMatchObject({
-      message: 'Cloudflare API GET /r2/buckets/cache/objects failed: the response could not be read',
+      message: 'Cloudflare API GET /r2/buckets/cache/objects failed: HTTP 200, the response could not be read',
       cause: broken,
     });
   });

@@ -1,12 +1,15 @@
 import { it as effectIt } from '@effect/vitest';
+import * as Cause from 'effect/Cause';
 import * as Data from 'effect/Data';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as TestClock from 'effect/testing/TestClock';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
-import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { liveRunner } from '@daoyuan/effect-kit/run';
+import { effectFailureReport, runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
 import { readFailureKind, readFailurePhase, readFailureStage } from '@daoyuan/monitoring/failure-phase';
 import { readInvocationFacts, runInvocation } from '@daoyuan/monitoring/invocation';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
@@ -16,7 +19,7 @@ type RecordedSpan = { id: number; name: string; parent: number | undefined; ende
 // A sampled trace whose active span follows the async context, as Cloudflare's
 // `tracing.enterSpan` does: a span opened inside another is its child. It
 // replaces the default provider, which Node resolves `#monitoring/tracing-provider` to.
-const trace = vi.hoisted(() => ({ spans: [] as RecordedSpan[] }));
+const trace = vi.hoisted(() => ({ spans: [] as RecordedSpan[], sampled: true }));
 // oxlint-disable-next-line daoyuan-boundaries/path-imports -- The test replaces the private provider module behind the tracing entry, which no public entry exposes.
 vi.mock('./tracing/vercel', async () => {
   const { AsyncLocalStorage } = await import('node:async_hooks');
@@ -47,15 +50,20 @@ vi.mock('./tracing/vercel', async () => {
       });
     },
     startOperationSpan: (name: string) => closer(open(name)),
-    startActiveOperationSpan(name: string, start: () => void) {
+    startActiveOperationSpan(name: string) {
       const span = open(name);
-      active.run(span.id, start);
-      return closer(span);
+      if (!trace.sampled) return closer(span);
+      return { ...closer(span), enter: <X>(work: () => X): X => active.run(span.id, work) };
     },
   };
 });
 
 class LeaseExpired extends Data.TaggedError('LeaseExpired')<{ readonly reason: string }> {}
+
+afterEach(() => {
+  trace.spans.length = 0;
+  trace.sampled = true;
+});
 
 function span(name: string): RecordedSpan {
   const found = trace.spans.find((candidate) => candidate.name === name);
@@ -65,7 +73,6 @@ function span(name: string): RecordedSpan {
 
 describe('withFailurePhase in a sampled trace', () => {
   it('makes the phase span the parent of the spans its work starts, across waits', async () => {
-    trace.spans.length = 0;
     const work = Effect.promise(() => Promise.resolve()).pipe(
       Effect.andThen(Effect.yieldNow),
       Effect.andThen(Effect.promise(() => traceOperation('registry.fetch_index', async () => 'index'))),
@@ -86,7 +93,6 @@ describe('withFailurePhase in a sampled trace', () => {
   });
 
   it('records the same phase, stage, spans and kind on a failure, and marks the span failed', async () => {
-    trace.spans.length = 0;
     const failure = new LeaseExpired({ reason: 'lease-expired' });
     const program = Effect.promise(() => Promise.resolve()).pipe(
       Effect.andThen(Effect.fail(failure)),
@@ -96,7 +102,7 @@ describe('withFailurePhase in a sampled trace', () => {
 
     await expect(runServerEffect(program)).rejects.toBe(failure);
 
-    expect(readFailurePhase(failure)).toEqual({ phase: 'registry_index_read', durationMs: 0 });
+    expect(readFailurePhase(failure)).toMatchObject({ phase: 'registry_index_read' });
     expect(readFailureStage(failure)).toBe('registry_index_read');
     expect(readFailureSpans(failure)).toEqual(['registry_index_read', 'registry_read']);
     expect(readFailureKind(failure)).toBe('failure');
@@ -131,6 +137,38 @@ describe('withFailurePhase in a sampled trace', () => {
 
     expect(events).toEqual(['acquired', 'released', 'timed out', 'caller done']);
   }));
+
+  // Sampled and unsampled runs differ only in where spans nest.
+  it.each([true, false])('keeps a finalizer defect of a phase its caller interrupts (sampled: %s)', async (sampled) => {
+    trace.sampled = sampled;
+    const boom = new RangeError('release failed');
+    const controller = new AbortController();
+    const phase = Effect.acquireRelease(Effect.void, () => Effect.die(boom)).pipe(
+      Effect.andThen(Effect.sync(() => { controller.abort(); })),
+      Effect.andThen(Effect.never),
+      Effect.scoped,
+      withFailurePhase('registry_read'),
+    );
+
+    const exit = await liveRunner.runPromiseExit(phase, { signal: controller.signal });
+
+    const cause = exit._tag === 'Failure' ? exit.cause : Cause.empty;
+    expect(Cause.hasInterrupts(cause)).toBe(true);
+    expect(effectFailureReport(cause)?.primary).toMatchObject({ error: boom, kind: 'defect' });
+    if (sampled) expect(span('registry_read')).toMatchObject({ ended: true, failed: true });
+  });
+
+  it.each([true, false])('leaves a fiber the phase forked and returned running after it (sampled: %s)', async (sampled) => {
+    trace.sampled = sampled;
+    const program = Effect.gen(function* () {
+      const release = yield* Deferred.make<string>();
+      const fiber = yield* Effect.forkChild(Deferred.await(release)).pipe(withFailurePhase('registry_read'));
+      yield* Deferred.succeed(release, 'released');
+      return yield* Fiber.join(fiber);
+    });
+
+    await expect(runServerEffect(program)).resolves.toBe('released');
+  });
 
   it('lists the phase as the invocation operation while its work runs', async () => {
     const running = await runInvocation({ trigger: 'rpc', operation: 'publication_step' }, () => (

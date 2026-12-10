@@ -286,6 +286,21 @@ describe('verify suite', () => {
     });
   }, 60_000);
 
+  it('fails a check whose passing result cannot be recorded', async () => {
+    const ctx = await begin(['creator-publication']);
+    environment.SCRIPTED_DAOYUAN = JSON.stringify([
+      { ...passing[0], clobber: join(root, 'acceptance/suite/record.json') },
+      ...passing.slice(1),
+    ]);
+
+    const result = await verifySuite.run({ ...creatorInput, apply: false }, ctx);
+
+    expect(result).toMatchObject({ status: 'failed', data: { steps: [{
+      check: 'creator-publication/operator', state: 'ran', status: 'failed',
+      reason: expect.stringContaining('could not be recorded'),
+    }, { state: 'not-run' }, { state: 'not-run' }, { state: 'not-run' }] } });
+  }, 60_000);
+
   it('observes deployment drift before continuing a planned suite', async () => {
     environment.SCRIPTED_DAOYUAN = JSON.stringify(passing);
     const ctx = await begin();
