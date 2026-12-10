@@ -1,14 +1,6 @@
 # @daoyuan/sharing
 
-Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
-
-## Owned capability
-
-share contracts and historical codecs, normalization, link creation with collision retry, Redis storage and retention, short and direct subject/expired-share resolution over a supplied store, content reads and site titles; Wiki composes background/return navigation, feature UI and the share OG renderer
-
-## Explicit entry examples
-
-`/domain`, `/client`, `/ui`, `/server`, `/server/landing`, `/og`
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
 ## Wire lineages
 

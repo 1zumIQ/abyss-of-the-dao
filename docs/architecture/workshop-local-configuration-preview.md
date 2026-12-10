@@ -12,13 +12,13 @@ CardManifest recognizes registered exact formal name/aliases/version, not fuzzy 
 
 Actual/default/proposed state is separate. Ordinary components select functionality; entry switches independently preserve intent. Packages use explicit install root/pin/exclusion/update/remove lifecycle. Restoring authenticated package defaults checks the target package's blocking diagnostics; unrelated component findings do not prevent editing those defaults. All selection context, directory/detail shortcut and configuration view share same tab session and merged graph. Choosing new card invalidates old results then clears actual/proposed/pins/exclusions/provenance/undo; it never migrates old proposal onto unrelated card.
 
-## 6. Registry Index
+## Registry Index
 
 Verify descriptor raw strict canonical bytes/signature/build trust-root/freshness, then raw Index hash/length/canonical identity and exact schema, then RD hash/closure and selected entry facts. Generation is publication order, hash is content identity, schema version is wire lineage. Pin one generation; valid last-known-good may support preview/apply only within freshness policy, never unverified/expired authority or highest-generation durable state.
 
-Current Index v4 restores full v3 in-memory model losslessly; v1/v2/v3 readers and frozen plans remain. Descriptor renewal reuses old bytes; storage/Neon/old page/independent Scripts means Index is not current-only. Public availability distinguishes package withdrawn and release yanked, retains tombstone diagnostics and exact immutable historical facts. Preset directory is separate immutable hash-bound object, not local inventory.
+The Index writer emits compact v4, v5 or v6 as [schema lifecycle](./schema-evolution.md#24-entry-content-tag-and-down-level-emission) registers; v1/v2/v3 readers and frozen plans remain. Descriptor renewal reuses old bytes; storage/Neon/old page/independent Scripts means Index is not current-only. Public availability distinguishes package withdrawn and release yanked, retains tombstone diagnostics and exact immutable historical facts. Preset directory is separate immutable hash-bound object, not local inventory.
 
-Budgets: Index 16 MiB uncompressed, 10,000 packages/releases total, 256 releases/package, 100,000 relation edges, 64 Manifests. RD 18 MiB (12 MiB before the script capacity budgets); proposed closure 768 releases, 160 MiB accumulated verified RD, 10,240 entries. Images load separately. Profile-limit returns CLIENT_PROFILE_LIMIT_EXCEEDED with dimension/actual/limit; 75% watermarks alert. v4 removed unused publication Brotli-budget computation; HTTP compression remains CDN representation, not identity.
+Index, ReleaseDocument and preview-closure budgets are Domain constants (`@daoyuan/domain/registry/snapshot-limits` and the Registry snapshot budgets). Images load separately. Profile-limit returns CLIENT_PROFILE_LIMIT_EXCEEDED with dimension/actual/limit; 75% watermarks alert. v4 removed unused publication Brotli-budget computation; HTTP compression remains CDN representation, not identity.
 
 Before the first ReleaseDocument fetch, authenticate every resource and reserve the complete
 plan's declared byte total against the existing aggregate budget. Up to six workers each read

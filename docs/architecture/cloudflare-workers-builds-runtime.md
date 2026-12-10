@@ -48,6 +48,8 @@ Build API credentials authenticate the build uploader/deployer and remain separa
 
 Runtime variables/bindings follow app Wrangler/environment/deploy ownership. Build variables cannot silently override runtime secrets or cross environment. Preview build/upload receives Preview-only inputs even for unrelated branches; Production config belongs only to exact production trigger. Public keys/config are distinct from secrets; credentials/HMAC/keyring never enter source/output/comment/URL/logs. Exact variable inventory comes from checked-in deployment contracts.
 
+Workers Builds deploys preserve Dashboard-owned runtime variables with Wrangler `--keep-vars`. They do not combine that ownership model with `--strict`, because Wrangler classifies every intentionally omitted Dashboard variable as a conflict and aborts before upload. Existing target identity, artifact manifest, browser trust attestation, and generated configuration checks continue to fail closed before Wrangler runs.
+
 All existing Wiki/Workshop triggers receive the remote-cache URL, namespace, bearer
 token and shared artifact-signature key as plain build variables. Preview triggers
 use the Preview namespace; `main-cf` uses the Production namespace. Target and App build
@@ -58,8 +60,10 @@ scope, isolation, compiled outputs, invalidation, retention and acceptance.
 
 ## Version, deployment, and branch lifecycle
 
-An uploaded version is not an active deployment. Manual Builds API preview selects exact source identity without updating active environment. Manual Production explicitly selects one unit and compatible commit. Retry preserves selected build's original trigger. Rollback uses provider retained versions plus database/artifact/reader compatibility; code rollback cannot undo durable schema or latest CDN facts.
+An uploaded version is not an active deployment. PR and version builds cannot publish Production. Manual Builds API preview selects exact source identity without updating active environment. Manual Production explicitly selects one unit and compatible commit. Retry preserves selected build's original trigger. Rollback uses provider retained versions plus database/artifact/reader compatibility; code rollback cannot undo durable schema or latest CDN facts.
 
 Wrangler JSONC and owned scripts are repository configuration authority; provider readback verifies actual binding/project/trigger state, not a parallel handwritten resource inventory. Branch lifecycle is dev-cf Preview and main-cf Production; neither changes historic Vercel projects/domains/environments/redirects. Scripts stays Vercel-only; explicit script release owns CDN.
 
 Workers Builds GitHub checks/previews are deployment feedback. They do not restore disabled automatic GitHub Quality or replace full local pre-push verify:local. Every remote write/push/deploy/resource change requires explicit authorization; dry-run/build/readback can proceed independently. Keep independent delivery rollback, fail-closed zone behavior and no automatic migration/CDN publishing.
+
+Follow the [contribution guide](../../CONTRIBUTING.md#commits-issues-and-pull-requests) for issue-linked commits, release PR summaries and automatic issue closure, and the [README](../../README.md#contributions-and-releases) for release commands.

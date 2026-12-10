@@ -34,32 +34,10 @@ manually running scattered `pnpm` commands, burning extensive tokens and round t
 
 ## Decision
 
-1. **Focused CLI scope:** Introduce a dedicated CLI (`@daoyuan/ops-cli` in
-   `tooling/daoyuan-ops-cli`, run as `daoyuan` or `pnpm -s daoyuan`) organizing deployment, operations, post-deploy acceptance,
-   maintenance gates, WAF, storage, and release orchestration into cohesive primary
-   domains: `auth`, `deploy`, `db`, `gate`, `waf`, `cache`, `storage`, `assets`,
-   `creator`, `scripts`, `notification`, `sentry`, `verify`, and `release`. It
-   replaces the operational scripts each App maintains today, domain by domain.
-   Routine local development commands (`pnpm dev`, `pnpm build`, `pnpm test`,
-   `pnpm check`) remain package scripts.
-2. **Layered ownership:** The CLI is a delivery layer only. Every command is bound to
-   one operation implementing the operation contract in `@daoyuan/cli/operation`;
-   operations stay with the App or package that owns the capability and never touch
-   argv, the console, env files or process exit. Target and credential resolution has
-   one owner (`@daoyuan/cli/target`, `@daoyuan/cli/credentials`), and provider clients
-   take an injected output sink. Each operation runs in a forked worker inside its
-   owning workspace with its declared import conditions, so legacy output and process
-   handling cannot corrupt the result envelope. Legacy package scripts become shims
-   over the same operations until their domain is retired.
-3. **Two-tier command architecture:**
-   - **Composite commands** (`daoyuan deploy wait`, `daoyuan verify preview`,
-     `daoyuan release`, `daoyuan creator release`, `daoyuan notification smoke`)
-     provide end-to-end happy paths for CD pipelines and standard agent workflows.
-   - **Granular subcommands** (`daoyuan deploy status/rollback`, `daoyuan db preflight/migrate`,
-     `daoyuan gate status/set`, `daoyuan waf plan/emergency`, `daoyuan storage ...`,
-     `daoyuan assets images ...`, `daoyuan cache purge`, `daoyuan verify cache-hit/package`,
-     `daoyuan sentry reconcile`) expose atomic steps so agents can debug, inspect,
-     and retry individual stages without authoring custom scripts.
+The specification's [command architecture](../compose/spec/workshop-cli-operator-authority.md#2-command-architecture)
+and [command reference](../compose/spec/workshop-cli-operator-authority.md#4-complete-command-reference)
+own the CLI's scope, layers, domains and commands.
+
 4. **Agent-friendly automation contract:**
    - **Token budget preservation:** Output emits exactly one compact JSON document on
      stdout. Verbose logs, full diffs, and payloads are saved to `.daoyuan/runs/<id>/`
@@ -84,24 +62,14 @@ manually running scattered `pnpm` commands, burning extensive tokens and round t
    (such as database migrations, WAF application, R2 image uploads/cleanups, and
    Response Store retention). Disambiguate Cache Rules synchronization (`scripts sync-rules`)
    from cache invalidation (`cache purge`).
-7. **Automated post-deploy parity and cache verification:** Standardize artifact download,
-   Ed25519 signature checks, unbundling, and byte-level Regex comparison into
-   `daoyuan verify package`. Standardize edge cache validation (checking `CF-Cache-Status: HIT`,
-   `Age`, and `Cache-Control`) into `daoyuan verify cache-hit`, eliminating manual curl probes.
-8. **Runtime gate, WAF, and maintenance control:** Expose `daoyuan gate status/set/evaluate`
-   and `daoyuan waf plan/apply/emergency` to safely toggle admission gates and emergency
-   traffic stops before and after database migrations or during maintenance windows.
-9. **Emergency recovery and observability:** Provide `daoyuan deploy rollback` for
-   immediate Worker version rollbacks upon failed acceptance, and `daoyuan sentry reconcile`
-   to recover release tracking across apps when deployment succeeds but tracking failed.
-10. **Dedicated Agent Skill (`daoyuan-cli`):** Provide a standardized skill in
+7. **Dedicated Agent Skill (`daoyuan-cli`):** Provide a standardized skill in
    `.agents/skills/daoyuan-cli/SKILL.md` that automatically activates during delivery,
    giving LLMs the decision trees, playbook, and debugging SOP to operate the CLI
    cleanly. It supersedes legacy instructions that told agents to manually control browsers.
-11. **CD and Agent symmetry:** CD workflows invoke the exact same CLI commands
+8. **CD and Agent symmetry:** CD workflows invoke the exact same CLI commands
     non-interactively with secret injection. If an automated CD step fails, the
     agent uses the corresponding granular CLI command to debug the exact failure point.
-12. **Preserve CI and local hooks:** CI remains `pnpm check`. Local pre-push hooks
+9. **Preserve CI and local hooks:** CI remains `pnpm check`. Local pre-push hooks
     are preserved. Deployment coordination and deployed acceptance are owned by CD
     and the unified CLI.
 

@@ -463,7 +463,7 @@ daoyuan gate evaluate --target preview|production --key workshop-production-acce
 Until `gate` lands there is no CLI. The user changes Flagship flag state and targeting
 in the provider Dashboard, as the
 [access gate decision](../../decisions/2026-07-25-workshop-production-access-gate.md)
-records (D-019); agents ask the user and never handle raw Discord IDs. A Preview
+records; agents ask the user and never handle raw Discord IDs. A Preview
 flag switch under the explicitly invoked
 [`daoyuan-preview-acceptance` skill](../../../.agents/skills/daoyuan-preview-acceptance/SKILL.md)
 follows that skill. Cron, Queue and Workflow draining and database writer fencing

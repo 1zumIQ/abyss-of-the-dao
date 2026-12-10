@@ -10,7 +10,9 @@
 >
 > Scope: Workshop Production monitoring and Production/Preview maintenance.
 >
-> Supersedes the eight-hour Cron decision in [scale-to-zero maintenance](./2026-07-28-workshop-neon-scale-to-zero-maintenance-cadence.md); other still-applicable safety/capacity rules remain with their owners.
+> Supersedes the eight-hour Cron decision of the earlier scale-to-zero maintenance ADR; other still-applicable safety/capacity rules remain with their owners.
+>
+> Production Workshop moved from Neon to RDS PostgreSQL ([project structure](../architecture/project-structure.md)), so the Neon wake budget in Decision §5 no longer applies to Production.
 >
 > Operations specification: [status monitoring](../operations/status-monitoring.md).
 
@@ -65,19 +67,9 @@ Neon idle threshold is five minutes. L0/L1 run every three minutes without Neon.
 
 The three maintenance Crons become `10 */2 * * *`, even UTC hours `00:10`–`22:10`. Two hours is four monitor cycles; alignment can reuse a Production wake, while phase drift affects cost only. Historical daily dispatch increased from 9 to 36, maximum environment executions from 18 to 72, and Preview maintenance windows from 3 to 12, still 92.5% below the original 480/960.
 
-At this Cron-era decision: the 24-hour descriptor renewal window offered about 11 meaningful attempts; five-hour quarantine eligibility implied about seven-hour processing and an eight-hour jitter allowance; 24-hour unreferenced grace implied first GC by about 26 hours; publication/metadata scheduling delay was about two hours. Capacity per environment/day was 192 expired uploads, 192 GC objects, 48 cleanup batches, and 48 metadata requests. Asset timings are now superseded by immediate cleanup as stated above. One-hour cadence would double Preview windows/dispatch for only one hour less delay; change later only for measured sustained backlog.
+At this Cron-era decision, the 24-hour descriptor renewal window offered about 11 meaningful attempts. One-hour cadence would double Preview windows/dispatch for only one hour less delay; change later only for measured sustained backlog.
 
 Conditional foreground validation polling (1.5–6 seconds), authoring refresh (five seconds), and publication refresh (five seconds) run only for active users/tasks and stop at terminal state; they are not fixed idle wake sources.
-
-## Remote migration order
-
-After implementation and narrow tests/typecheck/lint: separately authorize Preview deployment and verify public L1/builds (`readyz` remains Production-only `404` in Preview); separately authorize Production deployment; smoke-check four endpoints; create successful three-minute L1; move browsing status to L1; rename/remove public L3 and reduce it to 30 minutes; align the three Neon-reading monitors. The original migration had explicit authorization; subsequent monitoring/status/deployment writes require separate authority.
-
-### Migration evidence and remaining remote limitation
-
-Preview/Production built independently and Production bound `https://workshop.daoyuan.mayuworld.com`. Main-domain L1 returned `200`, `schemaVersion: 2`; three readiness probes returned empty `204`. Monitor `4735518` was created at 180 seconds/15-second timeout/Asia/200-only and reported Up. Browsing status switched to L1; authoring/download resources were reattached and the page became Operational.
-
-Old Registry monitor `4729858` left the public page but retained its old name and 180-second frequency because Better Stack MCP exposed read/create, not update/pause/delete. Under the MCP-only write boundary, reduction to 1800 seconds remained blocked; healthz `4729863` similarly remained at 1800. No GitHub CI or GitHub-triggered deployment was added.
 
 ## Non-goals
 

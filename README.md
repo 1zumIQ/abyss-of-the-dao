@@ -75,7 +75,7 @@ Workers. Scripts is the one remaining Vercel project.
 Important data paths:
 
 - Exact cards: `packages/data/data/cards/<coreVersion>/source.json`; see
-  [card provenance and maintenance](./packages/data/data/cards/README.md).
+  [card provenance](./packages/data/data/cards/README.md).
 - Wiki series: `packages/data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`.
 - Shared catalog inputs: `packages/data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`.
 - Permanent applause identity: `packages/content/src/character/registry/character-registry.json`.
@@ -139,11 +139,17 @@ pnpm -s daoyuan dev start --clean           # Free the ports and clear .next/dev
 ```
 
 Reuse matching listeners before startup; `X-Daoyuan-Zone` identifies zone/port
-ownership. See the
-[remote development runbook](./docs/operations/cloud-development.md) for
-cloud container tooling and Preview configuration. `dev start` streams the
+ownership. `dev start` streams the
 servers' output instead of writing a JSON envelope. A single zone still gets the
 local origins of all five, so its rewrites to zones that are not running fail.
+
+In a cloud container, set `XDG_CONFIG_HOME=/workspace/.onboarding-cache/config`
+and create that directory so Wrangler can write its local configuration. Many
+cloud Linux images lack `libGLESv2.so.2`; `pnpm verify:local:cloud` sets
+`DAOYUAN_CLOUD_SKIP_WEBKIT=true`, which skips the WebKit tests and still runs the
+Chromium tests. Turbo passes the standard proxy variables (`HTTP_PROXY`,
+`HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`) through
+`globalPassThroughEnv`; never commit proxy values or credentials.
 
 Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App
@@ -295,9 +301,7 @@ elements by role and catalog text, assert outcomes rather than wiring, one
 behaviour per test, and keep every browser suite in a gate.
 
 Vitest configurations choose isolated pools and Node/jsdom environments per
-workspace. See [Vitest performance](./docs/development/vitest-performance.md)
-for all 19 execution-entry comparisons, compatibility decisions and memory
-recycling evidence.
+workspace.
 
 `pnpm validate:unused` runs Knip across the workspace graph and fails on unused
 files, exports, types, dependencies and catalog entries; `pnpm check` runs it
@@ -448,8 +452,7 @@ selected target's configuration and deployed result. Within that target, keep
 the migration and reader/writer ordering required by the affected contracts.
 
 Application builds and deployments do not publish Scripts CDN assets. Use the
-[Cloudflare deployment specification](./docs/architecture/cloudflare-git-deployment-spec.md)
-and the [Workers Builds runtime](./docs/architecture/cloudflare-workers-builds-runtime.md)
+[Workers Builds runtime](./docs/architecture/cloudflare-workers-builds-runtime.md)
 for app-specific build/deploy ownership and target configuration. The
 [character creator runbook](./docs/operations/character-creator-release.md) owns
 creator publication, and the Script Review
@@ -571,7 +574,7 @@ historical readers.
 - [Wiki Cloudflare runtime](./docs/architecture/wiki-cloudflare-runtime.md)
 - [Unified Wiki Datasets and Workshop publishing](./docs/architecture/wiki-datasets-and-workshop-publishing.md)
 - [Workshop Cloudflare runtime](./docs/architecture/workshop-cloudflare-runtime.md)
-- [Cloudflare Git deployment](./docs/architecture/cloudflare-git-deployment-spec.md)
+- [Workers Builds runtime](./docs/architecture/cloudflare-workers-builds-runtime.md)
 - [Route-owned App Router boundaries](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
 - [Monorepo, Turborepo and Multi-Zone ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
 - [Historical modular-monolith ADR](./docs/decisions/2026-07-15-modular-monolith.md)
@@ -603,8 +606,6 @@ historical readers.
 | [Development](./docs/development) | Repeatable local and Preview testing workflows |
 | [Feature specifications](./docs/compose/spec) | Retained feature contracts and acceptance boundaries, including completed features |
 | [Decisions](./docs/decisions) | Design rationale, alternatives and amendments; read each status and successor link before applying an older decision |
-| [Open acceptance work](./docs/todos) | Outstanding verification that local tests have not established |
-| [Retained historical evidence](./docs/archive) | Evidence with explicit limitations, rather than current implementation instructions |
 
 A completed implementation does not make its contract obsolete. Older filenames
 may still own current behavior or shipped compatibility. Superseded ADRs retain

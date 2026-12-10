@@ -60,17 +60,7 @@ ACU title changes and prior helper metadata gates explain earlier observations b
 
 ## Decision
 
-| Read responsibility | Accepted boundary |
-| --- | --- |
-| Character Regex capture | Persistent authority, current identity, actual Regex validation; no whole-editor JSON/DOM prerequisite. Keep write confirmation separately. |
-| Worldbook display ordering | Supported missing-field default and stable ordering within the current projection. |
-| Ownership discovery | Prefix book control credentials only; no ordinary bodies or non-prefix additional-book reads. Preserve bounded incomplete/failure diagnostics. |
-| Settings | Bounded global name array; addressability/duplicate checks only on current main book, prefix candidates, actual read/write targets; current binding validates matching character only. |
-| Optional Regex/environment | Global settings/array, current preset capability/array, and consumed enable/allow fields independently; active presets validate their current authorization/API container. |
-
-Use existing owner/decoder/limits/diagnostics. Actual binding, character/installation IDs, control credentials, and ledger integrity remain write authority. Prefix read failure is not evidence of no installation. Preserve full names for discovery/collision and raw bindings for CAS/confirmation. Invalid targets fail or express unknown coverage, never pretend empty/disabled/complete.
-
-Keep historical Binding/Ledger readers and envelope versions. Cached old Controllers may still use their original discovery range until Scripts updates; this is not atomic deletion of historical bytes. Add no diagnostic code/schema/alias/auto-repair for this change.
+The [owning specification](../compose/spec/workshop-tavern-read-validation-boundaries.md) states each read boundary.
 
 ### Retained safety boundaries
 
@@ -78,13 +68,7 @@ Preserve exact current character/write target/order, real Regex conflicts, disti
 
 Main-Worldbook writes submit the whole book even when changing selected switches; they preserve unrelated content as the apply preflight read it and verify the planned changes. An edit made elsewhere during the apply is replaced, as [capture read scopes](../compose/spec/workshop-tavern-capture-read-scope.md#freshness) describes. The Main-Worldbook editor refresh remains best-effort rather than a persistence-success gate. Same-character chat reload does not invalidate the character session.
 
-## Acceptance criteria
-
-Verify with actual owner/adapter paths: read-only capture across same-character chats/unrelated JSON/format/missing control/empty rules; historical display fallback; no non-prefix additional requests; prefix rename/orphan detection and corrupt control diagnostics; unrelated character/name corruption isolation with real target rejection; independent optional Regex/environment failures; preserved actual conflicts, role changes, persistence failure, normal apply, and refresh.
-
-An incomplete scan cannot report confirmed absence. Verify behavior at the narrowest layer without repeating the same assertions across mocks and integration layers. Owning specification carries delivery evidence; investigation-time tests are not proof of subsequent fixes.
-
-### Follow-up scenarios
+## Follow-up scenarios
 
 A1 examines a reproducible recovery gap after shared repairs. U1 examines unknown enabled renamed entries without selection, declared relationships that depend on their state, and whether logical removal is incorrectly presented as actual disable. Each is existing-behavior verification; add a minimal local repair only after a concrete failure.
 
