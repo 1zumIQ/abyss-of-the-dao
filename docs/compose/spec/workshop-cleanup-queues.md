@@ -1,7 +1,5 @@
 # Workshop cleanup Queues
 
-Target source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md). Assets owns complete upload expiry/private-object GC operations, repositories and tests; Publication owns its complete cleanup lifecycle and repositories; Script Review owns its report cleanup ledger, operation and repositories. Workshop Administration owns administrator recovery UI/access/audit orchestration and invokes the owning capability operations. Database supplies the one schema and shared transaction mechanisms, preserving authority/outbox/audit atomicity. App Queue/Cron endpoints bind configured sources and invoke these package operations; no business scanner, recovery orchestrator or repository remains App-local. This target does not claim completed source moves.
-
 ## Topology and ownership
 
 Asset expiry, Asset GC, Publication cleanup and Script Review report cleanup (added on 2026-10-29 by [#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350)) have independent environment-specific main Queues and DLQs, narrow codecs/handlers, consumer capacity, retries, leases and business state. Production names are `daoyuan-workshop-asset-expiry`, `daoyuan-workshop-asset-gc`, `daoyuan-workshop-publication-cleanup`, `daoyuan-workshop-script-review-report-cleanup` with `-dlq`; Preview inserts `preview` after `workshop`. Database stores logical topics only. Registry metadata has its [separate Queue](./workshop-registry-metadata-queue.md).
@@ -20,18 +18,13 @@ Domain producers create initial handoff; admin creates explicit recovery. Normal
 
 ## Capacity and failures
 
-| Lane | Batch | Timeout | Consumer concurrency | In-invocation concurrency | Max retries |
-| --- | ---: | ---: | ---: | --- | ---: |
-| Expiry | 20 | 5 seconds | 2 | 4 messages | 32 |
-| GC | 20 | 5 seconds | 4 | 4 messages | 32 |
-| Publication | 2 | 5 seconds | 2 | 2 batches, 2 items each | 100 |
-| Script Review reports | 4 | 5 seconds | 2 | 2 packages, 4 objects each | 32 |
+Each lane's batch size, batch timeout, consumer concurrency and retries are configured in `queues.consumers` of `apps/workshop/wrangler.jsonc`; in-invocation concurrency is in `apps/workshop/src/platform/providers/cloudflare/cleanup-consumers.ts`.
 
 Asset provider timeout is 45 seconds and lease five minutes. Publication advances at most four items per delivery and checks at most four Workflow runs with concurrency two. Script Review report cleanup deletes at most four due objects of one package per delivery with a 45-second provider timeout and no lease: each verified delete is idempotent and each settlement compares the row's state and failure count, so a duplicate delivery repeats only deletes ([report cleanup](./workshop-script-security-review.md#report-cleanup)). Retain narrow targeted operations, fresh environment/reference/object/lease/fence verification, exact DELETE+HEAD and quota settlement. No unbounded loops or general maintenance task framework.
 
 Database due/lease/backoff determines delay; use ceiling seconds clamped to 1..86400, rereading authority after long waits. Infrastructure uncertainty and poison payloads use 60-second retry; do not acknowledge uncertain claims/settlement or touch domain/R2 for invalid payloads. Each message decides ack/retry once, independent of other batch successes. Known nonretryable terminal domain failures acknowledge after reliable settlement.
 
-All main Queues and DLQs require 1209600-second retention (14 days). DLQs have no automatic consumer. Preflight blocks unsupported retention instead of silent degradation. Retry exhaustion/retention is transport state, not domain authority. Never create a second automatic age/attempt budget or resurrect overdue work from Cron.
+All main Queues and DLQs require 1209600-second retention (14 days). DLQs have no automatic consumer. Retry exhaustion/retention is transport state, not domain authority. Never create a second automatic age/attempt budget or resurrect overdue work from Cron.
 
 ## Two-hour reconciliation
 

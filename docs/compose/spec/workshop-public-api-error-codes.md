@@ -1,15 +1,6 @@
 # Workshop public API errors
 
-## Stable codes
-
-| Code | Meaning | Recovery |
-| --- | --- | --- |
-| `WORKSHOP_IMAGES_EMPTY` | Trusted current character has no available images | Use caller fallback; avoid tight retries |
-| `WORKSHOP_IMAGES_INVALID` | Installed ownership/inventory or image projection is unsafe | Do not use partial/stale data; inspect/reapply configuration |
-| `WORKSHOP_IMAGES_READ_FAILED` | Current host read could not complete | Retry after host/character/Workshop state changes |
-| `WORKSHOP_API_STALE` | Retained facade was terminated | Discover the current global facade again |
-
-Only `code` is public. Name, message, class identity, stack, cause and internal reasons/stages/IDs are not third-party contracts. `WORKSHOP_IMAGES_UNAVAILABLE` was retired before launch; do not add a parallel umbrella alias. Stable English codes carry meaning independently of localized UI. `getEntry()` uses its entry-specific codes in [the entry contract](./workshop-installed-entry-api-term-widget.md).
+The stable public codes and their handling are in the [third-party API guide](../../guides/daoyuan-workshop-api.md#typescript-and-supported-surface).
 
 ## Completion ownership
 

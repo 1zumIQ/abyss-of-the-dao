@@ -37,9 +37,9 @@ Keep the existing Workers Builds commands. Cloudflare runs them from the
 project root `apps/workshop`; they are defined only in the App's `package.json`
 and are not operator or agent commands:
 
-- Build: `pnpm cloudflare-builds:prepare`
-- Deploy: `pnpm cloudflare-builds:deploy`
-- Non-default branch version upload: `pnpm cloudflare-builds:upload`
+- Build: the `cloudflare-builds:prepare` script
+- Deploy: the `cloudflare-builds:deploy` script
+- Non-default branch version upload: the `cloudflare-builds:upload` script
 
 Preparation checks credential availability, builds hidden Vite source maps,
 stages JavaScript and maps in `apps/workshop/.sentry-sourcemaps`, injects Debug

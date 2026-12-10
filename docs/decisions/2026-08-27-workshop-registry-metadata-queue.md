@@ -20,11 +20,6 @@ Cleanup pending resend/overdue observation remains required. Registry periodic f
 
 ### 1. One new domain lane with isolated environments
 
-| Environment | Queue | DLQ |
-| --- | --- | --- |
-| Preview | `daoyuan-workshop-preview-registry-metadata` | `daoyuan-workshop-preview-registry-metadata-dlq` |
-| Production | `daoyuan-workshop-registry-metadata` | `daoyuan-workshop-registry-metadata-dlq` |
-
 Use the existing `WORKSHOP_REGISTRY_METADATA_QUEUE`, batch size one and
 concurrency one. Its consumer owns release publication, metadata updates,
 and descriptor renewal. PostgreSQL owns source revision, immutable input,
@@ -57,15 +52,13 @@ Local non-dry-run `workshop:deploy:publish:cloudflare:*`/`workshop:deploy:cloudf
 
 Remove maintenance Registry HTTP route/summary envelope, Preview relay/target providers/protection bypass, synthetic request, Vercel Cron, manual publish CLI/scripts, and their policy/budget/module entries. Preserve Publication's consumer-cache revalidation route because it is not maintenance.
 
-Empty initialization belongs only to the fixed database reset operator: under persisted read-only fence, send reconciliation to this same queue, await/authenticate exact Registry state, then release. Remove reset-only `registry:rebuild-empty:*`; add no second destructive entry.
-
 ## Complexity assessment
 
 The addition is one codec, producer, consumer router, and deployment hook. Development and hooks share strict Cloudflare Queue List/Push primitives; deployed runtime uses native binding. The queue carries at-least-once triggers while the existing ledger retains all durable authority. Do not split facts into factory/handler chains, combine cleanup lanes, or keep HTTP/Cron execution fallback.
 
 ## Supersession
 
-This supersedes Vercel Cron/maintenance CLI/Production relay scheduling in [local preview and Registry](./2026-07-20-workshop-local-preview-and-registry-index.md), direct-Registry/no-fourth-queue in [cleanup queues](./2026-08-16-workshop-cleanup-queues.md), and the retained HTTP plane in [compatibility sweep D6](./2026-08-19-workshop-prelaunch-historical-compat-sweep.md). Cleanup lane/outbox authority and safety remain unchanged.
+This supersedes Vercel Cron/maintenance CLI/Production relay scheduling in [local preview and Registry](./2026-07-20-workshop-local-preview-and-registry-index.md), direct-Registry/no-fourth-queue in [cleanup queues](./2026-08-16-workshop-cleanup-queues.md), and the retained HTTP plane in the pre-launch compatibility sweep (D6). Cleanup lane/outbox authority and safety remain unchanged.
 
 ## Consequences and external boundary
 

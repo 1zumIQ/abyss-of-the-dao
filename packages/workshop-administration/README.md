@@ -1,14 +1,6 @@
 # @daoyuan/workshop-administration
 
-[Project structure](../../docs/architecture/project-structure.md#42-workshop) records this package's ownership within the Workshop composition.
-
-## Owned capability
-
-The Workshop administration console: the management frame (navigation rail, list and detail frames, loading states) that Review's desk also renders in, the publisher, work, release, CardManifest, cleanup and Wiki management views with their data hooks, the console's contracts and route builders, and its server side (administration access policy and HTTP access errors, management navigation, CardManifest catalog and cleanup administration with scheduled maintenance). It consumes Workshop Governance's identity and moderation contracts and policy; Governance holds no view, so the packages that only authorize against it stay outside this console's change surface
-
-## Explicit entry examples
-
-`/domain`, `/routes`, `/server/access-policy`, `/server/cleanup/operations`, `/ui/admin-page`, `/ui/administration-list`, `/ui/administration-navigation`, `/ui/data/*`, `/ui/wiki/*`
+The root README's [repository structure](../../README.md#repository-structure) records this package's ownership.
 
 ## Wire lineages
 

@@ -377,6 +377,9 @@ function createEndedState(): WorkshopPreviewWorkerViewState {
   }));
 }
 
+// checkingState and incompleteState reuse `current` without reparsing because it is session
+// state this process already validated and froze. Never apply them to Worker, Registry, Tavern
+// or persisted input, which must pass its schema and freezeTree first.
 function checkingState(
   current: WorkshopPreviewWorkerViewState,
 ): WorkshopPreviewWorkerViewState {

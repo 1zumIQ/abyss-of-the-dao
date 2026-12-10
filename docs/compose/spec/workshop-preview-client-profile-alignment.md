@@ -1,7 +1,5 @@
 # Workshop preview client profile
 
-Target source owners are Domain for shared capacity contracts, Rules for deterministic eligibility, Previewer for the complete session/Worker/UI/profile lifecycle, Registry for authenticated acquisition/cache and repositories, and Tavern Runtime for Host execution. App entrypoints only bind configured package operations. Follow the [capability-package specification](../../architecture/capability-package-boundaries.md); this allocation does not claim all current source moves are complete.
-
 ## Shared capacity
 
 `WORKSHOP_TAVERN_PROTOCOL_LIMITS` is the authority for installation/apply closure: 768 packages and 10240 logical entries across source/target inventories, selections and evidence. Aggregate artifact bytes keep their separate budget, 160 MiB since the [script capacity budgets](./workshop-content-capacities.md#script-package-and-installation-budgets) (128 MiB before). Observed snapshots retain their separate record budget; their byte ceiling and the accumulated ReleaseDocument budget are separate 160 MiB limits sized like the artifact aggregate. These measure different byte sets, so Tavern preparation and fresh preflight also measure the complete required target before writing.
