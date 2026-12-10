@@ -15,9 +15,7 @@ const wikiProvider = ownServers ? undefined : process.env.DAOYUAN_WIKI_PLATFORM_
 // launcher, not on the operations CLI around it.
 const webServerCommand = wikiProvider === 'cloudflare'
   ? 'pnpm --filter @daoyuan/wiki dev:cloudflare'
-  : wikiProvider === 'vercel'
-    ? 'pnpm --filter @daoyuan/wiki dev:vercel:preview'
-    : 'node --import tsx tooling/dev/run-development.ts';
+  : 'node --import tsx tooling/dev/run-development.ts';
 
 /**
  * Suites whose evidence the development servers cannot give. Each runs only in
