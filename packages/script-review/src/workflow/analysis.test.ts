@@ -791,10 +791,13 @@ describe('Script Review analysis core', () => {
     });
   });
 
-  it('refuses a malformed durable input', async () => {
+  it('refuses a malformed durable input under its own tag and reason', async () => {
     const analysis = harness();
-    await expect(analysis.run({ schemaVersion: 1, data: {} }))
-      .rejects.toMatchObject({ cause: { issues: [expect.objectContaining({ path: ['data', 'attemptId'] })] } });
+    await expect(analysis.run({ schemaVersion: 1, data: {} })).rejects.toMatchObject({
+      _tag: 'ScriptReviewWorkflowInputError',
+      reason: 'input_invalid',
+      cause: { issues: [expect.objectContaining({ path: ['data', 'attemptId'] })] },
+    });
     expect(analysis.steps).toEqual([]);
   });
 

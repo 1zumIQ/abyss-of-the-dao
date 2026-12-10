@@ -643,9 +643,15 @@ export type WikiGenerationLaneInterruption = Readonly<{
   finishedAt: number;
 }>;
 
-/** A lane's Workflow input is not one this version reads; retrying cannot change that. */
+/**
+ * A lane's Workflow input is not one this version reads; retrying cannot
+ * change that. Its tag and reason name the run's failure record; the
+ * decoder's issues are its cause.
+ */
 export class WikiGenerationInputError extends Error {
   override readonly name = 'WikiGenerationInputError';
+  readonly _tag = 'WikiGenerationInputError';
+  readonly reason = 'input_invalid';
 }
 
 const POLICIES = {
@@ -715,7 +721,9 @@ export async function runWikiGenerationLane(
   runtime: WikiGenerationLaneRuntime,
 ): Promise<WikiGenerationLaneResult> {
   const decoded = wikiGenerationWorkflowInputCodec.safeDecode(payload);
-  if (!decoded.success) throw new WikiGenerationInputError('Wiki generation Workflow input is invalid');
+  if (!decoded.success) {
+    throw new WikiGenerationInputError('Wiki generation Workflow input is invalid', { cause: decoded.error });
+  }
   const input = decoded.data.data;
   const identity = { runId: input.runId, lane: input.lane, packageId: input.packageId, version: input.version };
   const release = { packageId: input.packageId, version: input.version };
