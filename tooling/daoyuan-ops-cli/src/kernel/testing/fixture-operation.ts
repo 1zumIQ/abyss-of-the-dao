@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, realpathSync, watch } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, unwatchFile, watchFile } from 'node:fs';
 
 import { blocked } from '@daoyuan/cli/operation';
 import { z } from 'zod';
@@ -56,11 +55,12 @@ export default defineOperation(fixtureContract, async (input, context) => {
         const release = context.environment.DAOYUAN_FIXTURE_RELEASE!;
         const released = () => {
           if (!existsSync(release)) return;
-          watcher.close();
+          unwatchFile(release, released);
           resolvePromise();
         };
-        // macOS reports no changes under a symlinked path such as /var, so watch the real one.
-        const watcher = watch(realpathSync(dirname(release)), released);
+        // A status watch, not a file-system event stream: macOS starts a stream
+        // late and never reports a file created before it started.
+        watchFile(release, { interval: 20 }, released);
         // The supervisor records the step as started before this runs, so the file may already exist.
         released();
       }));
