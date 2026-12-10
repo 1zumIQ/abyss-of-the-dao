@@ -55,6 +55,7 @@ export function showWorkshopBootstrapFailure(
             tapToDismiss: false,
           });
         })
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The click only presents the copy result; the failure itself was already reported under this ID before the notice showed.
         .catch(() => undefined);
     };
     frame.toast('error', `${message} ${tavernText(
@@ -68,6 +69,7 @@ export function showWorkshopBootstrapFailure(
       preventDuplicates: true,
       onclick: copy,
     });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The bootstrap reported this failure before showing the notice; Toastr is a host plugin that may be absent or broken, and a throw here would escape the bootstrap's failure handler.
   } catch {
     // Host presentation is best effort; the entrypoint reports the original error.
   }

@@ -1819,6 +1819,7 @@ export function createSillyTavernWorkshopAdapter(
       }, timers, () => {
         try {
           close?.call(scope);
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Closing aborts the scope's remaining reads after the capture settled; a bridge that cannot close leaves only reads its own deadlines end.
         } catch {
           // Cleanup cannot replace the capture's own result.
         }
