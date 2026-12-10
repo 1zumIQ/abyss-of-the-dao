@@ -1,6 +1,5 @@
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { access, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -23,58 +22,47 @@ function developmentEnvironment(): Readonly<Record<string, string>> {
 
 describe('Cloudflare development runtime', () => {
   it('materializes runtime variables only for the action lifetime', async () => {
-    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-dev-runtime-'));
-    const devVarsPath = join(projectRoot, '.dev.vars');
-    try {
-      await withCloudflareDevelopmentVariables(
-        projectRoot,
-        developmentEnvironment(),
-        async () => {
-          const contents = await readFile(devVarsPath, 'utf8');
-          expect(contents).toContain(
-            "DAOYUAN_AUTH_ORIGIN='DAOYUAN_AUTH_ORIGIN-value'",
-          );
-        },
-      );
-      await expect(access(devVarsPath)).rejects.toMatchObject({ code: 'ENOENT' });
-    } finally {
-      await rm(projectRoot, { recursive: true, force: true });
-    }
+    const directory = await withCloudflareDevelopmentVariables(
+      developmentEnvironment(),
+      async (configPath) => {
+        const directory = dirname(configPath);
+        await expect(readFile(join(directory, '.dev.vars'), 'utf8')).resolves.toContain(
+          "DAOYUAN_AUTH_ORIGIN='DAOYUAN_AUTH_ORIGIN-value'",
+        );
+        return directory;
+      },
+    );
+    await expect(access(directory)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('cleans runtime variables when the action fails', async () => {
-    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-dev-runtime-'));
-    const devVarsPath = join(projectRoot, '.dev.vars');
-    try {
-      const failure = new Error('fixture failure');
-      await expect(withCloudflareDevelopmentVariables(
-        projectRoot,
-        developmentEnvironment(),
-        async () => {
-          throw failure;
-        },
-      )).rejects.toBe(failure);
-      await expect(access(devVarsPath)).rejects.toMatchObject({ code: 'ENOENT' });
-    } finally {
-      await rm(projectRoot, { recursive: true, force: true });
-    }
+    let directory = '';
+    const failure = new Error('fixture failure');
+    await expect(withCloudflareDevelopmentVariables(
+      developmentEnvironment(),
+      async (configPath) => {
+        directory = dirname(configPath);
+        throw failure;
+      },
+    )).rejects.toBe(failure);
+    await expect(access(directory)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('refuses to overwrite an existing runtime variables file', async () => {
-    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-dev-runtime-'));
-    const devVarsPath = join(projectRoot, '.dev.vars');
-    try {
-      await writeFile(devVarsPath, 'owned-by-developer\n', 'utf8');
-      await expect(withCloudflareDevelopmentVariables(
-        projectRoot,
-        developmentEnvironment(),
-        async () => undefined,
-      )).rejects.toMatchObject({ cause: { code: 'EEXIST' } });
-      await expect(readFile(devVarsPath, 'utf8')).resolves.toBe(
-        'owned-by-developer\n',
+  it('keeps overlapping launches on separate runtime files', async () => {
+    const environment = developmentEnvironment();
+    await withCloudflareDevelopmentVariables(environment, async (firstConfigPath) => {
+      const firstVars = join(dirname(firstConfigPath), '.dev.vars');
+      await withCloudflareDevelopmentVariables({
+        ...environment,
+        DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:4000',
+      }, async (secondConfigPath) => {
+        await expect(readFile(join(dirname(secondConfigPath), '.dev.vars'), 'utf8')).resolves.toContain(
+          "DAOYUAN_AUTH_ORIGIN='http://127.0.0.1:4000'",
+        );
+      });
+      await expect(readFile(firstVars, 'utf8')).resolves.toContain(
+        "DAOYUAN_AUTH_ORIGIN='DAOYUAN_AUTH_ORIGIN-value'",
       );
-    } finally {
-      await rm(projectRoot, { recursive: true, force: true });
-    }
+    });
   });
 });

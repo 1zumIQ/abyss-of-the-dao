@@ -11,6 +11,7 @@ import vinext from 'vinext';
 import { workshopResponseStoreAdapter } from './tooling/build/response-store-adapter';
 import { stageScriptReviewImageContext } from './tooling/deployment/script-review-image';
 import { resolveCloudflareFlagshipAppId } from './tooling/environment/cloudflare-environment';
+import { WORKSHOP_DEVELOPMENT_CONFIG_PATH_VARIABLE } from './tooling/environment/cloudflare-development-runtime';
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
@@ -261,10 +262,7 @@ export default defineConfig(({ command }) => ({
   base: command === 'serve' ? WORKSHOP_DEVELOPMENT_ASSET_BASE : '/',
   server: {
     watch: {
-      // The development launcher writes .dev.vars just before Vite starts and
-      // removes it on exit. The watcher can report that write after startup,
-      // and the Cloudflare plugin restarts the server on a .dev.vars change,
-      // racing its own first Worker request and failing the start.
+      // Managed development reads variables from a private directory instead.
       ignored: [fileURLToPath(new URL('./.dev.vars', import.meta.url))],
     },
   },
@@ -315,7 +313,13 @@ export default defineConfig(({ command }) => ({
     }),
     cloudflare({
       config: (config) => {
+        const developmentConfigPath = process.env[WORKSHOP_DEVELOPMENT_CONFIG_PATH_VARIABLE];
         return {
+          // Wrangler resolves local secrets relative to userConfigPath. Vite
+          // still watches the checked-in config through configPath.
+          ...(command === 'serve' && developmentConfigPath
+            ? { userConfigPath: developmentConfigPath }
+            : {}),
           ...(process.env.DAOYUAN_WORKSHOP_SENTRY_ENABLED
             ? { vars: {
                 ...config.vars,
