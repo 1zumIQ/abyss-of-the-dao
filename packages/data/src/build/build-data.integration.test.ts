@@ -34,6 +34,16 @@ import { publicApplauseCharacterRegistryCodec } from '../applause/applause-chara
 import { monorepoRoot } from '@daoyuan/data/paths';
 import { termSummaryFileCodec } from '@daoyuan/data/term-summaries';
 
+// Newly registered card inputs may not have Git history before their first
+// commit, and walking this repository's history for the newest source commit
+// took about half of the dataset build test. Timestamp policy is tested in
+// build-data-timestamps.test.ts; these builds date every source at the epoch,
+// as a checkout without history and SOURCE_DATE_EPOCH=0 does.
+vi.mock('@daoyuan/data/catalog-sources', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/data/catalog-sources')>(),
+  getGeneratedAtForSourceFiles: () => new Date(0),
+}));
+
 const root = process.cwd();
 const manualOverlayPath = path.join(root, 'data/catalog/character-overrides.json');
 const extractionSettingPath = path.join(root, 'data/catalog/extraction-settings.json');
@@ -320,9 +330,6 @@ describe('real data build', () => {
     fs.mkdirSync(path.dirname(staleCharacterPath), { recursive: true });
     fs.writeFileSync(staleCharacterPath, '{"stale":true}\n', 'utf8');
 
-    // Newly registered card inputs may not have Git history before their first
-    // commit. Timestamp policy is tested separately; this test proves artifacts.
-    vi.stubEnv('SOURCE_DATE_EPOCH', '0');
     try {
       // Run the build in-process: spawning `pnpm build:data` adds a second
       // module-graph load whose cost multiplies under parallel turbo load.
@@ -482,7 +489,6 @@ describe('real data build', () => {
       )
         .toEqual(generatedTreeHashes(path.join(testOutputRoot, 'generated')));
     } finally {
-      vi.unstubAllEnvs();
       fs.rmSync(testOutputRoot, { recursive: true, force: true });
     }
   }, 120_000);

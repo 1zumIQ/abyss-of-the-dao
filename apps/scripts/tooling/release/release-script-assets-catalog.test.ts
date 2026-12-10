@@ -10,6 +10,19 @@ import { catalogDataPackageRoot } from '@daoyuan/data/paths';
 import { expect, it, vi, type TestContext } from 'vitest';
 import { resolveScriptReleaseArgs, runScriptRelease } from './release-script-assets';
 
+// The catalog's generatedAt is its newest source commit. Finding that commit
+// walks this repository's history with whole-tree diffs, which took most of
+// this test's minute; build-data-timestamps.test.ts proves that provenance. Here the
+// sources are taken to be as old as the checked-in catalog.
+const sourceHistory = vi.hoisted(() => ({ newestCommitAt: undefined as Date | undefined }));
+vi.mock('@daoyuan/data/catalog-sources', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/data/catalog-sources')>(),
+  getGeneratedAtForSourceFiles: () => {
+    if (sourceHistory.newestCommitAt === undefined) throw new Error('The fixture sets the source history');
+    return sourceHistory.newestCommitAt;
+  },
+}));
+
 const catalogIndex = 'generated/catalog/v54/index.json';
 
 function createCatalogRelease({ onTestFinished }: TestContext) {
@@ -36,13 +49,13 @@ function createCatalogRelease({ onTestFinished }: TestContext) {
   const index = datasetIndexCodec.decode(JSON.parse(originalIndex) as unknown).data;
   const publishAssets = vi.fn(async () => undefined);
   const generate = async () => {
-    vi.stubEnv('SOURCE_DATE_EPOCH', String(Date.parse(index.generatedAt) / 1000));
+    sourceHistory.newestCommitAt = new Date(index.generatedAt);
     const buildLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
       await buildCatalogData({ outputRoot: checkout });
     } finally {
       buildLog.mockRestore();
-      vi.unstubAllEnvs();
+      sourceHistory.newestCommitAt = undefined;
     }
   };
   const release = (channel: 'preview' | 'prod', {
