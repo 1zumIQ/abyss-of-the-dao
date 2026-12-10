@@ -110,7 +110,11 @@ async function get(path: string, request: Request): Promise<unknown> {
         redirect: 'error',
         signal,
       });
-      const read: unknown = await answer.json().catch(() => null);
+      const read: unknown = await answer.json().catch((error: unknown) => {
+        // A body that is not JSON is judged by its status below; a read cut off by the deadline or the network is not.
+        if (error instanceof SyntaxError) return null;
+        throw error;
+      });
       return { response: answer, json: read };
     }, { signal: request.signal, timeoutMs: REQUEST_TIMEOUT_MS, waitedFor: `Cloudflare API ${path}`, runner: request.runner }));
   } catch (error) {

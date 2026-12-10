@@ -182,6 +182,7 @@ export function serveCatalogRequest(
     }
     const unavailable = catalogRequestUnavailability();
     if (unavailable === null || response.status < 500) return response;
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The failed render body is replaced by the unavailable answer, whose failure is already logged; a body that refuses to cancel is cleanup only.
     await response.body?.cancel().catch(() => undefined);
     return answerUnavailable(request, unavailable, startedAt, now);
   });

@@ -26,7 +26,10 @@ export async function settleAnimations(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await Promise.all(document.getAnimations()
       .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
-      .map((animation) => animation.finished.catch(() => undefined)));
+      // A canceled animation rejects `finished` with an AbortError; it has settled all the same.
+      .map((animation) => animation.finished.catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
+      })));
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
 }

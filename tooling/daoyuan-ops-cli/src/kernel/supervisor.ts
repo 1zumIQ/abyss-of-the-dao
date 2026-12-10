@@ -468,6 +468,7 @@ const runTarget = Effect.fn('ops-cli.run-target')(function* (
   // Descendants that outlive the worker would hold the log pipes open; one
   // that left the process group is cut off after a short drain.
   killProcessGroup(child);
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A worker killed at its deadline closes its pipes early, so the drain can end in a premature close; the target's outcome comes from the worker's messages, and this wait only bounds how long its last log lines may take.
   yield* Effect.promise(() => logged.then(() => undefined, () => undefined)).pipe(
     Effect.timeoutOrElse({ duration: LOG_DRAIN_MS, orElse: () => Effect.void }),
   );
@@ -594,7 +595,8 @@ async function superviseRun(
     if (targetRun.interrupted) interrupted = true;
   }
   run.log.end();
-  await finished(run.log).catch(() => undefined);
+  // An unwritable run log reaches the CLI's failure envelope instead of an envelope pointing at a broken log.
+  await finished(run.log);
 
   const status = fanOut
     ? worstStatus(Object.values(results).map((result) => result.status))

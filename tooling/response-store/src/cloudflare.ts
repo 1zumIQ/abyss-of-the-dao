@@ -83,6 +83,16 @@ export type CloudflareClient = Readonly<{
   bucket(name: string): CacheBucket;
 }>;
 
+/** The parsed body, or null when it is not JSON; a body that cannot be read (network, deadline) still rejects. */
+async function readJsonBody(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+}
+
 export function createCloudflareClient({
   accountId,
   token,
@@ -98,7 +108,10 @@ export function createCloudflareClient({
       headers,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    const parsed = envelopeSchema.safeParse(await response.json().catch(() => null));
+    const body = await readJsonBody(response).catch((error: unknown) => {
+      throw new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: the response could not be read`, { cause: error });
+    });
+    const parsed = envelopeSchema.safeParse(body);
     if (!response.ok || !parsed.success || !parsed.data.success) {
       const details = parsed.success && parsed.data.errors?.length
         ? parsed.data.errors.map(({ code, message }) => `${code ?? 'error'}: ${message}`).join('; ')

@@ -1,14 +1,5 @@
 {
   "daoyuan-effect/no-patched-time": {
     "src/failure-phase.test.ts": 1
-  },
-  "daoyuan-errors/no-silent-swallow": {
-    "src/browser-sentry-loader.ts": 2,
-    "src/error-reporting-preference.ts": 1,
-    "src/failure-phase.ts": 2,
-    "src/failure-report.ts": 1,
-    "src/invocation.ts": 1,
-    "src/response-lifecycle.ts": 1,
-    "src/server.ts": 1
   }
 }
