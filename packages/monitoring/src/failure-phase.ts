@@ -132,30 +132,43 @@ export function transferFailurePhase(source: unknown, target: unknown): void {
   if (recorded !== undefined) phases().set(target, recorded);
 }
 
+/** Milliseconds on a monotonic clock: what a failure phase's elapsed time is measured on. */
+export type MonotonicMillis = () => number;
+
+const monotonicMillis: MonotonicMillis = () => performance.now();
+
+/**
+ * Runs `operation` as a named phase: a failure records the phase and its
+ * elapsed time on `now` (the first, deepest phase wins). Tests pass their own
+ * `now`; Effect code takes `withFailurePhase`, which reads the `Clock`.
+ */
 export async function runFailurePhase<Result>(
   phase: string,
   operation: () => Result | Promise<Result>,
+  now: MonotonicMillis = monotonicMillis,
 ): Promise<Result> {
   return traceOperation(phase, async () => {
-    const startedAt = performance.now();
+    const startedAt = now();
     try {
       return await operation();
     } catch (error) {
-      recordFailurePhase(error, phase, performance.now() - startedAt);
+      recordFailurePhase(error, phase, now() - startedAt);
       throw error;
     }
   });
 }
 
+/** The synchronous form of `runFailurePhase`. */
 export function runFailurePhaseSync<Result>(
   phase: string,
   operation: () => Result,
+  now: MonotonicMillis = monotonicMillis,
 ): Result {
-  const startedAt = performance.now();
+  const startedAt = now();
   try {
     return operation();
   } catch (error) {
-    recordFailurePhase(error, phase, performance.now() - startedAt);
+    recordFailurePhase(error, phase, now() - startedAt);
     throw error;
   }
 }

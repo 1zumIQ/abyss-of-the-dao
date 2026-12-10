@@ -5356,6 +5356,12 @@ importers:
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../cli
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../../packages/effect-kit
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       jsonc-parser:
         specifier: 'catalog:'
         version: 3.3.1
