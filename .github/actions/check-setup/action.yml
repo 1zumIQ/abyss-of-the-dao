@@ -27,7 +27,7 @@ runs:
 
     - name: Install dependencies
       shell: bash
-      run: pnpm install --frozen-lockfile --no-runtime --prefer-offline
+      run: bash tooling/agent-environment/bootstrap.sh --ci
 
     # The base entry holds the cache of the last planned checkout. A pull
     # request finds its own latest entry first, then dev-cf's.

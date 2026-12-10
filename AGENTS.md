@@ -19,4 +19,7 @@ Hooks and tests enforce the mechanical rules: pnpm only, the commit subject form
 | Time, retries, cancellation or failure handling | [Writing code with Effect](./docs/development/effect.md) |
 | Game versions | [Maintenance guide](./docs/operations/maintenance.md) |
 | Operator commands (`pnpm -s daoyuan …`) | The [`daoyuan-cli` skill](./.agents/skills/daoyuan-cli/SKILL.md) |
+| Development setup, running or debugging services | [Local development](./README.md#local-development); also [cloud development](./docs/operations/cloud-development.md) for Claude Code Cloud, Codex Cloud or CI |
 | Releases and deploys | [Contributions and releases](./README.md#contributions-and-releases) |
+
+Run commands from the repository root.

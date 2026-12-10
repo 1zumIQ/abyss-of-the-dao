@@ -61,7 +61,6 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
         "DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH",
         "NODE_ENV"
       ],
@@ -84,7 +83,6 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
         "NODE_ENV"
       ],
       "inputs": [
@@ -132,7 +130,6 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
         "NODE_ENV"
       ],
       "inputs": [
@@ -167,7 +164,6 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
         "NODE_ENV"
       ],
       "inputs": [

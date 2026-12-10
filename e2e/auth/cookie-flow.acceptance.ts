@@ -3,9 +3,6 @@ import { writeFile } from 'node:fs/promises';
 import { expect, test, type BrowserContext, type FrameLocator, type Page, type Request } from '@playwright/test';
 import { DAOYUAN_WIKI_LEGAL_VERSION, decodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 import { startCookieAuthFixture } from '../fixtures/cookie-auth-server';
-import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
-
-skipUnavailableCloudWebkit('Cookie flow');
 
 for (const withoutOpener of [false, true]) {
   test(`native cross-site iframe OAuth confirms a real session ${withoutOpener ? 'after returning without an opener' : 'with an opener'}`, async ({ browserName, context, page }, testInfo) => {
