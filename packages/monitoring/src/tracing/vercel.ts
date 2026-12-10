@@ -11,6 +11,15 @@ export async function traceOperation<Result>(
   return operation();
 }
 
+/** No span to make active: `start` is not called, and the caller runs the work where it is. */
+export function startActiveOperationSpan(
+  _name: string,
+  _start: () => void,
+  _attributes?: OperationAttributes,
+): OperationSpan {
+  return { end: () => undefined };
+}
+
 export function startOperationSpan(_name: string, _attributes?: OperationAttributes): OperationSpan {
   return { end: () => undefined };
 }
