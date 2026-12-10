@@ -34,6 +34,10 @@ type StickyHostEvent = { type: 'target-changed' | 'storage-conflict'; message: C
 type HostEvent = StickyHostEvent | { type: 'progress'; message: CreatorMessage }
   | { type: 'pending-changed' } | { type: 'operation-state'; cancellable: boolean };
 type OpeningRecovery = { pending: OpeningPending; step: number };
+type ChatMetadata = OpeningCapture['metadata'];
+type MetadataBaseline = { memory: ChatMetadata; server: ChatMetadata };
+/** The metadata to save, and the page fields whose deletion it saves. */
+type MetadataWrite = { metadata: ChatMetadata; removed: string[] };
 export type OpeningRecoveryAction = 'continue' | 'generate' | 'replace-worldbook';
 const jsonEqual = (a: unknown, b: unknown) => canonicalizeJson(a) === canonicalizeJson(b);
 const OPENING_PLACEHOLDER = '[重塑仙缘]';
@@ -160,6 +164,12 @@ function hasParsedReply(message: OpeningMessage, pending: OpeningTwoPending): bo
   return hasOwnReply(message, pending) && hasMvuReplyData(message);
 }
 
+/** The text and active variables a player sees and continues from. */
+function sameReplyContent(a: OpeningMessage, b: OpeningMessage): boolean {
+  return a.mes === b.mes && (a.swipe_id ?? 0) === (b.swipe_id ?? 0) && jsonEqual(a.swipes ?? null, b.swipes ?? null)
+    && jsonEqual(messageValues(a), messageValues(b));
+}
+
 function hasOwnWorldbook(book: OpeningWorldbook, pending: OpeningPending): boolean {
   return [book, ...Object.values(book.entries)].some((value, index) => {
     const extra = jsonObjectSchema.safeParse(value.extra);
@@ -167,6 +177,25 @@ function hasOwnWorldbook(book: OpeningWorldbook, pending: OpeningPending): boole
     return receipt.success && receipt.data.data.attemptId === pending.attemptId
       && receipt.data.data.avatar === pending.target.avatar && receipt.data.data.chatId === pending.target.chatId;
   });
+}
+
+/**
+ * Keeps each field Opening does not own from the side that changed it since
+ * `baseline`, a deletion included. A field neither side changed keeps the
+ * saved value, or the page's when only the page has it, such as a field the
+ * host initialized but has not saved yet. Without a baseline, saved values win.
+ */
+function mergeChatMetadata(memory: ChatMetadata, server: ChatMetadata, baseline: MetadataBaseline | null): ChatMetadata {
+  const same = (a: ChatMetadata, b: ChatMetadata, key: string) => Object.hasOwn(a, key) === Object.hasOwn(b, key)
+    && (!Object.hasOwn(a, key) || jsonEqual(a[key], b[key]));
+  const merged: ChatMetadata = {};
+  for (const key of new Set([...Object.keys(memory), ...Object.keys(server)])) {
+    const source = baseline && !same(server, baseline.server, key) ? server
+      : baseline && !same(memory, baseline.memory, key) ? memory
+        : Object.hasOwn(server, key) ? server : memory;
+    if (Object.hasOwn(source, key)) merged[key] = source[key]!;
+  }
+  return merged;
 }
 
 function originalChatConflicts(server: OpeningCapture, memory: OpeningCapture, target: OpeningTarget): string[] {
@@ -229,7 +258,9 @@ export async function createCharacterCreatorSession(
   let activeOperation: { scope: HostOperationScope; cancellable: boolean } | null = null;
   let inFlight: Promise<void> | null = null;
   let preparing: OpeningTarget | OpeningTwoPending | null = null;
-  let preGenerationMetadata: { memory: OpeningCapture['metadata']; server: OpeningCapture['metadata'] } | null = null;
+  // The page and saved metadata as this operation last saw them agree, so a
+  // later difference shows which side changed a field Opening does not own.
+  let metadataBaseline: MetadataBaseline | null = null;
   const emit = (event: HostEvent) => {
     if (event.type === 'target-changed' || event.type === 'storage-conflict') sticky.set(event.type, event);
     for (const listener of listeners) listener(event);
@@ -356,8 +387,9 @@ export async function createCharacterCreatorSession(
       return server;
     };
     const selected = baseline.metadata.quickReply;
-    const saved = (await readInitialChat()).metadata.quickReply;
-    if (selected === undefined || saved === undefined || jsonEqual(selected, saved)) return;
+    const initial = await readInitialChat();
+    const saved = initial.metadata.quickReply;
+    if (selected === undefined || saved === undefined || jsonEqual(selected, saved)) return initial;
 
     // Let Tavern persist its own selection. An unchanged server value cannot prove which copy is newer.
     const recheckAt = scope.timers.now() + QUICK_REPLY_SAVE_GRACE_MS;
@@ -365,12 +397,14 @@ export async function createCharacterCreatorSession(
       assertActive(scope);
       return scope.timers.now() >= recheckAt || undefined;
     }));
-    const confirmed = (await readInitialChat()).metadata.quickReply;
+    const server = await readInitialChat();
+    const confirmed = server.metadata.quickReply;
     const current = adapter.capture().metadata.quickReply;
     if (confirmed === undefined || current === undefined || !jsonEqual(confirmed, selected) || !jsonEqual(current, selected)) {
       throw new CreatorError('The Quick Reply selection differs from the saved chat. Check the selection and try again.', undefined,
         'The Quick Reply selection could not be confirmed. Changed fields: /chatMetadata/quickReply.');
     }
+    return server;
   };
   const assertDraftCurrent = () => {
     assertCurrent();
@@ -513,7 +547,7 @@ export async function createCharacterCreatorSession(
     clearLegacyPending(pending);
     await recovery!.clear();
     setRecovery(null);
-    preGenerationMetadata = null;
+    metadataBaseline = null;
     try { adapter.notifySkippedMvu(pending.mvu?.skipped ?? []); }
     catch { console.warn('The opening was saved; these fields were not written to MVU:', pending.mvu?.skipped ?? []); }
     emit({ type: 'progress', message: { key: reload ? 'Opening saved. Refreshing chat.' : 'Opening saved. Recovery records were cleaned up.' } });
@@ -545,17 +579,20 @@ export async function createCharacterCreatorSession(
       throw new CreatorError('The opening worldbook could not be confirmed.');
     }
   };
-  const mergeMetadata = (memory: OpeningCapture, server: OpeningCapture, pending: OpeningPending) => {
-    const metadata = { ...memory.metadata, ...server.metadata };
-    // Native generation may advance timed effects before its debounced save.
-    if (preGenerationMetadata && memory.metadata.timedWorldInfo !== undefined
-      && jsonEqual(preGenerationMetadata.memory.timedWorldInfo ?? null, preGenerationMetadata.server.timedWorldInfo ?? null)
-      && !jsonEqual(memory.metadata.timedWorldInfo, preGenerationMetadata.memory.timedWorldInfo ?? null)
-      && jsonEqual(server.metadata.timedWorldInfo ?? null, preGenerationMetadata.server.timedWorldInfo ?? null)) {
-      metadata.timedWorldInfo = memory.metadata.timedWorldInfo;
+  // Start observes the chat before preparing MVU; Resume and Retry at their first read.
+  // A page that cannot be captured fails the next step that needs it.
+  const observeMetadata = (server: OpeningCapture, replace = false) => {
+    if (metadataBaseline && !replace) return;
+    try { metadataBaseline = { memory: adapter.capture().metadata, server: server.metadata }; }
+    catch {
+      // Without a baseline the merge keeps saved values, as before; the opening's own capture reports the page failure.
+      metadataBaseline = null;
     }
+  };
+  const mergeMetadata = (memory: OpeningCapture, server: OpeningCapture, pending: OpeningPending): MetadataWrite => {
+    const metadata = mergeChatMetadata(memory.metadata, server.metadata, metadataBaseline);
     if (metadata.world_info === pending.worldbookName) delete metadata.world_info;
-    return metadata;
+    return { metadata, removed: Object.keys(memory.metadata).filter((key) => !Object.hasOwn(metadata, key)) };
   };
   // A rejected native write can already have taken effect. Its receipt decides
   // whether to continue; keep the write error when confirmation also fails.
@@ -579,19 +616,22 @@ export async function createCharacterCreatorSession(
     return confirm();
   };
   const saveOpeningMessage = (
-    scope: HostOperationScope, pending: OpeningPending, message: OpeningMessage, metadata: OpeningCapture['metadata'],
+    scope: HostOperationScope, pending: OpeningPending, message: OpeningMessage, { metadata, removed }: MetadataWrite,
     verify: (server: OpeningCapture) => void,
   ) => confirmWrite(scope, async () => {
     await checked(scope, () => adapter.setMessage(pending.target, message));
-    await checked(scope, () => adapter.saveChat(scope, metadata));
+    await checked(scope, () => adapter.saveChat(scope, metadata, removed));
   }, async () => {
     const server = await checked(scope, () => adapter.readChat(scope, pending.target));
     verify(server);
+    // The page now holds what was saved.
+    observeMetadata(server, true);
     return server;
   });
   const commitSingle = async (scope: HostOperationScope, pending: OpeningSinglePending) => {
     preparing = null;
     let server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
+    observeMetadata(server);
     // The marker was saved together with this attempt's first turn and MVU.
     // Once present in the persisted target, never initialize it again: native
     // MVU may already have added its status bar or changed that message's state.
@@ -628,6 +668,7 @@ export async function createCharacterCreatorSession(
     let pending = initial;
     preparing = null;
     let server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
+    observeMetadata(server);
     if (hasOwnCompletion(server.message, pending)) {
       await maintainBook(scope, pending.worldbookName);
       await finish(scope, pending, false); return;
@@ -666,14 +707,16 @@ export async function createCharacterCreatorSession(
       await checked(scope, () => adapter.setMessage(pending.target, synced));
       // Stale floor-zero memory can also hold an outdated chat worldbook binding.
       const syncedMetadata = mergeMetadata(memory, server, pending);
-      if (!Object.hasOwn(server.metadata, 'world_info')) delete syncedMetadata.world_info;
-      adapter.setMetadata(syncedMetadata);
+      if (!Object.hasOwn(server.metadata, 'world_info')) delete syncedMetadata.metadata.world_info;
+      adapter.setMetadata(syncedMetadata.metadata, syncedMetadata.removed);
+      observeMetadata(server, true);
       memory = adapter.capture();
       requireBaseline(pending, memory);
     }
     preparing = pending;
     if (pending.firstText === null) {
-      preGenerationMetadata = { memory: memory.metadata, server: server.metadata };
+      // Native generation may advance timed effects before its debounced save.
+      observeMetadata(server);
       emit({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
       const firstText = await cancellableStep(scope, () => adapter.generate(scope, uuidv4(),
         '根据当前预设和世界书规则，结合第零楼的开局资料与情景撰写开局首轮。', pending.setupText));
@@ -736,6 +779,12 @@ export async function createCharacterCreatorSession(
     requireBaseline(pending, server);
     memory = adapter.capture();
     requireMvuReply(memory);
+    // The save below writes the page's whole chat. A processed reply already
+    // saved with other content is newer than this page, so keep it and recovery.
+    if (server.reply && hasParsedReply(server.reply, pending) && !sameReplyContent(server.reply, memory.reply!)) {
+      throw new CreatorError('The saved first turn changed in another window. Refresh the chat, then continue the opening.', undefined,
+        'The saved first turn changed in another window. Refresh the chat, then continue the opening. Changed fields: /reply.');
+    }
     // Native MVU owns floor one's variables. Finalization changes only the setup
     // text/receipt and saves the current chat; it never restores that reply's data.
     const message = structuredClone(server.message);
@@ -810,8 +859,8 @@ export async function createCharacterCreatorSession(
     },
     start(values: OpeningDraft, step: number): Promise<void> {
       return single('opening start', async (scope) => {
+        metadataBaseline = null;
         if (activeRecovery) return commit(scope, activeRecovery);
-        preGenerationMetadata = null;
         // A saved draft may keep a first turn that breaks the format rules; Start refuses it as a rule.
         const parsed = openingDraftSchema.safeParse(values);
         if (!parsed.success) throw new OpeningRuleError(openingSchemaIssueCode(parsed.error.issues[0]!));
@@ -821,7 +870,7 @@ export async function createCharacterCreatorSession(
         assertDraftCurrent();
         const baseline = adapter.capture();
         preparing = baseline.target;
-        await verifyStartingChat(scope, baseline);
+        observeMetadata(await verifyStartingChat(scope, baseline));
         const variables = messageValues(baseline.message);
         if (!Object.hasOwn(variables, 'schema')) {
           throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.');
@@ -842,6 +891,7 @@ export async function createCharacterCreatorSession(
     },
     resume: (): Promise<void> => single('opening resume', async (scope) => {
       if (!activeRecovery) throw new CreatorError('The current chat has no pending opening.');
+      metadataBaseline = null;
       await commit(scope, activeRecovery);
     }),
     // The UI can offer Continue immediately. Use the recorded chat and book to
@@ -860,6 +910,7 @@ export async function createCharacterCreatorSession(
     },
     retryWithNewWorldbook: (): Promise<void> => single('opening retry', async (scope) => {
       if (!activeRecovery) throw new CreatorError('The current chat has no pending opening.');
+      metadataBaseline = null;
       const { pending: old, step } = activeRecovery;
       const server = await cancellableStep(scope, () => adapter.readChat(scope, old.target));
       const memory = adapter.capture();
@@ -900,7 +951,7 @@ export async function createCharacterCreatorSession(
     },
     reloadDraft: async () => {
       const restored = await loadDraft();
-      preGenerationMetadata = null; initialError = null;
+      metadataBaseline = null; initialError = null;
       sticky.delete('storage-conflict');
       if (draftEpoch.ended && !session.ended) draftEpoch = session.child('draft epoch');
       return restored;
