@@ -1,5 +1,5 @@
 # Gitignored local configuration copied into Codex- and Claude-managed worktrees.
-# List files explicitly; setup-worktree.sh also uses these paths for fallback copies.
+# List files explicitly. Platform worktree support copies them; bootstrap never does.
 .env
 .env.local
 .env.sentry-build-plugin

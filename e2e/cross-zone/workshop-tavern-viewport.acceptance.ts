@@ -2,9 +2,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { installWorkshopBootstrap, type TavernFixture } from '../fixtures/workshop-tavern';
 import { startWorkshopViewportServer, type WorkshopViewportServer } from '../fixtures/workshop-viewport-server';
 import { tauriLayoutContractStyles } from '../fixtures/tavern-layout-contract';
-import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
-
-skipUnavailableCloudWebkit('Workshop runtime');
 
 let server: WorkshopViewportServer;
 type Insets = { top: number; right: number; bottom: number; left: number };

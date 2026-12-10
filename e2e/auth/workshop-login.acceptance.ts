@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { startCookieAuthFixture } from '../fixtures/cookie-auth-server';
-import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
-
-skipUnavailableCloudWebkit('DPoP');
 
 for (const transport of ['cookie', 'dpop'] as const) {
   for (const entry of ['settings', 'inline', 'download'] as const) {

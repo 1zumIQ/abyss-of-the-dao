@@ -24,10 +24,7 @@ import {
 import { build } from 'esbuild';
 import { createHash, createPublicKey, verify, type JsonWebKey } from 'node:crypto';
 import path from 'node:path';
-import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
 import { openHostDocument } from '../fixtures/host-document';
-
-skipUnavailableCloudWebkit('DPoP');
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '../..');
 const BUNDLE_PATH = '/__e2e__/daoyuan-applause-external-auth.js';
