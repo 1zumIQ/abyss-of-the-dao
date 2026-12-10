@@ -1,8 +1,6 @@
-import * as Effect from 'effect/Effect';
-import * as TestClock from 'effect/testing/TestClock';
 import { describe, expect, it, vi } from 'vitest';
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
@@ -266,11 +264,6 @@ function probe(
     observedAtEpochMilliseconds,
     runner === undefined ? {} : { runner },
   );
-}
-
-/** Sleeps still waiting on a virtual clock, such as a deadline nobody stopped. */
-function pendingSleeps(clock: TestRunner): number {
-  return clock.runner.runSync(TestClock.testClockWith((testClock) => Effect.sync(() => testClock.stateUnsafe().sleeps.length)));
 }
 
 // Readiness failures carry no code: the stage named in the message is what the
@@ -726,7 +719,7 @@ describe('Workshop Registry production readiness', () => {
         signal: expect.objectContaining({ aborted: true }),
       });
       expect(blob.readCurrentPointerFresh).not.toHaveBeenCalled();
-      expect(pendingSleeps(clock)).toBe(0);
+      expect(clock.pendingSleeps()).toBe(0);
     } finally {
       await clock.dispose();
     }

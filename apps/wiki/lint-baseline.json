@@ -1,7 +1,5 @@
 {
   "daoyuan-effect/no-patched-time": {
-    "src/app/api/v1/characters/applause/route.test.ts": 3,
-    "src/app/testing/integration/applause-dpop-consumer.test.ts": 3,
     "src/app/testing/integration/public-json-cache.test.ts": 1,
     "tooling/build/vinext/response-store-transport.test.ts": 1
   },

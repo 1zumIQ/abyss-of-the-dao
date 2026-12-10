@@ -14,6 +14,8 @@ export type EffectTestClock = Readonly<{
   runner: () => EffectRunner;
   /** Waits for the next sleep on the virtual clock; see `TestRunner.nextWakeUp`. */
   nextWakeUp: () => Promise<number>;
+  /** How many sleeps wait on the virtual clock; see `TestRunner.pendingSleeps`. */
+  pendingSleeps: () => number;
   /** Wraps a tree so its timed work runs on the virtual clock. */
   Provider: (props: Readonly<{ children?: ReactNode }>) => ReactNode;
   /** Moves the virtual clock inside `act` and lets every woken render settle. */
@@ -43,6 +45,7 @@ export function installEffectTestClock(): EffectTestClock {
   return {
     runner: () => test().runner,
     nextWakeUp: () => test().nextWakeUp(),
+    pendingSleeps: () => test().pendingSleeps(),
     Provider: ({ children }) => createElement(EffectRunnerProvider, { runner: test().runner, children }),
     advance: (duration) => act(() => test().advance(duration)),
   };

@@ -23,6 +23,11 @@ export type TestRunner = Readonly<{
    * the clock: `await test.advance(await test.nextWakeUp())`.
    */
   nextWakeUp: () => Promise<number>;
+  /**
+   * How many sleeps wait on the virtual clock right now. Zero after an owner
+   * stops says it left no deadline or retry behind.
+   */
+  pendingSleeps: () => number;
   /** Interrupts whatever is still running. Call it when the test ends. */
   dispose: () => Promise<void>;
 }>;
@@ -35,6 +40,7 @@ export type TestRunner = Readonly<{
  */
 export function makeTestRunner(): TestRunner {
   const runtime = ManagedRuntime.make(TestClock.layer());
+  const clockState = () => runtime.runSync(TestClock.testClockWith((clock) => Effect.sync(() => clock.stateUnsafe())));
   return {
     runner: {
       runFork: (effect, options) => runtime.runFork(effect, options),
@@ -43,11 +49,12 @@ export function makeTestRunner(): TestRunner {
     },
     advance: (duration) => runtime.runPromise(TestClock.adjust(duration)),
     nextWakeUp: () => vi.waitFor(() => {
-      const { timestamp, sleeps } = runtime.runSync(TestClock.testClockWith((clock) => Effect.sync(() => clock.stateUnsafe())));
+      const { timestamp, sleeps } = clockState();
       const earliest = sleeps[0];
       if (earliest === undefined) throw new Error('Nothing sleeps on the virtual clock yet');
       return earliest[0] - timestamp;
     }),
+    pendingSleeps: () => clockState().sleeps.length,
     dispose: () => runtime.dispose(),
   };
 }

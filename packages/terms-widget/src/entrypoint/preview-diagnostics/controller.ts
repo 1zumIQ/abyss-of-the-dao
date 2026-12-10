@@ -7,7 +7,7 @@ import {
   type HostOperationScope,
 } from '@daoyuan/tavern-runtime/host-operations';
 import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/embed/host/parent-window';
-import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import {
   loadTermWidget,
   type TermWidgetLoaderEvent,
@@ -15,7 +15,6 @@ import {
 } from '../loader-core';
 import type { WidgetInstance } from '../runtime';
 import { isAdmissibleDeclaredOrigin } from '../embed-origin-policy';
-import { windowTimers } from '../window-timers';
 import {
   applyLoaderEvent,
   beginPreviewDiagnosticsRun,

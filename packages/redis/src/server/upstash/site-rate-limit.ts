@@ -63,6 +63,7 @@ class DenialCache extends Map<string, number> {
 const runtimes = new Map<string, {
   url: string;
   token: string;
+  runner: EffectRunner | undefined;
   admit: SiteRequestLimiter;
 }>();
 
@@ -79,7 +80,8 @@ export function createUpstashSiteRateLimiter(
     throw new TypeError('Invalid site rate-limit environment');
   }
   const existing = runtimes.get(environment);
-  if (existing?.url === url && existing.token === token) return existing.admit;
+  // A limiter whose deadlines run on another runner (a test's virtual clock) is not reused.
+  if (existing?.url === url && existing.token === token && existing.runner === runner) return existing.admit;
 
   const deadline = createRedisOperationDeadline(attemptDeadlineMs, {
     operation: 'site_rate_limit',
@@ -161,6 +163,6 @@ export function createUpstashSiteRateLimiter(
       retryAfterSeconds: Math.max(1, Math.ceil((result.reset - Date.now()) / 1_000)),
     };
   };
-  runtimes.set(environment, { url, token, admit });
+  runtimes.set(environment, { url, token, runner, admit });
   return admit;
 }
