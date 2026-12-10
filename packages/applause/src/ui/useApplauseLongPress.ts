@@ -129,6 +129,7 @@ function tryVibrate(durationMs: number, input: ActiveInput | undefined): void {
   if (input?.kind !== 'pointer' || input.pointerType !== 'touch') return;
   try {
     navigator.vibrate?.(durationMs);
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Haptics are optional; a frame or WebView whose vibrate() refuses by throwing must never interrupt the gesture.
   } catch {
     // Haptics are best-effort and never affect the gesture.
   }
@@ -227,6 +228,7 @@ export function useApplauseLongPress({
       if (input.target?.hasPointerCapture(input.pointerId)) {
         input.target.releasePointerCapture(input.pointerId);
       }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasePointerCapture throws NotFoundError once the pointer is gone or the node detached, which is the released state we want.
     } catch {
       // The node may already be detached or the browser may have canceled it.
     }
@@ -421,6 +423,7 @@ export function useApplauseLongPress({
     if (input?.kind === 'pointer') {
       try {
         input.target?.setPointerCapture(input.pointerId);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- setPointerCapture throws NotFoundError when the pointer ended before authorization settled; capture only adds drift tolerance.
       } catch {
         // Pointer capture is a drift-tolerance enhancement, not a requirement.
       }

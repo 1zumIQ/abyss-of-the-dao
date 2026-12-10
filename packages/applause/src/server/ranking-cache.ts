@@ -121,15 +121,16 @@ export function createApplauseRankingCache(options: {
   ): Promise<void> {
     const ttl = cacheTtlSeconds(snapshot, closed);
     if (ttl < 1) return;
+    const encoded = isFullSnapshot(snapshot)
+      ? encodeApplauseRankingResponse(snapshot)
+      : encodeApplauseWeeklyResponse(snapshot);
     try {
-      const encoded = isFullSnapshot(snapshot)
-        ? encodeApplauseRankingResponse(snapshot)
-        : encodeApplauseWeeklyResponse(snapshot);
       await options.cache.set(key, encoded, {
         name,
         tags,
         ttl,
       });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The cache's contract is best effort: a refused or unavailable Runtime Cache put (no Workers cache outside a request) only costs the next miss one Redis read.
     } catch {
       // Runtime Cache is a cost optimization, never an availability dependency.
     }

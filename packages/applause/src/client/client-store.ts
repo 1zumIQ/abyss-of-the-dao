@@ -4,6 +4,7 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
 import { createLifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
+import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 
@@ -165,7 +166,7 @@ function legacyRunner(env: ApplauseClientEnvironment): EffectRunner | undefined 
   return runnerOnTimers({
     now: monoNow,
     setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-    clearTimeout: (timer) => { clearTimeout(timer as Parameters<typeof clearTimeout>[0]); },
+    clearTimeout: (timer) => { clearTimeout(timer); },
   });
 }
 
@@ -307,6 +308,7 @@ function computeFreshness(
 }
 
 function safeJson(response: Response): Promise<unknown> {
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A truncated, aborted or non-JSON body reads as null, which every caller already handles as an unreadable response (a write becomes applauseUnconfirmed); the server records the request itself.
   return response.json().catch(() => null);
 }
 
@@ -384,6 +386,8 @@ export class ApplauseStore implements ApplauseStorePort {
   private readonly rankingListeners = new Set<() => void>();
   private readonly quotaListeners = new Set<() => void>();
   private readonly actionFailureListeners = new Set<(failure: ApplauseActionFailure) => void>();
+  /** A broken listener throws on every failure, so the store reports it once. */
+  private actionFailureListenerDefectReported = false;
   /** Advanced each time a batch is sealed; pending applause belongs to the current value. */
   private writeSequence = 1;
   /** Writes a service cooldown stopped tracking; their outcome is still reported when they settle. */
@@ -519,6 +523,7 @@ export class ApplauseStore implements ApplauseStorePort {
   private removeQuotaSession(): void {
     try {
       this.quotaStorage?.removeItem(APPLAUSE_QUOTA_STORAGE_KEY);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Session Storage is refused in private mode and storage-partitioned frames; the quota record only dedupes requests and restores the UI.
     } catch {
       // Storage is a best-effort request dedupe and UI restoration layer.
     }
@@ -612,6 +617,7 @@ export class ApplauseStore implements ApplauseStorePort {
         APPLAUSE_QUOTA_STORAGE_KEY,
         encodeApplauseQuotaSessionRecord(record),
       );
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Two expected failures keep the last stored record: Session Storage refused (private mode, partitioned frames, quota), and a record the codec rejects while a new day's account window lands before the character windows follow; the in-memory marker still dedupes this page's requests and the next write stores the settled record.
     } catch {
       // Keep the in-memory marker when storage is unavailable.
     }
@@ -1174,8 +1180,13 @@ export class ApplauseStore implements ApplauseStorePort {
     for (const listener of [...this.actionFailureListeners]) {
       try {
         listener(failure);
-      } catch {
-        // A failure observer cannot change the store's outcome.
+      } catch (error) {
+        // A failure observer cannot change the store's outcome or stop the
+        // other observers, so its own failure goes to the page's handler.
+        if (!this.actionFailureListenerDefectReported) {
+          this.actionFailureListenerDefectReported = true;
+          reportDefect(new Error('Applause action failure listener threw', { cause: error }));
+        }
       }
     }
   }
@@ -1443,6 +1454,7 @@ export class ApplauseStore implements ApplauseStorePort {
     );
     try {
       this.quotaChannel?.postMessage(message);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- postMessage throws on a channel already closed by dispose; cross-tab quota hints are optional and never affect write authority.
     } catch {
       // Cross-tab quota hints are optional and never affect write authority.
     }
@@ -1457,6 +1469,7 @@ export class ApplauseStore implements ApplauseStorePort {
     );
     try {
       this.quotaChannel?.postMessage(message);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- postMessage throws on a channel already closed by dispose; cross-tab quota hints are optional and never affect write authority.
     } catch {
       // Cross-tab quota hints are optional and never affect write authority.
     }
