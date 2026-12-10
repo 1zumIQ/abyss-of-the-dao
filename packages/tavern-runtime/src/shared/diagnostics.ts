@@ -39,6 +39,7 @@ export function diagnoseTavernHostFailure(error: unknown): Pick<
           : {}),
       };
     }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Only a foreign error's getter throws here; the original failure is still delivered, classified as unexpected-error.
   } catch {
     // A foreign error getter must not prevent delivery of the original failure.
   }

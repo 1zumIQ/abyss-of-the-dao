@@ -682,8 +682,9 @@ function stopAttemptCharacterChange(attempt: ConnectionAttempt | null): void {
   if (!attempt) return;
   try {
     attempt.stopCharacterChange();
-  } catch {
-    // Lifecycle cleanup is best-effort per resource; never expose host errors.
+  } catch (error) {
+    // Cleanup continues; a bridge that cannot unsubscribe may keep calling a closed attempt.
+    failHostOperation('lifecycle unsubscription', error);
   }
   attempt.stopCharacterChange = () => undefined;
 }
@@ -700,6 +701,7 @@ function openAttemptTransport(
   transport.defer(() => {
     try {
       port.close();
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Closing a port whose peer was transferred or already closed is the expected end of a transport, not a failure.
     } catch {
       // The transferred peer may already have invalidated this channel.
     }
@@ -1039,8 +1041,9 @@ function runningContentRead(state: HostState): ContentRuntimeAttempt | null {
 function stopContentRuntimeRefresh(state: HostState): void {
   try {
     state.stopCharacterRefresh?.();
-  } catch {
+  } catch (error) {
     // Publishing must still fail closed if a stale bridge cannot unsubscribe.
+    failHostOperation('content runtime lifecycle unsubscription', error);
   }
   state.stopCharacterRefresh = null;
   state.characterPoolPreparation?.stop();
@@ -1134,7 +1137,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
         () => state.contentRuntime.characters.randLegacy(seed),
       ),
       state.contentRuntime.scanTerms,
-      (error) => failHostOperation('character pool preparation', error),
+      (error, operation) => failHostOperation(operation ?? 'character pool preparation', error),
       (names) => state.contentRuntime.characterEntries(names),
     );
   } catch (error) {
@@ -1828,8 +1831,9 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
   owner.defer(() => {
     try {
       controller.invalidate();
-    } catch {
-      // Continue disposing the session even if a host adapter misbehaves.
+    } catch (error) {
+      // Continue disposing the session; actions it failed to end may still run.
+      failHostOperation('controller invalidation', error);
     }
   });
   const attempt: ConnectionAttempt = {
