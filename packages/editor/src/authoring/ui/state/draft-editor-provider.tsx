@@ -36,6 +36,7 @@ import {
 import { getEditorShell } from '../api/editor-shell';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { DraftWebMcpProvider } from '../webmcp/DraftWebMcpProvider';
+import { reportDraftNavigationReplayFailure } from './unanswered-failures';
 import type { DraftReleaseCommandResult } from './release-command';
 import {
   DraftMutationCoordinator,
@@ -87,6 +88,11 @@ function browserNavigation(browser: Window): BrowserNavigation | null {
     || typeof (candidate as Partial<BrowserNavigation>).addEventListener !== 'function'
   ) return null;
   return candidate as BrowserNavigation;
+}
+
+/** Restoring or replaying a held traversal ends this way when the editor unmounts first. */
+function editorClosedBeforeReplay(): DOMException {
+  return new DOMException('The draft editor closed before the navigation was replayed', 'AbortError');
 }
 
 const PUBLICATION_POLL_INTERVAL = '5 seconds';
@@ -491,10 +497,10 @@ export function DraftEditorProvider({
           await result.committed;
           // A later navigation or a stopped load may abort the replay after it
           // committed; the browser then shows wherever that one led.
-          void result.finished.catch(() => undefined);
+          void result.finished.catch(reportDraftNavigationReplayFailure);
           // A replay the browser refuses leaves the author on this page with
           // their changes saved, which is the outcome of declining to leave.
-        })().catch(() => undefined).finally(() => {
+        })().catch(reportDraftNavigationReplayFailure).finally(() => {
           navigationPending.current = false;
           setFlushPendingNavigation(false);
         });
@@ -616,7 +622,7 @@ export function DraftEditorProvider({
       const origin = currentMarker!;
       const intendedDestination = destination!;
       const restored = new Promise<void>((resolve, reject) => {
-        restoring = { target: origin, resolve, reject: () => reject(new Error('restore failed')) };
+        restoring = { target: origin, resolve, reject: () => reject(editorClosedBeforeReplay()) };
       });
       history.go(-delta);
 
@@ -627,14 +633,14 @@ export function DraftEditorProvider({
           replaying = {
             target: intendedDestination,
             resolve,
-            reject: () => reject(new Error('replay failed')),
+            reject: () => reject(editorClosedBeforeReplay()),
           };
         });
         history.go(delta);
         await replayed;
         // Restoring or replaying rejects only when the provider unmounts, and
         // then nobody is left to navigate.
-      })().catch(() => undefined).finally(() => {
+      })().catch(reportDraftNavigationReplayFailure).finally(() => {
         navigationPending.current = false;
         setFlushPendingNavigation(false);
       });

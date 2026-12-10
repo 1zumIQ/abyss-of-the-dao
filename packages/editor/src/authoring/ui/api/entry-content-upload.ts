@@ -60,6 +60,7 @@ export async function cancelEntryContentUpload(uploadIntentId: string, timing: R
  * to expire on the server, and the caller reports the failure that matters.
  */
 function releaseFailedIntent(uploadIntentId: string, timing: RequestTiming): Promise<void> {
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a courtesy release: the server expires the intent anyway, and the caller reports the upload or attach failure that matters
   return cancelEntryContentUpload(uploadIntentId, timing).catch(() => undefined);
 }
 
