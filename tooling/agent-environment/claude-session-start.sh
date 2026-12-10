@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+session_cwd=''
+if [[ ! -t 0 ]]; then
+  session_cwd="$(node -e '
+    let input = "";
+    process.stdin.on("data", (chunk) => { input += chunk; });
+    process.stdin.on("end", () => {
+      try { process.stdout.write(String(JSON.parse(input).cwd || "")); } catch {}
+    });
+  ')"
+fi
+cd "${session_cwd:-$PWD}"
+
+repo_root="$(git rev-parse --show-toplevel)"
+git_dir="$(cd "$(git rev-parse --git-dir)" && pwd -P)"
+common_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+cloud=false
+if [[ "${CLAUDE_CODE_REMOTE:-}" == 'true' ]]; then
+  cloud=true
+elif [[ "$git_dir" == "$common_dir" ]]; then
+  exit 0
+fi
+
+state="$git_dir/daoyuan-agent-environment"
+lock="$state/session-start.lock"
+success="$state/session-start.success"
+log="$state/session-start.log"
+invocation="$state/session-start.$$.invocation"
+mkdir -p "$state"
+: >"$invocation"
+trap 'rm -f "$invocation"' EXIT
+
+lock_is_live() {
+  local owner
+  owner="$(cat "$lock/pid" 2>/dev/null || true)"
+  if [[ -z "$owner" ]]; then
+    [[ -n "$(find "$lock" -maxdepth 0 -mmin -1 2>/dev/null)" ]]
+    return
+  fi
+  ps -p "$owner" -o command= 2>/dev/null | grep -q 'claude-session-start'
+}
+
+claim_lock() {
+  mkdir "$lock" 2>/dev/null || return 1
+  printf '%s\n' "$$" >"$lock/pid"
+}
+
+reclaim_lock() {
+  local mutex="$lock.reclaim"
+  if ! mkdir "$mutex" 2>/dev/null; then
+    [[ -n "$(find "$mutex" -maxdepth 0 -mmin +1 2>/dev/null)" ]] && rmdir "$mutex" 2>/dev/null
+    return 1
+  fi
+  local status=1
+  if ! lock_is_live; then
+    rm -rf "$lock"
+    claim_lock && status=0
+  fi
+  rmdir "$mutex"
+  return "$status"
+}
+
+wait_for_setup() {
+  local waited=0
+  while lock_is_live && ((waited < 1080)); do
+    sleep 2
+    ((waited += 2))
+  done
+  if [[ "$success" -nt "$invocation" ]]; then
+    printf 'DaoYuan bootstrap completed in another session (log: %s).\n' "$log"
+    exit 0
+  fi
+  if lock_is_live; then
+    printf 'DaoYuan bootstrap is still running in another session; inspect %s.\n' "$log" >&2
+  else
+    printf 'DaoYuan bootstrap did not complete in another session; inspect %s and rerun pnpm bootstrap%s.\n' \
+      "$log" "$([[ "$cloud" == 'true' ]] && printf ':cloud')" >&2
+  fi
+  exit 1
+}
+
+if ! claim_lock; then
+  reclaim_lock || wait_for_setup
+fi
+trap 'rm -rf "$lock"; rm -f "$invocation"' EXIT
+
+if [[ "$cloud" == 'true' ]]; then
+  set -- --cloud
+else
+  set --
+fi
+
+if bash "$repo_root/tooling/agent-environment/bootstrap.sh" "$@" >"$log" 2>&1; then
+  touch "$success"
+  printf 'DaoYuan bootstrap completed (log: %s).\n' "$log"
+else
+  status=$?
+  printf 'DaoYuan bootstrap failed with exit %s; inspect %s or rerun pnpm bootstrap%s.\n' \
+    "$status" "$log" "$([[ "$cloud" == 'true' ]] && printf ':cloud')" >&2
+  exit "$status"
+fi

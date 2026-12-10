@@ -4,7 +4,7 @@
   "tasks": {
     "test:e2e:transport": {
       "dependsOn": ["transit"],
-      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
+      "env": ["CI", "NODE_ENV"],
       "inputs": [
         "package.json",
         "tsconfig.json",

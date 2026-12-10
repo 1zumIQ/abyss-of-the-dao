@@ -102,11 +102,16 @@ Wiki's tasks.
 ## Local development
 
 Use the pnpm version in root `package.json`; `devEngines.runtime` pins the Node.js
-runtime. Install the declared dependencies from the repository root:
+runtime. Bootstrap the declared dependencies, resolver toolchain, browsers and
+public Tavern test fixtures from the repository root:
 
 ```bash
-pnpm install --frozen-lockfile
+pnpm bootstrap
 ```
+
+Rerun bootstrap after branch, dependency or toolchain changes. For cloud
+bootstrap, platform setup, caches and CI, follow the
+[cloud development runbook](./docs/operations/cloud-development.md).
 
 `pnpm exec node --version` reports the Node.js version used by workspace scripts.
 CI uses `--no-runtime` after provisioning that version separately. If a local
@@ -131,10 +136,14 @@ Example files contain placeholders that must be filled with development/Preview
 values.
 
 ```bash
-pnpm dev                                    # All Cloudflare zones; ports 3000–3004
-pnpm -s daoyuan dev start --zone wiki       # Wiki only (repeat --zone for several)
-pnpm -s daoyuan dev start --zone workshop   # Workshop Cloudflare runtime
-pnpm -s daoyuan dev start --clean           # Free the ports and clear .next/dev first
+pnpm start                                  # Background: all zones plus readiness; ports 3000–3004
+pnpm start -- --zone=wiki                   # Background: Wiki only (repeat --zone for several)
+pnpm dev                                    # Foreground: all Cloudflare zones
+pnpm -s daoyuan dev start --zone workshop   # Foreground: Workshop Cloudflare runtime
+pnpm start -- --clean                       # Free the ports and clear .next/dev first
+pnpm services status                        # Launcher and zone readiness
+pnpm services logs                          # Tail the managed development log
+pnpm services stop                          # Stop only this checkout's managed launcher
 # Optional: DAOYUAN_DEV_PORT_OFFSET=1000 shifts all dev ports/origins (all Cloudflare zones)
 ```
 
@@ -143,13 +152,9 @@ ownership. `dev start` streams the
 servers' output instead of writing a JSON envelope. A single zone still gets the
 local origins of all five, so its rewrites to zones that are not running fail.
 
-In a cloud container, set `XDG_CONFIG_HOME=/workspace/.onboarding-cache/config`
-and create that directory so Wrangler can write its local configuration. Many
-cloud Linux images lack `libGLESv2.so.2`; `pnpm verify:local:cloud` sets
-`DAOYUAN_CLOUD_SKIP_WEBKIT=true`, which skips the WebKit tests and still runs the
-Chromium tests. Turbo passes the standard proxy variables (`HTTP_PROXY`,
-`HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`) through
-`globalPassThroughEnv`; never commit proxy values or credentials.
+Turbo passes the standard proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`,
+`ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`) through `globalPassThroughEnv`; never
+commit proxy values or credentials.
 
 Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App
@@ -255,8 +260,9 @@ command hook). Each task's inputs name exactly those files, so an edit to a
 package's source or tests reruns only the tasks that read it. `pnpm check`,
 `pnpm test` and `pnpm check:affected` run all five.
 
-`pnpm test:smoke:native-lint` checks the installed lint and compiler tools.
-It runs serially at the end of `pnpm verify:local` in the pre-push hook, after
+`pnpm verify` is the complete local acceptance gate; pre-push invokes it as
+`pnpm verify:local`. `pnpm test:smoke:native-lint` checks the installed lint and
+compiler tools. It runs serially at the end of that gate, after
 the other checks and tests have finished. `pnpm check` and the CI unit suites
 exclude this smoke test so its temporary source fixtures cannot interfere with
 parallel tests.
@@ -389,8 +395,11 @@ The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, the capability browser suites, the Tavern
 transport regression, and Cloudflare HTTP and production browser
 regressions. Wait for final hook exit status; truncated output is not success.
-The gate is built to fail only on real faults. `check:test` caps each of its
-eight parallel Vitest runs at a third of the cores (`VITEST_MAX_WORKERS`, which
+The gate is built to fail only on real faults. `check:static` defaults to
+`DAOYUAN_CHECK_STATIC_CONCURRENCY=100%`; `test` and `check:test` default to
+`DAOYUAN_CHECK_TEST_CONCURRENCY=8`. Set these to smaller values on constrained
+VMs without changing the checks. `check:test` caps each of its
+parallel Vitest runs at a third of the cores (`VITEST_MAX_WORKERS`, which
 a caller may set), since one worker per core each oversubscribed the machine
 until 30 s tests timed out. The pre-push hook sets `DAOYUAN_BROWSER_RETRIES=1`,
 so a browser test retries once and Playwright reports it as flaky; other runs
