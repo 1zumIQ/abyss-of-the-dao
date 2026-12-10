@@ -59,16 +59,6 @@ link/environment-pull fallbacks when required local files are absent, ensures
 the configured Rust/WASM toolchain, and installs Playwright Chromium. It does
 not install dependencies inside these third-party repositories or start hosts.
 
-To add only the new extension checkout to an otherwise prepared worktree, run
-this while `third-party/ST-Prompt-Template` is absent:
-
-```bash
-mkdir -p third-party
-git clone --single-branch --branch main \
-  https://github.com/zonde306/ST-Prompt-Template.git \
-  third-party/ST-Prompt-Template
-```
-
 Cloning ST-Prompt-Template does not install or enable it in a Tavern host. Follow
 its [upstream installation instructions](https://github.com/zonde306/ST-Prompt-Template#installation)
 when a reproduction requires the extension. Its
