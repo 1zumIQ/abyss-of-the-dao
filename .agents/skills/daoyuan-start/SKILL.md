@@ -1,60 +1,48 @@
 ---
 name: daoyuan-start
-description: Start DaoYuan development services, synchronize a cloud or local checkout, wait for readiness, and inspect logs. Use as the Codex Cloud Start Skill or whenever an agent needs to run the project.
+description: Start DaoYuan development services, wait for readiness and inspect logs. Use as the Codex Cloud Start Skill or whenever an agent needs to run the project.
 ---
 
 # Start DaoYuan
 
-Work from the repository root. Read `AGENTS.md` and
-`docs/operations/cloud-development.md` when configuration is missing.
+Run from the repository root. Follow the
+[local development guide](../../../README.md#local-development); in a cloud task,
+also follow the [cloud runbook](../../../docs/operations/cloud-development.md).
 
-1. Synchronize the current checkout. This is required in a new Codex Cloud task
-   because repository refresh preserves caches without rerunning installation:
+1. Synchronize the checkout after a repository refresh or dependency change:
 
    ```bash
    pnpm bootstrap:cloud  # Cloud task
    pnpm bootstrap        # Local checkout
    ```
 
-2. Start the existing development launcher in the background and wait for every
-   selected zone:
+2. Start the existing launcher and wait for readiness:
 
    ```bash
    pnpm start
-   # Or one zone:
-   pnpm start -- --zone=wiki
+   # Or select zones with: pnpm start -- --zone=wiki
    ```
 
-   `pnpm dev` is the foreground equivalent; do not start a second launcher over
-   the same configured ports.
-
-3. Confirm readiness and report the selected loopback origins:
+3. Confirm readiness:
 
    ```bash
    pnpm services status
    ```
 
-   Wiki defaults to `http://127.0.0.1:3000`, Workshop to `3001`, Scripts to
-   `3002`, Check IP to `3003`, and Notifications to `3004`. A configured
-   `DAOYUAN_DEV_PORT_OFFSET` shifts every port.
-
-4. On failure, inspect without printing environment files or secrets:
+4. On failure, inspect logs without reading or printing environment files:
 
    ```bash
    pnpm services logs
    ```
 
-   Workshop development needs isolated Preview configuration and a non-Production
-   database. Do not substitute Production values. Missing provider access is a
-   configuration limitation, not a reason to claim readiness or skip required
-   tests.
+   Missing provider configuration is a limitation to report, not a reason to
+   claim readiness or substitute Production credentials.
 
-5. Stop only the launcher owned by this checkout when finished:
+5. When finished, stop only this checkout's managed launcher:
 
    ```bash
    pnpm services stop
    ```
 
-For the minimal cloud acceptance check, run `pnpm smoke:cloud`. For change
-acceptance, use the README's checks-by-change table and `pnpm verify` when the
-full gate is required.
+Use the README's checks-by-change table for change acceptance. The cloud runbook
+defines the additional cloud smoke test.
