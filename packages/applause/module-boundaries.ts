@@ -35,9 +35,11 @@ export default {
     'applause.build': ['applause.server.redis.scripts'],
     'applause.client': [
       'content.character.registry',
+      'effect-kit.defect',
       'effect-kit.lifetime',
       'effect-kit.react',
       'effect-kit.run',
+      'effect-kit.timer-port',
       'effect-kit.timer-runner',
       'i18n.core',
       'i18n.react',

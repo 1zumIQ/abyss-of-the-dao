@@ -49,6 +49,7 @@ describe('browser Auth facade login', () => {
     stopStartedFacades();
     await stopAuthTestClock();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('allows initially blocked Safari storage to reach login and submits immediately after its grant', async () => {
@@ -407,6 +408,8 @@ describe('browser Auth facade login', () => {
     } satisfies AuthAdapterFailure;
     harness.answerStorageAccess({ attempted: true, granted: true });
     harness.respondOnce('embed-sync', async () => ({ kind: 'failure', failure }));
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
     const { facade, results, failures } = startFacade(harness, 'wiki-iframe', { reporterThrows: true });
     await loginThroughEmbedPopup(harness, facade);
 
@@ -416,6 +419,10 @@ describe('browser Auth facade login', () => {
     });
     expect(failures).toEqual([failure]);
     expect(harness.requests('embed-bootstrap')).toEqual([]);
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      message: 'Browser Auth failure reporter threw',
+      cause: expect.objectContaining({ message: 'reporter failed' }),
+    }));
   });
 
   it('keeps failed manual confirmation bounded by the original login deadline', async () => {
