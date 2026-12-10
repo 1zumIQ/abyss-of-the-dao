@@ -23,7 +23,7 @@ export const characterEntryForm: EditorEntryForm<'character'> = {
         size="sm"
         variant="outline"
         disabled={!editable || pending !== null}
-        onClick={() => void convert('worldbook').catch(() => undefined)}
+        onClick={() => convert('worldbook')}
       >
         {pending === 'convert' ? (
           <LoadingIcon data-icon="inline-start" />
