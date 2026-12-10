@@ -245,7 +245,9 @@ describe('Workshop business API site quota on a slow or failing Redis', () => {
   });
 
   it.each(entryPoints)('fails the %s closed with an actionable 503 when Redis never replies', async (_kind, business, send) => {
-    // Vitest's timers do not drive AbortSignal.timeout, so the deadline uses a faked one.
+    // @daoyuan/redis bounds each Upstash attempt with AbortSignal.timeout
+    // (createRedisOperationDeadline) and takes no runner yet; Vitest's timers
+    // do not drive it, so the deadline uses a faked one.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
       const controller = new AbortController();

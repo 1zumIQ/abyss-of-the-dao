@@ -1,11 +1,12 @@
 import handler from 'vinext/server/fetch-handler';
-import * as Data from 'effect/Data';
 import type { InvocationMarker } from '@daoyuan/monitoring/invocation';
 import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 
 import {
-  runWorkshopScheduledMaintenance,
-} from '@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance';
+  createWorkshopScheduledPass,
+  MAINTENANCE_CRON,
+  RECONCILIATION_CRON,
+} from '@/app/workshop/api/internal/maintenance/_lib/scheduled-pass';
 import {
   loadWorkshopImageAssetMaintenanceOperations,
 } from '@/app/workshop/api/assets/_lib/maintenance-operations';
@@ -27,12 +28,6 @@ import { workshopRegistryMetadataQueueNames } from '@/platform/registry-metadata
 import {
   refreshWorkshopConsumerPages,
 } from '@/platform/providers/cloudflare/maintenance-request';
-import {
-  reconcileWorkshopWorkflows,
-} from '@/platform/providers/cloudflare/workflow-reconciliation';
-import {
-  startScheduledWikiPublication,
-} from '@/platform/providers/cloudflare/wiki-publication';
 import {
   startWikiWorkAfterSourceEvent,
 } from '@/platform/providers/cloudflare/wiki-generation';
@@ -98,47 +93,7 @@ export {
   WorkshopWikiGenerationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/wiki-generation';
 
-/**
- * A scheduled pass starts no step after this budget and stops waiting for a
- * Workflows status read at it; the next pass picks up the rest. A step already
- * started finishes. The database client bounds a started database operation,
- * so a pass ends before the next ten-minute pass and inside the 15-minute Cron
- * limit unless a started Workflows, Agent or Queue call itself hangs.
- */
-const SCHEDULED_PASS_BUDGET_MS = 5 * 60 * 1_000;
-
-const RECONCILIATION_CRON = '*/10 * * * *';
-const MAINTENANCE_CRON = '10 */2 * * *';
-
-/** A Cron trigger the deployment configures and this Worker has no pass for. */
-class WorkshopScheduledTriggerUnknown extends Data.TaggedError('WorkshopScheduledTriggerUnknown')<{
-  readonly reason: 'cron_not_configured';
-  readonly cron: string;
-}> {}
-
-async function runScheduledPass(controller: ScheduledController, workerEnv: CloudflareEnv): Promise<void> {
-  const budget = AbortSignal.timeout(SCHEDULED_PASS_BUDGET_MS);
-  if (controller.cron === RECONCILIATION_CRON) {
-    await reconcileWorkshopWorkflows(workerEnv, budget);
-    return;
-  }
-  if (controller.cron !== MAINTENANCE_CRON) {
-    throw new WorkshopScheduledTriggerUnknown({ reason: 'cron_not_configured', cron: controller.cron });
-  }
-  await runWorkshopScheduledMaintenance(
-    controller.scheduledTime,
-    workerEnv.DAOYUAN_ENVIRONMENT,
-    {
-      sendRegistryReconciliation: () => (
-        publishWorkshopRegistryMetadataQueueMessage({
-          kind: 'scheduled_reconciliation',
-        })
-      ),
-    },
-    budget,
-  );
-  await startScheduledWikiPublication(workerEnv, budget);
-}
+const runScheduledPass = createWorkshopScheduledPass();
 
 type WorkshopQueueHandler = NonNullable<ExportedHandler<CloudflareEnv>['queue']>;
 

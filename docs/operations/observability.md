@@ -72,6 +72,16 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   the record's `exception.related` lists. When the owner names no stage, the
   innermost Effect span is the stage (`readFailureStage`), and the outermost the
   operation of a shared server record.
+  Workshop route handlers run their cores through `respondWorkshopRoute` or
+  `runWorkshopRoute` (`src/app/workshop/api/_lib/http-effect.ts`): a failure the
+  area's projection answers with a client status, or an upstream outage or
+  timeout behind its 503, is a declared `WorkshopRouteFailure` reported under
+  its original error with `failureKind: failure`; anything else is a defect.
+  Both keep the area's response and `X-DaoYuan-Failure-Id`, and the core's
+  `<owner>.<operation>` span names the stage when the owner recorded none.
+  A span stage is the Workshop record's `stage` field and `daoyuan.stage`
+  only: an owner-recorded phase alone enters `errorProjection.phase` and the
+  Sentry fingerprint, so migrating code under a span regroups no issue.
 - **Only deployed environments report.** `cloudflareServerSentryOptions` and
   `initializeConsentedBrowserSentry` stay disabled for `development` and
   `test` (`isReportingEnvironment`), even with a DSN, because local development
@@ -1207,7 +1217,9 @@ the filters to read them with and what to do, and the
 The `daoyuan-notifications` Worker writes one `notification_failure` JSON console
 record per unexpected failure, with `failureId`, `operation` (`connect`, `ticket`,
 `socket_request` or `admin_<op>`), the opaque `account` key when known, and runtime
-facts. It runs no Sentry SDK, to keep its bundle thin, so these records stay in
+facts. It is the shared server failure record of `@daoyuan/monitoring/failure-record`
+(`app: "notifications"`), the one Wiki and Check IP write, so it carries the same
+`exception`, `invocation` and Effect `stage` fields. It runs no Sentry SDK, to keep its bundle thin, so these records stay in
 Workers Logs and Issues. Expected domain rejections write nothing. A failed upgrade or
 ticket response carries the ID in `X-DaoYuan-Failure-Id`, and a failed socket request
 carries it as `failureId` in its response frame.

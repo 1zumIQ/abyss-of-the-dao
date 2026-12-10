@@ -62,12 +62,13 @@ function fixture() {
 afterEach(() => {
   installWorkshopFailureReporter(() => undefined);
   vi.restoreAllMocks();
-  vi.useRealTimers();
 });
 
 describe('download failure diagnostics at the HTTP boundary', () => {
   it.each(['limiter', 'file-check', 'signing', 'counting'] as const)(
     'reports only safe classification and elapsed time for %s failures', async (phase) => {
+      // `runArtifactDownloadStep` in @daoyuan/registry times each step with
+      // performance.now() and takes no clock, so its elapsed time is pinned here.
       let clock = 0;
       vi.spyOn(performance, 'now').mockImplementation(() => (clock += 25));
       const f = fixture();

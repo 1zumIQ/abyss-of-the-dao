@@ -54,6 +54,7 @@ import {
   projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from './http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type DynamicParameters = Readonly<Record<string, string>>;
@@ -196,21 +197,18 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     schema: z.ZodType,
     run: (actor: WorkshopActor, transaction: Transaction) => Promise<unknown>,
   ): Promise<Response> {
-    try {
+    return respondWorkshopRoute('administration', async () => {
       const data = await withActor(request, run);
       return workshopBrowserJsonResponse(schema, {
         schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
         data,
       }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        operation,
-        projectWorkshopPublisherAdminHttpError,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'administration',
+      operation,
+      project: projectWorkshopPublisherAdminHttpError,
+    });
   }
 
   function disabled(): Response | null {
@@ -248,21 +246,18 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     request: Request,
     operation: string,
   ): Promise<Response | null> {
-    try {
+    return respondWorkshopRoute('administration', async () => {
       await dependencies.requirePrimarySession(
         request,
         dependencies.environment,
       );
       return null;
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        operation,
-        projectWorkshopPublisherAdminHttpError,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'administration',
+      operation,
+      project: projectWorkshopPublisherAdminHttpError,
+    });
   }
 
   async function listPublishers(request: Request): Promise<Response> {

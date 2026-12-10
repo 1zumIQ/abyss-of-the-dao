@@ -141,6 +141,7 @@ function monitorBody(
   // Cancellation is provider cleanup, not part of the caller's body deadline:
   // a stalled cancel algorithm must not hold the failed read open.
   const cancelSource = (reason: unknown) => {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Provider cleanup for a read that already failed; a stalled or failed cancel must not hold the failure open.
     void reader.cancel(reason).catch(() => undefined);
   };
   return new ReadableStream<Uint8Array>({

@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import {
+  createSanitizedWorkshopFailure,
+  sanitizeWorkshopSentryEvent,
+  workshopFailureFingerprint,
+} from '@daoyuan/workshop-observability/failure';
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { recordFailurePhase, runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
@@ -19,11 +23,42 @@ const context: WorkshopFailureContext = {
 };
 
 describe('Workshop failure phase diagnostics', () => {
-  it('names the stage from the Effect spans an error left Effect with', () => {
+  it('names the stage from the Effect spans an error left Effect with, outside the projection', () => {
     const error = new Error('lease expired');
     recordFailureSpans(error, ['registry.read-lease', 'registry.publish']);
 
-    expect(enrichWorkshopFailureContext(error, context).errorProjection).toMatchObject({ phase: 'registry.read-lease' });
+    const enriched = enrichWorkshopFailureContext(error, context);
+    expect(enriched.stage).toBe('registry.read-lease');
+    expect(enriched.errorProjection).toBeUndefined();
+  });
+
+  it('keeps the fingerprint and projection of a failure whose stage only a span names', () => {
+    const plain = new TypeError('unexpected shape');
+    const named = new TypeError('unexpected shape');
+    recordFailureSpans(named, ['registry.list_packages']);
+    const record = (error: unknown) => createSanitizedWorkshopFailure(
+      error, 'cloudflare-worker', enrichWorkshopFailureContext(error, context), 'production',
+    )!;
+
+    const before = record(plain);
+    const after = record(named);
+
+    expect(after.error).toEqual(before.error);
+    expect(workshopFailureFingerprint(after)).toEqual(workshopFailureFingerprint(before));
+    expect(after.stage).toBe('registry.list_packages');
+    const event = sanitizeWorkshopSentryEvent({ type: undefined, contexts: { workshop: after } }, {});
+    expect(event?.tags).toMatchObject({ 'daoyuan.stage': 'registry.list_packages' });
+    expect(event?.tags).not.toHaveProperty('workshop.stage');
+  });
+
+  it('lets an owner-recorded phase name the stage and the fingerprint over a span', () => {
+    const error = new Error('lease expired');
+    recordFailurePhase(error, 'registry_current_read', 4);
+    recordFailureSpans(error, ['registry.read-lease']);
+
+    const enriched = enrichWorkshopFailureContext(error, context);
+    expect(enriched.stage).toBeUndefined();
+    expect(enriched.errorProjection).toMatchObject({ phase: 'registry_current_read' });
   });
 
   it('preserves the thrown object and deepest phase with its elapsed time', async () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { createWorkshopR2Presigner } from './r2-presigner';
 import { resolveWorkshopR2RuntimeConfig } from './r2-runtime-config';
@@ -17,24 +17,18 @@ const config = resolveWorkshopR2RuntimeConfig({
   DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY: secretAccessKey,
 });
 
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(now);
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-});
+const presigner = () => createWorkshopR2Presigner(config, { now: () => now });
 
 describe('R2 GET presigner', () => {
   it('signs one GET for the exact private object with the requested expiry', async () => {
-    const request = await createWorkshopR2Presigner(config).signGet(pathname, now + 300_000);
+    const request = await presigner().signGet(pathname, now + 300_000);
     const url = new URL(request.url);
 
     expect(request.method).toBe('GET');
     expect(url.origin).toBe(`https://${accountId}.r2.cloudflarestorage.com`);
     expect(url.pathname).toBe(`/daoyuan-workshop-private/${pathname}`);
     expect(url.searchParams.get('X-Amz-Expires')).toBe('300');
+    expect(url.searchParams.get('X-Amz-Date')).toBe('20260724T120000Z');
     expect(url.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/u);
     expect(url.searchParams.get('X-Amz-Credential')).toMatch(/\/auto\/s3\/aws4_request$/u);
     expect(request.url).not.toContain(secretAccessKey);
@@ -46,7 +40,7 @@ describe('R2 GET presigner', () => {
     ['more than one hour ahead', now + 3_600_001],
     ['a non-integer time', now + 0.5],
   ])('rejects an expiry at %s', async (_label, validUntilMs) => {
-    await expect(createWorkshopR2Presigner(config).signGet(pathname, validUntilMs))
+    await expect(presigner().signGet(pathname, validUntilMs))
       .rejects.toThrow('R2 capability expiry is invalid');
   });
 });

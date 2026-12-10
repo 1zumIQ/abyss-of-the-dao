@@ -1,8 +1,0 @@
-{
-  "daoyuan-effect/no-patched-time": {
-    "src/server/image-operations.test.ts": 5
-  },
-  "daoyuan-errors/no-silent-swallow": {
-    "src/server/normalization-operations.ts": 1
-  }
-}
