@@ -8,7 +8,6 @@ import {
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   projectWorkshopAuthoringHttpError,
@@ -23,6 +22,7 @@ import {
   type WorkshopEnvironment,
 } from './mutation-http';
 import { readWorkshopRouteParameters } from '../../_lib/http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 export type WorkshopSectionMutationHandlerDependencies = Readonly<{
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
@@ -65,7 +65,7 @@ export function createWorkshopSectionMutationExecutor(
     command: Omit<WorkshopAuthoringCommand<Body, Locator, Command, Result>, 'resultSchema'>,
     respond: (result: Result) => Response,
   ): Promise<Response> {
-    try {
+    return respondWorkshopRoute('authoring', async () => {
       const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
         request,
         method,
@@ -91,15 +91,12 @@ export function createWorkshopSectionMutationExecutor(
         dependencies.environment,
       );
       return respond(result);
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'authoring',
-        command.operation,
-        projectWorkshopAuthoringHttpError,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'authoring',
+      operation: command.operation,
+      project: projectWorkshopAuthoringHttpError,
+    });
   }
 
   async function run<Body extends AuthoringMutationBody, Locator, Command, Result>(

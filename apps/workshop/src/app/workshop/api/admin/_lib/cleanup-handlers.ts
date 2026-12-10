@@ -35,7 +35,6 @@ import {
   createDrizzleCleanupAdministrationPersistence,
 } from '@daoyuan/workshop-administration/server/cleanup/drizzle-persistence';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
@@ -48,6 +47,7 @@ import {
   projectWorkshopCleanupAdministrationHttpError,
   workshopCleanupAdministrationHttpError,
 } from './cleanup-http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
@@ -164,18 +164,15 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     request: Request,
     operation: string,
   ): Promise<Response | null> {
-    try {
+    return respondWorkshopRoute('administration', async () => {
       await dependencies.requirePrimarySession(request, dependencies.environment);
       return null;
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        operation,
-        projectWorkshopCleanupAdministrationHttpError,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'administration',
+      operation,
+      project: projectWorkshopCleanupAdministrationHttpError,
+    });
   }
 
   async function respond<Data>(
@@ -184,22 +181,19 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     codec: ResponseCodec<Data>,
     run: () => Promise<Readonly<{ data: Data; status?: number }>>,
   ): Promise<Response> {
-    try {
+    return respondWorkshopRoute('administration', async () => {
       const { data, status } = await run();
       return workshopBrowserJsonResponse(
         codec.currentSchema,
         codec.encode(data),
         { status: status ?? 200, headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
       );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        operation,
-        projectWorkshopCleanupAdministrationHttpError,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'administration',
+      operation,
+      project: projectWorkshopCleanupAdministrationHttpError,
+    });
   }
 
   async function list<Query, Data>(

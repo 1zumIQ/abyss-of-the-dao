@@ -24,12 +24,12 @@ import {
 import { startCommittedPublicationWorkflow } from '@/platform/publication/workflow-start';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   projectWorkshopPublicationHttpError,
   workshopPublicationHttpError,
 } from './http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
@@ -61,7 +61,7 @@ export async function workshopPublicationRetryHttpHandler(
     releasePublicationId: parameters.releasePublicationId,
     ...body.value.data,
   });
-  try {
+  return respondWorkshopRoute('publication', async () => {
     const result = await retryWorkshopPublication(
       requestIdentity,
       request,
@@ -80,13 +80,10 @@ export async function workshopPublicationRetryHttpHandler(
     } catch (error) {
       throw new WorkshopMutationOutcomeUnknownError(error);
     }
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'publication',
-      'retry_publication',
-      projectWorkshopPublicationHttpError,
-      request,
-    );
-  }
+  }, {
+    request,
+    subsystem: 'publication',
+    operation: 'retry_publication',
+    project: projectWorkshopPublicationHttpError,
+  });
 }

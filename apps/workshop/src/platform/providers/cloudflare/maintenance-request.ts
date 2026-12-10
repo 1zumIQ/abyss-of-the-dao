@@ -139,6 +139,7 @@ async function rejectResponse(response: Response): Promise<never> {
   let providerStatus: number;
   try {
     providerStatus = response.status;
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The rejection is reported with the provider status below; a body that cannot be cancelled adds nothing.
     await response.body?.cancel().catch(() => undefined);
   } catch {
     return fail('response_read_failed');

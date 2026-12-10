@@ -256,6 +256,17 @@ describe('startWikiGeneration', () => {
     expect(deps.failLane).not.toHaveBeenCalled();
   });
 
+  it('asks for a lane at most three times and reports the last failure once', async () => {
+    const deps = runtime();
+    const failures = [new Error('first'), new Error('second'), new Error('third')];
+    for (const failure of failures) deps.startLane.mockRejectedValueOnce(failure);
+
+    await startWikiGeneration(request, deps);
+
+    expect(deps.startLane).toHaveBeenCalledTimes(3);
+    expect(deps.reportStartFailure).toHaveBeenCalledExactlyOnceWith(failures[2], { runId: RUN, lane: 0 });
+  });
+
   it('fails only the lane that never starts, starts the rest and returns the recorded run', async () => {
     const deps = runtime({ readTargets: async () => wide });
     deps.startLane.mockImplementation(async (input) => {
@@ -669,6 +680,19 @@ describe('runWikiGenerationLane', () => {
     });
     await expect(run()).rejects.toBe(storageError);
     expect(runtime.failPending).toHaveBeenCalledWith({ runId: RUN, lane: 0, reason: 'interrupted' });
+  });
+
+  it('reports a lost interruption record as a warning and surfaces the generation error', async () => {
+    const storageError = new Error('Source storage unavailable');
+    const recordError = new Error('Lane record unavailable');
+    const { run, runtime } = lane([], {
+      overrides: {
+        loadRelease: async () => { throw storageError; },
+        failPending: async () => { throw recordError; },
+      },
+    });
+    await expect(run()).rejects.toBe(storageError);
+    expect(runtime.reportWarning).toHaveBeenCalledWith(recordError, 'record_interruption');
   });
 
   it('selects the accepted document at once and returns only the refused one to the Agent', async () => {

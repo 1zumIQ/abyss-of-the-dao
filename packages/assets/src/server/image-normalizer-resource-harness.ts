@@ -18,6 +18,10 @@ import {
 import {
   normalizeWorkshopImage,
 } from './image-normalizer';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
+import { fork } from '@daoyuan/effect-kit/run';
 
 const FIXTURE_WIDTH = 8_000;
 const FIXTURE_HEIGHT = 5_000;
@@ -80,9 +84,13 @@ async function measureChild(pathname: string): Promise<void> {
   globalThis.gc?.();
   const startRssBytes = process.memoryUsage().rss;
   let peakRssBytes = startRssBytes;
-  const sampler = setInterval(() => {
-    peakRssBytes = Math.max(peakRssBytes, process.memoryUsage().rss);
-  }, 2);
+  // Samples the resident set every 2 ms of real time while the normalizer runs.
+  const sampler = fork(Effect.repeat(
+    Effect.sync(() => {
+      peakRssBytes = Math.max(peakRssBytes, process.memoryUsage().rss);
+    }),
+    Schedule.spaced(Duration.millis(2)),
+  ));
   const startedAt = performance.now();
   let outcome: ResourceMeasurement['outcome'] = 'ready';
   try {
@@ -99,7 +107,7 @@ async function measureChild(pathname: string): Promise<void> {
     }
     outcome = 'normalized-size-exceeded';
   } finally {
-    clearInterval(sampler);
+    sampler.interruptUnsafe();
   }
   peakRssBytes = Math.max(
     peakRssBytes,

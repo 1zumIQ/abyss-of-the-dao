@@ -145,6 +145,7 @@ function probeTargets(
 }
 
 async function rejectProbe(response: Response, reason: string): Promise<never> {
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The smoke check fails with the probe's reason below; the body cancel is cleanup.
   await response.body?.cancel().catch(() => undefined);
   throw smokeFailure(`rejected the public probe: ${reason}`);
 }

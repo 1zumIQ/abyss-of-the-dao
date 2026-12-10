@@ -35,10 +35,12 @@
     "@daoyuan/content": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
     "ai": "catalog:",
     "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "semver": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"

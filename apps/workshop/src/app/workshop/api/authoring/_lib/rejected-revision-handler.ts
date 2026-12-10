@@ -22,12 +22,12 @@ import {
 } from '@daoyuan/review/domain';
 import { runCommittedWorkshopMutation } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   projectWorkshopReviewHttpError,
   workshopReviewHttpError,
 } from '../../review/_lib/http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
@@ -58,7 +58,7 @@ export async function createAuthorRejectedRevisionHttpHandler(
     ...body.value.data,
   });
 
-  try {
+  return respondWorkshopRoute('review', async () => {
     const mutation = await runCommittedWorkshopMutation(
       requestIdentity,
       request,
@@ -72,13 +72,10 @@ export async function createAuthorRejectedRevisionHttpHandler(
       status: mutation.changed ? 201 : 200,
       headers: WORKSHOP_API_NO_STORE_HEADERS,
     });
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'review',
-      'create_rejected_revision',
-      projectWorkshopReviewHttpError,
-      request,
-    );
-  }
+  }, {
+    request,
+    subsystem: 'review',
+    operation: 'create_rejected_revision',
+    project: projectWorkshopReviewHttpError,
+  });
 }

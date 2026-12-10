@@ -48,6 +48,7 @@ export default {
       'workshop-observability.server',
     ],
     'publication.server': [
+      'effect-kit.run',
       'content.workshop-identity',
       'domain.entry-content.resource',
       'assets.server',

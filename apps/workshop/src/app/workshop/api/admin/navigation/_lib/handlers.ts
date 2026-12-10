@@ -11,7 +11,6 @@ import {
 import { countWaitingReviewSubmissions } from '@daoyuan/review/server/waiting-submissions';
 import { countUnresolvedWikiGenerationFailures } from '@daoyuan/wiki-authoring/server/generation-runs';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   listOverdueScriptReviewReportCleanupPackages,
 } from '@daoyuan/script-review/server/drizzle-report-cleanup-administration';
@@ -26,6 +25,7 @@ import {
   projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from '../../_lib/http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -53,22 +53,19 @@ export function createWorkshopAdministrationNavigationHttpHandlers(
       ) {
         return workshopPublisherAdminHttpError('INVALID_REQUEST');
       }
-      try {
+      return respondWorkshopRoute('administration', async () => {
         const view = await dependencies.readNavigation(request, dependencies.environment);
         return workshopBrowserJsonResponse(
           workshopAdministrationNavigationResponseCodec.currentSchema,
           workshopAdministrationNavigationResponseCodec.encode(view),
           { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
         );
-      } catch (error) {
-        return mapAndReportWorkshopHttpFailure(
-          error,
-          'administration',
-          'get_navigation',
-          projectWorkshopPublisherAdminHttpError,
-          request,
-        );
-      }
+      }, {
+        request,
+        subsystem: 'administration',
+        operation: 'get_navigation',
+        project: projectWorkshopPublisherAdminHttpError,
+      });
     },
   });
 }
