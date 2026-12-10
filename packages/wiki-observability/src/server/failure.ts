@@ -60,9 +60,8 @@ export function logWikiServerFailure(record: WikiServerFailureRecord, error?: un
       scope.setContext('wiki', context);
       captureException(error);
     });
-  } catch {
-    // Diagnostics never replace the failing operation's response.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Sentry capture is the channel this failure would go through; when the SDK throws, the record is already logged and the response must not change.
+  } catch {}
   return failure.failureId;
 }
 
@@ -74,9 +73,8 @@ export function logWikiServerFailure(record: WikiServerFailureRecord, error?: un
 export function logWikiServerWarning(record: WikiServerFailureRecord): void {
   try {
     console.warn(JSON.stringify(record));
-  } catch {
-    // Diagnostics never replace the operation's response.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- This warning write is the log channel itself; a console that throws has no channel left, and the operation's response must not change.
+  } catch {}
 }
 
 type WikiRequestFailureContext = Readonly<{

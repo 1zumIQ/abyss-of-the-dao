@@ -1,7 +1,15 @@
 import 'server-only';
 
-import type { OperationAttributes, OperationSpan } from '#monitoring/control-flow';
+import { AsyncResource } from 'node:async_hooks';
+
+import type {
+  ActiveOperationSpan,
+  CapturedAsyncContext,
+  OperationAttributes,
+  OperationSpan,
+} from '#monitoring/control-flow';
 import {
+  startActiveOperationSpan,
   startOperationSpan,
   traceOperation as traceProviderOperation,
 } from '#monitoring/tracing-provider';
@@ -39,4 +47,36 @@ export function startTracedOperation(name: string, attributes?: OperationAttribu
   };
 }
 
-export { isFrameworkControlFlow, type OperationAttributes, type OperationSpan } from '#monitoring/control-flow';
+function captureAsyncContext(): CapturedAsyncContext {
+  const resource = new AsyncResource('daoyuan.operation-span');
+  return {
+    run: (work) => resource.runInAsyncScope(work),
+    release: () => { resource.emitDestroy(); },
+  };
+}
+
+/**
+ * `startTracedOperation` for work that can run inside its span: while this
+ * invocation is traced, `enter` runs work with the span active, so the spans
+ * and subrequests it starts are the span's children; without a sampled trace
+ * there is no `enter`. The invocation lists the operation as running either
+ * way, until `end`.
+ */
+export function startActiveTracedOperation(name: string, attributes?: OperationAttributes): ActiveOperationSpan {
+  const leave = enterInvocationOperation(name);
+  const span = startActiveOperationSpan(name, captureAsyncContext, attributes);
+  return {
+    ...(span.enter === undefined ? {} : { enter: span.enter }),
+    end(failure) {
+      span.end(failure);
+      leave();
+    },
+  };
+}
+
+export {
+  isFrameworkControlFlow,
+  type ActiveOperationSpan,
+  type OperationAttributes,
+  type OperationSpan,
+} from '#monitoring/control-flow';

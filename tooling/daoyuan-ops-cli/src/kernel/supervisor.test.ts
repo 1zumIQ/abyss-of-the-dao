@@ -282,10 +282,17 @@ describe('daoyuan bin', () => {
   });
 });
 
+/** Written into the watched directory to learn that the watch delivers changes. */
+const WATCH_ARMED = '.watch-armed';
+
 /**
  * The outcome record of the one run under `runsDirectory` once `matches`
- * holds, read each time something under it changes; records are replaced
- * atomically, so every read is whole.
+ * holds; records are replaced atomically, so every read is whole. It reads
+ * the current state once the watch is armed and again on every change the
+ * watch delivers. macOS starts a watch's event stream after `watch` returns,
+ * so a write between that first read and the stream's start would go
+ * unreported; the marker written after arming makes a change that arrives
+ * once the stream runs, and the read it triggers sees such a write.
  */
 function runOutcomeOnceItShows(
   runsDirectory: string,
@@ -294,9 +301,14 @@ function runOutcomeOnceItShows(
   return realpath(runsDirectory).then((directory) => new Promise((resolvePromise, reject) => {
     // macOS reports no changes under a symlinked path such as /var, so watch the real one.
     const watcher = watch(directory, { recursive: true }, () => { void check(); });
+    const fail = (error: unknown) => {
+      watcher.close();
+      reject(error as Error);
+    };
+    watcher.on('error', fail);
     const check = async () => {
       try {
-        const [id] = await readdir(runsDirectory);
+        const [id] = (await readdir(runsDirectory)).filter((name) => name !== WATCH_ARMED);
         if (id === undefined) return;
         const record = JSON.parse(await readFile(join(runsDirectory, id, 'outcome.json'), 'utf8')) as Record<string, unknown>;
         if (!matches(record)) return;
@@ -305,11 +317,11 @@ function runOutcomeOnceItShows(
       } catch (error) {
         // Not written yet: the next change in the directory reads it again.
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-        watcher.close();
-        reject(error as Error);
+        fail(error);
       }
     };
     void check();
+    writeFile(join(directory, WATCH_ARMED), '').catch(fail);
   }));
 }
 

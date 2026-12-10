@@ -111,6 +111,8 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
   authenticate: ArtifactConsumerAuthenticator;
   admitSiteRequest: typeof admitWorkshopSiteRequest;
   service: ArtifactDownloadService;
+  /** Times the limiter step for its failure diagnostics, in monotonic milliseconds; `performance.now` by default. */
+  stepClock?: () => number;
 }>) {
   /** The site quota for one consumer, timed and classified as the limiter step. */
   const admitArtifactDownload = Effect.fn('registry.admit_artifact_download')(function* (
@@ -120,7 +122,7 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
   ) {
     return yield* workshopRouteStep(() => runArtifactDownloadStep('limiter', () => dependencies.admitSiteRequest(
       principal.subject, dependencies.environment,
-    ), { ...input, method, consumerTransport: principal.transport }), projectArtifactAdmissionFailure);
+    ), { ...input, method, consumerTransport: principal.transport }, dependencies.stepClock), projectArtifactAdmissionFailure);
   });
 
   async function handle(

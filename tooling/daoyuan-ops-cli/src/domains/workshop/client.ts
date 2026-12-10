@@ -220,6 +220,7 @@ export async function uploadNativeEntry(client: OperatorClient, input: Readonly<
     })).data.data;
     return { uploadIntentId, ...uploaded.seed };
   } catch (error) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Cancelling the upload is cleanup after the step failed; that failure is rethrown next, and an intent left open expires on the server.
     await cancelEntryUpload(client, uploadIntentId).catch(() => undefined);
     throw error;
   }
@@ -330,6 +331,7 @@ export async function updateRegexEntry(
     })).data.data;
     return { revision: attached.revision, changed: attached.status === 'attached' };
   } catch (error) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Cancelling the upload is cleanup after the step failed; that failure is rethrown next, and an intent left open expires on the server.
     await cancelEntryUpload(client, uploadIntentId).catch(() => undefined);
     throw error;
   }

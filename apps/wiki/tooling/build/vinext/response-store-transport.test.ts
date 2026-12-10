@@ -302,6 +302,8 @@ describe('a stored Route Handler response', () => {
   it('does not refill a fresh entry with a render started before invalidation', async () => {
     const { fetch, invalidateAt } = handlerFixture();
     let now = 100;
+    // vinext's response store adapter (`@vinext/cloudflare/cache/response-store-adapter.worker`)
+    // stamps each render's start with Date.now() and takes no clock; our code reads none here.
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     let signalStarted!: () => void;
     let releaseRender!: () => void;
