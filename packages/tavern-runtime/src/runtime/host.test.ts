@@ -3639,6 +3639,30 @@ describe('Workshop Tavern parent host', () => {
     expect(stopped.length).toBeGreaterThan(0);
   });
 
+  it('reports a bridge that cannot unsubscribe and still subscribes to its replacement on hot reload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let subscriptions = 0;
+    installBridge({
+      captureChatChanged: () => { subscriptions += 1; },
+      onStop: () => { throw new Error('stale bridge cannot unsubscribe'); },
+    });
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    await connectOpenModal();
+    const before = subscriptions;
+
+    api.registerBridge(registration('release-1'));
+
+    const unsubscriptions = consoleError.mock.calls
+      .filter(([, error]) => (error as Error | undefined)?.message === 'stale bridge cannot unsubscribe')
+      .map(([label]) => String(label).replace(/ \[trace=[0-9a-f]+\]$/u, ''));
+    expect(unsubscriptions).toEqual(expect.arrayContaining([
+      '[DaoYuan Workshop] Tavern lifecycle unsubscription failed',
+      '[DaoYuan Workshop] Tavern content runtime lifecycle unsubscription failed',
+    ]));
+    expect(subscriptions).toBeGreaterThan(before);
+  });
+
 
 });
 
@@ -3700,6 +3724,25 @@ describe('Workshop Tavern session lifetime', () => {
     expect(iframe.isConnected).toBe(false);
     expect(FakeMessageChannel.instances.every(({ port1 }) => port1.closed)).toBe(true);
     expect(within(document.getElementById(modalId)!).queryByText('connection-timeout')).toBeNull();
+  });
+
+  it('reports a controller that cannot invalidate and still closes its session', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failure = new Error('controller invalidation exploded');
+    vi.spyOn(workshopController.WorkshopTavernController.prototype, 'invalidate')
+      .mockImplementation(() => { throw failure; });
+    const runtime = openWorkshopHost();
+    const { iframe } = await connectOpenModal();
+
+    runtime.close();
+    await clock.advance('1 minute');
+
+    expect(iframe.isConnected).toBe(false);
+    expect(FakeMessageChannel.instances.every(({ port1 }) => port1.closed)).toBe(true);
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('Tavern controller invalidation failed'),
+      failure,
+    );
   });
 
   // The mutation latch: an acknowledged mutation holds the session until its
