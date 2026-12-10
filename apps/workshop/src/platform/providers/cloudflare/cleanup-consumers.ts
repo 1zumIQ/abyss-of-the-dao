@@ -70,6 +70,31 @@ type CleanupLane<Service, Data> = Readonly<{
 
 const ACK: CleanupDecision = Object.freeze({ kind: 'ack' });
 
+/**
+ * A delivery whose body this version cannot decode. Its tag and reason name
+ * the delivery's failure record; the decoder's issues are its cause.
+ */
+class CleanupQueueMessageRejected extends Error {
+  readonly _tag = 'CleanupQueueMessageRejected';
+  readonly reason = 'message_invalid';
+
+  constructor(topic: WorkshopCleanupOutboxTopic, options?: ErrorOptions) {
+    super(`Workshop ${topic} Queue message is invalid`, options);
+    this.name = 'CleanupQueueMessageRejected';
+  }
+}
+
+function decodeDelivery<Service, Data>(
+  lane: CleanupLane<Service, Data>,
+  body: unknown,
+): Readonly<{ data: Data }> {
+  try {
+    return lane.decode(body);
+  } catch (error) {
+    throw new CleanupQueueMessageRejected(lane.topic, { cause: error });
+  }
+}
+
 function assetDecision(result: WorkshopImageCleanupResult, now: number): CleanupDecision {
   switch (result.status) {
     case 'completed':
@@ -191,7 +216,7 @@ async function consumeCleanupBatch<Service, Data>(
     let workItemId: string | undefined;
     let stage: CleanupDeliveryStage = 'decode_message';
     try {
-      const envelope = lane.decode(message.body);
+      const envelope = decodeDelivery(lane, message.body);
       const id = lane.workItemId(envelope.data);
       workItemId = id;
       stage = 'cleanup_run';
