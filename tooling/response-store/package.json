@@ -15,6 +15,8 @@
   },
   "dependencies": {
     "@daoyuan/cli": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
+    "effect": "catalog:",
     "jsonc-parser": "catalog:",
     "zod": "catalog:"
   },

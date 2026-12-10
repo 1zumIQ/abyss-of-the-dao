@@ -5,7 +5,7 @@ import {
   type ArtifactDownloadCapabilityResponseDataV1,
 } from '@daoyuan/domain/registry/artifact-download';
 
-import { runArtifactDownloadStep } from './artifact-download-diagnostics';
+import { runArtifactDownloadStep, type ArtifactDownloadStepClock } from './artifact-download-diagnostics';
 
 import type {
   ArtifactDownloadCountAuthority,
@@ -69,8 +69,11 @@ export function createArtifactDownloadService(options: Readonly<{
   signer: PrivateArtifactSigner;
   counts: ArtifactDownloadCountAuthority;
   now?: () => number;
+  /** Times each step for its failure diagnostics; `performance.now` by default. */
+  stepClock?: ArtifactDownloadStepClock;
 }>): ArtifactDownloadService {
   const now = options.now ?? Date.now;
+  const { stepClock } = options;
 
   async function checkFile(
     input: ArtifactDownloadServiceInput,
@@ -82,7 +85,7 @@ export function createArtifactDownloadService(options: Readonly<{
         throw new ArtifactDownloadServiceError();
       }
       return fact;
-    }, { packageId: input.packageId, version: input.version });
+    }, { packageId: input.packageId, version: input.version }, stepClock);
   }
 
   return Object.freeze({
@@ -118,7 +121,7 @@ export function createArtifactDownloadService(options: Readonly<{
           download: candidate,
         });
         return { data, issuedAtMs };
-      }, { packageId: input.packageId, version: input.version });
+      }, { packageId: input.packageId, version: input.version }, stepClock);
 
       await runArtifactDownloadStep('counting', () => options.counts.record({
         identifier: input.consumerIdentifier,
@@ -126,7 +129,7 @@ export function createArtifactDownloadService(options: Readonly<{
         version: artifact.version,
         artifactSha256: artifact.artifact.sha256,
         now: new Date(issuedAtMs),
-      }), { packageId: input.packageId, version: input.version });
+      }), { packageId: input.packageId, version: input.version }, stepClock);
 
       // Validated once above; the HTTP adapter wraps it without parsing it again.
       return data;

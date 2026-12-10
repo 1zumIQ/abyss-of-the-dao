@@ -292,9 +292,8 @@ export function observeInvocation<Result>(
   if (options.announce === true) {
     try {
       console.log(JSON.stringify({ event: INVOCATION_START_EVENT, invocation: facts(state, invocation, invocation.startedAt) }));
-    } catch {
-      // The start record is best-effort.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The start record is itself the log write; a failed console write has no other channel, and observation must never stop the invocation.
+    } catch {}
   }
   let result: Result;
   try {

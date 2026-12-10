@@ -55,9 +55,8 @@ function writeInternalFailure(
       ...(exception === undefined ? {} : { exception: serializeFailure(exception) }),
       invocation: readInvocationFacts(),
     }));
-  } catch {
-    // Internal failure reporting is deliberately terminal and non-recursive.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- This is the last-resort write for a failure inside reporting; a console that throws here has no channel left, and recursing would loop.
+  } catch {}
 }
 
 function writeJson(

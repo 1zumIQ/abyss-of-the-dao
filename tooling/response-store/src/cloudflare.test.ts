@@ -2,6 +2,8 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+
 import { createCloudflareClient, resolveStorageTarget } from './cloudflare';
 
 const repositoryRoot = resolve(import.meta.dirname, '../../..');
@@ -101,5 +103,77 @@ describe('Response Store retention Cloudflare adapter', () => {
     await expect(bucket.list({ prefix: 'runtime-cache/' })).rejects.toThrow(
       `Cloudflare API GET /r2/buckets/cache/objects failed: 10007: not found`,
     );
+  });
+
+  it.each(['headers', 'body'] as const)(
+    'rejects with a TimeoutError 30 s into a request whose %s stall, and aborts it',
+    async (stage) => {
+      const test = makeTestRunner();
+      const sent: AbortSignal[] = [];
+      const bucket = createCloudflareClient({
+        accountId,
+        token: 'test-token',
+        runner: test.runner,
+        async fetch(_input, init) {
+          const signal = init!.signal!;
+          sent.push(signal);
+          if (stage === 'headers') {
+            return new Promise<never>((_resolve, reject) => {
+              signal.addEventListener('abort', () => { reject(signal.reason); }, { once: true });
+            });
+          }
+          return new Response(new ReadableStream<Uint8Array>({
+            start(controller) {
+              signal.addEventListener('abort', () => { controller.error(signal.reason); }, { once: true });
+            },
+          }));
+        },
+      }).bucket('cache');
+      try {
+        let settled = false;
+        const failure = bucket.list({ prefix: 'runtime-cache/' })
+          .finally(() => { settled = true; })
+          .catch((error: unknown) => error);
+
+        const deadline = await test.nextWakeUp();
+        expect(deadline).toBe(30_000);
+        await test.advance(deadline - 1);
+        expect(settled).toBe(false);
+        await test.advance(1);
+
+        expect(await failure).toMatchObject({ name: 'TimeoutError', message: 'The operation was aborted due to timeout' });
+        expect(sent).toHaveLength(1);
+        expect(sent[0]!.aborted).toBe(true);
+        expect(test.pendingSleeps()).toBe(0);
+      } finally {
+        await test.dispose();
+      }
+    },
+  );
+
+  it('names a non-JSON body as unexpected and keeps the cause of a body that breaks off', async () => {
+    const html = createCloudflareClient({
+      accountId,
+      token: 'test-token',
+      fetch: async () => new Response('<html>', { status: 502 }),
+    }).bucket('cache');
+    await expect(html.list({ prefix: 'runtime-cache/' })).rejects.toThrow(
+      'Cloudflare API GET /r2/buckets/cache/objects failed: HTTP 502, unexpected response body',
+    );
+
+    const broken = new TypeError('terminated');
+    const cut = createCloudflareClient({
+      accountId,
+      token: 'test-token',
+      fetch: async () => new Response(new ReadableStream({
+        start(controller) {
+          controller.error(broken);
+        },
+      })),
+    }).bucket('cache');
+    await expect(cut.list({ prefix: 'runtime-cache/' })).rejects.toMatchObject({
+      message: 'Cloudflare API GET /r2/buckets/cache/objects failed: HTTP 200, the response could not be read',
+      cause: broken,
+    });
   });
 });

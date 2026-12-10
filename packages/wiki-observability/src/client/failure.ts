@@ -90,9 +90,8 @@ export function reportWikiClientFailure(
         ...(options.details === undefined ? [] : [options.details]),
       );
     }
-  } catch {
-    // A broken Console must not prevent remote diagnostics.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A broken Console is the local channel itself; it has nowhere to report and must not stop the remote capture that follows.
+  } catch {}
   // The delivery never rejects; a later send reads its outcome.
   void failureChannel.capture(error, () => {
     remember();

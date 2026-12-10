@@ -32,4 +32,30 @@ describe('a Cloudflare API read', () => {
       await clock.dispose();
     }
   });
+
+  it('fails as unreachable, with the cause, when the body breaks off after its headers', async () => {
+    const clock = makeTestRunner();
+    const broken = new TypeError('terminated');
+    const request = {
+      credentials: { accountId: 'a'.repeat(32), apiToken: 'account-token-value' },
+      buildsApiToken: 'builds-token-value',
+      signal: new AbortController().signal,
+      runner: clock.runner,
+      fetch: (async () => new Response(new ReadableStream({
+        start(controller) {
+          controller.error(broken);
+        },
+      }))) as typeof fetch,
+    };
+
+    try {
+      await expect(observeDeployment('daoyuan-wiki', request)).rejects.toMatchObject({
+        status: 'failed',
+        message: expect.stringContaining('Could not reach the Cloudflare API'),
+        cause: broken,
+      });
+    } finally {
+      await clock.dispose();
+    }
+  });
 });

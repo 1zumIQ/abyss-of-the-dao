@@ -28,7 +28,7 @@ const fact = {
 const now = Date.parse('2026-09-13T14:00:00Z');
 const signed = { url: 'https://private.example/artifact?token=secret', validUntil: new Date(now + 300_000).toISOString() };
 
-function fixture() {
+function fixture(stepClock?: () => number) {
   const loadAdmission = vi.fn(async () => ({ ...input, artifact: fact.artifact }));
   const loadPrivateFact = vi.fn(async (): Promise<typeof fact | null> => fact);
   const signer = vi.fn(async () => signed);
@@ -38,6 +38,7 @@ function fixture() {
     loadAdmission, loadPrivateFact, signer,
     counts: { record, readSnapshot: async () => ({ asOf: new Date(now).toISOString(), counts: new Map() }) },
     now: () => now,
+    stepClock,
   });
   const failures: NonNullable<ReturnType<typeof createSanitizedWorkshopFailure>>[] = [];
   const exceptions: unknown[] = [];
@@ -50,7 +51,7 @@ function fixture() {
   const handlers = createWorkshopPrivateArtifactHttpHandlers({
     environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     authenticate: async () => ({ kind: 'authenticated', principal: { subject: 'd'.repeat(64), identifier: 'c'.repeat(64), transport: 'cookie' } }),
-    admitSiteRequest: admit, service,
+    admitSiteRequest: admit, service, stepClock,
   });
   const request = (method: 'GET' | 'HEAD' = 'GET') => handlers[method](
     new Request(`https://daoyuan.example${registryArtifactDownloadApiPath(input.packageId, input.version)}`, { method }),
@@ -67,11 +68,8 @@ afterEach(() => {
 describe('download failure diagnostics at the HTTP boundary', () => {
   it.each(['limiter', 'file-check', 'signing', 'counting'] as const)(
     'reports only safe classification and elapsed time for %s failures', async (phase) => {
-      // `runArtifactDownloadStep` in @daoyuan/registry times each step with
-      // performance.now() and takes no clock, so its elapsed time is pinned here.
       let clock = 0;
-      vi.spyOn(performance, 'now').mockImplementation(() => (clock += 25));
-      const f = fixture();
+      const f = fixture(() => (clock += 25));
       const operation = { limiter: f.admit, 'file-check': f.loadPrivateFact, signing: f.signer, counting: f.record }[phase];
       operation.mockRejectedValueOnce(new Error('token=secret private-artifact-secret', {
         cause: { url: signed.url },
