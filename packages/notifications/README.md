@@ -1,14 +1,6 @@
 # @daoyuan/notifications
 
-Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
-
-## Owned capability
-
-socket frames and the notification center; rules, voting, persistence, gateway and SQLite Durable Objects; the management HTTP adapter, page, form and client behind an injected host, whose administration frame also supplies the shared administration list classes the lists draw
-
-## Explicit entry examples
-
-`/contracts`, `/ui/notification-center`, `/notification-center.css`, `/worker`, `/administration/server`, `/administration/ui`
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
 ## Wire lineages
 

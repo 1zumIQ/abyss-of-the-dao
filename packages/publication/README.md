@@ -1,14 +1,6 @@
 # @daoyuan/publication
 
-Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
-
-## Owned capability
-
-release publication lifecycle models and policies: publication input, attempts, build plans and builds, execution, object ledger, cleanup runs, releases, failures, visible state and the browser transport; server publication and cleanup repositories, fenced asset and artifact execution, administration reads, manual retry, terminal execution reconciliation, the Registry publication business port, and the Workflow's step sequence, step operations and retry policy, with artifact test fixtures
-
-## Explicit entry examples
-
-`/domain`, `/domain/*`, `/server`, `/server/*`, `/workflow/operations`, `/workflow/orchestration`, `/workflow/terminal-error`, `/testing/artifact-fixtures`
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
 ## Wire lineages
 

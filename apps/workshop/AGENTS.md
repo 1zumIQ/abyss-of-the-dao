@@ -1,10 +1,6 @@
 # Workshop boundaries
 
-- Own only `/workshop`, `/workshop/**`, `/workshop/api/**`, and `/workshop-static/**`.
-- Fail closed unless `DAOYUAN_WORKSHOP_ZONE_ENABLED=true`, including requests made directly to the upstream origin.
-- Do not add Discord OAuth routes or global `/api/**` handlers.
-- Use plain anchors for cross-zone navigation. User-facing and canonical URLs must use the Wiki origin, never the Workshop upstream origin.
-- Workshop is released. Treat Production database migrations, persisted JSON, Registry/ReleaseDocument/CardManifest artifacts, signed `.dymod`, browser state, public APIs, and cross-realm protocols as shipped compatibility surfaces.
-- For breaking contract changes, add a new version and a boundary migration/normalizer before emitting it. Keep the old reader while shipped bytes or independently deployed Workshop/Scripts clients can still reach the boundary; do not rebaseline, alias, dual-write, or mutate a shipped version in place.
-- Run remote database, WAF, storage and deploy maintenance through `pnpm -s daoyuan db|waf|storage|deploy …` (dry run unless `--apply`); the commands live in the CLI, and `daoyuan.config.ts` declares what they act on here.
-- Keep applied SQL and migration metadata immutable. Use append-only forward migrations, explicit backfill/validation where needed, and remove old shapes only after documented reachability and retention evidence.
+- Own only `/workshop`, `/workshop/**`, `/workshop/api/**` and `/workshop-static/**`; add no Discord OAuth routes and no global `/api/**` handlers.
+- Every entry point fails closed unless `DAOYUAN_WORKSHOP_ZONE_ENABLED` is exactly `true`, including requests made directly to the upstream origin.
+- Cross-zone navigation uses plain anchors. User-facing and canonical URLs use the Wiki origin, never the Workshop upstream origin.
+- Workshop is released: its database, persisted JSON, Registry and release artifacts, signed `.dymod`, browser state, public APIs and cross-realm protocols follow [data and production compatibility](../../CONTRIBUTING.md#data-and-production-compatibility).

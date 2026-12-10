@@ -1,14 +1,6 @@
 # @daoyuan/script-review
 
-Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
-
-## Owned capability
-
-advisory script analysis attempt, failure and formal report contracts; server attempt admission, repositories, terminal reconciliation and private report storage; analysis Workflow core and stage interfaces; JS-X-Ray, webcrack, classification and Agent review stages, their Sandbox runner protocol and the private Node runner; the attempt Agent with its tools and answer checks, the AI Gateway classifier and the analysis wiring the Workflow calls; Agent settings policy and the review SDK manifest and contract; the report view model and client report panel; the review page's analysis view, decision analysis record and administrator retry with the client analysis section and its data hook; report cleanup of deleted unpublished packages; the shared script fixture corpus and report fixtures
-
-## Explicit entry examples
-
-`/agent`, `/agent/*`, `/domain/*`, `/server/*`, `/workflow/*`, `/ui/ReportPanel`, `/ui/AnalysisSection`, `/ui/data/hooks`, `/testing/script-fixtures`, `/testing/report-fixtures`
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
 ## Wire lineages
 

@@ -4,9 +4,7 @@
 
 Settings retains the host API and native JSON parsing. Do not apply snapshot byte limits to unrelated global settings or global `charLore` row counts. Strictly decode only the current avatar's binding record: at most 1024 additional books, with duplicate current records, malformed current bindings and memory/persistence disagreement rejected. Durable capture scopes apply these checks. Session scopes answer previews from loaded bindings instead, as the [capture read scope](./workshop-tavern-capture-read-scope.md) describes.
 
-Bound worldbook names at 16384, ownership candidates at 1024 and control records at 16384; ordinary entries do not consume control-record budget. The global index is a bounded string array used completely for discovery and creation collisions. Unrelated unaddressable/duplicate names do not block a current target; current primary, prefixed candidates and actual owner read/write targets require addressability, uniqueness and existence checks.
-
-Discover only names retaining `DaoYuan Workshop · `. Names restrict discovery without granting ownership. Candidate read failure, malformed outer data and corrupt control evidence retain failure/ambiguity semantics. An installation renamed without the prefix requires restoring its prefix and binding before install/update/removal; do not discover, migrate or delete it automatically. Use at most four concurrent candidate reads, preserve input order and complete evidence, and reuse the existing per-capture read scope. Session previews may read unbound candidates from SillyTavern's Worldbook cache, as the [capture read scope](./workshop-tavern-capture-read-scope.md) describes; durable discovery reads every candidate from persistence.
+Bound worldbook names at 16384, ownership candidates at 1024 and control records at 16384; ordinary entries do not consume control-record budget. Use at most four concurrent candidate reads, preserve input order and complete evidence, and reuse the existing per-capture read scope. Discovery, ownership and the global name index follow the [read validation boundaries](./workshop-tavern-read-validation-boundaries.md).
 
 ## Shared observation limits
 

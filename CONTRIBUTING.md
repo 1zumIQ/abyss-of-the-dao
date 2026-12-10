@@ -12,7 +12,7 @@ when maintaining game content.
 
 ## Sources of truth
 
-- Before changing workspace, package, route, zone, or deployment boundaries, read `docs/architecture/project-structure.md` and `docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md`. Resolve commands, branches, projects, triggers, topology, and historical Vercel behavior from those documents and checked-in configuration.
+- Before changing workspace, package, route, zone, or deployment boundaries, read `docs/architecture/project-structure.md` and `docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md`. Resolve commands, branches, projects, triggers and topology from those documents and checked-in configuration.
 - Before Next.js work, read the relevant `node_modules/next/dist/docs/` documentation.
 - Preserve URLs, APIs, auth/session behavior, Redis/generated-data contracts, Widget interfaces, DOM/CSS behavior, and public commands unless the request explicitly changes them.
 
@@ -61,10 +61,10 @@ when maintaining game content.
 ## Commits, issues and pull requests
 
 Use descriptive task branch names. Use Conventional Commits:
-`<type>(scope): <summary>`. The type must be `feat`,
-`fix`, `docs`, `style`, `refactor`, `test`, `chore`, `perf`, `ci`, `build` or
-`revert`. Write a short English imperative summary of at most 50 characters;
-add a body when the reason or impact needs explanation.
+`<type>(scope): <summary>`. The `commit-msg` hook checks the type, the
+50-character summary limit and the layout
+(`tooling/verification/commit-message/check.mjs`). Write the summary as an
+English imperative; add a body when the reason or impact needs explanation.
 
 Changes driven by an existing issue must reference that issue in the commit
 body. Use `Fixes #N` when the change resolves it and `Refs #N` for partial or
@@ -114,5 +114,5 @@ for required checks, Cloudflare acceptance, retained legacy verification and hoo
 completion, and [contributions and releases](./README.md#contributions-and-releases)
 for deployment commands and authorization boundaries.
 
-Vercel deployments and the legacy `dev`/`main` branch workflow are pending
-retirement. Run Vercel-specific verification only when explicitly requested.
+Scripts is the one remaining Vercel project; routine verification targets
+Cloudflare.

@@ -1,6 +1,6 @@
 # Workshop cache invalidation
 
-This document inventories every Workshop App Router page and API, the data that
+This document lists Workshop App Router pages and APIs, the data that
 makes a cached response change, and the boundary that invalidates it. Registry
 owns published read projections and invalidation effects; the Workshop App binds
 those effects to page routes, response headers and the Cloudflare Response Store.
@@ -33,9 +33,9 @@ requesting router state, so it is never stored and skips the Response Store look
 
 ## Pages
 
-Every `page.tsx` under `apps/workshop/src/app` is covered below. The route groups
-are delivery structure, not public URL segments. Access-gate responses, unknown
-routes and protected pages do not acquire public Registry scope tags.
+Route groups are delivery structure, not public URL segments. Access-gate
+responses, unknown routes and protected pages do not acquire public Registry scope
+tags.
 
 | Public page | Server-rendered dependency | Policy / refresh scope | Owner |
 | --- | --- | --- | --- |
@@ -47,40 +47,8 @@ routes and protected pages do not acquire public Registry scope tags.
 | `/workshop/embed/opening-presets` | Static opening-preview bridge; browser loads the published directory and grants. | Independent shell; no Registry invalidation. | Registry UI; Workshop page assembly |
 | `/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]` | Static entry-preview bridge with canonical locator; browser loads entry data. | Independent shell; no Registry invalidation. | Registry UI; Workshop page assembly |
 
-| Other page | Policy / reason excluded from public invalidation | Owner |
-| --- | --- | --- |
-| `/workshop/[...catchAll]` | Unknown route: notFound; no successful public projection to invalidate. | Workshop route boundary |
-| `/workshop/access-gate/denied` | Dynamic recovery/access display; `returnTo` and gate state are request-specific; private/no-store. | Workshop governance access |
-| `/workshop/access-gate/preparing` | Dynamic recovery/access display; `returnTo` and gate state are request-specific; private/no-store. | Workshop governance access |
-| `/workshop/access-gate/unavailable` | Dynamic recovery/access display; `returnTo` and gate state are request-specific; private/no-store. | Workshop governance access |
-| `/workshop/admin/card-manifests` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
-| `/workshop/admin/cleanup` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
-| `/workshop/admin/notifications` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
-| `/workshop/admin/packages` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
-| `/workshop/admin/packages/[packageRecordId]` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
-| `/workshop/admin/packages/[packageRecordId]/wiki` | Private; administration layout and actor-scoped Wiki publication data. | Wiki administration |
-| `/workshop/admin/publishers` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
-| `/workshop/admin/publishers/[publisherId]` | Private; administration layout is force-dynamic, force-no-store, revalidate 0. | Workshop governance / administration |
-| `/workshop/admin/wiki` | Private; administration layout and actor-scoped Wiki queue data. | Wiki administration |
-| `/workshop/admin/wiki/entries/[entryId]` | Private; administration layout and actor-scoped Wiki revision data. | Wiki administration |
-| `/workshop/admin/wiki/runs` | Private; administration layout and actor-scoped generation run data. | Wiki administration |
-| `/workshop/admin/wiki/packages/[packageId]` | Private; redirects, after access is granted, to the work's Wiki entries tab by record ID. | Wiki administration |
-| `/workshop/create` | Private; force-dynamic creation permissions and mutation flow. | Editor |
-| `/workshop/create/character` | Private; force-dynamic creation permissions and mutation flow. | Editor |
-| `/workshop/create/dlc` | Private; force-dynamic creation permissions and mutation flow. | Editor |
-| `/workshop/dashboard` | Private; actor-scoped authoring dashboard data. | Editor |
-| `/workshop/drafts/[draftId]` | Private; draft layout is force-dynamic; owner-authorized current draft data. | Editor |
-| `/workshop/drafts/[draftId]/assets` | Private; draft layout is force-dynamic; owner-authorized current draft data. | Editor |
-| `/workshop/drafts/[draftId]/basic` | Private; draft layout is force-dynamic; owner-authorized current draft data. | Editor |
-| `/workshop/drafts/[draftId]/entries` | Private; draft layout is force-dynamic; owner-authorized current draft data. | Editor |
-| `/workshop/drafts/[draftId]/opening-presets` | Private; draft layout is force-dynamic; owner-authorized current draft data. | Editor |
-| `/workshop/drafts/[draftId]/readme` | Private; draft layout is force-dynamic; owner-authorized current draft data. | Editor |
-| `/workshop/drafts/[draftId]/relations` | Private; draft layout is force-dynamic; owner-authorized current draft data. | Editor |
-| `/workshop/drafts/[draftId]/release` | Private; draft layout is force-dynamic; owner-authorized current draft data. | Editor |
-| `/workshop/embed/access-gate/[state]` | Dynamic recovery/access display; `returnTo` and gate state are request-specific; private/no-store. | Workshop governance access |
-| `/workshop/review` | Private; review layout is force-dynamic; fresh reviewer/publication authorization. | Review / Publication |
-| `/workshop/review/publications/[releasePublicationId]` | Private; review layout is force-dynamic; fresh reviewer/publication authorization. | Review / Publication |
-| `/workshop/review/submissions/[submissionId]` | Private; review layout is force-dynamic; fresh reviewer/publication authorization. | Review / Publication |
+All other pages, including access-gate, admin, create, dashboard, drafts and review,
+are private/no-store and carry no Registry tag.
 
 The package and exact-release projections contain only that package's published
 facts and its publisher. Dependency panels show declared target IDs and ranges;
@@ -122,105 +90,21 @@ Preview keeps consumer authentication and private/no-store responses.
 
 ## Other APIs
 
-This table explicitly covers every remaining `route.ts`/`route.tsx`. Unless a
-row says otherwise, private policies also cover mutation replies and failures;
-there is no public invalidation tag. `GET, HEAD` describe the supported read
-representation when both are exported; unsupported methods retain their own
-method rejection contract.
+An API route not listed below is private/no-store with fresh actor, owner,
+reviewer, administrator or session authorization. Its mutation replies and
+failures are private too, and it carries no public invalidation tag. `GET, HEAD`
+describe the supported read representation when both are exported; unsupported
+methods retain their own method rejection contract.
 
 | API route | Methods | Policy / independent lifetime | Owner |
 | --- | --- | --- | --- |
 | `/workshop-static/registry/v1/current.json` | GET, HEAD | Public 60-second shared TTL; canonical strong ETag, browser revalidation/no-transform; no long-lived projection tag. | Registry current-pointer adapter |
 | `/workshop/api/registry/packages/[packageId]/wiki` | GET, HEAD | Public 60-second shared TTL on success; the Wiki's catalog is the source of publication status. | Wiki publication read |
-| `/workshop/api/admin/card-manifests` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | CardManifest administration |
-| `/workshop/api/admin/navigation` | GET | Private; no-store; fresh actor capability read for the management rail, embedded session included. | Workshop governance / administration |
-| `/workshop/api/admin/notifications` | GET, POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Notifications administration |
-| `/workshop/api/admin/notifications/[notificationId]` | GET, PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Notifications administration |
-| `/workshop/api/admin/packages` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/packages/[packageRecordId]` | DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/packages/[packageRecordId]/releases` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/packages/[packageRecordId]/releases/[releaseId]` | DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/packages/[packageRecordId]/releases/[releaseId]/restore` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/packages/[packageRecordId]/restore` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/private-objects` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
-| `/workshop/api/admin/private-objects/[privateObjectId]/reprocess` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
-| `/workshop/api/admin/publication-cleanups` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
-| `/workshop/api/admin/publication-cleanups/[cleanupBatchId]/reprocess` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
-| `/workshop/api/admin/publishers` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/publishers/[publisherId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/publishers/[publisherId]/punishments` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/publishers/[publisherId]/status` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/publishers/[publisherId]/works` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/roles/[publisherId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/roles/[publisherId]/[role]` | PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
-| `/workshop/api/admin/script-review-report-cleanups` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review cleanup |
-| `/workshop/api/admin/script-review-report-cleanups/[packageRecordId]/reprocess` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review cleanup |
-| `/workshop/api/admin/script-review/agent-settings` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review administration |
-| `/workshop/api/admin/uploads` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
-| `/workshop/api/admin/uploads/[uploadIntentId]/reprocess` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
-| `/workshop/api/admin/wiki/agent-settings` | GET | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/entries/[entryId]` | GET | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/entries/[entryId]/revisions` | POST | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/entries/[entryId]/revisions/[revisionId]` | GET | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/generation` | POST | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/packages/[packageRecordId]/entries` | GET | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/queue` | GET | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/queue/bulk` | POST | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/runs` | GET | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/runs/[runId]` | GET | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/runs/[runId]/retry` | POST | Private; no-store. | Wiki administration |
-| `/workshop/api/admin/wiki/release-images` | POST | Private; no-store. | Wiki administration |
-| `/workshop/api/assets/entry-content/upload-intents` | POST | Private; no-store. | Editor / Assets |
-| `/workshop/api/assets/entry-content/upload-intents/[uploadIntentId]/attach` | POST | Private; no-store. | Editor / Assets |
-| `/workshop/api/assets/entry-content/upload-intents/[uploadIntentId]/content` | PUT | Private; no-store. | Editor / Assets |
 | `/workshop/api/assets/private/[privateObjectId]` | GET | Private immutable preview in browser; shared no-store. Blob/content-version identity in URL. | Assets / Blob |
-| `/workshop/api/assets/upload-intents` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Assets / Blob |
-| `/workshop/api/assets/upload-intents/[uploadIntentId]/attach` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Assets / Blob |
-| `/workshop/api/assets/upload-intents/[uploadIntentId]/cancel` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Assets / Blob |
-| `/workshop/api/assets/upload-intents/[uploadIntentId]/normalize` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Assets / Blob |
-| `/workshop/api/auth/session` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop session adapter / Auth |
-| `/workshop/api/authoring/characters` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/authoring/dashboard/packages` | GET | Private; no-store; actor-scoped package list. | Editor |
-| `/workshop/api/authoring/dlcs` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/authoring/mods` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/authoring/packages/[packageRecordId]` | DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/authoring/packages/[packageRecordId]/next-version` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/authoring/submissions/[submissionId]/rejection` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/authoring/submissions/[submissionId]/revision` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/configurations` | GET, HEAD, POST | Retired: 410 private/no-store when enabled; disabled zone 404. No legacy configuration storage or execution. | Retired configurations transport |
-| `/workshop/api/configurations/[configurationId]` | GET, HEAD, PATCH, DELETE | Retired: 410 private/no-store when enabled; disabled zone 404. No legacy configuration storage or execution. | Retired configurations transport |
-| `/workshop/api/configurations/[configurationId]/upgrade-plans` | POST | Retired: 410 private/no-store when enabled; disabled zone 404. No legacy configuration storage or execution. | Retired configurations transport |
-| `/workshop/api/configurations/[configurationId]/upgrades` | POST | Retired: 410 private/no-store when enabled; disabled zone 404. No legacy configuration storage or execution. | Retired configurations transport |
-| `/workshop/api/configurations/bootstrap` | POST | Retired: 410 private/no-store when enabled; disabled zone 404. No legacy configuration storage or execution. | Retired configurations transport |
-| `/workshop/api/drafts/[draftId]/assets` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/assets/[assetId]` | PATCH, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
+| `/workshop/api/configurations` and every route under it | GET, HEAD, POST, PATCH, DELETE | Retired: 410 private/no-store when enabled; disabled zone 404. No legacy configuration storage or execution. | Retired configurations transport |
 | `/workshop/api/drafts/[draftId]/assets/[assetId]/preview/[contentVersion]` | GET | Private immutable preview in browser; shared no-store. Blob/content-version identity in URL. | Assets / Blob |
-| `/workshop/api/drafts/[draftId]/basic` | GET, PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/cover` | DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/diff` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/editor` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/entries` | GET, POST, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/entries/[entryId]` | GET, PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/entries/[entryId]/conversion` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/entries/[entryId]/metadata` | PATCH | Private; no-store. | Editor |
-| `/workshop/api/drafts/[draftId]/entries/[entryId]/source` | GET | Private; no-store. | Editor |
-| `/workshop/api/drafts/[draftId]/entries/import` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/entries/recursion` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/entry-order` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/opening-presets` | GET, PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/readme` | GET, PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/relations` | GET, PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/reset` | POST | Private; no-store. | Editor |
-| `/workshop/api/drafts/[draftId]/resolution-preview` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/style-order` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/styles` | GET, POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/styles/[styleName]` | GET, PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/submissions` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/validation-findings` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
-| `/workshop/api/drafts/[draftId]/validation-runs` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Editor |
 | `/workshop/api/healthz` | GET | Operational liveness; no-store; excluded from public Registry invalidation. | Monitoring |
 | `/workshop/api/internal/maintenance/consumer-cache` | GET | Bearer-authenticated maintenance; no-store. Acknowledges refresh only after page/API invalidation completes. | Registry invalidation adapter |
-| `/workshop/api/operator/whoami` | GET | Private; no-store. | Operator authentication |
 | `/workshop/api/readyz/authoring` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Owning readiness component |
 | `/workshop/api/readyz/downloads` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Download-metrics readiness |
 | `/workshop/api/readyz/registry` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Owning readiness component |
@@ -229,21 +113,8 @@ method rejection contract.
 | `/workshop/api/registry/dymod-keys` | GET, HEAD, OPTIONS | GET/HEAD: shared no-store, private browser revalidation and ETag; re-run published-key subset preflight. OPTIONS: CORS preflight/cache lifetime 86,400 seconds. | Registry key-admission adapter |
 | `/workshop/api/registry/packages/[packageId]/downloads` | GET, HEAD | Public at most 11 seconds; authority-age/as-of headers, snapshot key includes environment and verified Index identity; independent download-ranking tag. | Registry download metrics |
 | `/workshop/api/registry/packages/[packageId]/releases/[version]/artifact` | GET, HEAD | Private no-store; GET-only 300-second capability URL after consumer authorization; HEAD neither signs nor counts. | Registry artifact consumer |
-| `/workshop/api/review/publications` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication |
-| `/workshop/api/review/publications/[releasePublicationId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication |
-| `/workshop/api/review/publications/[releasePublicationId]/attempts` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication |
-| `/workshop/api/review/submissions` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
-| `/workshop/api/review/submissions/[submissionId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
-| `/workshop/api/review/submissions/[submissionId]/assets/[assetId]/preview` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
-| `/workshop/api/review/submissions/[submissionId]/decisions` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
-| `/workshop/api/review/submissions/[submissionId]/diff` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
-| `/workshop/api/review/submissions/[submissionId]/entries/[entryId]` | GET, HEAD | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
-| `/workshop/api/review/submissions/[submissionId]/readme` | GET, HEAD | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
 | `/workshop/api/review/submissions/[submissionId]/script-review` | GET | Private; no-store; fresh reviewer authorization through Review's submission visibility; the client polls while analysis is pending or running. | Script Review |
 | `/workshop/api/review/submissions/[submissionId]/script-review/attempts` | POST | Private; no-store; primary-session administrator (`manage_script_review`) retry or bypass. | Script Review |
-| `/workshop/api/review/submissions/[submissionId]/section` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
-| `/workshop/api/review/submissions/[submissionId]/styles/[...stylePath]` | GET, HEAD | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
-| `/workshop/api/validation-runs/[runId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Validation |
 
 ## Non-route assets and retained stores
 

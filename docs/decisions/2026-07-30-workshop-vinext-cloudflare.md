@@ -4,9 +4,9 @@
 >
 > Date: 2026-07-30.
 >
-> [Git deployment](./2026-08-01-cloudflare-workers-builds-github.md) · [migration specification](../architecture/workshop-vinext-cloudflare-migration-spec.md) · [target runtime](../architecture/workshop-cloudflare-runtime.md).
+> [Git deployment](./2026-08-01-cloudflare-workers-builds-github.md) · [target runtime](../architecture/workshop-cloudflare-runtime.md).
 >
-> Amendment (2026-08-10): Flagship replaced Production access KV and extended gating to Preview. The neutral port, raw Discord-ID targeting, default deny, and fail-closed rules are owned by [Flagship access](../compose/spec/workshop-cloudflare-flagship-access.md); KV below is historical context.
+> Amendment (2026-08-10): Flagship replaced Production access KV and extended gating to Preview. The neutral port, raw Discord-ID targeting, default deny, and fail-closed rules are owned by the [access gate architecture](../architecture/workshop-production-access-gate.md); KV below is historical context.
 >
 > Amendment (2026-08-14): The section 5 frozen/no-new-migration baseline was superseded by [database consolidation](./2026-08-13-workshop-database-consolidation-rebaseline.md). Freeze continued until remote cutover under that decision.
 >

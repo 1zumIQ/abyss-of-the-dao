@@ -12,49 +12,13 @@
 > Evidence: DaoYuan `3e8d262232495ff27c00e7f7ef30a5542e310ff4` and local
 > JS-Slash-Runner `333e8a13dfabca359d0105cd0f3c90e9d341ea52`.
 >
-> Clarified on 2026-10-20: installation confirmation, native ID changes and
-> advisory review timing. Native behavior rechecked at DaoYuan `22fc25c02`
-> and local JS-Slash-Runner `4dd4b873f191accb5dd933089ddf36b846458585`.
->
-> Clarified on 2026-10-21: Agent execution in a Durable Object, Sandbox analysis
-> tools, parallel scan branches, direct Workflow classification and an Agent
-> bypass threshold initially set to prevent all skips. Select Think with
-> ThinkWorkflow.
->
-> Target ownership aligned on 2026-10-25 with the
-> [capability-package decision](./2026-10-24-capability-packages-and-domain-consolidation.md).
->
-> Revised on 2026-10-26: package-script support no longer depends on Script
-> Review, and native contracts were rechecked against local JS-Slash-Runner
-> `cee1fb4503679efeaba0def4d42d19eaf87bd29c`.
->
-> Revised on 2026-10-29: Script Review classifies with OpenAI Decisions
-> (`gpt-6-luna`) through Cloudflare AI Gateway on the Workflow's Workers AI
-> binding instead of Clef; input too large for it is reviewed by the Agent
-> unclassified.
->
-> Revised on 2026-10-29: the operator-supplied Agent API is an operator-edited
-> settings Durable Object choosing an OpenAI-compatible, OpenAI Responses,
-> Anthropic or AI Gateway provider, its model, effort and budget, fixed per
-> attempt, with keys in named Worker secrets. The Tavern Helper reference is a
-> pinned snapshot of the uncommitted JS-Slash-Runner checkout in the private
-> bucket.
->
-> Revised on 2026-10-30: the Agent's instructions, documents and references come
-> from a [published review SDK](./2026-10-30-script-review-sdk.md), and it runs
-> commands in its own sandbox instead of using skills and read-only tools.
->
-> Authoring/storage amended on 2026-11-03 by
+> Revised from 2026-10-20 to 2026-10-30, last by the
+> [review SDK decision](./2026-10-30-script-review-sdk.md). Authoring/storage
+> amended on 2026-11-03 by
 > [Manage Regex and script content as assets](./2026-11-03-workshop-regex-script-assets.md).
-> That accepted, implementation-pending decision replaces field editing with
-> resource replacement and basic metadata editing; native execution and release
-> semantics below remain in force.
 
 Native package-script support is delivered through the specification's
 [implementation milestones](../compose/spec/workshop-package-scripts.md#implementation-milestones).
-Script Review is a separate, independently delivered capability and remains
-unimplemented; this revision creates no Script Review workspace, SDK
-configuration, runtime or deployment.
 
 ## Context
 
@@ -102,8 +66,7 @@ migration policy.
 4. Editor owns script resource import/replacement and name/default-switch
    metadata editing through the existing entry and WebMCP operations. The
    [reference-assets decision](./2026-11-03-workshop-regex-script-assets.md)
-   replaces the original field-editing requirement; its implementation is
-   pending. One native script object represents one entry. Authored code and
+   replaces the original field-editing requirement. One native script object represents one entry. Authored code and
    native fields retain their meaning; there is no script-folder model or hosted
    build service.
    Add a new Cloudflare Flagship key, `workshop-editor-scripts`, inside each
@@ -144,89 +107,9 @@ migration policy.
    analysis and attempt/report persistence for committed frozen script-bearing
    submissions, admitting and dispatching its own attempts outside the Submission
    transaction. Workshop supplies configured runtime resources and routes.
-   Packages without script entries skip analysis. `ThinkWorkflow` owns prechecks, deterministic stage
-   dependencies and final analysis settlement, with a `Think` Agent in a
-   Cloudflare Durable Object. Run original-source JS-X-Ray scanning
-   and optional webcrack in parallel in the Sandbox; scan derived code after
-   webcrack produces it. Classify from a Workflow step with OpenAI Decisions
-   (`gpt-6-luna`) through AI Gateway on its Workers AI binding. Analysis state
-   never blocks a human decision, and model risk never decides approval. Tool
-   or classification failures retain
-   partial evidence, prevent Agent bypass and still attempt the remaining stages
-   when their source and runtimes are available. A decision made while analysis
-   evidence is shown records that specific attempt/report and state, which later
-   retries cannot rewrite.
-10. The analysis Workflow may skip Agent review using one configurable threshold:
-    `bypassScore = 1 - max(riskProbabilities)` across all scripts and configured
-    security/publishing-risk questions. Bypass requires complete pre-Agent
-    analysis and `bypassScore > agentBypassThreshold`. Set the threshold to `1`
-    for the first version, so even a score of `1` cannot skip the Agent. Later
-    threshold changes use recorded classifier scores, Agent findings, human
-    outcomes and existing telemetry to assess missed risks. Retain the effective
-    threshold and bypass reason per attempt. A bypass leaves deterministic
-    Validation and human review in place and is shown explicitly in the report.
-    The [security review spec](../compose/spec/workshop-script-security-review.md)
-    owns the detailed processing, threshold and failure rules.
-11. The Think Agent and review workspace are scoped to one analysis attempt.
-    Script Review's dispatch starts the Workflow through the configured Agent's
-    `runWorkflow()` so the SDK supplies its context. Use `step.prompt()`
-    and the Agent review-content Zod schema for durable Agent submission, result
-    delivery and validation. The first Agent version uses `ls`, `read`, `find`
-    and `grep`, SDK skill activation/resource reading, configured context tools
-    and the SDK's final-answer tool. Provide a trusted reference directory with
-    Tavern Helper documentation, declarations, examples and the Helper source
-    tree, plus project-authored requirements, behavior notes and review guidance.
-    Script Review assembles these versioned references for its trusted skill;
-    upstream code and project contracts retain their existing owners.
-    Executable SDK checks and `run_skill_script` are outside the first version
-    and may be added later. Submitted source and
-    evidence remain read-only; skill activation and Agent context management are
-    supported through SDK facilities. The Agent cannot initiate additional
-    scanning or unpacking. Workflow code retains Sandbox analysis stages and
-    analysis settlement through Script Review's repositories using the configured
-    database and storage clients. SDK turn completion is not the analysis
-    business status.
-12. Produce a complete readable report with an overall review and inline comments
-    graded `high`, `medium` or `low`. The model returns comments and source
-    locations; the Workflow extracts actual snippets from original or derived
-    views and records their provenance. Formal reports and displayed snippets are
-    permanent private R2 business data; PostgreSQL stores attempt state, exact
-    report descriptors and human-review references, not duplicate report bodies.
-    Reuse Blob's generic operations without depending on Publication. Ordinary
-    logs, errors and model/tool-call tracing use Cloudflare's native observability
-    with platform-managed retention. SDK/runtime facilities own temporary Agent
-    state and workspaces, released after execution safely ends. Extra artifacts,
-    such as complete deobfuscated files or dedicated accuracy-evaluation samples,
-    are saved to R2 only for a concrete need with an explicit lifecycle; the
-    default 90-day retention applies only to those artifacts. Failure to save
-    optional extras cannot block the formal report or human review.
-
-## Package boundaries
-
-| Owner | Responsibility |
-| --- | --- |
-| `@daoyuan/domain` | Script entry and frozen-content models, versioned signed/host contracts, deterministic transformations and compilation/archive primitives. |
-| `@daoyuan/rules` | Deterministic content, self-contained-code, compatibility and artifact-verification policies. |
-| `@daoyuan/editor` | Complete authoring UI/state, editing/import, queries/mutations/repositories and frozen Submission admission. |
-| `@daoyuan/previewer` | Configuration selection, source comparison and preview state without executing submitted scripts. |
-| `@daoyuan/tavern-runtime` | Character targeting, managed identity, installation, persistence confirmation and recovery; native Tavern Helper owns script execution. |
-| `@daoyuan/script-review` | Separately delivered; no package-script owner depends on it. Complete analysis attempt lifecycle, admission and dispatch/recovery, tool/model/Workflow execution core, attempt/report persistence, evidence views, bypass policy and browser-safe report presentation. No human approval or publication authority. |
-| `@daoyuan/publication` | Release lifecycle and execution for human-approved frozen content, using Domain construction and Rules verification. |
-| `@daoyuan/review` | Human review UI/state, reads and repositories, and atomic decision/audit/Publication admission using the exact frozen submission, plus any advisory analysis evidence shown once Script Review is delivered. |
-| `@daoyuan/validation` | Validation runtime admission, runner and report lifecycle, composing deterministic Rules rather than owning script analysis. |
-| `@daoyuan/database` | One shared schema/migration lineage and transaction primitives; capability repositories participate in the same required transaction. |
-| Workshop App | Pages/routes, configured database/R2/Cloudflare entrypoints and credentials, provider binding and final delivery composition. |
-
-Script Review and Publication are sibling capabilities with no dependency on
-each other. Script Review uses Domain's content models and Rules where a precheck
-needs deterministic content policy. Editor admits the frozen Submission without
-analysis; Review admits Publication after approval. Script Review admits its
-`pending` attempt for an already committed frozen Submission in its own
-transaction; dispatch follows that commit. Review records the human decision, any
-analysis evidence shown and any approved Publication atomically. Shared database
-primitives preserve these transactions; package extraction never splits a commit
-into independent operations. Analysis completion or later retries cannot create
-Publication or rewrite an earlier decision.
+   The [security review spec](../compose/spec/workshop-script-security-review.md)
+   owns analysis stages, the Agent bypass threshold, the Agent workspace and report
+   storage.
 
 The [capability-package specification](../architecture/capability-package-boundaries.md)
 owns the complete target dependency constraints. App source and configured

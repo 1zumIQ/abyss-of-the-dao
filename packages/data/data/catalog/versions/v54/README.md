@@ -5,16 +5,6 @@ Wiki `v54` is the evolving 5.4 series, currently selecting
 remain stable. Exact source cards belong to [cards](../../../cards/README.md);
 this directory owns only series images, summaries and related Wiki inputs.
 
-## Current 5.4.2 provenance
-
-- User-supplied `v5.4.2.png`; SHA-256:
-  `647249edb773b47b558d27a629ef7c936881c04adfdddaf88cef4fc397e94697`.
-- Decoded `chara`/`ccv3` bytes match and are saved intact at
-  `data/cards/5.4.2/source.json`, with 356 Worldbook entries and 21 source Regexes.
-  JSON SHA-256: `6097ba90a98073a867ed3f38a2c0304182f7fffafabb36912e481311d06bc760`.
-- Extraction reads PNG metadata only: no embedded execution, image edits or
-  rewritten game text. Original card names remain in the source data.
-
 ## Historical 5.4.0 and extraction evidence
 
 - Original attachment `Image_1788883210008_274.png` contains matching `chara` and

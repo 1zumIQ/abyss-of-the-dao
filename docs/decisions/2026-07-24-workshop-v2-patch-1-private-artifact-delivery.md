@@ -87,7 +87,3 @@ Public/private object ownership, versioned Index readers/migrations, login/signi
 ### Guardrails
 
 Never treat public login redirects as access control, sign wildcards/non-GET/rolling/over-300-second URLs, persist capabilities, let clients select store/environment/path/TTL, duplicate availability, count from limiter state, deliver before counting succeeds, issue through HEAD, redirect credential-bearing requests cross-origin, swap canonical URL semantics, cross-use policy tokens, infer Auth from WAF/JA4, clear grants on edge 429, couple environment stops, expose credentials to controller, or fall back to public URLs on provider/Registry/Auth failure.
-
-## Implementation status
-
-The design decisions were accepted. Private `.dymod` delivery was implemented on Cloudflare by the 2026-08-14 amendment using a capability-envelope first hop and credential-free exact-object R2 second hop; historical Vercel remains a buildable reference. Current deployment evidence belongs to the runtime specification.

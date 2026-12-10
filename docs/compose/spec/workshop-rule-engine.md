@@ -1,13 +1,7 @@
 # Shared rules and rule execution
 
-Status: accepted target boundaries and behavioral requirements. Package ownership
-follows the [capability-package specification](../../architecture/capability-package-boundaries.md)
+Package ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md)
 and its [ADR](../../decisions/2026-10-24-capability-packages-and-domain-consolidation.md).
-These boundaries do not describe the current source layout.
-
-Script Review and Script entry support referenced below are **not implemented**.
-Their target ownership is documentation only; this change adds no implementation,
-workspace or runtime configuration.
 
 ## Package ownership
 
@@ -44,7 +38,7 @@ App entrypoints bind provider/signing/Workflow configuration, without retaining
 business orchestration. Acquisition and actual Tavern writes remain with their
 capability owners.
 
-The target `@daoyuan/script-review` owns advisory analysis attempts, tool/model
+`@daoyuan/script-review` owns advisory analysis attempts, tool/model
 coordination, evidence, bypass/completeness policies and reports. It uses Domain's
 frozen script content and necessary deterministic Rules entries, independently of
 Publication. Neither package depends on the other. Editor owns atomic frozen
@@ -53,7 +47,7 @@ human decision timing/audit and approved Publication creation, using explicit
 participant operations in one Database transaction; publication retries
 do not rerun analysis. Script Review owns its attempt/report repositories and
 recovery lifecycle, not just a detached analysis core. The [Script Review specification](./workshop-script-security-review.md)
-defines these unimplemented behavior contracts.
+defines these behavior contracts.
 
 Rules owns Script syntax, self-contained-code and installability judgments;
 Script Review consumes deterministic policy facts without redefining them.
@@ -61,12 +55,12 @@ Long-running scanning, deobfuscation and model analysis remain outside the
 deterministic Validation runner and its five-second per-binding budget. An advisory
 report does not replace deterministic content or artifact verification.
 
-The target `@daoyuan/registry` package owns the Registry consumption session and
+`@daoyuan/registry` owns the Registry consumption session and
 its pinned identity, caches, expiry and acquisition lifecycle alongside the complete
 Registry server/storage/presentation capability. Previewer accesses it through its
 explicit snapshot/release port; neither Rules nor Previewer owns a second Registry
 client. Workshop Client binds shared browser integration; App pages/routes bind
-configured entries. These target packages are not claims of completed extraction.
+configured entries.
 
 Domain owns shared dependency-solving semantics; Rules owns scenario admission
 judgments. Equivalent normalized requests, catalog facts and declared constraints
@@ -118,8 +112,7 @@ publication eligibility. Naming runs independently so another incomplete field
 cannot hide an invalid name. Strict-content failure leaves field diagnostics
 responsible instead of running unsafe Tavern projection.
 
-Import adapters preserve source JSON paths. The target `@daoyuan/validation`
-capability owns the complete author-validation runner, detached frozen snapshots,
+Import adapters preserve source JSON paths. `@daoyuan/validation` owns the complete author-validation runner, detached frozen snapshots,
 five-second per-binding budget, aggregate deadline, lease notifications, failure
 mapping, V1 report adapter, repositories, report presentation and lifecycle tests.
 Rules remains the deterministic judgment owner. Configured Workflow entrypoints

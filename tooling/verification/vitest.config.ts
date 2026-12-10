@@ -20,6 +20,7 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'change-surface',
     'check-affected',
     'ci-plan',
+    'commit-message',
     'development-launchers',
     'development-ports',
     'development-ports.property',
@@ -50,6 +51,8 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'schema-frozen-fixtures',
     'tooling-layout',
   ],
+  // Markdown everywhere, the sources that name a document, every manifest's scripts and the agent hook.
+  'repo-docs': ['agent-hooks', 'documentation'],
   // The native lint toolchain smoke runs last and alone in the push gate.
   'smoke:native-lint': ['native-lint.smoke'],
 };

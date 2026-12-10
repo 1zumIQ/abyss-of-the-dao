@@ -4,24 +4,8 @@ The monitoring design belongs to the
 [monitoring-layering ADR](../decisions/2026-07-28-workshop-monitoring-layering.md).
 The Better Stack creation entry is
 [team t575295](https://uptime.betterstack.com/team/t575295/monitors/new?group_id=0).
-Monitor IDs below identify existing remote resources; English labels describe
-their roles without claiming that remote display names were renamed.
-
-## Recorded operational state
-
-| Resource | Recorded configuration |
-| --- | --- |
-| Workshop Production | Public L1: `200/schemaVersion 2`; both L2 and L3: empty `204` |
-| Public browsing monitor | `4735518`, `180` seconds, Up, public |
-| Authoring / Downloads | `4729859` / `4729860`, `1800` seconds, Up |
-| Old Registry/L3 | `4729858`, removed from status page, still `180` seconds |
-| Workshop healthz | `4729863`, still `1800` seconds |
-| Status page | `256684`, three Workshop resources and overall state Operational |
-
-The recorded Better Stack MCP did not support updating, pausing or deleting a
-monitor. Renaming/slowing old L3 and increasing healthz frequency remain pending
-under the MCP-only change constraint. Do not create duplicate L3: the old monitor
-would keep waking Neon every three minutes. Recheck remote state before changes.
+English labels describe monitor roles without claiming that remote display names
+were renamed.
 
 ## Principles and credential
 
@@ -55,9 +39,8 @@ node --input-type=module -e \
 
 Configure the identical value in Wiki and Workshop Production Workers before
 redeploying both and enabling monitors. The existing operational convention uses
-Dashboard-visible plaintext Text/JSON `vars`, rather than a Worker Secret;
-historical Vercel uses an ordinary non-Sensitive Environment Variable. Despite
-that provider type, it is a bearer credential: never put it in URLs, queries,
+Dashboard-visible plaintext Text/JSON `vars`, rather than a Worker Secret.
+Despite that provider type, it is a bearer credential: never put it in URLs, queries,
 status-page descriptions, logs or client code. Use this request header:
 
 ```text
@@ -85,12 +68,11 @@ X-Daoyuan-Monitor-Component: <internal component ID>
 X-Daoyuan-Zone: wiki | workshop
 ```
 
-Historical Vercel uses `Vercel-CDN-Cache-Control`. A `503` also returns
+A `503` also returns
 `Retry-After: 5`. Readiness monitors send `GET` without a query or body. Checked-in
 Cloudflare routes dispatch the main domain's `/workshop*` paths directly to the
 Workshop Worker, which returns `X-Daoyuan-Zone: workshop` and its
-`X-Daoyuan-Monitor-Component: workshop-*` header. Historical Vercel composition
-passes through Wiki, whose outer response header is `X-Daoyuan-Zone: wiki`.
+`X-Daoyuan-Monitor-Component: workshop-*` header.
 Check the target's actual routing and response headers after deployment.
 
 ## Public monitor matrix
@@ -113,9 +95,8 @@ widget. Follow redirects only for the root website monitor, which redirects to a
 preferred version. Prefer Asia; add other regions only when relevant. Authoring,
 downloads and internal Registry Integrity use `1800` seconds, aligned in the same
 minute where possible. Browsing, other public monitors and healthz use the Free
-account's available `180` seconds. Default timeout is `15` seconds. Downloads was
-raised to `30` seconds and read back on 2026-09-25; its Redis deadline remains
-`10` seconds.
+account's available `180` seconds. Default timeout is `15` seconds; Downloads
+uses `30` seconds, and its Redis deadline remains `10` seconds.
 
 The account's recorded frequency choices are 3/5/10/15/30 minutes. Thirty minutes
 is this account's observed maximum, not a permanent API contract; the
@@ -158,7 +139,6 @@ an unfinalized publication and genuine integrity failures remain unhealthy.
 There is no probe retry loop. It makes two authenticated `useCache: false` Blob
 GETs: the pointer, then its verified descriptor's immutable Index. R2 reads return ETag,
 size, content type and body together; no duplicate HEAD or `uploadedAt` check.
-Historical Vercel used Blob [get()](https://vercel.com/docs/vercel-blob/using-blob-sdk#get-a-blob).
 
 Integrity's total budget is 12 seconds, below the monitor's 15 seconds. Do not log
 URLs, tokens, headers, signatures, key IDs, provider bodies or exceptions.
@@ -219,31 +199,12 @@ projection contains fixed codes and the failed step's `durationMs`. The record's
 [exceptions in Workers Logs](observability.md#exceptions-in-workers-logs).
 Existing public HTTP errors and cache policy remain unchanged.
 
-To follow a failure after these changes are deployed:
-
-1. Read `X-Workshop-Failure-Id` from the failed HTTP response. The existing browser
-   data client also retains it as `WorkshopDataError.failureId`.
-2. In Cloudflare Workers logs, find `event: workshop.failure` with that exact
-   `failureId`. Check `operation`, `error.phase`, `error.classification`, fixed
-   `error.code` when present, and `error.durationMs`. Each concurrent HTTP caller
-   has its own report/response ID even when its Redis read was shared. Read
-   `exception` for the original error behind an `unknown` classification.
-3. Use that event's Cloudflare `$metadata.requestId` to find its invocation event
-   and wall/CPU/outcome; follow `$metadata.traceId` when available to correlate
-   related internal calls. HTTP events may also have the application's safe
-   `requestId` from `cf-ray`. Response Store revalidation does not replay `cf-ray`,
-   so its application event may omit that field; Cloudflare's RPC metadata remains
-   the association point.
-4. Include `ResponseStoreRevalidator.jsrpc` events. A generic response-stage
-   cacheability error can follow the actual reported 503. An invocation outcome
-   of `ok` does not imply that its route returned a successful HTTP status.
-
-For MCP queries, discover the current keys/values, use `dry: true`, and check
-adaptive sampling. Narrow time windows until `abr_level: 1` for rare-event
-investigation; inspect aggregate sample intervals before treating counts as exact.
-A wide sampled query returning zero does not prove absence. This is failure
-correlation using existing logs, not a new distributed-tracing system or proof of
-delivery for every event.
+To follow a failure, use the
+[investigation sequence](observability.md#investigation-sequence). Response Store
+revalidation does not replay `cf-ray`, so its application event may omit
+`requestId`; Cloudflare's RPC metadata remains the association point. Include
+`ResponseStoreRevalidator.jsrpc` events: a generic response-stage cacheability
+error can follow the actual reported 503.
 
 ## Migration and remaining work
 
@@ -252,12 +213,9 @@ and separate ten-minute Workflow recovery trigger in Preview with authorization;
 L1 is public and Production-only readiness remains `404`. Separately authorize
 Production, smoke L1/L2/L3, create/reuse the public three-minute API monitor, then
 switch the browsing resource. Keep old L3, rename it for internal integrity,
-remove it from the status page and lower its frequency to 30 minutes. Align the
-three Neon monitors. The recorded migration completed the browsing switch and
-removed L3 from public display; L3 rename/frequency and healthz frequency remain
-blocked by MCP capabilities. An attempted maintenance-report resolution returned
-`422`; re-associating the three recovered resources restored Operational state.
-Remote changes require their own authorization.
+remove it from the status page and lower its frequency to 30 minutes. Do not
+create duplicate L3: the old monitor would keep waking Neon every three minutes.
+Align the three Neon monitors. Remote changes require their own authorization.
 
 Future access testing needs a dedicated authenticated browser account: log in,
 visit `/workshop`, reject preparing/denied redirects, and check stable directory
