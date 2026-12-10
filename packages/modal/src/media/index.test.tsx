@@ -1,5 +1,7 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { ModalMedia, type ModalMediaRenderRequest } from './index';
@@ -14,6 +16,9 @@ const groups = [{
     { url: 'https://assets.example/two.webp', label: '第二张' },
   ],
 }] as const;
+
+/** One virtual clock per test; time moves only through `clock.advance`. */
+const clock = installEffectTestClock();
 
 function renderImage(request: ModalMediaRenderRequest<TestImage>) {
   return (
@@ -61,12 +66,12 @@ function renderMedia(onRequestClose = vi.fn()) {
         fallback={<span role="img" aria-label="云海访客图片不可用">云海</span>}
       />
     </ModalFrame>,
+    { wrapper: clock.Provider },
   );
 }
 
 describe('ModalMedia', () => {
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -125,16 +130,15 @@ describe('ModalMedia', () => {
     })).toBeInTheDocument();
   });
 
-  it('keeps the preview open until a close action is requested', () => {
-    vi.useFakeTimers();
+  it('keeps the preview open until a close action is requested', async () => {
     renderMedia();
     fireEvent.click(screen.getByRole('button', { name: 'Preview 第一张 at full size' }));
 
-    act(() => vi.runOnlyPendingTimers());
+    await clock.advance(1_000);
     expect(screen.getByRole('dialog', { name: '第一张 image preview' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
-    act(() => vi.runOnlyPendingTimers());
+    await clock.advance(1_000);
     expect(screen.queryByRole('dialog', { name: '第一张 image preview' })).not.toBeInTheDocument();
   });
 
@@ -150,18 +154,18 @@ describe('ModalMedia', () => {
     expect(screen.getByRole('dialog', { name: '第二张 image preview' })).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: '第二张 image preview' })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Preview 第二张 at full size' })).toHaveFocus();
-    });
+    expect(screen.getByRole('dialog', { name: '第二张 image preview' })).toBeInTheDocument();
+    // The preview plays its exit before it unmounts.
+    await clock.advance(1_000);
+    expect(screen.queryByRole('dialog', { name: '第二张 image preview' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview 第二张 at full size' })).toHaveFocus();
     expect(onRequestClose).not.toHaveBeenCalled();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onRequestClose).toHaveBeenCalledTimes(1);
   });
 
-  it('starts the full image when a selected backing remains pending', () => {
-    vi.useFakeTimers();
+  it('starts the full image when a selected backing remains pending', async () => {
     const warmImages = vi.fn();
 
     render(
@@ -174,23 +178,23 @@ describe('ModalMedia', () => {
           fallback={<span role="img" aria-label="云海访客图片不可用">云海</span>}
         />
       </ModalFrame>,
+      { wrapper: clock.Provider },
     );
     fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
 
     expect(screen.queryByRole('img', { name: '完整 第二张' })).not.toBeInTheDocument();
-    act(() => vi.runOnlyPendingTimers());
+    await clock.advance(1_000);
     expect(screen.getByRole('img', { name: '完整 第二张' })).toBeInTheDocument();
     expect(warmImages).not.toHaveBeenCalled();
 
     fireEvent.load(screen.getByRole('img', { name: '完整 第二张' }));
-    act(() => vi.runOnlyPendingTimers());
-    act(() => vi.runOnlyPendingTimers());
+    await clock.advance(1_000);
+    await clock.advance(1_000);
 
     expect(warmImages).toHaveBeenCalled();
   });
 
-  it('falls back when the full image fails after a pending backing', () => {
-    vi.useFakeTimers();
+  it('falls back when the full image fails after a pending backing', async () => {
 
     render(
       <ModalFrame ariaLabel="云海访客" onRequestClose={vi.fn()}>
@@ -201,9 +205,10 @@ describe('ModalMedia', () => {
           fallback={<span role="img" aria-label="云海访客图片不可用">云海</span>}
         />
       </ModalFrame>,
+      { wrapper: clock.Provider },
     );
     fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
-    act(() => vi.runOnlyPendingTimers());
+    await clock.advance(1_000);
     fireEvent.error(screen.getByRole('img', { name: '完整 第二张' }));
 
     expect(screen.getByRole('img', { name: '云海访客图片不可用' })).toBeInTheDocument();

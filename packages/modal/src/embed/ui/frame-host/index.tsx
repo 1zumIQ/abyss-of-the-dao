@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { resolveHostTheme } from '@daoyuan/embed/protocol/host-theme';
 import {
   createEmbedFocusRequestMessage,
@@ -45,6 +46,7 @@ export function EmbedFrameHost({ src, title, onClose, onUnavailable }: EmbedFram
   const frameSrc = useMemo(() => withEmbedThemeQuery(src, resolveHostTheme()), [src]);
   const close = useEffectEvent(onClose);
   const unavailable = useEffectEvent(onUnavailable);
+  const readyDeadline = useTimerSlot();
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -53,10 +55,7 @@ export function EmbedFrameHost({ src, title, onClose, onUnavailable }: EmbedFram
   }, []);
 
   useEffect(() => {
-    let ready = false;
-    const timeout = window.setTimeout(() => {
-      if (!ready) unavailable();
-    }, EMBED_READY_TIMEOUT_MS);
+    readyDeadline.arm(EMBED_READY_TIMEOUT_MS, () => { unavailable(); });
 
     function handleMessage(event: MessageEvent<unknown>): void {
       const frameWindow = frameRef.current?.contentWindow;
@@ -65,8 +64,7 @@ export function EmbedFrameHost({ src, title, onClose, onUnavailable }: EmbedFram
       if (message === null) return;
       switch (message.type) {
         case 'ready':
-          ready = true;
-          window.clearTimeout(timeout);
+          readyDeadline.clear();
           frameWindow.postMessage(
             encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
             window.location.origin,
@@ -95,11 +93,11 @@ export function EmbedFrameHost({ src, title, onClose, onUnavailable }: EmbedFram
     window.addEventListener('message', handleMessage);
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.clearTimeout(timeout);
+      readyDeadline.clear();
       window.removeEventListener('message', handleMessage);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [frameSrc]);
+  }, [frameSrc, readyDeadline]);
 
   return (
     <iframe

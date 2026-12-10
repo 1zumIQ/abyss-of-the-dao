@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
+
 import {
   invalidateRegionalAvailability, isRegionalDenialConfirmed, probeRegionalAvailability, readCachedRegionalAvailability,
   recordRegionalAvailability, DEFAULT_REGIONAL_PROBE_TIMEOUT_MS,
@@ -20,7 +23,6 @@ describe('host regional availability', () => {
   beforeEach(() => { document.body.innerHTML = '<div id="chat"></div>'; });
   afterEach(() => {
     invalidateRegionalAvailability(window);
-    vi.useRealTimers();
     document.body.replaceChildren();
   });
 
@@ -137,12 +139,15 @@ describe('host regional availability', () => {
   });
 
   it('aborts a blackholed fetch at the deadline and recovers on a forced refresh', async () => {
-    vi.useFakeTimers();
+    const timers = createVirtualTimers();
     let signal: AbortSignal | null = null;
     const pending = probeRegionalAvailability(window, prod, {
+      timers: timers.port,
       fetchImpl: (_url, init) => { signal = init!.signal!; return new Promise(() => {}); },
     });
-    await vi.advanceTimersByTimeAsync(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+    timers.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS - 1);
+    expect(signal).toHaveProperty('aborted', false);
+    timers.advance(1);
     await expect(pending).resolves.toBe('unknown');
     expect(signal).toHaveProperty('aborted', true);
     await expect(probeRegionalAvailability(window, prod, {
