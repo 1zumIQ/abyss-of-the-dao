@@ -127,13 +127,24 @@ limits at their owning validation/build boundaries; storing a small reference
 does not remove the materialized-content limit. This feature adds no separate
 storage budget or configurable retention period.
 
-Quota follows images exactly: a resource's canonical bytes are charged once per
-package object to the owner's private image space
-(`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, 128 MiB), and the Draft content quota
-(8 MiB) counts only the stored reference document. Regex/script bodies therefore
-no longer consume the content quota, and objects retained by frozen or released
-owners stay in the image space under the same release-retention rules as other
-private objects. Because the content quota no longer bounds them, materialization
+A resource's canonical bytes are charged once per package object to the
+owner's private image space (`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, 128 MiB), and
+the Draft content quota (8 MiB) counts only the stored reference document.
+Regex/script bodies therefore no longer consume the content quota.
+
+A released object stays private, because history reads and next-version
+inheritance need it, but the platform retains it rather than its author. The
+first successful formal release that references the object records its
+`release_retained_at` and credits the owner's ledger once, in the finalization
+transaction. Later releases, publication retries and Drafts that inherit or
+reuse the object charge nothing; replacing it with distinct content charges the
+new object. An object retained only by a Draft, a validation snapshot or a
+submission keeps its charge, a failed or incomplete publication credits
+nothing, and GC of a retained object releases no quota a second time. The
+forward reconciliation `20261210022053_backfill_release_retained_private_quota`
+applied this rule to objects released before it (#986).
+
+Because the content quota no longer bounds them, materialization
 admits each effective Regex/script body against the archive writer limits as it
 is produced, before reading the next resource batch. Apply the reference metadata
 before counting bytes, count every entry even when resources are shared, and keep

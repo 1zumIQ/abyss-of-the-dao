@@ -4,7 +4,10 @@ import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readAuthoringDraftProjections } from '@daoyuan/editor/drafts/draft-read-projection';
-import { releasePublicationEvidenceSubquery } from '@daoyuan/publication/server/publication-evidence';
+import {
+  readRevisionReleaseId,
+  releasePublicationEvidenceSubquery,
+} from '@daoyuan/publication/server/publication-evidence';
 import {
   readVerifiedPackageReleaseAssetIdentity,
 } from '@daoyuan/publication/server/release-asset-identity';
@@ -251,10 +254,15 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
           eq(workshopSubmissionLineage.workItemId, draftRow.workItemId),
           eq(workshopSubmissionLineage.packageRecordId, draftRow.packageRecordId),
         )).limit(1);
-        if (publication?.status === 'succeeded') {
-          if (!publication.plannedReleaseId) return failure('ASSET_NOT_FOUND');
-          const entry = decodeFrozenSubmissionAssetEntry(publication.schemaVersion, publication.asset);
-          if (!entry.ok) return failure('ASSET_NOT_FOUND');
+        // The frozen entry must still name this Draft's image; its release
+        // copy is then checked against the frozen identity in full.
+        const readPublishedFrozenAsset = async (
+          schemaVersion: unknown,
+          asset: unknown,
+          releaseId: string,
+        ) => {
+          const entry = decodeFrozenSubmissionAssetEntry(schemaVersion, asset);
+          if (!entry.ok) return null;
           const frozenAsset = entry.asset;
           if (
             frozenAsset.blobId !== draftAsset.blobId
@@ -275,16 +283,37 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
                 || frozenAsset.source.assetId !== draftAsset.source.assetId
               )
             )
-          ) return failure('ASSET_NOT_FOUND');
-          const releaseAsset = await readVerifiedPackageReleaseAssetIdentity(
+          ) return null;
+          return readVerifiedPackageReleaseAssetIdentity(
             transaction,
             {
               packageRecordId: draftRow.packageRecordId,
-              releaseId: publication.plannedReleaseId,
+              releaseId,
               assetId: record.assetId,
               environment: frozenAsset.source.environment,
               frozen: frozenAsset.source,
             },
+          );
+        };
+        const publicDescriptor = (
+          releaseAsset: NonNullable<Awaited<ReturnType<typeof readPublishedFrozenAsset>>>,
+        ) => success(Object.freeze({
+          store: 'public' as const,
+          pathname: releaseAsset.pathname,
+          blobId: releaseAsset.blobId,
+          sha256: releaseAsset.sha256,
+          mimeType: releaseAsset.mimeType,
+          width: releaseAsset.width,
+          height: releaseAsset.height,
+          byteLength: releaseAsset.byteLength,
+          etag: releaseAsset.etag,
+        } satisfies DraftAssetPreviewDescriptor));
+        if (publication?.status === 'succeeded') {
+          if (!publication.plannedReleaseId) return failure('ASSET_NOT_FOUND');
+          const releaseAsset = await readPublishedFrozenAsset(
+            publication.schemaVersion,
+            publication.asset,
+            publication.plannedReleaseId,
           );
           if (
             !releaseAsset
@@ -292,18 +321,7 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
               !== publication.releasePublicationId
             || releaseAsset.submissionId !== publication.submissionId
           ) return failure('ASSET_NOT_FOUND');
-          const descriptor = Object.freeze({
-            store: 'public' as const,
-            pathname: releaseAsset.pathname,
-            blobId: releaseAsset.blobId,
-            sha256: releaseAsset.sha256,
-            mimeType: releaseAsset.mimeType,
-            width: releaseAsset.width,
-            height: releaseAsset.height,
-            byteLength: releaseAsset.byteLength,
-            etag: releaseAsset.etag,
-          } satisfies DraftAssetPreviewDescriptor);
-          return success(descriptor);
+          return publicDescriptor(releaseAsset);
         }
         // Promotion replaces mutable Draft references with immutable Submission references.
         const [submittedAsset] = await transaction.select({
@@ -343,6 +361,29 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
           && descriptor.blobId === submittedAsset?.referenceBlobId
         ) {
           return success(descriptor);
+        }
+        // A rejected Submission's image leaves once its revision published it unchanged.
+        if (!submittedAsset) {
+          const [rejected] = await transaction.select({
+            submissionId: workshopSubmissionLineage.submissionId,
+            schemaVersion: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} -> 'schemaVersion'`,
+            asset: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} -> 'data' -> 'assets' -> ${record.assetId}::text`,
+          }).from(workshopSubmissionLineage).where(and(
+            eq(workshopSubmissionLineage.workItemId, draftRow.workItemId),
+            eq(workshopSubmissionLineage.packageRecordId, draftRow.packageRecordId),
+          )).limit(1);
+          const revisionReleaseId = rejected && await readRevisionReleaseId(transaction, {
+            packageRecordId: draftRow.packageRecordId,
+            submissionId: rejected.submissionId,
+          });
+          if (rejected && revisionReleaseId) {
+            const releaseAsset = await readPublishedFrozenAsset(
+              rejected.schemaVersion,
+              rejected.asset,
+              revisionReleaseId,
+            );
+            return releaseAsset ? publicDescriptor(releaseAsset) : failure('ASSET_NOT_FOUND');
+          }
         }
       }
 
