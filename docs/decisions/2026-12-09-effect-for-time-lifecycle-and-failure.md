@@ -172,3 +172,21 @@ Both waves are merged. What the lint ratchets still count is what is left:
   `packages/editor`, `packages/auth` and `packages/applause`. Each one either
   gains a report or a comment that says why losing the failure is correct.
   This is the remaining work of rule 3.
+
+## Wave 3
+
+Wave 3 clears what the state above lists. Each swallowed failure is decided
+one at a time: a failure someone would need in order to diagnose a production
+problem is reported with the operation it interrupted, through the
+workspace's existing reporter and with the fingerprints of existing issues
+unchanged; a failure that is an expected outcome keeps its handling and gains
+the directive that says why losing it is correct. A workstream is done when
+its workspaces have no `no-silent-swallow` baseline left and no test pins our
+own clock.
+
+| Workstream | Workspaces | Also |
+| --- | --- | --- |
+| Tavern runtime | `packages/tavern-runtime`, `apps/scripts` | The release-catalog test's 60 s budget |
+| Browser clients | `packages/auth`, `packages/applause`, `packages/notifications` | The Applause timer handle type |
+| Authoring and review | `packages/editor`, `packages/script-review`, `packages/agent-runtime`, `packages/validation`, `packages/review`, `packages/workshop-administration`, `packages/domain`, `packages/rules`, `packages/rule-engine`, `packages/http` | The editor and validation wall-clock reads |
+| Reporting core and tooling | `packages/monitoring`, `packages/workshop-observability`, `packages/wiki-observability`, `packages/config`, `apps/wiki`, `apps/workshop`, `packages/registry` (download-step timer only), `tooling/*` | The failure-phase span as the active trace span, the two raw fetch deadlines, the ops CLI watch helper |
