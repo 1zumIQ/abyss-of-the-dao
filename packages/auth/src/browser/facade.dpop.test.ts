@@ -43,6 +43,7 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     stopStartedFacades();
     await stopAuthTestClock();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it.each([
@@ -355,6 +356,8 @@ describe('browser Auth facade DPoP consumer authorization', () => {
       kind: 'failure',
       failure: { kind: 'retryable', stage: 'grant-exchange', reason: 'network', diagnostics: { error } },
     }));
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
     const { facade, failures } = startFacade(harness, 'wiki-iframe', { reporterThrows });
     await settle();
 
@@ -371,6 +374,35 @@ describe('browser Auth facade DPoP consumer authorization', () => {
     expect(harness.requests('dpop-clear')).toEqual([]);
     expect(harness.getDpopState()).toEqual(persistentState);
     expect(harness.requests('resource')).toEqual([]);
+    expect(reportError.mock.calls).toEqual(reporterThrows
+      ? [[expect.objectContaining({
+          message: 'Browser Auth failure reporter threw',
+          cause: expect.objectContaining({ message: 'reporter failed' }),
+        })]]
+      : []);
+  });
+
+  it('reports a throwing diagnostic owner once while every exchange still fails closed', async () => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState());
+    harness.signOut();
+    harness.respond('token-exchange', async () => ({
+      kind: 'failure',
+      failure: { kind: 'retryable', stage: 'grant-exchange', reason: 'network', diagnostics: { error: new TypeError('offline') } },
+    }));
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const { facade, failures } = startFacade(harness, 'wiki-iframe', { reporterThrows: true });
+    await settle();
+
+    const first = await facade.fetchConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID, '/api/v1/characters/applause/quota');
+    const second = await facade.fetchConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID, '/api/v1/characters/applause/quota');
+
+    expect([first.status, second.status]).toEqual([503, 503]);
+    expect(failures).toHaveLength(2);
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      message: 'Browser Auth failure reporter threw',
+    }));
   });
 
   it('invalidates the bundle only for an exact decoded reauth-required response', async () => {
