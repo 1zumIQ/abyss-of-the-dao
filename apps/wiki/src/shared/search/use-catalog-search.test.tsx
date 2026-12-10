@@ -182,6 +182,38 @@ describe('useCatalogSearch', () => {
     }));
   });
 
+  it('loads the provider again for the next search after a failed preload', async () => {
+    providerMocks.get
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockReturnValue({ preload: providerMocks.preload, search: providerMocks.search });
+    const { result, rerender } = renderSearchHook(
+      ({ enabled }) => useCatalogSearch({ identity, expectedKeys, enabled, query: '林若悠' }),
+      { initialProps: { enabled: false } },
+    );
+    act(() => result.current.preload());
+    await waitFor(() => expect(providerMocks.get).toHaveBeenCalledOnce());
+
+    rerender({ enabled: true });
+
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', provider: 'orama' }));
+    expect(providerMocks.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a failed search, and reports the defect, when its outcome cannot be shown', async () => {
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const defect = new TypeError('Malformed outcome');
+    providerMocks.search.mockResolvedValue({ get status(): never { throw defect; } });
+    try {
+      const { result } = renderSearchHook(() => useCatalogSearch({ identity, expectedKeys, enabled: true, query: '林若悠' }));
+
+      await waitFor(() => expect(result.current.state).toMatchObject({ status: 'error', reason: 'provider-failed' }));
+      await waitFor(() => expect(reportError).toHaveBeenCalledWith(defect));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('replaces a sticky failed provider only after an explicit retry', async () => {
     const realProvider = await vi.importActual<typeof import('./search-provider')>('./search-provider');
     const { loadLoreIndex } = await import('@daoyuan/data/server');

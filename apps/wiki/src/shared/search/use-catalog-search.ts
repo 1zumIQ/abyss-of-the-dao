@@ -1,7 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import type { SearchHit } from '@daoyuan/search/ranking';
 import type { WikiCatalogSearchProvider } from './search-provider';
 import { useCatalogSearchSession } from './CatalogSearchSessionProvider';
@@ -34,11 +36,15 @@ function createCatalogSearchProviderLoader(
   return {
     refreshed,
     load() {
-      providerPromise ??= session === null
+      // A failed load is forgotten, so the next preload or search loads again.
+      providerPromise ??= (session === null
         ? Promise.reject(new Error('The page supplied no Catalog search session'))
         : loadCatalogSearchProviderModule().then((providerModule) => (
           providerModule.getWikiCatalogSearchProvider(identity, session, expectedKeys)
-        ));
+        ))).catch((error: unknown) => {
+        providerPromise = undefined;
+        throw error;
+      });
       return providerPromise;
     },
     async reset() {
@@ -130,15 +136,19 @@ export function useCatalogSearch({
     ],
   );
 
-  useEffect(() => {
-    if (!enabled) return;
-
-    const controller = new AbortController();
-    void providerLoader.load().then((provider) => {
-      if (controller.signal.aborted) return undefined;
-      return provider.search(query, controller.signal, { includeContent });
-    }).then((outcome) => {
-      if (!outcome || controller.signal.aborted) return;
+  // A newer query, a new provider or unmounting interrupts the search, which aborts its signal.
+  useScopedEffect(() => {
+    if (!enabled) return undefined;
+    const searching = Effect.tryPromise({
+      try: async (signal) => {
+        const provider = await providerLoader.load();
+        if (signal.aborted) return undefined;
+        return provider.search(query, signal, { includeContent });
+      },
+      catch: (cause) => cause,
+    });
+    const show = (outcome: Awaited<ReturnType<WikiCatalogSearchProvider['search']>> | undefined) => {
+      if (!outcome) return;
       if (
         outcome.status === 'unavailable'
         && outcome.reason === 'stale-resource'
@@ -178,26 +188,32 @@ export function useCatalogSearch({
           recoverable: outcome.reason === 'provider-failed',
         },
       });
-    }).catch(() => {
-      if (!controller.signal.aborted) {
-        setResult({
-          loader: providerLoader,
-          query,
-          includeContent,
-          state: {
-            status: 'error',
-            reason: 'provider-failed',
-            recoverable: true,
-          },
-        });
-      }
-    });
-    return () => controller.abort();
+    };
+    const showProviderFailed = () => {
+      setResult({
+        loader: providerLoader,
+        query,
+        includeContent,
+        state: {
+          status: 'error',
+          reason: 'provider-failed',
+          recoverable: true,
+        },
+      });
+    };
+    return searching.pipe(
+      Effect.flatMap((outcome) => Effect.sync(() => show(outcome))),
+      // A provider that fails to load or search is shown as a recoverable provider failure.
+      Effect.catch(() => Effect.sync(showProviderFailed)),
+      // A bug while showing the outcome stays a reported defect, but the search must not stay loading.
+      Effect.tapDefect(() => Effect.sync(showProviderFailed)),
+    );
   }, [enabled, includeContent, providerLoader, query]);
 
   const preload = useCallback(() => {
     void providerLoader.load()
       .then((provider) => provider.preload())
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the provider; a failed load is forgotten, so the search that needs it loads again and shows its failure.
       .catch(() => undefined);
   }, [providerLoader]);
   const retry = useCallback(() => {

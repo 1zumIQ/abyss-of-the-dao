@@ -22,9 +22,8 @@ export function readStoredScalar(key: string): string | null {
     ) {
       return String(parsed.data);
     }
-  } catch {
-    // Legacy scalar fixture.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Legacy scalar fixture.
+  } catch {}
   return raw;
 }
 

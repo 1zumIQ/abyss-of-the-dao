@@ -37,24 +37,38 @@ vi.mock('overlayscrollbars', () => ({
   OverlayScrollbars: scrollbarMock.overlayScrollbars,
 }));
 
+/** Animation frames the component requested and that have not run yet, in request order. */
+const frames = new Map<number, FrameRequestCallback>();
+let nextFrame = 1;
+
+/** Runs every pending frame, including frames those frames request, as the browser would over a few paints. */
+function runFrames() {
+  for (let entry = frames.entries().next(); !entry.done; entry = frames.entries().next()) {
+    const [handle, callback] = entry.value;
+    frames.delete(handle);
+    callback(0);
+  }
+}
+
 describe('WikiScrollbarCompatibility', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    frames.clear();
     scrollbarMock.instances.length = 0;
     appEntranceMock.readiness.length = 0;
     scrollbarMock.overlayScrollbars.mockClear();
     scrollbarMock.overlayScrollbars.env.mockReset();
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => (
-      window.setTimeout(() => callback(0), 0)
-    ));
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      const handle = nextFrame++;
+      frames.set(handle, callback);
+      return handle;
+    });
     vi.stubGlobal('cancelAnimationFrame', (handle: number) => {
-      window.clearTimeout(handle);
+      frames.delete(handle);
     });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 
   it('leaves Chrome-style native overlay scrollbars untouched and releases the entrance at once', async () => {
@@ -96,7 +110,7 @@ describe('WikiScrollbarCompatibility', () => {
     window.dispatchEvent(new Event('load'));
     await vi.dynamicImportSettled();
     await act(async () => {
-      vi.runAllTimers();
+      runFrames();
     });
 
     expect(scrollbarMock.overlayScrollbars).not.toHaveBeenCalledWith(
@@ -140,12 +154,12 @@ describe('WikiScrollbarCompatibility', () => {
     window.dispatchEvent(new Event('load'));
     await vi.dynamicImportSettled();
     await act(async () => {
-      vi.runAllTimers();
+      runFrames();
     });
     // Mutation records are delivered in a microtask; the frame runs after them.
     const settleMutations = () => act(async () => {
       await Promise.resolve();
-      vi.runAllTimers();
+      runFrames();
     });
     const computedStyle = vi.spyOn(window, 'getComputedStyle');
 
@@ -188,7 +202,7 @@ describe('WikiScrollbarCompatibility', () => {
     );
     await vi.dynamicImportSettled();
     await act(async () => {
-      vi.runAllTimers();
+      runFrames();
     });
     expect(scrollbarMock.instances).toHaveLength(2);
     const [steady, breakpoint] = scrollbarMock.instances;
@@ -196,7 +210,7 @@ describe('WikiScrollbarCompatibility', () => {
     // A drag fires many resize events; the regions that still scroll keep their scrollbars throughout.
     for (let index = 0; index < 5; index += 1) window.dispatchEvent(new Event('resize'));
     await act(async () => {
-      vi.runAllTimers();
+      runFrames();
     });
     expect(steady?.destroy).not.toHaveBeenCalled();
     expect(breakpoint?.destroy).not.toHaveBeenCalled();
@@ -208,7 +222,7 @@ describe('WikiScrollbarCompatibility', () => {
     region.style.overflowY = 'visible';
     window.dispatchEvent(new Event('resize'));
     await act(async () => {
-      vi.runAllTimers();
+      runFrames();
     });
     expect(breakpoint?.destroy).toHaveBeenCalledOnce();
     expect(steady?.destroy).not.toHaveBeenCalled();
@@ -231,7 +245,7 @@ describe('WikiScrollbarCompatibility', () => {
 
     await vi.dynamicImportSettled();
     await act(async () => {
-      vi.runAllTimers();
+      runFrames();
     });
     expect(scrollbarMock.instances).toHaveLength(1);
     expect(appEntranceMock.readiness.at(-1)).toEqual({ ready: true });

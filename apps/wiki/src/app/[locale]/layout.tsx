@@ -88,9 +88,8 @@ export default async function RootLayout({
   let agentKnowledgeEnabled = false;
   try {
     agentKnowledgeEnabled = isAgentFriendlyEnabled(process.env);
-  } catch {
-    // Invalid configuration must fail closed instead of exposing Agent tools.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Invalid configuration must fail closed instead of exposing Agent tools.
+  } catch {}
 
   return (
     <html
