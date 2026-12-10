@@ -10,12 +10,13 @@ import {
   type PublicIndexQuery,
 } from '@daoyuan/registry/domain/public-index-query';
 import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
+import { createLifetime, type Lifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import {
-  cancelGlobalTimeout,
-  scheduleGlobalTimeout,
-  type TimeoutCanceller,
-  type TimeoutScheduler,
-} from '@daoyuan/workshop-client/browser/timers';
+  resolveSessionNow,
+  resolveSessionRunner,
+  type ConsumerSessionTimeOptions,
+} from './session-runner';
 
 import {
   WorkshopConsumerRegistryQueryError,
@@ -65,13 +66,11 @@ type ReleaseContentModule = Readonly<{
   ): WorkshopConsumerReleaseContentSessionPort;
 }>;
 
-export type WorkshopConsumerRegistrySessionOptions = Readonly<{
+export type WorkshopConsumerRegistrySessionOptions = ConsumerSessionTimeOptions & Readonly<{
   createSnapshotClient: () => WorkshopRegistrySnapshotClient;
   now?: () => number;
   fetchReleaseDocument?: WorkshopConsumerReleaseDocumentFetch;
   loadReleaseContentModule?: () => Promise<ReleaseContentModule>;
-  scheduleTimeout?: TimeoutScheduler;
-  cancelTimeout?: TimeoutCanceller;
 }>;
 
 function resolveWorkshopRegistryCurrentUrl(publicSiteOrigin: string): string {
@@ -102,8 +101,10 @@ implements WorkshopConsumerRegistrySessionPort {
   readonly #now: () => number;
   readonly #fetchReleaseDocument: WorkshopConsumerReleaseDocumentFetch | undefined;
   readonly #loadReleaseContentModule: () => Promise<ReleaseContentModule>;
-  readonly #scheduleTimeout: TimeoutScheduler;
-  readonly #cancelTimeout: TimeoutCanceller;
+  readonly #runner: EffectRunner;
+  /** Ends with the session: the expiry wait and nothing else outlive it. */
+  readonly #lifetime: Lifetime;
+  readonly #expiry: TimerSlot;
   readonly #listeners = new Set<() => void>();
   #snapshotClient: WorkshopRegistrySnapshotClient | null = null;
   #acceptance: WorkshopRegistrySnapshotAcceptance | null = null;
@@ -113,7 +114,6 @@ implements WorkshopConsumerRegistrySessionPort {
   #releaseContentPromise:
     Promise<WorkshopConsumerReleaseContentSessionPort> | null = null;
   #snapshot: WorkshopConsumerRegistrySessionSnapshot = INITIAL_SNAPSHOT;
-  #expiryTimer: ReturnType<typeof setTimeout> | null = null;
   #connectionLeases = 0;
   #connectionGeneration = 0;
   #disposed = false;
@@ -137,12 +137,13 @@ implements WorkshopConsumerRegistrySessionPort {
 
   constructor(options: WorkshopConsumerRegistrySessionOptions) {
     this.#createSnapshotClient = options.createSnapshotClient;
-    this.#now = options.now ?? Date.now;
+    this.#runner = resolveSessionRunner(options);
+    this.#now = resolveSessionNow(options.now, options.runner);
     this.#fetchReleaseDocument = options.fetchReleaseDocument;
     this.#loadReleaseContentModule = options.loadReleaseContentModule
       ?? defaultLoadReleaseContentModule;
-    this.#scheduleTimeout = options.scheduleTimeout ?? scheduleGlobalTimeout;
-    this.#cancelTimeout = options.cancelTimeout ?? cancelGlobalTimeout;
+    this.#lifetime = createLifetime(this.#runner);
+    this.#expiry = this.#lifetime.slot();
   }
 
   readonly getSnapshot = (): WorkshopConsumerRegistrySessionSnapshot => (
@@ -360,6 +361,7 @@ implements WorkshopConsumerRegistrySessionPort {
         handle: acceptance.handle,
         now: this.#now,
         fetch: this.#fetchReleaseDocument,
+        runner: this.#runner,
       });
       if (this.#disposed) {
         session.dispose();
@@ -455,11 +457,11 @@ implements WorkshopConsumerRegistrySessionPort {
       readOnly: !fresh,
     }));
     if (fresh) this.#scheduleExpiry();
-    else this.#clearExpiryTimer();
+    else this.#expiry.clear();
   }
 
   #scheduleExpiry(): void {
-    this.#clearExpiryTimer();
+    this.#expiry.clear();
     const acceptance = this.#acceptance;
     if (!acceptance) return;
     const remaining = acceptance.handle.expiresAtEpochMilliseconds - this.#now();
@@ -467,19 +469,10 @@ implements WorkshopConsumerRegistrySessionPort {
       this.#refreshFreshnessState();
       return;
     }
-    this.#expiryTimer = this.#scheduleTimeout(
-      () => {
-        this.#expiryTimer = null;
-        this.#refreshFreshnessState();
-      },
+    this.#expiry.arm(
       Math.min(remaining, MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS),
+      () => { this.#refreshFreshnessState(); },
     );
-  }
-
-  #clearExpiryTimer(): void {
-    if (this.#expiryTimer === null) return;
-    this.#cancelTimeout(this.#expiryTimer);
-    this.#expiryTimer = null;
   }
 
   #setSnapshot(snapshot: WorkshopConsumerRegistrySessionSnapshot): void {
@@ -498,12 +491,13 @@ implements WorkshopConsumerRegistrySessionPort {
   #dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#clearExpiryTimer();
+    this.#lifetime.close();
     this.#snapshotClient?.dispose?.();
     const releaseContent = this.#releaseContentPromise;
     if (releaseContent) {
       void releaseContent.then(
         (session) => session.dispose(),
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a release content session that failed to load has nothing to dispose; its caller already received the failure
         () => undefined,
       );
     }

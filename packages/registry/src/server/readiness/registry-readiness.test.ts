@@ -1,4 +1,8 @@
+import * as Effect from 'effect/Effect';
+import * as TestClock from 'effect/testing/TestClock';
 import { describe, expect, it, vi } from 'vitest';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
@@ -249,6 +253,7 @@ function probe(
   chain: SignedChain,
   blob: WorkshopRegistryReadinessBlobPort,
   database: WorkshopRegistryReadinessDatabasePort = readinessDatabase(chain),
+  runner?: EffectRunner,
 ) {
   return probeWorkshopRegistryReadiness(
     () => ({
@@ -259,7 +264,13 @@ function probe(
       publicKeys: publicKeys(chain.rawPublicKey),
     }),
     observedAtEpochMilliseconds,
+    runner === undefined ? {} : { runner },
   );
+}
+
+/** Sleeps still waiting on a virtual clock, such as a deadline nobody stopped. */
+function pendingSleeps(clock: TestRunner): number {
+  return clock.runner.runSync(TestClock.testClockWith((testClock) => Effect.sync(() => testClock.stateUnsafe().sleeps.length)));
 }
 
 // Readiness failures carry no code: the stage named in the message is what the
@@ -701,23 +712,23 @@ describe('Workshop Registry production readiness', () => {
       ),
     };
     const blob = readinessBlob(chain);
-    vi.useFakeTimers();
+    const clock = makeTestRunner();
     try {
-      const result = probe(chain, blob, database);
+      const result = probe(chain, blob, database, clock.runner);
       const assertion = expect(result).rejects.toThrow(
         'Workshop Registry readiness deadline exceeded',
       );
 
-      await vi.advanceTimersByTimeAsync(12_000);
+      await clock.advance(12_000);
 
       await assertion;
       expect(database.readState).toHaveBeenCalledWith({
         signal: expect.objectContaining({ aborted: true }),
       });
       expect(blob.readCurrentPointerFresh).not.toHaveBeenCalled();
-      expect(vi.getTimerCount()).toBe(0);
+      expect(pendingSleeps(clock)).toBe(0);
     } finally {
-      vi.useRealTimers();
+      await clock.dispose();
     }
   });
 

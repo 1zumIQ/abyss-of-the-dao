@@ -1,5 +1,8 @@
 import { tavernApplyResponseFor } from '../../../testing/tavern-apply';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
@@ -332,6 +335,19 @@ async function startSession() {
   fake.emit(responseFor(fake.requests[0]!));
   await start;
   return { fake, session, fixture };
+}
+
+const runners: TestRunner[] = [];
+
+afterEach(async () => {
+  for (const test of runners.splice(0)) await test.dispose();
+});
+
+/** A virtual clock for one test; the test's end disposes it. */
+function testRunner(): TestRunner {
+  const test = makeTestRunner();
+  runners.push(test);
+  return test;
 }
 
 describe('Workshop preview client session', () => {
@@ -1365,12 +1381,16 @@ describe('Workshop preview client session', () => {
   it('aborts a document batch after ninety seconds', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
+    const test = testRunner();
     const cancelled = vi.fn();
+    const fetching = vi.fn();
     const session = new WorkshopPreviewSession({
       ...fixture.options,
       lifecycleTarget: null,
+      runner: test.runner,
       registryResources: {
         fetchReleaseDocuments: (_resources, { signal }) => {
+          fetching();
           return new Promise((_resolve, reject) => {
             signal.addEventListener('abort', () => {
               cancelled();
@@ -1391,7 +1411,6 @@ describe('Workshop preview client session', () => {
     );
     await nextMicrotask();
     const prepare = fake.requests[1]!;
-    vi.useFakeTimers();
     try {
       fake.emit({
         kind: 'release-document-fetch-plan',
@@ -1407,34 +1426,37 @@ describe('Workshop preview client session', () => {
         cause: expect.any(Error),
         failure: { code: 'RELEASE_DOCUMENT_CLOSURE_INVALID' },
       });
-      await vi.advanceTimersByTimeAsync(89_999);
+      // The deadline is armed before the batch starts.
+      await vi.waitFor(() => expect(fetching).toHaveBeenCalledOnce());
+      await test.advance(89_999);
       expect(cancelled).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
+      await test.advance(1);
       await outcome;
       expect(cancelled).toHaveBeenCalledOnce();
       expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
     } finally {
       session.dispose();
-      vi.useRealTimers();
     }
   });
 
   it('finishes queued document reads when the batch takes more than thirty seconds', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
+    const test = testRunner();
+    let reads = 0;
     const session = new WorkshopPreviewSession({
       ...fixture.options,
       lifecycleTarget: null,
+      runner: test.runner,
       registryResources: createWorkshopPreviewRegistryResourceBytesPort({
         assertResource: (resource) => resource,
-        readBytes: (_resource, { signal }) => new Promise((resolve, reject) => {
-          const timeout = setTimeout(() => resolve(new Uint8Array([1])), 20_000);
-          signal.addEventListener('abort', () => {
-            clearTimeout(timeout);
-            reject(signal.reason);
-          }, { once: true });
-        }),
-      }),
+        // Each read takes twenty seconds on the test's clock.
+        readBytes: async (_resource, { signal }) => {
+          reads += 1;
+          await runPromise(Effect.sleep(20_000), { runner: test.runner, signal });
+          return new Uint8Array([1]);
+        },
+      }, { runner: test.runner }),
     });
     const started = session.start();
     await nextMicrotask();
@@ -1444,7 +1466,6 @@ describe('Workshop preview client session', () => {
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('set-package-intent'));
     const request = fake.requests[1]!;
 
-    vi.useFakeTimers();
     try {
       fake.emit({
         kind: 'release-document-fetch-plan',
@@ -1455,18 +1476,72 @@ describe('Workshop preview client session', () => {
           url: `https://content.example/${index}.json`, byteLength: 1,
         })),
       });
-      await vi.advanceTimersByTimeAsync(40_000);
-      const completion = fake.requests[2]!;
-      expect(completion.kind).toBe('complete-release-documents');
-      fake.emit(responseFor(completion));
+      // Six reads run at a time; the queued six start as the first ones finish.
+      await vi.waitFor(() => expect(reads).toBe(6));
+      await test.advance(20_000);
+      await vi.waitFor(() => expect(reads).toBe(12));
+      await test.advance(20_000);
+      await vi.waitFor(() => expect(fake.requests[2]?.kind).toBe('complete-release-documents'));
+      fake.emit(responseFor(fake.requests[2]!));
       await resolving;
     } finally {
       session.dispose();
-      vi.useRealTimers();
     }
   });
 
   it('rejects closure bytes that arrive after the fetch deadline', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const test = testRunner();
+    let resolveFetch: ((documents: readonly Uint8Array[]) => void) | undefined;
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+      runner: test.runner,
+      registryResources: {
+        fetchReleaseDocuments: () => new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+      },
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const hydrate = session.setPackageIntent(
+      'dlc:daoyuan.fixture',
+      { operation: 'add-unlocked' },
+    );
+    await nextMicrotask();
+    const prepare = fake.requests[1]!;
+    fake.emit({
+      kind: 'release-document-fetch-plan',
+      sessionRevision: prepare.sessionRevision,
+      actionId: prepare.actionId,
+      requestId: prepare.actionId,
+      resources: [{
+        url: 'https://workshop-content.example/release-document.json',
+        byteLength: 4,
+      }],
+    });
+    await vi.waitFor(() => expect(resolveFetch).toBeDefined());
+
+    await test.advance(90_000);
+    resolveFetch!([new Uint8Array([1, 2, 3, 4])]);
+    await expect(hydrate).rejects.toMatchObject({
+      failure: expect.objectContaining({
+        code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
+      }),
+    });
+    expect(fake.requests).toHaveLength(2);
+    expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
+  });
+
+  it.each([
+    ['with its canceller', true],
+    ['alone, cancelled by the platform', false],
+  ])('runs the batch deadline on a deprecated scheduler passed %s', async (_label, withCanceller) => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
     const deadlines: Array<() => void> = [];
@@ -1483,7 +1558,7 @@ describe('Workshop preview client session', () => {
         deadlines.push(callback);
         return 1 as unknown as ReturnType<typeof setTimeout>;
       },
-      cancelTimeout: vi.fn(),
+      ...(withCanceller ? { cancelTimeout: vi.fn() } : {}),
     });
     const start = session.start();
     await nextMicrotask();
