@@ -56,18 +56,8 @@ than once, cleanup removes the object and its derived images once and records
 the remaining items, and a batch is blocked while any publication row still
 names one of its objects.
 
-Rollout is reader first. Apply
-`20261113105704_contract_shared_release_image_keys` with `daoyuan db migrate`
-at any time before the writer: it only relaxes the pathname check and
-destination uniqueness, so the running Worker keeps working. Release Scripts
-and deploy Wiki, which read the new signed versions and serve shared image
-URLs, before deploying Workshop, whose approvals then freeze profile v4. The
-first available release with a shared image moves the public Index to v6;
-runtimes older than that Scripts release fail closed on it until they update.
-Publications approved before the Workshop deploy finish release-keyed under
-their frozen plan. Rows and signed objects of the new versions are not readable
-by the previous Workshop release, so recover by rolling forward. See
-[schema lifecycle](./schema-evolution.md) for the versions.
+The shared image pathname versions and their readers are recorded in
+[schema lifecycle](./schema-evolution.md#22-workshop-shipped-baseline).
 
 ## Storage, safety, and evolution
 

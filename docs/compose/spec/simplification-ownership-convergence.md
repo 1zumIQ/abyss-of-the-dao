@@ -2,17 +2,6 @@
 
 ## Effective ownership
 
-The [capability-package specification](../../architecture/capability-package-boundaries.md)
-is the ownership authority. Dedicated App features may own their complete UI,
-state, queries, styles and tests. Packages own shared capabilities or boundaries
-with concrete dependency, runtime, verification or maintenance benefits; consumer
-count and directory names do not decide extraction. Shared mechanisms and App
-feature behavior may have separate owners without duplicating state or rules.
-Apps also own configured deployment and framework registration. Remove replaced
-implementations and forwarding entries, and keep package dependencies free of App
-source. Target capabilities do not imply delivered product features.
-
-
 Previewer owns the per-boundary React store and its package pending/failure/retry/success state; session-ended Promises cannot mutate another session. Worker browser views expose consumed package intent, card status and core version while full closure/verdict/apply state stays in Worker. Derive apply dismissibility from preflight/mutating/verifying phase; retain modal dismissal, host mutation latch, outcomes and terminal replay.
 
 Module-boundary entry-family policy preserves allow/deny semantics over the complete area universe and rejects duplicate edges. Wiki/Workshop share the concrete `@daoyuan/ui` window-virtualizer leaf without sharing business grids. Domain owns the lossless wire models/codecs; Registry owns acquisition, pinned-session and historical Index/ReleaseDocument consumption, persistence and publication authority, using Rules for complete verification. SourceImageMap is the sole image intermediate after legacy ingress; character cleaning is image-independent, while v49-v52 adaptation, offline builds and R2 authorization remain.

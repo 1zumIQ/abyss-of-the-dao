@@ -156,6 +156,7 @@
   "@daoyuan/validation#typecheck": 2,
   "@daoyuan/verification#lint": 5,
   "@daoyuan/verification#test:repo-config": 21,
+  "@daoyuan/verification#test:repo-docs": 2,
   "@daoyuan/verification#test:repo-sources": 7,
   "@daoyuan/verification#test:repo-tasks": 16,
   "@daoyuan/verification#test:unit": 4,

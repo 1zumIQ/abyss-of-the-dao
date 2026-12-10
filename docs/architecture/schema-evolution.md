@@ -29,21 +29,9 @@ transition and immutability guards, counters and usage that many writers
 maintain, and exact JavaScript-number boundaries. A codec cannot replace those
 guarantees. SQL does not repeat a cross-table, quota or finalization check that
 the owning TypeScript transaction already makes under its locks and CAS fences.
-The forward `20261105101157_contract_codec_validation` migration
-removes the duplicate format checks without rewriting stored JSON.
-`20261113175339_contract_redundant_trigger_checks` drops the deferred validators
-and cross-table trigger queries that repeated TypeScript checks, and
-`20261114003020_contract_remaining_guard_checks` drops the remaining ones, from
-Registry, Script Review and Blob cleanup to package deletion. Guards fence
-an execution by its business identity and status; they no longer compare a
-stored Workflow run ID, which `20261113190212_contract_workshop_execution_state`
-drops.
-Private-image references likewise key their object foreign keys by object
+Private-image references key their object foreign keys by object
 identity alone: insert guards already bind the package, and package deletion
 detaches objects by nulling their package, which a package-bound key rejected.
-The forward `20261107191011_contract_private_image_package_keys` migration
-replaces those keys and drops the package-scoped unique constraints that only
-backed them.
 
 Every other Workshop trigger reads only its own row. These guards read another
 table, each for a reason that no single owning transaction covers:
@@ -100,38 +88,6 @@ The Registry Index object still owns its pathname, canonical hash and byte
 length. Signed descriptors, retained bytes and the conditional pointer write
 keep their existing contracts.
 
-Apply `20261112051845_contract_workshop_execution_ownership`,
-`20261113175339_contract_redundant_trigger_checks`,
-`20261113190212_contract_workshop_execution_state` and
-`20261114003020_contract_remaining_guard_checks` in one Production maintenance
-window with the matching Workshop release. Preview applies the last one as an
-ordinary forward migration with the release that adds it:
-
-1. Pause admission of Validation, Publication, Script Review, Registry and
-   cleanup producers. Let the old Workflows and Queues finish the work they
-   already accepted, including retries and unresolved dead letters. Stop the
-   old Workshop runtime and operator processes that write the database.
-2. Run `daoyuan db migrate --target <target> --apply` from the new release.
-   Apply any already pending forward migrations in the same window. The
-   execution migration removes the old fields, tables and guards in one
-   transaction; the trigger migration then drops checks that the new
-   release's TypeScript owns. The execution-state migration drops the stored
-   Workflow run IDs of Publication attempts, builds, objects and Validation
-   runs with their three-column fence keys (attempt keys replace them), the
-   upload-intent lease and attempt counter, and the normalization permit
-   table, and rewrites the guards and views that named them. Old writers set
-   and compared those columns, so keep them stopped after it commits; an
-   upload still processing finishes or expires at its own deadline. The
-   remaining-guard migration then drops the cross-table re-checks, including
-   package deletion's handoff check, and expects the new release's package
-   deletion, which removes Registry requests before their ReleaseDocument
-   objects.
-3. Start the matching Worker, check readiness, and reopen admission.
-
-The drain retires queued messages and Workflow checkpoints from the old
-execution protocol. Historical Validation reports, publication outcomes,
-signed Registry snapshots and object deletion evidence remain readable.
-
 ## 2. Current Envelope
 
 ```json
@@ -160,7 +116,7 @@ A live historical branch requires a default/normalizer, a genuinely frozen histo
 
 Workshop's immutable release baseline is revision `b191b830fb2c3f14b6c660ff1a1ecbfc6e2bfab2` and Production Scripts `20260829181215-e693288` (2026-08-30). Earlier unpublished development shapes need no readers. The schemas actually shipped at that identity are each lineage's floor; branch names, `main..HEAD`, and pre-rebaseline development versions cannot substitute for it.
 
-For a rolling change, expand readers and database constraints before switching writers, and contract only after old readers and writers are gone. When a database-only representation changes in a maintenance window, drain the old runtime and migrate directly with the matching release. Keep historical readers for durable bytes until reference and retention evidence shows they are unreachable. Shipped SQL, journals, snapshots, migration identities, and order remain immutable; append forward migrations. Earlier first-release/rebaseline text is completed historical context, never new authorization. No global clearing/rebaseline is normal schema evolution.
+For a rolling change, expand readers and database constraints before switching writers, and contract only after old readers and writers are gone. When a database-only representation changes in a maintenance window, drain the old runtime and migrate directly with the matching release. Keep historical readers for durable bytes until reference and retention evidence shows they are unreachable. Shipped SQL, journals, snapshots, migration identities, and order remain immutable; append forward migrations. Earlier first-release/rebaseline text is completed historical context, never new authorization. No global clearing/rebaseline is normal schema evolution. Destructive rebaseline is exceptional recovery requiring exact-target evidence and explicit environment authorization, write fence, object inventory/readback, database reset/current-journal verification, compatible Worker checkpoint and Registry smoke before unfreezing; it is not a fallback for migration failure. No old `asset-in-place`, dual lineage, generic squash framework or speculative source matrix is supported.
 
 Historical support can end with explicit lifecycle proof; it is not automatically permanent. Current-only exceptions cannot erase another lineage's shipped floor.
 
@@ -334,34 +290,6 @@ current-only and uses the single-version codec helper.
 Writers emit the listed current version, or a down-level version registered in [§2.4](#24-entry-content-tag-and-down-level-emission). Reader ranges include current plus the listed historical versions. Future/invalid versions fail closed unless an explicit cache-miss policy applies. Owning codecs and frozen fixtures are authoritative for exact fields; the lineage tables record lifecycle obligations, not a second schema implementation.
 
 Each workspace lists the lineages its codecs own under "Wire lineages" in the README at its root, beside those codecs and the `frozen-fixtures.ts` that registers them, so adding or changing a lineage edits only its owner. Each row names the boundary, its current writer and its historical or current-only reader policy.
-
-- [Scripts](../../apps/scripts/README.md#wire-lineages)
-- [Wiki](../../apps/wiki/README.md#wire-lineages)
-- [Workshop](../../apps/workshop/README.md#wire-lineages)
-- [`@daoyuan/applause`](../../packages/applause/README.md#wire-lineages)
-- [`@daoyuan/auth`](../../packages/auth/README.md#wire-lineages)
-- [`@daoyuan/character-creator`](../../packages/character-creator/README.md#wire-lineages)
-- [`@daoyuan/content`](../../packages/content/README.md#wire-lineages)
-- [`@daoyuan/data`](../../packages/data/README.md#wire-lineages)
-- [`@daoyuan/database`](../../packages/database/README.md#wire-lineages)
-- [`@daoyuan/domain`](../../packages/domain/README.md#wire-lineages)
-- [`@daoyuan/editor`](../../packages/editor/README.md#wire-lineages)
-- [`@daoyuan/embed`](../../packages/embed/README.md#wire-lineages)
-- [`@daoyuan/i18n`](../../packages/i18n/README.md#wire-lineages)
-- [`@daoyuan/monitoring`](../../packages/monitoring/README.md#wire-lineages)
-- [`@daoyuan/notifications`](../../packages/notifications/README.md#wire-lineages)
-- [`@daoyuan/previewer`](../../packages/previewer/README.md#wire-lineages)
-- [`@daoyuan/publication`](../../packages/publication/README.md#wire-lineages)
-- [`@daoyuan/publishing`](../../packages/publishing/README.md#wire-lineages)
-- [`@daoyuan/registry`](../../packages/registry/README.md#wire-lineages)
-- [`@daoyuan/review`](../../packages/review/README.md#wire-lineages)
-- [`@daoyuan/script-review`](../../packages/script-review/README.md#wire-lineages)
-- [`@daoyuan/search`](../../packages/search/README.md#wire-lineages)
-- [`@daoyuan/sharing`](../../packages/sharing/README.md#wire-lineages)
-- [`@daoyuan/tavern-runtime`](../../packages/tavern-runtime/README.md#wire-lineages)
-- [`@daoyuan/wiki-authoring`](../../packages/wiki-authoring/README.md#wire-lineages)
-- [`@daoyuan/workshop-administration`](../../packages/workshop-administration/README.md#wire-lineages)
-- [`@daoyuan/workshop-governance`](../../packages/workshop-governance/README.md#wire-lineages)
 
 ## 4. Frozen publication replay and opening lifecycle
 
