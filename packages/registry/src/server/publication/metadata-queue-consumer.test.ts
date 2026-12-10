@@ -7,6 +7,7 @@ import {
   type RegistryMetadataQueueMessageDataV1,
 } from '@daoyuan/registry/domain/metadata-queue-message';
 import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
+import { projectWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -319,5 +320,23 @@ describe('Registry Queue consumer', () => {
     expect(malformed.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 60 });
     expect(malformed.ack).not.toHaveBeenCalled();
     expect(fixture.values.getWriter).not.toHaveBeenCalled();
+  });
+
+  it('reports a malformed message by its own kind and reason with the decoder issues', async () => {
+    vi.mocked(reportWorkshopFailure).mockClear();
+    const malformed = {
+      ...message({ kind: 'scheduled_reconciliation' }),
+      body: { schemaVersion: 0, data: { kind: 'legacy' } },
+    };
+
+    await consumeRegistryMetadataQueueBatch([malformed], bindings().values);
+
+    expect(reportWorkshopFailure).toHaveBeenCalledOnce();
+    const [error, context] = vi.mocked(reportWorkshopFailure).mock.calls[0]!;
+    expect(context).toMatchObject({ operation: 'consume_registry_metadata_decode' });
+    expect(context).not.toHaveProperty('errorProjection');
+    // With no owner projection, the record is named after the error's own tag and reason.
+    expect(projectWorkshopError(error)).toEqual({ kind: 'RegistryMetadataQueueMessageRejected', reason: 'message_invalid' });
+    expect(error).toMatchObject({ cause: { name: 'ZodError' } });
   });
 });

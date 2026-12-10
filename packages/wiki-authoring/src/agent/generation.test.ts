@@ -999,10 +999,16 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.prepareAgent).not.toHaveBeenCalled();
   });
 
-  it('refuses unreadable Workflow input before running any step', async () => {
+  it('refuses unreadable Workflow input before running any step, under its tag and reason with the decoder issues', async () => {
     const { runtime } = lane([]);
     const step = { do: vi.fn(), prompt: vi.fn(), sleep: vi.fn() };
-    await expect(runWikiGenerationLane({ schemaVersion: 2, data: {} }, step, runtime)).rejects.toBeInstanceOf(WikiGenerationInputError);
+    const refused = runWikiGenerationLane({ schemaVersion: 2, data: {} }, step, runtime);
+    await expect(refused).rejects.toBeInstanceOf(WikiGenerationInputError);
+    await expect(refused).rejects.toMatchObject({
+      _tag: 'WikiGenerationInputError',
+      reason: 'input_invalid',
+      cause: { issues: expect.arrayContaining([expect.objectContaining({ path: expect.arrayContaining(['data']) })]) },
+    });
     expect(step.do).not.toHaveBeenCalled();
   });
 });
