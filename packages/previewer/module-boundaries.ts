@@ -88,6 +88,7 @@ export default {
     'previewer.ui': ['i18n.core'],
     'previewer.ui.components': [
       'content.workshop-identity',
+      'effect-kit.react',
       'i18n.core',
       'i18n.react',
       'ui.badge',
@@ -108,6 +109,7 @@ export default {
       'domain.registry',
       'domain.registry-limits',
       'domain.tavern',
+      'effect-kit.timer-port',
       'monitoring.failure-limits',
       'previewer.domain',
       'previewer.domain.kinds',
@@ -147,6 +149,7 @@ export default {
     ],
     'previewer.workshop.panel': [
       'domain.tavern',
+      'effect-kit.react',
       'i18n.core',
       'i18n.react',
       'i18n.routing',
@@ -167,6 +170,12 @@ export default {
       'workshop-client.shell',
     ],
     'previewer.workshop.client': [
+      'effect-kit.defect',
+      'effect-kit.lifetime',
+      'effect-kit.run',
+      'effect-kit.timer-port',
+      'effect-kit.timer-runner',
+      'effect-kit.timers',
       'embed.protocol',
       'crypto.errors',
       'crypto.sha256',
@@ -185,6 +194,9 @@ export default {
       'embed.host',
     ],
     'previewer.workshop.session': [
+      'effect-kit.react',
+      'effect-kit.run',
+      'effect-kit.timers',
       'domain.registry',
       'crypto.errors',
       'domain.tavern',
@@ -224,4 +236,13 @@ export default {
   },
   srcTopLevelRoots: ['packages/previewer/generated', 'packages/previewer/src'],
   strictSourceRoots: ['packages/previewer/generated', 'packages/previewer/src'],
+  entryClosures: [
+    // The preview Worker's runtime entry must not load the Effect runtime;
+    // its expiry runs on the kit's Effect-free timer port.
+    {
+      entry: 'previewer.workshop.worker',
+      allowedRoots: ['packages'],
+      forbiddenPackages: ['effect'],
+    },
+  ],
 } satisfies WorkspaceBoundaries;

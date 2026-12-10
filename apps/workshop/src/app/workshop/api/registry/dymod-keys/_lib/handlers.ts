@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import { withWorkshopDb } from '@/platform/database';
 import { matchesIfNoneMatch } from '@/platform/http/if-none-match';
 
@@ -9,11 +11,11 @@ import { assertWorkshopBrowserJsonByteLength } from '@daoyuan/workshop-client/se
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
 import {
   createDrizzlePublishedSigningKeyIdReader,
 } from '@daoyuan/registry/server/drizzle-published-signing-key-id-reader';
+import { runWorkshopRoute, workshopRouteStep } from '@/app/workshop/api/_lib/http-effect';
 
 const PUBLIC_CORS_HEADERS = Object.freeze({
   'Access-Control-Allow-Origin': '*',
@@ -69,14 +71,10 @@ export function createWorkshopDymodKeyRegistryHttpHandlers(
       : emptyResponse(404);
   }
 
-  async function get(request: Request): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    if (!hasNoQueryParameters(request)) return emptyResponse(400);
-
-    let registry: DymodPublicKeyRegistryDocument;
-    try {
-      registry = readRegistry(dependencies.environment);
+  /** The key registry, checked to cover every signing key a release was published with. */
+  const readCoveredRegistry = Effect.fn('registry.read_dymod_key_registry')(function* () {
+    return yield* workshopRouteStep(async (): Promise<DymodPublicKeyRegistryDocument> => {
+      const registry = readRegistry(dependencies.environment);
       const publishedSigningKeyIds = await dependencies
         .publishedSigningKeyIdReader(registry.envelope.data.trustDomain);
       assertDymodPublicKeyRegistryCoversPublishedKeys(
@@ -89,16 +87,22 @@ export function createWorkshopDymodKeyRegistryHttpHandlers(
       const canonicalByteLength = Buffer.byteLength(registry.canonicalJson, 'utf8');
       if (canonicalByteLength !== registry.bytes.byteLength) throw new Error();
       assertWorkshopBrowserJsonByteLength(canonicalByteLength);
-    } catch (error) {
-      const response = emptyResponse(503);
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        'read_dymod_key_registry',
-        () => response,
-        request,
-      );
-    }
+      return registry;
+    }, () => emptyResponse(503));
+  });
+
+  async function get(request: Request): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    if (!hasNoQueryParameters(request)) return emptyResponse(400);
+
+    const registry = await runWorkshopRoute(readCoveredRegistry(), {
+      request,
+      subsystem: 'registry',
+      operation: 'read_dymod_key_registry',
+      project: () => emptyResponse(503),
+    });
+    if (registry instanceof Response) return registry;
 
     const headers = {
       ...PUBLIC_CORS_HEADERS,

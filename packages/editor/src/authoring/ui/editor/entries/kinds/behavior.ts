@@ -43,7 +43,8 @@ export type EditorEntryFormProps<Kind extends WorkshopEntityEntryKind> = Readonl
 type EditorEntryActionProps = Readonly<{
   editable: boolean;
   pending: 'delete' | 'convert' | null;
-  convert: (targetType: WorkshopEntityEntryKind) => Promise<void>;
+  /** Starts the conversion; the editor settles its outcome. */
+  convert: (targetType: WorkshopEntityEntryKind) => void;
 }>;
 
 /** What the workspace shows of every entry kind. */

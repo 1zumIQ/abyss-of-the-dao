@@ -21,12 +21,12 @@ import {
 } from '@/platform/review/decision-runtime';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   projectWorkshopReviewHttpError,
   workshopReviewHttpError,
 } from './http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
@@ -54,7 +54,7 @@ export async function workshopReviewDecisionHttpHandler(
     ...body.value.data,
   });
 
-  try {
+  return respondWorkshopRoute('review', async () => {
     const result = await submitWorkshopReviewDecision(
       requestIdentity,
       request,
@@ -72,13 +72,10 @@ export async function workshopReviewDecisionHttpHandler(
     } catch (error) {
       throw new WorkshopMutationOutcomeUnknownError(error);
     }
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'review',
-      'decide_submission',
-      projectWorkshopReviewHttpError,
-      request,
-    );
-  }
+  }, {
+    request,
+    subsystem: 'review',
+    operation: 'decide_submission',
+    project: projectWorkshopReviewHttpError,
+  });
 }

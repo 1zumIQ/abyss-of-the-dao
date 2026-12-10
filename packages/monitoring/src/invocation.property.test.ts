@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   readInvocationFacts,
@@ -17,10 +17,6 @@ const triggerArb = fc.constantFrom<InvocationTrigger>(
   'fetch', 'rpc', 'queue', 'scheduled', 'alarm', 'workflow', 'workflow_step',
 );
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 describe('co-resident invocation listing', () => {
   it('lists the most recently started running invocations first, never ones abandoned past every trigger\'s run time', async () => {
     await fc.assert(
@@ -30,7 +26,6 @@ describe('co-resident invocation listing', () => {
         // Running: started within the shortest run time of any trigger (a fetch's few minutes).
         fc.array(fc.record({ trigger: triggerArb, ageMs: fc.integer({ min: 0, max: 4 * MINUTE_MS }) }), { maxLength: 20 }),
         async (abandoned, running) => {
-          vi.useFakeTimers({ toFake: ['Date'] });
           const starts = [
             ...abandoned.map((invocation) => ({ ...invocation, running: false })),
             ...running.map((invocation) => ({ ...invocation, running: true })),
@@ -39,18 +34,16 @@ describe('co-resident invocation listing', () => {
           const settled: Promise<unknown>[] = [];
           const runningSequences: number[] = [];
           for (const start of starts) {
-            vi.setSystemTime(NOW - start.ageMs);
             const opened = new Promise<void>((resolve) => gates.push(resolve));
             settled.push(runInvocation({ trigger: start.trigger, operation: 'held' }, () => {
-              if (start.running) runningSequences.push(readInvocationFacts().sequence!);
+              if (start.running) runningSequences.push(readInvocationFacts(NOW - start.ageMs).sequence!);
               return opened;
-            }));
+            }, { now: NOW - start.ageMs }));
           }
-          vi.setSystemTime(NOW);
           let facts: InvocationFacts | undefined;
           await runInvocation({ trigger: 'fetch', operation: 'reader' }, () => {
-            facts = readInvocationFacts();
-          });
+            facts = readInvocationFacts(NOW);
+          }, { now: NOW });
           for (const open of gates) open();
           await Promise.all(settled);
 

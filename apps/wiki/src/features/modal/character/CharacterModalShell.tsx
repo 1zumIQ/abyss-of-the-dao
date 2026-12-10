@@ -6,6 +6,7 @@ import { Button } from '@daoyuan/ui/button';
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { ActionDrawer } from './ActionDrawer';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
@@ -278,7 +279,9 @@ function CharacterModalShellContent({
   const [mediaPreviewCloseSignal, setMediaPreviewCloseSignal] = useState(0);
   const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
   const routeAdapter = routeAdapterOverride ?? surfaceRouteAdapter;
-  const routeNavigationTimeoutRef = useRef<number | null>(null);
+  // The swipe's exit slide runs before the route changes; the card's reset slide before it settles.
+  const routeNavigationTimer = useTimerSlot();
+  const swipeResetTimer = useTimerSlot();
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
   const dismissSharedMessagePopover = useCallback(() => {
@@ -347,16 +350,8 @@ function CharacterModalShellContent({
   }, [characterFrameStateKey]);
 
   const clearRouteNavigationTimeout = useCallback(() => {
-    if (routeNavigationTimeoutRef.current == null) return;
-    window.clearTimeout(routeNavigationTimeoutRef.current);
-    routeNavigationTimeoutRef.current = null;
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      clearRouteNavigationTimeout();
-    };
-  }, [clearRouteNavigationTimeout]);
+    routeNavigationTimer.clear();
+  }, [routeNavigationTimer]);
 
   const resetRouteTransitionState = useCallback(() => {
     clearRouteNavigationTimeout();
@@ -413,13 +408,10 @@ function CharacterModalShellContent({
       transition: (navigate) => {
         setAnimState(direction === 'next' ? 'is-exit-left-swipe' : 'is-exit-right-swipe');
         setDragX(direction === 'next' ? -window.innerWidth : window.innerWidth);
-        routeNavigationTimeoutRef.current = window.setTimeout(() => {
-          routeNavigationTimeoutRef.current = null;
-          navigate();
-        }, MODAL_ROUTE_SLIDE_TRANSITION_MS);
+        routeNavigationTimer.arm(MODAL_ROUTE_SLIDE_TRANSITION_MS, navigate);
       },
     });
-  }, [animState, replaceModalRoute]);
+  }, [animState, replaceModalRoute, routeNavigationTimer]);
 
   // A linked character opens in the portrait variant the reader chose here.
   const navigateToCharacterLink = useCallback((link: CatalogTermLink) => {
@@ -640,15 +632,15 @@ function CharacterModalShellContent({
       } else {
         setAnimState('is-resetting');
         setDragX(0);
-        window.setTimeout(() => {
+        swipeResetTimer.arm(200, () => {
           setAnimState('is-idle');
-        }, 200);
+        });
       }
       return;
     }
 
     setDragX(0);
-  }, [canNavigateCharacters, dragX, isCollapsing, isExpanding, isMobileViewport, swipeToNextCharacter, swipeToPreviousCharacter]);
+  }, [canNavigateCharacters, dragX, isCollapsing, isExpanding, isMobileViewport, swipeResetTimer, swipeToNextCharacter, swipeToPreviousCharacter]);
 
   useEffect(() => {
     const dialog = dialogRef.current;

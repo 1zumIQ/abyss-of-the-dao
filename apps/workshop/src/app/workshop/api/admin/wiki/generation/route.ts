@@ -1,6 +1,5 @@
 import { wikiGenerationCommandSchema } from '@daoyuan/workshop-administration/domain';
 import { requireWikiContentAdministrationAccess } from '@daoyuan/workshop-administration/server/access-policy';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { runWorkshopWikiGenerationOperation, startWorkshopWikiGeneration } from '#workshop/provider/wiki-generation';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
@@ -8,6 +7,7 @@ import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser
 import { hasNoQueryParameters, parseWorkshopJson } from '@/app/workshop/api/_lib/http';
 import { projectWorkshopPublisherAdminHttpError, workshopPublisherAdminHttpError } from '../../_lib/http';
 import { wikiGenerationCommandResponse } from '../_lib/generation-command';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,7 +29,7 @@ export async function POST(request: Request): Promise<Response> {
       boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
     );
   }
-  try {
+  return respondWorkshopRoute('administration', async () => {
     const actorProfileId = await requireWikiContentAdministrationAccess(request, requestIdentity, environment);
     if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
@@ -46,9 +46,10 @@ export async function POST(request: Request): Promise<Response> {
         origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
       }),
     );
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error, 'administration', 'start_wiki_generation', projectWorkshopPublisherAdminHttpError, request,
-    );
-  }
+  }, {
+    request,
+    subsystem: 'administration',
+    operation: 'start_wiki_generation',
+    project: projectWorkshopPublisherAdminHttpError,
+  });
 }

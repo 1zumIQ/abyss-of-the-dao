@@ -1,5 +1,6 @@
 import { contentBaseUrl, createSignedChain, keyId, sha256 } from '../../testing/signed-snapshot';
 import { describe, expect, it, vi } from 'vitest';
+import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -212,6 +213,7 @@ function createClient(
     storage?: WorkshopRegistryCacheStorage | null;
     root?: WorkshopRegistryBuildTrustRoot;
     now?: () => number;
+    clock?: VirtualTimers;
   }> = {},
 ) {
   installBuildTrustRoot(options.root ?? trustRoot(chain));
@@ -220,8 +222,12 @@ function createClient(
     fetch: options.fetch ?? chainFetch(chain),
     cacheStorage: options.storage,
     now: options.now ?? (() => observedAt),
+    ...(options.clock === undefined ? {} : { timers: options.clock.port }),
   });
 }
+
+/** Virtual timers for the network deadline; time moves only when a test advances it. */
+const virtualClock = (): VirtualTimers => createVirtualTimers();
 
 async function awaitLkgPersisted(storage: MemoryRegistryCacheStorage): Promise<void> {
   await vi.waitFor(() => {
@@ -592,33 +598,29 @@ describe('Workshop browser Registry snapshot acceptance', () => {
         ? bodyResponse(chain.descriptorBytes)
         : partialBody ? body() : await new Promise<Response>(() => undefined)
     ));
-    vi.useFakeTimers();
-    try {
-      const outcome = createClient(chain, { fetch: fetchRegistry, storage: null }).load()
-        .catch((error: unknown) => error);
-      await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalledTimes(readingIndex ? 2 : 1));
-      await vi.advanceTimersByTimeAsync(NETWORK_DEADLINE_MS);
-      expect(await outcome).toMatchObject({
-        diagnostic: {
-          phase, deadlineMs: NETWORK_DEADLINE_MS,
-          ...(readingIndex ? {
-            descriptorBytes: chain.descriptorBytes.byteLength,
-            expectedIndexBytes: chain.indexBytes.byteLength,
-          } : {}),
-        },
-      });
-      expect((await outcome as WorkshopRegistrySnapshotUnavailableError).diagnostic)
-        .not.toHaveProperty('indexBytes');
-      if (partialBody) {
-        expect(await outcome).toMatchObject({ cause: {
-          maximumBytes: readingIndex ? REGISTRY_INDEX_MAX_CANONICAL_BYTES : REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-          declaredBytes,
-          bytesRead: 1,
-          cause: fetchRegistry.mock.calls.at(-1)?.[1]?.signal?.reason,
-        } });
-      }
-    } finally {
-      vi.useRealTimers();
+    const clock = virtualClock();
+    const outcome = createClient(chain, { fetch: fetchRegistry, storage: null, clock }).load()
+      .catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalledTimes(readingIndex ? 2 : 1));
+    clock.advance(NETWORK_DEADLINE_MS);
+    expect(await outcome).toMatchObject({
+      diagnostic: {
+        phase, deadlineMs: NETWORK_DEADLINE_MS,
+        ...(readingIndex ? {
+          descriptorBytes: chain.descriptorBytes.byteLength,
+          expectedIndexBytes: chain.indexBytes.byteLength,
+        } : {}),
+      },
+    });
+    expect((await outcome as WorkshopRegistrySnapshotUnavailableError).diagnostic)
+      .not.toHaveProperty('indexBytes');
+    if (partialBody) {
+      expect(await outcome).toMatchObject({ cause: {
+        maximumBytes: readingIndex ? REGISTRY_INDEX_MAX_CANONICAL_BYTES : REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+        declaredBytes,
+        bytesRead: 1,
+        cause: fetchRegistry.mock.calls.at(-1)?.[1]?.signal?.reason,
+      } });
     }
   });
 
@@ -686,36 +688,31 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       },
     ];
 
-    vi.useFakeTimers();
-    try {
-      for (const testCase of cases) {
-        const fetchRegistry = vi.fn<WorkshopRegistryFetch>(testCase.fetch);
-        const acceptancePromise = createClient(chain, {
-          fetch: fetchRegistry,
-          storage,
-        }).load();
-        const acceptanceExpectation = expect(
-          acceptancePromise,
-          testCase.label,
-        ).resolves.toMatchObject({ source: 'last-known-good' });
-        await vi.waitFor(() => {
-          expect(fetchRegistry, testCase.label).toHaveBeenCalled();
-        });
-        await vi.advanceTimersByTimeAsync(
-          NETWORK_DEADLINE_MS,
-        );
-        await acceptanceExpectation;
-        expect(vi.getTimerCount(), testCase.label).toBe(0);
-        const signals = fetchRegistry.mock.calls.map(([, init]) => init?.signal);
-        expect(signals.every((signal) => signal === signals[0]), testCase.label)
-          .toBe(true);
-        expect(signals[0]?.aborted, testCase.label).toBe(true);
-      }
-      await Promise.resolve();
-      expect(currentBodyCanceled).toBe(true);
-    } finally {
-      vi.useRealTimers();
+    for (const testCase of cases) {
+      const clock = virtualClock();
+      const fetchRegistry = vi.fn<WorkshopRegistryFetch>(testCase.fetch);
+      const acceptancePromise = createClient(chain, {
+        fetch: fetchRegistry,
+        storage,
+        clock,
+      }).load();
+      const acceptanceExpectation = expect(
+        acceptancePromise,
+        testCase.label,
+      ).resolves.toMatchObject({ source: 'last-known-good' });
+      await vi.waitFor(() => {
+        expect(fetchRegistry, testCase.label).toHaveBeenCalled();
+      });
+      clock.advance(NETWORK_DEADLINE_MS);
+      await acceptanceExpectation;
+      expect(clock.pending(), testCase.label).toBe(0);
+      const signals = fetchRegistry.mock.calls.map(([, init]) => init?.signal);
+      expect(signals.every((signal) => signal === signals[0]), testCase.label)
+        .toBe(true);
+      expect(signals[0]?.aborted, testCase.label).toBe(true);
     }
+    await Promise.resolve();
+    expect(currentBodyCanceled).toBe(true);
   });
 
   it('rejects future cache metadata without sending its validator', async () => {

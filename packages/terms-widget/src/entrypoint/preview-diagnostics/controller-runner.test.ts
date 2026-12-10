@@ -1,5 +1,6 @@
 import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 
 const seams = vi.hoisted(() => ({
   findParent: vi.fn(),
@@ -46,7 +47,6 @@ beforeEach(() => {
 
 afterEach(() => {
   dispose?.();
-  vi.useRealTimers();
 });
 
 const loaderOptions = {
@@ -115,14 +115,37 @@ describe('runPreviewTermWidgetLoader', () => {
   });
 
   it('records an index probe that exceeds its deadline', async () => {
-    vi.useFakeTimers();
+    const clock = createVirtualTimers();
+    seams.load.mockResolvedValue(undefined);
+    const probes = pendingIndexProbes();
+
+    await runPreviewTermWidgetLoader({ ...loaderOptions, timers: clock.port });
+    await vi.waitFor(() => expect(probes).toHaveLength(1));
+    clock.advance(14_999);
+    expect(probes[0]!.aborted).toBe(false);
+    clock.advance(1);
+
+    expect(probes[0]!.aborted).toBe(true);
+    await vi.waitFor(() => expect(states.at(-1)?.stages).toEqual(['term index']));
+  });
+
+  it('refreshes the panel every 1.5 seconds until it is disposed', async () => {
+    const clock = createVirtualTimers();
     seams.load.mockResolvedValue(undefined);
     pendingIndexProbes();
 
-    await runPreviewTermWidgetLoader(loaderOptions);
-    await vi.advanceTimersByTimeAsync(15_000);
+    await runPreviewTermWidgetLoader({ ...loaderOptions, timers: clock.port });
+    const rendered = states.length;
+    clock.advance(1_499);
+    expect(states).toHaveLength(rendered);
+    clock.advance(1);
+    expect(states).toHaveLength(rendered + 1);
+    clock.advance(1_500);
+    expect(states).toHaveLength(rendered + 2);
 
-    expect(states.at(-1)?.stages).toEqual(['term index']);
+    dispose!();
+    clock.advance(3_000);
+    expect(states).toHaveLength(rendered + 2);
   });
 
   it('does not record a load that ended with its frame as a loader failure', async () => {

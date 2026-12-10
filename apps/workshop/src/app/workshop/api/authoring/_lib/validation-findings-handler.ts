@@ -10,7 +10,7 @@ import { readWorkshopRouteParameters } from '../../_lib/http';
 import { workshopAuthoringHttpError } from './http';
 import {
   preflightAuthoringRead,
-  reportAuthoringReadError,
+  respondAuthoringRead,
   workshopAuthoringReadResponse,
   type DynamicParameters,
 } from './read-http';
@@ -37,7 +37,7 @@ export async function getWorkshopAuthoringValidationFindings(
   if (!parameters || offset === null) {
     return workshopAuthoringHttpError('INVALID_REQUEST', 400);
   }
-  try {
+  return respondAuthoringRead('get_validation_findings', request, async () => {
     const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
       request,
       (actor, transaction) => readAuthoringValidationFindings(
@@ -51,7 +51,5 @@ export async function getWorkshopAuthoringValidationFindings(
     return outcome?.result
       ? workshopAuthoringReadResponse('validation findings', outcome.result)
       : workshopAuthoringHttpError('NOT_FOUND', 404);
-  } catch (error) {
-    return reportAuthoringReadError(error, 'get_validation_findings', request);
-  }
+  });
 }

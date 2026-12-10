@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   PackageDownloadCountsMaxItems,
@@ -164,6 +165,17 @@ function cacheMetadata(
   });
 }
 
+/** A Runtime Cache failure: the rankings are still served, from the authority. */
+function reportDownloadRankingCacheFailure(error: unknown, operation: string): void {
+  reportWorkshopFailure(error, {
+    level: 'warning',
+    boundary: 'http',
+    subsystem: 'registry',
+    operation,
+    retryable: true,
+  });
+}
+
 export function createDownloadRankingService(options: Readonly<{
   environment: 'preview' | 'production';
   readCurrent: () => Promise<AuthenticatedRegistryCurrent>;
@@ -207,12 +219,15 @@ export function createDownloadRankingService(options: Readonly<{
               tags: [metadata.cacheTag],
               ttl: metadata.sharedMaxAgeSeconds,
             });
-          } catch {
-            // A failed cache write never changes a successful authority read.
+          } catch (error) {
+            // A failed cache write never changes a successful authority read;
+            // later reads miss the cache until one write succeeds.
+            reportDownloadRankingCacheFailure(error, 'write_download_rankings_cache');
           }
         });
-      } catch {
-        // Scheduling is best effort.
+      } catch (error) {
+        // Scheduling is best effort: this read is already answered.
+        reportDownloadRankingCacheFailure(error, 'schedule_download_rankings_cache_write');
       }
     }
     return envelope.data;
@@ -233,20 +248,22 @@ export function createDownloadRankingService(options: Readonly<{
     if (remembered) return served(remembered, nowMs, true);
 
     const key = runtimeCacheKey(options.environment, registryIdentity);
+    let cachedValue: unknown;
     try {
-      // The versioned key keeps old disposable entries out of the read path.
-      const cached = downloadRankingSnapshotCodec.currentSchema.safeParse(
-        await options.cache.get(key),
-      );
-      nowMs = now();
-      if (cached.success && cacheFresh(cached.data.data, registryIdentity, nowMs)) {
-        const settled = freshLatest(registryIdentity, nowMs);
-        if (settled && !isNewerSnapshot(cached.data.data, settled)) return served(settled, nowMs, true);
-        latest = cached.data.data;
-        return served(cached.data.data, nowMs, true);
-      }
-    } catch {
-      // Runtime Cache is a disposable read optimization.
+      cachedValue = await options.cache.get(key);
+    } catch (error) {
+      // Runtime Cache is a disposable read optimization: the read goes on to
+      // the authority. Only the cache read itself is reported as one.
+      reportDownloadRankingCacheFailure(error, 'read_download_rankings_cache');
+    }
+    // The versioned key keeps old disposable entries out of the read path.
+    const cached = downloadRankingSnapshotCodec.currentSchema.safeParse(cachedValue);
+    nowMs = now();
+    if (cached.success && cacheFresh(cached.data.data, registryIdentity, nowMs)) {
+      const settled = freshLatest(registryIdentity, nowMs);
+      if (settled && !isNewerSnapshot(cached.data.data, settled)) return served(settled, nowMs, true);
+      latest = cached.data.data;
+      return served(cached.data.data, nowMs, true);
     }
 
     const registry = await runFailurePhase('registry_read', current.loadSnapshot);

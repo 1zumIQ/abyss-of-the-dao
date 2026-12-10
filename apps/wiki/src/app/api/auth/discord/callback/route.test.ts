@@ -314,7 +314,8 @@ describe('/api/auth/discord/callback', () => {
       expect(serialized).toContain('Relay storage unavailable at https://redis.example/v2/relay');
       // Credentials stay out of the log: the authorization code, Discord token and attempt.
       expect(serialized).not.toContain('private_code');
-      expect(serialized).not.toContain('discord-token');
+      // The whole token: the log names the failed operation `auth.discord-token`.
+      expect(serialized).not.toContain('discord-token-1234');
       expect(serialized).not.toContain(ATTEMPT_ID);
       if (stage === 'embed-grant' || stage === 'discord-exchange') {
         expect(html).toContain('"error":"failed"');

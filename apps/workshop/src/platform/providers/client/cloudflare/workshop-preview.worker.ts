@@ -1,4 +1,4 @@
-import { acceptWorkshopRegistrySnapshotBytesValue } from '@daoyuan/registry/client';
+import { acceptWorkshopRegistrySnapshotBytesValue } from '@daoyuan/registry/client/snapshot-bytes';
 import ResolverWorker from
   './resolver.worker?worker';
 import { startWorkshopPreviewWorker } from

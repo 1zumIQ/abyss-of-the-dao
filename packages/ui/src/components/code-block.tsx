@@ -3,6 +3,8 @@
 import * as React from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
 
+import { useTimerSlot } from "@daoyuan/effect-kit/react"
+
 import { useTranslations } from "@daoyuan/i18n/react"
 import { Button } from "@daoyuan/ui/button"
 import { cn } from "@daoyuan/ui/cn"
@@ -78,15 +80,16 @@ function CodeBlockCopyButton({
 }: React.ComponentProps<typeof Button> & { value: string }) {
   const t = useTranslations(uiMessages)
   const [copied, setCopied] = React.useState(false)
+  const resetCopied = useTimerSlot()
 
   React.useEffect(() => {
     if (!copied) {
       return
     }
 
-    const timeout = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(timeout)
-  }, [copied])
+    resetCopied.arm(2000, () => setCopied(false))
+    return () => resetCopied.clear()
+  }, [copied, resetCopied])
 
   return (
     <>
@@ -101,8 +104,11 @@ function CodeBlockCopyButton({
           onClick?.(event)
           navigator.clipboard
             .writeText(value)
-            .then(() => setCopied(true))
-            .catch(() => {})
+            .then(
+              () => setCopied(true),
+              // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A refused clipboard write leaves the button in its copy state, which is the feedback; the browser's refusal is not a failure to report.
+              () => {},
+            )
         }}
         {...props}
       >

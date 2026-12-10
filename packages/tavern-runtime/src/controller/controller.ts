@@ -174,6 +174,9 @@ export type WorkshopTavernArtifactVerifier = Readonly<{
   }>): Promise<WorkshopDymodVerifiedTransport>;
 }>;
 
+/** Effect Kit's `TimerPort`, named through the host-operations kernel that this area depends on. */
+type TimerPort = HostOperationScope['timers'];
+
 type ControllerOptions = Readonly<{
   adapter: WorkshopTavernAdapter;
   artifactVerifier: WorkshopTavernArtifactVerifier;
@@ -191,6 +194,8 @@ type ControllerOptions = Readonly<{
   onApplySucceeded?: (capture: Pick<CaptureRecord, 'state' | 'managedWorldbook' | 'inventory'>) => Promise<void>;
   /** Receives each failed operation once; tests observe reports through it. */
   reporter?: HostFailureReporter;
+  /** The clock of every host deadline the controller runs; tests pass virtual timers. Defaults to the system's. */
+  timers?: TimerPort;
 }>;
 
 type ApplyOutcome =
@@ -273,6 +278,7 @@ export class WorkshopTavernController {
   readonly #onApplyReadbackStarted: () => void;
   readonly #onApplySucceeded: NonNullable<ControllerOptions['onApplySucceeded']>;
   readonly #reporter: HostFailureReporter;
+  readonly #timers: TimerPort | undefined;
   #capture: CaptureRecord | null = null;
   #prepared: PreparedRecord | null = null;
   #maintenanceHandles: MaintenanceHandleTable | null = null;
@@ -309,6 +315,7 @@ export class WorkshopTavernController {
     this.#onApplyReadbackStarted = options.onApplyReadbackStarted ?? (() => undefined);
     this.#onApplySucceeded = options.onApplySucceeded ?? (async () => undefined);
     this.#reporter = options.reporter ?? workshopTavernFailureReporter;
+    this.#timers = options.timers;
   }
 
   invalidate(): void {
@@ -348,6 +355,7 @@ export class WorkshopTavernController {
     return createHostOperationScope({
       operation,
       ...(actionId === undefined ? {} : { actionId }),
+      ...(this.#timers === undefined ? {} : { timers: this.#timers }),
       reporter: this.#reporter,
     });
   }
@@ -444,6 +452,7 @@ export class WorkshopTavernController {
       this.#pendingActionCount -= 1;
       this.#emitPendingSessionInvalidation(emit);
     });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The queue only orders actions; this action's failure reaches its caller through the await below.
     this.#actionQueue = action.catch(() => undefined);
     await action;
   }
@@ -1064,7 +1073,7 @@ export class WorkshopTavernController {
 
     let finalVerificationReached = false;
     let finalCaptureFailed = false;
-    const writer = createApplyWriter(() => this.#isActionCurrent(actionEpoch));
+    const writer = createApplyWriter(() => this.#isActionCurrent(actionEpoch), action.timers);
     const { writes } = writer.state;
     let failureDiagnostic: WorkshopTavernFailureDiagnostic = {
       stage: 'apply-preflight',
@@ -1583,7 +1592,7 @@ export class WorkshopTavernController {
 
     let finalVerificationReached = false;
     let finalCaptureFailed = false;
-    const writer = createApplyWriter(() => this.#isActionCurrent(actionEpoch));
+    const writer = createApplyWriter(() => this.#isActionCurrent(actionEpoch), action.timers);
     let failureDiagnostic: WorkshopTavernFailureDiagnostic = { stage: 'apply-preflight', field: 'inspection' };
     const finish = (outcome: ApplyOutcome) => {
       this.#recordOutcome(message.actionId, outcome);

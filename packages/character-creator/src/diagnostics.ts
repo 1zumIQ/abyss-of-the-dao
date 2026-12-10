@@ -2,7 +2,7 @@ import type { $ZodIssue as ZodIssue } from 'zod/v4/core';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
-  createHostFailureReport, createHostTraceId, createSurfaceFailureReporter, readHostFailure, readHostFailureEvidence, readHostOperationEnding,
+  createHostFailureReport, createHostTraceId, createSurfaceFailureReporter, readHostFailure, readHostFailureEvidence, readHostOperationEnding, type HostOperationEnding,
   type HostFailureEvidence, type HostFailureReporter,
 } from '@daoyuan/tavern-runtime/host-operations';
 import { CreatorError, creatorMessageOf, type CreatorMessage, type CreatorMessageKey } from './i18n';
@@ -81,6 +81,11 @@ export function isCreatorOutcome(error: unknown): boolean {
   return error instanceof CreatorError || error instanceof OpeningRuleError || error instanceof OpeningStorageError;
 }
 
+/** The expected host-operation ending an error or one of its causes carries, if any. */
+export function readCreatorOperationEnding(error: unknown): HostOperationEnding | null {
+  return [error, ...causeLinks(error)].map(readHostOperationEnding).find((value) => value !== null) ?? null;
+}
+
 /**
  * Stable reason families: an expected host-operation ending, storage/rule
  * codes, a host failure in the causes, a known creator check, or an
@@ -88,7 +93,7 @@ export function isCreatorOutcome(error: unknown): boolean {
  */
 function creatorFailureReason(error: unknown, evidence = readHostFailureEvidence(error)): string {
   const links = [error, ...causeLinks(error)];
-  const ending = links.map(readHostOperationEnding).find((value) => value !== null);
+  const ending = readCreatorOperationEnding(error);
   if (ending) return `ended.${ending}`;
   if (error instanceof OpeningStorageError) return `storage.${error.code}`;
   if (error instanceof OpeningRuleError) return `rule.${error.code}`;

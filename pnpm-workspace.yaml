@@ -22,6 +22,8 @@ catalog:
   '@dnd-kit/core': ^6.3.1
   '@dnd-kit/sortable': ^10.0.0
   '@dnd-kit/utilities': ^3.2.2
+  # Exact, and equal: @effect/vitest peers on the same effect release.
+  '@effect/vitest': 4.2.1
   '@electric-sql/pglite': ^0.5.4
   '@logtape/logtape': 2.3.0
   '@logtape/sentry': 2.3.0
@@ -89,6 +91,7 @@ catalog:
   # Exact: the EJS 3.1 engine that SillyTavern Prompt Template embeds; tests render
   # generated Regex replacements with it.
   ejs: 3.1.10
+  effect: 4.2.1
   esbuild: ^0.28.2
   fast-check: ^4.9.0
   fake-indexeddb: ^6.2.5

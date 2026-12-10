@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
@@ -195,10 +199,10 @@ function cancelBodyBestEffort(
   reason?: unknown,
 ): void {
   try {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- cancelling a body is cleanup only; its outcome changes nothing the caller sees and must never extend the deadline
     void body?.cancel(reason).catch(() => undefined);
-  } catch {
-    // Cancellation is cleanup only and must never extend the caller deadline.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a body that refuses cancellation (already locked or closed) needs no further cleanup
+  } catch {}
 }
 
 async function readBoundedBytes(
@@ -268,6 +272,7 @@ async function readBoundedBytes(
       chunks.push(Uint8Array.from(result.value));
     }
   } catch (error) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the read already failed with the error thrown below; cancelling the reader is cleanup only
     void reader.cancel(signal.aborted ? signal.reason : error).catch(() => undefined);
     const failure = error instanceof WorkshopPrivateArtifactReadError
       ? error
@@ -312,6 +317,8 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
   fetchCapability: WorkshopArtifactCapabilityFetch;
   now?: () => number;
   deadlineMilliseconds?: number;
+  /** Runs the download deadline; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 }>): WorkshopPrivateArtifactClient {
   const origin = exactOrigin(
     options.origin
@@ -319,6 +326,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
   );
   const requestFetch = fetchPort(options.fetch);
   const now = options.now ?? Date.now;
+  const runner = options.runner ?? liveRunner;
   const deadlineMilliseconds = options.deadlineMilliseconds
     ?? PRIVATE_ARTIFACT_DOWNLOAD_DEADLINE_MS;
   if (
@@ -339,14 +347,16 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           once: true,
         });
       }
-      const deadline = setTimeout(
-        () => controller.abort(
-          new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'transport', {
+      // One deadline covers both hops, their bodies and the digests; it
+      // aborts the download's signal with the failure the caller sees.
+      const deadline = fork(timerSleep(deadlineMilliseconds).pipe(
+        Effect.andThen(Effect.sync(() => {
+          controller.abort(new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'transport', {
             diagnostic: { deadlineMs: deadlineMilliseconds },
-          }),
-        ),
-        deadlineMilliseconds,
-      );
+          }));
+        })),
+        Effect.withSpan('previewer.download-artifact-deadline'),
+      ), { runner });
       const signal = controller.signal;
       try {
         throwIfAborted(signal);
@@ -503,7 +513,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
         }
         throw failure;
       } finally {
-        clearTimeout(deadline);
+        deadline.interruptUnsafe();
         rawInput.signal?.removeEventListener('abort', abortForCaller);
       }
     },

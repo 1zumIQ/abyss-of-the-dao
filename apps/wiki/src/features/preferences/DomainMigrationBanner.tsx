@@ -63,17 +63,15 @@ function markMigrationStarted(): void {
       MIGRATION_STARTED_STORAGE_KEY,
       encodeMigrationTimestampMarker(new Date().toISOString()),
     );
-  } catch {
-    // The marker is advisory. Failed writes should not block migration export.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The marker is advisory. Failed writes should not block migration export.
+  } catch {}
 }
 
 function writeSessionDismissed(): void {
   try {
     window.sessionStorage.setItem(MIGRATION_DISMISS_SESSION_KEY, encodeMigrationDismissedMarker());
-  } catch {
-    // A failed dismissal write only means the banner may show again.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A failed dismissal write only means the banner may show again.
+  } catch {}
 }
 
 function readSessionDismissed(): boolean {

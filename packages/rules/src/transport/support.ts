@@ -515,6 +515,7 @@ export async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
     if (error instanceof WorkshopDymodVerificationError) throw error;
     return fail(error);
   } finally {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasing a reader whose result or verification failure is already decided above
     await reader.close().catch(() => undefined);
   }
 }

@@ -36,13 +36,14 @@ function fullSnapshot(): ApplauseRankingResponse {
   };
 }
 
+let current = Date.parse(AS_OF);
+const now = () => current;
+
 beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date(AS_OF));
+  current = Date.parse(AS_OF);
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -55,20 +56,20 @@ describe('Wiki Cloudflare ranking cache', () => {
         put: async (request: Request, response: Response) => { stored.set(request.url, response); },
       },
     });
-    const cache = createWikiProviderRankingCache({ environment: 'preview' });
+    const cache = createWikiProviderRankingCache({ environment: 'preview', now });
     await cache.setWeekly(weeklySnapshot());
     await cache.setFull(fullSnapshot());
 
-    vi.setSystemTime(new Date(Date.parse(AS_OF) + 1_000));
-    const otherInstance = createWikiProviderRankingCache({ environment: 'preview' });
+    current = Date.parse(AS_OF) + 1_000;
+    const otherInstance = createWikiProviderRankingCache({ environment: 'preview', now });
     await expect(otherInstance.getWeekly(PERIODS.week)).resolves.toEqual(weeklySnapshot());
     await expect(otherInstance.getFull(PERIODS)).resolves.toEqual(fullSnapshot());
-    const production = createWikiProviderRankingCache({ environment: 'production' });
+    const production = createWikiProviderRankingCache({ environment: 'production', now });
     await expect(production.getWeekly(PERIODS.week)).resolves.toBeUndefined();
     await expect(production.getFull(PERIODS)).resolves.toBeUndefined();
 
     // Even if an edge entry survives, the owner enforces the delivery headroom.
-    vi.setSystemTime(new Date(Date.parse(AS_OF) + 11_000));
+    current = Date.parse(AS_OF) + 11_000;
     await expect(otherInstance.getWeekly(PERIODS.week)).resolves.toBeUndefined();
     await expect(otherInstance.getFull(PERIODS)).resolves.toBeUndefined();
   });
@@ -81,7 +82,7 @@ describe('Wiki Cloudflare ranking cache', () => {
         put: async () => { throw new Error('cache unavailable'); },
       },
     });
-    const cache = createWikiProviderRankingCache({ environment: 'preview' });
+    const cache = createWikiProviderRankingCache({ environment: 'preview', now });
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
     response = Response.json({ schemaVersion: APPLAUSE_SCHEMA_VERSION });
     await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
@@ -90,7 +91,7 @@ describe('Wiki Cloudflare ranking cache', () => {
   });
   it('keeps reads and writes best effort without a Workers cache', async () => {
     vi.stubGlobal('caches', undefined);
-    const cache = createWikiProviderRankingCache({ environment: 'preview' });
+    const cache = createWikiProviderRankingCache({ environment: 'preview', now });
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
     await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
     await expect(cache.setWeekly(weeklySnapshot())).resolves.toBeUndefined();

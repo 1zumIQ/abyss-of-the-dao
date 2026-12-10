@@ -6,12 +6,20 @@ import { createBoardPresentation } from '@/features/rankings/rankings-board-pres
 import { tryResolveRankingsBoard } from '@/features/rankings/rankings-board';
 import { getApplauseRankingServices } from './runtime';
 
-/** A rankings board read from Wiki's Applause store; failures leave the page without a board. */
-export function tryResolveWikiRankingsBoard(kind: ApplauseBoardPeriodKind, periodId: string) {
+/**
+ * A rankings board read from Wiki's Applause store; failures leave the page without a board.
+ * `now` is the wall clock that decides which weeks are closed; tests pass a fixed one.
+ */
+export function tryResolveWikiRankingsBoard(
+  kind: ApplauseBoardPeriodKind,
+  periodId: string,
+  now?: () => Date,
+) {
   return tryResolveRankingsBoard(
     kind,
     periodId,
     getApplauseRankingServices,
+    now,
   );
 }
 

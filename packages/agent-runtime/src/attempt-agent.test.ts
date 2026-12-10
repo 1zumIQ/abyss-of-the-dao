@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
@@ -15,10 +15,6 @@ vi.mock('@daoyuan/agent-runtime/model', () => ({ createAgentModel: mocks.model }
 
 beforeEach(() => {
   vi.clearAllMocks();
-});
-
-afterEach(() => {
-  vi.useRealTimers();
 });
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac37201';
@@ -71,12 +67,19 @@ const delivery: AttemptAgentDelivery<TestEnv> = {
   reportSandboxReleaseFailure,
 };
 
+/** The time on the test Agent's clock, which never moves. */
+const now = Date.parse('2026-11-22T12:00:00Z');
+
 /** The smallest task: it prepares a turn from an SDK commit and offers only reading and its sandbox. */
 class TestAttemptAgent extends AttemptAgent<TestEnv> {
   protected override readonly task = {
     storagePrefix: 'test', work: 'task', answerNow: 'Answer with what you have.', conversationTokens: 100_000,
   };
   protected override readonly delivery = delivery;
+
+  protected override now(): number {
+    return now;
+  }
 
   async prepare(fixed: AgentSettings = settings): Promise<boolean> {
     const sdk = await this.seedTrustedFiles(fixed.sdkRevision);
@@ -204,7 +207,7 @@ const answerNow = {
 it('answers on the last step of its budget and tells that step why', async () => {
   const { agent, submissions } = attemptAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
-  submissions.push({ status: 'running', createdAt: Date.now() });
+  submissions.push({ status: 'running', createdAt: now });
   await agent.prepare();
   await agent.beforeTurn({ tools: {} } as never);
 
@@ -216,11 +219,10 @@ it.each([
   ['before its answer reserve', 7, undefined],
   ['once only its answer reserve of the wait is left', 8, answerNow],
 ])('answers by its Workflow\'s wait: a step %s', async (_, minutesSinceSubmission, expected) => {
-  vi.useFakeTimers({ now: new Date('2026-11-22T12:00:00Z') });
   const { agent, submissions } = attemptAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
   // The 10-minute wait began when the Workflow submitted the turn, before this possibly recovered turn started.
-  submissions.push({ status: 'running', createdAt: Date.now() - minutesSinceSubmission * 60_000 });
+  submissions.push({ status: 'running', createdAt: now - minutesSinceSubmission * 60_000 });
   await agent.prepare();
   await agent.beforeTurn({ tools: {} } as never);
 
@@ -253,7 +255,7 @@ it('gives a conversation twice the per-turn steps and its task\'s tokens, counte
 it('gives a turn only the steps its conversation has left', async () => {
   const { agent, submissions } = attemptAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
-  submissions.push({ status: 'running', createdAt: Date.now() });
+  submissions.push({ status: 'running', createdAt: now });
   await agent.prepare();
   await agent.beginConversation();
   runSteps(agent, 200);
@@ -271,7 +273,7 @@ it.each([
   const fixed: AgentSettings = { ...settings, provider };
   const { agent, submissions } = attemptAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
-  submissions.push({ status: 'running', createdAt: Date.now() });
+  submissions.push({ status: 'running', createdAt: now });
   await agent.prepare(fixed);
   await agent.beginConversation(fixed);
   runSteps(agent, 238);
@@ -284,7 +286,7 @@ it.each([
 it('answers once another request as large as its largest would not fit the conversation\'s tokens', async () => {
   const { agent, submissions } = attemptAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
-  submissions.push({ status: 'running', createdAt: Date.now() });
+  submissions.push({ status: 'running', createdAt: now });
   await agent.prepare();
   await agent.beginConversation();
   runSteps(agent, 2, { inputTokens: 30_000, outputTokens: 500 });
@@ -305,7 +307,7 @@ it('counts a request whose reply was lost, which reports no usage, as a step', a
 it('treats a budget record it cannot read as spent: its turn gets one step, which answers', async () => {
   const { agent, stored, submissions } = attemptAgent();
   mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
-  submissions.push({ status: 'running', createdAt: Date.now() });
+  submissions.push({ status: 'running', createdAt: now });
   await agent.prepare();
   stored.set('test:conversation-budget', { modelSteps: 'many' });
 
@@ -327,7 +329,7 @@ it('ends a restarted conversation once its rounds leave the persisted budget spe
   const turns: number[] = [];
   /** One turn as Think runs it: steps until the hooks force the answer, then the round's outcome. */
   const turn = async (outcome: 'lost' | 'answer') => {
-    const submission = { status: 'running' as const, createdAt: Date.now() };
+    const submission = { status: 'running' as const, createdAt: now };
     (agent === first.agent ? first : reset).submissions.splice(0, Infinity, submission);
     const maxSteps = (await agent.beforeTurn({ tools: {} } as never)).maxSteps ?? 0;
     let steps = 0;

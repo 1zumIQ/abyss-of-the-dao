@@ -1,5 +1,10 @@
-import { performance } from 'node:perf_hooks';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as ManagedRuntime from 'effect/ManagedRuntime';
 
+import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { defineRule, defineRuleset, scopeRule } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it, vi } from 'vitest';
@@ -49,6 +54,51 @@ function runInput(
     snapshotHash,
     registry,
     entryContent: store.resolver,
+  };
+}
+
+/** Counts calls and resolves once a given number happened, so a test waits for what the runner did. */
+function callCounter() {
+  let calls = 0;
+  const waiting = new Map<number, () => void>();
+  return {
+    record: () => {
+      calls += 1;
+      waiting.get(calls)?.();
+    },
+    reached: (count: number) => calls >= count
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => { waiting.set(count, resolve); }),
+  };
+}
+
+/**
+ * A runner whose clock moves only when the test sets it, also in the middle
+ * of a rule's synchronous work, which `TestClock` cannot express. Its sleeps
+ * never end, so only measured time can pass a deadline.
+ */
+function makeManualClockRunner() {
+  let nowMillis = 0;
+  const nanos = () => BigInt(nowMillis) * BigInt(1_000_000);
+  const clock: Clock.Clock = {
+    currentTimeMillisUnsafe: () => nowMillis,
+    currentTimeMillis: Effect.sync(() => nowMillis),
+    currentTimeNanosUnsafe: nanos,
+    currentTimeNanos: Effect.sync(nanos),
+    monotonicTimeNanosUnsafe: nanos,
+    monotonicTimeNanos: Effect.sync(nanos),
+    sleep: () => Effect.never,
+  };
+  const runtime = ManagedRuntime.make(Layer.succeed(Clock.Clock)(clock));
+  const runner: EffectRunner = {
+    runFork: (effect, options) => runtime.runFork(effect, options),
+    runPromiseExit: (effect, options) => runtime.runPromiseExit(effect, options),
+    runSync: (effect) => runtime.runSync(effect),
+  };
+  return {
+    runner,
+    setTime: (millis: number) => { nowMillis = millis; },
+    dispose: () => runtime.dispose(),
   };
 }
 
@@ -450,11 +500,16 @@ describe('validation ruleset runner', () => {
   });
 
   it('bounds a never-resolving async rule with a retryable infrastructure timeout', async () => {
+    const test = makeTestRunner();
+    const evaluated = callCounter();
     const stalled = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
       ruleId: 'test.stalls',
       ruleVersion: '1',
       target: 'snapshot',
-      evaluate: () => new Promise(() => {}),
+      evaluate: () => {
+        evaluated.record();
+        return new Promise(() => {});
+      },
     });
     const registry = defineRuleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
       rulesetVersion: 'test-v1',
@@ -462,60 +517,68 @@ describe('validation ruleset runner', () => {
     });
 
     const onFailure = vi.fn(() => { throw new Error('diagnostics unavailable'); });
-    await expect(runValidationRuleset(runInput(registry), { ruleTimeoutMs: 5, onFailure }))
-      .resolves.toMatchObject({
-        status: 'failed',
-        failure: {
-          code: 'rule_execution_timed_out',
-          retryable: true,
-          failedRuleId: 'test.stalls',
-        },
-      });
+    const report = runValidationRuleset(runInput(registry), { ruleTimeoutMs: 5, onFailure, runner: test.runner });
+    await evaluated.reached(1);
+    await test.advance('5 millis');
+
+    await expect(report).resolves.toMatchObject({
+      status: 'failed',
+      failure: {
+        code: 'rule_execution_timed_out',
+        retryable: true,
+        failedRuleId: 'test.stalls',
+      },
+    });
     expect(onFailure).toHaveBeenCalledWith(
       expect.objectContaining({ cause: expect.objectContaining({ name: 'ValidationRuleTimeoutError' }) }),
       expect.objectContaining({ counters: expect.objectContaining({ ruleCount: 1, completedRuleCount: 0 }) }),
     );
+    await test.dispose();
   });
 
   it('applies one deadline to all scoped entries', async () => {
-    vi.useFakeTimers();
-    try {
-      const entryRule = defineRule<WorkshopDraftEntry, ValidationRuleFindingV1>({
-        ruleId: 'test.scoped-deadline',
-        ruleVersion: '1',
-        target: 'entries',
-        evaluate: () => new Promise((resolve) => {
-          setTimeout(() => resolve([]), 30);
-        }),
-      });
-      const binding = scopeRule(entryRule, {
-        select: (snapshot: ValidationSnapshotDataV3) => {
-          const entry = snapshot.draft.data.entries[validationTestIds.entryId];
-          return [0, 1].map((scope) => ({ input: entry, scope }));
-        },
-        mapFinding: (finding) => finding,
-      });
-      const registry = defineRuleset({
-        rulesetVersion: 'test-v1',
-        rules: [{ definition: binding, severity: 'error' }],
-      });
-      const pending = runValidationRuleset(runInput(registry), {
-        ruleTimeoutMs: 50,
-      });
+    const test = makeTestRunner();
+    const evaluated = callCounter();
+    const entryRule = defineRule<WorkshopDraftEntry, ValidationRuleFindingV1>({
+      ruleId: 'test.scoped-deadline',
+      ruleVersion: '1',
+      target: 'entries',
+      evaluate: () => {
+        evaluated.record();
+        return runPromise(Effect.sleep('30 millis').pipe(Effect.as([])), { runner: test.runner });
+      },
+    });
+    const binding = scopeRule(entryRule, {
+      select: (snapshot: ValidationSnapshotDataV3) => {
+        const entry = snapshot.draft.data.entries[validationTestIds.entryId];
+        return [0, 1].map((scope) => ({ input: entry, scope }));
+      },
+      mapFinding: (finding) => finding,
+    });
+    const registry = defineRuleset({
+      rulesetVersion: 'test-v1',
+      rules: [{ definition: binding, severity: 'error' }],
+    });
+    const report = runValidationRuleset(runInput(registry), {
+      ruleTimeoutMs: 50,
+      runner: test.runner,
+    });
 
-      await vi.advanceTimersByTimeAsync(60);
+    // Each entry finishes within 50 ms; the two together do not.
+    await evaluated.reached(1);
+    await test.advance('30 millis');
+    await evaluated.reached(2);
+    await test.advance('30 millis');
 
-      expect(await pending).toMatchObject({
-        status: 'failed',
-        failure: {
-          code: 'rule_execution_timed_out',
-          failedRuleId: 'test.scoped-deadline',
-          retryable: true,
-        },
-      });
-    } finally {
-      vi.useRealTimers();
-    }
+    await expect(report).resolves.toMatchObject({
+      status: 'failed',
+      failure: {
+        code: 'rule_execution_timed_out',
+        failedRuleId: 'test.scoped-deadline',
+        retryable: true,
+      },
+    });
+    await test.dispose();
   });
 
   it.each([
@@ -562,6 +625,7 @@ describe('validation ruleset runner', () => {
   });
 
   it('fails closed before rule work when the aggregate execution deadline expired', async () => {
+    const test = makeTestRunner();
     const evaluate = vi.fn(() => []);
     const rule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
       ruleId: 'test.aggregate-deadline',
@@ -573,9 +637,11 @@ describe('validation ruleset runner', () => {
       rulesetVersion: 'test-v1',
       rules: [{ definition: rule, severity: 'error' }],
     });
+    await test.advance('1 minute');
 
     await expect(runValidationRuleset(runInput(registry), {
-      aggregateDeadlineAt: new Date(Date.now() - 1),
+      aggregateDeadlineAt: new Date(30_000),
+      runner: test.runner,
     })).resolves.toMatchObject({
       status: 'failed',
       failure: {
@@ -585,17 +651,48 @@ describe('validation ruleset runner', () => {
       },
     });
     expect(evaluate).not.toHaveBeenCalled();
+    await test.dispose();
+  });
+
+  it('gives a rule only what remains of the aggregate execution deadline', async () => {
+    const test = makeTestRunner();
+    const evaluated = callCounter();
+    const stalled = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
+      ruleId: 'test.outlives-aggregate',
+      ruleVersion: '1',
+      target: 'snapshot',
+      evaluate: () => {
+        evaluated.record();
+        return new Promise(() => {});
+      },
+    });
+    const registry = defineRuleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
+      rulesetVersion: 'test-v1',
+      rules: [{ definition: stalled, severity: 'error' }],
+    });
+
+    const report = runValidationRuleset(runInput(registry), {
+      aggregateDeadlineAt: new Date(20),
+      runner: test.runner,
+    });
+    await evaluated.reached(1);
+    await test.advance('20 millis');
+
+    await expect(report).resolves.toMatchObject({
+      status: 'failed',
+      failure: { code: 'rule_execution_timed_out', failedRuleId: 'test.outlives-aggregate' },
+    });
+    await test.dispose();
   });
 
   it('reports a timeout and observes rejection after synchronous work exceeds the budget', async () => {
-    let now = 0;
-    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const clock = makeManualClockRunner();
     const blocking = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
       ruleId: 'test.blocks-event-loop',
       ruleVersion: '1',
       target: 'snapshot',
       evaluate: () => {
-        now = 20;
+        clock.setTime(20);
         return Promise.reject(new Error('Rule rejected after exceeding its CPU budget'));
       },
     });
@@ -604,19 +701,16 @@ describe('validation ruleset runner', () => {
       rules: [{ definition: blocking, severity: 'error' }],
     });
 
-    try {
-      await expect(runValidationRuleset(runInput(registry), { ruleTimeoutMs: 1 }))
-        .resolves.toMatchObject({
-          status: 'failed',
-          failure: {
-            code: 'rule_execution_timed_out',
-            retryable: true,
-            failedRuleId: 'test.blocks-event-loop',
-          },
-        });
-    } finally {
-      clock.mockRestore();
-    }
+    await expect(runValidationRuleset(runInput(registry), { ruleTimeoutMs: 1, runner: clock.runner }))
+      .resolves.toMatchObject({
+        status: 'failed',
+        failure: {
+          code: 'rule_execution_timed_out',
+          retryable: true,
+          failedRuleId: 'test.blocks-event-loop',
+        },
+      });
+    await clock.dispose();
   });
 
   it('sorts findings by ruleset ordinal then canonical locator and code', async () => {

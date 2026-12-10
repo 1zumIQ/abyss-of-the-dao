@@ -4,7 +4,8 @@ import { translate } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { packageGovernanceRoute } from '@daoyuan/workshop-administration/routes';
 
 import {
@@ -32,23 +33,28 @@ function SearchHarness({ value }: Readonly<{ value: string }>) {
 }
 
 describe('administration list search', () => {
+  let test: TestRunner;
+  const search = (value: string) => (
+    <EffectRunnerProvider runner={test.runner}><SearchHarness value={value} /></EffectRunnerProvider>
+  );
+
   beforeEach(() => {
-    vi.useFakeTimers();
+    test = makeTestRunner();
     router.replace.mockClear();
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => test.dispose());
 
-  it('commits the normalized search to the URL once typing pauses, on the first page', () => {
-    render(<SearchHarness value="" />);
+  it('commits the normalized search to the URL once typing pauses, on the first page', async () => {
+    render(search(''));
     const field = screen.getByRole('searchbox', { name: 'Search works' });
 
     fireEvent.change(field, { target: { value: ' 青' } });
-    act(() => vi.advanceTimersByTime(200));
+    await act(() => test.advance('200 millis'));
     fireEvent.change(field, { target: { value: ' 青云 ' } });
-    act(() => vi.advanceTimersByTime(299));
+    await act(() => test.advance('299 millis'));
     expect(router.replace).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1));
+    await act(() => test.advance('1 millis'));
 
     expect(router.replace).toHaveBeenCalledTimes(1);
     expect(router.replace).toHaveBeenCalledWith(
@@ -57,27 +63,27 @@ describe('administration list search', () => {
     );
   });
 
-  it('keeps text composed with an input method local while it is composed', () => {
-    render(<SearchHarness value="" />);
+  it('keeps text composed with an input method local while it is composed', async () => {
+    render(search(''));
     const field = screen.getByRole('searchbox', { name: 'Search works' });
 
     fireEvent.compositionStart(field);
     fireEvent.change(field, { target: { value: 'qing' } });
-    act(() => vi.advanceTimersByTime(1000));
+    await act(() => test.advance('1 second'));
 
     expect(field).toHaveValue('qing');
     expect(router.replace).not.toHaveBeenCalled();
   });
 
-  it('commits composed text once the input method commits it', () => {
-    render(<SearchHarness value="" />);
+  it('commits composed text once the input method commits it', async () => {
+    render(search(''));
     const field = screen.getByRole('searchbox', { name: 'Search works' });
     fireEvent.compositionStart(field);
     fireEvent.change(field, { target: { value: 'qing' } });
 
     fireEvent.change(field, { target: { value: '青' } });
     fireEvent.compositionEnd(field);
-    act(() => vi.advanceTimersByTime(300));
+    await act(() => test.advance('300 millis'));
 
     expect(router.replace).toHaveBeenCalledWith(
       '/workshop/admin/packages?q=%E9%9D%92&packageType=mod',
@@ -85,35 +91,35 @@ describe('administration list search', () => {
     );
   });
 
-  it('keeps typing that follows its own commit when the URL catches up', () => {
-    const view = render(<SearchHarness value="" />);
+  it('keeps typing that follows its own commit when the URL catches up', async () => {
+    const view = render(search(''));
     const field = screen.getByRole('searchbox', { name: 'Search works' });
     fireEvent.change(field, { target: { value: 'snow' } });
-    act(() => vi.advanceTimersByTime(300));
+    await act(() => test.advance('300 millis'));
     fireEvent.change(field, { target: { value: 'snow p' } });
 
-    view.rerender(<SearchHarness value="snow" />);
+    view.rerender(search('snow'));
 
     expect(field).toHaveValue('snow p');
   });
 
-  it('takes a search the URL gains elsewhere and drops the pending commit', () => {
-    const view = render(<SearchHarness value="" />);
+  it('takes a search the URL gains elsewhere and drops the pending commit', async () => {
+    const view = render(search(''));
     const field = screen.getByRole('searchbox', { name: 'Search works' });
     fireEvent.change(field, { target: { value: 'snow' } });
-    act(() => vi.advanceTimersByTime(300));
+    await act(() => test.advance('300 millis'));
     fireEvent.change(field, { target: { value: 'snow p' } });
-    view.rerender(<SearchHarness value="snow" />);
+    view.rerender(search('snow'));
 
-    view.rerender(<SearchHarness value="" />);
-    act(() => vi.advanceTimersByTime(300));
+    view.rerender(search(''));
+    await act(() => test.advance('300 millis'));
 
     expect(field).toHaveValue('');
     expect(router.replace).toHaveBeenCalledTimes(1);
   });
 
   it('focuses the field on /', () => {
-    render(<SearchHarness value="" />);
+    render(search(''));
 
     fireEvent.keyDown(document.body, { key: '/' });
 
@@ -121,7 +127,7 @@ describe('administration list search', () => {
   });
 
   it('leaves / to a reader typing elsewhere', () => {
-    render(<><input aria-label="Reason" /><SearchHarness value="" /></>);
+    render(<><input aria-label="Reason" />{search('')}</>);
     const other = screen.getByRole('textbox', { name: 'Reason' });
     other.focus();
 
@@ -150,10 +156,10 @@ describe('administration row menu', () => {
       </AdministrationRowMenu>,
     );
     fireEvent.pointerDown(screen.getByRole('button', { name: 'More for Snow' }), { button: 0, ctrlKey: false });
-    await flushPendingUpdates();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy package ID' }));
-    await flushPendingUpdates();
-    return screen.getByRole('menu');
+    const menu = await screen.findByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Copy package ID' }));
+    await within(menu).findByRole('status');
+    return menu;
   }
 
   it('copies the row ID and confirms it in the open menu', async () => {

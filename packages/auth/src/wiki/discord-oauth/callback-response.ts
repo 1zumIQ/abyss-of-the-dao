@@ -39,6 +39,21 @@ function safeJson(value: unknown): string {
     .replace(/\u2029/gu, '\\u2029');
 }
 
+/*
+ * The callback page's scripts deliver a result by whatever path the browser
+ * allows, and their empty catches are deliberate; the page bytes are a
+ * shipped response, so the reasons live here rather than in the scripts:
+ * - popupScript, opener: a cross-origin or closing opener refuses access, and
+ *   the result channel delivers instead.
+ * - popupScript, BroadcastChannel: without it the opener's own deadline ends
+ *   the attempt, and this page offers a way back.
+ * - redirectScript, sessionStorage: blocked storage leaves the returning page
+ *   without a result, so it shows the signed-out state to retry from.
+ * - recoveryScript, opener and sessionStorage: each is one of two delivery
+ *   paths, and this page's own recovery actions remain when both are refused.
+ * - renderCallbackPage, opener.focus(): focusing a cross-origin opener can be
+ *   refused, and closing the page still returns the user to it.
+ */
 function popupScript(
   message: ReturnType<typeof encodeAuthResultMessage>,
   targetOrigin: string,

@@ -1,12 +1,14 @@
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 
 import { fakeWrappingListLayout } from '@/shared/testing/wrapping-list-layout';
 
 import { InfoGrid, type InfoGridCharacter } from './InfoGrid';
 import { messages } from './messages';
 
+const clock = installEffectTestClock();
 const writeClipboardText = vi.hoisted(() => vi.fn());
 vi.mock('@daoyuan/ui/clipboard', () => ({ writeClipboardText }));
 
@@ -22,7 +24,6 @@ afterAll(() => restoreLayout());
 afterEach(() => {
   cleanup();
   writeClipboardText.mockReset();
-  vi.useRealTimers();
 });
 
 const yaoxi: InfoGridCharacter = {
@@ -90,18 +91,20 @@ describe('InfoGrid', () => {
       .toHaveAttribute('target', '_blank');
   });
 
-  it('filters the gallery behind it in place and announces it until it clears', () => {
-    vi.useFakeTimers();
+  it('filters the gallery behind it in place and announces it until it clears', async () => {
     const filterInPlace = vi.fn(() => true);
-    render(<InfoGrid character={yaoxi} filterHrefs={{ world: '/v55?world=玄天界' }} filterInPlace={filterInPlace} />);
+    render(
+      <InfoGrid character={yaoxi} filterHrefs={{ world: '/v55?world=玄天界' }} filterInPlace={filterInPlace} />,
+      { wrapper: clock.Provider },
+    );
 
     fireEvent.click(screen.getByRole('button', { name: t('filterGallery', { p0: '玄天界' }) }));
 
     expect(filterInPlace).toHaveBeenCalledWith('/v55?world=玄天界');
     expect(announcements()).toEqual([t('filtered')]);
-    act(() => {
-      vi.advanceTimersByTime(1600);
-    });
+    await clock.advance(1599);
+    expect(announcements()).toEqual([t('filtered')]);
+    await clock.advance(1);
     expect(announcements()).toEqual([]);
   });
 
@@ -118,9 +121,8 @@ describe('InfoGrid', () => {
     // 68 code units without a break, within the Wiki's alias limit (WIKI_ENTRY_TEXT_LIMITS.name).
     ['a long alias whole', 'LinXianyiOfTheAzureWood'.repeat(3).slice(0, 68)],
   ])('copies %s and announces it until it clears', async (_, alias) => {
-    vi.useFakeTimers();
     writeClipboardText.mockResolvedValue({ ok: true, method: 'clipboard-api' });
-    render(<InfoGrid character={{ ...yaoxi, aliases: ['瑶汐宫主', alias] }} />);
+    render(<InfoGrid character={{ ...yaoxi, aliases: ['瑶汐宫主', alias] }} />, { wrapper: clock.Provider });
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: t('copyAlias', { p0: alias }) }));
@@ -128,9 +130,7 @@ describe('InfoGrid', () => {
 
     expect(writeClipboardText).toHaveBeenCalledWith(alias, { operation: 'copy-character-alias' });
     expect(announcements()).toEqual([t('aliasCopied')]);
-    act(() => {
-      vi.advanceTimersByTime(1600);
-    });
+    await clock.advance(1600);
     expect(announcements()).toEqual([]);
   });
 

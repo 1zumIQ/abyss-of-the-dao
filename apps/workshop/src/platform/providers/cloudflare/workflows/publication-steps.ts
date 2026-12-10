@@ -2,9 +2,7 @@ import 'server-only';
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import * as Sentry from '@sentry/cloudflare';
 import { z } from 'zod';
-import { runInvocation } from '@daoyuan/monitoring/invocation';
 
 import {
   projectPublicationWorkflowError,
@@ -20,10 +18,7 @@ import {
   getWorkshopPublicationWorkflowStepService,
   getWorkshopRegistryPublicationWorkflowStepService,
 } from '@/platform/publication/workflow-step-service';
-import {
-  registerWorkshopObservability,
-  workshopCloudflareSentryOptions,
-} from '@/platform/providers/cloudflare/observability-server';
+import { workshopEntrypoint } from '@/platform/providers/cloudflare/observed-entry';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 const publicationStepOperations = createPublicationWorkflowOperations({
@@ -158,35 +153,29 @@ class WorkshopPublicationStepEntrypointBase extends WorkerEntrypoint<CloudflareE
    * measures apart from the Workflow invocation, so step CPU is not counted
    * there. Custom RPC methods bypass Workers Caching.
    */
-  async runStep(request: PublicationStepRequest): Promise<PublicationStepResult> {
-    registerWorkshopObservability();
-    // Validated by the step itself; the start record takes only bounded labels.
-    const { operation, identity, attempt } = (
-      typeof request === 'object' && request !== null ? request : {}
-    ) as Partial<PublicationStepRequest>;
-    return runInvocation(
-      {
-        trigger: 'rpc',
-        operation: typeof operation === 'string' ? operation : 'publication_step',
-        executionId: identity?.executionId,
-        workItemId: identity?.workItemId,
-        attempt,
-      },
-      () => executePublicationStep(request),
-      { announce: true },
-    );
+  runStep(request: PublicationStepRequest): Promise<PublicationStepResult> {
+    return executePublicationStep(request);
   }
 }
 
-const InstrumentedWorkshopPublicationStepEntrypoint = Sentry.withSentry<
-  CloudflareEnv,
-  unknown,
-  unknown,
-  typeof WorkshopPublicationStepEntrypointBase
->(
-  workshopCloudflareSentryOptions,
-  WorkshopPublicationStepEntrypointBase,
-);
+/** Validated by the step itself; the start record takes only bounded labels. */
+function publicationStepIdentity([request]: readonly unknown[]) {
+  const { operation, identity, attempt } = (
+    typeof request === 'object' && request !== null ? request : {}
+  ) as Partial<PublicationStepRequest>;
+  return {
+    operation: typeof operation === 'string' ? operation : 'publication_step',
+    ...(identity?.executionId === undefined ? {} : { executionId: identity.executionId }),
+    ...(identity?.workItemId === undefined ? {} : { workItemId: identity.workItemId }),
+    ...(typeof attempt === 'number' ? { attempt } : {}),
+  };
+}
 
-export class WorkshopPublicationStepEntrypoint
-  extends InstrumentedWorkshopPublicationStepEntrypoint {}
+/** Each step call is an announced invocation of its own, named after the step's operation. */
+export const WorkshopPublicationStepEntrypoint = workshopEntrypoint(WorkshopPublicationStepEntrypointBase, {
+  label: 'publication_step',
+  subsystem: 'publication',
+  announce: ['runStep'],
+  identify: { runStep: publicationStepIdentity },
+});
+export type WorkshopPublicationStepEntrypoint = WorkshopPublicationStepEntrypointBase;

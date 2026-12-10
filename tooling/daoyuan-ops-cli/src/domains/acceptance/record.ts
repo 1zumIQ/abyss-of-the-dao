@@ -23,6 +23,6 @@ export default defineOperation(acceptanceRecordContract, async (input, context) 
       ...(input.detail ? { detail: input.detail } : {}),
       ...(input.reusedFrom ? { reused: { source: input.reusedFrom, identity: input.reusedIdentity! } } : {}),
     }, input.command ? { command: input.command } : {});
-  }));
+  }, context));
   return { status: 'passed', data: { acceptance: record.id, check: input.check, status, attempts: record.checks[input.check]!.attempts.length, ...(run ? { run } : {}) } };
 });

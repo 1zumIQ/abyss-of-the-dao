@@ -89,8 +89,7 @@ export function reportWorkshopHttpFailure(
         });
       }
     }
-  } catch {
-    // Reporter dependencies are user-provided seams and remain best-effort.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The reporter callback is the channel this failure would go through; when it throws, the mapped response still goes out, only without a failure ID header.
+  } catch {}
   return outcome.response;
 }

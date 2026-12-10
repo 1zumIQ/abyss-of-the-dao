@@ -1,4 +1,5 @@
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-consumer';
 import { parseAuthSessionRuntimeConfigSchema } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
@@ -209,11 +210,24 @@ describe('Workshop business API site quota on a slow or failing Redis', () => {
   }
 
   const failures: NonNullable<ReturnType<typeof createSanitizedWorkshopFailure>>[] = [];
+  let provider: typeof import('@/platform/providers/site-rate-limit');
+  /** Runs the Redis attempt deadlines when a test moves time. */
+  let clock: TestRunner | undefined;
+
+  /** Admits through the real limiter, whose attempt deadlines run on a virtual clock. */
+  function useVirtualClock(): TestRunner {
+    const test = makeTestRunner();
+    clock = test;
+    ports.admit.mockImplementation((identity, environment) => provider.admitWorkshopSiteRequest(
+      identity, environment, { runner: test.runner },
+    ));
+    return test;
+  }
 
   beforeEach(async () => {
     vi.stubEnv('KV_REST_API_URL', 'https://workshop-quota.example');
     vi.stubEnv('KV_REST_API_TOKEN', redisToken);
-    const provider = await vi.importActual<typeof import('@/platform/providers/site-rate-limit')>(
+    provider = await vi.importActual<typeof import('@/platform/providers/site-rate-limit')>(
       '@/platform/providers/site-rate-limit',
     );
     ports.admit.mockImplementation(provider.admitWorkshopSiteRequest);
@@ -227,11 +241,12 @@ describe('Workshop business API site quota on a slow or failing Redis', () => {
     });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await clock?.dispose();
+    clock = undefined;
     installWorkshopFailureReporter(() => undefined);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    vi.useRealTimers();
   });
 
   it.each(entryPoints)('admits the %s after one dropped Redis attempt', async (_kind, business, send) => {
@@ -245,19 +260,14 @@ describe('Workshop business API site quota on a slow or failing Redis', () => {
   });
 
   it.each(entryPoints)('fails the %s closed with an actionable 503 when Redis never replies', async (_kind, business, send) => {
-    // Vitest's timers do not drive AbortSignal.timeout, so the deadline uses a faked one.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
-      const controller = new AbortController();
-      setTimeout(() => controller.abort(new DOMException('Deadline exceeded', 'TimeoutError')), milliseconds);
-      return controller.signal;
-    });
+    const test = useVirtualClock();
     const fetch = stubUpstash('no reply', 'no reply');
 
     const pending = send();
     for (const attempt of [1, 2]) {
       await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(attempt));
-      await vi.advanceTimersByTimeAsync(1_000);
+      // The attempt's deadline is the only sleep on the clock.
+      await test.advance(await test.nextWakeUp());
     }
     const response = await pending;
 

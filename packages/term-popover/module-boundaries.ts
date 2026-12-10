@@ -13,6 +13,7 @@ export default {
     'term-popover.element': ['content.wiki-dataset', 'embed.protocol', 'modal.escape'],
     'term-popover.markdown': [
       'content.template-markdown',
+      'effect-kit.react',
       'content.terms.domain',
       'content.terms.markdown-text',
       'content.wiki-dataset',

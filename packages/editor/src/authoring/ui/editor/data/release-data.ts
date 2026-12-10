@@ -5,8 +5,11 @@ import { translate } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import useSWR from 'swr';
+import * as Effect from 'effect/Effect';
+
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
 
@@ -75,11 +78,6 @@ export function useValidationRunPolling(
   // Poll responses repeat while a run stays queued/running; owners only need
   // to hear about identity or progress transitions, not every identical tick.
   const lastNotified = useRef<WorkshopAuthorValidationRunTransportV1 | null>(null);
-  const retryOwner = useRef<string | null>(null);
-  useEffect(() => {
-    retryOwner.current = validationRunId;
-    return () => { retryOwner.current = null; };
-  }, [validationRunId]);
 
   const state = useSWR(
     validationRunId
@@ -88,40 +86,8 @@ export function useValidationRunPolling(
     () => getValidationRun(validationRunId!),
     {
       revalidateOnMount: false,
-      shouldRetryOnError: isRetryableWorkshopDataError,
-      onErrorRetry(error, _key, _configuration, revalidate, context) {
-        if (
-          !isRetryableWorkshopDataError(error)
-          || context.retryCount >= VALIDATION_POLL_MAX_ERRORS
-        ) {
-          return;
-        }
-        const delay = validationPollDelay(context.retryCount);
-        // A paused tab (hidden document / offline) must reschedule instead of
-        // dropping the retry: SWR's interval skips revalidating while the
-        // cache holds an error, so a dropped retry here would stall polling
-        // silently until a manual reload.
-        const attemptRevalidate = () => {
-          if (retryOwner.current !== validationRunId) return;
-          if (isWorkshopDataPaused()) {
-            window.setTimeout(attemptRevalidate, delay);
-            return;
-          }
-          void revalidate({ retryCount: context.retryCount });
-        };
-        window.setTimeout(attemptRevalidate, delay);
-      },
-      refreshInterval: (run) => (
-        validationRunId
-        && consecutiveErrors < VALIDATION_POLL_MAX_ERRORS
-        && (
-          run === undefined
-          || run.status === 'queued'
-          || run.status === 'running'
-        )
-          ? validationPollDelay(attempt)
-          : 0
-      ),
+      // The poll below owns every read after the first and every retry.
+      shouldRetryOnError: false,
       onSuccess(run) {
         setPollState((current) => {
           const active = current.validationRunId === validationRunId
@@ -160,6 +126,31 @@ export function useValidationRunPolling(
   );
 
   const { mutate: mutateRun } = state;
+  const run = state.data;
+  const pollDelay = !validationRunId || consecutiveErrors >= VALIDATION_POLL_MAX_ERRORS
+    ? null
+    : state.error !== undefined
+      // A failed read retries after its own backoff, while the run's progress
+      // keeps the poll's.
+      ? isRetryableWorkshopDataError(state.error) ? validationPollDelay(consecutiveErrors) : null
+      : run === undefined || run.status === 'queued' || run.status === 'running'
+        ? validationPollDelay(attempt)
+        : null;
+  // One read per delay while the run is in progress. A paused tab (hidden or
+  // offline) waits another delay instead of dropping the read, so polling never
+  // stalls silently. Each answer changes the poll state, which starts the next
+  // wait; unmounting or another run interrupts it.
+  useScopedEffect(() => {
+    if (pollDelay === null) return Effect.void;
+    const readWhenActive: Effect.Effect<void> = Effect.sleep(pollDelay).pipe(
+      Effect.andThen(Effect.suspend(() => isWorkshopDataPaused()
+        ? readWhenActive
+        // SWR keeps a failed read as the hook's error and `onError` counts it.
+        : Effect.tryPromise(() => mutateRun()).pipe(Effect.catch(() => Effect.void)))),
+    );
+    return readWhenActive;
+  }, [attempt, consecutiveErrors, mutateRun, pollDelay, validationRunId]);
+
   const retry = useCallback(() => {
     setPollState({
       validationRunId,

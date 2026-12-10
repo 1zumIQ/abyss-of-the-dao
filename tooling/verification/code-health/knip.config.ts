@@ -25,10 +25,18 @@ export type WorkspaceKnipConfig = WorkspaceProjectConfig;
 /**
  * Root files that a loader reads by path rather than importing: the boundary
  * registry, the frozen-fixture registrations, App declarations (which the CLI
- * kernel loads; see its `kernel/declarations.ts`) and the Knip declaration
- * itself. Each is an entry of every workspace that has it.
+ * kernel loads; see its `kernel/declarations.ts`), the lint ratchet baseline
+ * (which the ratchet rules and `pnpm lint:baseline` read; see
+ * `lint-baseline/baseline.mjs`) and the Knip declaration itself. Each is an
+ * entry of every workspace that has it.
  */
-const registrationFiles = ['module-boundaries.ts', 'frozen-fixtures.ts', 'daoyuan.config.ts', workspaceKnipFile];
+const registrationFiles = [
+  'module-boundaries.ts',
+  'frozen-fixtures.ts',
+  'daoyuan.config.ts',
+  'lint-baseline.json',
+  workspaceKnipFile,
+];
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 

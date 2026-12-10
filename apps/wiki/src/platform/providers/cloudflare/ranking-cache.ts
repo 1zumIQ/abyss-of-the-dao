@@ -11,6 +11,8 @@ const cache = createCloudflareRuntimeCache('https://wiki-runtime-cache.daoyuan.i
 
 export function createWikiProviderRankingCache(options: {
   environment: ApplauseEnvironment;
+  /** The wall clock freshness is judged by; tests pass their own. */
+  now?: () => number;
 }): ApplauseRankingSnapshotCache {
   return createApplauseRankingCache({ ...options, cache });
 }

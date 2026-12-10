@@ -10,24 +10,27 @@ import {
   REQUEST_ID,
   UNAUTHENTICATED_SESSION,
   createHarness,
-  flushMicrotasks,
-  persistentDpopState,
+    persistentDpopState,
   startFacade,
   stopStartedFacades,
   success,
+  advance,
+  fixtureNow,
+  settle,
+  startAuthTestClock,
+  stopAuthTestClock,
 } from './__fixtures__/browser-auth-fake';
 
 describe('browser Auth facade session reads and logout', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-23T08:00:00.000Z'));
+  beforeEach(async () => {
+    await startAuthTestClock('2026-07-23T08:00:00.000Z');
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     stopStartedFacades();
-    vi.clearAllTimers();
-    vi.useRealTimers();
+    await stopAuthTestClock();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('revalidates an authenticated embed only when it returns visible', async () => {
@@ -38,12 +41,12 @@ describe('browser Auth facade session reads and logout', () => {
 
     harness.setVisible(false);
     harness.emitVisible();
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot().session?.sessionKey).toBe(AUTHENTICATED_SESSION.sessionKey);
 
     harness.setVisible(true);
     harness.emitVisible();
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot().session?.sessionKey)
       .toBe(REPLACEMENT_SESSION.sessionKey);
   });
@@ -66,11 +69,11 @@ describe('browser Auth facade session reads and logout', () => {
     const snapshot = facade.getSnapshot();
     old.resolve(success(REPLACEMENT_SESSION));
     current.resolve(success(REPLACEMENT_SESSION));
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot()).toBe(snapshot);
     expect(notifications).toBe(0);
     harness.emitVisible();
-    await flushMicrotasks();
+    await settle();
     expect(harness.lastSignal('session')?.aborted).toBe(false);
   });
 
@@ -94,25 +97,45 @@ describe('browser Auth facade session reads and logout', () => {
     const { facade } = startFacade(harness, 'wiki-iframe');
     facade.stop(); facade.start();
     query.resolve(true);
-    await flushMicrotasks();
+    await settle();
     expect(harness.requests('session')).toEqual([]);
     expect(harness.requests('embed-sync')).toEqual([]);
+  });
+
+  it('reports a rejected Storage Access discovery and keeps the session readable', async () => {
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const harness = createHarness();
+    const query = harness.hold('storage-access-query');
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    const defect = new TypeError('hasStorageAccess is not a function');
+    query.reject(defect);
+    await settle();
+
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      message: 'Browser Auth Storage Access discovery failed',
+      cause: defect,
+    }));
+    expect(harness.requests('embed-sync')).toEqual([]);
+    await expect(facade.loadSession()).resolves.toMatchObject({
+      kind: 'authenticated', session: AUTHENTICATED_SESSION,
+    });
   });
 
   it('cancels popup confirmation without Storage Access and ignores its late response', async () => {
     const harness = createHarness();
     harness.answerStorageAccess({ attempted: true, granted: false });
     const { facade, results } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
-    facade.startLogin('prompt'); await flushMicrotasks();
-    facade.continueLogin(); await flushMicrotasks();
+    facade.startLogin('prompt'); await settle();
+    facade.continueLogin(); await settle();
     const pending = harness.hold('session');
-    await vi.advanceTimersByTimeAsync(500);
+    await advance(500);
     expect(facade.getSnapshot().status).toBe('loading');
     facade.cancelLogin();
     expect(pending.signal?.aborted).toBe(true);
     expect(facade.getSnapshot().status).not.toBe('loading');
     const snapshot = facade.getSnapshot();
-    pending.resolve(success(AUTHENTICATED_SESSION)); await flushMicrotasks();
+    pending.resolve(success(AUTHENTICATED_SESSION)); await settle();
     expect(facade.getSnapshot()).toBe(snapshot);
     expect(results).toEqual([]);
   });
@@ -149,8 +172,8 @@ describe('browser Auth facade session reads and logout', () => {
     const { results } = startFacade(harness);
     expect(harness.requests('session')).toEqual([]);
 
-    await vi.advanceTimersByTimeAsync(0);
-    await flushMicrotasks();
+    await advance(0);
+    await settle();
 
     expect(harness.requests('session')).toHaveLength(1);
     expect(results[0]).toMatchObject({
@@ -169,11 +192,11 @@ describe('browser Auth facade session reads and logout', () => {
     });
     const read = harness.hold('session');
     const { facade, results } = startFacade(harness);
-    await vi.advanceTimersByTimeAsync(0);
-    await flushMicrotasks();
+    await advance(0);
+    await settle();
     expect(facade.getSnapshot().flow.phase).toBe('verifying-session');
 
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advance(10_000);
     expect(results).toMatchObject([{
       kind: 'failure',
       failure: { kind: 'retryable', stage: 'session-confirmation', reason: 'deadline-exceeded' },
@@ -182,7 +205,7 @@ describe('browser Auth facade session reads and logout', () => {
     expect(facade.getSnapshot().flow.phase).toBe('failed');
 
     read.resolve(success(AUTHENTICATED_SESSION));
-    await flushMicrotasks();
+    await settle();
     expect(results).toHaveLength(1);
     expect(facade.getSnapshot().flow.phase).toBe('failed');
     expect(facade.getSnapshot().session).toBeUndefined();
@@ -199,20 +222,20 @@ describe('browser Auth facade session reads and logout', () => {
     const confirmation = harness.hold('session');
     const refresh = harness.hold('session');
     const { facade, results } = startFacade(harness);
-    await vi.advanceTimersByTimeAsync(0);
+    await advance(0);
     harness.emitSessionBroadcast();
-    await flushMicrotasks();
+    await settle();
 
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advance(10_000);
     expect(results[0]).toMatchObject({ kind: 'failure', failure: { reason: 'deadline-exceeded' } });
     expect(facade.getSnapshot().status).toBe('loading');
     confirmation.resolve(success(AUTHENTICATED_SESSION));
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot().status).toBe('loading');
     expect(facade.getSnapshot().session).toBeUndefined();
 
     refresh.resolve(success(REPLACEMENT_SESSION));
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot()).toMatchObject({
       status: 'authenticated', session: { sessionKey: REPLACEMENT_SESSION.sessionKey },
     });
@@ -226,15 +249,15 @@ describe('browser Auth facade session reads and logout', () => {
       const read = stage === 'read' ? harness.hold('dpop-read') : undefined;
       const clear = stage === 'clear' ? harness.hold('dpop-clear') : undefined;
       const { facade, results } = startFacade(harness);
-      await vi.advanceTimersByTimeAsync(0);
-      await flushMicrotasks();
+      await advance(0);
+      await settle();
       expect(facade.getSnapshot().status).toBe('loading');
-      await vi.advanceTimersByTimeAsync(10_000);
+      await advance(10_000);
       expect(results[0]).toMatchObject({ kind: 'failure', failure: { reason: 'deadline-exceeded' } });
       expect(facade.getSnapshot().status).toBe('error');
       read?.resolve({ kind: 'success', state: harness.getDpopState() });
       clear?.resolve({ kind: 'superseded', state: harness.getDpopState() });
-      await flushMicrotasks();
+      await settle();
       expect(facade.getSnapshot().status).toBe('error');
       expect(facade.getSnapshot().session).toBeUndefined();
     },
@@ -248,7 +271,7 @@ describe('browser Auth facade session reads and logout', () => {
       harness.signOut();
       const { facade } = startFacade(harness, 'wiki-iframe');
       await facade.loadSession();
-      await flushMicrotasks();
+      await settle();
 
       harness.respondOnce('dpop-read', async () => ({ kind: 'success', state: { ...original, credential: null } }));
       const read = stage === 'read' ? harness.hold('dpop-read') : undefined;
@@ -256,13 +279,13 @@ describe('browser Auth facade session reads and logout', () => {
       // The consumer read sees a Cookie session that is gone by the next read.
       harness.respondOnce('session', async () => success(AUTHENTICATED_SESSION));
       const requirement = facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-      await flushMicrotasks();
+      await settle();
       await expect(facade.loadSession()).resolves.toMatchObject({ kind: 'unauthenticated' });
-      await vi.advanceTimersByTimeAsync(10_000);
+      await advance(10_000);
       await expect(requirement).resolves.toMatchObject({ kind: 'failure', failure: { reason: 'deadline-exceeded' } });
       read?.resolve({ kind: 'success', state: original });
       clear?.resolve({ kind: 'superseded', state: original });
-      await flushMicrotasks();
+      await settle();
       expect(facade.getSnapshot().status).toBe('unauthenticated');
       expect(facade.getSnapshot().session).toBeUndefined();
       // An aborted read must not go on to clear a credential it found afterwards.
@@ -278,13 +301,13 @@ describe('browser Auth facade session reads and logout', () => {
     harness.hold('session', { onAbort: 'reject' });
     harness.fail('session', { kind: 'retryable', stage: 'session-confirmation', reason: 'server-unavailable' });
     const requirement = facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-    await flushMicrotasks();
+    await settle();
     await expect(facade.loadSession()).resolves.toMatchObject({ kind: 'failure' });
     expect(facade.getSnapshot().status).toBe('error');
 
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advance(10_000);
     await expect(requirement).resolves.toMatchObject({ kind: 'failure', failure: { reason: 'deadline-exceeded' } });
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot().status).toBe('error');
   });
 
@@ -300,11 +323,11 @@ describe('browser Auth facade session reads and logout', () => {
       } });
       const next = harness.hold('session');
       const requirement = facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-      await flushMicrotasks();
+      await settle();
       const replacement = facade.loadSession();
-      await vi.advanceTimersByTimeAsync(10_000);
+      await advance(10_000);
       await expect(requirement).resolves.toMatchObject({ kind: 'failure', failure: { reason: 'deadline-exceeded' } });
-      await flushMicrotasks();
+      await settle();
       expect(facade.getSnapshot().status).toBe('loading');
       next.resolve(success(UNAUTHENTICATED_SESSION));
       await expect(replacement).resolves.toMatchObject({ kind: 'unauthenticated' });
@@ -320,15 +343,15 @@ describe('browser Auth facade session reads and logout', () => {
     harness.setDpopState(original);
     const clear = harness.hold('dpop-clear');
     const { facade } = startFacade(harness);
-    await vi.advanceTimersByTimeAsync(0);
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advance(0);
+    await settle();
+    await advance(10_000);
     facade.startLogin('settings');
     expect(harness.navigationsOf('login-form')).toHaveLength(1);
 
     harness.setDpopState(cleared);
     clear.resolve({ kind: 'committed', state: cleared });
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot().session).toBeUndefined();
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
     expect(harness.broadcasts).toBe(1);
@@ -341,13 +364,13 @@ describe('browser Auth facade session reads and logout', () => {
     harness.setDpopState(original);
     const clear = harness.hold('dpop-clear');
     const { facade } = startFacade(harness);
-    await flushMicrotasks();
+    await settle();
     const replaced = facade.loadSession();
-    await flushMicrotasks();
+    await settle();
     expect(harness.requests('dpop-clear')).toHaveLength(1);
 
     facade.expireSession();
-    await flushMicrotasks();
+    await settle();
     harness.setDpopState(cleared);
     clear.resolve({ kind: 'committed', state: cleared });
 
@@ -365,14 +388,14 @@ describe('browser Auth facade session reads and logout', () => {
       harness.setDpopState(original);
       const clear = harness.hold('dpop-clear');
       const { facade } = startFacade(harness);
-      await flushMicrotasks();
+      await settle();
       const replaced = facade.loadSession();
-      await flushMicrotasks();
+      await settle();
 
       harness.setDpopState(newer);
       harness.signOut();
       harness.emitSessionBroadcast();
-      await flushMicrotasks();
+      await settle();
       clear.resolve(settlement === 'failure'
         ? { kind: 'failure', reason: 'storage-unavailable' }
         : { kind: 'committed', state: { ...original, generation: '00000000-0000-4000-8000-000000000003', credential: null } });
@@ -391,9 +414,9 @@ describe('browser Auth facade session reads and logout', () => {
     harness.setDpopState(original);
     const clear = harness.hold('dpop-clear');
     const { facade } = startFacade(harness);
-    await flushMicrotasks();
+    await settle();
     const session = facade.loadSession();
-    await flushMicrotasks();
+    await settle();
 
     const staleRead = harness.hold('dpop-read');
     harness.emitVisible();
@@ -401,7 +424,7 @@ describe('browser Auth facade session reads and logout', () => {
     clear.resolve({ kind: 'committed', state: cleared });
     await session;
     staleRead.resolve({ kind: 'success', state: original });
-    await flushMicrotasks();
+    await settle();
 
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
   });
@@ -411,15 +434,15 @@ describe('browser Auth facade session reads and logout', () => {
     harness.answerStorageAccess({ attempted: true, granted: true });
     const { facade } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('prompt');
-    await flushMicrotasks();
+    await settle();
     const visibleSession = harness.hold('session');
     harness.popup.closed = true;
-    await vi.advanceTimersByTimeAsync(500);
+    await advance(500);
     expect(harness.requests('embed-sync')).toEqual([]);
 
     facade.cancelLogin();
     visibleSession.resolve(success(AUTHENTICATED_SESSION));
-    await flushMicrotasks();
+    await settle();
 
     expect(harness.requests('embed-sync')).toEqual([]);
   });
@@ -434,10 +457,10 @@ describe('browser Auth facade session reads and logout', () => {
     });
     const read = harness.hold('session');
     const { results } = startFacade(harness);
-    await vi.advanceTimersByTimeAsync(9_000);
+    await advance(9_000);
     read.resolve(success(AUTHENTICATED_SESSION));
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    await advance(10_000);
     expect(results).toMatchObject([{ kind: 'authenticated', intent: 'settings' }]);
   });
 
@@ -445,7 +468,7 @@ describe('browser Auth facade session reads and logout', () => {
     const harness = createHarness();
     harness.signIn({
       ...AUTHENTICATED_SESSION,
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      expiresAt: new Date(fixtureNow() + 60_000).toISOString(),
     });
     const { facade } = startFacade(harness);
     await expect(facade.requireSession()).resolves.toMatchObject({ kind: 'authenticated' });
@@ -453,7 +476,7 @@ describe('browser Auth facade session reads and logout', () => {
     harness.signOut();
     await expect(facade.requireSession()).resolves.toMatchObject({ kind: 'authenticated' });
 
-    vi.setSystemTime(Date.now() + 61_000);
+    await advance(61_000);
     await expect(facade.requireSession()).resolves.toMatchObject({ kind: 'unauthenticated' });
     expect(facade.getSnapshot().session).toBeUndefined();
   });
@@ -463,11 +486,11 @@ describe('browser Auth facade session reads and logout', () => {
     harness.setDpopState(persistentDpopState());
     harness.signOut();
     const { facade } = startFacade(harness, 'wiki-iframe');
-    await flushMicrotasks();
+    await settle();
     const posted = harness.hold('logout');
 
     const logout = facade.logout();
-    await flushMicrotasks();
+    await settle();
     expect(harness.getDpopState().credential).toBeNull();
     expect(harness.broadcasts).toBe(1);
     posted.resolve(success(undefined));
@@ -493,7 +516,7 @@ describe('browser Auth facade session reads and logout', () => {
     const posted = sender.hold('logout');
 
     const logout = senderTab.logout();
-    await flushMicrotasks();
+    await settle();
     // The receiver rereads the still-valid Cookie before the logout POST completes.
     expect(sender.broadcasts).toBe(1);
     expect(receiver.requests('session')).toHaveLength(2);
@@ -502,7 +525,7 @@ describe('browser Auth facade session reads and logout', () => {
     if (outcome === 'succeeds') sender.signOut();
     posted.resolve(post);
     await expect(logout).resolves.toMatchObject({ kind: outcome === 'succeeds' ? 'success' : 'failure' });
-    await flushMicrotasks();
+    await settle();
 
     const status = outcome === 'succeeds' ? 'unauthenticated' : 'authenticated';
     expect(receiverTab.getSnapshot().status).toBe(status);
@@ -515,7 +538,7 @@ describe('browser Auth facade session reads and logout', () => {
     await facade.loadSession();
     const confirmation = harness.hold('session');
     const logout = facade.logout();
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot().status).toBe('authenticated');
     confirmation.resolve(success(UNAUTHENTICATED_SESSION));
     await expect(logout).resolves.toEqual({ kind: 'success' });
@@ -527,7 +550,7 @@ describe('browser Auth facade session reads and logout', () => {
     const { facade } = startFacade(harness);
     const posted = harness.hold('logout');
     const logout = facade.logout();
-    await flushMicrotasks();
+    await settle();
     const oldSession = harness.hold('session');
     const ordinaryRead = facade.loadSession();
     harness.signOut();
@@ -542,10 +565,10 @@ describe('browser Auth facade session reads and logout', () => {
     const harness = createHarness();
     harness.setDpopState(persistentDpopState());
     const { facade } = startFacade(harness);
-    await flushMicrotasks();
+    await settle();
     const cleanup = harness.hold('dpop-clear');
     const oldSession = facade.loadSession();
-    await flushMicrotasks();
+    await settle();
     harness.signOut();
     await expect(facade.logout()).resolves.toEqual({ kind: 'success' });
     cleanup.resolve({ kind: 'committed', state: harness.getDpopState() });
@@ -580,7 +603,7 @@ describe('browser Auth facade session reads and logout', () => {
       await facade.loadSession();
       const confirmation = harness.hold('session');
       const oldLogout = facade.logout();
-      await flushMicrotasks();
+      await settle();
       if (replacement === 'login') facade.startLogin('settings');
       if (replacement === 'stop') facade.stop();
       if (replacement === 'logout') {
@@ -600,12 +623,12 @@ describe('browser Auth facade session reads and logout', () => {
     const harness = createHarness();
     harness.signOut();
     const { facade } = startFacade(harness);
-    await flushMicrotasks();
+    await settle();
     const previousCredential = persistentDpopState();
     const pendingRead = harness.hold('dpop-read');
     harness.signIn();
     const loading = facade.loadSession({ force: true });
-    await flushMicrotasks();
+    await settle();
 
     // PR4 confirms logout with a fresh authoritative Cookie session read.
     await expect(facade.logout()).resolves.toEqual({ kind: 'success' });

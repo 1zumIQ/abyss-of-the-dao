@@ -61,15 +61,16 @@ export async function tryResolveRankingsBoard(
     repository: Pick<ApplauseRepository, 'readPeriodRankings'>;
     rankingSnapshots: Pick<ApplauseRankingSnapshots, 'readWeekly'>;
   },
+  now: () => Date = () => new Date(),
 ): Promise<ApplauseRankingsBoardData | undefined> {
   try {
     const { repository, rankingSnapshots } = openReads();
     switch (kind) {
       case 'weekly':
-        return await resolveWeeklyRankingsBoard(periodId, rankingSnapshots);
+        return await resolveWeeklyRankingsBoard(periodId, rankingSnapshots, now);
       case 'monthly':
       case 'yearly':
-        return await resolvePeriodBoard(kind, periodId, repository);
+        return await resolvePeriodBoard(kind, periodId, repository, now);
     }
   } catch {
     withholdFromResponseCache();
@@ -106,8 +107,9 @@ function projectEntries(
 export async function resolveWeeklyRankingsBoard(
   weekId: string,
   rankingSnapshots: Pick<ApplauseRankingSnapshots, 'readWeekly'>,
+  now: () => Date = () => new Date(),
 ): Promise<ApplauseRankingsBoardData> {
-  const snapshot = await rankingSnapshots.readWeekly(new Date(), weekId);
+  const snapshot = await rankingSnapshots.readWeekly(now(), weekId);
   const counts = new Map(snapshot.characters.map(({ characterId, week }) => [characterId, week]));
   return {
     period: 'weekly',
@@ -121,6 +123,7 @@ async function resolvePeriodBoard(
   kind: 'monthly' | 'yearly',
   periodId: string,
   repository: Pick<ApplauseRepository, 'readPeriodRankings'>,
+  now: () => Date,
 ): Promise<ApplauseRankingsBoardData> {
   const counts = await repository.readPeriodRankings(
     ACTIVE_CHARACTER_IDS, kind === 'monthly' ? 'month' : 'year', periodId,
@@ -128,7 +131,7 @@ async function resolvePeriodBoard(
   return {
     period: kind,
     periodId,
-    generatedAt: new Date().toISOString(),
+    generatedAt: now().toISOString(),
     entries: projectEntries((characterId) => counts.get(characterId)),
   };
 }

@@ -1,3 +1,5 @@
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+
 import {
   HostOperationEndedError,
   readAbortReason,
@@ -23,6 +25,8 @@ export interface HostOperationScope {
   readonly traceId: string;
   /** Aborted with the ending or failure when the scope ends. */
   readonly signal: AbortSignal;
+  /** The clock of every deadline and wait in this operation; shared by its children. */
+  readonly timers: TimerPort;
   readonly ended: boolean;
   /** A scope that ends with this one; ending the child leaves this scope running. */
   child(operation: string): HostOperationScope;
@@ -54,10 +58,13 @@ export type HostOperationScopeOptions = Readonly<{
   reporter?: HostFailureReporter;
   /** An external lifetime: when it aborts, this scope ends with its reason. */
   signal?: AbortSignal;
+  /** Deadlines and waits of this operation; tests pass virtual timers. Defaults to the system's. */
+  timers?: TimerPort;
 }>;
 
 type Root = {
   readonly traceId: string;
+  readonly timers: TimerPort;
   readonly actionId?: string;
   readonly reporter?: HostFailureReporter;
   readonly reported: WeakSet<object>;
@@ -104,6 +111,7 @@ function report(root: Root, operation: string, error: unknown, diagnostics?: Hos
   }
   try {
     reporter(failure);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A reporter that throws cannot report itself; the failure still reaches the caller that handles it.
   } catch {
     // Reporting never replaces the failure the caller is handling.
   }
@@ -118,10 +126,12 @@ function createScope(root: Root, operation: string, parent?: HostOperationScope)
     operation,
     traceId: root.traceId,
     signal: controller.signal,
+    timers: root.timers,
     get ended() { return ended; },
     child: (childOperation: string) => createScope(root, childOperation, scope),
     defer: (release: () => void) => {
       if (ended) {
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The operation already ended and its outcome is decided; a late release only clears a timer or listener it no longer needs.
         try { release(); } catch { /* A release cannot fail the ended operation. */ }
         return () => undefined;
       }
@@ -137,6 +147,7 @@ function createScope(root: Root, operation: string, parent?: HostOperationScope)
       for (const release of [...releases].reverse()) {
         try {
           release();
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Releases clear timers and remove listeners, including host emitters' unsubscriptions; one that throws must not keep the remaining resources alive or change how the scope ended.
         } catch {
           // Every owned resource is still released.
         }
@@ -173,6 +184,7 @@ function createScope(root: Root, operation: string, parent?: HostOperationScope)
 export function createHostOperationScope(options: HostOperationScopeOptions): HostOperationScope {
   const root: Root = {
     traceId: options.traceId ?? options.actionId ?? createHostTraceId(),
+    timers: options.timers ?? systemTimers,
     ...(options.actionId === undefined ? {} : { actionId: options.actionId }),
     ...(options.reporter === undefined ? {} : { reporter: options.reporter }),
     reported: new WeakSet(),

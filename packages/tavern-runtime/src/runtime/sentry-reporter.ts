@@ -1,3 +1,4 @@
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
@@ -73,6 +74,7 @@ function removeOwnedBridge(): void {
     if (Reflect.get(globalThis, bridgeKey) === ownedBridge) {
       Reflect.deleteProperty(globalThis, bridgeKey);
     }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A global the host made unreadable or undeletable belongs to another owner, which is not ours to remove.
   } catch {
     // A foreign replacement is not ours to remove.
   }
@@ -117,6 +119,7 @@ export function configureWorkshopTavernSentryReporter(
         && Reflect.get(globalThis, bridgeKey) === bridge) {
         ownedBridge = bridge;
       }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A host page that refuses the global keeps the bootstrap's failures in its own Console, as without a controller.
     } catch {
       // Failure to share with the bootstrap bundle keeps its errors local.
     }
@@ -228,6 +231,7 @@ async function loadSentry(dsn: string): Promise<void> {
     initialized.init();
     sdk = imported;
     client = initialized;
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The reporter cannot report its own SDK; the Console reporter already logged the failure, and the next report loads the SDK again.
   } catch {
     // Remote diagnostics must never change the already-handled Tavern failure.
   }
@@ -296,10 +300,12 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
         actionId: report.actionId,
         // Tavern operations are spaced phrases; the shared tag uses snake_case like other apps.
         operation: report.operation.trim().replace(/\s+/gu, '_'),
-        stage: diagnostics?.diagnostic?.stage,
+        // A failure without a diagnostic still names the Effect operation it left, innermost first.
+        stage: diagnostics?.diagnostic?.stage ?? readFailureSpans(report.error)[0],
         reason: report.reason,
       }));
       scope.captureException(report.error);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The SDK is the only remote channel, so its own failure has nowhere to go; the Console reporter already logged the failure with its trace.
     } catch {
       // Reporting cannot replace the original business result or local Console.
     }
@@ -312,5 +318,6 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
   loading ??= loadSentry(dsn).finally(() => {
     loading = null;
   });
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- loadSentry settles its own failures, so this handler only keeps a rejection from reaching the host page as unhandled.
   void loading.then(capture, () => undefined);
 }

@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
@@ -171,6 +173,32 @@ describe('ReleaseGovernance for an unlisted official work', () => {
         expectedAvailabilityUpdatedAt: '2026-07-20T01:00:00.000Z',
       },
     });
+  });
+});
+
+describe('ReleaseGovernance package ID chip', () => {
+  let test: TestRunner;
+
+  beforeEach(() => {
+    test = makeTestRunner();
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } });
+  });
+
+  afterEach(async () => {
+    await test.dispose();
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('confirms a copied package ID beside it for 1.6 seconds', async () => {
+    render(<EffectRunnerProvider runner={test.runner}><ReleaseGovernance releases={modReleases} /></EffectRunnerProvider>);
+    fireEvent.click(screen.getByRole('button', { name: t('packagegovernance.copyPackageId') }));
+    const copied = tShared('administrationlist.copied');
+    await screen.findByText(copied);
+
+    await act(() => test.advance('1599 millis'));
+    expect(screen.getByText(copied)).toBeInTheDocument();
+    await act(() => test.advance('1 millis'));
+    expect(screen.queryByText(copied)).not.toBeInTheDocument();
   });
 });
 

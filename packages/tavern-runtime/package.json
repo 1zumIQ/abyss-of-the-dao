@@ -23,6 +23,7 @@
     "@daoyuan/content": "workspace:*",
     "@daoyuan/crypto": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
@@ -30,6 +31,7 @@
     "@daoyuan/schema": "workspace:*",
     "@sentry/browser": "catalog:",
     "@sentry/core": "catalog:",
+    "effect": "catalog:",
     "uuid": "catalog:",
     "zod": "catalog:"
   },

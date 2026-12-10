@@ -98,12 +98,16 @@ describe('workspace boundary registries', async () => {
     expect(unhashed).toEqual([]);
   });
 
-  it('holds the Tavern Runtime host-operations entry to its kernel without zod', () => {
+  it('holds the Tavern Runtime host-operations entry to its kernel without zod or Effect', () => {
     expect(full.entryClosures).toContainEqual({
       entryId: 'tavern-runtime.host-operations',
       entryFiles: ['packages/tavern-runtime/src/host-operations/index.ts'],
-      allowedRoots: ['packages/tavern-runtime/src/host-operations', 'packages/monitoring/src/failure-limits.ts'],
-      forbiddenPackages: ['zod'],
+      allowedRoots: [
+        'packages/tavern-runtime/src/host-operations',
+        'packages/effect-kit/src/timer-port.ts',
+        'packages/monitoring/src/failure-limits.ts',
+      ],
+      forbiddenPackages: ['effect', 'zod'],
       declaredBy: 'packages/tavern-runtime',
     });
   });

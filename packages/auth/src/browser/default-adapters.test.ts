@@ -382,7 +382,6 @@ describe('default native login navigation', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 
   const popupRequest: DiscordAuthStartRequest = {
@@ -394,7 +393,8 @@ describe('default native login navigation', () => {
   };
 
   function formFixture(submitFailure?: Error) {
-    vi.useFakeTimers();
+    // The stubbed window's timer task queue: the adapter defers detaching the element to one.
+    const tasks: Array<() => void> = [];
     const fields: Array<{ name: string; value: string }> = [];
     const submissions: Array<{
       action: string;
@@ -438,7 +438,7 @@ describe('default native login navigation', () => {
     });
     vi.stubGlobal('window', {
       location: { origin: 'https://wiki.example' },
-      setTimeout,
+      setTimeout: (task: () => void) => { tasks.push(task); },
       open: vi.fn(() => null),
     });
     const fetchMock = vi.spyOn(globalThis, 'fetch');
@@ -448,6 +448,9 @@ describe('default native login navigation', () => {
       navigations,
       isConnected: () => connected,
       fetchMock,
+      runDeferredTasks() {
+        for (const task of tasks.splice(0)) task();
+      },
     };
   }
 
@@ -472,7 +475,7 @@ describe('default native login navigation', () => {
     expect(fixture.fetchMock).not.toHaveBeenCalled();
     expect(window.open).not.toHaveBeenCalled();
     expect(fixture.isConnected()).toBe(true);
-    vi.runAllTimers();
+    fixture.runDeferredTasks();
     expect(fixture.isConnected()).toBe(false);
   });
 
@@ -489,7 +492,7 @@ describe('default native login navigation', () => {
     expect(fixture.submissions).toEqual([]);
     expect(fixture.fetchMock).not.toHaveBeenCalled();
     expect(window.open).not.toHaveBeenCalled();
-    vi.runAllTimers();
+    fixture.runDeferredTasks();
     expect(fixture.isConnected()).toBe(false);
   });
 

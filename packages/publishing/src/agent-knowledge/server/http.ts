@@ -122,9 +122,8 @@ async function getSearchResponse(
   let enabled = false;
   try {
     enabled = options.isEnabled();
-  } catch {
-    // Invalid runtime configuration must not accidentally expose Agent output.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Invalid runtime configuration must not accidentally expose Agent output.
+  } catch {}
   if (!enabled) return notAvailable();
 
   const decoded = readSearchInput(new URL(request.url), paginated);

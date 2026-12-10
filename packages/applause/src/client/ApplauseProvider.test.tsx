@@ -1,4 +1,6 @@
-import { describe, expect, it, vi, type Mock } from 'vitest';
+import * as Clock from 'effect/Clock';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import {
   StrictMode,
@@ -87,31 +89,46 @@ function weeklyBody(asOf: string) {
   };
 }
 
+
+/** Store clocks for the test; one that is never advanced runs no timers at all. */
+const clocks: TestRunner[] = [];
+
+afterEach(async () => {
+  for (const clock of clocks.splice(0)) await clock.dispose();
+});
+
+function testClock(): TestRunner {
+  const clock = makeTestRunner();
+  clocks.push(clock);
+  return clock;
+}
+
+function monotonicMs(clock: TestRunner): number {
+  return Number(clock.runner.runSync(Clock.monotonicTimeNanos)) / 1_000_000;
+}
+
 function createTimedStoreEnv(): {
   env: ApplauseClientEnvironment;
   fetchMock: Mock;
-  advance: (ms: number) => void;
+  advance: (ms: number) => Promise<void>;
   store: ApplauseStore;
 } {
-  let mono = 0;
+  const clock = testClock();
+  const mono = () => monotonicMs(clock);
   const wallStart = Date.parse('2026-07-10T12:00:00.000Z');
-  const fetchMock = vi.fn(async () => new Response(JSON.stringify(weeklyBody(new Date(wallStart + mono).toISOString())), {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify(weeklyBody(new Date(wallStart + mono()).toISOString())), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   }));
   const env: ApplauseClientEnvironment = {
     fetch: fetchMock as unknown as typeof fetch,
-    wallNow: () => wallStart + mono,
-    monoNow: () => mono,
-    setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
-    clearTimeout: () => undefined,
+    runner: clock.runner,
+    wallNow: () => wallStart + mono(),
   };
   return {
     env,
     fetchMock,
-    advance: (ms: number) => {
-      mono += ms;
-    },
+    advance: (ms: number) => clock.advance(ms),
     store: new ApplauseStore(env),
   };
 }
@@ -217,7 +234,7 @@ describe('ApplauseProvider weekly ranking ownership', () => {
     expect(weeklyFetchCount(fetchMock)).toBe(1);
     expect(latestSnapshot).toMatchObject({ state: 'ready' });
 
-    advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
+    await advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
     await act(async () => {
       view.getByRole('button', { name: 'toggle' }).click();
     });
@@ -244,7 +261,7 @@ describe('ApplauseProvider weekly ranking ownership', () => {
       expect(weeklyFetchCount(fetchMock)).toBe(1);
     });
 
-    advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
+    await advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
     await act(async () => {
       view.getByRole('button', { name: 'toggle' }).click();
     });
@@ -271,7 +288,7 @@ describe('ApplauseProvider weekly ranking ownership', () => {
     });
     expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
 
-    advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
+    await advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
     await act(async () => {
       view.getByRole('button', { name: 'toggle' }).click();
     });

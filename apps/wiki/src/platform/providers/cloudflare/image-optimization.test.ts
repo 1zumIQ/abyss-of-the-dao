@@ -6,6 +6,8 @@ import {
   vi,
 } from 'vitest';
 
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+
 import {
   handleWikiImageOptimization,
   type WikiImageOptimizationEnvironment,
@@ -78,7 +80,6 @@ function imageEnvironment() {
 
 describe('Cloudflare Wiki image optimization', () => {
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -200,15 +201,15 @@ describe('Cloudflare Wiki image optimization', () => {
     };
     expect(records).toEqual([
       {
-        event: 'wiki_image_failure', failureId: expect.any(String), stage: 'source_response', ...image,
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'source_response', ...image,
         providerStatus: 503, rejection: 'status', contentType: null,
       },
       {
-        event: 'wiki_image_failure', failureId: expect.any(String), stage: 'source_response', ...image,
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'source_response', ...image,
         providerStatus: 200, rejection: 'content_type', contentType: 'text/html',
       },
       {
-        event: 'wiki_image_failure', failureId: expect.any(String), stage: 'transform', ...image, providerCode: 9412, errorType: 'Error',
+        event: 'wiki_image_failure', app: 'wiki', failureId: expect.any(String), stage: 'transform', ...image, providerCode: 9412, errorType: 'Error',
         exception: {
           name: 'Error', message: 'Image transformation rejected the source', stack: expect.any(String),
           properties: { code: 9412 },
@@ -238,20 +239,25 @@ describe('Cloudflare Wiki image optimization', () => {
   });
 
   it('records a source header stall without body telemetry', async () => {
-    vi.useFakeTimers();
+    const test = makeTestRunner();
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const provider = imageEnvironment();
-    vi.stubGlobal('fetch', vi.fn((request: Request) => new Promise<Response>((_resolve, reject) => {
+    const fetchMock = vi.fn((request: Request) => new Promise<Response>((_resolve, reject) => {
       request.signal.addEventListener(
         'abort',
         () => reject(request.signal.reason),
         { once: true },
       );
-    })));
+    }));
+    vi.stubGlobal('fetch', fetchMock);
 
-    const pending = handleWikiImageOptimization(imageRequest({ width: '640' }), provider.environment);
-    await vi.advanceTimersByTimeAsync(10_000);
+    const pending = handleWikiImageOptimization(imageRequest({ width: '640' }), provider.environment, {
+      runner: test.runner,
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await test.advance('10 seconds');
     const response = await pending;
+    await test.dispose();
 
     expect(response?.status).toBe(502);
     expect(response?.headers.get('Cache-Control')).toBe('no-store');
@@ -270,15 +276,23 @@ describe('Cloudflare Wiki image optimization', () => {
   });
 
   it('fails a stalled source body at its deadline before Images reads it', async () => {
-    vi.useFakeTimers();
+    const test = makeTestRunner();
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const provider = imageEnvironment();
+    let sendHeaders!: () => void;
+    let bodyRequested!: () => void;
+    const bodyRead = new Promise<void>((resolve) => { bodyRequested = resolve; });
     // The source sends its headers and part of the body, then stalls until the request is aborted.
-    vi.stubGlobal('fetch', vi.fn((request: Request) => new Promise<Response>((resolve) => {
+    const fetchMock = vi.fn((request: Request) => new Promise<Response>((resolve) => {
       const response = new Response(new ReadableStream<Uint8Array>({
         start(controller) {
           controller.enqueue(new Uint8Array([0x52, 0x49]));
           request.signal.addEventListener('abort', () => controller.error(request.signal.reason));
+        },
+        pull() {
+          // The pipeline read the first part and waits for the rest.
+          bodyRequested();
+          return new Promise<void>(() => undefined);
         },
       }), {
         headers: {
@@ -290,13 +304,20 @@ describe('Cloudflare Wiki image optimization', () => {
           'Set-Cookie': 'private=source-secret',
         },
       });
-      setTimeout(() => resolve(response), 6_000);
-    })));
+      sendHeaders = () => resolve(response);
+    }));
+    vi.stubGlobal('fetch', fetchMock);
 
-    const pending = handleWikiImageOptimization(imageRequest({ width: '640' }), provider.environment);
-    await vi.advanceTimersByTimeAsync(6_000);
-    await vi.advanceTimersByTimeAsync(4_000);
+    const pending = handleWikiImageOptimization(imageRequest({ width: '640' }), provider.environment, {
+      runner: test.runner,
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await test.advance('6 seconds');
+    sendHeaders();
+    await bodyRead;
+    await test.advance('4 seconds');
     const response = await pending;
+    await test.dispose();
 
     expect(response?.status).toBe(502);
     expect(response?.headers.get('Cache-Control')).toBe('no-store');

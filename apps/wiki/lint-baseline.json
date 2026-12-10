@@ -1,0 +1,6 @@
+{
+  "daoyuan-effect/no-patched-time": {
+    "src/app/testing/integration/public-json-cache.test.ts": 1,
+    "tooling/build/vinext/response-store-transport.test.ts": 1
+  }
+}

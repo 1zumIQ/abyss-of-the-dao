@@ -125,6 +125,8 @@ export const sanitizedWorkshopFailureSchema = z.strictObject({
   requestId: operationalLabelSchema.optional(),
   endpoint: endpointSchema.optional(),
   renderDigest: renderDigestSchema.optional(),
+  /** The deepest Effect span when the owner recorded no phase; never part of the fingerprint. */
+  stage: operationalLabelSchema.optional(),
   executionId: operationalLabelSchema.optional(),
   workItemId: operationalLabelSchema.optional(),
   attempt: z.number().int().positive().max(1_000_000).optional(),
@@ -171,6 +173,8 @@ export type WorkshopFailureContext = Readonly<{
   endpoint?: string;
   /** Render digest the browser received for this server-rendered error. */
   renderDigest?: string;
+  /** The deepest Effect span when the owner recorded no phase (`daoyuan.stage`). */
+  stage?: string;
   /** Provider execution identity, such as a Workflow instance ID. */
   executionId?: string;
   /** Durable application work item that a background execution processes. */

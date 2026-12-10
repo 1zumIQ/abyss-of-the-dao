@@ -16,7 +16,6 @@ import { encodeFavoriteListPreference, encodeVersionPreference } from '@/feature
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { writeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { translate, type LocalizedText } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
@@ -168,6 +167,36 @@ function renderGallery(options: {
   );
 }
 
+/**
+ * Queues animation frames instead of leaving them to jsdom's frame timer, so a
+ * test can run the frame that follows a render at a point it chooses.
+ */
+function queueAnimationFrames() {
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 1;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const handle = nextFrame++;
+    frames.set(handle, callback);
+    return handle;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (handle: number) => {
+    frames.delete(handle);
+  });
+
+  return {
+    /** Runs every pending frame, including frames those frames request, inside act. */
+    runFrames() {
+      act(() => {
+        for (let entry = frames.entries().next(); !entry.done; entry = frames.entries().next()) {
+          const [handle, callback] = entry.value;
+          frames.delete(handle);
+          callback(0);
+        }
+      });
+    },
+  };
+}
+
 function ModalInteractionSnapshot() {
   const { state } = useModalInteraction();
   return (
@@ -228,19 +257,19 @@ describe('Gallery application integration', () => {
     vi.stubGlobal('fetch', vi.fn());
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     act(() => { setClientLocale('en'); });
-    await flushPendingUpdates();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
   it('renders server-provided initial data without fetching a public dataset', async () => {
+    const animationFrames = queueAnimationFrames();
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-    await flushPendingUpdates();
+    animationFrames.runFrames();
 
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -257,10 +286,11 @@ describe('Gallery application integration', () => {
   });
 
   it('does not prefetch route data during passive gallery render', async () => {
+    const animationFrames = queueAnimationFrames();
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    await flushPendingUpdates();
+    animationFrames.runFrames();
 
     expect(prefetchMock).not.toHaveBeenCalled();
   });
@@ -438,8 +468,6 @@ describe('Gallery application integration', () => {
       { kind: 'full' },
     );
     expect(document.head.querySelector('link[data-daoyuan-modal-prefetch="image"]')).toBeNull();
-
-    await flushPendingUpdates();
   });
 
   it('leaves modified character card clicks to native browser behavior', async () => {
@@ -452,7 +480,6 @@ describe('Gallery application integration', () => {
     document.addEventListener('click', preventJsdomNavigation);
     try {
       fireEvent.click(openLink, { metaKey: true });
-      await flushPendingUpdates();
     } finally {
       document.removeEventListener('click', preventJsdomNavigation);
     }
@@ -534,8 +561,6 @@ describe('Gallery application integration', () => {
 
     await user.clear(searchbox);
     await waitFor(() => expect(window.location.search).toBe(''));
-
-    await flushPendingUpdates();
   });
 
   it('virtualizes large gallery results while keeping first-screen cards available', async () => {
@@ -548,7 +573,6 @@ describe('Gallery application integration', () => {
     });
 
     screen.getByRole('region', { name: "Character list" });
-    await flushPendingUpdates();
   });
 
   it('keeps searching functional when the full dataset is virtualized', async () => {
@@ -611,8 +635,6 @@ describe('Gallery application integration', () => {
 
     expect(cardOf('林若悠')).toBeDefined();
     expect(cardOf('乔梦玉')).toBeUndefined();
-
-    await flushPendingUpdates();
   });
 
   it('scrolls the gallery back to the top from the toolbar shortcut', async () => {
@@ -633,8 +655,8 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    await flushPendingUpdates();
-    expect(getVersionButton()).toHaveTextContent('5.1');
+    // The selector shows the stored version once the preferences provider has hydrated it.
+    await waitFor(() => expect(getVersionButton()).toHaveTextContent('5.1'));
 
     await selectVersion(user, '4.9');
 
@@ -653,7 +675,8 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    expect(getVersionButton()).toHaveTextContent('5.1');
+    // The selector shows the stored version once the preferences provider has hydrated it.
+    await waitFor(() => expect(getVersionButton()).toHaveTextContent('5.1'));
     await waitFor(() => {
       expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(
         encodeFavoriteListPreference([]),
@@ -682,8 +705,6 @@ describe('Gallery application integration', () => {
 
     act(() => { setClientLocale('en'); });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-
-    await flushPendingUpdates();
   });
 
   it('defaults to brief search mode and toggles to full-text mode', async () => {
@@ -761,8 +782,7 @@ describe('Gallery with the Workshop source', () => {
     vi.stubGlobal('fetch', vi.fn());
   });
 
-  afterEach(async () => {
-    await flushPendingUpdates();
+  afterEach(() => {
     vi.unstubAllGlobals();
   });
 

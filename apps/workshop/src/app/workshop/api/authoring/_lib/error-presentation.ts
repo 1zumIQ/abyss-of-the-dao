@@ -23,8 +23,7 @@ export function classifyWorkshopAuthoringError(error: unknown): Readonly<{
       const code = workshopApiIdentityErrorCode(error.code);
       if (code) return { code, status: WORKSHOP_API_TRANSPORT_ERROR_STATUSES[code] };
     }
-  } catch {
-    // A hostile value (a Proxy whose prototype trap throws) fails closed like any unknown error.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A hostile value (a Proxy whose prototype trap throws) fails closed to the 503 below like any unknown error.
+  } catch {}
   return { code: 'SERVICE_UNAVAILABLE', status: 503 };
 }

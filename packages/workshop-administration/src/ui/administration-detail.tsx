@@ -2,10 +2,12 @@
 import { WORKSHOP_PACKAGE_ID_PATTERN, workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
+import * as Effect from 'effect/Effect';
 import { Copy } from 'lucide-react';
 import type { Route } from 'next';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { AdministrationCoverMark, type AdministrationCover } from './administration-list';
@@ -151,11 +153,9 @@ function CopyableIdChip({
 }>) {
   const translateCopy = useTranslations(messages);
   const [copied, setCopied] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (copied !== true) return undefined;
-    const timer = setTimeout(() => setCopied(null), COPIED_NOTICE_MILLISECONDS);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  useScopedEffect(() => (copied === true
+    ? Effect.sleep(COPIED_NOTICE_MILLISECONDS).pipe(Effect.andThen(Effect.sync(() => { setCopied(null); })))
+    : Effect.void), [copied]);
   return (
     <>
       {chip(

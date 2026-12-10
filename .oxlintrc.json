@@ -46,7 +46,9 @@
     "typescript/prefer-as-const": "error",
     "typescript/prefer-namespace-keyword": "error",
     "typescript/triple-slash-reference": "error",
-    "daoyuan-boundaries/path-imports": "error"
+    "daoyuan-boundaries/path-imports": "error",
+    "daoyuan-effect/no-barrel-import": "error",
+    "daoyuan-effect/no-patched-time": "error"
   },
   "overrides": [
     {
@@ -261,7 +263,54 @@
       ],
       "rules": {
         "preserve-caught-error": "error",
-        "daoyuan-errors/error-options": "error"
+        "daoyuan-errors/error-options": "error",
+        "daoyuan-errors/no-silent-swallow": "error",
+        "daoyuan-errors/explained-effect-discard": "error"
+      }
+    },
+    {
+      "files": [
+        "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": [
+        "packages/effect-kit/**",
+        "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}"
+      ],
+      "rules": {
+        "daoyuan-effect/run-through-kit": "error"
+      }
+    },
+    {
+      "files": [
+        "apps/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "packages/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "packages/effect-kit/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/daoyuan-ops-cli/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/dev/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": [
+        "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "apps/*/src/**/testing/**",
+        "packages/*/src/**/testing/**"
+      ],
+      "rules": {
+        "daoyuan-effect/no-raw-timers": "error"
+      }
+    },
+    {
+      "files": [
+        "apps/wiki/src/platform/providers/cloudflare/wiki-datasets.ts",
+        "packages/auth/src/browser/default-adapters.ts",
+        "packages/editor/src/authoring/ui/state/draft-editor-provider.tsx",
+        "packages/effect-kit/src/timer-port.ts",
+        "tooling/daoyuan-ops-cli/src/kernel/testing/fixture-operation.ts",
+        "tooling/daoyuan-ops-cli/src/kernel/testing/scripted-daoyuan.mjs"
+      ],
+      "rules": {
+        "daoyuan-effect/no-raw-timers": "off"
       }
     }
   ],
@@ -271,6 +320,10 @@
     }
   },
   "jsPlugins": [
+    {
+      "name": "daoyuan-effect",
+      "specifier": "./tooling/verification/effect-rules/oxlint-plugin.mjs"
+    },
     {
       "name": "daoyuan-boundaries",
       "specifier": "./tooling/verification/oxlint-boundaries.mjs"

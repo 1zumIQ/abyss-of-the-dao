@@ -396,6 +396,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       work?.removeAttribute('data-rail-motion');
       return;
     }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a skipped view transition rejects `finished`; the rail already changed and the motion marker is removed either way
     void transition.finished.finally(() => work?.removeAttribute('data-rail-motion')).catch(() => undefined);
   };
   // One collapse control: the top bar's leading toggle opens and collapses the Browse rail.

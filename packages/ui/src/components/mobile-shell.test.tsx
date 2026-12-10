@@ -1,11 +1,10 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { translate } from '@daoyuan/i18n/core';
 
 import {
@@ -23,6 +22,39 @@ import {
 import { uiMessages } from './ui-messages';
 
 const t = (key: keyof typeof uiMessages.en) => translate(uiMessages, 'en', key);
+
+/**
+ * Animation frames the test paints by hand: the shell defers its measurements
+ * to frames, and jsdom paints none a test could wait for deterministically.
+ */
+let frames = new Map<number, FrameRequestCallback>();
+let nextFrame = 1;
+
+beforeEach(() => {
+  frames = new Map();
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const id = nextFrame++;
+    frames.set(id, callback);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id); });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** Lets React commit what is queued and paints frames until none waits. */
+async function settle(): Promise<void> {
+  await act(async () => {
+    for (let painted = 0; painted < 20 && frames.size > 0; painted += 1) {
+      const due = frames;
+      frames = new Map();
+      for (const callback of due.values()) callback(painted * 16);
+      await Promise.resolve();
+    }
+  });
+}
 
 function TestLink(props: MobileShellLinkComponentProps) {
   return <a {...props} />;
@@ -47,7 +79,7 @@ function renderShell(children: ReactNode) {
 
 async function openMenu() {
   fireEvent.pointerDown(screen.getByRole('button', { name: t('openSettings') }), { button: 0, ctrlKey: false });
-  await flushPendingUpdates();
+  await settle();
   return screen.getByRole('menu');
 }
 
@@ -69,7 +101,7 @@ describe('MobileShell slots', () => {
         />
       </>,
     );
-    await flushPendingUpdates();
+    await settle();
 
     const line = within(screen.getByRole('banner')).getByRole('status');
     expect(line).toHaveAttribute('aria-live', 'polite');
@@ -80,7 +112,7 @@ describe('MobileShell slots', () => {
 
   it('gives the leading slot to the session close control when the page has no back link', async () => {
     renderShell(<MobileShellSession control={closeControl} menuItem={closeItem} />);
-    await flushPendingUpdates();
+    await settle();
 
     const close = within(screen.getByRole('banner')).getByRole('button', { name: 'Close Workshop' });
     const title = screen.getByRole('heading', { level: 1, name: /Public directory/ });
@@ -97,7 +129,7 @@ describe('MobileShell slots', () => {
         />
       </>,
     );
-    await flushPendingUpdates();
+    await settle();
 
     const banner = screen.getByRole('banner');
     expect(within(banner).getByRole('link', { name: 'Back to directory' })).toBeInTheDocument();
@@ -110,7 +142,7 @@ describe('MobileShell slots', () => {
 
   it('shows the page actions toolbar only while the page registers a task', async () => {
     const { rerender } = renderShell(null);
-    await flushPendingUpdates();
+    await settle();
     expect(screen.queryByRole('toolbar', { name: t('pageActions') })).not.toBeInTheDocument();
 
     rerender(
@@ -121,7 +153,7 @@ describe('MobileShell slots', () => {
         </MobileShellDock>
       </MobileShell>,
     );
-    await flushPendingUpdates();
+    await settle();
 
     const dock = await screen.findByRole('toolbar', { name: t('pageActions') });
     expect(within(dock).getByRole('button', { name: 'Cancel' })).toBeEnabled();
@@ -140,7 +172,7 @@ describe('MobileShell page registrations', () => {
         <MobileShellFloatAction icon={<X aria-hidden="true" />} label="Fit view" onSelect={onSelect} />
       </>,
     );
-    await flushPendingUpdates();
+    await settle();
     fireEvent.click(screen.getByRole('button', { name: 'Fit view' }));
     expect(onSelect).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: t('backToTop') })).not.toBeInTheDocument();
@@ -154,7 +186,7 @@ describe('MobileShell page registrations', () => {
     const onCancel = vi.fn();
     const search = { label: 'Search items', value: '', onValueChange: vi.fn(), onCancel };
     const { rerender } = renderShell(<MobileShellChrome search={{ ...search, expanded: false }} />);
-    await flushPendingUpdates();
+    await settle();
     expect(screen.queryByRole('button', { name: 'Search items' })).not.toBeInTheDocument();
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
 
@@ -163,7 +195,7 @@ describe('MobileShell page registrations', () => {
         <MobileShellChrome search={{ ...search, expanded: true }} />
       </MobileShell>,
     );
-    await flushPendingUpdates();
+    await settle();
     expect(screen.getByRole('searchbox', { name: 'Search items' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: t('cancel') }));
     expect(onCancel).toHaveBeenCalledOnce();
@@ -172,7 +204,7 @@ describe('MobileShell page registrations', () => {
   it('names the menu trigger from its badge, falling back to the shell’s name', async () => {
     const triggerLabel = (count: number | undefined) => (count ? `More, ${count} unread notifications` : undefined);
     const { rerender } = renderShell(<MobileShellChrome menu={{ label: 'Page menu', items: [closeItem], triggerLabel }} />);
-    await flushPendingUpdates();
+    await settle();
     expect(screen.getByRole('button', { name: t('openSettings') })).toBeInTheDocument();
 
     rerender(
@@ -180,14 +212,14 @@ describe('MobileShell page registrations', () => {
         <MobileShellChrome menu={{ label: 'Page menu', items: [closeItem], triggerLabel }} />
       </MobileShell>,
     );
-    await flushPendingUpdates();
+    await settle();
     expect(screen.getByRole('button', { name: 'More, 3 unread notifications' })).toBeInTheDocument();
   });
 
   it('shortens a status only while another shares the line', async () => {
     const session = <MobileShellSession control={closeControl} menuItem={closeItem} status={{ label: 'Connection expired', shortLabel: 'Expired' }} />;
     const { rerender } = renderShell(session);
-    await flushPendingUpdates();
+    await settle();
     expect(within(screen.getByRole('banner')).getByRole('status')).toHaveTextContent('Connection expired');
 
     rerender(
@@ -196,7 +228,7 @@ describe('MobileShell page registrations', () => {
         {session}
       </MobileShell>,
     );
-    await flushPendingUpdates();
+    await settle();
     const line = within(screen.getByRole('banner')).getByRole('status');
     expect(line).toHaveTextContent(/2 to resolve.*Expired/);
     expect(line).not.toHaveTextContent('Connection expired');
@@ -216,7 +248,7 @@ describe('MobileShell slot bar', () => {
   // the shell stylesheet reads; those attributes are the design-system contract.
   it('marks its bars and menu with the bar appearance', async () => {
     renderBar(null, [closeItem]);
-    await flushPendingUpdates();
+    await settle();
     expect(screen.getByRole('banner')).toHaveAttribute('data-appearance', 'bar');
     expect(await openMenu()).toHaveAttribute('data-appearance', 'bar');
   });
@@ -224,7 +256,7 @@ describe('MobileShell slot bar', () => {
   it('says On or Off at a toggle row’s end and flips the toggle when chosen', async () => {
     const onCheckedChange = vi.fn();
     renderBar(null, [{ kind: 'toggle', key: 'theme', label: 'Light mode', checked: false, onCheckedChange }]);
-    await flushPendingUpdates();
+    await settle();
     const toggle = within(await openMenu()).getByRole('menuitemcheckbox', { name: 'Light mode' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(toggle).toHaveTextContent(new RegExp(`Light mode\\s*${t('toggleOff')}`, 'u'));
@@ -240,7 +272,7 @@ describe('MobileShell slot bar', () => {
         <MobileShellSession control={closeControl} menuItem={accent} />
       </>,
     );
-    await flushPendingUpdates();
+    await settle();
     const first = within(await openMenu()).getAllByRole('menuitem')[0]!;
     expect(first).toHaveAccessibleName(/Close Workshop/u);
     expect(first).toHaveTextContent(/Close Workshop\s*Connected/u);
@@ -254,7 +286,7 @@ describe('MobileShell slot bar', () => {
         <MobileShellDockAction disabled variant="destructive">Session expired</MobileShellDockAction>
       </MobileShellDock>,
     );
-    await flushPendingUpdates();
+    await settle();
     const action = within(await screen.findByRole('toolbar', { name: t('pageActions') }))
       .getByRole('button', { name: 'Session expired' });
     expect(action).toBeDisabled();
@@ -265,7 +297,7 @@ describe('MobileShell slot bar', () => {
     const onValueChange = vi.fn();
     const search = { label: 'Search items', value: 'qing', onValueChange, expanded: true, resetIcon: 'clear' as const };
     renderBar(<MobileShellChrome search={search} menu={{ label: 'Page menu', items: [closeItem] }} />);
-    await flushPendingUpdates();
+    await settle();
     const banner = screen.getByRole('banner');
     // The stylesheet hides the other bar actions under data-search-open.
     expect(within(banner).getByRole('button', { name: t('openSettings') }).closest('[data-search-open="true"]'))
