@@ -372,6 +372,7 @@ Workshop development is ready.
 | Character Creator acceptance | Host completed 58 passed, 47 conditionally skipped and no failures with the same fixture commits used by Ubuntu |
 | Cache invalidation | A lockfile content change reran the affected stages and completed cloud bootstrap in 18.0s; unchanged inputs reused the restored cache |
 | Focused regression | The previously load-affected supervisor file passed alone: 22/22 tests |
+| Complete pre-push gate | `pnpm verify:local` passed with the existing isolated Preview configuration, including five-zone browser acceptance, Worker builds and native-lint smoke coverage |
 
 - Anthropic-hosted sessions run Ubuntu 24.04 x86_64 with approximately 4 vCPUs,
   16 GB RAM and 30 GB disk. Current Codex resources vary by plan. Do not raise
@@ -396,6 +397,6 @@ Workshop development is ready.
   Interactive SSO and personal machine configuration are not portable to either
   platform.
 - Provider-hosted environment creation/publication, network-secret injection
-  and remote acceptance were not exercised. Full five-zone startup and the
-  complete `pnpm verify` gate require the isolated Preview configuration above;
-  they are not claimed from local, Docker or credential-free smoke evidence.
+  and deployed remote acceptance were not exercised. The complete `pnpm verify`
+  gate passed during pre-push with the existing isolated Preview configuration;
+  this is local and fixture evidence, not provider-publication evidence.
