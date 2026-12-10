@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
-import { watch } from 'node:fs';
-import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { unwatchFile, watchFile } from 'node:fs';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -283,46 +283,54 @@ describe('daoyuan bin', () => {
 });
 
 /** Written into the watched directory to learn that the watch delivers changes. */
-const WATCH_ARMED = '.watch-armed';
+/** How often a status watch compares the file it watches; it notices every change, however late. */
+const STATUS_INTERVAL_MS = 20;
 
 /**
  * The outcome record of the one run under `runsDirectory` once `matches`
- * holds; records are replaced atomically, so every read is whole. It reads
- * the current state once the watch is armed and again on every change the
- * watch delivers. macOS starts a watch's event stream after `watch` returns,
- * so a write between that first read and the stream's start would go
- * unreported; the marker written after arming makes a change that arrives
- * once the stream runs, and the read it triggers sees such a write.
+ * holds; records are replaced atomically, so every read is whole. It watches
+ * file status rather than file-system events: macOS starts an event stream
+ * some time after `watch` returns and never reports what was written before,
+ * which on a busy machine lost the write this waits for.
  */
 function runOutcomeOnceItShows(
   runsDirectory: string,
   matches: (record: Record<string, unknown>) => boolean,
 ): Promise<Record<string, unknown>> {
-  return realpath(runsDirectory).then((directory) => new Promise((resolvePromise, reject) => {
-    // macOS reports no changes under a symlinked path such as /var, so watch the real one.
-    const watcher = watch(directory, { recursive: true }, () => { void check(); });
-    const fail = (error: unknown) => {
-      watcher.close();
-      reject(error as Error);
+  return new Promise((resolvePromise, reject) => {
+    const watched = new Set<string>();
+    let settled = false;
+    const listener = () => { void check(); };
+    const follow = (path: string) => {
+      if (watched.has(path)) return;
+      watched.add(path);
+      watchFile(path, { interval: STATUS_INTERVAL_MS }, listener);
     };
-    watcher.on('error', fail);
+    const settle = () => {
+      settled = true;
+      for (const path of watched) unwatchFile(path, listener);
+    };
     const check = async () => {
+      if (settled) return;
       try {
-        const [id] = (await readdir(runsDirectory)).filter((name) => name !== WATCH_ARMED);
+        const [id] = await readdir(runsDirectory);
         if (id === undefined) return;
-        const record = JSON.parse(await readFile(join(runsDirectory, id, 'outcome.json'), 'utf8')) as Record<string, unknown>;
-        if (!matches(record)) return;
-        watcher.close();
+        const outcomePath = join(runsDirectory, id, 'outcome.json');
+        follow(outcomePath);
+        const record = JSON.parse(await readFile(outcomePath, 'utf8')) as Record<string, unknown>;
+        if (!matches(record) || settled) return;
+        settle();
         resolvePromise(record);
       } catch (error) {
-        // Not written yet: the next change in the directory reads it again.
+        // Not written yet: its status watch reads it again once it is.
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-        fail(error);
+        settle();
+        reject(error as Error);
       }
     };
+    follow(runsDirectory);
     void check();
-    writeFile(join(directory, WATCH_ARMED), '').catch(fail);
-  }));
+  });
 }
 
 describe('persisted run outcomes', () => {
