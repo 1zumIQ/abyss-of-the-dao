@@ -18,16 +18,6 @@ On 2026-07-28 the user explicitly removed the Preview credential-rotation/old-va
 
 Execution froze writers, Cron, Workflow, maintenance, and deployment; repeated identity/version/journal/role/locale/connection/count preflight; rebuilt and accepted Preview, then Production; and restored ingress. Both environments used PostgreSQL 17.10, journal 15, and catalog difference 0. Registry adoption left one head/object/request/snapshot row each with request `succeeded`; Production authoring/downloads/registry readiness returned `204`. Exact remote evidence belongs to `E-REMOTE-001` and `E-REMOTE-002` in the living specification.
 
-Frozen old lineage provenance:
-
-| Fact | Value |
-| --- | --- |
-| Commit | `95e73f91d5f27114c5b8d0049ad0f0344b8ffdd6` |
-| Migration tree OID | `0aba1778d9e719cd1da299ebe159c5ee2228b783` |
-| Last migration | `20260726031029_graceful_paladin.sql` |
-| Last SQL SHA-256 | `63c84efe93b392d205f6698f6f998929da6a6ac437647eb92db8df164f097676` |
-| Old journal SHA-256 | `3b0e113f2bdf41bd933216fc6a6a904d89487fbb2da83d154bde1833ea667361` |
-
 `20260725214403_broken_sister_grimm.sql` added a `NOT NULL` column without a default to an existing table. It was present in Preview's journal but would fail on an earlier database containing image rows. Drizzle also applies all pending migrations in one transaction, making historical backfills, indexes, trigger replacements, and strong locks a costly fresh-install path. Drizzle cannot fully represent the PostgreSQL functions, triggers, and deferred invariants, so regeneration alone is insufficient.
 
 ## Decision drivers
@@ -76,46 +66,6 @@ Draft cross-row ownership uses PostgreSQL 17 transaction fencing: the slice guar
 `src/platform/database/schema/*` owns Drizzle-representable tables, columns, enums, relations, indexes, and constraints. The two prerequisite helpers and deferred FK are tested baseline exceptions; integrity owns the remaining functions/triggers/cross-row checks. Preserve invoker/search-path hardening and the old owners/ACL/default privileges, including default PostgreSQL function `PUBLIC EXECUTE`. Read-only preflight must verify runtime roles, schema CREATE privileges, ACL, and defaults before external action; do not guess grants from unknown topology.
 
 Catalog inventory plus behavioral tests prove the combined final schema. At least 16 old files contained custom functions/triggers. The verifier replays the frozen commit in an independent temporary directory and reports stable object-key differences without maintaining another runtime schema.
-
-## Completion evidence
-
-### Completed local evidence
-
-The verifier uses `git archive` of the frozen commit and compares the old replay only against the new initial pair. Catalog-reader SHA-256: `8a41f6fc2751815cc7cea517c4dcb868e3cd46b53b2e9c32b02284d350990d85`. Runtime provenance records resolved catalog dependencies (`@electric-sql/pglite 0.5.4`, `drizzle-orm 0.45.2`) and measured PGlite PostgreSQL `18.3`, rather than hashing the whole lockfile. `db:verify-rebaseline --refresh` updates runtime provenance only when parity still passes; parity failure rejects rewriting. `db:verify-rebaseline:pg17 --refresh` supports its own phase; under an old pin, refresh the canonical command first because chained arguments reach only the final stage.
-
-Initial catalog: 1 namespace, 101 enums, 2 sequences, 43 tables, 647 columns, 484 constraints, 200 indexes, 77 functions, 86 triggers, and no default-privilege entries. Versioned fixtures pin category hashes.
-
-| Artifact | SHA-256 |
-| --- | --- |
-| `20260727090059_workshop_database_baseline.sql` | `f94663408ba37d29ccd28952929d6f3c70bf307e4a56c9b2d3c620ef8d6bf46f` |
-| `20260727090100_workshop_database_integrity.sql` | `80ec760a3b05bb05e1e427ca25d86dde27c46f6af9d124cc94b932a2b03cd675` |
-| Baseline snapshot | `8e18df62df78a1b79eb57a41bfcd1be9a07af523f4326493eb73d570b1fecde8` |
-| Integrity snapshot | `47cb7f3bce84eb50f9129c22882a7b7e7a9aa1f8094607b50ab7914c3eb910bf` |
-| Initial-pair journal | `0ce962cfb8dd3702e7e0e8f994a45bb024b4fe168d777e1a141c9d941afc0350` |
-
-Official PostgreSQL 17.10 verification used `postgres@sha256:a426e44bac0b759c95894d68e1a0ac03ecc20b619f498a91aae373bf06d8508d`, `linux/arm64`, `--pull=never`, `--network=none`, and no host ports. After canonical PGlite/Drizzle provenance checks, psql honored statement breakpoints/journal semantics. Old first/second apply: 25/0; initial pair: 2/0; equal object manifest SHA-256: `b03210540cbaaf51ce1acec13ce1e2a407d30c9651bbc238ac0022d1d709821a`. All 77 functions were hardened invokers; no PG18 `contype = 'n'`. The verifier cleaned its containers/directories.
-
-The pair plus 13 forward phases formed journal 15. PGlite and PG17 first/second apply were 15/0 with catalog difference 0, 510 constraints, 210 indexes, 86 hardened functions, and 95 triggers. PG17 covered fresh/current/replica/combined paths, real two-connection contention with one winner/one loser, and Draft-slice WAL budgets.
-
-Reproduction:
-
-```sh
-pnpm --filter @daoyuan/workshop db:check
-pnpm --filter @daoyuan/workshop db:verify-rebaseline
-pnpm --filter @daoyuan/workshop db:verify-current-lineage
-# Cache the fixed image digest explicitly first; this command never pulls or connects to the network.
-pnpm --filter @daoyuan/workshop db:verify:pg17
-```
-
-The focused database suite passed 8 files/75 tests and production/test typechecks. Full final commands/counts belong to `E-ALL-001` in the living specification.
-
-### Completed external evidence
-
-Preview preflight identified provider `polished-frog-76125629`, database `neondb`, owner `neondb_owner`, PostgreSQL 17.10, old journal 25, 43 tables/38 rows, and no non-idle/open-transaction writer. Frozen rebuild applied 15 migrations; second apply was current; catalog difference was 0. Verified empty Registry generation 5 produced one head/object/request/snapshot each and a succeeded request.
-
-Production identified provider `dawn-butterfly-89126363`, the same database/owner/version, old journal 25, and only four historical Registry-adoption rows, with owner/locale/connection guards. Rebuild produced the same journal/parity and verified empty Registry generation 1. Authoring/downloads/registry readiness and custom-domain healthz returned `204`.
-
-Project pause and an exact temporary maintenance firewall enforced the freeze. Acceptance unpaused the project and removed the temporary rule, preserving four existing artifact rules. No Blob/Redis/other resource was deleted, and no credentials were printed, copied, or hashed. Full deployment/freeze evidence remains in `E-REMOTE-001` and `E-REMOTE-002`.
 
 ## Consequences
 

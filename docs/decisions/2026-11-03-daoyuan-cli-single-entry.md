@@ -55,48 +55,11 @@ explicitly left development work as package scripts. Two tracks resulted:
    - Build-time plugins, Vitest and Playwright fixtures, and the worktree
      bootstrap that runs before `pnpm install`.
 
-2. **One package owns the command surface.** `tooling/daoyuan-ops-cli` has
-   two layers:
-   - `src/kernel/`: registry, flag parsing, `--help` and `schema`, the
-     supervisor and worker, the result envelope and the run directory. It
-     knows no domain.
-   - `src/domains/<domain>/`: `contract.ts` declares every operation of the
-     domain (id, flags, summary, `mutating`, deadline and implementing module),
-     and `commands.ts` binds command paths to contracts. Operations the CLI
-     implements itself (`auth`, `verify local`, and repository-wide commands to
-     come) live beside them. `domains/index.ts` is the registry, and
-     `domains/owners.ts` names every workspace that implements operations and
-     its ops root.
-
-   Owners are Apps and packages. An owner holds only **operation adapters**:
-   `<workspace>/<ops root>/<command path>.ts`, whose default export is
-   `defineOperation(contract, run)` with the contract imported from
-   `@daoyuan/ops-cli/contracts/<domain>`. The ops root is `tooling/ops` for
-   Apps and `src/ops` for packages. So `daoyuan storage cors sync` is
-   `apps/workshop/tooling/ops/storage/cors/sync.ts`. An adapter turns typed
-   input into calls to the owner's own libraries. Nothing else in an owner
-   refers to the CLI.
-
-   Adapters stay with their owners only because they must compile and run
-   under the owner's tsconfig paths and import conditions. For example,
-   Workshop's administrator services use `@/` paths and `react-server`
-   conditions, which no other tsconfig can resolve.
-
-3. **Dependencies point one way.** Owners depend on `@daoyuan/ops-cli` for
-   contracts, and the CLI depends on no owner. The worker loads an adapter by
-   the file path its contract names, inside the owner's workspace. Owners no
-   longer export `./ops/*`. `@daoyuan/cli` stays the shared SDK (operation
-   contract, targets, credentials, failure codes) while owner libraries still
-   import it. It folds into the CLI package once they stop.
-
-4. **Layout is enforced.** The CLI's own test checks, for every registered
-   operation, that:
-   - its module mirrors its command path;
-   - it loads under its declared runtime;
-   - it matches its contract.
-
-   The registry rejects two operations sharing a module. Knip treats every
-   ops root as an entry.
+Decisions 2–4 (owner-held operation adapters, contracts exported by
+`@daoyuan/ops-cli`, and the ops-root layout test) are replaced by
+[Every `daoyuan` command is one capability](./2026-11-03-daoyuan-cli-capabilities.md).
+Adapters had stayed with their owners only because they must compile and run
+under the owner's tsconfig paths and import conditions.
 
 5. **New domains for development work.** `dev`, `build`, `check`, `test`,
    `data`, `validate` and `audit` join the 2026-11-02 domains. Finite commands
@@ -120,14 +83,8 @@ explicitly left development work as package scripts. Two tracks resulted:
 
 ## Consequences
 
-- Everything `daoyuan` can do, with every flag, is readable in
-  `tooling/daoyuan-ops-cli/src/domains`. Changing a contract re-typechecks
-  every owner adapter that implements it.
 - Agents learn one tool. Every run produces one envelope plus a run log, not
   pages of script output.
-- `@daoyuan/ops-cli` unit tests probe adapters in other workspaces. Turbo
-  includes those ops roots in the CLI's test inputs, since the package graph
-  no longer links them.
 - Owner `tooling/` directories shrink to libraries, build hooks and fixtures
   as entrypoints retire.
 

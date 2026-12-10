@@ -136,17 +136,6 @@ isolation checks, while the bridge client is about 1.4 KB and stays inside the
 Term Widget's zod-free `host-operations` closure. One client also means one
 sanitizer, one consent epoch and one envelope gate.
 
-The bridge's call shape stays v1. A surface adds the host trace it printed as
-`diagnostics.failureId`; a controller that reads it reports under that trace,
-so the event's `daoyuan.failure_id` equals the ID the surface shows. An older
-controller ignores the field, reports under its own trace and keeps the ID in
-the event's `diagnostics` context. The bootstrap now looks the bridge up on its
-Tavern page rather than on its own script frame, so its failures reach the
-controller too. Without a controller or consent, nothing is sent, and every
-surface still shows its ID: the modal's Failure ID field and **Copy details**,
-the bootstrap notice (click to copy), the Creator panel's Failure ID and copied
-`trace`, and the Term Widget's Console `[trace=<id>]`.
-
 The cost is reach: a surface reports only when the Workshop controller is
 installed on the same page and a session has granted consent. The per-failure
 "send this report" switch under Follow-up would widen that for every surface at
@@ -158,39 +147,16 @@ These gaps remain and are out of this change's scope:
 
 - **Consent:** browser and Tavern reporting stays opt-in and off by default, so a
   blocking browser-only failure without consent leaves only the copied report.
-  Every blocking surface should offer the per-failure "send this report" switch
-  that route error screens already have. *Done for Workshop and Wiki:* their
-  blocking surfaces with copyable diagnostics offer `FailureUploadSwitch`,
-  which sends under the copied report's ID through the consented channel; see
+  The Tavern runtime, Character Creator and Term Widget should offer the
+  per-failure "send this report" switch that Workshop and Wiki blocking surfaces
+  already have; see
   [copied report and per-failure send](../operations/observability.md#copied-report-and-per-failure-send).
-  The Tavern runtime, Character Creator and Term Widget follow under the next item.
-- ~~**Surfaces without a remote channel:**~~ Done: see
-  [Tavern surfaces reuse the controller's reporter](#tavern-surfaces-reuse-the-controllers-reporter).
-- **Server-rendered errors** (partly resolved): vinext gives a Server Component
-  error a digest it computes itself (a hash of message and stack) and that the
-  app cannot choose; the same error carries it in `onRequestError`. Both apps
-  record it as `renderDigest` (`daoyuan.render_digest`). An error streamed
-  inside a Suspense boundary, or one `global-error` shows, reaches the screen
-  with the digest, which the screen shows instead of a browser ID, and the
-  browser sends no event. The digest identifies the failure rather than the
-  occurrence; see
+- **Server-rendered errors:** when an error stops the HTML shell, vinext passes
+  it to a route `error.tsx` as a plain prop and React's production Flight server
+  drops the digest, so Workshop `admin` and Wiki `share` and `embed` show a
+  browser ID that matches no server record; see
   [server-rendered errors](../operations/observability.md#server-rendered-errors).
-  **Remaining gap:** when an error stops the HTML shell, vinext passes it to a
-  route `error.tsx` as a plain prop and React's production Flight server drops
-  the digest, so Workshop `admin` and Wiki `share` and `embed` show a browser ID
-  that matches no server record.
-- **Platform terminations** (`exceededMemory`, `exceededCpu`, cross-request
-  promises): addressed. Background entry points and Workflow steps log a
-  `daoyuan.invocation.start` record that stays with an invocation the runtime
-  ends; every failure record and Worker Sentry event carries the isolate ID and
-  the isolate's other in-flight invocations; lint rejects a Promise stored at
-  isolate scope. See [runtime terminations](../operations/observability.md#runtime-terminations).
-  What remains is platform-bound: workerd exposes no heap figure, and fetch
-  invocations, which write no start record, are found as co-resident only
-  through those lists and their shared end time.
-- **Copied reports** use about eleven formatters with different labels; they
-  should share one canonical block with the reference, release and cause chain.
-  *Done:* `formatFailureReport` (`@daoyuan/monitoring/failure-report`) is that
-  block, and Workshop and Wiki surfaces copy it. It has no dependencies, so the
-  Tavern runtime, Character Creator and Term Widget formatters can adopt it with
-  the item above.
+- **Copied reports:** the Tavern runtime, Character Creator and Term Widget
+  formatters should adopt `formatFailureReport`
+  (`@daoyuan/monitoring/failure-report`), the canonical block that Workshop and
+  Wiki surfaces copy. It has no dependencies.
