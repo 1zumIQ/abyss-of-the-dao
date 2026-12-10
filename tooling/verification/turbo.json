@@ -130,8 +130,7 @@
         "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
         "!$TURBO_ROOT$/apps/{wiki,workshop}/.tmp/**",
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
-        "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
-        "!$TURBO_ROOT$/tooling/codex/**"
+        "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**"
       ]
     },
     "test:repo-sources": {
@@ -178,8 +177,7 @@
         "!$TURBO_ROOT$/apps/scripts/public/scripts/*/latest/**",
         "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
         "!$TURBO_ROOT$/apps/{wiki,workshop}/.tmp/**",
-        "!$TURBO_ROOT$/packages/previewer/solver/target/**",
-        "!$TURBO_ROOT$/tooling/codex/**"
+        "!$TURBO_ROOT$/packages/previewer/solver/target/**"
       ]
     },
     "test:repo-docs": {
@@ -264,8 +262,7 @@
         "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
         "!$TURBO_ROOT$/apps/{wiki,workshop}/.tmp/**",
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
-        "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
-        "!$TURBO_ROOT$/tooling/codex/**"
+        "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**"
       ],
       "outputs": []
     },

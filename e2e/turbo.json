@@ -26,7 +26,6 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
         "NODE_ENV"
       ],
       "inputs": [
@@ -38,7 +37,6 @@
         "fixtures/cookie-auth-server.ts",
         "fixtures/cookie-auth-browser.ts",
         "fixtures/dpop-auth-repositories.ts",
-        "fixtures/cloud-browser-coverage.ts",
         "$TURBO_ROOT$/tsconfig.json"
       ],
       "outputs": []
@@ -52,7 +50,6 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
         "NODE_ENV"
       ],
       "inputs": [
@@ -68,7 +65,6 @@
         "fixtures/cookie-auth-server.ts",
         "fixtures/dpop-browser-acceptance.ts",
         "fixtures/dpop-auth-repositories.ts",
-        "fixtures/cloud-browser-coverage.ts",
         "$TURBO_ROOT$/apps/workshop/tooling/testing/browser-fixtures/auth/**",
         "$TURBO_ROOT$/tsconfig.json"
       ],
@@ -82,7 +78,6 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
         "NODE_ENV"
       ],
       "inputs": [
@@ -98,7 +93,6 @@
         "fixtures/workshop-historical-runtime.ts",
         "fixtures/workshop-viewport-server.ts",
         "fixtures/tavern-layout-contract.ts",
-        "fixtures/cloud-browser-coverage.ts",
         "$TURBO_ROOT$/apps/workshop/tooling/testing/e2e/workshop-viewport-fixture.tsx",
         "$TURBO_ROOT$/tsconfig.json"
       ],
