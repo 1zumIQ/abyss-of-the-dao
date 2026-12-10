@@ -13,9 +13,6 @@ import {
   installHistoricalWorkshopRuntime,
   readHistoricalWorkshopState,
 } from '../fixtures/workshop-historical-runtime';
-import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
-
-skipUnavailableCloudWebkit('Workshop runtime');
 
 let origin: string;
 let server: ReturnType<typeof createServer>;

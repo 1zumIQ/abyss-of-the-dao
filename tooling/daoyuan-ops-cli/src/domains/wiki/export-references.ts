@@ -4,7 +4,7 @@ import { defineOperation } from '../../kernel/operation';
 import { provisionContext } from '../../kernel/provision-context';
 import { wikiExportReferencesContract } from './contract';
 
-/** The checkout `tooling/codex/setup-worktree.sh` clones. */
+/** The checkout `tooling/agent-environment/third-party.sh` clones. */
 const DEFAULT_SDK_CHECKOUT = 'third-party/daoyuan-wiki-sdk';
 
 /**
