@@ -49,6 +49,7 @@ export function watchHostEvent(
     let accepted = false;
     try {
       accepted = accept(...args);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A malformed host event confirms nothing; the watch keeps waiting, and at its deadline the caller handles the missing confirmation.
     } catch {
       // A malformed host event confirms nothing.
     }

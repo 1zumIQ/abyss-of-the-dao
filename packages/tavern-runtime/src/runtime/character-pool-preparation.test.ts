@@ -340,6 +340,27 @@ describe('character-pool generation preparation', () => {
       .toBeUndefined();
   });
 
+  it('reports a release the bridge refuses and still releases the rest on stop', async () => {
+    const { host, listeners } = generationHost();
+    const failure = new TypeError('replaced bridge cannot unsubscribe');
+    const report = vi.fn();
+    const preparation = connect({
+      ...host,
+      onGenerationEnd(listener: () => void) {
+        host.onGenerationEnd(listener);
+        return { stop: () => { throw failure; } };
+      },
+    }, undefined, report);
+    await listeners.start?.('normal', false, false);
+    expect(host.scanInput).not.toBeNull();
+
+    preparation.stop();
+
+    expect(report.mock.calls).toEqual([[failure, 'character pool release']]);
+    expect(host.scanInput).toBeNull();
+    expect(listeners).toMatchObject({ start: undefined, chat: undefined, activated: undefined });
+  });
+
   it('reports a host read failure and leaves the generation unprepared', async () => {
     const { host, listeners } = generationHost();
     const failure = new TypeError('SillyTavern chat state is unavailable');

@@ -1025,6 +1025,7 @@ function durableWorldbookWriter(
       });
       if (precondition === null && frame.has('updateWorldInfoList')) {
         // The file is committed; binding retries the reload if the book is still unlisted.
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The file is already committed; a failed list reload only leaves the book unlisted, and binding reloads the list again before it needs it.
         void frame.reloadWorldbookNames().catch(() => undefined);
       }
       frame.requestWorldbookEditorReload(worldbookName);
