@@ -68,7 +68,7 @@ import {
   projectAuthoringPublication as projectPublication,
 } from './publication-read-evidence';
 import { projectAuthorPublicationStage } from './publication-projection';
-import { decodeAuthoringRejection as decodeRejection } from './rejection-read-evidence';
+import { decodeAuthoringRejection } from './rejection-read-evidence';
 import {
   projectAuthoringAssets as readAssets,
   projectAuthoringEditorBasic as readEditorBasic,
@@ -335,6 +335,14 @@ function decodeValidation(
 }
 
 type AuthoringRejection = ReturnType<typeof projectRejection>;
+
+// The editor response carries only the rejection text.
+function decodeRejection(
+  evidence: Parameters<typeof decodeAuthoringRejection>[0],
+) {
+  const { reason, feedback } = decodeAuthoringRejection(evidence);
+  return { reason, feedback };
+}
 
 function projectRejection(row: EditorContextRow) {
   if (row.revisedFromSubmissionId) {
