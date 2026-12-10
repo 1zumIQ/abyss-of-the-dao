@@ -1,6 +1,6 @@
 # ADR: Add an independent Check IP Vercel app
 
-> Status: Amended by [Check IP on Cloudflare](./2026-08-04-check-ip-vinext-cloudflare.md), which adds Workers and moves the Production domain to `daoyuan-check-ip`. Badge semantics/routes/safety boundaries remain; Vercel-only hosting and original domain ownership no longer apply.
+> Status: Amended: Check IP moved to Workers, and the Production domain moved to Worker `daoyuan-check-ip` ([project structure §4.4](../architecture/project-structure.md#44-check-ip)). Badge semantics/routes/safety boundaries remain; Vercel-only hosting and original domain ownership no longer apply.
 >
 > Date: 2026-07-31.
 >
@@ -15,12 +15,6 @@ This capability has no ownership relationship with Wiki/Workshop/Scripts pages, 
 ## Decision
 
 1. Create independent `apps/check-ip`, originally Vercel Project `check-ip`, Production domain `check-ip.mayuworld.com`, local port `3003`.
-2. `/` returns a dynamic SVG badge as its sole public service route; do not retain historical localized badge paths.
-3. The left panel identifies `mayuworld.com` with a base64 embedded SVG icon on a round white-bordered background. The right distinguishes CN and non-CN exit IPs: non-CN uses a green check/green background, CN amber warning, and detection failure red.
-4. Direct Vercel requests use official `@vercel/functions` IP/country data. With a Cloudflare marker, read visitor headers to avoid displaying CDN-origin IP. Those headers are diagnostic only, never trusted security facts.
-5. `ipaddr.js` validates/normalizes IPs; `Intl.DisplayNames` supplies the original badge's localized Chinese country names; `badge-maker` produces safe maintainable Shields-style SVG. Locale presentation follows the app's current localization owner.
-6. Disable browser/shared CDN caching, allow cross-origin image embedding, set SVG MIME/nosniff/noindex/minimal CSP, and return an explicit failure badge on detection errors.
-7. No Cookies, persistence, external geolocation calls, environment variables, or cross-app imports.
 
 ## Consequences
 

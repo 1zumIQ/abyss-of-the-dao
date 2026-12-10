@@ -10,25 +10,7 @@
 >
 > Decision: [Add native character scripts as Workshop entries](../../decisions/2026-10-19-workshop-package-scripts.md).
 >
-> Source baseline: DaoYuan `3e8d262232495ff27c00e7f7ef30a5542e310ff4`;
-> local JS-Slash-Runner `333e8a13dfabca359d0105cd0f3c90e9d341ea52`.
->
-> Installation lifecycle clarified on 2026-10-20 against DaoYuan `22fc25c02`
-> and local JS-Slash-Runner `4dd4b873f191accb5dd933089ddf36b846458585`.
->
-> Target package ownership aligned on 2026-10-25 with the
-> [capability-package specification](../../architecture/capability-package-boundaries.md).
->
-> Native contracts rechecked on 2026-10-26 against local JS-Slash-Runner
-> `cee1fb4503679efeaba0def4d42d19eaf87bd29c`. Script support decoupled from
-> Script Review on 2026-10-26.
->
-> Authoring/storage amended on 2026-11-03 by
-> [Regex and script reference assets](./workshop-regex-script-assets.md):
-> replacement-only content and basic metadata editing, reusing the image asset
-> lifecycle. Source implements this amendment; its delivery waits for the
-> target-environment backfill and acceptance. The M1–M4 delivery evidence below
-> describes the preceding implementation.
+> Authoring/storage amended on 2026-11-03 by [Regex and script reference assets](./workshop-regex-script-assets.md): replacement-only content and basic metadata editing, reusing the image asset lifecycle.
 
 Native package-script support is delivered in the
 [implementation milestones](#implementation-milestones) below; M1 supplies the
@@ -37,7 +19,7 @@ publication and Registry presentation path, M3 the preview and native
 installation path, and M4 the end-to-end, real-host and cross-version evidence
 and the [deployment order](#deployment-order-and-rollback).
 Script Review is a separately delivered capability that script support does not
-depend on; it remains unimplemented.
+depend on.
 
 ## Purpose and agreed scope
 
@@ -298,23 +280,7 @@ external services or other resources outside its managed entry.
 
 ## Target package ownership
 
-| Owner | Script responsibility |
-| --- | --- |
-| Domain | Authored script/frozen-content models, signed and host contracts, import/content transformations and compilation/archive primitives. |
-| Rules | Deterministic field, syntax/module, publication and installation policies and complete artifact verification. |
-| Editor | Complete authoring: entry forms/import and WebMCP, Draft state, commands/queries/repositories, localized diff/issue presentation and frozen Submission admission. |
-| Validation | Complete deterministic validation run/report lifecycle, runner, repositories and UI; consumes Rules judgments without redefining them. |
-| Previewer | Script inventory, configuration, source comparison and local preview state; no author-code execution. |
-| Tavern Runtime | Native capture, targeting, managed identity, apply/ledger, durable readback and recovery. Native Tavern Helper retains script execution. |
-| Script Review | Separately delivered advisory capability: analysis attempt, stage/evidence/report models, tool/model/Workflow execution, attempt/report persistence, retained report evidence, recovery and report presentation. No script-support owner depends on it. |
-| Review | Human decision/access orchestration, review queries and UI, decision/audit repositories and the atomic approval/Publication-start transaction. |
-| Publication | Complete human-approved release lifecycle, frozen plan, execution, repositories and status UI; uses Domain construction and Rules verification without owning AI analysis. |
-| Registry / Assets | Complete Registry acquisition/publication/storage/presentation and upload/asset/quota/cleanup capabilities respectively. |
-| Workshop Governance / Workshop Administration / Workshop Client | Identity/access/moderation policy, the administration console, and shared client-data/Auth/embed/shell integration with the access gate's state views respectively. |
-| Database | One schema, append-only migration lineage and shared transaction/fencing mechanisms for capability repositories. |
-| Apps | Page/route adapters, configured Worker/Workflow/Queue entrypoints, environment/provider binding and deployment. Scripts also owns final artifact/CDN delivery. No business orchestrator or repository remains in App glue. |
-
-These owners follow the [capability-package specification](../../architecture/capability-package-boundaries.md).
+Script responsibilities follow the [capability-package specification](../../architecture/capability-package-boundaries.md).
 Script Review depends on Domain and necessary deterministic Rules entries, never
 Publication. Editor, Validation, Review, Publication, Previewer and Tavern Runtime
 do not depend on Script Review for script support. Editor owns frozen Submission
@@ -324,7 +290,7 @@ transaction without cyclic package imports or App orchestration. Each capability
 owns its implementation and tests; the expanded package inventory is target-only.
 Publication is not an analysis attempt, and analysis cannot authorize publication.
 
-When delivered, the [security review specification](./workshop-script-security-review.md)
+The [security review specification](./workshop-script-security-review.md)
 owns the report and evidence contract. Formal reports and their displayed snippets
 remain permanent private business data in R2; PostgreSQL retains attempt state,
 exact report descriptors and review references. Script Review reuses Blob's
@@ -335,14 +301,14 @@ analysis artifacts are optional and require their own justified lifecycle.
 
 ## Native evidence
 
-Native evidence at the recorded checkout is
+Native evidence is
 [`Script`/`ScriptFolder`](../../../third-party/JS-Slash-Runner/src/type/scripts.ts),
 [collection APIs](../../../third-party/JS-Slash-Runner/src/function/script.ts),
 [enablement](../../../third-party/JS-Slash-Runner/src/store/scripts.ts),
 [character persistence](../../../third-party/JS-Slash-Runner/src/store/settings/character.ts),
 [script variables](../../../third-party/JS-Slash-Runner/src/function/variables.ts)
 and [runtime construction](../../../third-party/JS-Slash-Runner/src/store/iframe_runtimes/script.ts).
-The later checkout also supplies the
+A later checkout also supplies the
 [native ID conflict handling](../../../third-party/JS-Slash-Runner/src/panel/script/use_resolve_id_conflict.ts).
 In particular, native runtime ordering is by script ID, and script `data` is the
 backing value for script-scoped variable APIs. Native fixtures must model those
@@ -427,43 +393,10 @@ omitting scripts or partially applying an unrepresentable plan. Existing version
 and incompatibility handling remains authoritative; there is no second
 compatibility framework. Deployment and CDN publication remain App-owned.
 
-M1 decided the following versions. Each affected contract had a shipped strict
-entry union or ordering shape, so a script entry required a new version rather
-than an in-place kind; each reader still decodes the historical versions after
-verifying their hashed or signed bytes, and writers emit only the current one.
-
-| Contract | Owner | Current version |
-| --- | --- | --- |
-| Authoring Draft and Draft slices | Domain `mod-content` | Draft v3, slices v3, adding `script` entries and `ordering.scriptOrder`. |
-| Submission content and release authoring snapshot | Domain `submission` | v3 each. |
-| Validation snapshot and trusted catalog snapshot | Domain `submission` / `resolution` | Snapshot v3, catalog v2, because trusted release entries may be scripts. |
-| Content compiler profile, frozen build plan, publication build and package release | Domain `dymod` / Publication | Profile v3, plan v3, build v4, release v4. |
-| `.dymod` manifest and protected signature | Domain `dymod` | Manifest v3, admitting `scripts/<entryId>.json` payload files. |
-| ReleaseDocument, Registry Index and Registry publication source | Domain `registry` / Registry | ReleaseDocument v3, Index v5 (compact `counts.scriptEntries`), publication source v4. |
-| Workshop database | Database | Forward migration `20261026221638_contract_tavern_helper_scripts` adds the `script` release-entry kind and order group and widens version checks as supersets. |
-
 The native Script conversions live in Domain's `tavern/helper-script` module:
 import applies native defaults only to absent fields, rejects folders and other
 kinds, and drops the host `id`; projection writes the released body with the
-reviewed installed switch and no locator. M3 decided the Tavern versions below.
-
-M2 added the following versions. Each changed a shipped strict entry-kind union,
-so the writer moved to a new version while the reader keeps decoding every
-shipped version; historical data keeps its meaning because it never contained
-scripts.
-
-| Contract | Owner | Current version |
-| --- | --- | --- |
-| Authoring entry list and entry read HTTP | Editor `authoring/domain/editor-read-model` | v2 (script summary with `localId: null`, Draft v3 entry); reads v1. |
-| Authoring entry commands (create, update, import, reorder) | Editor `domain/entry-mutations` | Command v2 adds `script` and `scriptOrder`; v1 commands keep their meaning and cannot carry scripts. |
-| Authoring Draft diff HTTP | Editor `authoring/domain/draft-diff` | v2; reads v1. |
-| Review diff, sections, detail and raw entry HTTP | Review `domain/transport` | Diff v2, sections v3, detail v4, raw entry v2; each reads its shipped versions. |
-| Registry exact release, package detail and release entries HTTP | Registry `domain/contracts` | v3 with `contentCounts.script` and `script` release entries after Regex; reads v1/v2 with a zero script count. |
-| Validation ruleset | Rules `ruleset-version` | `2026-10-27.v1` adds `script.code` and closes script entries against `scriptOrder` (`archive.submission-closure` v3); earlier runs become `ruleset_changed`. `2026-10-26.v1`, without that closure, was never deployed and is not reused. |
-
-Server-internal and same-build projections were widened in place: the Domain
-content diff, the in-process materialized Index query and the browser
-ReleaseDocument presentation.
+reviewed installed switch and no locator.
 
 The shipped consumer package/exact-release page v1 also gained an optional
 `script` count in place, as `openingPresets` did after launch (4e49676d9). The
@@ -477,25 +410,6 @@ so nothing stores or hashes its bytes. One stale-page effect is accepted until
 reload: a page loaded before step 2 and open after step 4 shows a script
 release's counts without its scripts, and labels a release of only opening
 presets and scripts as preset-only.
-
-Shipped readers reject the new versions instead of dropping scripts; the
-[deployment order](#deployment-order-and-rollback) keeps every supported peer
-working through the rollout.
-
-M3 added the following Tavern versions. Each changed a shipped strict shape, so
-the writer moved to a new version while every reader keeps the shipped ones.
-
-| Contract | Owner | Current version |
-| --- | --- | --- |
-| Source-target apply plan and frame command | Domain `tavern` | Plan v2 adds tagged source and target entries (including `script`) and reviewed in-place character-pool upgrades in one Production increment. Frame v1 remains the down-level wire when it represents the complete plan; all other plans use v2. Scripts reads v1/v2; a Scripts host released before M3 rejects v2 at the message port before preparing it. |
-| Host snapshot | Domain `tavern` | Envelope v6 (data V4) adds captured top-level scripts with Ledger identities, `characterScripts` and `scriptExecution` coverage and the character script switch; v1–v5 decode with no scripts and unknown script coverage. |
-| Host messages | Domain `tavern` | Envelope v9 adds the `character-scripts` field, write target and readback slot and the script failure reasons; reads v1–v9. |
-| Package Installation Ledger | Tavern Runtime `domain/durable-state` | v3 inventories may record `{ kind: 'script', scriptId }`; reads v1–v3, and a Scripts host released before M3 rejects v3. |
-
-The Index writer emits v5 only while an available release counts scripts.
-Scriptless v5 bytes would differ from compact v4 only in their version, so a
-scriptless Index stays v4 and Scripts runtimes released before script support
-keep verifying it (M4).
 
 The Ledger script ID is the only ownership proof: native `Script` drops unknown
 fields, so a script carries no marker, and a name, code or imported ID proves
@@ -513,120 +427,10 @@ file has no Ledger, so it never names a managed script.
 | M3 Preview and Tavern installation | Previewer inventory, configuration and diff; Tavern snapshot, apply-plan and ledger versions; Rules transport and entry installability for scripts; native writes with durable confirmation. | M1; M2 only for fixtures | Delivered on 2026-10-27. |
 | M4 End-to-end verification and readiness | Cross-capability end-to-end coverage, deployment ordering and readiness evidence. | M1 to M3 | Delivered on 2026-10-27; see [readiness](#readiness). |
 
-M1 verification evidence (2026-10-26, uncommitted working tree on
-`claude/tavern-helper-native-scripts-eae7b9`):
-
-- Package suites pass: Domain 454, Rules 199 (signed script archives, tamper
-  rejection and the fail-closed transport path), Publication 241, Registry 755,
-  Previewer 1,146, Review 256, Validation 159, Assets 71, Database 112, Editor
-  798, verification tooling 408 (frozen-fixture registry), Workshop App 1,938,
-  and unchanged dependants (Tavern Runtime, Character Creator, Card Data, Terms
-  Widget, Workshop Governance, Blob, Scripts App).
-- Repository checks pass serially through the verification slot: `pnpm typecheck`,
-  `pnpm validate:module-boundaries`, `pnpm validate:unused`, and Database
-  `db:check` (17 migrations) and `db:verify-current-lineage`.
-
-M2 verification evidence (2026-10-26, uncommitted working tree on the same
-branch):
-
-- Package suites pass: Domain 454, Rules 209 (syntax/module/nesting cases with
-  look-alike text, editor-blocking and import-warning severities, located
-  submission findings), Editor 815 (script create/edit/save, flag on and off for
-  Editor entrypoints and WebMCP, import of one script with visible normalization,
-  folder, invalid-field and non-NFC rejection, dropped host ID, script reads,
-  reorder and the 1 MiB entry budget against PGlite), Review 262 (script field,
-  button and data-replacement diffs, script sections, inert modal), Publication
-  241, Registry 760 (v3 contracts, script inventory and inert entry modal),
-  Validation 159, verification tooling 396 and Workshop App 1,951 including a
-  cross-boundary test that publishes a worldbook, Regex and two-script package
-  through the Publication harness and checks the hostile-reader verified signed
-  `.dymod`, the ReleaseDocument v3 from the real projector, the composed Index v5
-  (`scriptEntries: 2`) and the `script` release-entry rows.
-- HTTP authoring mutations accept script commands without consulting the flag;
-  the flag is evaluated only for the Editor page and falls back to false.
-- Repository checks pass serially through the verification slot: `pnpm typecheck`,
-  `pnpm lint`, `pnpm validate:module-boundaries`, `pnpm validate:unused` and the
-  Editor capability browser suite (38 tests).
-
-M3 verification evidence (2026-10-27, uncommitted working tree on the same
-branch):
-
-- Package suites pass: Domain 464 (literal shipped snapshot v5 and host v8
-  bytes, plan v2 and frame v2 against the shipped v1 schema, observation of
-  Helper defaults, coercion, folders and unreadable collections), Rules 209
-  (signed script material for a plan v2), Tavern Runtime 546 and Previewer 1,164.
-- Tavern Runtime drives the controller, adapter and owner bridge against a host
-  fixture modelling Helper's schemas, synchronous collection setter with
-  asynchronous `writeExtensionField` saves, master switch, global/preset ID
-  conflicts and SillyTavern `merge-attributes`/`get`: a mixed first install
-  writes scripts after character Regex and before the Worldbook and is durable
-  before Helper runs it; same-release `preserve-current` keeps code, buttons and
-  `data`; upgrade, downgrade and explicit restore replace them; uninstall removes
-  only managed scripts and leaves unrelated scripts, folders and unknown fields;
-  foreign scripts with the same name, code or ID are never adopted; a rewritten
-  ID is recovery drift and is neither adopted nor deleted; HTTP failure and
-  unconfirmed readback are partial applies that never reach Helper; startup
-  `data` and button changes after the confirmed write are local; an unsaved
-  Helper change refuses the write as stale; the master switch is read, never
-  changed; a host without Helper's collection API rejects a script plan before
-  writing. Ledger v1/v2 literal bytes still decode.
-- Previewer: card-file and Tavern projections of one stored collection agree;
-  scripts are claimed only through the captured Ledger; the content workspace
-  and field diff show local `data` and buttons whole and restore them; enabled
-  but not running scripts and version replacement of local changes are shown in
-  typed en/zh copy; plans order scripts after entity and Regex entries, use the
-  author default and are rejected (`target-scripts-unsupported`) for a host
-  without script coverage; the bridge sends only script plans in frame v2.
-- Repository checks pass serially through the verification slot: `pnpm typecheck`,
-  `pnpm lint`, `pnpm validate:module-boundaries`, `pnpm validate:unused`, the
-  Previewer browser suite (20 tests) and the built Scripts/Tavern runtime suite
-  `turbo run test:workshop-runtime` (44 tests). The native installation
-  acceptance against a disposable SillyTavern was not run (M4).
-
-M4 verification evidence (2026-10-27, uncommitted working tree on the same
-branch); the [readiness](#readiness) section summarizes what it establishes:
-
-- Native script acceptance (`pnpm --filter @daoyuan/tavern-runtime test:e2e:install
-  install-scripts`, signed inputs from `apps/workshop/tooling/testing/script-install-fixture.ts`)
-  passes against a disposable SillyTavern 1.19.0 with Tavern Helper `cee1fb45`, and
-  the creator acceptance (`install-native`) passes for all four opening versions.
-- Fixes found by M4: the realm-dependent script `data` check (every capture of a
-  character with Helper scripts failed on the real host), the Index writer's
-  version selection (deployment order), and the Workers composer failure that
-  M1's extra recovery candidate caused.
-- A probe running readers archived from the pre-feature commit against current
-  bytes, and current readers against bytes from the earlier writers, matches the
-  expected acceptances and rejections in every case.
-- Repository checks pass serially through the verification slot: `pnpm check`
-  (static 100/100 tasks, tests 50/50), `pnpm validate:catalog-versions`,
-  `pnpm peers check`, `pnpm verify:local` (including `test:workshop-runtime` 44,
-  navigation suites, database checks, `pnpm build` and the Cloudflare preview
-  suite), `pnpm test:e2e:capabilities` and `pnpm test:e2e:workshop-composition`.
-
-Entry-content (Option A) re-verification evidence (2026-10-27, uncommitted
-working tree on the same branch), after the unshipped script versions took the
-[entry-content tag](./workshop-entry-content-contract.md#6-lineage-by-lineage-migration-option-a):
-
-- Native acceptance (`pnpm --filter @daoyuan/tavern-runtime test:e2e:install`)
-  passes 5/5 against a disposable SillyTavern 1.19.0 with Tavern Helper
-  `cee1fb45`, and again 5/5 with `0af42106` (`cee1fb45` plus a bundle, an
-  upload feature and editor settings): in each run the creator suite on all
-  four opening versions, its frame v1 read through the frame codec, and the
-  script suite with plan packages tagged 2 against ReleaseDocument v3.
-- Readers archived from the pre-feature commit `9ff6facc7` accept the current
-  writers' scriptless bytes: frame v1, a compact Index v4, ReleaseDocument v2
-  and Manifest v2 (including end-to-end transport verification of the decoded
-  frame's plan, signed descriptor, Index and artifacts) and Ledger v2. They
-  reject frame v2, Index v5, ReleaseDocument v3, Manifest v3 and Ledger v3. The
-  earlier frame, Ledger and Index writers produce the same bytes (the Index
-  after canonical JSON) as the current ones, which read them as entry-content 1.
-- Repository checks pass serially through the verification slot after each
-  milestone: `pnpm check:static` (100/100 tasks) and `pnpm test` (50/50).
-
 ## Deployment order and rollback
 
-Run this sequence within the selected environment. It is the
-[entry-content Option A order](./workshop-entry-content-contract.md#7-deployment-and-version-skew):
+Run this sequence within the selected environment. It follows
+[entry-content down-level emission](./workshop-entry-content-contract.md#36-down-level-emission-the-one-older-version-policy):
 unshipped script versions carry an entry-content tag and are written down-level
 whenever their content is entry-content 1. The planned combined release also
 includes the capacity writer, so all new release approvals must wait for the
@@ -698,46 +502,6 @@ Rollback constraints:
 
 ## Readiness
 
-Implemented: the original script-support behavior, behind the Editor flag for
-authoring entrypoints only. The accepted 2026-11-03 reference-assets amendment is
-not part of this delivery evidence and remains implementation pending. Verified
-by M4 (2026-10-27):
-
-- Real host (re-run on 2026-10-27 after the entry-content reshape, passing with
-  Helper `cee1fb45` and again with `0af42106`). A disposable SillyTavern 1.19.0
-  with Tavern Helper `cee1fb45`
-  (`packages/tavern-runtime/e2e/install-scripts.spec.ts`, via the production
-  controller, verifier, adapter and owner bridge bound to a Helper script iframe)
-  installs a script-only and a mixed Worldbook/Regex/script package; Helper
-  starts each enabled script only after its `merge-attributes` write returned;
-  startup `data` and button changes persist through Helper as local changes;
-  Helper's own follow-up save drops a field its schema does not know; same-release
-  `preserve-current`, upgrade, downgrade and explicit restore behave as specified
-  under stable host IDs; Helper rewrites a managed ID that a global script took on
-  the next character switch, capture reports recovery, and recovery installs a new
-  copy without adopting or deleting the rewritten one; uninstall keeps unrelated
-  scripts and folders; a character whose scripts the user declined stores the
-  enabled script without running it.
-- The real host found that values the owner bridge clones through the script
-  iframe belong to that realm, which the script `data` check rejected, so every
-  capture of a character with Helper scripts failed. The plain-object rule now
-  has one realm-independent owner (`@daoyuan/schema/canonical-json`), and the
-  host fixture clones into a separate realm. The creator acceptance, whose cards
-  carry Helper scripts, passes again on all four opening versions.
-- Cross-version with real code (re-run on 2026-10-27 after the entry-content
-  reshape): readers archived from the pre-feature commit accept the current
-  scriptless frame v1, compact Index v4, ReleaseDocument v2, Manifest v2 and
-  Ledger v2 for content within the older capacity limits; they reject frame v2,
-  Index v5, ReleaseDocument v3,
-  Manifest v3, host messages v9, snapshot v6 and Ledger v3. Current readers
-  accept the earlier frame, host-message, Ledger and Index writers' bytes.
-  Historical Draft/Submission/Manifest/ReleaseDocument/Index bytes keep their
-  literal-byte tests.
-- Cross-capability: the App publication test publishes a mixed package through
-  Validation, Review and Publication to a verified `.dymod`, ReleaseDocument v3,
-  Index v5 and `script` release rows; Editor, Review, Registry and Previewer
-  suites cover authoring, diff, presentation and planning.
-
 Validation closure defect (found and fixed 2026-10-27): since `f21bef889` the
 active validation ruleset `2026-10-26.v1` ran Rules `archive.submission-closure`
 v2 with script entries counted as Worldbook entries (Worldbook order group,
@@ -781,5 +545,5 @@ preview and installation evidence against host fixtures that model the recorded
 native sources, and M4 runs the installation lifecycle against a real
 SillyTavern with Tavern Helper and checks shipped readers against the new
 bytes. Deployment evidence does not exist until the sequence above runs.
-Script Review remains separately pending. Package ownership does not change
+Package ownership does not change
 shipped bytes or compatibility.

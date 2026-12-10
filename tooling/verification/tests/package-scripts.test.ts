@@ -109,7 +109,7 @@ function hashedFiles(tasks: readonly DryRunTask[], taskId: string): Set<string> 
 
 const upstreamStylesheet = resolve(root, 'packages/ui/src/styles/tokens.css');
 
-const verificationTestTasks = ['test:repo-config', 'test:repo-tasks', 'test:repo-sources'];
+const verificationTestTasks = ['test:repo-config', 'test:repo-tasks', 'test:repo-sources', 'test:repo-docs'];
 const testTasks = ['test:unit', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
 const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
 
@@ -666,6 +666,9 @@ describe('monorepo operational safety', () => {
     // Pre-commit narrows the suites to the tests that import a changed file;
     // pre-push and CI run them whole through `pnpm check`.
     expect(preCommitHook).toContain('pnpm check:related');
+    // The message hook runs the checker directly, so a commit made before the install finished still reads it.
+    expect(readFileSync(resolve(root, '.husky/commit-msg'), 'utf8'))
+      .toBe('node tooling/verification/commit-message/check.mjs "$1"\n');
     expect(rootPackage.scripts?.['check:related']).toBe('tsx tooling/verification/check-affected.ts --related');
     expect(rootPackage.scripts?.check).toBe('pnpm check:static && pnpm check:test');
     expect(complete.split(/\s+/u)).toEqual(expect.arrayContaining([...staticTasks, ...testTasks]));
@@ -1037,7 +1040,7 @@ describe('monorepo operational safety', () => {
 
   it('runs native lint smoke only at the end of the local push gate', () => {
     // Each Verification test task runs only its own Vitest project.
-    for (const task of ['test:unit', 'test:repo-config', 'test:repo-tasks', 'test:repo-sources', 'test:smoke:native-lint']) {
+    for (const task of ['test:unit', 'test:repo-config', 'test:repo-tasks', 'test:repo-sources', 'test:repo-docs', 'test:smoke:native-lint']) {
       expect(verificationPackage.scripts?.[task], task)
         .toBe(`vitest run --config vitest.config.ts --project ${task.slice('test:'.length)}`);
     }

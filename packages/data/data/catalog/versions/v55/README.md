@@ -1,13 +1,8 @@
 # Catalog v5.5
 
-Wiki `v55` selects the complete `data/cards/5.5.5/source.json` extracted from
-the user-supplied `v5.5.5_1.png`. The original decoded bytes and card names are
-preserved. [Card provenance](../../../cards/README.md) records the attachment
-and JSON hashes. `cover.png` retains the original PNG image chunks and pixels,
-removing only text metadata.
-
-The registration publishes v55 and selects it for the Wiki default and Term
-Widget `latest`. Historical versions remain available.
+Wiki `v55` is the 5.5 series. [Card provenance](../../../cards/README.md)
+records the exact card attachments and JSON hashes. `cover.png` retains the
+original PNG image chunks and pixels, removing only text metadata.
 
 ## 5.5.5 compatibility review
 

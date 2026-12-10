@@ -104,24 +104,8 @@ publication to the selected, authorized environment.
 
 Builtin Wiki Datasets carry the generated catalog into the Wiki Dataset KV
 namespace. Publish them after the generated catalog changes, from a
-full-history checkout with the changes committed:
-
-```bash
-pnpm -s daoyuan wiki publish --target preview            # Plan: unchanged | new | changed
-pnpm -s daoyuan wiki publish --target preview --apply    # Upload, select, start publication
-pnpm -s daoyuan wiki status --target preview             # Produced, selected and published
-```
-
-The [Wiki Dataset runbook](./wiki-datasets.md) owns the rest: what the
-commands need, how to check and time a publication, its signals, rebuild,
-retention and takedown, and the Workshop side (images, hand-written and
-generated pages).
-
-**Builtin references in the Wiki SDK.** The WikiSummaryAgent reads builtin
-content from the SDK, not from the Wiki. After the generated catalog changes,
-run `pnpm -s daoyuan wiki export-references`, commit the tree in the SDK
-checkout, then publish and select that commit
-([runbook](./wiki-datasets.md#workshop-content)).
+full-history checkout with the changes committed. The
+[Wiki Dataset runbook](./wiki-datasets.md) owns the commands.
 
 **New game version: publish, then deploy.** Registering a version remains a
 Content change and a Wiki deployment. Commit the registration and generated
@@ -158,8 +142,6 @@ as edits; ordinary merges retain the source timestamp. Each merge parent is
 compared with exact-rename detection, so an edit on one branch retains its date
 when another branch moves that input. Rebuilding unchanged inputs must preserve
 the committed catalog bytes.
-Package moves previously caused timestamp-only drift in 24 files (#409), because
-the lookup stopped at the new path's creation rather than its content history.
 
 Use a full-history checkout for maintenance and Scripts releases (CI checkout:
 `fetch-depth: 0`). Shallow checkouts, source exports without Git, and inputs not

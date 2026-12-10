@@ -20,7 +20,10 @@ A boundary is current-only when its writer, complete byte set, reference/index c
 are regenerated from the same checkout and switched as one release, with no supported path that
 feeds an earlier artifact to the new reader. Recovery from stale bytes is regeneration or a
 failed-closed response, not in-process migration. A proposal to add a historical reader must first
-document the concrete mixed-lifecycle path and retention window.
+document the concrete mixed-lifecycle path and retention window. Current-only is not a rollback
+protocol: if an artifact moves to a mutable key, staged rollout or independent consumer, reclassify
+its lifecycle and design reader-first deployment, dual writing, a new keyspace or a bounded
+historical-reader window from evidence.
 
 ### [S2.2] Catalog generated artifacts use current-only codecs
 
