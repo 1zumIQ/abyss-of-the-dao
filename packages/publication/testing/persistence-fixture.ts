@@ -111,6 +111,18 @@ const ids = {
   secondScriptEntry: '019b1022-8a8e-7a86-96e8-3d458ac38119',
 } as const;
 
+/** The rejected Submission the fixture's approved work item revises. */
+const rejectedSourceIds = {
+  workItem: '019b1022-8a8e-7a86-96e8-3d458ac38120',
+  draft: '019b1022-8a8e-7a86-96e8-3d458ac38121',
+  snapshot: '019b1022-8a8e-7a86-96e8-3d458ac38122',
+  validationRun: '019b1022-8a8e-7a86-96e8-3d458ac38123',
+  submission: '019b1022-8a8e-7a86-96e8-3d458ac38124',
+  privateObject: '019b1022-8a8e-7a86-96e8-3d458ac38125',
+  sourceUploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac38126',
+  sourceUploadRequest: '019b1022-8a8e-7a86-96e8-3d458ac38127',
+} as const;
+
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 
 const packageId = `mod:${publisherId}.snow`;
@@ -1105,6 +1117,144 @@ async function seedPublicationAsset(
   return facts;
 }
 
+/** Copies one fixture row under new identities; seeding only, inside replica writes. */
+async function copyFixtureRow(
+  table: string,
+  keyColumn: string,
+  key: string,
+  overrides: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  await testDatabase.database.query(`
+    insert into ${table}
+    select (jsonb_populate_record(null::${table}, to_jsonb(source) || $2::jsonb)).*
+    from ${table} as source
+    where ${keyColumn} = $1
+  `, [key, JSON.stringify(overrides)]);
+}
+
+/**
+ * Seeds the rejected Submission that the fixture's approved work item
+ * revises, with its own frozen Draft, snapshot and run. Its image is either
+ * the one the revision inherited (`same`) or an earlier image under the same
+ * asset ID that the revision replaced (`changed`). Call after seedPublicationAsset.
+ */
+async function seedRejectedRevisionSource(
+  facts: Awaited<ReturnType<typeof publicationAssetFacts>>,
+  image: 'same' | 'changed',
+): Promise<Readonly<{
+  submissionId: string;
+  draftId: string;
+  privateObjectId: string;
+  metadata: typeof facts.metadata;
+}>> {
+  const source = rejectedSourceIds;
+  const changedSha256 = 'c'.repeat(64);
+  const metadata = image === 'same'
+    ? facts.metadata
+    : {
+        ...facts.metadata,
+        blobId: `sha256:${changedSha256}`,
+        sha256: changedSha256,
+        byteLength: facts.metadata.byteLength + 1,
+      };
+  const privateObjectId = image === 'same' ? ids.privateObject : source.privateObject;
+  const database = testDatabase.database;
+  await withReplicaFixtureWrites(database, async () => {
+    await copyFixtureRow('workshop_package_version_workflows', 'work_item_id', ids.workItem, {
+      work_item_id: source.workItem,
+      status: 'rejected',
+      created_at: '2026-07-18T00:00:00.000Z',
+      updated_at: '2026-07-18T12:00:00.000Z',
+      completed_at: '2026-07-18T12:00:00.000Z',
+    });
+    await copyFixtureRow('workshop_authoring_drafts', 'draft_id', ids.draft, {
+      draft_id: source.draft,
+      work_item_id: source.workItem,
+    });
+    await copyFixtureRow('workshop_validation_snapshots', 'snapshot_id', ids.snapshot, {
+      snapshot_id: source.snapshot,
+      work_item_id: source.workItem,
+      draft_id: source.draft,
+    });
+    await copyFixtureRow('workshop_validation_runs', 'validation_run_id', ids.validationRun, {
+      validation_run_id: source.validationRun,
+      snapshot_id: source.snapshot,
+    });
+    await copyFixtureRow('workshop_submissions', 'submission_id', ids.submission, {
+      submission_id: source.submission,
+      work_item_id: source.workItem,
+      validation_run_id: source.validationRun,
+      submitted_at: '2026-07-18T06:00:00.000Z',
+    });
+    await database.query(`
+      update workshop_package_version_workflows
+      set revised_from_submission_id = $2
+      where work_item_id = $1
+    `, [ids.workItem, source.submission]);
+    if (image === 'changed') {
+      const pathname = `packages/${ids.packageRecord}/drafts/${source.draft}/assets/${source.privateObject}/${changedSha256}.webp`;
+      await copyFixtureRow('workshop_image_upload_intents', 'upload_intent_id', ids.sourceUploadIntent, {
+        upload_intent_id: source.sourceUploadIntent,
+        client_request_id: source.sourceUploadRequest,
+        draft_id: source.draft,
+        private_object_id: source.privateObject,
+        declared_byte_length: metadata.byteLength,
+      });
+      await copyFixtureRow('workshop_private_image_objects', 'private_object_id', ids.privateObject, {
+        private_object_id: source.privateObject,
+        source_upload_intent_id: source.sourceUploadIntent,
+        pathname,
+        blob_url: `https://private.example/${pathname}`,
+        blob_id: metadata.blobId,
+        sha256: metadata.sha256,
+        byte_length: metadata.byteLength,
+        reference_count: 1,
+      });
+      await database.query(`
+        update workshop_profile_usage
+        set unpublished_private_blob_bytes = unpublished_private_blob_bytes + $2
+        where profile_id = $1
+      `, [ids.profile, metadata.byteLength]);
+      // The rejected Submission froze the earlier image under the same asset ID.
+      await database.query(`
+        update workshop_validation_runs
+        set submission_candidate_envelope = jsonb_set(
+          jsonb_set(
+            submission_candidate_envelope,
+            array['data', 'assets', $2, 'blobId'],
+            to_jsonb($3::text)
+          ),
+          array['data', 'assets', $2, 'source'],
+          submission_candidate_envelope #> array['data', 'assets', $2, 'source'] || $4::jsonb
+        )
+        where validation_run_id = $1
+      `, [source.validationRun, facts.assetId, metadata.blobId, JSON.stringify({
+        privateObjectId: source.privateObject,
+        blobId: metadata.blobId,
+        sha256: metadata.sha256,
+        byteLength: metadata.byteLength,
+      })]);
+    } else {
+      await database.query(`
+        update workshop_private_image_objects
+        set reference_count = reference_count + 1
+        where private_object_id = $1
+      `, [ids.privateObject]);
+    }
+    await database.query(`
+      insert into workshop_submission_private_image_references (
+        submission_id, asset_id, private_object_id, blob_id
+      ) values ($1, $2, $3, $4)
+    `, [source.submission, ids.asset, privateObjectId, metadata.blobId]);
+  });
+  return Object.freeze({
+    submissionId: source.submission,
+    draftId: source.draft,
+    privateObjectId,
+    metadata,
+  });
+}
+
 /**
  * One synthetic v1 catalog package: four available releases of forty
  * worldbook entries each, so the padding is as object-dense as a production
@@ -1680,6 +1830,7 @@ export {
   testDatabase,
   fixtureEntryContentBytes,
   seedPublicationAsset,
+  seedRejectedRevisionSource,
   seedCatalogHeavyApprovalPlan,
   seedStoredSharedImage,
   recordRegistryReleaseHandoff,

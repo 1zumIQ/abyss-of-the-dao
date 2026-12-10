@@ -14,6 +14,7 @@ import {
   everyTaskInput,
   isRelatableFile,
   relatedPlan,
+  relatedTestEnvironment,
   skippedInput,
   type DryRunTask,
 } from '../check-affected.ts';
@@ -323,5 +324,23 @@ describe('related gate plan', () => {
         expect(files.filter((file) => file.startsWith(`${directory}/`)).every(isRelatableFile)).toBe(true);
       }
     }), { numRuns: 300, seed: 20261208 });
+  });
+});
+
+describe('related gate test environment', () => {
+  it('keeps a test fixture repository out of the committing repository', () => {
+    const committing = mkdtempSync(join(tmpdir(), 'related-committing-'));
+    const fixture = mkdtempSync(join(tmpdir(), 'related-fixture-'));
+    directories.push(committing, fixture);
+    const clean = relatedTestEnvironment(process.env);
+    for (const cwd of [committing, fixture]) execFileSync('git', ['init', '--quiet'], { cwd, env: clean });
+    writeFileSync(join(fixture, 'fixture.txt'), 'fixture\n');
+    // A commit hook exports the committing repository's index to every child.
+    const hook = { ...process.env, GIT_INDEX_FILE: join(committing, '.git/index') };
+
+    execFileSync('git', ['add', 'fixture.txt'], { cwd: fixture, env: relatedTestEnvironment(hook) });
+    const staged = (cwd: string) => execFileSync('git', ['ls-files'], { cwd, encoding: 'utf8', env: clean }).trim();
+    expect(staged(committing)).toBe('');
+    expect(staged(fixture)).toBe('fixture.txt');
   });
 });
