@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import {
@@ -35,7 +35,11 @@ afterEach(() => vi.unstubAllGlobals());
 /** The search delays run on this virtual clock. */
 let test: TestRunner;
 beforeEach(() => { test = makeTestRunner(); });
-afterEach(() => test.dispose());
+// Unmount first: work the tree starts on its way out still needs the runtime.
+afterEach(async () => {
+  cleanup();
+  await test.dispose();
+});
 
 
 const QINGFENG = { discordId: '123456789012345678', publisherId: 'pub_v1_qingfeng', displayName: '清风', username: 'qingfeng' };

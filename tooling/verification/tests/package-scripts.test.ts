@@ -869,15 +869,22 @@ describe('monorepo operational safety', () => {
   });
 
   it('widens the affected gate when its filter would skip a changed input', () => {
-    const dryRun = (filters: readonly string[]) => (JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
-      'run', ...staticTasks, ...testTasks, ...filters, '--dry=json',
+    const gate = (flags: readonly string[]) => execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+      'run', ...staticTasks, ...testTasks, ...flags,
     ], {
       cwd: root,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
-    })) as { tasks: DryRunTask[] }).tasks;
-    const graph = dryRun([]);
+    });
+    const graph = (JSON.parse(gate(['--dry=json'])) as { tasks: DryRunTask[] }).tasks;
+    // Cache keys come from the one dry run above. Which tasks a filter selects
+    // is in Turbo's task graph, which it prints without hashing a file.
+    const selectedBy = (filters: readonly string[]) => new Set(Array.from(
+      gate([...filters, '--graph']).matchAll(/"\[root\] ([^"]+#[^"]+)"/gu),
+      (node) => node[1]!,
+    ));
+    expect(selectedBy([])).toEqual(new Set(graph.map(({ taskId }) => taskId)));
     // Knip reads the root agent hooks, GitHub workflows and .gitignore; the CLI
     // suite imports every declaration, which reads its App's Wrangler file.
     expect([...hashedFiles(graph, '@daoyuan/verification#validate:unused')]).toEqual(expect.arrayContaining(
@@ -887,9 +894,11 @@ describe('monorepo operational safety', () => {
       ['apps/wiki/wrangler.jsonc', 'tooling/data-operations/daoyuan.config.ts'].map((file) => resolve(root, file)),
     ));
     // A change to a workspace selects it and its dependents, as `...[<base>]` does.
-    const skippedBy = (file: string, workspace: string) => skippedInput([file], graph, new Set(
-      dryRun([`--filter=...${workspace}`, '--filter=@daoyuan/verification']).map(({ taskId }) => taskId),
-    ));
+    const skippedBy = (file: string, workspace: string) => skippedInput(
+      [file],
+      graph,
+      selectedBy([`--filter=...${workspace}`, '--filter=@daoyuan/verification']),
+    );
     expect(skippedBy('tooling/verification/lint.mjs', '@daoyuan/verification')).toMatch(/#lint, which the filter skips$/u);
     expect(skippedBy('apps/wiki/daoyuan.config.ts', '@daoyuan/wiki'))
       .toBe('apps/wiki/daoyuan.config.ts is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
@@ -898,8 +907,7 @@ describe('monorepo operational safety', () => {
     expect(skippedBy('apps/scripts/wrangler.jsonc', '@daoyuan/scripts'))
       .toBe('apps/scripts/wrangler.jsonc is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
     expect(skippedBy('packages/schema/src/text.ts', '@daoyuan/schema')).toBeNull();
-  // Three Turbo dry runs of every task; under a fully uncached check they wait for the suites' I/O.
-  }, 120_000);
+  });
 
   it('caches the generated preview fixture but always checks external fixtures', () => {
     const fixturePath = 'DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH';
