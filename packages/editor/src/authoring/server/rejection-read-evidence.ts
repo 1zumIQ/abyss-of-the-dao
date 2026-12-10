@@ -36,7 +36,11 @@ export function decodeAuthoringRejection(evidence: AuthoringRejectionEvidence) {
         'Workshop rejection details do not match the decision',
       );
     }
-    return { reason: details.reason, feedback: details.feedback };
+    return {
+      reason: details.reason,
+      feedback: details.feedback,
+      decidedAt: evidence.decidedAt,
+    };
   } catch (cause) {
     if (cause instanceof WorkshopAuthoringReadModelError) throw cause;
     return authoringReadIntegrityFailure(
