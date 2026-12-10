@@ -198,7 +198,11 @@ Before merging code that can show a user a failure or fail a background run:
     names its kind. After `pnpm build:cloudflare`,
     `pnpm --filter @daoyuan/workshop test:worker-entries` boots both built
     Workers in workerd and constructs every Durable Object and Agent, starts
-    every Workflow and calls every entrypoint; add a new entrypoint to its list.
+    every Workflow and calls every entrypoint; add a new entrypoint to its list
+    and a new Workflow to its expected reports. A Workflow started with an empty
+    payload must report the rejection once, under its operation and a named
+    kind; an Agent Workflow is rejected by the Agents SDK before its run. The
+    Workers' output stays captured unless the probe fails.
     `pnpm verify:local` runs it after the build.
 
 ## Capability and delivery ownership
@@ -711,6 +715,17 @@ properties and cause; their stack is the caller's. Serialization is bounded to
 depth 8, 16 KiB strings and 50 keys or items per object, and marks circular
 references. It reads data properties and the engine accessors for V8 `stack` and
 DOMException `message`, never an application getter.
+
+A Zod error contributes its issues once: `properties.issues` lists each issue's
+`path`, `code`, `expected` type and Zod `message`, and the error's `message` (and
+its stack header) is the issue count. Zod's own `_zod` internals and the issues'
+other fields, which can carry the parsed input (`input`, `received`, `keys`,
+`params`), are left out. The projection is Zod-specific on purpose: no general
+key rule marks library internals, since an underscore also starts Effect's
+`_tag` and Zod's useful `issues` are as non-enumerable as `_zod`. Sentry needs
+no counterpart: ExtraErrorData reads enumerable properties only, and a Zod 4
+error has none beside its name and message, so nothing of `_zod` reaches an
+event and the issues arrive as the linked exception's value.
 
 Credentials stay out of telemetry. Properties whose names contain
 authorization, cookie, password, secret, token, API key, credential, private key,
