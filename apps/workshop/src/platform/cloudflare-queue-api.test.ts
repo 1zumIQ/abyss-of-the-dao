@@ -46,7 +46,9 @@ describe('the Cloudflare Queue API deadline', () => {
           .finally(() => { settled = true; });
         const rejection = pending.catch((error: unknown) => error);
 
-        await test.advance(await test.nextWakeUp() - 1);
+        const deadline = await test.nextWakeUp();
+        expect(deadline).toBe(30_000);
+        await test.advance(deadline - 1);
         expect(settled).toBe(false);
         await test.advance(1);
 
@@ -72,7 +74,9 @@ describe('the Cloudflare Queue API deadline', () => {
       const failure = pushWorkshopCloudflareQueueMessage(configuration, 'queue-id', { kind: 'wake' }, {}, fetchImplementation, test.runner)
         .catch((error: unknown) => error);
 
-      await test.advance(await test.nextWakeUp());
+      const deadline = await test.nextWakeUp();
+      expect(deadline).toBe(30_000);
+      await test.advance(deadline);
 
       expect(projectWorkshopCloudflareQueueApiFailure(await failure)).toEqual({
         kind: 'WorkshopCloudflareQueueApiError', code: 'QUEUE_PUSH_REQUEST_FAILED', phase: 'push',

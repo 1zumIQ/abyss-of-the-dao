@@ -1,6 +1,11 @@
 import 'server-only';
 
-import type { OperationAttributes, OperationSpan } from '#monitoring/control-flow';
+import type {
+  ActiveOperationSpan,
+  CapturedAsyncContext,
+  OperationAttributes,
+  OperationSpan,
+} from '#monitoring/control-flow';
 
 /** No second tracing SDK; retain the same result and rejection contract. */
 export async function traceOperation<Result>(
@@ -11,12 +16,12 @@ export async function traceOperation<Result>(
   return operation();
 }
 
-/** No span to make active: `start` is not called, and the caller runs the work where it is. */
+/** No span to make active: no `enter`, so the work runs where it is. */
 export function startActiveOperationSpan(
   _name: string,
-  _start: () => void,
+  _captureContext: () => CapturedAsyncContext,
   _attributes?: OperationAttributes,
-): OperationSpan {
+): ActiveOperationSpan {
   return { end: () => undefined };
 }
 

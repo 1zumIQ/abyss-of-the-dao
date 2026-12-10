@@ -217,8 +217,14 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
         }, context);
         if (recorded !== 'passed') throw failed(reason ?? `${step.check} ${recorded}`);
       });
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- context.steps.run already recorded this failure with its message as the step's detail; the check is reported failed below and later checks depend on it.
-    } catch {}
+    } catch (error) {
+      // The step recorder logged this failure as the step's detail. A check
+      // that passed before its result could be recorded has not passed.
+      if (status === 'passed') {
+        status = 'failed';
+        reason = `${step.check} passed but its result could not be recorded: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    }
     // A step that threw before recording (the child could not start) reads its run, if any.
     status ??= runId ? checkStatusOfRun(await summarizeRun(context.repositoryRoot, context.environment, runId)) : 'failed';
     if (status === 'passed') previous[step.check] = { evidence };

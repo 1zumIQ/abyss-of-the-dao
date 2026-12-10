@@ -96,7 +96,7 @@ async function readJsonBody(response: Response): Promise<unknown> {
   }
 }
 
-/** What a request rejects with when its deadline passes: the platform's own timeout failure. */
+/** What a request rejects with when its deadline passes: the failure `AbortSignal.timeout` gave. */
 function requestTimedOut(): DOMException {
   return new DOMException('The operation was aborted due to timeout', 'TimeoutError');
 }
@@ -119,7 +119,9 @@ export function createCloudflareClient({
    * One exchange under a deadline on the runner's clock, from sending the
    * request to reading its body: when the deadline passes, the request's
    * signal aborts the fetch or the stalled body, and the request rejects with
-   * a `TimeoutError`, as a platform timeout did.
+   * a `TimeoutError`. That is what a platform timeout gave while waiting for
+   * the headers; one during the body read used to surface as an unreadable
+   * body and is now a `TimeoutError` too.
    */
   function exchange(path: string, init: RequestInit): Promise<Readonly<{ response: Response; body: unknown }>> {
     const headers = new Headers(init.headers);
@@ -128,7 +130,7 @@ export function createCloudflareClient({
       try: async (signal) => {
         const response = await fetchImplementation(`${accountUrl}${path}`, { ...init, headers, signal });
         const body = await readJsonBody(response).catch((error: unknown) => {
-          throw new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: the response could not be read`, { cause: error });
+          throw new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: HTTP ${response.status}, the response could not be read`, { cause: error });
         });
         return { response, body };
       },

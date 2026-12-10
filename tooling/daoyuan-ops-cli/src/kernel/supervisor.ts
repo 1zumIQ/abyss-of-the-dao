@@ -595,8 +595,6 @@ async function superviseRun(
     if (targetRun.interrupted) interrupted = true;
   }
   run.log.end();
-  // An unwritable run log reaches the CLI's failure envelope instead of an envelope pointing at a broken log.
-  await finished(run.log);
 
   const status = fanOut
     ? worstStatus(Object.values(results).map((result) => result.status))
@@ -632,5 +630,9 @@ async function superviseRun(
     ...(fanOut ? { data: { targets: results } } : single?.data === undefined ? {} : { data: single.data }),
   };
   await progress.finish(envelope, interrupted);
+  // The run's outcome and envelope stand; a run log that could not be written is reported beside them.
+  await finished(run.log).catch((error: unknown) => {
+    process.stderr.write(`[warn] Could not write the run log ${run.logPath}: ${redactCliText(error instanceof Error ? error.message : String(error))}\n`);
+  });
   return envelope;
 }
