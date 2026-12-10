@@ -303,14 +303,11 @@
     {
       "files": [
         "apps/wiki/src/platform/providers/cloudflare/wiki-datasets.ts",
-        "apps/workshop/src/platform/cloudflare-queue-api.ts",
-        "packages/applause/src/client/client-store-contract.ts",
         "packages/auth/src/browser/default-adapters.ts",
         "packages/editor/src/authoring/ui/state/draft-editor-provider.tsx",
         "packages/effect-kit/src/timer-port.ts",
         "tooling/daoyuan-ops-cli/src/kernel/testing/fixture-operation.ts",
-        "tooling/daoyuan-ops-cli/src/kernel/testing/scripted-daoyuan.mjs",
-        "tooling/response-store/src/cloudflare.ts"
+        "tooling/daoyuan-ops-cli/src/kernel/testing/scripted-daoyuan.mjs"
       ],
       "rules": {
         "daoyuan-effect/no-raw-timers": "off"

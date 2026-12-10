@@ -216,25 +216,16 @@ and `tooling/dev`. Test files and `src/**/testing` helpers are outside it, as
 are workspace `tooling` scripts and e2e fixtures, which run against real
 services in real time.
 
-The next override turns the rule off file by file. Each file is there for one
-of two reasons:
-
-- Its job is a platform timer: `packages/effect-kit/src/timer-port.ts`, the
-  `TimerPort` seam itself; the ops CLI fixtures that hang on purpose
-  (`src/kernel/testing/fixture-operation.ts`, `scripted-daoyuan.mjs`); and
-  the task hops that need the platform's own timer task to order work
-  (`packages/auth/src/browser/default-adapters.ts`,
-  `packages/editor/src/authoring/ui/state/draft-editor-provider.tsx`,
-  `apps/wiki/src/platform/providers/cloudflare/wiki-datasets.ts`). A comment
-  at each call says why.
-- It still holds a raw deadline or timer type to move onto the kit:
-  `apps/workshop/src/platform/cloudflare-queue-api.ts` and
-  `tooling/response-store/src/cloudflare.ts` (`AbortSignal.timeout` on a
-  fetch), and `packages/applause/src/client/client-store-contract.ts` (a
-  timer handle type in its injected-timer options). Remove the file from the
-  list when you move it.
-
-Add a file only for the first reason. Then run `pnpm --filter <workspace> lint`.
+The next override turns the rule off file by file, for code whose job is a
+platform timer: `packages/effect-kit/src/timer-port.ts`, the `TimerPort` seam
+itself; the ops CLI fixtures that hang on purpose
+(`src/kernel/testing/fixture-operation.ts`, `scripted-daoyuan.mjs`); and the
+task hops that need the platform's own timer task to order work
+(`packages/auth/src/browser/default-adapters.ts`,
+`packages/editor/src/authoring/ui/state/draft-editor-provider.tsx`,
+`apps/wiki/src/platform/providers/cloudflare/wiki-datasets.ts`). A comment at
+each call says why. Add a file there only for that reason. Then run
+`pnpm --filter <workspace> lint`.
 
 ## Diagnostic compatibility
 
