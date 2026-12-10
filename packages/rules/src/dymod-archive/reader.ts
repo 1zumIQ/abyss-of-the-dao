@@ -356,6 +356,7 @@ export async function verifyDymodArchiveSnapshot(
       { cause: error },
     );
   } finally {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasing a reader whose result or verification failure is already decided above
     await zipReader.close().catch(() => undefined);
   }
 }

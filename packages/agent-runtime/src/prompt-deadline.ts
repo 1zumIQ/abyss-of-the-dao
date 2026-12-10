@@ -61,10 +61,9 @@ export async function promptWithDeadline<Schema extends z.ZodObject>(
       const { submissionId } = error as Error & Readonly<{ submissionId: string }>;
       try {
         await agent.cancelSubmission(submissionId, AGENT_PROMPT_DEADLINE_REASON);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Think's own cancel-on-timeout drops this failure too: the caller settles Think's timeout either way and cannot act on a cancellation that failed, even one that threw before it returned
       } catch {
-        // Dropped as Think's own cancel-on-timeout drops it: the caller still
-        // gets Think's timeout, which it settles, and has nothing to do with a
-        // cancellation that failed, even before it returned.
+        // See the directive above.
       }
     }
     throw error;

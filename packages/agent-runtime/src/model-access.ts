@@ -21,11 +21,21 @@ export type AgentModelAccess = Readonly<{
  */
 export type AgentModelEnv = object & Readonly<{ AI?: Ai; DAOYUAN_ENVIRONMENT: string }>;
 
-async function readKeyBinding(binding: unknown): Promise<unknown> {
-  if (typeof binding === 'string') return binding;
-  // A Secrets Store binding: its get() rejects while the store has no such secret.
+/** A provider key as read: its value, or none, with the store's rejection when it refused the read. */
+type AgentProviderKeyRead =
+  | Readonly<{ key: string }>
+  | Readonly<{ key: null; storeFailure?: unknown }>;
+
+async function readKeyBinding(binding: unknown): Promise<Readonly<{ value: unknown; storeFailure?: unknown }>> {
+  if (typeof binding === 'string') return { value: binding };
+  // A Secrets Store binding: its get() rejects while the store has no such secret, and with no
+  // other sign when the store itself fails, so the rejection is kept for a caller that needs the key.
   const secret = binding as Partial<SecretsStoreSecret> | null | undefined;
-  return typeof secret?.get === 'function' ? secret.get().catch(() => null) : null;
+  if (typeof secret?.get !== 'function') return { value: null };
+  return secret.get().then(
+    (value) => ({ value }),
+    (storeFailure: unknown) => ({ value: null, storeFailure }),
+  );
 }
 
 /**
@@ -38,10 +48,23 @@ export async function agentProviderKey(
   access: Pick<AgentModelAccess, 'keySecretPrefix'>,
   provider: AgentProvider,
 ): Promise<string | null> {
+  return (await readAgentProviderKey(env, access, provider)).key;
+}
+
+/**
+ * The provider key as {@link agentProviderKey} reads it, keeping the Secrets
+ * Store's rejection so a caller that needs the key can name it as the cause.
+ */
+export async function readAgentProviderKey(
+  env: object,
+  access: Pick<AgentModelAccess, 'keySecretPrefix'>,
+  provider: AgentProvider,
+): Promise<AgentProviderKeyRead> {
   const name = provider.apiKeySecret;
-  if (name === null || !name.startsWith(access.keySecretPrefix)) return null;
-  const key = await readKeyBinding(Reflect.get(env, name));
-  return typeof key === 'string' && key !== '' ? key : null;
+  if (name === null || !name.startsWith(access.keySecretPrefix)) return { key: null };
+  const { value, storeFailure } = await readKeyBinding(Reflect.get(env, name));
+  if (typeof value === 'string' && value !== '') return { key: value };
+  return storeFailure === undefined ? { key: null } : { key: null, storeFailure };
 }
 
 export function agentGatewayId(

@@ -69,8 +69,8 @@ async function prepareAll(
 
 function cancelPrepared(prepared: readonly Prepared[]): void {
   for (const { prepared: upload } of prepared) {
-    // Releasing unused uploads early is a courtesy; one that fails expires on
-    // the server, and the import already reports why it stopped.
+    // Releasing unused uploads early is a courtesy.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an upload whose release fails expires on the server, and the import already reports why it stopped
     void cancelEntryContentUpload(upload.uploadIntentId).catch(() => undefined);
   }
 }
