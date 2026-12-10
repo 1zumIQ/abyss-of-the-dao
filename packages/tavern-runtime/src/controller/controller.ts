@@ -452,6 +452,7 @@ export class WorkshopTavernController {
       this.#pendingActionCount -= 1;
       this.#emitPendingSessionInvalidation(emit);
     });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The queue only orders actions; this action's failure reaches its caller through the await below.
     this.#actionQueue = action.catch(() => undefined);
     await action;
   }

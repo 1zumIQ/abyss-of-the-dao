@@ -63,6 +63,7 @@ function findReporterBridge(start: Window | undefined): WorkshopFailureReporterB
     try {
       const bridge: unknown = Reflect.get(candidate, WORKSHOP_FAILURE_REPORTER_KEY);
       if (typeof bridge === 'function') return bridge as WorkshopFailureReporterBridge;
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Reading a cross-origin ancestor throws; such a window cannot hold the controller, so the search moves on.
     } catch {
       // A cross-origin ancestor cannot hold the controller.
     }
@@ -92,6 +93,7 @@ export function forwardToWorkshopFailureReporter(start: Window | undefined, fail
       ...failure.diagnostics,
       [FORWARDED_FAILURE_ID_FIELD]: failure.failureId,
     });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The bridge is the failure's only remote channel, so its own failure has nowhere to go; every caller has already logged the failure and its ID to the Console.
   } catch {
     // Remote diagnostics never replace the failure the surface handles.
   }

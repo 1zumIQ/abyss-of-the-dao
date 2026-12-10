@@ -198,6 +198,7 @@ export function createConsoleHostFailureReporter(label: string): HostFailureRepo
     try {
       const trace = correlationPattern.test(report.traceId) ? ` [trace=${report.traceId}]` : '';
       console.error(`[${label}] Tavern ${report.operation} failed${trace}`, report.error);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- This is the local reporter of last resort; a host Console that throws leaves nowhere else to write.
     } catch {
       // Diagnostics must not replace the already-handled failure.
     }
@@ -212,6 +213,7 @@ export function combineHostFailureReporters(
     for (const reporter of reporters) {
       try {
         reporter(report);
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The Console reporter runs first, so a remote reporter's failure leaves the failure logged locally with its trace.
       } catch {
         // Reporting never replaces the business result or another reporter.
       }
