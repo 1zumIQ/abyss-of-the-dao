@@ -356,13 +356,13 @@ it('records every run, and warns when the scheduled run or a late run had to pub
 });
 
 it.each([
-  ['an unbound namespace', publish, {}, 'publish_wiki_catalog'],
-  ['an unbound Wiki catalog pointer', publish, { namespaceOnly: true }, 'publish_wiki_catalog'],
-  ['an unknown task', { schemaVersion: 1, data: { task: 'rebuild' } }, { bound: true }, 'run_wiki_publication_workflow'],
+  ['an unbound namespace', publish, {}, 'publish_wiki_catalog', 'binding_missing'],
+  ['an unbound Wiki catalog pointer', publish, { namespaceOnly: true }, 'publish_wiki_catalog', 'binding_missing'],
+  ['an unknown task', { schemaVersion: 1, data: { task: 'rebuild' } }, { bound: true }, 'run_wiki_publication_workflow', 'input_invalid'],
   // An input queued before a run named its origin.
-  ['a publish run without an origin', { schemaVersion: 1, data: { task: 'publish' } }, { bound: true }, 'run_wiki_publication_workflow'],
-])('stops before any step on %s', async (_label, payload, options, operation) => {
-  const reported = captureFailureReports();
+  ['a publish run without an origin', { schemaVersion: 1, data: { task: 'publish' } }, { bound: true }, 'run_wiki_publication_workflow', 'input_invalid'],
+])('stops before any step on %s and names the rejection', async (_label, payload, options, operation, reason) => {
+  const records = captureRecords('error');
   const environment = 'bound' in options
     ? createNamespace().environment
     : 'namespaceOnly' in options ? { WIKI_DATASETS: createNamespace().binding } : {};
@@ -372,7 +372,7 @@ it.each([
   await expect(result).rejects.toThrow();
   expect(harness.calls).toEqual([]);
   expect(mocks.readSelections).not.toHaveBeenCalled();
-  expect(reported()).toEqual([operation]);
+  expect(records()).toMatchObject([{ operation, error: { kind: 'WikiPublicationWorkflowRejected', reason } }]);
 });
 
 const unlimited = new AbortController().signal;
