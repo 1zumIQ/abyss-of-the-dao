@@ -21,6 +21,11 @@ import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authori
 import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@daoyuan/validation/domain';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import { withSessionHistoryMarker, type SessionHistoryMarker } from '@daoyuan/workshop-client/browser/session-history';
+import { installWorkshopHistoryTracker } from '@daoyuan/workshop-client/browser/session-history-tracker';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { useDraftWebMcpStructuralAnchor } from '../webmcp/DraftWebMcpProvider';
 import {
   DraftEditorProvider,
@@ -29,6 +34,7 @@ import {
   useDraftSection,
   type DraftSectionController,
 } from './draft-editor-provider';
+import { messages } from '../messages';
 import type { DraftSectionAdapter } from './draft-mutation-coordinator';
 
 type Value = Readonly<{ text: string }>;
@@ -180,6 +186,11 @@ function installModelContext() {
   return activeTools;
 }
 
+/** The history state the Workshop tracker writes for an entry at `marker`. */
+function sessionStateAt(marker: SessionHistoryMarker): unknown {
+  return withSessionHistoryMarker(null, marker);
+}
+
 const sectionAdapter = (text: string): DraftSectionAdapter<Value> => ({
   load: async () => ({ revision: 1, value: { text } }),
   save: async (_value, revision) => ({ revision: revision + 1, changed: true }),
@@ -217,6 +228,97 @@ describe('DraftEditorProvider navigation saves', () => {
       expect(section.readSnapshot().state).toBe('clean');
     } finally {
       act(() => setClientLocale('en'));
+    }
+  });
+});
+
+describe('DraftEditorProvider held traversals', () => {
+  it('saves before a Back navigation and reports a replay the browser refuses', async () => {
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
+    // The reporter also records the failure in the page console.
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const refused = new DOMException('The destination entry is gone.', 'InvalidStateError');
+    const navigation = Object.assign(new EventTarget(), {
+      traverseTo: vi.fn(() => {
+        const committed = Promise.reject(refused);
+        return { committed, finished: committed };
+      }),
+    });
+    Object.defineProperty(window, 'navigation', { configurable: true, value: navigation });
+    try {
+      let section!: DraftSectionController<Value>;
+      function TraversalProbe() {
+        section = useDraftSection('basic', { revision: 1, value: { text: 'basic' } }, sectionAdapter('basic'));
+        return null;
+      }
+      render(<LocaleProvider><ToastProvider>
+        <DraftEditorProvider draftId="draft-traversal" revision={1}><TraversalProbe /></DraftEditorProvider>
+      </ToastProvider></LocaleProvider>);
+      act(() => section.update({ text: 'changed' }));
+
+      const back = Object.assign(new Event('navigate', { cancelable: true }), {
+        navigationType: 'traverse',
+        canIntercept: true,
+        destination: { sameDocument: true, key: 'previous-entry' },
+        info: undefined,
+      });
+      act(() => { navigation.dispatchEvent(back); });
+
+      expect(back.defaultPrevented).toBe(true);
+      await waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
+        subsystem: 'authoring',
+        operation: 'replay_draft_navigation',
+      }));
+      expect(navigation.traverseTo).toHaveBeenCalledWith('previous-entry', expect.anything());
+      expect(section.readSnapshot()).toMatchObject({ state: 'clean', value: { text: 'changed' } });
+    } finally {
+      Reflect.deleteProperty(window, 'navigation');
+      consoleError.mockRestore();
+    }
+  });
+
+  it('abandons a held Back navigation that another navigation supersedes, without a report', async () => {
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
+    // A report would also record the failure in the page console.
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Without the Navigation API the guard reads the session markers the tracker writes.
+    const tracker = installWorkshopHistoryTracker(window);
+    window.history.pushState({}, '', window.location.href);
+    const here = tracker.current!;
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    const pendingMessage = translate(messages, 'en', 'drafteditorprovider.savingChangesNavigationWillContinueAutomatically');
+    try {
+      let section!: DraftSectionController<Value>;
+      function TraversalProbe() {
+        section = useDraftSection('basic', { revision: 1, value: { text: 'basic' } }, sectionAdapter('basic'));
+        return null;
+      }
+      render(<LocaleProvider><ToastProvider>
+        <DraftEditorProvider draftId="draft-superseded" revision={1}><TraversalProbe /></DraftEditorProvider>
+      </ToastProvider></LocaleProvider>);
+      act(() => section.update({ text: 'changed' }));
+
+      act(() => {
+        window.dispatchEvent(new PopStateEvent('popstate', {
+          state: sessionStateAt({ ...here, position: here.position - 1 }),
+        }));
+      });
+      // The guard holds the traversal and restores this entry before it saves.
+      expect(go).toHaveBeenCalledWith(1);
+      expect(await screen.findByText(pendingMessage)).toBeInTheDocument();
+
+      // A second Back lands outside the tracked session, where the guard cannot redirect.
+      act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+
+      await waitFor(() => expect(screen.queryByText(pendingMessage)).not.toBeInTheDocument());
+      expect(go).toHaveBeenCalledOnce();
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(reporter.reports).toEqual([]);
+    } finally {
+      go.mockRestore();
+      consoleError.mockRestore();
     }
   });
 });

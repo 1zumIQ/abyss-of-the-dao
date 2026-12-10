@@ -136,8 +136,8 @@ const evaluateRule = Effect.fn('validation.evaluate-rule')(function* (
   const synchronousMs = yield* millisSince(startedAt);
   if (synchronousMs >= timeoutMs) {
     // The deadline owns the result, but the rule may still reject; observing
-    // that rejection keeps it from surfacing as unhandled. It carries nothing
-    // the timeout does not already report.
+    // that rejection keeps it from surfacing as unhandled.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the timeout reported for this rule decides the run; a rejection after its budget carries nothing that run can use
     pending.catch(() => undefined);
     return yield* timedOut();
   }
@@ -265,8 +265,9 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
             ruleTimeoutMs: deadline.ruleTimeoutMs,
           },
         });
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the failure itself still settles the run; a diagnostic callback that throws cannot change validation or durable retry results
       } catch {
-        // A diagnostic callback cannot change validation or durable retry results.
+        // See the directive above.
       }
     }),
   );
@@ -389,8 +390,9 @@ export async function runValidationRuleset(
         ruleTimeoutMs: VALIDATION_RULE_TIMEOUT_MS,
       },
       });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the failed report below still settles the run; a diagnostic callback that throws cannot change validation or durable retry results
     } catch {
-      // A diagnostic callback cannot change validation or durable retry results.
+      // See the directive above.
     }
     return failedReport(input, input.snapshot, {
       code: 'runner_input_invalid',

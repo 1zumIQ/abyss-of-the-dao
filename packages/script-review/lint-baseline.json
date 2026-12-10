@@ -1,8 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "src/server/report-storage.ts": 1,
-    "src/ui/ScriptCodeReview.tsx": 1,
-    "src/workflow/analysis.ts": 1,
-    "src/workflow/tool-stages.ts": 1
-  }
-}

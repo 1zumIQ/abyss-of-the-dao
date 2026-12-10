@@ -2,7 +2,7 @@ import 'server-only';
 
 import { type LanguageModel, type LanguageModelMiddleware, wrapLanguageModel } from 'ai';
 
-import { agentGatewayId, agentProviderKey, type AgentModelAccess, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
+import { agentGatewayId, readAgentProviderKey, type AgentModelAccess, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import type { AgentProvider, AgentSettings } from '@daoyuan/agent-runtime/settings';
 
 type ProviderOptions = Record<string, Record<string, string | boolean>>;
@@ -206,7 +206,10 @@ async function createProviderModel(
 }
 
 async function requiredKey(env: object, access: AgentModelAccess, provider: AgentProvider): Promise<string> {
-  const key = await agentProviderKey(env, access, provider);
-  if (key === null) throw new Error(`The ${access.agent} key secret of provider ${provider.id} is not set`);
-  return key;
+  const read = await readAgentProviderKey(env, access, provider);
+  if (read.key !== null) return read.key;
+  throw new Error(
+    `The ${access.agent} key secret of provider ${provider.id} is not set`,
+    'storeFailure' in read ? { cause: read.storeFailure } : undefined,
+  );
 }

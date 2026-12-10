@@ -47,7 +47,12 @@ export async function readAgentSdkManifest<
 >(bucket: AgentSdkBucket, sdk: PublishedAgentSdk<Descriptor, Manifest>, revision: string): Promise<Manifest | null> {
   const object = await bucket.get(agentSdkObjectKey(sdk, revision, AGENT_SDK_MANIFEST));
   if (object === null) return null;
-  return compatibleAgentSdkManifest(sdk.definition, await object.json().catch(() => null), revision);
+  // Malformed JSON is an unreadable manifest; a failed read of the body throws, as a failed get() does.
+  const value = await object.json().catch((error: unknown) => {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  });
+  return compatibleAgentSdkManifest(sdk.definition, value, revision);
 }
 
 /**

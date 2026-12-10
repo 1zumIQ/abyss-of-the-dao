@@ -433,7 +433,13 @@ export function RelationsEditor({
             message={searchMessage}
             descriptionId="relation-search-error"
             details={(
-              <Button onClick={() => { void searchState.mutate().catch(() => undefined); }} size="sm" type="button" variant="ghost">
+              <Button
+                // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry lands in the read's SWR error state, which this view shows, and its request transport reports it
+                onClick={() => { void searchState.mutate().catch(() => undefined); }}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
                 {translateCopy("relationseditor.retrySearch")}</Button>
             )}
           >

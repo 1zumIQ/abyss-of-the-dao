@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/domain/normalized-image';
 import {
   projectPublishedWorldbookEntityV1,
-  resolvePackageResourceReference,
+  tryResolvePackageResourceReference,
   WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
 } from '@daoyuan/domain/mod-content';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
@@ -248,13 +248,11 @@ function resolveAssetDestination(
   destination: string,
   assetsByPath: ReadonlyMap<string, ResolvedAsset>,
 ): ResolvedAsset {
-  try {
-    const targetPath = resolvePackageResourceReference(sourcePath, destination);
-    const asset = assetsByPath.get(targetPath);
-    if (asset !== undefined) return asset;
-  } catch {
-    // All path-policy failures are mapped to the stable compiler boundary below.
-  }
+  // A path-policy failure is null and maps to the stable compiler code below;
+  // any other failure is a defect, which the calling compiler step keeps as the cause.
+  const targetPath = tryResolvePackageResourceReference(sourcePath, destination);
+  const asset = targetPath === null ? undefined : assetsByPath.get(targetPath);
+  if (asset !== undefined) return asset;
   throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID');
 }
 

@@ -341,6 +341,11 @@ export function recordAuthoringRequestFailure(error: unknown, report: WorkshopCl
   if (typeof error === 'object' && error !== null) requestReports.set(error, report);
 }
 
+/** Whether the authoring request client saw this failure and applied its own reporting rule to it. */
+export function authoringRequestFailureRecorded(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && requestReports.has(error);
+}
+
 /**
  * Adds the per-failure send to copyable authoring details. Only a failed
  * request can be sent: local checks and a committed action whose refresh

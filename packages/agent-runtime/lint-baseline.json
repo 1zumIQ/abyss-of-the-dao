@@ -1,7 +1,0 @@
-{
-  "daoyuan-errors/no-silent-swallow": {
-    "src/model-access.ts": 1,
-    "src/prompt-deadline.ts": 1,
-    "src/published-sdk.ts": 1
-  }
-}
