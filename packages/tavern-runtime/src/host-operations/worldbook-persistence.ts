@@ -55,6 +55,7 @@ function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: Reques
     try {
       const body: unknown = JSON.parse(init.body);
       if (isHostRecord(body) && typeof body.name === 'string') return body.name;
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A host request body that is not JSON names no book; the save is then tracked as touching every book.
     } catch { /* Do not consume or change the host request. */ }
   }
   return allBooks;
@@ -122,6 +123,7 @@ export function observeNativeSaves(
   const original = owner.fetch;
   owner.fetch = function (this: Window, ...args: Parameters<typeof fetch>) {
     let target: SaveTarget | undefined;
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Arguments no save target can be read from are not a Tavern save; the host's own fetch receives them unchanged and rejects them to its caller.
     try { target = nativeSaveTarget(owner, ...args); } catch { /* Delegate invalid fetch arguments unchanged. */ }
     if (target === undefined) return original.apply(this, args);
     if (target === null) settingsRevision++;
@@ -404,6 +406,7 @@ export async function loadWorldbookDeletion(
   if (typeof flush !== 'function') return { check, flush: null, serialized: false };
   // The separate module owns serialized deletion on newer Tauri hosts. Probe
   // that exact queue; v2.3 implements its flush directly inside world-info.js.
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Feature probe: a host without the separate persistence module fails this import, which means its deletion is not serialized.
   const queue = await load(owner, 'world-info-persistence').catch(() => undefined);
   const serialized = isHostRecord(queue) && typeof queue.loadWorldInfo === 'function'
     && queue.loadWorldInfo === active.module.loadWorldInfo
@@ -470,6 +473,7 @@ export async function persistWorldbook(
       // it; the caller reports its outcome as unknown.
       if (isRefusal(error)) handover?.restore();
       else if (submitted && retainsQueuedSaves) keepWorkshopDocument(false);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The edit's own failure is rethrown below and reported by its caller; a failed cache restore must not replace it.
     } catch {
       // The failure that reached here is the one to report.
     }
@@ -477,13 +481,16 @@ export async function persistWorldbook(
   }
   try {
     keepWorkshopDocument(true);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The edit already committed and this call returns it; the controller's durable comparison, not this cache handover, decides whether it persisted.
   } catch {
     // The host may no longer be able to clone its working copy. The edit already committed.
   }
   // Native listeners run in order. Their postprocessing is independent of
   // this completed edit; the controller owns the final durable comparison.
   try {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Native Worldbook update listeners belong to the host and its extensions; their asynchronous failures do not change the committed edit.
     void Promise.resolve(emit.call(source, updated, name, data)).catch(() => undefined);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A host emitter that throws synchronously after the committed edit does not change it either.
   } catch {
     // A custom emitter can also fail synchronously after persistence.
   }

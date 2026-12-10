@@ -85,6 +85,7 @@ function annotateSettledRead(
     })) {
       Object.defineProperty(error, key, { value, enumerable: true, configurable: true });
     }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A frozen or exotic host error refuses the annotation; it is rethrown unchanged and still classifies the failure.
   } catch {
     // A frozen or exotic host error keeps its original shape.
   }
@@ -216,7 +217,9 @@ export async function withHostWriteDeadline<T>(
           ));
           // Runs before the caller observes the rejection, so its fence holds.
           try {
+            // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The caller already receives the timeout as this write's failure; the fence only waits for the abandoned write to settle.
             deadline.onAbandoned?.(pending.catch(() => undefined));
+            // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A fence callback only records the pending write; the bounded wait must still end at its deadline.
           } catch {
             // The bounded wait still ends.
           }
