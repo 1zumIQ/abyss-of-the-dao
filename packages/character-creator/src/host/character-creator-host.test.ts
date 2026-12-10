@@ -11,7 +11,7 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
-import { createHostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
+import { createHostOperationScope, type HostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
 import { createCharacterCreatorSession } from './character-creator-host';
 import { createTavernOpeningAdapter, messageValues, REPLY_CONFIRMATION_TIMEOUT_MS, type OpeningMessage, type OpeningWorldbook } from './tavern-adapter';
 import { createUnstartedStatData } from './initial-state';
@@ -552,6 +552,113 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await f.host.resume();
     expect(f.server()[2]).toEqual(saved[2]);
     expect(f.state.appended).toBe(1); f.host.dispose();
+  });
+
+  it('keeps a first turn saved by another window and recovery instead of writing the page copy over it', async () => {
+    const f = await hostFixture();
+    let newer: unknown[] = [];
+    duringReplyReadback(f, () => {
+      // Another window continued the processed reply and changed its MVU life value.
+      const file = [...f.server().slice(0, 2), clone(f.context.chat[1]!)] as unknown as [unknown, OpeningMessage, OpeningMessage];
+      const reply = file[2];
+      reply.mes += `\n${continuation}`; reply.swipes![0] = reply.mes;
+      (messageValues(reply) as { stat_data: { 主角: { 生命: number } } }).stat_data.主角.生命 = 42;
+      newer = file; f.replaceSavedChat(file);
+    });
+    await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(
+      changedFields('The saved first turn changed in another window. Refresh the chat, then continue the opening.', '/reply'));
+    expect(f.server()).toEqual(newer);
+    expect(f.server()[1]).not.toHaveProperty(['extra', OPENING_OWNERSHIP_KEY]);
+    expect(f.host.pending()).not.toBeNull(); expect(f.state.reloads).toBe(0);
+
+    // A refreshed page holds the saved turn, and the same opening then finishes around it.
+    f.context.chat.splice(0, f.context.chat.length, ...clone(newer.slice(1)) as typeof f.context.chat);
+    await f.host.resume();
+    const [, setup, reply] = f.server() as [unknown, OpeningMessage, OpeningMessage];
+    expect(setup.extra).toHaveProperty(OPENING_OWNERSHIP_KEY);
+    expect(reply.mes).toContain(continuation);
+    expect(messageValues(reply)).toMatchObject({ stat_data: { 主角: { 生命: 42 } } });
+    expect(f.state.appended).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+
+  it('finishes when the saved first turn matches the page apart from its render flags', async () => {
+    const f = await hostFixture();
+    duringReplyReadback(f, async () => {
+      await f.context.saveChat();
+      Object.assign(f.context.chat[1]!, { is_ejs_processed: [true] });
+    });
+    await f.host.start(f.draft, 4);
+    expect(f.server()[1]).toHaveProperty(['extra', OPENING_OWNERSHIP_KEY]);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+
+  it('keeps a Quick Reply selection changed on this page while the opening guide is saved', async () => {
+    const f = await hostFixture();
+    const initial = { setList: [{ set: 'Default', isVisible: false }] };
+    const changed = { setList: [{ set: 'Combat', isVisible: true }] };
+    Object.assign(f.context.chatMetadata, { quickReply: initial });
+    await f.context.saveChat();
+    const writeWorldbook = f.adapter.writeWorldbook;
+    f.adapter.writeWorldbook = async (...args) => {
+      // Tavern updates the page first and saves it after a debounce.
+      Object.assign(f.context.chatMetadata, { quickReply: clone(changed) });
+      return writeWorldbook(...args);
+    };
+    await f.host.start(f.draft, 4);
+    expect(f.server()[0]).toMatchObject({ chat_metadata: { quickReply: changed } });
+    expect(f.context.chatMetadata).toMatchObject({ quickReply: changed });
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+
+  it('keeps an author note that another session deleted while the opening guide is saved', async () => {
+    const f = await hostFixture();
+    Object.assign(f.context.chatMetadata, { note_prompt: 'Saved author note' });
+    await f.context.saveChat();
+    const writeWorldbook = f.adapter.writeWorldbook;
+    f.adapter.writeWorldbook = async (...args) => {
+      const [header] = f.server() as [{ chat_metadata: Record<string, unknown> }];
+      Reflect.deleteProperty(header.chat_metadata, 'note_prompt');
+      f.setServerMetadata(header.chat_metadata);
+      return writeWorldbook(...args);
+    };
+    await f.host.start(f.draft, 4);
+    expect(f.server()[0]).not.toHaveProperty(['chat_metadata', 'note_prompt']);
+    expect(f.context.chatMetadata).not.toHaveProperty('note_prompt');
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+
+  it.each(['fails', 'succeeds'])('keeps the saved opening when the final native chat read %s', async (outcome) => {
+    const f = await hostFixture();
+    const native = createTavernOpeningAdapter(window);
+    Object.assign(f.adapter, { reload: async (scope: HostOperationScope) => { f.state.reloads += 1; await native.reload(scope); } });
+    Object.assign(f.context.chatMetadata, { integrity: 'loaded-slug' });
+    await f.context.saveChat();
+    const greeting = clone(f.context.chat[0]!);
+    // Stock Tavern: a failed read leaves the page empty, then saves the card greeting.
+    // The server accepts a save only under the slug of the file it replaces.
+    Object.assign(f.context, { reloadCurrentChat: async () => {
+      f.context.chat.length = 0;
+      const response = outcome === 'fails' ? { ok: false } : { ok: true, json: async () => f.server() };
+      if (response.ok) {
+        const [header, ...messages] = await (response as { json: () => Promise<unknown[]> }).json() as [{ chat_metadata: Record<string, unknown> }, ...typeof f.context.chat];
+        Object.assign(f.context, { chatMetadata: header.chat_metadata });
+        f.context.chat.push(...messages);
+        return;
+      }
+      f.context.chat.push(clone(greeting));
+      const [saved] = f.server() as [{ chat_metadata: { integrity?: string } }];
+      if (saved.chat_metadata.integrity !== (f.context.chatMetadata as { integrity?: string }).integrity) return;
+      await f.context.saveChat();
+    } });
+    await f.host.start(f.draft, 4);
+    const file = f.server() as [{ chat_metadata: Record<string, unknown> }, OpeningMessage, OpeningMessage];
+    expect(file).toHaveLength(3);
+    expect(file[0].chat_metadata).toHaveProperty('integrity', 'loaded-slug');
+    expect(file[1].extra).toHaveProperty(OPENING_OWNERSHIP_KEY);
+    expect(file[2].extra).toHaveProperty(OPENING_REPLY_KEY);
+    expect(f.state.reloads).toBe(1);
+    if (outcome === 'succeeds') expect(f.context.chatMetadata).toHaveProperty('integrity', 'loaded-slug');
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
 
   it.each(['saved', 'unsaved', 'server-only', 'debounced'])('preserves a %s chat-scoped Quick Reply link across a fixed opening and reload', async (timing) => {
@@ -1467,12 +1574,15 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       Reflect.deleteProperty(f.context.chatMetadata, 'initializedOnly');
       Object.assign(f.context.chatMetadata, { note_prompt: '服务端最新注释', timedWorldInfo: { sticky: true } });
       await f.context.saveChat();
-      f.context.chat[0] = memory; f.context.chatMetadata = metadata;
+      f.context.chat[0] = memory; Object.assign(f.context, { chatMetadata: { ...metadata, initializedLate: '页面新初始化字段' } });
       return generate(...args);
     };
     await f.host.start(f.draft, 4);
+    // The other session's deletion of a saved field holds; a field only this page has initialized is kept.
     expect(f.server()[0]).toMatchObject({ chat_metadata: { note_prompt: '服务端最新注释',
-      initializedOnly: '保留初始化字段', timedWorldInfo: { sticky: true } } });
+      initializedLate: '页面新初始化字段', timedWorldInfo: { sticky: true } } });
+    expect(f.server()[0]).not.toHaveProperty(['chat_metadata', 'initializedOnly']);
+    expect(f.context.chatMetadata).not.toHaveProperty('initializedOnly');
     expect(f.server()[1]).toMatchObject({ mes: expect.stringContaining('身份: 游方散修'),
       swipes: [expect.stringContaining('身份: 游方散修'), '服务端更新的备用开场'],
       variables: [{ otherExtension: '服务端变量' }, {}], extra: { otherExtension: '服务端附加数据' },
