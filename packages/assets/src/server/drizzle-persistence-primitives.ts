@@ -378,6 +378,23 @@ export async function lockClaimLineage(
   return await drafts.lockEditableDraftOfPackage(transaction, claim);
 }
 
+/**
+ * Locks a claim's lineage with its owner's usage ledger between the package
+ * and Draft locks. Null means the lineage or ledger is no longer lockable.
+ */
+export async function lockClaimLineageAndUsage(
+  transaction: WorkshopDatabaseTransaction,
+  drafts: WorkshopAssetDraftPort,
+  claim: UploadClaim,
+) {
+  let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
+  const locked = await lockClaimLineage(transaction, drafts, claim, async () => {
+    usage = await lockUsage(transaction, claim.ownerProfileId);
+    return usage !== undefined;
+  });
+  return locked && usage ? usage : null;
+}
+
 /** Locks the claim's exact processing upload; the caller holds its lineage from lockClaimLineage. */
 export async function lockClaimIntent(
   transaction: WorkshopDatabaseTransaction,
