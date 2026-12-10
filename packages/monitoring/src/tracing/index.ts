@@ -1,6 +1,13 @@
 import 'server-only';
 
-import type { OperationAttributes, OperationSpan } from '#monitoring/control-flow';
+import { AsyncResource } from 'node:async_hooks';
+
+import type {
+  ActiveOperationSpan,
+  CapturedAsyncContext,
+  OperationAttributes,
+  OperationSpan,
+} from '#monitoring/control-flow';
 import {
   startActiveOperationSpan,
   startOperationSpan,
@@ -40,21 +47,26 @@ export function startTracedOperation(name: string, attributes?: OperationAttribu
   };
 }
 
-/**
- * `startTracedOperation` for work that can start inside its span: when this
- * invocation is traced, `start` runs inside the span, so the spans and
- * subrequests of the work it begins are the span's children. Without a
- * sampled trace `start` is not called and the caller runs the work itself.
- * The invocation lists the operation as running either way, until `end`.
- */
-export function startActiveTracedOperation(
-  name: string,
-  start: () => void,
-  attributes?: OperationAttributes,
-): OperationSpan {
-  const leave = enterInvocationOperation(name);
-  const span = startActiveOperationSpan(name, start, attributes);
+function captureAsyncContext(): CapturedAsyncContext {
+  const resource = new AsyncResource('daoyuan.operation-span');
   return {
+    run: (work) => resource.runInAsyncScope(work),
+    release: () => { resource.emitDestroy(); },
+  };
+}
+
+/**
+ * `startTracedOperation` for work that can run inside its span: while this
+ * invocation is traced, `enter` runs work with the span active, so the spans
+ * and subrequests it starts are the span's children; without a sampled trace
+ * there is no `enter`. The invocation lists the operation as running either
+ * way, until `end`.
+ */
+export function startActiveTracedOperation(name: string, attributes?: OperationAttributes): ActiveOperationSpan {
+  const leave = enterInvocationOperation(name);
+  const span = startActiveOperationSpan(name, captureAsyncContext, attributes);
+  return {
+    ...(span.enter === undefined ? {} : { enter: span.enter }),
     end(failure) {
       span.end(failure);
       leave();
@@ -62,4 +74,9 @@ export function startActiveTracedOperation(
   };
 }
 
-export { isFrameworkControlFlow, type OperationAttributes, type OperationSpan } from '#monitoring/control-flow';
+export {
+  isFrameworkControlFlow,
+  type ActiveOperationSpan,
+  type OperationAttributes,
+  type OperationSpan,
+} from '#monitoring/control-flow';

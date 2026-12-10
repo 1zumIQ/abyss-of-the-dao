@@ -282,20 +282,17 @@ describe('daoyuan bin', () => {
   });
 });
 
-/**
- * The outcome record of the one run under `runsDirectory` once `matches`
- * holds, read each time something under it changes; records are replaced
- * atomically, so every read is whole.
- */
 /** Written into the watched directory to learn that the watch delivers changes. */
 const WATCH_ARMED = '.watch-armed';
 
 /**
- * Resolves with the run's outcome once `matches` accepts it. The state is read
- * only after the watch has delivered a change: macOS starts a watch's event
- * stream after `watch` returns, so a write between an earlier read and that
- * start would never be reported. The marker this writes after arming makes
- * that first change; from then on every write is reported and read again.
+ * The outcome record of the one run under `runsDirectory` once `matches`
+ * holds; records are replaced atomically, so every read is whole. It reads
+ * the current state once the watch is armed and again on every change the
+ * watch delivers. macOS starts a watch's event stream after `watch` returns,
+ * so a write between that first read and the stream's start would go
+ * unreported; the marker written after arming makes a change that arrives
+ * once the stream runs, and the read it triggers sees such a write.
  */
 function runOutcomeOnceItShows(
   runsDirectory: string,
@@ -323,6 +320,7 @@ function runOutcomeOnceItShows(
         fail(error);
       }
     };
+    void check();
     writeFile(join(directory, WATCH_ARMED), '').catch(fail);
   }));
 }
