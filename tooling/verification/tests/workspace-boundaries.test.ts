@@ -461,3 +461,18 @@ describe('App entry derivation', () => {
     );
   });
 });
+
+describe('workspace dependency versions', () => {
+  it('takes every external dependency version from the root pnpm catalog', () => {
+    const pinned = ['.', ...listWorkspaceDirs(repoRoot)].flatMap((dir) => {
+      const manifest = JSON.parse(readFileSync(path.join(repoRoot, dir, 'package.json'), 'utf8')) as
+        Partial<Record<'dependencies' | 'devDependencies' | 'peerDependencies' | 'optionalDependencies', Record<string, string>>>;
+      return (['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'] as const)
+        .flatMap((field) => Object.entries(manifest[field] ?? {}))
+        .filter(([, version]) => version !== 'catalog:' && !version.startsWith('workspace:'))
+        .map(([name, version]) => `${dir}/package.json ${name}@${version}`);
+    });
+
+    expect(pinned).toEqual([]);
+  });
+});
