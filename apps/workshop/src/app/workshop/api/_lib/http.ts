@@ -186,6 +186,7 @@ async function readBoundedUtf8Body(
       if (done) break;
 
       if (value.byteLength > maxBytes - byteLength) {
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The body is already too large; a failed cleanup cancel does not change the 413.
         await reader.cancel().catch(() => undefined);
         return 'too-large';
       }
@@ -194,6 +195,7 @@ async function readBoundedUtf8Body(
     }
     appendText(decoder.decode());
   } catch (error) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The read already failed; a cancel that also fails has nothing to add to the rethrown error.
     await reader.cancel().catch(() => undefined);
     throw error;
   } finally {

@@ -2,7 +2,6 @@ import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifa
 import 'server-only';
 
 import { z } from 'zod';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   hasNoQueryParameters,
@@ -60,6 +59,7 @@ import {
   parseWorkshopRegistryPublisherPackageListQuery,
   parseWorkshopRegistryTargetsQuery,
 } from './query';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
@@ -193,11 +193,12 @@ export function createWorkshopRegistryHttpHandlers(
     operation: string,
     read: () => Promise<Response>,
   ): Promise<Response> {
-    try {
-      return await read();
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', operation, projectWorkshopRegistryHttpError, request);
-    }
+    return respondWorkshopRoute('registry', read, {
+      request,
+      subsystem: 'registry',
+      operation,
+      project: projectWorkshopRegistryHttpError,
+    });
   }
 
   function json<Data>(

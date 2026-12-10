@@ -25,6 +25,16 @@ export class WorkshopBlobReadIntegrityError extends Error {
   }
 }
 
+/**
+ * Starts provider cleanup for a read the caller already failed. The caller's
+ * limit or integrity failure is the outcome; a cancel that rejects (a stream
+ * already errored or released) has nothing to add to it.
+ */
+function cancelAbandonedRead(cancel: () => Promise<void>): void {
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The read already failed with its own error; a failed cleanup cancel changes nothing for the caller.
+  void cancel().catch(() => undefined);
+}
+
 function assertMaximumSize(maximumSizeInBytes: number): void {
   if (!Number.isSafeInteger(maximumSizeInBytes) || maximumSizeInBytes <= 0) {
     throw new RangeError('maximumSizeInBytes must be a positive safe integer');
@@ -46,11 +56,11 @@ export async function readWorkshopBlobWithinLimit(
   assertMaximumSize(maximumSizeInBytes);
   const declaredSize = blob.metadata.size;
   if (declaredSize > maximumSizeInBytes) {
-    void blob.stream.cancel().catch(() => undefined);
+    cancelAbandonedRead(() => blob.stream.cancel());
     throw new WorkshopBlobReadLimitError(maximumSizeInBytes, declaredSize, 0);
   }
   if (!Number.isSafeInteger(declaredSize) || declaredSize < 0) {
-    void blob.stream.cancel().catch(() => undefined);
+    cancelAbandonedRead(() => blob.stream.cancel());
     throw new WorkshopBlobReadIntegrityError(declaredSize, 0);
   }
 
@@ -63,11 +73,11 @@ export async function readWorkshopBlobWithinLimit(
       if (done) break;
       const nextByteLength = byteLength + value.byteLength;
       if (nextByteLength > maximumSizeInBytes) {
-        void reader.cancel().catch(() => undefined);
+        cancelAbandonedRead(() => reader.cancel());
         throw new WorkshopBlobReadLimitError(maximumSizeInBytes, declaredSize, nextByteLength);
       }
       if (nextByteLength > declaredSize) {
-        void reader.cancel().catch(() => undefined);
+        cancelAbandonedRead(() => reader.cancel());
         throw new WorkshopBlobReadIntegrityError(declaredSize, nextByteLength);
       }
       bytes.set(value, byteLength);

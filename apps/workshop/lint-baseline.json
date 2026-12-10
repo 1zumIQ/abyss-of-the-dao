@@ -3,24 +3,7 @@
     "src/app/workshop/[locale]/(site)/(consumer)/configurations/LocalPreviewWorkspace.test.tsx": 3,
     "src/app/workshop/api/_lib/site-rate-limit.test.ts": 3,
     "src/app/workshop/api/assets/_lib/attachment-lock-order.integration.test.ts": 3,
-    "src/app/workshop/api/registry/_lib/private-artifact-diagnostics.test.ts": 2,
-    "src/platform/observability/client/loader.test.ts": 1,
+    "src/app/workshop/api/registry/_lib/private-artifact-diagnostics.test.ts": 1,
     "src/platform/providers/cloudflare/database.workers.test.ts": 3
-  },
-  "daoyuan-errors/no-silent-swallow": {
-    "src/app/workshop/api/_lib/http.ts": 2,
-    "src/app/workshop/api/assets/_lib/handlers.ts": 2,
-    "src/app/workshop/api/assets/_lib/http.ts": 1,
-    "src/app/workshop/api/authoring/_lib/error-presentation.ts": 1,
-    "src/app/workshop/api/authoring/_lib/http.ts": 1,
-    "src/platform/access/proxy.ts": 1,
-    "src/platform/providers/cloudflare/agent-sandbox.ts": 1,
-    "src/platform/providers/cloudflare/maintenance-request.ts": 1,
-    "src/platform/providers/cloudflare/observability-server.ts": 2,
-    "src/platform/providers/cloudflare/r2-blob-read.ts": 1,
-    "tooling/database/node-database.ts": 1,
-    "tooling/maintenance/consumer-revalidation-smoke.ts": 1,
-    "tooling/storage/sync-script-review-lifecycle.ts": 1,
-    "tooling/testing/cloudflare-workflow-step-harness.ts": 2
   }
 }

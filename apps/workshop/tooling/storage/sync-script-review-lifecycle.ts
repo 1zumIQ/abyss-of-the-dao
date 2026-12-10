@@ -64,6 +64,7 @@ export function createCloudflareLifecycleClient({
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A non-JSON body is reported as a failed envelope below, with the HTTP status.
     const parsed = envelopeSchema.safeParse(await response.json().catch(() => null));
     if (!response.ok || !parsed.success || !parsed.data.success) {
       const details = parsed.success && parsed.data.errors?.length

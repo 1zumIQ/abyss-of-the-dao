@@ -68,7 +68,7 @@ export default {
       'ui.toast',
     ],
     'notifications.worker': [
-      'monitoring.failure-phase',
+      'monitoring.failure-record',
       'notifications.contracts',
       'schema.canonical-json',
       'schema.versioned-envelope',

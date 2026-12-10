@@ -317,9 +317,8 @@ export function createWorkshopAccessProxy(
     if (databaseConsumer) {
       try {
         checkDatabaseAdmission = readWorkshopRuntimeEnvironment(environment) === 'production';
-      } catch {
-        // Let the owning policy report an invalid environment and fail closed.
-      }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The owning policy reports an invalid environment and fails closed; this gate keeps the admission check on.
+      } catch {}
     }
     if (routeClass !== 'user' && !checkDatabaseAdmission) return NextResponse.next();
     // The verified operator token is admitted like the operator adapter; the

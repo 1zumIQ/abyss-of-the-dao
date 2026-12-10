@@ -8,7 +8,6 @@ import {
 import { createDrizzleWorkshopReviewPresenceOperations } from '@daoyuan/review/server/presence';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { runCommittedWorkshopMutation } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
@@ -24,6 +23,7 @@ import {
   projectWorkshopReviewHttpError,
   workshopReviewHttpError,
 } from './http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
@@ -64,7 +64,7 @@ export const workshopReviewPresenceHttpHandlers = Object.freeze({
   async renew(request: Request, params: Promise<DynamicParameters>): Promise<Response> {
     const submissionId = await admitPresenceRequest(request, params, 'renew_presence');
     if (typeof submissionId !== 'string') return submissionId;
-    try {
+    return respondWorkshopRoute('review', async () => {
       const value = await runCommittedWorkshopMutation(
         requestIdentity,
         request,
@@ -75,17 +75,18 @@ export const workshopReviewPresenceHttpHandlers = Object.freeze({
         schemaVersion: WorkshopReviewProtocolSchemaVersion,
         data: value,
       }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error, 'review', 'renew_presence', projectWorkshopReviewHttpError, request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'review',
+      operation: 'renew_presence',
+      project: projectWorkshopReviewHttpError,
+    });
   },
 
   async leave(request: Request, params: Promise<DynamicParameters>): Promise<Response> {
     const submissionId = await admitPresenceRequest(request, params, 'leave_presence');
     if (typeof submissionId !== 'string') return submissionId;
-    try {
+    return respondWorkshopRoute('review', async () => {
       await runCommittedWorkshopMutation(
         requestIdentity,
         request,
@@ -93,10 +94,11 @@ export const workshopReviewPresenceHttpHandlers = Object.freeze({
         process.env,
       );
       return new Response(null, { status: 204, headers: WORKSHOP_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error, 'review', 'leave_presence', projectWorkshopReviewHttpError, request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'review',
+      operation: 'leave_presence',
+      project: projectWorkshopReviewHttpError,
+    });
   },
 });
