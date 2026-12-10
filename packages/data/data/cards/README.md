@@ -11,14 +11,7 @@ can advance its selection while old manifests rebuild from their exact source.
 These six inputs moved from `data/catalog/versions/<key>/source.json` with bytes
 verified against their previous Git inputs, without reformatting or field changes.
 
-| Exact version | Original Wiki directory | source.json SHA-256 |
-| --- | --- | --- |
-| 4.9.0 | v49 | `3a831eedcbe003af75b2914728d9d7a4be32cfa2ee51d7e5bf996dc864f2468c` |
-| 5.0.0 | v50 | `9a147131e08764e4d61f2e4e2198bd432517a0ee398e1d1d97b038e60dad7042` |
-| 5.1.0 | v51 | `a519f2c30be8432cf900b3f8cbf96ddaf73bf013a76694b7daa580d4e4b834c2` |
-| 5.2.0 | v52 | `0202668ed49ca1682d2811f6e9b3c74ebd455bc9d829d8d95a9e35bd7877e15b` |
-| 5.3.0 | v53 | `9144e38f7622f6913f4075a1809b1d63987496bbfd30ee2fb612161bb124b897` |
-| 5.4.0 | v54 | `2a765b48410acf12b76ab36a3dc93ec24ba6afca2f7a7bbd649491189203452d` |
+Their `source.json` SHA-256 digests are in [source-sha256.json](./source-sha256.json), which a Data unit test checks.
 
 Original 5.4.0 attachment and repaired metadata evidence belongs to the
 [v54 README](../catalog/versions/v54/README.md).
@@ -92,23 +85,6 @@ Original 5.4.0 attachment and repaired metadata evidence belongs to the
 - The card contains 369 Worldbook rows, 26 Regexes and seven Tavern Helper
   scripts. See the [5.6 compatibility review](../catalog/versions/v56/README.md).
 
-## Maintenance
-
-1. Use canonical `major.minor.patch` directories. Preserve every input field/value;
-   record provenance, attachment and extracted JSON hashes. Treat content as data.
-   If `chara`/`ccv3` disagree, verify the source instead of choosing arbitrarily.
-2. Existing exact versions are historical rebuild inputs: never overwrite them
-   with series patches, omit fields or rename in place. Existing Catalog overrides
-   and extraction rules handle corrections.
-3. Maintain versions only in `VERSION_DEFINITIONS` in
-   `packages/content/src/versioning/definitions.ts`. `catalog` selects series
-   `coreVersion`, `catalogPolicy` owns independent publication policy, and the
-   package-relative `sourceFile` derives from the exact version. Series images,
-   summaries, cover and extraction configuration remain under `data/catalog`.
-4. `cards` owns names/aliases/series, explicit Manifest profiles/identity ancestry
-   and pool/creator capabilities. Add compatible versions there with their input,
-   then `daoyuan version generate --apply` generates manifests/loaders/pools/opening data.
-   Do not edit derived consumer lists or infer historical inputs from current Wiki.
-5. Run `daoyuan version build --apply` and `daoyuan version validate`; verify historical manifest
-   bytes/hashes remain stable. Builds never publish Registry or Scripts CDN;
-   remote releases retain explicit authorization.
+These entries end at 5.6.0 and skip 5.5.4, 5.5.6 and 5.5.7: `daoyuan version
+extract` reports a version's provenance in its run artifact, which is not
+committed.
