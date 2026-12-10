@@ -3,6 +3,7 @@ import * as Exit from 'effect/Exit';
 import * as FiberHandle from 'effect/FiberHandle';
 import * as Scope from 'effect/Scope';
 
+import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 
@@ -327,6 +328,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     (session: AuthenticatedSession | undefined) => void
   >();
   readonly #onFailure: BrowserAuthFacadeOptions['onFailure'];
+  /** A broken reporter throws on every failure, so the facade reports it once. */
+  #reporterDefectReported = false;
   readonly #loginResultListeners = new Set<(result: BrowserAuthLoginResult) => void>();
   readonly #flowMeta = new Map<number, FlowMeta>();
   readonly #coordinator: AuthFlowCoordinator<BrowserAuthLoginResult>;
@@ -883,6 +886,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       requestInit,
     );
     if (response.status !== 401) return response;
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Cancelling the rejected 401 body only frees the stream before the retry; the retry's response is what the caller receives.
     void response.body?.cancel().catch(() => undefined);
 
     const current = this.#consumerCredentials.get(consumerPolicyId);
@@ -2065,7 +2069,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (!lifetime.aborted && this.#started && this.#isEmbeddedSurface() && granted) {
         void this.#adoptPrimarySession();
       }
-    }).catch(() => undefined);
+    }).catch((error: unknown) => {
+      // The port resolves false when the browser refuses access, so a
+      // rejection is a defect; discovery stays best-effort for the page.
+      reportDefect(new Error('Browser Auth Storage Access discovery failed', { cause: error }));
+    });
   }
 
   #isEmbeddedSurface(): boolean {
@@ -2177,6 +2185,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     confirmed: AuthenticatedSession | undefined,
   ): Promise<SessionLoadOutcome> {
     if (!confirmed) return { kind: 'superseded' };
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Only the newer read's settlement matters here; its own caller receives and handles its rejection.
     await this.#loadPromise?.catch(() => undefined);
     return this.#session?.sessionKey === confirmed.sessionKey
       ? { kind: 'authenticated', session: this.#session }
@@ -2670,8 +2679,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   #notifyFailure(failure: AuthAdapterFailure): void {
     try {
       if (failure.diagnostics) this.#onFailure?.(failure);
-    } catch {
-      // Diagnostics must not change auth state or its public failure response.
+    } catch (error) {
+      // Diagnostics must not change auth state or its public failure response,
+      // so a reporter that throws goes to the page's uncaught-error handler.
+      if (this.#reporterDefectReported) return;
+      this.#reporterDefectReported = true;
+      reportDefect(new Error('Browser Auth failure reporter threw', { cause: error }));
     }
   }
 

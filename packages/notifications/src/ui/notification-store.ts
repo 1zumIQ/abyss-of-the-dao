@@ -432,6 +432,7 @@ export class NotificationStore {
     this.cachedBadge = count;
     try {
       localStorage.setItem(BADGE_KEY, JSON.stringify({ scope: this.scope, count }));
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Local Storage is refused in private mode and storage-partitioned frames, or full; the cached badge only seeds the next page's first paint.
     } catch {
       // The badge just starts from zero on the next page.
     }

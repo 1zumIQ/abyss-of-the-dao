@@ -182,6 +182,7 @@ export async function inspectRequestSession(
         authenticated: true,
         requestSession: { source, token, session },
       };
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- An expired, tampered or rotated-secret cookie is an expected per-request outcome that the result reports as session-invalid; the error would carry nothing but token detail.
     } catch {
       // Each allowed source is independently authenticated; a corrupt primary
       // only permits fallback when the caller explicitly enabled embed sources.

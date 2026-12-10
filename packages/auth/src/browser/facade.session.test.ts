@@ -30,6 +30,7 @@ describe('browser Auth facade session reads and logout', () => {
     stopStartedFacades();
     await stopAuthTestClock();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('revalidates an authenticated embed only when it returns visible', async () => {
@@ -99,6 +100,26 @@ describe('browser Auth facade session reads and logout', () => {
     await settle();
     expect(harness.requests('session')).toEqual([]);
     expect(harness.requests('embed-sync')).toEqual([]);
+  });
+
+  it('reports a rejected Storage Access discovery and keeps the session readable', async () => {
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const harness = createHarness();
+    const query = harness.hold('storage-access-query');
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    const defect = new TypeError('hasStorageAccess is not a function');
+    query.reject(defect);
+    await settle();
+
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      message: 'Browser Auth Storage Access discovery failed',
+      cause: defect,
+    }));
+    expect(harness.requests('embed-sync')).toEqual([]);
+    await expect(facade.loadSession()).resolves.toMatchObject({
+      kind: 'authenticated', session: AUTHENTICATED_SESSION,
+    });
   });
 
   it('cancels popup confirmation without Storage Access and ignores its late response', async () => {

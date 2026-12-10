@@ -72,6 +72,7 @@ export class NotificationTicketSource {
   markRequired(): void {
     try {
       localStorage.setItem(TICKET_MODE_KEY, String(this.now()));
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Local Storage is refused in private mode and storage-partitioned frames, or full; losing the hint only costs this browser one failed plain handshake on its next visit.
     } catch {
       // Storage only saves this browser one failed handshake on its next visit.
     }
@@ -531,7 +532,9 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
     live.socket.onclose = null;
     if (live.closed) return;
     live.closed = true;
-    try { live.socket.close(code); } catch { /* Closing an already closing socket has nothing left to do. */ }
+    // close() with a valid code never throws, even on a closing socket; an
+    // invalid code is a defect the caller's fiber reports.
+    live.socket.close(code);
   }
 
   private clearSocket(): void {
