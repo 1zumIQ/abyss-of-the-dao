@@ -2,7 +2,8 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: {
-    runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './redaction'
+    runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './sentry-collection'
+      || key === './redaction'
       || key === './browser-failure-channel' || key === './request-lifetime' || key === './failure-limits' || key === './failure-reference'
       || key === './failure-report'
       || key === './expected-rejection' || key === './production-readiness-secret'
@@ -39,6 +40,7 @@ export default {
       'monitoring.failure-limits',
       'monitoring.failure-reference',
       'monitoring.invocation',
+      'monitoring.sentry-collection',
       'monitoring.sentry-error-data',
     ],
     'monitoring.browser-failure-channel': ['effect-kit.timer-port'],
@@ -46,6 +48,7 @@ export default {
       'effect-kit.timer-port',
       'monitoring.failure-limits',
       'monitoring.failure-reference',
+      'monitoring.sentry-collection',
       'monitoring.sentry-error-data',
       'monitoring.error-reporting-preference',
       'monitoring.sentry',

@@ -25,7 +25,7 @@ function sqliteStorage() {
 
 it('creates its tables with defaults and reads the operator-edited rows undecoded', async () => {
   const { database, storage } = sqliteStorage();
-  const settings = new WorkshopScriptReviewSettings({ storage } as never, {} as never);
+  const settings = new WorkshopScriptReviewSettings({ storage, waitUntil: () => undefined } as never, {} as never);
   await expect(settings.readAgentSettings()).resolves.toEqual({ agent: null, providers: [] });
 
   // Operators insert rows directly, as the Cloudflare data studio does.
@@ -61,6 +61,6 @@ it('creates its tables with defaults and reads the operator-edited rows undecode
   database.exec(`UPDATE agent SET provider = 'anthropic'`);
   database.exec(`DELETE FROM providers WHERE provider = 'other'`);
   // Constructing it again keeps the rows.
-  new WorkshopScriptReviewSettings({ storage } as never, {} as never);
+  new WorkshopScriptReviewSettings({ storage, waitUntil: () => undefined } as never, {} as never);
   await expect(settings.readAgentSettings()).resolves.toEqual(rows);
 });
