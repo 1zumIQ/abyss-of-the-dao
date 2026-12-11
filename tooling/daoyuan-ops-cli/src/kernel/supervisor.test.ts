@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
@@ -14,7 +14,7 @@ import type { Envelope } from './envelope';
 import { exitCodeFor } from './envelope';
 import type { CommandRegistry } from './registry';
 import { command } from './registry';
-import { probeOperation, runCli } from './supervisor';
+import { probeOperation, probeOperations, runCli } from './supervisor';
 import { importDeclaration } from './declarations';
 import { fixtureEachContract } from './testing/fixture-each';
 import { fixtureContract } from './testing/fixture-operation';
@@ -78,9 +78,32 @@ async function cli(argv: readonly string[], options: Partial<Parameters<typeof r
   return outcome;
 }
 
+type FinishedMode = 'noisy' | 'blocked' | 'composite';
+let finishedRunsDirectory: Promise<string> | undefined;
+const finishedRuns = new Map<FinishedMode, Promise<Envelope>>();
+/**
+ * The one real run of a fixture mode that finishes on its own, shared by the
+ * tests that read its envelope, log or outcome record. Its runs directory
+ * outlives the per-test one, so its paths stay readable.
+ */
+function finishedRun(mode: FinishedMode): Promise<Envelope> {
+  let run = finishedRuns.get(mode);
+  if (run === undefined) {
+    finishedRunsDirectory ??= mkdtemp(join(tmpdir(), 'daoyuan-finished-runs-'));
+    run = finishedRunsDirectory.then((directory) => cli(['test', 'fixture', '--mode', mode, '--json'], {
+      environment: { ...process.env, DAOYUAN_RUNS_DIR: directory },
+    }));
+    finishedRuns.set(mode, run);
+  }
+  return run;
+}
+afterAll(async () => {
+  if (finishedRunsDirectory !== undefined) await rm(await finishedRunsDirectory, { recursive: true, force: true });
+});
+
 describe('runCli', () => {
   it('keeps operation and child output out of the envelope and redacts the log', async () => {
-    const envelope = await cli(['test', 'fixture', '--mode', 'noisy', '--json']);
+    const envelope = await finishedRun('noisy');
 
     expect(envelope).toMatchObject({ status: 'passed', data: { workspace: join(repositoryRoot, 'tooling/daoyuan-ops-cli') } });
     const log = await readFile(join(repositoryRoot, envelope.logPath!), 'utf8');
@@ -91,7 +114,7 @@ describe('runCli', () => {
   });
 
   it('maps outcome errors to statuses, exit codes and missing prerequisites', async () => {
-    const envelope = await cli(['test', 'fixture', '--mode', 'blocked']);
+    const envelope = await finishedRun('blocked');
 
     expect(envelope).toMatchObject({ status: 'blocked', missing: ['CLOUDFLARE_API_TOKEN'] });
     expect(envelope.reason).toContain('Provider login is missing');
@@ -110,7 +133,7 @@ describe('runCli', () => {
   });
 
   it('stops at the first failed step and renders its debug command', async () => {
-    const envelope = await cli(['test', 'fixture', '--mode', 'composite']);
+    const envelope = await finishedRun('composite');
 
     expect(envelope).toMatchObject({
       status: 'failed',
@@ -202,11 +225,13 @@ describe('runCli', () => {
   });
 
   it('probes implementations against their registered contract', async () => {
-    const probe = (contract: typeof fixtureContract) => probeOperation(contract, { repositoryRoot, environment: process.env, moduleOf });
+    const options = { repositoryRoot, environment: process.env, moduleOf };
+    // Contracts with distinct IDs share one probe worker.
+    const probes = await probeOperations([fixtureContract, { ...fixtureContract, id: 'test.other' }], options);
 
-    expect(await probe(fixtureContract)).toEqual({ status: 'passed' });
-    expect(await probe({ ...fixtureContract, mutating: true })).toMatchObject({ status: 'failed' });
-    expect(await probe({ ...fixtureContract, id: 'test.other' })).toMatchObject({
+    expect(probes.get('test.fixture')).toEqual({ status: 'passed' });
+    expect(await probeOperation({ ...fixtureContract, mutating: true }, options)).toMatchObject({ status: 'failed' });
+    expect(probes.get('test.other')).toMatchObject({
       status: 'failed',
       reason: expect.stringContaining('does not implement test.other'),
     });
@@ -340,7 +365,7 @@ describe('persisted run outcomes', () => {
 
   it('records the final envelope of passed, blocked and failed runs', async () => {
     for (const mode of ['noisy', 'blocked', 'composite'] as const) {
-      const envelope = await cli(['test', 'fixture', '--mode', mode]);
+      const envelope = await finishedRun(mode);
       expect(await outcome(envelope)).toMatchObject({
         version: 1,
         runId: envelope.runId,
