@@ -394,6 +394,64 @@ export async function checkWorldbookCache(
   assertActiveCacheMatches(active, name, checkCached);
 }
 
+/**
+ * What a retired working copy serializes as: no document. SillyTavern's edit
+ * route requires `entries` and TauriTavern's an object, so both refuse it
+ * with 400 before they write.
+ */
+function retiredWorldbookBody(): null {
+  return null;
+}
+
+/** Whether the cache also stores `value` under a name other than `name`, as a stock duplicate leaves it. */
+function isSharedWorkingCopy(cache: Record<string, unknown>, name: string, value: unknown): boolean {
+  try {
+    for (const [key, stored] of Map.prototype.entries.call(cache) as Iterable<[unknown, unknown]>) {
+      if (key !== name && stored === value) return true;
+    }
+    return false;
+  } catch {
+    // A cache that cannot be enumerated may share the object; leave it unretired.
+    return true;
+  }
+}
+
+/**
+ * Stock SillyTavern queues a debounced save with the very object it caches
+ * and serializes that object only when the shared timer fires. Its deletion
+ * drops the cache entry but not the queued call, and its edit route writes a
+ * file that no longer exists, so the queued save would recreate the book.
+ *
+ * From submission, the object the page caches for the book serializes as no
+ * document, which the edit route refuses before it writes. The submission
+ * check proved that object holds the persisted document, so a refused save of
+ * it loses nothing. Its fields stay intact for native code that still reads
+ * them, and the structured clones the cache answers reads with do not copy
+ * the marker. An object the cache also stores under another name stays as it
+ * is. `restore` removes the marker, for a deletion SillyTavern did not
+ * acknowledge.
+ */
+function retireCachedWorkingCopy(cache: Record<string, unknown>, name: string): { restore(): void } | undefined {
+  const retained = storedWorkingCopy(cache, name);
+  if (
+    !isHostRecord(retained) || !Object.isExtensible(retained) || Object.hasOwn(retained, 'toJSON')
+    || isSharedWorkingCopy(cache, name, retained)
+  ) return undefined;
+  try {
+    Object.defineProperty(retained, 'toJSON', { value: retiredWorldbookBody, configurable: true });
+  } catch {
+    // An object that refuses the marker keeps stock behaviour.
+    return undefined;
+  }
+  return {
+    restore() {
+      if (Object.getOwnPropertyDescriptor(retained, 'toJSON')?.value === retiredWorldbookBody) {
+        Reflect.deleteProperty(retained, 'toJSON');
+      }
+    },
+  };
+}
+
 /** Native deletion uses the same verified module and cache at the Helper boundary. */
 export async function loadWorldbookDeletion(
   owner: Window, context: Record<string, unknown>, load: WorldInfoModuleLoader, name: string,
@@ -403,7 +461,9 @@ export async function loadWorldbookDeletion(
   const active = activeCache(await loadActiveWorldInfoModule(owner, context, load, identity));
   const flush = active.module.flushWorldInfoSaves;
   const check = (checkCached: WorldbookCacheChecker) => assertActiveCacheMatches(active, name, checkCached);
-  if (typeof flush !== 'function') return { check, flush: null, serialized: false };
+  if (typeof flush !== 'function') {
+    return { check, flush: null, serialized: false, retire: () => retireCachedWorkingCopy(active.cache, name) };
+  }
   // The separate module owns serialized deletion on newer Tauri hosts. Probe
   // that exact queue; v2.3 implements its flush directly inside world-info.js.
   // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Feature probe: a host without the separate persistence module fails this import, which means its deletion is not serialized.
@@ -412,7 +472,11 @@ export async function loadWorldbookDeletion(
     && queue.loadWorldInfo === active.module.loadWorldInfo
     && queue.flushWorldInfoSaves === flush && queue.worldInfoCache === active.cache
     && typeof queue.deleteWorldInfoDocument === 'function';
-  return { check, serialized, flush: serialized ? null : async () => { await flush.call(active.module, 'workshop', [name]); } };
+  // Tauri drains or serializes its own queued edits, so it needs no retirement.
+  return {
+    check, serialized, retire: null,
+    flush: serialized ? null : async () => { await flush.call(active.module, 'workshop', [name]); },
+  };
 }
 
 export async function persistWorldbook(

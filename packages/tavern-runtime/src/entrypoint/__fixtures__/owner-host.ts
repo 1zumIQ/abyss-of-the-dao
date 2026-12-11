@@ -45,6 +45,11 @@ type OwnerHostOptions = Readonly<{
   timers?: TimerPort;
 }>;
 
+/** SillyTavern's `/api/worldinfo/edit` writes only a document carrying `entries`. */
+function isValidWorldbookBody(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && 'entries' in data;
+}
+
 /** SillyTavern keys `charLore` by the avatar file name without its extension. */
 function charLoreName(characterId: unknown): string {
   return String(characterId).replace(/\.[^.]+$/, '');
@@ -150,6 +155,7 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     };
     if (request.pathname === '/api/worldinfo/edit') {
       const { name, data } = request.body as { name: string; data: unknown };
+      if (!isValidWorldbookBody(data)) return { ok: false };
       server.worldbooks.set(name, structuredClone(data));
       return { ok: true };
     }
@@ -171,7 +177,12 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
         record('editWorldbook', name, data);
       }
       const answer = hooks.respond?.(request);
-      return answer ?? jsonResponse(persisted(request));
+      if (answer) return answer;
+      // SillyTavern's edit route refuses a document without entries before it writes.
+      if (pathname === '/api/worldinfo/edit' && !isValidWorldbookBody((body as { data?: unknown }).data)) {
+        return { ok: false, status: 400 };
+      }
+      return jsonResponse(persisted(request));
     },
     eventOn: events.on,
     eventRemoveListener: events.removeListener,
