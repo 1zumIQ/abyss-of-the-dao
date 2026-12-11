@@ -1077,6 +1077,9 @@ async function reloadUnlistedWorldbookNames(
  * (the capture's `rawFingerprint`); any change is a conflict and nothing is
  * submitted. The deletion is confirmed when the persisted index no longer
  * lists the name. SillyTavern itself drops the name from saved card links.
+ * A stock save this page queued for the book before the deletion is refused
+ * when it fires. A stock edit this page cannot observe, sent by another page
+ * or dispatched before the owner attached, can still recreate the book.
  */
 async function deleteWorkshopWorldbook(
   runOwnerWrite: OwnerWriteRunner,
@@ -1096,32 +1099,43 @@ async function deleteWorkshopWorldbook(
   workshopTavernWorldbookNameSchema.parse(worldbookName);
   const { precondition } = snapshotWorldbookPrecondition(expectedRaw);
   return runOwnerWrite('managed worldbook deletion', async (write) => {
-    const deleted = await withMutationSubmission(assertCanSubmit, async (onSubmissionStarted) => {
-      await reloadUnlistedWorldbookNames(write, frame, [worldbookName]);
-      const native = await readForWrite(write, 'checkWorldbookCache', () => frame.loadWorldbookDeletion(worldbookName), worldbookName);
-      const readExpected = async () => {
-        const state = await readWorldbookBeforeWrite(write, store, worldbookName);
-        if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
-          throwMutationConflict('Workshop Worldbook target changed');
+    let retired: { restore(): void } | undefined;
+    let deleted: unknown;
+    try {
+      deleted = await withMutationSubmission(assertCanSubmit, async (onSubmissionStarted) => {
+        await reloadUnlistedWorldbookNames(write, frame, [worldbookName]);
+        const native = await readForWrite(write, 'checkWorldbookCache', () => frame.loadWorldbookDeletion(worldbookName), worldbookName);
+        const readExpected = async () => {
+          const state = await readWorldbookBeforeWrite(write, store, worldbookName);
+          if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
+            throwMutationConflict('Workshop Worldbook target changed');
+          }
+          return state.raw;
+        };
+        if (native.flush) {
+          // Tauri 2.3 can already be saving this book. Drain its native queue
+          // only after checking the disk revision and the actual data it would flush.
+          saves.assertWorldbookIdle(worldbookName);
+          const before = await readExpected();
+          native.check(cached => compareWorldbookWorkingCopy(cached, before)?.evidence);
+          await readForWrite(write, 'flushWorldInfoSaves', native.flush, worldbookName);
         }
-        return state.raw;
-      };
-      if (native.flush) {
-        // Tauri 2.3 can already be saving this book. Drain its native queue
-        // only after checking the disk revision and the actual data it would flush.
-        saves.assertWorldbookIdle(worldbookName);
-        const before = await readExpected();
-        native.check(cached => compareWorldbookWorkingCopy(cached, before)?.evidence);
-        await readForWrite(write, 'flushWorldInfoSaves', native.flush, worldbookName);
-      }
-      const raw = await readExpected();
-      const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, raw);
-      return frame.deleteWorldbook(worldbookName, { onSubmissionStarted: () => {
-        native.check(checkCached);
-        if (!native.serialized) saves.assertWorldbookIdle(worldbookName);
-        onSubmissionStarted();
-      } });
-    });
+        const raw = await readExpected();
+        const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, raw);
+        return frame.deleteWorldbook(worldbookName, { onSubmissionStarted: () => {
+          native.check(checkCached);
+          if (!native.serialized) saves.assertWorldbookIdle(worldbookName);
+          onSubmissionStarted();
+          // A stock save queued before this deletion holds the cached object;
+          // it can no longer recreate the book.
+          retired = native.retire?.();
+        } });
+      });
+    } finally {
+      // Only a deletion SillyTavern acknowledged keeps the cached object
+      // retired; otherwise the book may remain and its editor must save it.
+      if (deleted !== true) retired?.restore();
+    }
     if (deleted !== true) {
       throw new WorkshopTavernHostError('host-response-invalid', 'SillyTavern Worldbook deletion was not confirmed');
     }

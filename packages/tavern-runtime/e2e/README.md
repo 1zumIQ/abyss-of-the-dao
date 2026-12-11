@@ -135,14 +135,25 @@ must keep both switches and the variable, checked again after a reload
 
 ## Native binding writes
 
-`native-write-order.spec.ts` verifies that an idle stock Tavern tab persists a
-binding with one native settings POST when Web Locks are unavailable. Native
-writes submitted before Workshop attaches or from another native tab can still
-overwrite a confirmed binding or recreate a deleted Worldbook. The affected
-host scenarios remain tracked in
-[#884](https://github.com/1zumIQ/abyss-of-the-dao/issues/884) and
-[#882](https://github.com/1zumIQ/abyss-of-the-dao/issues/882), with the
-[four original fixture reproductions](https://github.com/1zumIQ/abyss-of-the-dao/blob/5e5538c8398c549b1d50f641eb2e546ffb025837/packages/tavern-runtime/e2e/native-write-order.spec.ts#L140-L221).
+`native-write-order.spec.ts` drives the production owner bridge against stock
+SillyTavern and Tavern Helper. It verifies that an idle tab persists a binding
+with one native settings POST when Web Locks are unavailable; that a tab whose
+settings predate another card's confirmed binding reports a conflict and leaves
+that binding saved ([#884](https://github.com/1zumIQ/abyss-of-the-dao/issues/884));
+that a binding refused while an earlier settings POST of the same tab is
+undelivered succeeds after that POST settles and stays saved; and that a
+Worldbook save the page queued on its debounce before a confirmed deletion
+cannot recreate the book ([#882](https://github.com/1zumIQ/abyss-of-the-dao/issues/882)).
+Each outcome is checked with an independent settings read, and the deletion
+also with a fresh installation inspection.
+
+Stock settings and Worldbook writes are unconditional whole-file replacements.
+A write the owner cannot observe, one dispatched before Workshop attached to the
+page or by another page, can still overwrite a confirmed binding or recreate a
+deleted Worldbook when it arrives later. Those host scenarios are not reproduced
+here; the
+[four original fixture reproductions](https://github.com/1zumIQ/abyss-of-the-dao/blob/5e5538c8398c549b1d50f641eb2e546ffb025837/packages/tavern-runtime/e2e/native-write-order.spec.ts#L140-L221)
+record them.
 
 ## Background refresh transport regression
 
