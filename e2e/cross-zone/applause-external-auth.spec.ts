@@ -170,10 +170,8 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
     ></script>
   `);
   await page.waitForFunction(() => Boolean(customElements.get('dao-modal-frame')));
-  // A development server compiles the embed route on its first request; the
-  // frame's own readiness deadline is not meant to absorb that.
   const termEmbedPath = '/embed/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
-  await expect.poll(async () => (await request.get(termEmbedPath)).status(), { timeout: 20_000 }).toBe(200);
+  await expect.poll(async () => (await request.get(termEmbedPath)).status()).toBe(200);
   await page.evaluate((src) => {
     const frame = document.createElement('dao-modal-frame') as HTMLElement & {
       loadTrusted(href: string): boolean;
