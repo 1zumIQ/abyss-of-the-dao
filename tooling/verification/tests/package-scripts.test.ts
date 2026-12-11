@@ -7,6 +7,8 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
+import { vitestProbeMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
+
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
 import { checkPlanLimits } from '../ci-plan/plan.ts';
 
@@ -154,7 +156,7 @@ function browserSuiteTasks(): DryRunTask[] {
 }
 
 const verificationTestTasks = ['test:repo-config', 'test:repo-tasks', 'test:repo-sources', 'test:repo-docs'];
-const testTasks = ['test:unit', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
+const testTasks = ['test:unit', 'test:probes', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
 const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
 
 describe('monorepo operational safety', () => {
@@ -901,6 +903,41 @@ describe('monorepo operational safety', () => {
     for (const pkg of [e2ePackage, devToolingPackage]) {
       expect(pkg.scripts).toHaveProperty('typecheck');
       expect(pkg.scripts).toHaveProperty('lint');
+    }
+  });
+
+  it('runs workerd and heap-capped probes as their own task on the probe budget', () => {
+    const probeOwners = ['packages/agent-runtime', 'packages/notifications', 'packages/publication', 'packages/registry'];
+    const workspaces = ['apps', 'packages', 'tooling'].flatMap((parent) => readdirSync(resolve(root, parent))
+      .map((name) => `${parent}/${name}`)
+      .filter((directory) => existsSync(resolve(root, directory, 'package.json')))).sort();
+    expect(workspaces.filter((directory) => readJson<PackageJson>(`${directory}/package.json`).scripts?.['test:probes']))
+      .toEqual(probeOwners);
+    expect(turbo.tasks?.['test:probes']).toEqual(turbo.tasks?.['test:unit']);
+    for (const owner of probeOwners) {
+      const scripts = readJson<PackageJson>(`${owner}/package.json`).scripts;
+      // The two projects split the suites the configuration includes, so each runs in exactly one task.
+      expect(scripts?.['test:unit'], owner).toBe('vitest run --config vitest.config.ts --project unit');
+      // VITEST_MAX_WORKERS overrides a configured maxWorkers, so the script assigns the probe budget.
+      expect(scripts?.['test:probes'], owner)
+        .toBe(`VITEST_MAX_WORKERS=${vitestProbeMaxWorkers} vitest run --config vitest.config.ts --project probes`);
+      if (existsSync(resolve(root, owner, 'turbo.json'))) {
+        const tasks = readJson<TurboConfig>(`${owner}/turbo.json`).tasks;
+        expect(tasks?.['test:probes'], owner).toEqual(tasks?.['test:unit']);
+      }
+      // A suite that starts workerd or caps a subprocess heap is a probe.
+      const configuration = readFileSync(resolve(root, owner, 'vitest.config.ts'), 'utf8');
+      const suites = readdirSync(resolve(root, owner, 'src'), { recursive: true, encoding: 'utf8' })
+        .filter((file) => /\.test\.tsx?$/u.test(file))
+        .map((file) => `src/${file}`);
+      const probes = suites.filter((file) => /new Miniflare\(|WorkerHarness\.start\(|--max-old-space-size/u
+        .test(readFileSync(resolve(root, owner, file), 'utf8')));
+      expect(probes.length, owner).toBeGreaterThan(0);
+      for (const probe of probes) expect(configuration, `${owner}: ${probe}`).toContain(`'${probe}'`);
+      // A listed probe that moved would leave the probe task without it.
+      for (const [, listed] of configuration.matchAll(/'(src\/[^'*]+\.test\.tsx?)'/gu)) {
+        expect(suites, `${owner}: ${listed}`).toContain(listed);
+      }
     }
   });
 
