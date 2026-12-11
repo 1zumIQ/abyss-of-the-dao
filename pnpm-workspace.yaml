@@ -38,7 +38,10 @@ catalog:
   '@orama/tokenizers': 3.1.18
   '@next/eslint-plugin-next': 16.4.6
   '@next/env': 16.4.6
-  '@playwright/test': ^1.65.2
+  # Held: Playwright 1.65's WebKit 27.2 follows the Storage Access spec, so a
+  # reloaded embed loses its access until it asks again. The embedded cookie
+  # flow and e2e/auth/cookie-flow.acceptance.ts must adopt that first.
+  '@playwright/test': 1.61.1
   '@radix-ui/react-dropdown-menu': ^2.2.4
   '@radix-ui/react-dismissable-layer': 1.2.4
   '@sentry/core': 10.78.0
