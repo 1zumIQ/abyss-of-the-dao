@@ -82,6 +82,8 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
       observed = next;
     },
     reset(): void {
+      // Like save, never remove a value another window wrote after this one read it.
+      if (observed !== undefined && readRaw() !== observed) throw new OpeningStorageError('conflict', 'Another window changed this draft. Preserve your edits and reload.');
       try { storage.removeItem(key); observed = null; readable = true; }
       catch (error) { throw new OpeningStorageError('unavailable', 'Could not reset the current chat draft.', { cause: error }); }
     },

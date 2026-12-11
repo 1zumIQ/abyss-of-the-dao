@@ -20,7 +20,7 @@ const all = computed(() => props.state.directory?.data.presets ?? []);
 /** Each preset's searched text, lowercased once per directory rather than per keystroke. */
 const searchTexts = computed(() => new Map(all.value.map((preset) => {
   const source = props.state.directory?.data.sources[preset.source];
-  return [preset, `${preset.displayName} ${summarizeValue(preset.values.protagonist)} ${(preset.values.companions ?? []).map(summarizeValue).join(' ')} ${source?.displayName ?? ''} ${source?.packageId ?? ''}`.toLocaleLowerCase()] as const;
+  return [preset, `${preset.displayName} ${summarizeValue(preset.values.protagonist)} ${(preset.values.companions ?? []).map(summarizeValue).join(' ')} ${preset.scope === 'partial' && preset.values.companion ? summarizeValue(preset.values.companion) : ''} ${source?.displayName ?? ''} ${source?.packageId ?? ''}`.toLocaleLowerCase()] as const;
 })));
 const filtered = computed(() => {
   const query = search.value.trim().toLocaleLowerCase();

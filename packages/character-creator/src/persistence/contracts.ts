@@ -77,7 +77,7 @@ const openingChatDraftSchemaV4 = openingChatDraftSchemaV1.extend({
  * The editor's state between visits. A fixed first turn may still break the
  * format rules: Start and preset export enforce them, saving keeps the edits.
  */
-export const openingSavedDraftSchema = openingDraftSchema.extend({ opening: openingEditableSchema });
+const openingSavedDraftSchema = openingDraftSchema.extend({ opening: openingEditableSchema });
 // V5 admits a fixed first turn that still breaks the format rules; v4 readers reject it.
 const openingChatDraftSchema = openingChatDraftSchemaV4.extend({ values: openingSavedDraftSchema });
 export type OpeningChatDraft = z.infer<typeof openingChatDraftSchema>;

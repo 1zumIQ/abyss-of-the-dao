@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getOpeningCardIdentity } from '@daoyuan/card-data/opening';
+import { getOpeningCardIdentity, OPENING_CREATOR_GREETING } from '@daoyuan/card-data/opening';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { connectTavernHost, type HostOperationScope, type TavernHost } from '@daoyuan/tavern-runtime/host-operations';
@@ -26,7 +26,8 @@ const chatMetadataSchema = openingMemoryJsonSchema.transform((metadata, ctx) => 
   delete metadata.lastInContextMessageId;
   return metadata;
 });
-const chatHeaderSchema = z.object({ chat_metadata: chatMetadataSchema }).catchall(z.json());
+// Like the native reader, a header without metadata (an imported legacy chat) holds none.
+const chatHeaderSchema = z.object({ chat_metadata: z.preprocess((value) => value ?? {}, chatMetadataSchema) }).catchall(z.json());
 const worldbookNameSchema = z.string().min(1).nullable();
 export const worldbookSchema = z.object({
   entries: z.record(z.string(), jsonObjectSchema),
@@ -62,9 +63,19 @@ function targetUnavailable(field: string): CreatorError {
     undefined, `The active character or chat is temporarily unavailable or changed. Changed fields: /target (${field} unavailable).`);
 }
 
+/** Tavern Helper leaves an unwritten swipe's variable slot empty or null; both mean no variables. */
+const hostMessageSchema = z.preprocess((value) => {
+  if (value === null || typeof value !== 'object' || !('variables' in value)) return value;
+  const { variables } = value;
+  if (variables === null || typeof variables !== 'object') return value;
+  const filled = Array.isArray(variables) ? Array.from(variables, (slot: unknown) => slot ?? {})
+    : Object.fromEntries(Object.entries(variables).map(([key, slot]) => [key, slot ?? {}]));
+  return { ...value, variables: filled };
+}, openingMessageSchema);
+
 function liveMessage(chat: unknown[], index: number): OpeningMessage {
   const boundary = ['chat', index];
-  return parseHost(boundary, openingMessageSchema, parseHost(boundary, openingMemoryMessageJsonSchema, chat[index]));
+  return parseHost(boundary, hostMessageSchema, parseHost(boundary, openingMemoryMessageJsonSchema, chat[index]));
 }
 
 export function messageValues(message: OpeningMessage): z.infer<typeof jsonObjectSchema> {
@@ -103,7 +114,7 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     if (state.chatId === undefined || state.chatId === null || state.chatId === '') throw targetUnavailable('chatState.chatId');
     const character = parseHost(['chatState', 'characters', index], characterSchema, rawCharacter);
     const identity = getOpeningCardIdentity(character.data.name);
-    if (!identity || !character.data.alternate_greetings.includes('[重塑仙缘]')) {
+    if (!identity || !character.data.alternate_greetings.includes(OPENING_CREATOR_GREETING)) {
       const supported = OPENING_CORE_VERSIONS.map((version) => `v${formatCardCoreVersionLabel(version)}`).join('／');
       throw new CreatorError('Use a supported DaoYuan character card ({versions}).', { versions: supported },
         `Only verified DaoYuan ${supported} alternate openings are supported. Use a supported character card.`);
@@ -134,8 +145,8 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
     const raw = await host.readChatFile(scope, { characterName: target.characterName, chatId: target.chatId, avatar: target.avatar });
     const list = parseHost(['chatFile'], z.array(z.unknown()).min(2), raw);
     const { chat_metadata: metadata } = parseHost(['chatFile', 0], chatHeaderSchema, list[0]);
-    const message = parseHost(['chatFile', 1], openingMessageSchema, list[1]);
-    const reply = list[2] === undefined ? null : parseHost(['chatFile', 2], openingMessageSchema, list[2]);
+    const message = parseHost(['chatFile', 1], hostMessageSchema, list[1]);
+    const reply = list[2] === undefined ? null : parseHost(['chatFile', 2], hostMessageSchema, list[2]);
     return { target, message, reply, messageCount: list.length - 1, metadata,
       worldbookName: parseHost(['chatFile', 0, 'chat_metadata', 'world_info'], worldbookNameSchema, metadata.world_info ?? null) };
   };
