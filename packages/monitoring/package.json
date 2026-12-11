@@ -6,6 +6,7 @@
   "exports": {
     "./sentry": "./src/sentry.ts",
     "./sentry-error-data": "./src/sentry-error-data.ts",
+    "./sentry-collection": "./src/sentry-collection.ts",
     "./cloudflare-sentry": "./src/cloudflare-sentry.ts",
     "./browser-sentry": "./src/browser-sentry.ts",
     "./browser-sentry-loader": "./src/browser-sentry-loader.ts",

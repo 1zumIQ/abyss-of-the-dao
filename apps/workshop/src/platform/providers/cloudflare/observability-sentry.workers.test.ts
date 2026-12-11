@@ -34,12 +34,13 @@ function signedUrlFailure(): Error {
 }
 
 async function invoke(fetch: () => Promise<Response>): Promise<void> {
+  // SDK 11 types the result as a handler or an entrypoint class; this one is a handler.
   const worker = Sentry.withSentry<CloudflareEnv>(workshopCloudflareSentryOptions, {
     fetch() {
       registerWorkshopObservability();
       return fetch();
     },
-  } satisfies ExportedHandler<CloudflareEnv>);
+  } satisfies ExportedHandler<CloudflareEnv>) as ExportedHandler<CloudflareEnv>;
   const waits: Promise<unknown>[] = [];
   await Promise.resolve(worker.fetch!(
     new Request('https://daoyuan.example/workshop') as Parameters<NonNullable<typeof worker.fetch>>[0],
@@ -61,6 +62,26 @@ function expectRedacted(event: ErrorEvent | undefined): void {
     diagnostics: { status: 503, url: redactedUrl, accessToken: '[Redacted]' },
   });
 }
+
+describe('Cloudflare Sentry delivery', () => {
+  // LogTape's Sentry sink sends every record it accepts to Sentry Logs too, and SDK 11 sends Logs without `enableLogs`.
+  it('sends a reported failure as an error event only, never as a Sentry Log', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events, itemTypes } = recordWorkflowSentryEvents();
+
+    await invoke(async () => {
+      reportWorkshopServerFailure(new Error('Storage unavailable'), 'cloudflare-worker', {
+        boundary: 'http', subsystem: 'registry', operation: 'get_package_count',
+      });
+      return new Response(null, { status: 503 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(itemTypes).toEqual(['event']);
+    expect(events[0]?.user).toBeUndefined();
+    expect(events[0]?.request).toBeUndefined();
+  });
+});
 
 describe('Cloudflare Sentry URL query redaction', () => {
   it('redacts a signed URL in a reported failure, its cause and its properties', async () => {
@@ -381,7 +402,7 @@ describe('Cloudflare framework request cancellation', () => {
           }), { status: 200, headers: { 'Content-Type': 'text/x-component' } })
         ));
       },
-    } satisfies ExportedHandler<CloudflareEnv>);
+    } satisfies ExportedHandler<CloudflareEnv>) as ExportedHandler<CloudflareEnv>;
     const response = await worker.fetch!(
       prefetch.clone() as Parameters<NonNullable<typeof worker.fetch>>[0],
       env,

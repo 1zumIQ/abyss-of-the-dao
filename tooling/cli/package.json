@@ -20,8 +20,8 @@
   },
   "dependencies": {
     "@daoyuan/monitoring": "workspace:*",
-    "@sentry/cli": "catalog:",
     "dotenv": "catalog:",
+    "sentry": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

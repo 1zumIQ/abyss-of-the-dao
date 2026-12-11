@@ -120,12 +120,13 @@ function createPackageCountWorker(bucket: R2Bucket) {
       background: { schedule: () => undefined },
     }),
   });
+  // SDK 11 types the result as a handler or an entrypoint class; this one is a handler.
   return Sentry.withSentry<CloudflareEnv>(workshopCloudflareSentryOptions, {
     fetch(request) {
       registerWorkshopObservability();
       return handlers.packageCount(request, Promise.resolve({ packageId }));
     },
-  } satisfies ExportedHandler<CloudflareEnv>);
+  } satisfies ExportedHandler<CloudflareEnv>) as ExportedHandler<CloudflareEnv>;
 }
 
 describe('Registry current-pointer failure diagnostics', () => {

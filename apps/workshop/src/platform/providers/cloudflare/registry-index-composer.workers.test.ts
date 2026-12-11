@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import { expect, it, vi } from 'vitest';
 
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { registerWorkshopObservability, workshopCloudflareSentryOptions } from '@/platform/providers/cloudflare/observability-server';
 import { recordWorkflowSentryEvents } from '../../../../tooling/testing/workflow-sentry-transport';
@@ -51,6 +52,7 @@ it.each(['identity', 'crypto'] as const)('delivers frozen representation %s fail
   const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   try {
     const { events } = recordWorkflowSentryEvents();
+    // SDK 11 types the result as a handler or an entrypoint class; this one is a handler.
     const worker = Sentry.withSentry<CloudflareEnv>(workshopCloudflareSentryOptions, {
       fetch() {
         registerWorkshopObservability();
@@ -59,7 +61,7 @@ it.each(['identity', 'crypto'] as const)('delivers frozen representation %s fail
         });
         return new Response(null, { status: 503 });
       },
-    } satisfies ExportedHandler<CloudflareEnv>);
+    } satisfies ExportedHandler<CloudflareEnv>) as ExportedHandler<CloudflareEnv>;
     const waits: Promise<unknown>[] = [];
     await worker.fetch!(
       new Request('https://example.test/workshop') as Parameters<NonNullable<typeof worker.fetch>>[0],
@@ -69,14 +71,21 @@ it.each(['identity', 'crypto'] as const)('delivers frozen representation %s fail
     await Promise.all(waits);
     await vi.waitFor(() => expect(events).toHaveLength(1));
     const values = events[0]!.exception?.values ?? [];
-    for (const [index, cause] of (causes.errors as Error[]).entries()) {
+    // LinkedErrors walks the chain depth first and stops after five related
+    // errors (`REPORTED_FAILURE_LIMITS.causes`): the aggregate, then its
+    // children in order, each with its own cause.
+    expect(values).toHaveLength(REPORTED_FAILURE_LIMITS.causes + 1);
+    const delivered = fault === 'crypto' ? [0, 1, 2] : [0, 1, 2, 3];
+    expect(values.map(({ mechanism }) => mechanism?.source).filter(source => source?.startsWith('errors[')))
+      .toEqual(delivered.map(index => `errors[${index}]`).reverse());
+    for (const index of delivered) {
+      const cause = (causes.errors as Error[])[index]!;
       expect(values).toContainEqual(expect.objectContaining({
         type: cause.name, value: cause.message,
         mechanism: expect.objectContaining({ source: `errors[${index}]` }),
         stacktrace: { frames: expect.any(Array) },
       }));
     }
-    expect(values).toHaveLength(fault === 'crypto' ? 8 : 7);
     if (fault === 'crypto') {
       expect(Object.values(events[0]!.contexts ?? {})).toContainEqual(expect.objectContaining({
         code: 'CRYPTO_FAILED', reason: 'CRYPTO_ALGORITHM_UNSUPPORTED',

@@ -130,7 +130,7 @@ describe('observeObjectClass', () => {
     expect(pointer.calls).toBe(1);
   });
 
-  it('marks an entrypoint method\'s failure as returned to its caller, and a Durable Object\'s not', async () => {
+  it('marks entrypoint and Durable Object RPC failures as returned to their caller, and an alarm\'s not', async () => {
     const Entrypoint = observeObjectClass(Pointer, {
       kind: 'entrypoint',
       label: 'wiki_catalog_pointer_binding',
@@ -147,9 +147,11 @@ describe('observeObjectClass', () => {
     }
     const { pointer } = observedPointer();
     const objectRejected = await pointer.advance().catch((error: unknown) => error);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const alarmRejected = await pointer.alarm().catch((error: unknown) => error);
 
-    expect([isReturnedToCaller(rejected), isReturnedToCaller(thrown), isReturnedToCaller(objectRejected)])
-      .toEqual([true, true, false]);
+    expect([rejected, thrown, objectRejected, alarmRejected].map(isReturnedToCaller))
+      .toEqual([true, true, true, false]);
   });
 
   it('leaves the platform base\'s own methods alone and keeps the class name', () => {
