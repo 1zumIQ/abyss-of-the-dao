@@ -1,5 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,8 @@ import { PGlite } from '@electric-sql/pglite';
 
 import { createWorkshopPGliteTestDatabase as createDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { workshopMigrationsFolder } from '@daoyuan/database/tooling/workshop/migration-contract';
+
+import { readOrProduceSnapshot } from './snapshot-cache';
 
 let migratedData: Promise<Blob> | undefined;
 
@@ -23,40 +25,17 @@ function snapshotPath(): string {
 }
 
 async function loadMigratedData(): Promise<Blob> {
-  const cachePath = snapshotPath();
-  try {
-    // The trailing digest detects truncated archives and damaged database pages
-    // before passing them to Postgres, which reads most pages only on demand.
-    const bytes = readFileSync(cachePath);
-    const tar = bytes.subarray(0, -32);
-    if (createHash('sha256').update(tar).digest().equals(bytes.subarray(-32))) {
-      return new Blob([tar]);
-    }
-    rmSync(cachePath, { force: true });
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A missing or unreadable cache is regenerated below.
-  } catch {}
-
-  const database = await createDatabase();
-  let data: Blob;
-  try {
-    data = await database.database.dumpDataDir('none');
-  } finally {
-    await database.close();
-  }
-  const temporary = cachePath + '.' + process.pid + '.' + randomUUID() + '.tmp';
-  try {
-    mkdirSync(dirname(cachePath), { recursive: true, mode: 0o700 });
-    const tar = Buffer.from(await data.arrayBuffer());
-    writeFileSync(temporary, Buffer.concat([tar, createHash('sha256').update(tar).digest()]), { flag: 'wx', mode: 0o600 });
-    renameSync(temporary, cachePath);
-  } catch {
-    // A parallel writer or unwritable temp directory does not prevent in-memory reuse.
+  // Workers starting on a cold cache wait for one migration instead of each
+  // running their own.
+  const tar = await readOrProduceSnapshot(snapshotPath(), async () => {
+    const database = await createDatabase();
     try {
-      rmSync(temporary, { force: true });
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- An inaccessible cache directory leaves nothing to remove; the data is still returned.
-    } catch {}
-  }
-  return data;
+      return new Uint8Array(await (await database.database.dumpDataDir('none')).arrayBuffer());
+    } finally {
+      await database.close();
+    }
+  });
+  return new Blob([tar]);
 }
 
 type WorkshopPGliteTestDatabaseOptions = Readonly<{
