@@ -51,7 +51,6 @@ import {
   workshopPackageAssetIdentities,
   workshopPackageEntryIdentities,
   workshopSubmissionPrivateImageReferences,
-  workshopUnpublishedPrivateImageAllocations,
 } from '@daoyuan/database/workshop/schema';
 
 import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
@@ -471,9 +470,6 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       workItemId: sourceWorkItemId,
       contentOwnerProfileId: packageType === 'mod' ? ownerProfileId : null,
       contentBytes: packageType === 'mod' ? encoded.payloadBytes : 0,
-    });
-    await seedRows(testDatabase, workshopUnpublishedPrivateImageAllocations, {
-      packageRecordId, privateObjectId,
     });
   });
   return envelope;

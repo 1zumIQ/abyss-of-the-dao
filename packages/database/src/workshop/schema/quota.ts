@@ -5,14 +5,12 @@ import {
   foreignKey,
   index,
   pgTable,
-  primaryKey,
   timestamp,
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
 
 import { workshopPackageVersionWorkflows } from './authoring';
-import { workshopPrivateImageObjects } from './blobs';
 import { workshopPackages } from './packages';
 import { workshopPublisherProfiles } from './profiles';
 import { jsSafeNonnegativeIntegerCheck } from './shared';
@@ -73,40 +71,5 @@ export const workshopUnpublishedQuotaAllocations = pgTable(
       .on(table.packageRecordId, table.workItemId),
     index('workshop_unpublished_quota_allocations_owner_idx')
       .on(table.contentOwnerProfileId),
-  ],
-);
-
-/** Private objects billed to the current unpublished work item, deduplicated by object. */
-export const workshopUnpublishedPrivateImageAllocations = pgTable(
-  'workshop_unpublished_private_image_allocations',
-  {
-    packageRecordId: uuid('package_record_id').notNull(),
-    privateObjectId: uuid('private_object_id').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    primaryKey({
-      name: 'workshop_unpublished_private_image_allocations_pk',
-      columns: [table.packageRecordId, table.privateObjectId],
-    }),
-    foreignKey({
-      name: 'workshop_unpublished_private_image_allocations_quota_fk',
-      columns: [table.packageRecordId],
-      foreignColumns: [workshopUnpublishedQuotaAllocations.packageRecordId],
-    }).onDelete('cascade'),
-    // Keyed by object identity alone: package deletion detaches objects by
-    // nulling their package, which a package-bound key would reject before the
-    // quota cascade removes these rows. Triggers bind the package on insert.
-    foreignKey({
-      name: 'workshop_unpublished_private_image_allocations_object_fk',
-      columns: [table.privateObjectId],
-      foreignColumns: [workshopPrivateImageObjects.privateObjectId],
-    }).onDelete('cascade'),
-    unique('workshop_unpublished_private_image_allocations_object_unique')
-      .on(table.privateObjectId),
-    index('workshop_unpublished_private_image_allocations_package_idx')
-      .on(table.packageRecordId),
   ],
 );
