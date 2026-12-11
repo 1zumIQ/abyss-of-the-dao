@@ -55,7 +55,7 @@ describe('Workshop catalog runtime provenance', () => {
     expect(() => assertCatalogRuntimeProvenance(
       { pglite: '0.6.0', drizzleOrm: '0.45.2' },
       workshopPrelaunchCatalogReference.runtime,
-    )).toThrow(/db:verify-rebaseline --refresh/);
+    )).toThrow(/database-consolidation-reference\.json, then confirm parity with pnpm --filter @daoyuan\/database db:verify-rebaseline\.$/);
     expect(() => assertCatalogRuntimeProvenance(
       {
         pglite: workshopPrelaunchCatalogReference.runtime.pglite,
@@ -70,7 +70,7 @@ describe('Workshop catalog runtime provenance', () => {
     expect(assertEmbeddedPostgresVersion('18.3 (PGlite 0.5.4)', '18.3'))
       .toBe('18.3');
     expect(() => assertEmbeddedPostgresVersion('18.2', '18.3'))
-      .toThrow(/--refresh/);
+      .toThrow(/db:verify-rebaseline/);
   });
 
   it('rejects a changed catalog reader with a re-pin hint', async () => {

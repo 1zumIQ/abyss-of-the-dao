@@ -67,6 +67,14 @@ export async function readCatalogRuntimeProvenance(
   }
 }
 
+/**
+ * How to re-pin the runtime once its resolved versions change: record the new
+ * versions in both references, then prove the catalog still matches them.
+ */
+const REPIN_RUNTIME = 're-pin `runtime` in packages/database/tooling/workshop/'
+  + 'database-catalog-reference.ts and database-consolidation-reference.json, '
+  + 'then confirm parity with pnpm --filter @daoyuan/database db:verify-rebaseline.';
+
 /** Asserts the catalog reader file hash against the pinned provenance. */
 export async function assertCatalogReaderProvenance(
   sourcePath: string,
@@ -76,8 +84,7 @@ export async function assertCatalogReaderProvenance(
   if (actualSha256 !== expectedSha256) {
     throw new Error(
       `Catalog reader changed without refreshing its provenance: ${sourcePath}; `
-      + 'update generator.sourceSha256 deliberately, then re-pin the runtime '
-      + 'with pnpm --filter @daoyuan/workshop db:verify-rebaseline --refresh.',
+      + `update generator.sourceSha256 deliberately, then ${REPIN_RUNTIME}`,
     );
   }
   return actualSha256;
@@ -101,9 +108,7 @@ export function assertCatalogRuntimeProvenance(
   }
   if (mismatches.length > 0) {
     throw new Error(
-      `Catalog runtime provenance changed: ${mismatches.join(', ')}; `
-      + 're-pin it after the parity holds with '
-      + 'pnpm --filter @daoyuan/workshop db:verify-rebaseline --refresh.',
+      `Catalog runtime provenance changed: ${mismatches.join(', ')}; ${REPIN_RUNTIME}`,
     );
   }
 }
@@ -121,9 +126,7 @@ export function assertEmbeddedPostgresVersion(
   const normalized = normalizeEmbeddedPostgresVersion(serverVersion);
   if (normalized !== expected) {
     throw new Error(
-      `Embedded PostgreSQL version changed: ${normalized} expected ${expected}; `
-      + 're-pin it after the parity holds with '
-      + 'pnpm --filter @daoyuan/workshop db:verify-rebaseline --refresh.',
+      `Embedded PostgreSQL version changed: ${normalized} expected ${expected}; ${REPIN_RUNTIME}`,
     );
   }
   return normalized;
