@@ -391,9 +391,12 @@ describe('ReleaseShowcase loading', () => {
 
 describe('ReleaseShowcase image assets', () => {
   it('completes the image inventory past the overview so the lightbox reaches the last image', async () => {
-    // JSDOM has no layout; give the virtual gallery a visible viewport.
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1024);
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(160);
+    // JSDOM has no layout; give the virtual gallery a visible viewport. The
+    // virtualizer measures its scroll element's client box and each item's
+    // offset box.
+    for (const [property, size] of [['offsetWidth', 1024], ['offsetHeight', 160], ['clientWidth', 1024], ['clientHeight', 160]] as const) {
+      vi.spyOn(HTMLElement.prototype, property, 'get').mockReturnValue(size);
+    }
     renderShowcase();
     const assets = await section('image_assets');
 

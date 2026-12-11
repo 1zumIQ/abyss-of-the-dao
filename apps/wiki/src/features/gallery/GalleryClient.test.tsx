@@ -26,6 +26,7 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { messages as galleryClientMessages } from './gallery-client-messages';
 import { messages as galleryComponentMessages } from './components/messages';
 import { uiMessages } from '@daoyuan/ui/messages';
+import { startQueryStateNavigation } from '@/tooling/testing/query-state-navigation';
 
 const galleryClient = (key: keyof typeof galleryClientMessages.en, parameters?: MessageParameters) =>
   translate(galleryClientMessages, 'en', key, parameters);
@@ -140,7 +141,7 @@ vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => (
       >
         特
       </button>
-      <div role="group" aria-label="Sort order">
+      <div role="radiogroup" aria-label="Sort order">
         <button
           type="button"
           aria-label="Traditional"
@@ -463,7 +464,7 @@ function featuredGalleryData(characterIds: readonly number[]): GalleryData {
 }
 
 describe('GalleryClient', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     replaceMock.mockClear();
     pushMock.mockClear();
     routerSearchParams.mockReset();
@@ -471,7 +472,7 @@ describe('GalleryClient', () => {
     pendingMainNavigationHref.current = undefined;
     gallerySearchStateOverride.current = null;
     document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
-    window.history.replaceState({}, '', '/v51');
+    await startQueryStateNavigation('/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
     vi.stubGlobal('fetch', vi.fn());

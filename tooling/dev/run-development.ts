@@ -67,6 +67,12 @@ function developmentEnvironment(): NodeJS.ProcessEnv {
     DAOYUAN_SCRIPTS_PORT: String(zonePorts.scripts),
     DAOYUAN_CHECK_IP_PORT: String(zonePorts['check-ip']),
     DAOYUAN_NOTIFICATIONS_PORT: String(zonePorts.notifications),
+    // `wrangler dev` (the notification Worker) and the Cloudflare Vite plugin
+    // (the other Workers) default to different local Worker registries, so a
+    // Workshop service binding would not find the notification Worker. One
+    // registry per checkout also keeps another worktree's Workers out of it.
+    CLOUDFLARE_DEV_REGISTRY_PATH: process.env.CLOUDFLARE_DEV_REGISTRY_PATH
+      || resolve(root, '.wrangler/dev-registry'),
     NOTIFICATIONS_ZONE_ORIGIN: developmentOrigin('notifications'),
     DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
     WORKSHOP_ZONE_ORIGIN: developmentOrigin('workshop'),
