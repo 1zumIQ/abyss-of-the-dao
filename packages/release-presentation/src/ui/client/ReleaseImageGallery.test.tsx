@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate } from '@daoyuan/i18n/core';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -86,6 +86,22 @@ describe('ReleaseImageGallery lightbox', () => {
     expect(dialog).toHaveAccessibleName('封底');
     expect(within(dialog).getByText('3 / 3')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: t('next_image') })).toBeDisabled();
+  });
+
+  it('keeps focus in the dialog when the focused button reaches the last image', async () => {
+    render(<ReleaseImageGallery images={[...images]} />);
+    const dialog = openAt('插图');
+    const next = within(dialog).getByRole('button', { name: t('next_image') });
+    next.focus();
+
+    fireEvent.keyDown(next, { key: 'ArrowRight' });
+
+    expect(dialog).toHaveAccessibleName('封底');
+    expect(next).toBeDisabled();
+    // A disabled button would drop focus, and the arrow keys, out of the dialog.
+    await waitFor(() => expect(dialog).toHaveFocus());
+    fireEvent.keyDown(dialog, { key: 'ArrowLeft' });
+    expect(dialog).toHaveAccessibleName('插图');
   });
 
   it('moves back to the previous image', () => {
