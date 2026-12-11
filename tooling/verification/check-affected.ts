@@ -1,9 +1,9 @@
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { changedPathsSince, trunkBase, type GitRepository } from './change-surface/git.ts';
 
 /**
@@ -198,11 +198,6 @@ function runStage(repository: GitRepository, stage: Stage, filters: readonly str
   return result.status ?? 1;
 }
 
-/** The suite workers each Vitest run may use, as `pnpm check:test` allots them. */
-function vitestWorkers(): string {
-  return process.env.VITEST_MAX_WORKERS ?? String(Math.max(2, Math.round(availableParallelism() / 3)));
-}
-
 /**
  * The environment of a related Vitest run. A commit hook exports the
  * committing repository (`GIT_INDEX_FILE` and the like); Turbo's strict env
@@ -212,13 +207,13 @@ function vitestWorkers(): string {
 export function relatedTestEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
     ...Object.fromEntries(Object.entries(environment).filter(([name]) => !name.startsWith('GIT_'))),
-    VITEST_MAX_WORKERS: vitestWorkers(),
+    VITEST_MAX_WORKERS: gateVitestMaxWorkers(environment),
   };
 }
 
 /** Runs `plan`: Turbo's whole tasks first, then the related Vitest runs, a few at a time. */
 async function runRelated(repository: GitRepository, plan: RelatedPlan, changedFiles: readonly string[]): Promise<number> {
-  const env = { ...process.env, VITEST_MAX_WORKERS: vitestWorkers() };
+  const env = { ...process.env, VITEST_MAX_WORKERS: gateVitestMaxWorkers() };
   const testEnv = relatedTestEnvironment(process.env);
   if (plan.whole.length > 0) {
     const result = spawnSync(path.join(repository.root, 'node_modules/.bin/turbo'), [
