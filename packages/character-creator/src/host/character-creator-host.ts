@@ -10,7 +10,7 @@ import { validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import {
   OPENING_OWNERSHIP_KEY, OPENING_SETUP_KEY, OPENING_REPLY_KEY, jsonObjectSchema, openingCompletionCodec, openingMessageSchema, openingOwnershipCodec, openingWorldbookReceiptCodec,
   openingSetupReceiptCodec, openingReplyReceiptCodec,
-  openingPendingSchema, openingSavedDraftSchema, type OpeningChatDraft, type OpeningPending, type OpeningSinglePending, type OpeningTwoPending, type OpeningTarget,
+  openingPendingSchema, type OpeningChatDraft, type OpeningPending, type OpeningSinglePending, type OpeningTwoPending, type OpeningTarget,
 } from '../persistence/contracts';
 import {
   createHostOperationScope, readAbortReason, readHostFailureReason, readHostOperationEnding,
@@ -123,12 +123,15 @@ function createCommittedMessage(pending: OpeningPending, server: OpeningMessage,
     message.extra.type = 'narrator';
     delete message.extra.display_text;
   }
-  if (message.swipe_info !== undefined) {
-    const info = z.array(jsonObjectSchema).parse(message.swipe_info);
-    const active = jsonObjectSchema.parse(info[swipeId]);
-    const extra = { ...jsonObjectSchema.parse(active.extra ?? {}), [receiptKey]: receipt };
-    if (pending.layout === 'two-message') { extra.type = 'narrator'; delete extra.display_text; }
-    info[swipeId] = { ...active, extra };
+  // Tavern fills an absent or null slot from the message, receipt included.
+  if (message.swipe_info !== undefined && message.swipe_info !== null) {
+    const info = z.array(z.json()).parse(message.swipe_info);
+    if (info[swipeId] !== undefined && info[swipeId] !== null) {
+      const active = jsonObjectSchema.parse(info[swipeId]);
+      const extra = { ...jsonObjectSchema.parse(active.extra ?? {}), [receiptKey]: receipt };
+      if (pending.layout === 'two-message') { extra.type = 'narrator'; delete extra.display_text; }
+      info[swipeId] = { ...active, extra };
+    }
     message.swipe_info = info;
   }
   return openingMessageSchema.parse(message);
@@ -293,7 +296,8 @@ export async function createCharacterCreatorSession(
     catch { return false; }
   };
   adapter.chatChanged(session, () => {
-    if (isCurrent()) return;
+    // A session that started without a target remounts once the chat may be readable.
+    if (target && isCurrent()) return;
     // An unreadable new target also invalidates this session.
     session.end('session-invalid');
     emit({ type: 'target-changed', message: { key: 'The current chat changed. Reopen the creator in the new chat.' } });
@@ -563,9 +567,10 @@ export async function createCharacterCreatorSession(
     hasOwnWorldbook(book, pending) || server.worldbookName === pending.worldbookName
       || (memory ?? adapter.capture()).worldbookName === pending.worldbookName;
   const prepareWorldbook = async (scope: HostOperationScope, pending: OpeningPending, server: OpeningCapture): Promise<void> => {
+    // Once saved, floor zero proves the guide stage finished. Later edits or a
+    // deletion of the guide are the player's and do not block the opening.
+    if (pending.layout === 'two-message' && hasOwnSetup(server.message, pending)) return;
     let actual = await cancellableStep(scope, () => adapter.readWorldbook(scope, pending.worldbookName));
-    // Once saved, floor zero proves the guide was created even if its root was edited.
-    if (actual && pending.layout === 'two-message' && hasOwnSetup(server.message, pending)) return;
     emit({ type: 'progress', message: { key: 'Saving the opening guide worldbook.' } });
     if (!actual) {
       const desired = createOwnedWorldbook(pending);
@@ -669,10 +674,8 @@ export async function createCharacterCreatorSession(
     preparing = null;
     let server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
     observeMetadata(server);
-    if (hasOwnCompletion(server.message, pending)) {
-      await maintainBook(scope, pending.worldbookName);
-      await finish(scope, pending, false); return;
-    }
+    // Two-message openings never bind or convert their guide, so they need no guide maintenance.
+    if (hasOwnCompletion(server.message, pending)) { await finish(scope, pending, false); return; }
     const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values)];
     const textIssues = pending.firstText === null ? [] : validateOpeningFirstText(pending.firstText, pending.values.opening.kind);
     if (issues.length || textIssues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
@@ -795,7 +798,7 @@ export async function createCharacterCreatorSession(
       attemptId: pending.attemptId, worldbookName: pending.worldbookName, layout: pending.layout,
     }) };
     delete message.extra.display_text;
-    if (Array.isArray(message.swipe_info)) {
+    if (Array.isArray(message.swipe_info) && message.swipe_info[pending.target.swipeId] != null) {
       const info = jsonObjectSchema.parse(message.swipe_info[pending.target.swipeId]);
       const extra: ReturnType<typeof messageValues> = { ...jsonObjectSchema.parse(info.extra ?? {}), [OPENING_OWNERSHIP_KEY]: message.extra[OPENING_OWNERSHIP_KEY]! };
       delete extra.display_text;
@@ -816,7 +819,6 @@ export async function createCharacterCreatorSession(
           `The saved result still needs confirmation. Changed fields: ${fields.join(', ')}.`);
       }
     });
-    await maintainBook(scope, pending.worldbookName);
     await finish(scope, pending);
   };
   const commit = async (scope: HostOperationScope, next: OpeningRecovery) => {
@@ -855,7 +857,7 @@ export async function createCharacterCreatorSession(
       assertCurrent();
       if (!store || initialError) throw new CreatorError(initialError?.key ?? initialSaveError?.key ?? 'Cannot save without a reliable chat identity.');
       // Start applies the fixed-opening format rules; the draft keeps the edits that break them until corrected.
-      store.save({ values: openingSavedDraftSchema.parse(values), step, pending: null });
+      store.save({ values, step, pending: null });
     },
     start(values: OpeningDraft, step: number): Promise<void> {
       return single('opening start', async (scope) => {
@@ -947,7 +949,12 @@ export async function createCharacterCreatorSession(
       if (inFlight) throw new CreatorError('An opening is in progress. Wait for it to finish or stop it before resetting.');
       if (!recoveryLoaded) throw new CreatorError('Could not read opening recovery in this browser. Reload and retry.');
       if (activeRecovery || recovery?.raw()) throw new CreatorError('An opening is pending. Continue submitting it and retain the recovery record.');
-      store?.reset(); initialError = null;
+      try { store?.reset(); }
+      catch (error) {
+        if (error instanceof OpeningStorageError && error.code === 'conflict') reportStorageConflict();
+        throw error;
+      }
+      initialError = null;
     },
     reloadDraft: async () => {
       const restored = await loadDraft();

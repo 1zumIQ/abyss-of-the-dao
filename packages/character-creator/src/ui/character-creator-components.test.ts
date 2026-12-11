@@ -72,6 +72,15 @@ describe('character creator accessible controls', () => {
     expect(view.getByRole('button', { name: '应用组合' })).toBeTruthy();
   });
 
+  it('finds a partial preset by its single companion', async () => {
+    const companionOnly: OpeningDirectoryV1 = { schemaVersion: 1, data: { ...directory.data, presets: [...directory.data.presets,
+      { source: 1, entryId: 'entry_00000000-0000-7000-8000-000000000003', displayName: '海边相遇', scope: 'partial', values: { companion: { name: '明月', backstory: '渔村长大' } } }] } };
+    const view = render(PresetGallery, { state: { status: 'ready', directory: companionOnly, error: null }, disabled: false, sourceUrl, onSelect: vi.fn() });
+    fireEvent.click(view.getByRole('button', { name: '局部组合' }));
+    fireEvent.input(view.getByRole('searchbox'), { target: { value: '渔村' } }); await nextTick();
+    expect(view.getByRole('heading', { name: '海边相遇' })).toBeTruthy();
+  });
+
   it('keeps restricted atomic candidates visible and emits the real resolved value', () => {
     const select = vi.fn();
     const view = render(AtomicPicker, { state: { status: 'ready', directory, error: null }, step: 0, mode: 'normal', field: 'protagonist.spiritRoot', disabled: false, sourceUrl, onSelect: select });
@@ -978,6 +987,20 @@ describe('character creator fixed first turn corrections', () => {
     const alert = view.getByRole('alert').textContent;
     expect(alert).toContain(ccText('Scene and opening'));
     expect(alert).toContain(ccText('fixedOpeningFormat'));
+  });
+
+  it('prefills a preset name the preset contract accepts from a long or unnormalized protagonist name', async () => {
+    enableDialogs();
+    const files = captureDownloads();
+    const host = { target: null, legacyPresets: () => ({ presets: [], warning: null }), rawDraft: () => null, rawLegacyPresets: () => null };
+    const values = createOpeningDraft(); values.protagonist.name = ` ${'林'.repeat(254)}e\u0301`;
+    const view = render(SaveDialog, { draft: values, host, disabled: false, hasError: false });
+    await clickAndRender(view.getByRole('button', { name: ccText('Export current configuration') }));
+    expect(view.queryByRole('alert')?.textContent ?? '').toBe('');
+    expect(files).toHaveLength(1);
+    const preset = JSON.parse(await files[0]!.text()) as { data: { displayName: string; values: { protagonist: { name: string } } } };
+    expect(preset.data.displayName.endsWith(ccText('’s opening'))).toBe(true);
+    expect(preset.data.values.protagonist.name).toBe(values.protagonist.name.trim());
   });
 
   /** Files the dialog hands to the browser to download, as Blobs. */

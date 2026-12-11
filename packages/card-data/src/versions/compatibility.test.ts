@@ -93,4 +93,10 @@ describe('checkCardCompatibility', () => {
     const checks = checkCardCompatibility({ from: '5.5.0', fromSource: readSource(), to: '5.5.1', toSource });
     expect(statuses(checks).opening).toBe('failed');
   });
+
+  it.each([[[]], [['前缀[重塑仙缘]']]])('fails when the Creator greeting is no longer an exact alternate greeting: %j', (greetings) => {
+    const toSource = patch((source) => { Object.assign(source.data, { alternate_greetings: greetings }); });
+    const checks = checkCardCompatibility({ from: '5.5.0', fromSource: readSource(), to: '5.5.1', toSource });
+    expect(checks.find(({ name }) => name === 'opening')).toMatchObject({ status: 'failed', detail: expect.stringContaining('[重塑仙缘]') });
+  });
 });

@@ -26,7 +26,9 @@ function eventOutcome(frame: string): 'error' | 'done' | undefined {
   if (payload === '[DONE]') return 'done';
   let json: unknown;
   try { json = JSON.parse(payload); } catch { return; }
-  if (isHostRecord(json) && (json.type === 'error' || json.error || json.quota_error || json.detail)) return 'error';
+  // SillyTavern also reports an upstream failure as a frame holding only a message string.
+  if (isHostRecord(json) && (json.type === 'error' || json.error || json.quota_error || json.detail
+    || typeof json.message === 'string')) return 'error';
 }
 
 function observeResponse(response: Response, generation: Generation): Response {
@@ -177,7 +179,9 @@ function installDispatcher(owner: Owner, emitter: Emitter) {
     // its own binding normally. Only a possible stream enables response matching.
     pendingSettings++;
     try {
-      transport ??= forwardFetch(owner);
+      // Observation is optional: a fetch binding it cannot replace leaves the request unobserved.
+      try { transport ??= forwardFetch(owner); }
+      catch { transport = undefined; }
       const result = await emit.call(receiver, 'chat_completion_settings_ready', ...args);
       // Only the native serializer should evaluate a custom field getter or
       // toJSON. matchRequest reads the actual decision from the emitted bytes.

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import semver from 'semver';
+import { z } from 'zod';
 
 import { cardSourceNameSchema } from '@daoyuan/content/versioning/card-identity';
 import type { CardSourceType } from '@daoyuan/domain/card-manifest';
@@ -10,7 +11,7 @@ import {
   getCardManifestRegistration,
 } from '@daoyuan/content/versioning/cards';
 
-import { extractOpeningSourceData } from '@daoyuan/card-data/opening/build';
+import { extractOpeningSourceData, OPENING_CREATOR_GREETING } from '@daoyuan/card-data/opening/build';
 import { getReviewedBuiltinEntriesForCoreVersion } from '../manifests/build/builtin-entry-registry';
 import { planReviewedCardSource } from '../manifests/build/reviewed-source-plan';
 import { buildWorkshopCharacterPoolArtifacts, cardSourceJsonSchema, isBlankSourceWorldbookPlaceholder, readCardSourceScripts } from '../manifests/build/source-builder';
@@ -174,8 +175,13 @@ export function checkCardCompatibility(request: Readonly<{
   if (parentCard.opening) {
     const parentOpening = extractOpeningSourceData(request.fromSource);
     const opening = attempt(() => extractOpeningSourceData(request.toSource));
+    // The Creator opens only in a card that lists its greeting exactly.
+    const greetings = z.object({ data: z.object({ alternate_greetings: z.array(z.unknown()) }) }).safeParse(request.toSource);
+    const greeting = greetings.success && greetings.data.data.alternate_greetings.includes(OPENING_CREATOR_GREETING);
     checks.push(opening.error !== undefined
       ? { name: 'opening', status: 'failed', detail: `Opening source data no longer satisfies its contract: ${opening.error}` }
+      : !greeting
+        ? { name: 'opening', status: 'failed', detail: `data.alternate_greetings no longer lists the Creator greeting ${OPENING_CREATOR_GREETING}` }
       : isDeepStrictEqual(opening.value, parentOpening)
         ? { name: 'opening', status: 'passed', detail: 'Opening source data parses and is unchanged' }
         : {
