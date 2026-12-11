@@ -384,6 +384,11 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       script.button.buttons = clone([...buttons]);
       scheduleHelperSave();
     },
+    /** `replaceVariables(..., { type: 'character' })`, kept next to the scripts. */
+    replaceCharacterVariables: (variables: Record<string, unknown>) => {
+      settings = { ...settings, variables: clone(variables) };
+      scheduleHelperSave();
+    },
     /** The user toggling a script in Helper's panel. */
     setEnabled: (id: string, enabled: boolean) => {
       const script = findRunningScript(id);
