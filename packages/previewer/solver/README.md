@@ -28,10 +28,21 @@ silently override the remapping. Host tools retain their normal build settings.
 The target output stays under `solver/target`, independently of `CARGO_TARGET_DIR`.
 No separately installed `wasm-bindgen-cli` is used.
 
+The executable is also the WASM build's `RUSTC_WRAPPER`. Cargo's `-C metadata`
+for a crate mixes in the `rustc -vV` (including `host:`) of the proc macros and
+build scripts beneath it, so the same sources built on macOS and on Linux got
+different symbol hashes, a different code order and a different optimized WASM.
+For WASM target units the wrapper replaces that value with one derived only from
+the crate's name, version, crate types and features; host tools pass through.
+The `-Cmetadata=workshop-resolver-normalized-v1` flag names this scheme, so
+changing it rebuilds dependencies left in `solver/target` by an earlier one.
+
 To check location independence after changing the build pipeline, copy this
 workspace without `target` to a different absolute directory, set `CARGO_HOME` to
 a separate cache directory, run `cargo run --locked -p workshop-resolver-bindgen`
 there, and compare **every** file in the two `generated/resolver` directories.
+Repeat the copy's build with `__CARGO_DEFAULT_LIB_METADATA=<any value>`, which
+changes every Cargo metadata hash as another host does: the files must not change.
 Use the same pinned toolchain and lockfile; no artifact or integrity file should
 be edited by hand.
 
