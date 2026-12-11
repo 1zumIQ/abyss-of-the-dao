@@ -909,6 +909,30 @@ describe('Workshop authoring private read models', () => {
       .toBeNull();
   });
 
+  it('renders a frozen card from its Submission when its unused Draft assets cannot decode', async () => {
+    await submitActiveWorkflowWithCover();
+    const address = { kind: 'assets', itemKey: '' } as const;
+    await withReplicaFixtureWrites(database, async () => {
+      await seedAuthoringDraftSlice(testDatabase, {
+        draftId: ids.terminalDraft,
+        address,
+        envelope: encodeAuthoringDraftSliceForStorage(address, { present: true, value: {} }).envelope,
+        draftRevision: 1,
+      });
+      await database.query(`
+        update workshop_authoring_draft_slices set value_hash = $1 where draft_id = $2 and kind = 'assets'
+      `, ['f'.repeat(64), ids.terminalDraft]);
+    });
+
+    const dashboard = await inTransaction(
+      (transaction) => readModel.readDashboard(transaction, owner),
+    );
+    expect(dashboard.packages.find(({ slug }) => slug === 'snow')).toMatchObject({
+      stage: 'awaiting_review',
+      thumbnailPreview: { kind: 'draft_asset', draftId: ids.terminalDraft, assetId: coverAssetId },
+    });
+  });
+
   it('reads frozen Submission card fields across shipped versions and rejects mismatched thumbnail sources', async () => {
     await submitActiveWorkflowWithCover();
     // Fixed fields from the shipped V1 Submission, independent of current encoders.

@@ -33,6 +33,7 @@ import {
   effectivePrivateResourceOwner,
   lockClaimIntent,
   lockClaimLineage,
+  lockClaimLineageAndUsage,
   lockEditableDraftScope,
   readAuthorizedDraftPackageScope,
   lockMaintenanceLedgers,
@@ -199,14 +200,8 @@ export function createDrizzleWorkshopEntryContentPersistence(
 
     async resolveContent(transaction, record) {
       const { claim, prepared } = record;
-      let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
-      if (!await lockClaimLineage(transaction, drafts, claim, async () => {
-        usage = await lockUsage(transaction, claim.ownerProfileId);
-        return usage !== undefined;
-      })) {
-        return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      }
-      if (!usage) return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+      const usage = await lockClaimLineageAndUsage(transaction, drafts, claim);
+      if (!usage) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const intent = await lockClaimIntent(transaction, claim, record.resolvedAt);
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       if (
@@ -245,7 +240,12 @@ export function createDrizzleWorkshopEntryContentPersistence(
           resolvedPrivateObjectId: existing.privateObjectId,
           releaseReservation: true,
         })) {
-          return rejection('UPLOAD_INTENT_EXPIRED');
+          // Throwing rolls back the ledger release above, so the intent keeps
+          // its reservation for failure settlement to release exactly once.
+          throw markExpectedRejection(new WorkshopImageError(
+            'UPLOAD_INTENT_EXPIRED',
+            'The entry-content upload expired before reuse committed',
+          ));
         }
         return success(Object.freeze({ kind: 'reused' as const, privateObjectId: existing.privateObjectId }));
       }
@@ -325,7 +325,7 @@ export function createDrizzleWorkshopEntryContentPersistence(
       const { claim } = record;
       const ledgers = await lockMaintenanceLedgers(transaction, [claim.packageRecordId], [claim.ownerProfileId]);
       const usage = ledgers.get(claim.ownerProfileId);
-      if (!usage) return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+      if (!usage) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const intent = await lockNormalizationSettlementIntent(transaction, claim);
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const [plannedObject] = await transaction
@@ -350,7 +350,7 @@ export function createDrizzleWorkshopEntryContentPersistence(
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
       if (usage.privateBlobReservedBytes < intent.reservedBytes) {
-        return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
       if (intent.reservedBytes > 0) {
         await transaction.update(workshopProfileUsage).set({

@@ -73,7 +73,6 @@ type RejectedRevisionFailureCode =
   | 'SUBMISSION_DATA_INVALID'
   | 'PROFILE_USAGE_NOT_FOUND'
   | 'MUTABLE_DRAFT_QUOTA_EXCEEDED'
-  | 'PRIVATE_BLOB_QUOTA_EXCEEDED'
   | 'REJECTED_REVISION_INFRASTRUCTURE_FAILED';
 
 type CreateDraftFromRejectedSubmissionRecord = Readonly<{
@@ -641,7 +640,6 @@ export async function createAuthorRejectedRevision(
       code === 'SUBMISSION_NOT_REJECTED'
       || code === 'REJECTED_REVISION_CONFLICT'
       || code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED'
-      || code === 'PRIVATE_BLOB_QUOTA_EXCEEDED'
     ) {
       throw reviewFailure('REVIEW_REVISION_CONFLICT');
     }

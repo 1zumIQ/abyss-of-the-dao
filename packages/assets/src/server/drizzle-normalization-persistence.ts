@@ -27,6 +27,7 @@ import {
   effectivePrivateResourceOwner,
   lockClaimIntent,
   lockClaimLineage,
+  lockClaimLineageAndUsage,
   lockEditableDraftScope,
   readAuthorizedDraftPackageScope,
   lockMaintenanceLedgers,
@@ -201,7 +202,7 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
         intent.reservedBytes !== expectedReservedBytes
         || usage.privateBlobReservedBytes < intent.declaredByteLength
       ) {
-        return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
       await transaction.execute(sql`select pg_advisory_xact_lock(${NORMALIZATION_CAPACITY_LOCK_KEY})`);
       const [open] = await transaction.select({
@@ -254,14 +255,8 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
     },
 
     async planNormalizedImage(transaction, record) {
-      let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
-      if (!await lockClaimLineage(transaction, drafts, record.claim, async () => {
-        usage = await lockUsage(transaction, record.claim.ownerProfileId);
-        return usage !== undefined;
-      })) {
-        return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      }
-      if (!usage) return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+      const usage = await lockClaimLineageAndUsage(transaction, drafts, record.claim);
+      if (!usage) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const intent = await lockClaimIntent(transaction, record.claim, record.plannedAt);
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const [existing] = await transaction
@@ -281,7 +276,7 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
         intent.reservedBytes !== WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
         || usage.privateBlobReservedBytes < WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
       ) {
-        return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
       const nextReserved = usage.privateBlobReservedBytes
         - WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
@@ -416,7 +411,7 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
         [record.claim.ownerProfileId],
       );
       const usage = ledgers.get(record.claim.ownerProfileId);
-      if (!usage) return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+      if (!usage) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const intent = await lockNormalizationSettlementIntent(transaction, record.claim);
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const [plannedObject] = await transaction
@@ -452,7 +447,7 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
         intent.reservedBytes !== releasedHeadroom
         || usage.privateBlobReservedBytes < releasedHeadroom
       ) {
-        return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
       if (releasedHeadroom > 0) {
         await transaction.update(workshopProfileUsage).set({
