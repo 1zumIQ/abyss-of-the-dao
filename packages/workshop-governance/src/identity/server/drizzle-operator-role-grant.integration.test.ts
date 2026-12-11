@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { useWorkshopPGliteFileDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import {
   seedWorkshopProfileUsage,
   seedWorkshopPublisherProfile,
@@ -27,7 +27,7 @@ const secondMutationId = '0198a111-2222-7333-8444-555555555553';
 const secondRoleGrantId = '0198a111-2222-7333-8444-555555555554';
 const occurredAt = new Date('2030-07-22T05:00:00.000Z');
 
-const openDatabases: WorkshopPGliteTestDatabase[] = [];
+const fileDatabase = useWorkshopPGliteFileDatabase();
 
 async function seedProfile(
   testDatabase: WorkshopPGliteTestDatabase,
@@ -45,8 +45,7 @@ async function seedProfile(
 }
 
 async function createHarness(withBootstrap = true) {
-  const testDatabase = await createWorkshopPGliteTestDatabase();
-  openDatabases.push(testDatabase);
+  const testDatabase = await fileDatabase.reset();
   await seedProfile(testDatabase, adminProfileId, adminPublisherId, 'admin');
   await seedProfile(testDatabase, targetProfileId, targetPublisherId, 'target');
   if (withBootstrap) {
@@ -69,10 +68,6 @@ async function countRows(database: PGlite, table: string): Promise<number> {
   );
   return Number(result.rows[0]?.count ?? 0);
 }
-
-afterEach(async () => {
-  await Promise.all(openDatabases.splice(0).map((database) => database.close()));
-});
 
 describe('Drizzle Workshop operator role grants', () => {
   it('grants moderator and admin with null operator actors and immutable audits', async () => {

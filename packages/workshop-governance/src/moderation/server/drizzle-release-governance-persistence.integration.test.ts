@@ -1,10 +1,10 @@
 import { sql } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
+  useWorkshopPGliteFileDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
@@ -93,8 +93,10 @@ async function seedRelease(input: Readonly<{
   ]);
 }
 
+const fileDatabase = useWorkshopPGliteFileDatabase();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
 
   await withReplicaFixtureWrites(database, async () => {
@@ -181,10 +183,6 @@ beforeEach(async () => {
       ]);
     }
   });
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('Drizzle Workshop package release governance persistence', () => {
