@@ -245,6 +245,40 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(() => first.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow(storageFailure('conflict'));
     expect(first.load()?.step).toBe(2);
   });
+  it('refuses to reset a draft another window replaced after this one read it', () => {
+    const first = createOpeningDraftStore(localStorage, target); first.load();
+    const second = createOpeningDraftStore(localStorage, target); second.load();
+    second.save({ values: createOpeningDraft(), step: 2, pending: null });
+    expect(() => first.reset()).toThrow(storageFailure('conflict'));
+    expect(createOpeningDraftStore(localStorage, target).load()?.step).toBe(2);
+  });
+  it('reads the original form\'s blank companion as absent and keeps separately drawn fortunes', () => {
+    const blank = Object.fromEntries(['companionName', 'companionGender', 'companionRace', 'companionAppearance', 'companionClothing',
+      'companionClass', 'companionPersonality', 'companionAge', 'companionAbilities', 'companionBackstory'].map((key) => [key, '']));
+    const [preset] = decodeOpeningPresetImport(JSON.stringify({ currentMode: 'normal', charName: '青禾', ...blank,
+      fortuneNameDisplay: '【天缘】 & 【福泽】', charFortune: '缘法深厚\n\n福泽绵长', customFortunes: [] }));
+    expect(preset).toMatchObject({ scope: 'complete', values: { mode: 'normal', protagonist: {
+      fortunes: [{ name: '天缘', description: '缘法深厚' }, { name: '福泽', description: '福泽绵长' }] } } });
+    expect(preset!.values).not.toHaveProperty('companion');
+  });
+  it('lets custom fortunes replace the drawn ones, as the original card did', () => {
+    const [preset] = decodeOpeningPresetImport(JSON.stringify({ charName: '青禾', fortuneNameDisplay: '【天缘】', charFortune: '缘法深厚',
+      customFortunes: [{ name: '', desc: '自拟气运' }, { name: '  ', desc: '  ' }] }));
+    expect(preset?.values.protagonist?.fortunes).toEqual([{ name: '未名气运', description: '自拟气运' }]);
+  });
+  it('recovers each usable save from a large legacy archive with an unusable one', () => {
+    const archive: Record<string, unknown> = Object.fromEntries(Array.from({ length: 65 }, (_, index) => [`存档${index}`, { charName: `角色${index}` }]));
+    archive.重复气运 = { charName: '甲', customFortunes: [{ name: '天缘', desc: '' }, { name: '天缘', desc: '' }] };
+    const presets = decodeOpeningPresetImport(JSON.stringify(archive));
+    expect(presets).toHaveLength(65);
+    expect(presets.map((preset) => preset.displayName)).not.toContain('重复气运');
+  });
+  it('reports a chat draft backup as a backup, not as a newer preset', () => {
+    const store = createOpeningDraftStore(localStorage, target); store.load();
+    store.save({ values: createOpeningDraft(), step: 1, pending: null });
+    expect(() => decodeOpeningPresetImport(store.raw()!))
+      .toThrow(presetFailure('This file is a chat draft backup, not a preset. It cannot be imported here; keep it to recover the draft.'));
+  });
   it('maps old fields through the shared domain mapper without modifying the old key or granting draws', () => {
     const raw = JSON.stringify({ 玉简: { currentMode: 'normal', charName: '青禾', charTechnique: '一整段功法全文',
       hardModeSpiritRootValue: '天灵根', companionName: '明月', companionClass: '筑基初期', customFortuneName: '天缘', customFortuneDesc: '缘法深厚' } });

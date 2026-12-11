@@ -351,6 +351,7 @@ describe('Tavern host connection', () => {
     ['quota error', 'data: {"quota_error":true}\n\n'],
     ['multiline detail', 'data: {"detail":\r\ndata: "unavailable"}\r\n\r\n'],
     ['typed error before DONE', 'data: {"type":"error"}\n\ndata: [DONE]\n\n'],
+    ['message-only error after text', 'data: {"choices":[{"delta":{"content":"开局"}}]}\n\ndata: {"message":"Synthetic failure"}\n\n'],
   ])('rejects a declared %s with generation evidence', async (_label, frame) => {
     const tavern = installTavern();
     installStreamingHelper(tavern, response => response.text());
@@ -545,6 +546,18 @@ describe('Tavern host connection', () => {
     expect(delivered).toBe(response);
     expect(atSubmission).toEqual(initial);
     expect(tavern.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('generates unobserved when the page fetch cannot be replaced', async () => {
+    const element = document.createElement('iframe');
+    document.body.append(element);
+    const page = element.contentWindow!;
+    const tavern = installTavern(page);
+    Object.defineProperty(page, 'fetch', { value: tavern.fetch, writable: false, configurable: false });
+    installStreamingHelper(tavern, result => result.text());
+    tavern.fetch.mockResolvedValue(new Response('complete'));
+    await expect(connectTavernHost(page).generate(createHostOperationScope({ operation: 'opening' }), 'owned', {})).resolves.toBe('complete');
+    expect(page.fetch).toBe(tavern.fetch);
   });
 
   it.each(['assignment', 'descriptor'])('respects a forwarding extension installed by %s and its guarded uninstall', async kind => {
