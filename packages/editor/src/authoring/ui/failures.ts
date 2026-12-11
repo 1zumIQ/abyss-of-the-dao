@@ -104,7 +104,7 @@ export class WorkshopAuthoringValidationError extends Error {
 export type WorkshopAuthoringValidationErrorCode =
   | 'IMAGE_EMPTY' | 'IMAGE_TOO_LARGE' | 'IMAGE_TYPE_UNSUPPORTED'
   | 'IMAGE_DIMENSIONS_UNREADABLE' | 'IMAGE_EDGE_TOO_LARGE'
-  | 'IMAGE_PIXEL_COUNT_TOO_LARGE' | 'IMAGE_METADATA_INVALID';
+  | 'IMAGE_PIXEL_COUNT_TOO_LARGE';
 
 function presentImageValidationFailure(code: WorkshopAuthoringValidationErrorCode, locale: Locale): string {
   const keyByCode = {
@@ -114,7 +114,6 @@ function presentImageValidationFailure(code: WorkshopAuthoringValidationErrorCod
     IMAGE_DIMENSIONS_UNREADABLE: 'failure.imageDimensionsUnreadable',
     IMAGE_EDGE_TOO_LARGE: 'failure.imageEdgeTooLarge',
     IMAGE_PIXEL_COUNT_TOO_LARGE: 'failure.imagePixelCountTooLarge',
-    IMAGE_METADATA_INVALID: 'failure.imageMetadataInvalid',
   } as const;
   const params = code === 'IMAGE_TOO_LARGE' ? { value1: WORKSHOP_RAW_IMAGE_MAX_BYTES / (1024 * 1024) }
     : code === 'IMAGE_EDGE_TOO_LARGE' ? { value1: WORKSHOP_SOURCE_IMAGE_MAX_EDGE }

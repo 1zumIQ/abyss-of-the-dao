@@ -22,10 +22,7 @@ import {
   privateImagePreviewMetadataSchemaV1,
   WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
-  WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
-  WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   workshopImageErrorSchemaV1,
-  workshopSourceImageMetadataSchema,
 } from './contracts';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 
@@ -40,32 +37,6 @@ const zodIssue = (path: readonly PropertyKey[], code: string, fields: Record<str
   expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code, ...fields })]) });
 
 describe('Workshop image protocol', () => {
-  it('shares the source metadata limits used before upload and during normalization', () => {
-    expect(workshopSourceImageMetadataSchema.parse({
-      byteLength: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-      mimeType: 'image/png',
-      width: WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
-      height: 1,
-    })).toEqual({
-      byteLength: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-      mimeType: 'image/png',
-      width: WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
-      height: 1,
-    });
-    expect(workshopSourceImageMetadataSchema.safeParse({
-      byteLength: 1,
-      mimeType: 'image/gif',
-      width: 1,
-      height: 1,
-    }).success).toBe(false);
-    expect(workshopSourceImageMetadataSchema.safeParse({
-      byteLength: 1,
-      mimeType: 'image/png',
-      width: WORKSHOP_SOURCE_IMAGE_MAX_PIXELS / 5_000 + 1,
-      height: 5_000,
-    }).success).toBe(false);
-  });
-
   it('accepts only current upload commands and rejects unknown versions', () => {
     const data = {
       draftId,

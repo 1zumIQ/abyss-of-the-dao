@@ -38,7 +38,6 @@ import {
   readAuthorizedDraftPackageScope,
   lockMaintenanceLedgers,
   lockNormalizationSettlementIntent,
-  lockUsage,
   markIntentFailed,
   markIntentReady,
   reserveUploadIntent,
@@ -50,7 +49,10 @@ import type {
   WorkshopEntryContentPersistence,
 } from './persistence';
 
-/** Locks the owner's reserved JSON intent under its editable Draft and usage ledger. */
+/**
+ * Locks the owner's reserved JSON intent under its editable Draft. Neither
+ * caller changes the usage ledger, so its row stays unlocked.
+ */
 async function lockReservedIntent(
   transaction: WorkshopDatabaseTransaction,
   drafts: WorkshopAssetDraftPort,
@@ -75,12 +77,8 @@ async function lockReservedIntent(
     ));
   if (!preliminary) return rejection('UPLOAD_INTENT_NOT_FOUND');
   if (preliminary.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
-  let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
-  const scope = await lockEditableDraftScope(transaction, drafts, record.actor, preliminary.draftId, async lockedScope => {
-    usage = await lockUsage(transaction, effectivePrivateResourceOwner(record.actor, lockedScope));
-    return usage !== undefined;
-  });
-  if (!scope || scope.packageRecordId !== preliminary.packageRecordId || !usage) {
+  const scope = await lockEditableDraftScope(transaction, drafts, record.actor, preliminary.draftId);
+  if (!scope || scope.packageRecordId !== preliminary.packageRecordId) {
     return failure('DRAFT_NOT_EDITABLE');
   }
   const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
