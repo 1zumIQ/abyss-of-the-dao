@@ -1,9 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
 import { checkPlanLimits } from '../ci-plan/plan.ts';
@@ -861,7 +862,7 @@ describe('monorepo operational safety', () => {
         '$TURBO_ROOT$/packages/config/testing/**',
       ]),
     });
-    for (const task of testTasks) expect(rootPackage.scripts?.test).toContain(task);
+    for (const task of testTasks) expect(rootPackage.scripts?.['check:test']).toContain(task);
     for (const pkg of [e2ePackage, devToolingPackage]) {
       expect(pkg.scripts).toHaveProperty('typecheck');
       expect(pkg.scripts).toHaveProperty('lint');
@@ -890,6 +891,8 @@ describe('monorepo operational safety', () => {
     expect([...hashedFiles(graph, '@daoyuan/verification#validate:unused')]).toEqual(expect.arrayContaining(
       ['.agents/hooks/prevent.cjs', '.github/workflows/check.yml', '.gitignore'].map((file) => resolve(root, file)),
     ));
+    // The lint ratchet suites read the root Oxlint configuration.
+    expect(hashedFiles(graph, '@daoyuan/verification#test:repo-config')).toContain(resolve(root, '.oxlintrc.json'));
     expect([...hashedFiles(graph, '@daoyuan/ops-cli#test:unit')]).toEqual(expect.arrayContaining(
       ['apps/wiki/wrangler.jsonc', 'tooling/data-operations/daoyuan.config.ts'].map((file) => resolve(root, file)),
     ));
@@ -972,6 +975,11 @@ describe('monorepo operational safety', () => {
     expect(rootPackage.scripts?.['test:e2e:wiki-apps'])
       .toBe('turbo run test:wiki-apps --filter=@daoyuan/e2e --output-logs=new-only --');
     expect(rootPackage.scripts?.['verify:local']?.split(' && ')).toContain('pnpm test:e2e:wiki-apps');
+    // The same run then measures the frame and long-task budgets on one worker,
+    // after the main project, so they are gated without a second server start.
+    expect(e2ePackage.scripts?.['test:wiki-apps']).toBe(
+      'DAOYUAN_E2E_OWN_SERVERS=true playwright test --config ../playwright.config.ts --project=chromium-mobile --project=chromium-mobile-performance',
+    );
     const graph = (JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
       'run', 'test:wiki-apps', '--filter=@daoyuan/e2e', '--dry=json',
     ], {
@@ -1107,7 +1115,29 @@ describe('monorepo operational safety', () => {
   it('keeps one slow test under load from failing the whole gate', () => {
     // Eight parallel Vitest runs at their default of one worker per core but
     // one oversubscribed the machine until 30 s tests timed out.
-    expect(rootPackage.scripts?.['check:test']).toMatch(/^VITEST_MAX_WORKERS=\$\{VITEST_MAX_WORKERS:-\$\(node -p /u);
+    // `pnpm test` is the gate's test stage itself, so both start the same
+    // suites under one cap. Vitest applies the variable after resolving each
+    // configuration, so it caps heavy and ordinary pools alike.
+    expect(rootPackage.scripts?.test).toBe('pnpm -s check:test');
+    expect(rootPackage.scripts).not.toHaveProperty('pretest');
+    expect(rootPackage.scripts?.['precheck:test']).toBe('pnpm verify:runtime');
+    const [budget] = rootPackage.scripts?.['check:test']?.split(' turbo run ') ?? [];
+    expect(budget).toBe('VITEST_MAX_WORKERS=$(node tooling/verification/vitest-workers.ts)');
+    // The cap the script exports to Turbo, resolved by its own shell and runtime.
+    const exported = (override: string | undefined) => execFileSync('sh', [
+      '-c', `${budget} node -e 'process.stdout.write(process.env.VITEST_MAX_WORKERS)'`,
+    ], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}`, VITEST_MAX_WORKERS: override },
+    });
+    const third = String(Math.max(2, Math.round(availableParallelism() / 3)));
+    expect(exported(undefined)).toBe(third);
+    expect(exported('')).toBe(third);
+    expect(exported('1')).toBe('1');
+    expect(gateVitestMaxWorkers({})).toBe(third);
+    expect([2, 4, 9, 18].map((cores) => gateVitestMaxWorkers({}, cores))).toEqual(['2', '2', '3', '6']);
+    expect(gateVitestMaxWorkers({ VITEST_MAX_WORKERS: '1' }, 18)).toBe('1');
     expect(turbo.globalPassThroughEnv).toEqual(expect.arrayContaining(['VITEST_MAX_WORKERS', 'DAOYUAN_BROWSER_RETRIES']));
 
     // Only the pre-push gate retries a browser test, once, and Playwright reports it as flaky.

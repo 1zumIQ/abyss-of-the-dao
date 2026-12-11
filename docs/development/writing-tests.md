@@ -115,6 +115,10 @@ more example. Write `<module>.property.test.ts` beside the module with
 
 - Every suite runs in a gate: `pnpm check` for unit tests, `verify:local` for
   browser suites. A suite outside every gate rots; wire it in or delete it.
+- Tag a frame or long-task budget `@performance-budget`. Its suite's
+  performance project selects only those tests and runs them on one worker
+  after the main project, so no other page competes for the CPU they measure;
+  the gate command selects both projects in one run.
 - Fixture pages mount the same shell production mounts, so phone controls that
   live in the shell's dock exist in the fixture too.
 - No test waits on the network. The Wiki suite's development server
@@ -136,3 +140,34 @@ more example. Write `<module>.property.test.ts` beside the module with
 - Unit tests already cover component behaviour. A browser test covers what only
   a real browser shows: layout, scrolling, focus, pointer and keyboard,
   animation.
+
+## Profiling test time
+
+Measure before raising a timeout, adding workers or splitting a file.
+`pnpm -s profile:tests` runs a command and writes its evidence to
+`.daoyuan/test-profiles/<time>-<label>/`, which Git ignores:
+
+```bash
+VITEST_MAX_WORKERS=2 pnpm -s profile:tests --label schema --runs 3 vitest -- pnpm --filter @daoyuan/schema test:unit
+pnpm -s profile:tests --label gate turbo -- test:unit --filter=@daoyuan/schema
+DAOYUAN_BROWSER_RETRIES=1 pnpm -s profile:tests --label mobile playwright -- --project=chromium-mobile e2e/changelog-virtualization.spec.ts
+```
+
+- `vitest` runs any command. Every Vitest run it starts adds a reporter that
+  records each module's environment, prepare, setup and collect (import and
+  transform) time apart from its tests, every case's duration and retries, the
+  pool and worker cap each project resolved, and the workers it used.
+- `turbo` adds `--summarize`: each task's duration and whether it replayed
+  from cache. A replayed task runs no Vitest, so only misses add timings.
+- `playwright` adds the JSON reporter and counts first-attempt failures apart
+  from tests that passed on a retry, with the time the retries took.
+- Every mode records CPU count, load, the run's peak resident memory and
+  process count, and the PGlite snapshots already cached. `--runs <n>` repeats
+  the command and ranks modules by their median; compare at least three runs
+  before drawing a timing conclusion. `--cold` gives each run an empty
+  temporary directory, so PGlite snapshots start uncached, and passes
+  `--force` to Turbo.
+
+Profiling adds reporters only: test selection, timeouts and worker caps stay
+those of the command. Run repository-wide profiles, such as
+`turbo -- test:unit`, through the shared verification slot, one at a time.

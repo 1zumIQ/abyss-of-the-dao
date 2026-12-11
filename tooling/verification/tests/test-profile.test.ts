@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import type { VitestProfile } from '@daoyuan/config/testing/vitest-profile-reporter';
+
+import { summarize, type RunEvidence } from '../test-profile/summary.ts';
+
+const resources = { exitCode: 0, peakRssMiB: 512, peakProcesses: 6, peakNodeProcesses: 4, playwright: undefined, turbo: undefined };
+
+function vitestRun(collect: number, tests: number): VitestProfile {
+  return {
+    root: 'packages/example',
+    reason: 'passed',
+    pid: 1,
+    cpus: 8,
+    availableParallelism: 8,
+    vitestMaxWorkers: '2',
+    wallMs: 1_000,
+    projects: [{ name: '', pool: 'forks', maxWorkers: 2, isolate: true }],
+    modules: [
+      {
+        file: 'packages/example/src/slow.test.ts',
+        project: '',
+        state: 'passed',
+        concurrencyId: 2,
+        environmentSetup: 0,
+        prepare: 100,
+        setup: 100,
+        collect,
+        tests,
+        cases: [{ name: 'slow case', state: 'passed', duration: tests, retryCount: 1, flaky: true }],
+      },
+      {
+        file: 'packages/example/src/fast.test.ts',
+        project: '',
+        state: 'passed',
+        concurrencyId: 1,
+        environmentSetup: 0,
+        prepare: 0,
+        setup: 0,
+        collect: 100,
+        tests: 100,
+        cases: [{ name: 'fast case', state: 'passed', duration: 100, retryCount: 0, flaky: false }],
+      },
+    ],
+    unhandledErrors: 0,
+  };
+}
+
+describe('test profile summary', () => {
+  it('ranks Vitest modules by their median over the runs and splits initialization from tests', () => {
+    const runs: RunEvidence[] = [800, 1_800, 1_000].map((collect, index) => ({
+      ...resources,
+      wallMs: 2_000 + index,
+      vitest: [vitestRun(collect, 2_000)],
+    }));
+    const summary = summarize(runs);
+
+    expect(summary).toContain('| 1 | packages/example | 1.0 | root: forks 2 | 2 | 2 |');
+    // Median init 100 + 100 + 1,000; tests 2,000; spread from collect 800 to 1,800.
+    expect(summary).toContain('| packages/example/src/slow.test.ts [packages/example] | 3 | 3.2 | 1.2 | 1.0 | 0.0 | 2.0 | 1.0 |');
+    expect(summary.indexOf('slow.test.ts [')).toBeLessThan(summary.indexOf('fast.test.ts ['));
+    // (1,200 + 100) of (1,200 + 100 + 2,000 + 100) module-milliseconds.
+    expect(summary).toContain('Initialization (environment, prepare, setup, collect) is 38% of 3.4 module-seconds over 2 modules.');
+    expect(summary).toContain('retried: 3 (passed on a retry: 3)');
+  });
+
+  it('reports first-attempt Playwright failures apart from retries that passed', () => {
+    const summary = summarize([{
+      ...resources,
+      wallMs: 9_000,
+      vitest: [],
+      playwright: {
+        config: { workers: 1 },
+        suites: [{
+          suites: [{
+            specs: [
+              { title: 'paints', file: 'paint.spec.ts', line: 3, tests: [{ projectName: 'chromium-mobile-performance', status: 'flaky', results: [
+                { retry: 0, status: 'failed', duration: 4_000 },
+                { retry: 1, status: 'passed', duration: 3_000 },
+              ] }] },
+              { title: 'routes', file: 'route.spec.ts', line: 9, tests: [{ projectName: 'chromium-mobile', status: 'expected', results: [
+                { retry: 0, status: 'passed', duration: 1_000 },
+              ] }] },
+            ],
+          }],
+        }],
+      },
+    }]);
+
+    expect(summary).toContain('Configured workers: 1. Projects: chromium-mobile-performance (1), chromium-mobile (1).');
+    expect(summary).toContain('Tests: 2; failed on the first attempt: 1; passed on a retry: 1; failed every attempt: 0; retry time: 3.0 s.');
+    expect(summary).toContain('- first attempt failed, final flaky: [chromium-mobile-performance] paint.spec.ts:3 paints');
+  });
+
+  it('counts Turbo cache hits and ranks the tasks that ran', () => {
+    const summary = summarize([{
+      ...resources,
+      wallMs: 5_000,
+      vitest: [],
+      turbo: { tasks: [
+        { taskId: '@daoyuan/a#test:unit', cache: { status: 'HIT' }, execution: { startTime: 0, endTime: 10, exitCode: 0 } },
+        { taskId: '@daoyuan/b#test:unit', cache: { status: 'MISS' }, execution: { startTime: 0, endTime: 4_000, exitCode: 0 } },
+      ] },
+    }]);
+
+    expect(summary).toContain('Tasks: 2; cache hits: 1; misses: 1.');
+    expect(summary.indexOf('@daoyuan/b#test:unit')).toBeLessThan(summary.indexOf('@daoyuan/a#test:unit'));
+  });
+});
