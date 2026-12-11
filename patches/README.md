@@ -1,30 +1,5 @@
 # Dependency patches
 
-## Think submission turns
-
-`@cloudflare/think@0.22.0` runs each submitted turn, such as a Workflow's
-`step.prompt()`, from its `_cfRunSubmission` queue job, which awaited the whole
-turn. The alarm that dispatched the job therefore stayed open for the turn's
-length and bore all of its CPU and wall time. Every failed Production Script
-Review of November 18 to 22 ended that way: five alarms passed the Worker's
-60-second CPU limit and three the 15-minute alarm limit, and the Agents SDK
-warned that the job had been dispatching for over 30 seconds
-([#691](https://github.com/1zumIQ/abyss-of-the-dao/issues/691)).
-
-The patch hands the turn off as Think's own recovery continuations do, through
-the SDK's `dispatchChatRecoveryToHandoff`. The job returns once the turn's chat
-Task is durably accepted, and the turn runs on as tracked alarm work under its
-own keepAlive. Each 30-second heartbeat alarm is then a short invocation of its
-own. A failure before the handoff stays the job's. After it, a reset is
-recovered from the durable chat Task on the next wake, as before.
-`packages/agent-runtime/src/think-submission.workerd.test.ts` runs the installed
-Think in workerd. It checks that the alarm that starts a turn ends while the
-turn runs, and that a turn whose object resets after the handoff still
-completes. Upstream tracks the defect in
-[cloudflare/agents#2699](https://github.com/cloudflare/agents/issues/2699);
-Think's `main` still awaits the turn. Remove the patch when a Think release
-returns from the job before the turn ends and that test passes without it.
-
 ## Base UI Toast resize measurement
 
 `@base-ui/react@1.9.0` schedules Toast resize measurements through its existing
@@ -36,13 +11,13 @@ MutationObserver measurements keep upstream behavior.
 Remove after an upstream release provides equivalent behavior and the mobile
 WebKit directory regression passes.
 
-## Vinext 1.4.7
+## Vinext 1.4.8
 
 The [design and regression tracking document](../docs/development/vinext-patch-regression-tracking.md)
 records each capability's original problem, Git provenance, retained boundaries,
 cross-capability interactions, regression owners, and dated verification limits.
 
-`vinext@1.4.7` carries fourteen repository-owned capabilities:
+`vinext@1.4.8` carries fourteen repository-owned capabilities:
 
 - [V01](../docs/development/vinext-patch-regression-tracking.md#v01--mounted-slot-prefetch-compatibility) `mounted-slot-prefetch-compatibility`
 - [V02](../docs/development/vinext-patch-regression-tracking.md#v02--prefetch-interception-context) `prefetch-interception-context`
@@ -59,7 +34,7 @@ cross-capability interactions, regression owners, and dated verification limits.
 - [V18](../docs/development/vinext-patch-regression-tracking.md#v18--request-owned-module-loads) `request-owned-module-loads`
 - [V19](../docs/development/vinext-patch-regression-tracking.md#v19--navigation-signal-tracing) `navigation-signal-tracing`
 
-`@vinext/cloudflare@1.5.0` carries three corrections:
+`@vinext/cloudflare@1.5.1` carries three corrections:
 
 - [A01](../docs/development/vinext-patch-regression-tracking.md#a01--propagate-unsuccessful-invalidation) Propagate unsuccessful invalidation
 - [A02](../docs/development/vinext-patch-regression-tracking.md#a02--answer-conditional-and-range-requests-by-response-owner) Answer conditional and Range requests by response owner
@@ -73,7 +48,7 @@ landing redirect off the Response Store ([#676](https://github.com/1zumIQ/abyss-
 `apps/wiki/src/app/[locale]/landing-cache.test.ts` runs the installed request stage and adapter).
 
 Remove each capability only after an upstream release provides equivalent behavior and its
-regression passes. Schema 21 identifies this release's fourteen capabilities. The [upgrade record](../docs/development/vinext-patch-regression-tracking.md#vinext-147-upgrade) records the three patch hashes and local verification.
+regression passes. Schema 22 identifies this release's fourteen capabilities. The [upgrade record](../docs/development/vinext-patch-regression-tracking.md#vinext-148-upgrade) records the three patch hashes and local verification.
 
 ## Workers Response Store purge acknowledgement
 
@@ -130,8 +105,8 @@ vulnerable transitive 4.1.11 to this version; other copies already use a fixed u
 Upstream ships the fix only in 4.6.6 and later, which also measure string `min`/`max`/`length` in
 code points instead of UTF-16 units. Remove this patch, its override and the audit exception
 together when the repository adopts a patched zod release with an audited UTF-16 to code-point
-migration and the development `vercel` CLI no longer resolves the unpatched zod 3.22.4, which the
-same advisory-wide exception also hides.
+migration. The exception is advisory-wide, so it would also hide any other unpatched zod; since the
+`vercel` CLI left the lockfile, none is installed.
 
 ## Picomatch repeated extglobs
 
