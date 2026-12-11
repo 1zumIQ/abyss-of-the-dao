@@ -110,6 +110,11 @@ BASH_DEFAULT_TIMEOUT_MS=600000
 BASH_MAX_TIMEOUT_MS=1800000
 ```
 
+On a four-core VM, also set `DAOYUAN_CHECK_TEST_CONCURRENCY=2` and
+`DAOYUAN_CHECK_STATIC_CONCURRENCY=2`: at the defaults, unrelated unit tests
+timed out under load in the pre-push gate. They change only how many tasks run
+at once, never which checks run.
+
 Do not set `NODE_ENV` globally. Setup-script requests do not receive Claude
 network secrets. Runtime programs that need a raw credential require an
 environment variable; a network secret is suitable only when the proxy can
@@ -204,6 +209,16 @@ KV_REST_API_URL
 PUBLIC_SITE_ORIGIN
 STORAGE_PREVIEW_DATABASE_URL
 ```
+
+The apps read these values from their ignored local files, not from the
+environment. The pre-push gate's `test:e2e:wiki-apps` stage starts every zone,
+so before pushing from a cloud session create, with mode `600`, from each
+checked-in template: Wiki's `.env.local` (`.env.example`, with both zone flags
+`true`) and `.env.cloudflare.preview` (`.env.cloudflare.example`, the same
+development values), Scripts' `.env.local` (`.env.example`, zone flag `true`),
+and Workshop's `.env.cloudflare.preview` and `.env.cloudflare.development`. Fill
+the template's empty values from the environment variables of the same names.
+Without them the first zone exits at startup and the stage fails.
 
 `DAOYUAN_AUTH_ORIGIN` and `PUBLIC_SITE_ORIGIN` are the same isolated HTTPS
 Preview origin in these inputs. The separate generated development file maps
