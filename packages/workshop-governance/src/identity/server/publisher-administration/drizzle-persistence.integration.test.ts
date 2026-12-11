@@ -10,8 +10,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
 import {
   withReplicaFixtureWrites,
-  useWorkshopPGliteFileDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   seedWorkshopPackage,
@@ -51,7 +51,7 @@ type Harness = Readonly<{
   service: ReturnType<typeof createWorkshopPublisherAdministrationService>;
 }>;
 
-const fileDatabase = useWorkshopPGliteFileDatabase();
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 async function seedProfile(
   testDatabase: WorkshopPGliteTestDatabase,

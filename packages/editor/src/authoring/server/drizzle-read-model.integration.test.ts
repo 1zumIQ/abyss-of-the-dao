@@ -3,7 +3,7 @@ import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { eq, sql } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   seedWorkshopPackage,
@@ -71,10 +71,8 @@ import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
@@ -622,14 +620,12 @@ async function seedDashboard(): Promise<void> {
   });
 }
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
   await seedDashboard();
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('Workshop authoring private read models', () => {

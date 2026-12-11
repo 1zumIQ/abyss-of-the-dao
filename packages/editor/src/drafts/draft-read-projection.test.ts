@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { withReplicaFixtureWrites, createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
@@ -25,8 +26,10 @@ const stylePath = 'assets/theme.css';
 let testDatabase: WorkshopPGliteTestDatabase;
 let draft: AuthoringDraftData;
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   draft = {
     ...createDraftEntry(createBlankAuthoringDraft('Snow'), { type: 'worldbook', label: '雪境' }, {
       entryId: () => entryId, regexId: () => '',
@@ -40,8 +43,6 @@ beforeEach(async () => {
     contentHash: encoded.contentHash, payloadBytes: encoded.payloadBytes, createdByProfileId: profileId,
   }));
 });
-
-afterEach(async () => { await testDatabase.close(); });
 
 function read(selection: AuthoringDraftReadSelection) {
   return testDatabase.execute((db) => db.transaction(async (transaction) => (

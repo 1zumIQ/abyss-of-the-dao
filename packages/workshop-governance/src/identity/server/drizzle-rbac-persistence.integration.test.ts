@@ -2,7 +2,7 @@ import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/dom
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it, vi } from 'vitest';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { useWorkshopPGliteFileDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import {
   seedWorkshopProfileUsage,
   seedWorkshopPublisherProfile,
@@ -16,7 +16,7 @@ const targetProfileId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const adminPublisherId = `pub_v1_${'a'.repeat(32)}`;
 const targetPublisherId = `pub_v1_${'b'.repeat(32)}`;
 
-const fileDatabase = useWorkshopPGliteFileDatabase();
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 async function seedProfile(
   testDatabase: WorkshopPGliteTestDatabase,

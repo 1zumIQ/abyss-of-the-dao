@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { useWorkshopPGliteFileDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import {
   seedWorkshopProfileUsage,
   seedWorkshopPublisherProfile,
@@ -27,7 +27,7 @@ const secondMutationId = '0198a111-2222-7333-8444-555555555553';
 const secondRoleGrantId = '0198a111-2222-7333-8444-555555555554';
 const occurredAt = new Date('2030-07-22T05:00:00.000Z');
 
-const fileDatabase = useWorkshopPGliteFileDatabase();
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 async function seedProfile(
   testDatabase: WorkshopPGliteTestDatabase,

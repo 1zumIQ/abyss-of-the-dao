@@ -13,7 +13,7 @@ import {
   seedWorkshopPublisherProfile,
   seedWorkshopRoleGrant,
 } from '@daoyuan/database/testing/workshop/fixtures';
-import { useWorkshopPGliteFileDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -89,7 +89,7 @@ const [activeSubjectKey, oldSubjectKey] = deriveDiscordSubjectKeyCandidates(
 let testDatabase: WorkshopPGliteTestDatabase;
 let execute: WorkshopDatabaseExecutor;
 
-const fileDatabase = useWorkshopPGliteFileDatabase();
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 beforeEach(async () => {
   testDatabase = await fileDatabase.reset();
