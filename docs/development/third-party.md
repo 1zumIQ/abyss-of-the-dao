@@ -45,6 +45,17 @@ overwriting local changes. Fix an existing checkout's missing or invalid Git
 metadata before retrying. It does not install dependencies inside third-party
 repositories or start their hosts.
 
+Claude Code runs the bootstrap in a new linked worktree from its
+`SessionStart` hook and, for Agent-tool subagents started with
+`isolation: "worktree"`, from its `SubagentStart` hook, whose `cwd` names the
+subagent's own worktree. Both go through
+`tooling/agent-environment/claude-session-start.sh`, which skips the primary
+checkout and shares one lock and success marker per worktree under
+`<git-dir>/daoyuan-agent-environment/`. A subagent start returns at once when
+that worktree already has `session-start.success`; otherwise it waits for the
+bootstrap before the subagent runs. Other tools that create worktrees run
+`pnpm bootstrap` themselves.
+
 Platform worktree support may copy the explicit
 [`.worktreeinclude`](../../.worktreeinclude) entries; bootstrap never copies
 local environment files or pulls provider environments.
