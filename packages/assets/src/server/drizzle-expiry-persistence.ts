@@ -159,13 +159,7 @@ export async function expireDrizzleWorkshopImageUpload(
       && await entryContentObjectHeldByReadyUpload(transaction, object.privateObjectId, intent.uploadIntentId);
     ({ transitionObject, scheduleObjectGc } = settleEntryContentObject(intent, object, heldByOtherUpload));
   } else if (intent.state === 'reserved') {
-    if (
-      object
-      || intent.reservedBytes
-        !== intent.declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
-    ) {
-      throw new Error('Workshop reserved upload allocation is inconsistent');
-    }
+    if (object) throw new Error('Workshop reserved upload allocation is inconsistent');
   } else if (intent.state === 'processing') {
     if (object) {
       if (

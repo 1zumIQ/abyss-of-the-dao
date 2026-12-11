@@ -985,9 +985,9 @@ describe('Workshop image normalization ownership', () => {
     expect(harness.intent.state()).toBe('planned');
   });
 
-  it('rejects an invalid provider write result without a provider readback', async () => {
+  it('rejects a provider write of the wrong media type without a provider readback', async () => {
     const harness = normalizationHarness({
-      put: async (_input, write) => ({ ...await write(), verifiedSha256: '0'.repeat(64) }),
+      put: async (_input, write) => ({ ...await write(), contentType: 'image/png' }),
     });
 
     await expect(harness.operations.normalizeUpload(

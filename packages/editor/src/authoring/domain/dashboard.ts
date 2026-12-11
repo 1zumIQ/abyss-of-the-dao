@@ -108,24 +108,14 @@ const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
   }
 });
 
+// Quotas are the server's policy, so a client accepts whatever limit it sends.
 const workshopAuthoringUsageSchemaV1 = z.strictObject({
   unpublishedContentBytes: z.number().int().nonnegative().safe(),
-  unpublishedContentQuotaBytes: z.literal(WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES),
+  unpublishedContentQuotaBytes: z.number().int().positive().safe(),
   unpublishedPrivateBlobBytes: z.number().int().nonnegative().safe(),
   privateBlobReservedBytes: z.number().int().nonnegative().safe(),
   privateBlobUsedBytes: z.number().int().nonnegative().safe(),
-  privateBlobQuotaBytes: z.literal(WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES),
-}).superRefine((usage, context) => {
-  if (
-    usage.privateBlobUsedBytes
-      !== usage.unpublishedPrivateBlobBytes + usage.privateBlobReservedBytes
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['privateBlobUsedBytes'],
-      message: 'Private Blob usage must include normalized and reserved bytes',
-    });
-  }
+  privateBlobQuotaBytes: z.number().int().positive().safe(),
 });
 
 const workshopAuthoringDashboardCountsSchemaV1 = z.strictObject({
@@ -165,7 +155,7 @@ export type WorkshopAuthoringDashboardV1 = z.infer<
 
 /** First authenticated visit before the mutation boundary provisions a Workshop profile. */
 export function createUnprovisionedAuthoringDashboard(): WorkshopAuthoringDashboardV1 {
-  return workshopAuthoringDashboardSchemaV1.parse({
+  return {
     permissions: { canCreateMod: true, canCreateDlc: false },
     usage: {
       unpublishedContentBytes: 0,
@@ -183,5 +173,5 @@ export function createUnprovisionedAuthoringDashboard(): WorkshopAuthoringDashbo
       publishedPackageCount: 0,
     },
     packages: [],
-  });
+  };
 }

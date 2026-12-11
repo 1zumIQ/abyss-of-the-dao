@@ -9,7 +9,7 @@ import {
 import {
   attachedEntryContentSchemaV1,
   begunEntryContentUploadSchemaV1,
-  beginEntryContentUploadCommandCodec,
+  type BeginEntryContentUploadCommandV1,
   uploadedEntryContentSchemaV1,
   WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS,
   type AttachEntryContentCommandV1,
@@ -90,7 +90,7 @@ export type WorkshopEntryContentUpload = Readonly<{
 export type WorkshopEntryContentOperations = Readonly<{
   beginUpload: (
     request: Request,
-    command: unknown,
+    command: BeginEntryContentUploadCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<BegunEntryContentUploadV1>;
   uploadContent: (
@@ -294,8 +294,7 @@ export function createWorkshopEntryContentOperations<Transaction>(
   }
 
   return Object.freeze({
-    async beginUpload(request, rawCommand, requestEnvironment) {
-      const command = beginEntryContentUploadCommandCodec.decode(rawCommand);
+    async beginUpload(request, command, requestEnvironment) {
       await requireKindAvailable(command.data.resourceKind);
       const createdAt = now();
       const record = Object.freeze({

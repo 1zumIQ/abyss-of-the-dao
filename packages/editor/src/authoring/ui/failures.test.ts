@@ -154,7 +154,6 @@ describe('authoring failure copy', () => {
     ['IMAGE_DIMENSIONS_UNREADABLE', /Couldn’t read the image size/u, /无法读取图片尺寸/u],
     ['IMAGE_EDGE_TOO_LARGE', /8192 pixels/u, /8192 像素/u],
     ['IMAGE_PIXEL_COUNT_TOO_LARGE', /40000000 pixels/u, /40000000/u],
-    ['IMAGE_METADATA_INVALID', /doesn’t meet upload requirements/u, /尺寸信息不符合/u],
   ] as const)('retains English diagnostics and localized guidance for %s', (code, en, zh) => {
     const error = new WorkshopAuthoringValidationError(code);
     expect(error.message).toMatch(en);

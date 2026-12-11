@@ -49,7 +49,6 @@ import {
   workshopSubmissionPrivateImageReferences,
   workshopSubmissionLineage,
   workshopSubmissions,
-  workshopUnpublishedPrivateImageAllocations,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -62,7 +61,7 @@ import {
 } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
 
-import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
+import { lockWorkshopProfileUsage } from './drizzle-package-usage-lock';
 
 type RejectedRevisionFailureCode =
   | 'SUBMISSION_NOT_FOUND'
@@ -219,14 +218,14 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     return failure('REJECTED_REVISION_FORBIDDEN');
   }
 
-  // Reuse the package-wide owner discovery and lexical usage lock order used by deletion.
-  // The database reference trigger remains authoritative for the actual quota transfer.
-  const usageByProfileId = await lockWorkshopPackageUsage(
-    transaction,
-    lockedPackage.packageRecordId,
-    lockedPackage.ownerProfileId === null ? [] : [lockedPackage.ownerProfileId],
-  );
-  if (!usageByProfileId) return failure('PROFILE_USAGE_NOT_FOUND');
+  // Only a MOD owner's content allocation changes; private references move
+  // reference counts, not billed bytes.
+  if (
+    lockedPackage.ownerProfileId !== null
+    && !await lockWorkshopProfileUsage(transaction, lockedPackage.ownerProfileId)
+  ) {
+    return failure('PROFILE_USAGE_NOT_FOUND');
+  }
 
   const [sourceWorkflow] = await transaction.select({
     workItemId: workshopPackageVersionWorkflows.workItemId,
@@ -479,21 +478,6 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       return failure('SUBMISSION_DATA_INVALID');
     }
   }
-  const allocatedPrivateObjects = await transaction.select({
-    privateObjectId: workshopUnpublishedPrivateImageAllocations.privateObjectId,
-  }).from(workshopUnpublishedPrivateImageAllocations).where(eq(
-    workshopUnpublishedPrivateImageAllocations.packageRecordId,
-    lockedPackage.packageRecordId,
-  )).orderBy(asc(workshopUnpublishedPrivateImageAllocations.privateObjectId)).for('update');
-  if (
-    allocatedPrivateObjects.length !== privateSources.length
-    || allocatedPrivateObjects.some((allocated, index) => (
-      allocated.privateObjectId !== privateSources[index]?.privateObjectId
-    ))
-  ) {
-    return failure('SUBMISSION_DATA_INVALID');
-  }
-
   const [createdWorkflow] = await transaction.insert(
     workshopPackageVersionWorkflows,
   ).values({

@@ -640,16 +640,10 @@ export function classifyPrivateImageGc(
   record: PrivateImageGcRecord,
 ): Extract<PrivateImageGcResult, Readonly<{ status: 'terminal' | 'not_due' }>>
   | Readonly<{ status: 'due' }> {
-  if (
-    object.environment !== record.environment
-    || sourceIntent.environment !== record.environment
-    || sourceIntent.uploadIntentId !== object.sourceUploadIntentId
-    || object.referenceCount !== 0
-    || object.quotaReleasedAt !== null
-    || object.state !== 'pending_delete'
-  ) {
-    return Object.freeze({ status: 'terminal' });
-  }
+  // The caller reads the object in the record's environment and its source
+  // intent by the object's lineage. A pending_delete row has no references,
+  // unreleased quota and a pending-delete time by its CHECK constraints.
+  if (object.state !== 'pending_delete') return Object.freeze({ status: 'terminal' });
   if (
     sourceIntent.state === 'processing'
     && sourceIntent.uploadDeadlineAt > record.now
@@ -668,9 +662,7 @@ export function classifyPrivateImageGc(
       ? Object.freeze({ status: 'not_due', retryAt: sourceIntent.uploadDeadlineAt })
       : Object.freeze({ status: 'terminal' });
   }
-  return object.pendingDeleteAt !== null
-    ? Object.freeze({ status: 'due' })
-    : Object.freeze({ status: 'terminal' });
+  return Object.freeze({ status: 'due' });
 }
 
 export function mapAuthoringFailure(

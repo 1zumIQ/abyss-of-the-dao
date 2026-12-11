@@ -128,7 +128,7 @@ does not remove the materialized-content limit. This feature adds no separate
 storage budget or configurable retention period.
 
 A resource's canonical bytes are charged once per package object to the
-owner's private image space (`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, 128 MiB), and
+owner's private image space (`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, 512 MiB), and
 the Draft content quota (8 MiB) counts only the stored reference document.
 Regex/script bodies therefore no longer consume the content quota.
 
