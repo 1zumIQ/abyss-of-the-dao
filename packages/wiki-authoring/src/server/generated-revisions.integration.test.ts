@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { wikiEntryDocumentCodec, type WikiEntryCitation } from '@daoyuan/content/wiki-dataset';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-editor';
 import {
@@ -31,7 +30,7 @@ import { pruneWikiHistory } from '@daoyuan/wiki-authoring/server/history';
 
 import { generateWikiFixture, wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
 
-type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
+type WikiTestDatabase = WorkshopPGliteTestDatabase;
 
 const PACKAGE_ID = 'dlc:daoyuan.pack';
 const MODEL = 'anthropic:direct/writer@default';
@@ -123,8 +122,10 @@ async function proposalForHumanPage() {
   return { runId, current, accept };
 }
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   fixtures = wikiSourceFixtures(testDatabase);
   await withReplicaFixtureWrites(testDatabase.database, async () => {
     editor = await fixtures.insertProfile();
@@ -133,10 +134,6 @@ beforeEach(async () => {
     r2 = await fixtures.insertRelease(packageRecordId, '2.0.0', [entryId]);
     r3 = await fixtures.insertRelease(packageRecordId, '3.0.0', [entryId]);
   });
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('generated summary proposals', () => {

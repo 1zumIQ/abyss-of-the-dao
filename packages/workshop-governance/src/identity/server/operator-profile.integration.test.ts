@@ -28,6 +28,7 @@ const environment = Object.freeze({
   DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: profileId,
 });
 
+// An engine per harness rather than one per file: a case holds two harnesses at once.
 const openDatabases: WorkshopPGliteTestDatabase[] = [];
 
 afterEach(async () => {

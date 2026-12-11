@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import {
@@ -7,10 +7,8 @@ import {
   materializeAuthoringDraftFromStorage,
 } from './draft-slice-storage';
 import { encodeAuthoringDraftForStorage } from './draft-storage';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   seedWorkshopAuthoringDraft,
@@ -51,8 +49,10 @@ const forgedReadme = encodeAuthoringDraftSliceForStorage(
 let database: PGlite;
 let testDatabase: WorkshopPGliteTestDatabase;
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
   await seedWorkshopPublisherProfile(testDatabase, {
     profileId, publisherId, lastKnownUsername: 'snow', lastKnownDisplayName: 'Snow',
@@ -83,10 +83,6 @@ beforeEach(async () => {
     await database.exec('rollback').catch(() => undefined);
     throw error;
   }
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 async function commitBasicRevision(): Promise<void> {

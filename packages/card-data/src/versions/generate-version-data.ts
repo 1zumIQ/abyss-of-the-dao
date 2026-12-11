@@ -53,13 +53,13 @@ export async function writeVersionArtifacts(): Promise<void> {
 }
 
 /** The freshness gate builds run; generation is `daoyuan version generate --apply`. */
-async function main(): Promise<void> {
+export async function assertVersionArtifactsCurrent(): Promise<void> {
   assertVersionDefinitionsValid();
   assertPublishedCardManifestModulesCurrent();
   await assertOpeningArtifactsCurrent();
-  console.log('Game version artifacts are current.');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main();
+  await assertVersionArtifactsCurrent();
+  console.log('Game version artifacts are current.');
 }

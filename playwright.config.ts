@@ -56,6 +56,8 @@ const mobile = {
   ...devices['Pixel 5'],
   viewport: { width: 390, height: 844 },
 };
+const startsServers = !externalBaseUrl
+  && !onlySelectsStandaloneFixtures(process.argv.slice(2), `${import.meta.dirname}/e2e`);
 const environmentTags = new RegExp(environmentSuites.map(({ tag }) => tag).join('|'), 'u');
 /** Absolute frame and long-task budgets, measured on an otherwise idle browser. */
 const performanceBudget = /@performance-budget/u;
@@ -77,7 +79,13 @@ export default defineConfig({
     baseURL,
     trace: 'retain-on-failure',
   },
-  webServer: externalBaseUrl || onlySelectsStandaloneFixtures(process.argv.slice(2), `${import.meta.dirname}/e2e`)
+  globalSetup: [
+    // Specs build their static fixtures through one compiler for the run.
+    './packages/config/testing/browser-fixture.ts',
+    // The zones report ready before compiling the routes the specs open.
+    ...(startsServers && !wikiProvider ? ['./e2e/fixtures/prewarm-development-routes.ts'] : []),
+  ],
+  webServer: !startsServers
     ? undefined
     : [
         {

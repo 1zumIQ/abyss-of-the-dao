@@ -134,6 +134,7 @@ async function holdDraftLock(target: typeof editable) {
   `);
 }
 
+// An engine per case, not one per file: a prepared transaction's locks outlive a reset.
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase({ preparedTransactions: true });
   await transaction((tx) => seedWorkshopPublisherProfile(tx, {

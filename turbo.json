@@ -8,6 +8,7 @@
   "globalPassThroughEnv": [
     "ALL_PROXY",
     "DAOYUAN_BROWSER_RETRIES",
+    "DAOYUAN_TEST_PROFILE_DIR",
     "HTTP_PROXY",
     "HTTPS_PROXY",
     "NODE_EXTRA_CA_CERTS",
@@ -288,6 +289,30 @@
       ]
     },
     "test:unit": {
+      "dependsOn": [
+        "transit"
+      ],
+      "env": [
+        "CI",
+        "NODE_ENV"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
+        "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
+        "!lint-baseline.json",
+        "!module-boundaries.ts",
+        "$TURBO_ROOT$/packages/config/testing/**",
+        "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
+      ]
+    },
+    "test:probes": {
       "dependsOn": [
         "transit"
       ],

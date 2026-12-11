@@ -531,7 +531,7 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
     } catch {
       return 0;
     }
-  }, { timeout: 30_000 }).toBe(200);
+  }).toBe(200);
 
   let requestedEmbedPath = '';
   await page.route(`${workshopOrigin}/workshop/embed/packages/**`, async (route) => {

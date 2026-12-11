@@ -10,6 +10,7 @@ import {
   initialPublicationAddress,
   inTransaction,
   openPublicationDatabase,
+  sharePublicationDatabaseAcrossFile,
   packageId,
   sourceLineage,
 } from '@daoyuan/publication/testing/persistence-fixture';
@@ -21,6 +22,7 @@ import { createDrizzleRegistryPublicationPersistence } from './drizzle-persisten
 import { registryPublicationHandoff } from './handoff';
 import { registryPublicationFailureCodec } from './persistence';
 
+sharePublicationDatabaseAcrossFile();
 beforeEach(openPublicationDatabase);
 afterEach(closePublicationDatabase);
 

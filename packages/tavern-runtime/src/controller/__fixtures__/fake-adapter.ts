@@ -21,8 +21,99 @@ import {
 } from '../../domain';
 
 
+function isPlainFixtureObject(value: object): value is Record<string, unknown> {
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return (prototype === Object.prototype || prototype === null)
+    && typeof (value as { toJSON?: unknown }).toJSON !== 'function';
+}
+
+/**
+ * A read result as a host returns it: fresh arrays and plain objects the
+ * controller may change freely. Strings are immutable and therefore shared;
+ * `structuredClone` would copy each one, hundreds of megabytes per capture of
+ * the capacity fixtures. Anything other than plain data is cloned as before.
+ */
+function cloneFixture<Value>(value: Value): Value {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(cloneFixture) as Value;
+  if (!isPlainFixtureObject(value)) return structuredClone(value);
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.keys(value)) {
+    const item = cloneFixture(value[key]);
+    if (key === '__proto__') {
+      Object.defineProperty(copy, key, { value: item, enumerable: true, writable: true, configurable: true });
+    } else copy[key] = item;
+  }
+  return copy as Value;
+}
+
+const omittedJson = Symbol('omitted JSON member');
+/** Thrown to fall back to serialized comparison; never escapes `sameFixtureJson`. */
+const unplainJson = new TypeError('Fixture value is not plain JSON data');
+
+/** A JSON leaf as `JSON.stringify` writes it; containers are returned as they are. */
+function jsonLeaf(value: unknown): unknown {
+  switch (typeof value) {
+    case 'undefined': case 'function': case 'symbol': return omittedJson;
+    case 'number': return Number.isFinite(value) ? value : null;
+    case 'bigint': throw unplainJson;
+    case 'object':
+      if (value === null || Array.isArray(value)) return value;
+      if (!isPlainFixtureObject(value)) throw unplainJson;
+      return value;
+    default: return value;
+  }
+}
+
+function sameJsonLeaf(left: unknown, right: unknown): boolean {
+  if (typeof left !== 'object' || left === null || typeof right !== 'object' || right === null) {
+    return left === right;
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+      const leftItem = jsonLeaf(left[index]);
+      const rightItem = jsonLeaf(right[index]);
+      if (!sameJsonLeaf(leftItem === omittedJson ? null : leftItem, rightItem === omittedJson ? null : rightItem)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  // Members are written in key order, without the omitted ones.
+  const leftRecord = left as Record<string, unknown>;
+  const rightRecord = right as Record<string, unknown>;
+  const rightKeys = Object.keys(rightRecord);
+  let rightIndex = 0;
+  for (const key of Object.keys(leftRecord)) {
+    const leftItem = jsonLeaf(leftRecord[key]);
+    if (leftItem === omittedJson) continue;
+    let rightKey: string | undefined;
+    let rightItem: unknown = omittedJson;
+    while (rightItem === omittedJson) {
+      if (rightIndex === rightKeys.length) return false;
+      rightKey = rightKeys[rightIndex++]!;
+      rightItem = jsonLeaf(rightRecord[rightKey]);
+    }
+    if (key !== rightKey || !sameJsonLeaf(leftItem, rightItem)) return false;
+  }
+  for (; rightIndex < rightKeys.length; rightIndex += 1) {
+    if (jsonLeaf(rightRecord[rightKeys[rightIndex]!]) !== omittedJson) return false;
+  }
+  return true;
+}
+
+/**
+ * `JSON.stringify(left) === JSON.stringify(right)`, compared member by member
+ * so that the capacity fixtures do not serialize their content again.
+ */
 export function sameFixtureJson(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+  try {
+    return sameJsonLeaf(jsonLeaf(left), jsonLeaf(right));
+  } catch (error) {
+    if (error !== unplainJson) throw error;
+    return JSON.stringify(left) === JSON.stringify(right);
+  }
 }
 
 export class FakeAdapter implements WorkshopTavernAdapter {
@@ -106,7 +197,7 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     this.scanCount += 1;
     this.beforeOwnershipScan?.();
     if (this.scanError !== null) throw this.scanError;
-    return structuredClone({
+    return cloneFixture({
       characterId: this.state.characterId,
       cardName: this.state.cardName,
       bindings: this.state.bindings,
@@ -159,7 +250,7 @@ export class FakeAdapter implements WorkshopTavernAdapter {
       (candidate) => candidate.name === name,
     );
     if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
-    return structuredClone({
+    return cloneFixture({
       ...worldbook,
       unusableItems: worldbook.unusableItems ?? [],
       rawFingerprint: worldbook.rawFingerprint
@@ -168,13 +259,13 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   }
 
   async captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture> {
-    const regexes = structuredClone(this.state.regexes);
+    const regexes = cloneFixture(this.state.regexes);
     return {
       target: {
         sessionIndex: this.sessionIndex,
         avatar: this.state.characterId,
       },
-      rawRegexes: structuredClone(this.state.regexes),
+      rawRegexes: cloneFixture(this.state.regexes),
       regexes,
       unusableItems: this.unusableRegexes('characterRegexes'),
     };
@@ -182,7 +273,7 @@ export class FakeAdapter implements WorkshopTavernAdapter {
 
   /** The host's unusable Regex of one collection, as the adapter locates them. */
   unusableRegexes(scope: 'characterRegexes' | 'globalRegexes' | 'presetRegexes') {
-    return structuredClone(this.state.unusableItems.flatMap((item) => (
+    return cloneFixture(this.state.unusableItems.flatMap((item) => (
       item.scope === scope ? [{ position: item.position, id: item.id, name: item.name, enabled: item.enabled }] : []
     )));
   }
@@ -214,14 +305,14 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   async readGlobalRegexes(): Promise<WorkshopTavernRegexCollection> {
     if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
     return {
-      regexes: structuredClone(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'global' ? [regex] : []))),
+      regexes: cloneFixture(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'global' ? [regex] : []))),
       unusableItems: this.unusableRegexes('globalRegexes'),
     };
   }
 
   async readPresetRegexes(): Promise<WorkshopTavernRegexCollection> {
     return {
-      regexes: structuredClone(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'preset' ? [regex] : []))),
+      regexes: cloneFixture(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'preset' ? [regex] : []))),
       unusableItems: this.unusableRegexes('presetRegexes'),
     };
   }
@@ -231,7 +322,7 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     const scriptExecution = this.scriptHost === null
       ? null
       : (await this.scriptHost.readEnvironment()).environment.scriptExecution;
-    return structuredClone({
+    return cloneFixture({
       environment: {
         ...this.state.environment,
         ...(this.scriptHost === null ? {} : { scriptExecution }),
@@ -251,7 +342,7 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     mutation: WorkshopTavernCharacterRegexMutation,
   ): Promise<void> {
     this.calls.push('regex');
-    this.regexMutations.push(structuredClone(mutation));
+    this.regexMutations.push(cloneFixture(mutation));
     this.beforeRegexMutation?.();
     if (
       !Object.is(this.sessionIndex, mutation.target.sessionIndex)
@@ -298,8 +389,8 @@ export class FakeAdapter implements WorkshopTavernAdapter {
       const index = regexes.findIndex((regex) => (
         regex.id === (expected?.id ?? target.id)
       ));
-      if (index === -1) regexes.push(structuredClone(target as WorkshopTavernObservedRegexV1));
-      else regexes[index] = structuredClone(target as WorkshopTavernObservedRegexV1);
+      if (index === -1) regexes.push(cloneFixture(target as WorkshopTavernObservedRegexV1));
+      else regexes[index] = cloneFixture(target as WorkshopTavernObservedRegexV1);
     }
     const ordered = new Map(regexes.filter(({ id }) => (
       mutation.managedOrderIds.includes(id)
@@ -370,7 +461,7 @@ export class FakeAdapter implements WorkshopTavernAdapter {
       ...this.state,
       worldbooks: [
         ...this.state.worldbooks.filter((worldbook) => worldbook.name !== name),
-        { name, entries: structuredClone([...entries]) },
+        { name, entries: cloneFixture([...entries]) },
       ],
     };
     return this.worldbookWritesSubmitted ? 'submitted' : undefined;
@@ -390,6 +481,6 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     }
     this.calls.push('rebind');
     if (this.failRebind) throw new Error('fixture rebind failure');
-    this.state = { ...this.state, bindings: structuredClone(targetBindings) };
+    this.state = { ...this.state, bindings: cloneFixture(targetBindings) };
   }
 }
