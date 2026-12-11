@@ -111,6 +111,19 @@ more example. Write `<module>.property.test.ts` beside the module with
   changes, which is when to decide what it should be. Never narrow a
   generator to make a property pass.
 
+## Runtime and memory probes
+
+A suite that starts workerd or Miniflare, or runs a Node subprocess under a
+capped heap, is a probe. List it under `probes` in its workspace's
+`defineDaoyuanVitestConfig` options. Probes form the `probes` Vitest project,
+which the workspace's `test:probes` task runs one file at a time
+(`VITEST_MAX_WORKERS=1` in the script, because that variable overrides any
+configured `maxWorkers`); every other suite stays in the `unit` project of
+`test:unit`. Both tasks run in `pnpm check`, the pre-commit gate and CI.
+Within a probe file, build a bundle or fixture once when its inputs are the
+same, and keep heap caps, shapes and lifecycle samples as they are: a slow
+probe gets its own budget, not a larger timeout.
+
 ## Browser suites
 
 - Every suite runs in a gate: `pnpm check` for unit tests, `verify:local` for
