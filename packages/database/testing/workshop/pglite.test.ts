@@ -12,9 +12,9 @@ import {
 } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   createWorkshopPGliteFileDatabase,
-  createWorkshopPGliteTestDatabase,
   type WorkshopPGliteFileDatabase,
-} from './pglite';
+} from './file-database';
+import { createWorkshopPGliteTestDatabase } from './pglite';
 
 const databases: WorkshopPGliteTestDatabase[] = [];
 const fileDatabases: WorkshopPGliteFileDatabase[] = [];
@@ -175,6 +175,7 @@ describe('file-scoped PGlite test databases', () => {
     `],
     ['creates a schema', 'create schema fixture_schema'],
     ['creates a role', 'create role fixture_role'],
+    ['leaves a trigger disabled', 'alter table workshop_authoring_drafts disable trigger user'],
   ])('starts a new engine after a case that %s', async (_case, statement) => {
     const fileDatabase = await createFileDatabase();
     const first = await fileDatabase.reset();
@@ -190,6 +191,17 @@ describe('file-scoped PGlite test databases', () => {
         (select count(*)::int from pg_namespace where nspname = 'fixture_schema') as schemas,
         (select count(*)::int from pg_roles where rolname = 'fixture_role') as roles
     `)).rows).toEqual([{ relation: null, schemas: 0, roles: 0 }]);
+  });
+
+  it('keeps the engine after a case disables a trigger and enables it again', async () => {
+    const fileDatabase = await createFileDatabase();
+    const first = await fileDatabase.reset();
+    await first.database.exec(`
+      alter table workshop_authoring_drafts disable trigger user;
+      alter table workshop_authoring_drafts enable trigger user;
+    `);
+
+    expect((await fileDatabase.reset()).database).toBe(first.database);
   });
 
   it('starts a new engine after a case closes its engine', async () => {

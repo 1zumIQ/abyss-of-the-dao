@@ -39,8 +39,8 @@ import {
 } from './test-fixtures';
 import {
   withReplicaFixtureWrites,
-  useWorkshopPGliteFileDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   expectEnvelopeColumnsAreProjected,
@@ -314,7 +314,7 @@ async function seedAwaitingSubmission(): Promise<void> {
   });
 }
 
-const fileDatabase = useWorkshopPGliteFileDatabase();
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 beforeEach(async () => {
   testDatabase = await fileDatabase.reset();

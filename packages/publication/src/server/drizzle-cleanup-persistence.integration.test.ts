@@ -1,12 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain/shared';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   completeCleanupItemRowsRead,
@@ -235,12 +233,10 @@ function readWork(statements?: ReturnedRowsEntry[]) {
 }
 
 describe('Publication cleanup persistence', () => {
-  beforeEach(async () => {
-    testDatabase = await createWorkshopPGliteTestDatabase();
-  });
+  const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-  afterEach(async () => {
-    await testDatabase?.close();
+  beforeEach(async () => {
+    testDatabase = await fileDatabase.reset();
   });
 
   it('pages the pending inventory and counts duplicate deletion acknowledgements only once', async () => {

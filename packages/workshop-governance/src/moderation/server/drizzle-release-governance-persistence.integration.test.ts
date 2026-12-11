@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   withReplicaFixtureWrites,
-  useWorkshopPGliteFileDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   seedWorkshopPackage,
@@ -93,7 +93,7 @@ async function seedRelease(input: Readonly<{
   ]);
 }
 
-const fileDatabase = useWorkshopPGliteFileDatabase();
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 beforeEach(async () => {
   testDatabase = await fileDatabase.reset();

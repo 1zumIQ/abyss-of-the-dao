@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { useWorkshopPGliteFileDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 
 // The projection guard trigger RAISEs SQLSTATE 23514 without a constraint name;
 // CHECK violations carry their constraint name.
@@ -137,7 +137,7 @@ const projectionFixtures: readonly ProjectionFixture[] = [
 let testDatabase: WorkshopPGliteTestDatabase;
 let database: PGlite;
 
-const fileDatabase = useWorkshopPGliteFileDatabase();
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 beforeEach(async () => {
   testDatabase = await fileDatabase.reset();

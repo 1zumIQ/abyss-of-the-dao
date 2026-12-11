@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import {
   readWikiBuiltinSelections,
@@ -8,7 +9,7 @@ import {
   type WikiBuiltinSelectionRequest,
 } from '@daoyuan/wiki-authoring/server/builtin-selection';
 
-type TestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
+type TestDatabase = WorkshopPGliteTestDatabase;
 
 let testDatabase: TestDatabase;
 const first = 'a'.repeat(64);
@@ -31,12 +32,10 @@ async function selectedAt(datasetId: string): Promise<unknown> {
   return rows[0]?.selected_at;
 }
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-});
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
 });
 
 describe('builtin Wiki Dataset selection', () => {

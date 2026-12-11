@@ -2,7 +2,7 @@ import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createHash } from 'node:crypto';
 
 import { sql } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
@@ -44,10 +44,8 @@ import {
   workshopReleasePublicationObjects,
 } from '@daoyuan/database/workshop/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { renameWorkshopDraftAsset } from './asset-mutations';
@@ -548,14 +546,12 @@ function createTestValidationService(
   });
 }
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
   await seedPublishedPackage();
-});
-
-afterEach(async () => {
-  await testDatabase?.close();
 });
 
 describe('Workshop next-version Draft persistence', () => {
