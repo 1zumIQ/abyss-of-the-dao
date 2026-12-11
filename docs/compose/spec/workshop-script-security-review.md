@@ -371,10 +371,10 @@ stream layers, and that work per token is most of a review turn's CPU. Think
 long turn's CPU and time counted against one invocation: Production reviews
 passed the Worker's `limits.cpu_ms` (60 seconds) or the 15-minute alarm limit
 and reset the object ([#691](https://github.com/1zumIQ/abyss-of-the-dao/issues/691)).
-Workshop's [Think patch](../../../patches/README.md#think-submission-turns) now
-returns from that invocation once the turn starts, as Think's own recovery
-continuations do; the turn continues across the Agent's 30-second keepAlive
-alarms, each a short invocation of its own. The Agent's model also joins
+Workshop first patched Think to return from that invocation once the turn
+started; since Think 0.25 ([cloudflare/agents#2699](https://github.com/cloudflare/agents/issues/2699))
+Think does so itself, running the turn as a Tasks run that continues across the
+Agent's keepAlive alarms, each a short invocation of its own. The Agent's model also joins
 consecutive deltas of one content block, up to 4,096 characters, right after the
 provider. Nothing reads a review's tokens as they arrive. Deltas whose provider
 metadata differs stay apart, because that metadata can carry a reasoning

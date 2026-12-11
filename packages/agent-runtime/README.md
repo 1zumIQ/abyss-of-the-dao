@@ -2,7 +2,7 @@
 
 Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
-`src/think-submission.workerd.test.ts` runs the installed Think in workerd for the [submission handoff patch](../../patches/README.md#think-submission-turns), and `src/prompt-deadline.workerd.test.ts` runs its prompt step behind `promptWithDeadline` across a shut-down invocation and its replay.
+`src/think-submission.workerd.test.ts` runs the installed Think in workerd and checks that the alarm that starts a submitted turn ends while the turn runs, which Think does itself since 0.25 ([cloudflare/agents#2699](https://github.com/cloudflare/agents/issues/2699)), and `src/prompt-deadline.workerd.test.ts` runs its prompt step behind `promptWithDeadline` across a shut-down invocation and its replay.
 
 ## Known limits
 

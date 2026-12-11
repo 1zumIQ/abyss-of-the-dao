@@ -193,7 +193,6 @@ export const dymodManifestPayloadSourceDownlevelV2: DownlevelVersion<DymodManife
   schemaVersion: 2,
   schema: dymodManifestPayloadSourceSchemaV2,
   lower: ({ contentVersion: ignoredContentVersion, ordering, ...payload }) => {
-    void ignoredContentVersion;
     return { ...payload, ordering: lowerWorkshopEntryOrdering(ordering, 1) };
   },
 };

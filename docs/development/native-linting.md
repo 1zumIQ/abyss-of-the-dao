@@ -25,7 +25,7 @@ Oxlint's `typeCheck` option is not enabled: compiler diagnostics belong to tsrs.
 
 `.oxlintrc.json` records migrated rules, severity, options and scopes. Default
 correctness rules are disabled to avoid introducing a second recommended
-policy. `tooling/verification/eslint.config.mjs` directly enables the residual
+policy. `tooling/verification/eslint-config.mjs` directly enables the residual
 cause rule and Character Creator Vue policy. It no longer loads the full
 Next/strict TypeScript policy only to disable the migrated rules through a
 bridge. The Vue files retain their TypeScript recommended rules, Vue script

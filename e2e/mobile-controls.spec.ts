@@ -79,7 +79,8 @@ for (const app of ['workshop', 'wiki']) {
     await expect(menu).toBeVisible();
     await expect.poll(() => menu.evaluate((node) => node.getAnimations().length)).toBe(0);
 
-    const sort = menu.getByRole('group', { name: app === 'wiki' ? 'Sort order' : 'Sort' });
+    // A single-choice toggle group is a radiogroup of radio items.
+    const sort = menu.getByRole('radiogroup', { name: app === 'wiki' ? 'Sort order' : 'Sort' });
     expect(await sort.boundingBox()).toMatchObject({ height: 40 });
     if (app === 'workshop') {
       expect(await menu.getByRole('radiogroup', { name: 'Directory scope', exact: true }).boundingBox()).toMatchObject({ height: 40 });

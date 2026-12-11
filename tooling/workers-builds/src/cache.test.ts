@@ -89,7 +89,7 @@ it('restores signed outputs remotely and builds through cache failures', async (
   };
   try {
     await writeFile(join(directory, 'package.json'), JSON.stringify({
-      name: 'cache-fixture', private: true, packageManager: 'pnpm@11.6.0',
+      name: 'cache-fixture', private: true, packageManager: 'pnpm@11.29.1',
       scripts: { build: 'node build.mjs' },
     }));
     await writeFile(join(directory, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n');

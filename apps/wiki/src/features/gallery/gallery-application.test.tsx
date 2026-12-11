@@ -29,6 +29,7 @@ import { messages as galleryClientMessages } from './gallery-client-messages';
 import { messages as galleryComponentMessages } from './components/messages';
 import { messages as modalNavigationMessages } from '@/features/modal/navigation/messages';
 import { messages as preferenceMessages } from '@/features/preferences/messages';
+import { startQueryStateNavigation } from '@/tooling/testing/query-state-navigation';
 
 const galleryClient = (key: keyof typeof galleryClientMessages.en, parameters?: MessageParameters) =>
   translate(galleryClientMessages, 'en', key, parameters);
@@ -240,12 +241,12 @@ function makeLargeMockData(count: number): GalleryData {
 }
 
 describe('Gallery application integration', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     pushMock.mockClear();
     replaceMock.mockClear();
     prefetchMock.mockClear();
     document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
-    window.history.replaceState({}, '', '/v51');
+    await startQueryStateNavigation('/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
     searchMocks.preload.mockReset();
@@ -771,10 +772,10 @@ describe('Gallery with the Workshop source', () => {
       .map((link) => link.getAttribute('aria-label')!.replace(/^View (.+) details$/u, '$1'));
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     pushMock.mockClear();
     replaceMock.mockClear();
-    window.history.replaceState({}, '', '/characters/workshop');
+    await startQueryStateNavigation('/characters/workshop');
     window.localStorage.clear();
     window.sessionStorage.clear();
     searchMocks.get.mockReset().mockReturnValue({ preload: searchMocks.preload, search: searchMocks.search });
@@ -797,7 +798,7 @@ describe('Gallery with the Workshop source', () => {
     expect(within(linCard).getByText('Golden Core')).toBeInTheDocument();
     expect(container.querySelector('.c-character-card__applause-pill')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Rankings' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Sort order' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Sort order' })).not.toBeInTheDocument();
   });
 
   it('opens a card\'s Workshop entry in the route Modal over the Workshop gallery, which steps through the filtered cards', async () => {
