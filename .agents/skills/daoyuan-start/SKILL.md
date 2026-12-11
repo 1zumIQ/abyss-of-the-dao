@@ -36,7 +36,11 @@ also follow the [cloud runbook](../../../docs/operations/cloud-development.md).
    ```
 
    Missing provider configuration is a limitation to report, not a reason to
-   claim readiness or substitute Production credentials.
+   claim readiness or substitute Production credentials. In a cloud task,
+   `pnpm bootstrap:cloud` writes the ignored `.env*` files from the
+   environment's Preview variables, and the zones read those variables directly
+   when a file is missing. Report a missing variable; never print or commit an
+   environment file.
 
 5. When finished, stop only this checkout's managed launcher:
 

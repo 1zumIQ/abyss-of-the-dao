@@ -63,4 +63,11 @@ if [[ "$ci" != 'true' ]]; then
   bash "$AGENT_ENV_ROOT/tooling/agent-environment/third-party.sh" --test-fixtures
 fi
 
+if [[ "$cloud" == 'true' ]]; then
+  # Development reads a missing file's values from the environment too; the
+  # files keep a cloud checkout working like a workstation's on any platform.
+  agent_log 'writing missing local env files from the environment'
+  (cd "$AGENT_ENV_ROOT" && agent_pnpm exec tsx tooling/dev/write-local-environment.ts)
+fi
+
 agent_log 'bootstrap complete'

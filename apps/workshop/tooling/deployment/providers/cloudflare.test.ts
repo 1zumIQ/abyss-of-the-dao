@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { parseCloudflareDeployedVersion, readSentryBuildMetadata, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
+import { formatLocalEnvironmentFile } from '@daoyuan/config/local-environment';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -1002,10 +1003,45 @@ describe('Cloudflare development environment', () => {
     });
   });
 
+  it('reads the env files cloud setup writes as written', () => {
+    const values = { PLAIN: 'value', JSON: '{"keys":[{"id":"a\'b"}]}', BOTH: 'it\'s "quoted"', EMPTY: '' };
+    expect(parseDotenv(formatLocalEnvironmentFile(values))).toEqual(values);
+  });
+
   it('refuses a development file that overrides a Preview-only secret', async () => {
     const { projectRoot } = await developmentProject([...LOCAL_ORIGINS, 'CRON_SECRET="must-not-override-preview"']);
     await expect(cloudflareDevelopmentEnvironment(projectRoot, process.env)).rejects.toMatchObject({
       name: 'ZodError', issues: [expect.objectContaining({ code: 'unrecognized_keys', keys: ['CRON_SECRET'] })],
+    });
+  });
+
+  it('reads Preview inputs from environment variables when a cloud session has no files', async () => {
+    const { projectRoot, preview } = await developmentProject();
+    await Promise.all(['.env.cloudflare.preview', '.env.cloudflare.development'].map(
+      (file) => rm(join(projectRoot, file)),
+    ));
+    await writeFile(
+      join(projectRoot, '.env.cloudflare.example'),
+      Object.keys({ ...preview, STORAGE_PREVIEW_DATABASE_URL: '' }).map((name) => `${name}=`).join('\n'),
+      'utf8',
+    );
+    await writeFile(join(projectRoot, '.env.cloudflare.development.example'), LOCAL_ORIGINS.join('\n'), 'utf8');
+    const environment = await cloudflareDevelopmentEnvironment(projectRoot, {
+      ...process.env,
+      ...preview,
+      STORAGE_PREVIEW_DATABASE_URL: HYPERDRIVE_URL,
+      DAOYUAN_DEV_PORT_OFFSET: '',
+      CRON_SECRET: 'not-a-preview-input',
+    });
+
+    expect(environment).toMatchObject({
+      DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY:
+        preview.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY,
+      DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
+      PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
+      CLOUDFLARE_ACCOUNT_ID: preview.CLOUDFLARE_ACCOUNT_ID,
+      CRON_SECRET: '',
+      [WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE]: HYPERDRIVE_URL,
     });
   });
 });
