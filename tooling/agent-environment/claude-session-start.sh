@@ -2,15 +2,24 @@
 
 set -Eeuo pipefail
 
+# SessionStart and SubagentStart both pass the folder to prepare as `cwd`. For
+# an Agent-tool subagent with worktree isolation it is the subagent's own
+# worktree; for any other subagent it is the parent's folder.
 session_cwd=''
+hook_event=''
 if [[ ! -t 0 ]]; then
-  session_cwd="$(node -e '
+  {
+    IFS= read -r session_cwd || true
+    IFS= read -r hook_event || true
+  } < <(node -e '
     let input = "";
     process.stdin.on("data", (chunk) => { input += chunk; });
     process.stdin.on("end", () => {
-      try { process.stdout.write(String(JSON.parse(input).cwd || "")); } catch {}
+      let hook = {};
+      try { hook = JSON.parse(input); } catch {}
+      process.stdout.write(`${hook.cwd || ""}\n${hook.hook_event_name || ""}\n`);
     });
-  ')"
+  ')
 fi
 cd "${session_cwd:-$PWD}"
 
@@ -28,6 +37,13 @@ state="$git_dir/daoyuan-agent-environment"
 lock="$state/session-start.lock"
 success="$state/session-start.success"
 log="$state/session-start.log"
+
+# A session start refreshes its worktree; a subagent start only prepares a
+# worktree that has never completed bootstrap, so subagents sharing an already
+# prepared folder start at once.
+if [[ "$hook_event" == 'SubagentStart' && -f "$success" ]]; then
+  exit 0
+fi
 invocation="$state/session-start.$$.invocation"
 mkdir -p "$state"
 : >"$invocation"
