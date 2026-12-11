@@ -53,7 +53,11 @@ function tavernPage(input: Readonly<{
   const deleteWorldbook = vi.fn(async (name: string) => {
     if (!host.page.listedWorldbooks?.includes(name)) return false;
     const result = input.deleteWorldbook?.(name) ?? true;
-    if (result === true) worldbooks.delete(name);
+    if (result === true) {
+      worldbooks.delete(name);
+      // SillyTavern drops the cache entry, but not a save queued with its object.
+      host.worldInfoCache.delete(name);
+    }
     return result;
   });
   if (input.worldbooks !== undefined || input.deleteWorldbook !== undefined) host.globals.deleteWorldbook = deleteWorldbook;
@@ -306,6 +310,51 @@ describe('Workshop owner bridge installation maintenance', () => {
     expect(await (page.bridge.getWorldbookNames as () => Promise<string[]>)()).not.toContain(name);
     expect((await createSillyTavernWorkshopAdapter(page.bridge).scanInstallations()).books).toEqual([]);
     if (scenario === 'unrelated pending book') expect(page.worldbooks.get('Personal notes')).toEqual(other);
+  });
+
+  it('refuses a save the page queued for the book before a confirmed deletion', async () => {
+    const name = prefix + 'queued';
+    const raw = { entries: { 0: { uid: 0, content: 'Ledger' } } };
+    const alice = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
+    const page = tavernPage({ worldbooks: { [name]: raw }, characters: [alice], persistedCharacters: { 'alice.png': alice } });
+    page.host.page.characterName = 'Alice';
+    // The editor saves its unchanged document; the save waits in the stock debounce.
+    void page.host.saveWorldInfo(name, await page.host.loadWorldInfo(name));
+    await (page.bridge.deleteWorldbook as (name: string, raw: string) => Promise<void>)(name, JSON.stringify(raw));
+    page.timers.advance(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+    await page.host.saveWorldInfo.debounced();
+    expect(page.host.requestPaths()).toContain('/api/worldinfo/edit');
+    expect(await (page.bridge.getWorldbookNames as () => Promise<string[]>)()).not.toContain(name);
+    expect((await createSillyTavernWorkshopAdapter(page.bridge).scanInstallations()).books).toEqual([]);
+  });
+
+  it('keeps saving the editor\'s document after a deletion Helper refuses', async () => {
+    const name = prefix + 'refused';
+    const raw = { entries: { 0: { uid: 0, content: 'Ledger' } } };
+    const page = tavernPage({ worldbooks: { [name]: raw }, deleteWorldbook: () => false });
+    const editor = await page.host.loadWorldInfo(name) as { entries: Record<string, { content: string }> };
+    void page.host.saveWorldInfo(name, editor);
+    await expect((page.bridge.deleteWorldbook as (name: string, raw: string) => Promise<void>)(name, JSON.stringify(raw)))
+      .rejects.toThrow();
+    editor.entries[0]!.content = 'Edited';
+    void page.host.saveWorldInfo(name, editor);
+    page.timers.advance(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
+    await page.host.saveWorldInfo.debounced();
+    expect(page.worldbooks.get(name)).toEqual({ entries: { 0: { uid: 0, content: 'Edited' } } });
+  });
+
+  it('keeps saving a working copy that a native duplicate also caches under its own name', async () => {
+    const name = prefix + 'duplicated';
+    const raw = { entries: { 0: { uid: 0, content: 'Ledger' } } };
+    const page = tavernPage({ worldbooks: { [name]: raw } });
+    const editor = await page.host.loadWorldInfo(name) as { entries: Record<string, { content: string }> };
+    // SillyTavern's duplicate caches the editor's object under the new name too.
+    await page.host.saveWorldInfo('Personal copy', editor, true);
+    await (page.bridge.deleteWorldbook as (name: string, raw: string) => Promise<void>)(name, JSON.stringify(raw));
+    editor.entries[0]!.content = 'Edited copy';
+    await page.host.saveWorldInfo('Personal copy', editor, true);
+    expect(page.worldbooks.get('Personal copy')).toEqual({ entries: { 0: { uid: 0, content: 'Edited copy' } } });
+    expect(page.worldbooks.has(name)).toBe(false);
   });
 
   it.each(['absent', 'different cache', 'active'])('checks the Tauri persistence module directly when its queue is %s', async queue => {

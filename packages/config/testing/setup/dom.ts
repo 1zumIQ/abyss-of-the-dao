@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
-import { Blob, File } from 'node:buffer';
+import { Blob, Buffer, File } from 'node:buffer';
 import { webcrypto } from 'node:crypto';
 import { ReadableStream, TransformStream } from 'node:stream/web';
 import { TextDecoder, TextEncoder as NodeTextEncoder } from 'node:util';
@@ -8,8 +8,15 @@ import { MessagePort } from 'node:worker_threads';
 import { afterAll, afterEach } from 'vitest';
 
 class TestTextEncoder extends NodeTextEncoder {
-  override encode(input?: string): ReturnType<InstanceType<typeof NodeTextEncoder>['encode']> {
-    return new Uint8Array(super.encode(input)) as ReturnType<InstanceType<typeof NodeTextEncoder>['encode']>;
+  // Node's encoder returns a Uint8Array of Node's realm, which fails the
+  // `instanceof Uint8Array` checks of code running under jsdom. Encode straight
+  // into an array of this realm, sized exactly, rather than copying Node's
+  // result: capacity tests encode payloads of more than 100 MiB.
+  override encode(input = ''): ReturnType<InstanceType<typeof NodeTextEncoder>['encode']> {
+    const text = String(input);
+    const output = new Uint8Array(Buffer.byteLength(text, 'utf8'));
+    this.encodeInto(text, output);
+    return output as ReturnType<InstanceType<typeof NodeTextEncoder>['encode']>;
   }
 }
 

@@ -33,10 +33,11 @@ import {
   readCharacterRegexesFromPayload,
   withoutHostAssignedRegexIds,
   readCharacterScriptTrees,
+  characterScriptTreesWritable,
   readPersistedCharacter,
   readPersistedTavernSettings,
   readTavernHelperScopeScriptIds,
-  readTavernHelperKeysByAvatar,
+  helperSavesCurrentCard,
   readHelperCharacterKey,
   projectPersistedAdditionalBindings,
   compareLoadedCharacterScripts,
@@ -92,6 +93,11 @@ type CharacterScriptCapture = Readonly<{
   synchronized?: boolean;
   synchronization?: CharacterScriptSynchronization;
   helperIdentifiesCharacter?: boolean;
+  /**
+   * Whether a `{ scripts }` merge keeps Helper's other character settings:
+   * false when the field is stored as an entry list. The writer checks again.
+   */
+  containerWritable: boolean;
 }>;
 
 function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): readonly unknown[] {
@@ -258,6 +264,7 @@ function captureSessionCharacterScripts(
   return Object.freeze({
     target: Object.freeze({ sessionIndex: state.characterId, avatar: state.avatar }),
     rawTrees: captureRawScriptTrees(frame, readCharacterScriptTrees(state.character)),
+    containerWritable: characterScriptTreesWritable(state.character),
     ...readTavernHelperScopeScriptIds(frame),
   });
 }
@@ -588,26 +595,6 @@ async function captureWorkshopCharacterRegexes(
 }
 
 /**
- * Whether the installed Tavern Helper saves the loaded card into the card's
- * own file. Before 4.11.0 Helper posts its saves to `<name>.png`
- * (`writeExtensionField`, `src/util/tavern.ts` at 4.10.0), so a card stored
- * under another file name never receives them. Undefined when the version
- * is unknown.
- */
-function helperSavesCurrentCard(
-  frame: TavernFrame,
-  character: Readonly<Record<string, unknown>>,
-  avatar: string,
-): boolean | undefined {
-  let byAvatar: boolean | undefined;
-  try {
-    byAvatar = readTavernHelperKeysByAvatar(frame);
-  } catch { return undefined; }
-  if (byAvatar !== false) return byAvatar;
-  return typeof character.name === 'string' && `${character.name}.png` === avatar;
-}
-
-/**
  * Whether the installed Tavern Helper can tell the current card from every
  * other: false when a release before 4.11.0, which keys character scripts by
  * display name, sees another card with the same name. Undefined when Helper
@@ -635,7 +622,8 @@ async function captureWorkshopCharacterScripts(
   signal?: AbortSignal,
 ): Promise<CharacterScriptCapture> {
   const initial = getCurrentCharacterRegexState(frame);
-  const persisted = readCharacterScriptTrees(await readCharacter(initial.avatar, signal));
+  const persistedCharacter = await readCharacter(initial.avatar, signal);
+  const persisted = readCharacterScriptTrees(persistedCharacter);
   const final = getCurrentCharacterRegexState(frame);
   if (
     final.characterId !== initial.characterId
@@ -653,6 +641,7 @@ async function captureWorkshopCharacterScripts(
   return Object.freeze({
     target: Object.freeze({ sessionIndex: initial.characterId, avatar: initial.avatar }),
     rawTrees: captureRawScriptTrees(frame, persisted),
+    containerWritable: characterScriptTreesWritable(persistedCharacter),
     synchronized: comparison.loaded === 'compared' && comparison.differences?.length === 0,
     synchronization,
     ...(identifiesCharacter === undefined ? {} : { helperIdentifiesCharacter: identifiesCharacter }),
