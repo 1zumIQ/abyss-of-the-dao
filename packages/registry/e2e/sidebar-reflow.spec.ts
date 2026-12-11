@@ -63,7 +63,16 @@ async function sampleNextClick(page: Page) {
             return { key: card.querySelector('h2 a')?.getAttribute('href') ?? '', x, y, width, height };
           }),
         });
-        if (performance.now() - start < 1000) requestAnimationFrame(sample);
+        // Sample for a second, then until the reflow's own animations end: under
+        // CPU throttling on a slow machine the last cards can still be moving at
+        // one second, and a mid-flight transform is not a settled layout.
+        const elapsed = performance.now() - start;
+        const moving = document.getAnimations().some((animation) => (
+          animation.effect instanceof KeyframeEffect
+          && animation.effect.target instanceof Element
+          && animation.effect.target.classList.contains('c-grid-reflow-item')
+        ));
+        if (elapsed < 1000 || (moving && elapsed < 3000)) requestAnimationFrame(sample);
         else window.masonryFramesDone = true;
       };
       sample();
