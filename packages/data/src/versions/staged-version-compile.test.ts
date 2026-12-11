@@ -9,6 +9,9 @@ const { series } = unregisteredVersions();
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const WIKI_ROOT = path.join(PROJECT_ROOT, 'apps/wiki');
+// The Wiki app reaches the generated loader maps only through Data's server
+// entry, which its own program does not include; Data's program does.
+const DATA_ROOT = path.join(PROJECT_ROOT, 'packages/data');
 const REGISTRY_PATH = path.join(
   PROJECT_ROOT,
   'packages/content/src/versioning/definitions.ts',
@@ -65,10 +68,15 @@ describe('staged Catalog version compile contract', () => {
       ],
     ]);
 
-    const diagnostics = compileAppWithOverrides(overrides);
-    expect(formatDiagnostics(diagnostics)).toEqual([]);
-    // The full-app TypeScript program must stay within budget even when a
-    // second parallel turbo test run shares the machine.
+    const [wiki, data] = [WIKI_ROOT, DATA_ROOT].map((root) => compileProjectWithOverrides(root, overrides));
+    expect(formatDiagnostics([...wiki!.diagnostics, ...data!.diagnostics])).toEqual([]);
+    // Each staged file is checked where hand-written sources consume it.
+    for (const staged of overrides.keys()) {
+      const consumers = [wiki!, data!].flatMap((program) => [...program.consumers.get(staged) ?? []]);
+      expect(consumers.some((file) => !overrides.has(file) && !file.includes('/generated/')), staged).toBe(true);
+    }
+    expect([...wiki!.consumers.get(REGISTRY_PATH) ?? []].some((file) => file.startsWith(`${WIKI_ROOT}/src/`)))
+      .toBe(true);
   }, 120_000);
 });
 
@@ -148,26 +156,134 @@ function propertyName(name: ts.PropertyName | undefined): string | undefined {
   return undefined;
 }
 
-function compileAppWithOverrides(overrides: ReadonlyMap<string, string>): readonly ts.Diagnostic[] {
-  const configPath = path.join(WIKI_ROOT, 'tsconfig.json');
+type CompileResult = Readonly<{
+  diagnostics: readonly ts.Diagnostic[];
+  /** Each staged file and every program file that imports it, directly or not. */
+  consumers: ReadonlyMap<string, ReadonlySet<string>>;
+}>;
+
+/**
+ * Builds a project's whole program with the staged files and type-checks
+ * every file that imports a staged file, directly or transitively, with the
+ * program's option and global diagnostics. A file outside that closure cannot
+ * observe the staged sources, which are modules without global declarations,
+ * so its diagnostics are the unstaged ones the project's typecheck gate
+ * already reports.
+ */
+function compileProjectWithOverrides(projectRoot: string, overrides: ReadonlyMap<string, string>): CompileResult {
+  const configPath = path.join(projectRoot, 'tsconfig.json');
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
-  if (config.error) return [config.error];
+  if (config.error) return { diagnostics: [config.error], consumers: new Map() };
 
   const parsed = ts.parseJsonConfigFileContent(
     config.config,
     ts.sys,
-    WIKI_ROOT,
+    projectRoot,
     undefined,
     configPath,
   );
-  if (parsed.errors.length > 0) return parsed.errors;
+  if (parsed.errors.length > 0) return { diagnostics: parsed.errors, consumers: new Map() };
 
   const host = ts.createCompilerHost(parsed.options);
   const readFile = host.readFile.bind(host);
   host.readFile = (filename) => overrides.get(path.resolve(filename)) ?? readFile(filename);
 
   const program = ts.createProgram(parsed.fileNames, parsed.options, host);
-  return ts.getPreEmitDiagnostics(program);
+  const importers = importersByFile(program, host);
+  const consumers = new Map<string, ReadonlySet<string>>();
+  for (const staged of overrides.keys()) {
+    const sourceFile = program.getSourceFile(staged);
+    if (!sourceFile) continue;
+    if (!ts.isExternalModule(sourceFile) || declaresGlobals(sourceFile)) {
+      throw new Error(`${staged} must be a module without global declarations.`);
+    }
+    consumers.set(staged, transitiveImporters(staged, importers));
+  }
+  const checked = new Set([...consumers.values()].flatMap((files) => [...files]));
+  const diagnostics = [
+    ...program.getConfigFileParsingDiagnostics(),
+    ...program.getOptionsDiagnostics(),
+  ];
+  for (const sourceFile of program.getSourceFiles()) {
+    if (!checked.has(path.resolve(sourceFile.fileName))) continue;
+    diagnostics.push(
+      ...program.getSyntacticDiagnostics(sourceFile),
+      ...program.getSemanticDiagnostics(sourceFile),
+      ...(parsed.options.declaration ? program.getDeclarationDiagnostics(sourceFile) : []),
+    );
+  }
+  diagnostics.push(...program.getGlobalDiagnostics());
+  return { diagnostics, consumers };
+}
+
+/** The program files each file is imported by, through any module reference. */
+function importersByFile(program: ts.Program, host: ts.CompilerHost): ReadonlyMap<string, ReadonlySet<string>> {
+  const options = program.getCompilerOptions();
+  const cache = ts.createModuleResolutionCache(host.getCurrentDirectory(), host.getCanonicalFileName, options);
+  const importers = new Map<string, Set<string>>();
+  for (const sourceFile of program.getSourceFiles()) {
+    // Workspace packages resolve through node_modules links to their sources;
+    // installed packages cannot import this repository's files.
+    const importer = path.resolve(sourceFile.fileName);
+    if (importer.split(path.sep).includes('node_modules')) continue;
+    for (const specifier of moduleReferences(sourceFile)) {
+      const resolved = ts.resolveModuleName(
+        specifier.text,
+        sourceFile.fileName,
+        options,
+        host,
+        cache,
+        undefined,
+        program.getModeForUsageLocation(sourceFile, specifier),
+      ).resolvedModule?.resolvedFileName;
+      if (resolved === undefined) continue;
+      const target = path.resolve(resolved);
+      if (!importers.has(target)) importers.set(target, new Set());
+      importers.get(target)!.add(importer);
+    }
+  }
+  return importers;
+}
+
+/** Imports, re-exports, `import()` calls and types, `import =` and module augmentations. */
+function moduleReferences(sourceFile: ts.SourceFile): ts.StringLiteralLike[] {
+  const references: ts.StringLiteralLike[] = [];
+  const visit = (node: ts.Node): void => {
+    let specifier: ts.Node | undefined;
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) specifier = node.moduleSpecifier;
+    else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      specifier = node.moduleReference.expression;
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      specifier = node.arguments[0];
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      specifier = node.argument.literal;
+    } else if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name)) {
+      specifier = node.name;
+    }
+    if (specifier !== undefined && ts.isStringLiteralLike(specifier)) references.push(specifier);
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return references;
+}
+
+function declaresGlobals(sourceFile: ts.SourceFile): boolean {
+  const visit = (node: ts.Node): boolean => (
+    (ts.isModuleDeclaration(node) && (node.flags & ts.NodeFlags.GlobalAugmentation) !== 0)
+    || ts.forEachChild(node, visit) === true
+  );
+  return visit(sourceFile);
+}
+
+function transitiveImporters(file: string, importers: ReadonlyMap<string, ReadonlySet<string>>): ReadonlySet<string> {
+  const reached = new Set<string>();
+  const pending = [file];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    if (reached.has(next)) continue;
+    reached.add(next);
+    pending.push(...(importers.get(next) ?? []));
+  }
+  return reached;
 }
 
 function formatDiagnostics(diagnostics: readonly ts.Diagnostic[]): string[] {
