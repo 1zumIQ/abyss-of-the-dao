@@ -59,7 +59,7 @@ function stageContainer(output: (signal: AbortSignal) => Promise<typeof exited> 
 }
 
 function sandboxWith(container: unknown, test?: TestRunner) {
-  const ctx = { container, id: { name: `${attemptId}/original_scan` } } as never;
+  const ctx = { container, id: { name: `${attemptId}/original_scan` }, waitUntil: () => undefined } as never;
   // The deployed class runs on the live clock; a test that moves time drives the class itself.
   return test === undefined
     ? new WorkshopScriptReviewSandbox(ctx, {} as never)
@@ -178,6 +178,7 @@ function agentSandbox(
     exports: { WorkshopScriptReviewOutbound: outbound },
     id: { name: `${id}/agent` },
     blockConcurrencyWhile: (run: () => Promise<void>) => run(),
+    waitUntil: () => undefined,
   } as never;
   const env = { WORKSHOP_PRIVATE_OBJECTS: bucket } as never;
   const sandbox = test === undefined
