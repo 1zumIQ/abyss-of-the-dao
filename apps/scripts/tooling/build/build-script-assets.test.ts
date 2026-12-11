@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import os from 'node:os';
@@ -96,13 +96,20 @@ function makeStrictSummaryRoot(): string {
 }
 
 describe('buildScriptAssets', () => {
+  // Strict summaries are read-only build inputs, so the cases share one copy.
+  let summaryRoot: string;
+  beforeAll(() => {
+    summaryRoot = makeStrictSummaryRoot();
+  });
+  afterAll(() => {
+    fs.rmSync(summaryRoot, { recursive: true, force: true });
+  });
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   it('keeps source maps private and ships exactly the JavaScript associated with their Debug IDs', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-maps-'));
-    const summaryRoot = makeStrictSummaryRoot();
     try {
       const manifest = await buildScriptAssets({
         outputRoot, summaryRoot, channel: 'prod',
@@ -123,13 +130,11 @@ describe('buildScriptAssets', () => {
       }
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
-      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
   });
 
   it('writes the channel latest package with schema v3 term index envelopes and release manifest', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
-    const summaryRoot = makeStrictSummaryRoot();
 
     try {
       await buildScriptAssets({
@@ -199,13 +204,11 @@ describe('buildScriptAssets', () => {
       });
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
-      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
   });
 
   it.each(['prod', 'preview'] as const)('builds a complete %s package with a deferred Sentry SDK', async (channel) => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
-    const summaryRoot = makeStrictSummaryRoot();
     const outputs = new Map<string, Metafile['outputs'][string]>();
     // Absolute paths of each output's source inputs, and the imports of each source.
     const outputSources = new Map<string, string[]>();
@@ -296,54 +299,73 @@ describe('buildScriptAssets', () => {
       expect(sdk!.imports.some((dependency) => dependency.external)).toBe(false);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
-      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
   });
 
   it('keeps local build identity stable and changes it with Controller configuration or SDK bytes', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-workshop-build-id-'));
-    const summaryRoot = makeStrictSummaryRoot();
     const paths = getScriptOutputPaths(outputRoot, 'prod');
     const controllers = [paths.workshopControllerBundle, paths.workshopControllerMinBundle];
+    // The bundles hashed into the local build identity.
+    const identityInputs = [paths.workshopBundle, paths.workshopMinBundle, ...controllers, paths.workshopSentryBundle];
     let sdkArtifactSuffix = '';
+    // A recording bundle boundary: a bundle runs esbuild when its options are new
+    // or `genuine` selects it, and otherwise replays the bytes esbuild wrote for
+    // the same options. The rebuild that proves stability stays genuine for
+    // every identity input; configuration changes rebuild what they reach.
+    const recorded = new Map<string, string>();
+    let genuine = (_outfile: string) => true;
+    let genuineBuilds: string[] = [];
     const options: BuildScriptAssetsOptions = {
       outputRoot, summaryRoot, sentryDsn: 'https://browser@example.ingest.sentry.io/2',
       bundleBuilder: async (bundleOptions) => {
-        const isController = controllers.includes(bundleOptions.outfile);
-        await build({
-          ...bundleOptions, format: isController ? 'cjs' : bundleOptions.format,
-          plugins: isController ? [controllerInstallPort] : [],
-        });
+        const key = JSON.stringify(bundleOptions);
+        const replay = recorded.get(key);
+        if (replay === undefined || genuine(bundleOptions.outfile)) {
+          const isController = controllers.includes(bundleOptions.outfile);
+          await build({
+            ...bundleOptions, format: isController ? 'cjs' : bundleOptions.format,
+            plugins: isController ? [controllerInstallPort] : [],
+          });
+          genuineBuilds.push(bundleOptions.outfile);
+          recorded.set(key, fs.readFileSync(bundleOptions.outfile, 'utf8'));
+        } else {
+          fs.writeFileSync(bundleOptions.outfile, replay);
+        }
         if (bundleOptions.outfile === paths.workshopSentryBundle) {
           fs.appendFileSync(bundleOptions.outfile, sdkArtifactSuffix);
         }
       },
     };
-    const readIdentities = () => controllers.map((file) => (
-      observeControllerInstallation(fs.readFileSync(file, 'utf8')).registration.buildId
-    ));
-    try {
+    const rebuild = async (selectGenuine: (outfile: string) => boolean) => {
+      genuine = selectGenuine;
+      genuineBuilds = [];
       await buildScriptAssets(options);
-      const first = readIdentities();
+      return controllers.map((file) => (
+        observeControllerInstallation(fs.readFileSync(file, 'utf8')).registration.buildId
+      ));
+    };
+    try {
+      const first = await rebuild(() => true);
       expect(first[0]).toEqual(expect.any(String));
       expect(new Set(first).size).toBe(1);
-      await buildScriptAssets(options);
-      expect(readIdentities()).toEqual(first);
+      expect(await rebuild((outfile) => identityInputs.includes(outfile))).toEqual(first);
+      expect(genuineBuilds.sort()).toEqual([...identityInputs].sort());
       options.sentryDsn = 'https://browser@example.ingest.sentry.io/3';
-      await buildScriptAssets(options);
-      const updated = readIdentities();
+      const updated = await rebuild(() => false);
+      // Only the Controller reads the DSN, so only its bundles are rebuilt.
+      expect(genuineBuilds.sort()).toEqual([...controllers].sort());
       expect(new Set(updated).size).toBe(1);
       expect(updated[0]).not.toBe(first[0]);
       sdkArtifactSuffix = '\n// SDK artifact revision\n';
-      await buildScriptAssets(options);
-      const sdkUpdated = readIdentities();
+      const sdkUpdated = await rebuild(() => false);
+      expect(genuineBuilds).toEqual([]);
       expect(new Set(sdkUpdated).size).toBe(1);
       expect(sdkUpdated[0]).not.toBe(updated[0]);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
-      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it('distinguishes registry schema, trust-domain, and release requirements', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
@@ -378,7 +400,6 @@ describe('buildScriptAssets', () => {
 
   it('uses production Wiki and Scripts zone origins for Vercel production builds', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
-    const summaryRoot = makeStrictSummaryRoot();
     vi.stubEnv('VERCEL_ENV', 'production');
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
     vi.stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
@@ -400,13 +421,11 @@ describe('buildScriptAssets', () => {
       expect(latest.appOrigin).toBe('https://daoyuan.mayuworld.com');
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
-      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
   });
 
   it('uses the local Wiki and Scripts zone origins for development builds', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
-    const summaryRoot = makeStrictSummaryRoot();
     vi.stubEnv('VERCEL_ENV', 'development');
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
     vi.stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
@@ -431,13 +450,11 @@ describe('buildScriptAssets', () => {
       expect(latest.records?.[0]?.href).toMatch(/^http:\/\/127\.0\.0\.1:3000\//u);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
-      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
   });
 
   it('uses Preview Wiki and Scripts origins without Production fallback', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
-    const summaryRoot = makeStrictSummaryRoot();
     vi.stubEnv('VERCEL_ENV', 'preview');
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
     vi.stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
@@ -460,36 +477,36 @@ describe('buildScriptAssets', () => {
       expect(latest.records?.[0]?.href).toMatch(/^https:\/\/preview\.daoyuan\.mayuworld\.com\//u);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
-      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
   });
 
   it('rejects no-llm baseline summaries by default', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
-    const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-baseline-'));
+    const baselineSummaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-baseline-'));
 
     try {
       await generateTermSummaries({
         noLlm: true,
-        outputRoot: summaryRoot,
+        outputRoot: baselineSummaryRoot,
       });
 
       await expect(buildScriptAssets({
         outputRoot,
-        summaryRoot,
+        summaryRoot: baselineSummaryRoot,
         bundleWidget: false,
       })).rejects.toThrow('baseline term summary');
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
-      fs.rmSync(summaryRoot, { recursive: true, force: true });
+      fs.rmSync(baselineSummaryRoot, { recursive: true, force: true });
     }
   });
 
   it('rejects stale term summaries before writing term-index assets', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
-    const summaryRoot = makeStrictSummaryRoot();
+    const staleSummaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-stale-'));
+    fs.cpSync(summaryRoot, staleSummaryRoot, { recursive: true });
     const summaryPath = termSummaryOutputPath(
-      summaryRoot,
+      staleSummaryRoot,
       TERM_INDEX_LATEST_VERSION_KEY,
     );
     const summaryFile = readTermSummaryFile(summaryPath);
@@ -500,13 +517,13 @@ describe('buildScriptAssets', () => {
     try {
       await expect(buildScriptAssets({
         outputRoot,
-        summaryRoot,
+        summaryRoot: staleSummaryRoot,
         bundleWidget: false,
       })).rejects.toThrow('stale term summary');
       expect(fs.existsSync(path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', 'term-index'))).toBe(false);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
-      fs.rmSync(summaryRoot, { recursive: true, force: true });
+      fs.rmSync(staleSummaryRoot, { recursive: true, force: true });
     }
   });
 });
