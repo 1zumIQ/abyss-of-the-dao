@@ -22,12 +22,17 @@ type LegacySelection = NonNullable<
 
 type Subscription = Readonly<{ stop(): void }>;
 
+/** Tavern Helper's own `generate`/`generateRaw` lifecycle events, by generation ID. */
+type HelperGenerationEvent = 'requested' | 'started' | 'ended';
+
 type CharacterPoolGenerationBridge = Readonly<{
   onChatChanged(listener: () => void): Subscription;
   onGenerationStart(
     listener: (type: string, dryRun: boolean, generating: boolean) => Promise<void>,
   ): Subscription;
-  onGenerationEnd(listener: () => void): Subscription;
+  /** Older bridges call the listener without the ID Tavern Helper gives a stop. */
+  onGenerationEnd(listener: (stoppedGenerationId?: string) => void): Subscription;
+  onHelperGeneration?(listener: (event: HelperGenerationEvent, generationId: string) => void): Subscription;
   onWorldInfoActivated?(listener: (entries: unknown) => void): Subscription;
   readCharacterPoolGeneration(): unknown;
   setCharacterPoolScanInput(text: string | null): void;
@@ -41,6 +46,9 @@ export type CharacterPoolPreparation = Readonly<{
 
 // SillyTavern regex_placement.WORLD_INFO.
 const WORLD_INFO_PLACEMENT = 5;
+
+// Helper requests that fail emit no end, so only the latest few are remembered.
+const REMEMBERED_HELPER_GENERATIONS = 64;
 
 // These rewrite the last message, which the next appending generation also
 // sees as its last message; separate seeds keep that turn from repeating names.
@@ -177,6 +185,61 @@ export function connectCharacterPoolPreparation(
       report(error);
     }
   };
+
+  // Tavern Helper requests by ID, with the epochs at which each was requested
+  // and its response started. Helper awaits GENERATION_AFTER_COMMANDS between
+  // the two, so the preparation its own start made has an epoch after the
+  // first and no later than the second. Any later start or clear moves the
+  // epoch on, and the request's end then leaves that newer state alone. Helper
+  // before 4.10 sends no request event, so only the response start brackets it.
+  type HelperGeneration = { requested?: number; started?: number; stopped?: true };
+  const helperGenerations = new Map<string, HelperGeneration>();
+  const remember = (generationId: string, generation: HelperGeneration): void => {
+    helperGenerations.delete(generationId);
+    helperGenerations.set(generationId, generation);
+    if (helperGenerations.size > REMEMBERED_HELPER_GENERATIONS) {
+      const [oldest] = helperGenerations.keys();
+      helperGenerations.delete(oldest!);
+    }
+  };
+  /** Whether the live preparation is the one this Helper request's own start made. */
+  const owns = ({ requested, started }: HelperGeneration): boolean => (
+    started === undefined
+      ? requested !== undefined && epoch > requested
+      : epoch === started && (requested === undefined || started > requested)
+  );
+  const helperGeneration = (event: HelperGenerationEvent, generationId: string): void => {
+    if (stopped) return;
+    const generation = helperGenerations.get(generationId);
+    if (event === 'requested') {
+      remember(generationId, { requested: epoch });
+    } else if (event === 'started' && generation?.stopped !== true) {
+      remember(generationId, { ...generation, started: epoch });
+    } else if (generation !== undefined) {
+      // A silent request ends with Helper's own event and no native one. A
+      // request stopped before its response still runs its start, then fails
+      // without any end, so its response start ends it here.
+      helperGenerations.delete(generationId);
+      if (owns(generation)) clear();
+    }
+  };
+  const end = (stoppedGenerationId?: unknown): void => {
+    const id = typeof stoppedGenerationId === 'string' ? stoppedGenerationId : undefined;
+    const generation = id === undefined ? undefined : helperGenerations.get(id);
+    // Native ends and stops, and stops of Helper requests not seen starting,
+    // end whatever is prepared.
+    if (id === undefined || generation === undefined) {
+      clear();
+      return;
+    }
+    if (owns(generation)) clear();
+    if (generation.started === undefined) {
+      // Still assembling: its start may come after the stop.
+      remember(id, { requested: epoch, stopped: true });
+    } else {
+      helperGenerations.delete(id);
+    }
+  };
   const start = async (type: string, dryRun: boolean, generating: boolean): Promise<void> => {
     if (stopped) return;
     try {
@@ -224,9 +287,12 @@ export function connectCharacterPoolPreparation(
   try {
     subscriptions.push(
       host.onGenerationStart(start),
-      host.onGenerationEnd(clear),
+      host.onGenerationEnd(end),
       host.onChatChanged(clear),
     );
+    if (host.onHelperGeneration) {
+      subscriptions.push(host.onHelperGeneration(helperGeneration));
+    }
     if (host.onWorldInfoActivated) {
       subscriptions.push(host.onWorldInfoActivated((entries) => {
         if (retained === null || !Array.isArray(entries)) return;
@@ -257,6 +323,7 @@ export function connectCharacterPoolPreparation(
       stopped = true;
       epoch += 1;
       retained = null;
+      helperGenerations.clear();
       for (const subscription of subscriptions) {
         try {
           subscription.stop();
