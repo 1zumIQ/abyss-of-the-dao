@@ -1112,11 +1112,6 @@ async function seedPublicationAsset(
         submission_id, asset_id, private_object_id, blob_id
       ) values ($1, $2, $3, $4)
     `, [ids.submission, ids.asset, ids.privateObject, facts.metadata.blobId]);
-    await database.query(`
-      insert into workshop_unpublished_private_image_allocations (
-        package_record_id, private_object_id
-      ) values ($1, $2)
-    `, [ids.packageRecord, ids.privateObject]);
   });
   return facts;
 }
