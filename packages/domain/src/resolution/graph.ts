@@ -43,7 +43,9 @@ type SelectedDependencyGraphAnalysis = Readonly<{
   loadOrder: readonly string[] | null;
 }>;
 
-type DependencyGraph = Graph<undefined, SelectedResolutionNode, SelectedDependencyDeclaration>;
+// The graph itself has no label. `never` fits graphlib's algorithms, which
+// take a graph of its default `Label`s; `undefined` is no such label.
+type DependencyGraph = Graph<never, SelectedResolutionNode, SelectedDependencyDeclaration>;
 
 const NODE_KIND_ORDER: Readonly<Record<ResolutionNodeKind, number>> = {
   component: 0,
@@ -147,7 +149,7 @@ function createDependencyGraph(nodes: readonly SelectedResolutionNode[]): {
   declarations: readonly SelectedDependencyDeclaration[];
   missingDependencies: readonly MissingSelectedDependency[];
 } {
-  const graph = new Graph<undefined, SelectedResolutionNode, SelectedDependencyDeclaration>({
+  const graph: DependencyGraph = new Graph({
     directed: true,
     multigraph: false,
   });

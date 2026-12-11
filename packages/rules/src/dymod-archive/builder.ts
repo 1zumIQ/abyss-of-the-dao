@@ -269,7 +269,6 @@ export async function buildDymodArchive(
   // platform private key is allowed to sign any bytes.
   const verifiedContext = assertDymodArchiveClosure(provisionalManifest, files, options.verificationContext);
   const { signature: provisionalSignature, ...signingInput } = provisionalManifest;
-  void provisionalSignature;
   const signedManifest = dymodManifestCodec.decodeWire(await Promise.resolve(
     options.manifestSigner.sign(signingInput),
   ));

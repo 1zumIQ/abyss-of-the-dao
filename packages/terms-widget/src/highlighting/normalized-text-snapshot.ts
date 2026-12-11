@@ -416,14 +416,13 @@ function buildMatchableRuns(segments: readonly NormalizedTextSegment[]): Matchab
 
 function buildVersionToken(
   aggregateText: string,
-  segments: readonly NormalizedTextSegment[],
+  _segments: readonly NormalizedTextSegment[],
   matchableRuns: readonly MatchableTextRun[],
 ): string {
   // Token must be stable across transparent host splits (own dao-term, text_segment)
   // so snapshot-first re-extract after apply matches the pre-apply token (Issue 5).
   // Matchable runs already encode forced/semantic boundaries; segment micro-structure
   // is intentionally excluded so bare / with-terms / after-unwrap agree.
-  void segments;
   const runShape = matchableRuns
     .map((run) => `${run.start}:${run.end}:${run.text}`)
     .join('|');

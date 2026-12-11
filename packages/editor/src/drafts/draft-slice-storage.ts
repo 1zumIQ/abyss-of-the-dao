@@ -168,7 +168,6 @@ function legacyMaterializedEnvelope(
   schemaVersion: 1 | 2,
 ): unknown {
   const { contentVersion: ignoredContentVersion, openingPresets, ordering, ...v1Data } = data;
-  void ignoredContentVersion;
   // Shipped Drafts are entry-content 1; a later ordering that is not empty
   // fails their strict ordering below.
   const { openingPresetOrder, ...v1Ordering } = lowerWorkshopEntryOrdering(ordering, 1) ?? ordering;
