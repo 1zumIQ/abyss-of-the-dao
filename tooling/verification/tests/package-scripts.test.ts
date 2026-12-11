@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -108,7 +109,49 @@ function hashedFiles(tasks: readonly DryRunTask[], taskId: string): Set<string> 
   return files;
 }
 
+/**
+ * Runs a command to completion without blocking the worker, so independent
+ * processes a test starts run side by side.
+ */
+function runProcess(command: string, args: readonly string[], cwd: string): Promise<Readonly<{
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}>> {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
+    child.once('error', reject);
+    child.once('close', (status) => resolvePromise({ status, stdout, stderr }));
+  });
+}
+
 const upstreamStylesheet = resolve(root, 'packages/ui/src/styles/tokens.css');
+
+const browserSuiteOwners = ['ui', 'editor', 'notifications', 'previewer', 'registry', 'release-presentation', 'workshop-client'];
+let browserSuiteGraph: { tasks: DryRunTask[] } | undefined;
+/**
+ * One hashing dry run for the browser and unit suites the browser-input tests
+ * read. A task's inputs and dependencies are its own whichever other tasks the
+ * run selects, so the tests share it.
+ */
+function browserSuiteTasks(): DryRunTask[] {
+  browserSuiteGraph ??= JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+    'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition',
+    'test:workflow:cloudflare', 'test:workshop-runtime', 'test:auth-cookie-flow',
+    'test:auth-dpop-flow', 'test:e2e:cloudflare-preview:default', 'test:wiki-apps', 'typecheck', 'lint', '--dry=json',
+    ...[...browserSuiteOwners, 'workshop', 'scripts', 'e2e'].map((owner) => `--filter=@daoyuan/${owner}`),
+  ], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })) as { tasks: DryRunTask[] };
+  return browserSuiteGraph.tasks;
+}
 
 const verificationTestTasks = ['test:repo-config', 'test:repo-tasks', 'test:repo-sources', 'test:repo-docs'];
 const testTasks = ['test:unit', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
@@ -176,18 +219,8 @@ describe('monorepo operational safety', () => {
   });
 
   it('isolates capability browser inputs from unit tests and unrelated navigation fixtures', () => {
-    const owners = ['ui', 'editor', 'notifications', 'previewer', 'registry', 'release-presentation', 'workshop-client'];
-    const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
-      'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition',
-      'test:workflow:cloudflare', 'test:workshop-runtime', 'test:auth-cookie-flow',
-      'test:auth-dpop-flow', 'test:e2e:cloudflare-preview:default', 'typecheck', 'lint', '--dry=json',
-      ...[...owners, 'workshop', 'scripts', 'e2e'].map((owner) => `--filter=@daoyuan/${owner}`),
-    ], {
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })) as { tasks: DryRunTask[] };
+    const owners = browserSuiteOwners;
+    const graph = { tasks: browserSuiteTasks() };
     const inputs = new Map(graph.tasks.map((task) => [
       task.taskId,
       new Set(Object.keys(task.inputs).map((file) => resolve(root, task.directory, file))),
@@ -606,7 +639,7 @@ describe('monorepo operational safety', () => {
     expect(rootPackage.scripts).not.toHaveProperty('test:workflow');
   });
 
-  it('stops verification and Cloudflare builds under a different Node.js version', () => {
+  it('stops verification and Cloudflare builds under a different Node.js version', async () => {
     const fixture = mkdtempSync(resolve(tmpdir(), 'daoyuan-check-runtime-'));
     const guard = 'tooling/workers-builds/src/node-runtime.mjs';
     const expectedVersion = '0.0.0';
@@ -618,9 +651,11 @@ describe('monorepo operational safety', () => {
         devEngines: { runtime: { name: 'node', version: expectedVersion, onFail: 'download' } },
       }));
 
-      for (const script of ['check', 'check:test', 'check:affected', 'check:related', 'check:ci', 'test', 'verify:local', 'build']) {
-        const result = spawnSync('pnpm', ['-s', 'run', script], { cwd: fixture, encoding: 'utf8' });
-
+      // Each entry is its own pnpm run; they start together.
+      const scripts = ['check', 'check:test', 'check:affected', 'check:related', 'check:ci', 'test', 'verify:local', 'build'];
+      const results = await Promise.all(scripts.map((script) => runProcess('pnpm', ['-s', 'run', script], fixture)));
+      for (const [index, result] of results.entries()) {
+        const script = scripts[index]!;
         expect(result.status, script).toBe(1);
         expect(result.stderr, script).toContain(`requires Node.js ${expectedVersion}`);
         expect(result.stderr, script).toContain(`pnpm runtime set node ${expectedVersion}`);
@@ -632,22 +667,22 @@ describe('monorepo operational safety', () => {
 
   const expectedNodeVersion = (rootPackage as { devEngines: { runtime: { version: string } } }).devEngines.runtime.version;
 
-  it.each([
+  // Each starter runs in its own Node.js process, with its App's TSX loader.
+  it.concurrent.for([
     'apps/wiki/tooling/build/workers-builds.ts',
     'apps/workshop/tooling/build/workers-builds.ts',
     'apps/check-ip/tooling/build/workers-builds.ts',
     'apps/notification-worker/tooling/build/workers-builds.ts',
-  ])('stops the hosted Workers Builds starter before it reads its action under a different Node.js version', (starter) => {
+  ])('stops the hosted Workers Builds starter before it reads its action under a different Node.js version', async (starter, { expect }) => {
     const pathname = resolve(root, starter);
+    const app = resolve(dirname(pathname), '../..');
+    const tsx = pathToFileURL(createRequire(resolve(app, 'package.json')).resolve('tsx')).href;
     const program = [
       "Object.defineProperty(process.versions, 'node', { value: '0.0.0' });",
       `process.argv[1] = ${JSON.stringify(pathname)};`,
       `void import(${JSON.stringify(pathToFileURL(pathname).href)});`,
     ].join(' ');
-    const result = spawnSync('pnpm', ['exec', 'tsx', '--eval', program], {
-      cwd: resolve(dirname(pathname), '../..'),
-      encoding: 'utf8',
-    });
+    const result = await runProcess(process.execPath, ['--import', tsx, '--eval', program], app);
 
     expect(result.status, starter).toBe(1);
     expect(`${result.stdout}${result.stderr}`, starter)
@@ -980,15 +1015,7 @@ describe('monorepo operational safety', () => {
     expect(e2ePackage.scripts?.['test:wiki-apps']).toBe(
       'DAOYUAN_E2E_OWN_SERVERS=true playwright test --config ../playwright.config.ts --project=chromium-mobile --project=chromium-mobile-performance',
     );
-    const graph = (JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
-      'run', 'test:wiki-apps', '--filter=@daoyuan/e2e', '--dry=json',
-    ], {
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })) as { tasks: DryRunTask[] }).tasks;
-    const files = hashedFiles(graph, '@daoyuan/e2e#test:wiki-apps');
+    const files = hashedFiles(browserSuiteTasks(), '@daoyuan/e2e#test:wiki-apps');
     // The launcher runs every workspace's `dev:cloudflare`; the suite hashes each of those zones.
     const zones = readdirSync(resolve(root, 'apps'))
       .filter((app) => readJson<PackageJson>(`apps/${app}/package.json`).scripts?.['dev:cloudflare'] !== undefined);
