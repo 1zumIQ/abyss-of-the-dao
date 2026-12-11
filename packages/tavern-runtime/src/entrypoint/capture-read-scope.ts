@@ -33,6 +33,7 @@ import {
   readCharacterRegexesFromPayload,
   withoutHostAssignedRegexIds,
   readCharacterScriptTrees,
+  characterScriptTreesWritable,
   readPersistedCharacter,
   readPersistedTavernSettings,
   readTavernHelperScopeScriptIds,
@@ -92,6 +93,11 @@ type CharacterScriptCapture = Readonly<{
   synchronized?: boolean;
   synchronization?: CharacterScriptSynchronization;
   helperIdentifiesCharacter?: boolean;
+  /**
+   * Whether a `{ scripts }` merge keeps Helper's other character settings:
+   * false when the field is stored as an entry list. The writer checks again.
+   */
+  containerWritable: boolean;
 }>;
 
 function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): readonly unknown[] {
@@ -258,6 +264,7 @@ function captureSessionCharacterScripts(
   return Object.freeze({
     target: Object.freeze({ sessionIndex: state.characterId, avatar: state.avatar }),
     rawTrees: captureRawScriptTrees(frame, readCharacterScriptTrees(state.character)),
+    containerWritable: characterScriptTreesWritable(state.character),
     ...readTavernHelperScopeScriptIds(frame),
   });
 }
@@ -635,7 +642,8 @@ async function captureWorkshopCharacterScripts(
   signal?: AbortSignal,
 ): Promise<CharacterScriptCapture> {
   const initial = getCurrentCharacterRegexState(frame);
-  const persisted = readCharacterScriptTrees(await readCharacter(initial.avatar, signal));
+  const persistedCharacter = await readCharacter(initial.avatar, signal);
+  const persisted = readCharacterScriptTrees(persistedCharacter);
   const final = getCurrentCharacterRegexState(frame);
   if (
     final.characterId !== initial.characterId
@@ -653,6 +661,7 @@ async function captureWorkshopCharacterScripts(
   return Object.freeze({
     target: Object.freeze({ sessionIndex: initial.characterId, avatar: initial.avatar }),
     rawTrees: captureRawScriptTrees(frame, persisted),
+    containerWritable: characterScriptTreesWritable(persistedCharacter),
     synchronized: comparison.loaded === 'compared' && comparison.differences?.length === 0,
     synchronization,
     ...(identifiesCharacter === undefined ? {} : { helperIdentifiesCharacter: identifiesCharacter }),

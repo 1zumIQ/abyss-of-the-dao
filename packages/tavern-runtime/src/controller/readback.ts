@@ -717,6 +717,12 @@ function buildScriptMutation(
       targetMaterializationFailure('character-scripts', 'character-scripts-namesake',
         'Tavern Helper keys character scripts by display name, which another character shares');
     }
+    // The writer refuses this field too, but only after the character Regex
+    // write that precedes it; capture already saw the shape, so refuse here.
+    if (scriptCapture.containerWritable === false) {
+      targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
+        'Tavern Helper character settings are stored as an entry list that a script write would replace');
+    }
     if (!scriptCapture.synchronized) {
       const synchronization = scriptCapture.synchronization;
       targetMaterializationFailure('character-scripts', 'character-scripts-unsynchronized',
