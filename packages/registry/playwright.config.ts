@@ -6,6 +6,8 @@ const performanceBudget = /@performance-budget/u;
 export default defineConfig({
   // The pre-push gate retries a failed test once and reports it as flaky.
   retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
+  // Spec files build their static fixtures through one compiler for the run.
+  globalSetup: '@daoyuan/config/testing/browser-fixture',
   testDir: './e2e',
   outputDir: '/tmp/daoyuan-registry-playwright-results',
   timeout: 30_000,
