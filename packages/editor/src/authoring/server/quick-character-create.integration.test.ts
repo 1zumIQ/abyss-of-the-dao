@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { updateDraftEntryCommandSchema } from '@daoyuan/editor/domain/entry-mutations';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
@@ -7,7 +7,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { workshopPackages, workshopPackageEntryIdentities } from '@daoyuan/database/workshop/schema';
 import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import {
   seedWorkshopProfileUsage,
   seedWorkshopPublisherProfile,
@@ -47,16 +47,16 @@ function create() {
   return transaction((tx) => createWorkshopQuickCharacterDraft(actor, tx, command));
 }
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   await seedWorkshopPublisherProfile(testDatabase, {
     profileId: actor.profileId, publisherId: actor.publisherId,
     lastKnownUsername: 'snow', lastKnownDisplayName: 'Snow',
   });
   await seedWorkshopProfileUsage(testDatabase, { profileId: actor.profileId });
 });
-afterEach(async () => { await testDatabase.close(); });
-
 describe('quick character creation persistence', () => {
   it('allows administrator relation maintenance through the normal single-character write path', async () => {
     const created = await create();

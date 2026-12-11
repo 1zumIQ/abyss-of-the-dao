@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   seedWorkshopPackage,
@@ -17,10 +17,8 @@ import type { RegistryAvailablePackageReleaseV6 } from '@daoyuan/domain/registry
 import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import {
   inRowCountedTransaction,
   type ReturnedRowsEntry,
@@ -498,12 +496,10 @@ function breakStoredSource(requestId: string): Promise<void> {
   return rewriteStoredSource(requestId, '{data,targetPackage}', 'null');
 }
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-});
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
 });
 
 describe('Drizzle Registry availability authority', () => {

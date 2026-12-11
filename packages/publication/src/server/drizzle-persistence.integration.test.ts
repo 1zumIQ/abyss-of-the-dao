@@ -102,6 +102,7 @@ import {
   sourceLineage,
   publicationAssetFacts,
   openPublicationDatabase,
+  sharePublicationDatabaseAcrossFile,
   closePublicationDatabase,
 } from '@daoyuan/publication/testing/persistence-fixture';
 
@@ -582,6 +583,7 @@ async function readBuildHash(): Promise<string> {
   return result.rows[0]!.build_hash;
 }
 
+sharePublicationDatabaseAcrossFile();
 beforeEach(openPublicationDatabase);
 afterEach(closePublicationDatabase);
 

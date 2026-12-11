@@ -1,13 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
 
-type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
+type WikiTestDatabase = WorkshopPGliteTestDatabase;
 
 import {
   readWikiContentEquivalentVersions,
@@ -32,13 +31,11 @@ function read() {
   return testDatabase.execute(readWikiPublicationSelections);
 }
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-  fixtures = wikiSourceFixtures(testDatabase);
-});
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
+  fixtures = wikiSourceFixtures(testDatabase);
 });
 
 describe('readWikiPublicationSelections', () => {

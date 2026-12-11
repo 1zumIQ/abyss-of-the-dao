@@ -2,8 +2,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   withReplicaFixtureWrites,
-  useWorkshopPGliteFileDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import {
   readWorkshopTestExpectedMigrationJournal,
   type WorkshopPGliteTestDatabase,
@@ -32,7 +32,7 @@ const imageUploadPeakReservationBytes = (declaredByteLength: number) =>
 let database: PGlite;
 let testDatabase: WorkshopPGliteTestDatabase;
 
-const fileDatabase = useWorkshopPGliteFileDatabase();
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 beforeEach(async () => {
   testDatabase = await fileDatabase.reset();
