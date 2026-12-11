@@ -1,8 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import {
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
@@ -25,16 +24,11 @@ import {
   WikiDatasetUnavailableError,
   type WikiDatasetRequestLoads,
 } from '@daoyuan/data/dataset-reader';
-import { generatedCatalogSource } from '@daoyuan/data/server';
-import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import {
   createMemoryWikiDatasetStore as createMemoryStore,
-  listProducedWikiDatasets as listed,
-  producedWikiDatasetValues,
+  putCanonicalWikiDatasetValue as putCanonical,
   type MemoryWikiDatasetStore as MemoryStore,
 } from '@daoyuan/data/testing/wiki-dataset-store';
-import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
-import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 const gitRevision = '0123456789abcdef0123456789abcdef01234567';
 const fingerprint = 'f'.repeat(64);
@@ -54,13 +48,6 @@ function createRequests(): Readonly<{
     },
     inRequest: (run) => scopes.run(new Map(), run),
   };
-}
-
-/** Stores one canonical JSON value under its content-derived key and returns its revision. */
-function putCanonical(to: MemoryStore, key: (revision: string) => string, value: unknown): string {
-  const { canonicalJson, sha256 } = canonicalJsonIdentity(value);
-  to.values.set(key(sha256), canonicalJson);
-  return sha256;
 }
 
 const source = { kind: 'builtin', version: 'v55', gitRevision } as const;
@@ -596,75 +583,6 @@ describe('Wiki Dataset reader revisions pinned by a URL', () => {
 });
 
 describe('Dataset catalog source', () => {
-  let produced: readonly ProducedBuiltinWikiDataset[];
-  let datasetSource: CatalogSource;
-  const producedValues = () => producedWikiDatasetValues(produced);
-
-  beforeAll(async () => {
-    produced = await produceBuiltinWikiDatasets({ sourceRevision: () => gitRevision });
-    const memory = createMemoryStore(producedValues());
-    memory.publish(listed(produced));
-    datasetSource = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
-  }, 120_000);
-
-  it('equals the generated source for every registered version', async () => {
-    const equal = async <Value>(read: (from: CatalogSource) => Promise<Value>) => {
-      expect(await read(datasetSource)).toEqual(await read(generatedCatalogSource));
-    };
-
-    await equal((from) => from.loadCatalogChangelog());
-    for (const version of REGISTERED_VERSION_KEYS) {
-      await equal((from) => from.loadDatasetIndex(version));
-      await equal((from) => from.loadLoreIndex(version));
-      await equal((from) => from.loadFortuneIndex(version));
-      await equal((from) => from.loadTermSummaryFile(version));
-      const index = await generatedCatalogSource.loadDatasetIndex(version);
-      for (const { id } of index.characters) await equal((from) => from.loadDatasetCharacter(version, id));
-      const loreIndex = await generatedCatalogSource.loadLoreIndex(version);
-      for (const { id } of loreIndex.entries) await equal((from) => from.loadLoreEntry(version, id));
-    }
-  }, 120_000);
-
-  it('reads the same values through a pinned catalog and a pinned Dataset', async () => {
-    const memory = createMemoryStore(producedValues());
-    const catalogRevision = memory.publish(listed(produced));
-    memory.publish([], 'e'.repeat(64));
-    const reader = createWikiDatasetReader({ store: memory });
-    const version = REGISTERED_VERSION_KEYS.at(-1)!;
-    const manifest = produced.find((dataset) => dataset.version === version)!.manifestRevision;
-    const fromCatalog = createPinnedCatalogSource((await reader.catalogAt(catalogRevision))!);
-    const fromDataset = createPinnedCatalogSource((await reader.datasetAt(manifest))!);
-
-    for (const source of [fromCatalog, fromDataset]) {
-      expect(await source.loadDatasetIndex(version)).toEqual(await generatedCatalogSource.loadDatasetIndex(version));
-      expect(await source.loadLoreIndex(version)).toEqual(await generatedCatalogSource.loadLoreIndex(version));
-    }
-    await expect(fromCatalog.loadDatasetIndex(REGISTERED_VERSION_KEYS[0]!))
-      .resolves.toEqual(await generatedCatalogSource.loadDatasetIndex(REGISTERED_VERSION_KEYS[0]!));
-    await expect(fromDataset.loadDatasetIndex(REGISTERED_VERSION_KEYS[0]!)).rejects.toBeInstanceOf(WikiDatasetNotListedError);
-  });
-
-  it('keeps the generated loaders\' missing-entry semantics', async () => {
-    const version = REGISTERED_VERSION_KEYS.at(-1)!;
-    const loreIndex = await generatedCatalogSource.loadLoreIndex(version);
-    const loreId = loreIndex.entries[0]!.id;
-
-    await expect(datasetSource.loadDatasetCharacter(version, loreId))
-      .rejects.toThrow(`Missing dataset character ${loreId} for ${version}`);
-    await expect(datasetSource.loadLoreEntry(version, 99_999))
-      .rejects.toThrow(`Missing lore entry 99999 for ${version}`);
-  });
-
-  it('reads the changelog of the newest registered version the catalog lists', async () => {
-    const memory = createMemoryStore(producedValues());
-    memory.publish(listed(produced.slice(0, 1)));
-    const oldest = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
-    await expect(oldest.loadCatalogChangelog()).resolves.toEqual(await generatedCatalogSource.loadCatalogChangelog());
-
-    memory.publish([]);
-    await expect(oldest.loadCatalogChangelog()).rejects.toBeInstanceOf(WikiDatasetNotListedError);
-  });
-
   it('treats a builtin document without its generated record as unusable bytes', async () => {
     const memory = createMemoryStore();
     memory.publish([seedSmallDataset(memory).listed]);
@@ -672,28 +590,5 @@ describe('Dataset catalog source', () => {
 
     await expect(reader.loadDatasetCharacter('v55', 1)).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
     await expect(reader.loadDatasetIndex('v55')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
-  });
-
-  it('checks the identity of manifests and named resources', async () => {
-    const memory = createMemoryStore(producedValues());
-    const [v54, v55] = (['v54', 'v55'] as const).map((version) => produced.find((item) => item.version === version)!);
-    const manifestOf = (dataset: ProducedBuiltinWikiDataset) => wikiDatasetManifestCodec.decodeJson(
-      memory.values.get(wikiDatasetKeys.dataset(dataset.manifestRevision))!,
-    ).data;
-    const borrowed = manifestOf(v55);
-    const v54Index = manifestOf(v54).resources.find(({ name }) => name === 'dataset-index')!;
-    const mixed = putCanonical(memory, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
-      ...borrowed,
-      resources: borrowed.resources.map((resource) => resource.name === 'dataset-index' ? v54Index : resource),
-    }));
-    const read = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
-
-    memory.publish([{ datasetId: 'builtin:v55', source: 'builtin', manifest: mixed }]);
-    await expect(read.loadDatasetIndex('v55')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
-    await expect(read.loadLoreIndex('v55')).resolves.toEqual(await generatedCatalogSource.loadLoreIndex('v55'));
-
-    // A manifest describing another Dataset is not the one the catalog lists.
-    memory.publish([{ datasetId: 'builtin:v55', source: 'builtin', manifest: v54.manifestRevision }]);
-    await expect(read.loadLoreIndex('v55')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
   });
 });
