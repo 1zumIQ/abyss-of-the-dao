@@ -119,6 +119,21 @@ import {
 const uncontrolledRegexId = '123e4567-e89b-42d3-a456-426614174001';
 const remappedRegexId = '123e4567-e89b-42d3-a456-426614174099';
 
+const capacityTexts = new Map<string, string>();
+/**
+ * Capacity filler, built once per unit and length. Strings are immutable, so
+ * the cases and records sharing one hold byte-for-byte the same content.
+ */
+function capacityText(unit: string, length: number): string {
+  const key = `${length}:${unit}`;
+  let text = capacityTexts.get(key);
+  if (text === undefined) {
+    text = unit.repeat(length);
+    capacityTexts.set(key, text);
+  }
+  return text;
+}
+
 function builtinRegex(
   index: number,
   replaceString: string,
@@ -1118,7 +1133,7 @@ describe('Workshop Tavern controller', () => {
         externalRegexes: [
           ...Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes / (1_024 * 1_024) + 1 }, (_, index) => ({
             scope: 'global' as const,
-            regex: { ...builtinRegex(1, 'x'.repeat(1_024 * 1_024)), id: `global-${index}` },
+            regex: { ...builtinRegex(1, capacityText('x', 1_024 * 1_024)), id: `global-${index}` },
           })),
           { scope: 'preset', regex: builtinRegex(2, 'Active preset content') },
         ],
@@ -1194,7 +1209,7 @@ describe('Workshop Tavern controller', () => {
           entryId: id, kind: 'worldbook', defaultEnabled: true,
           content: {
             displayName: `Capacity ${entryIndex}`, images: [],
-            worldbook: { ...signedWorldbook(), content: 'x'.repeat(shape.contentBytes) },
+            worldbook: { ...signedWorldbook(), content: capacityText('x', shape.contentBytes) },
           },
         });
         return { entryId: id, kind: 'worldbook', enabled: true, body: { mode: 'restore-signed' } };
@@ -1202,7 +1217,7 @@ describe('Workshop Tavern controller', () => {
       if (shape.script) {
         registerSignedEntry(planRelease(release), `entry_capacity_script_${index}`, {
           entryId: `entry_capacity_script_${index}`, kind: 'script', defaultEnabled: false,
-          content: { ...signedScript(0, '1.0.0'), enabled: false, content: 'x'.repeat(2_795_018) },
+          content: { ...signedScript(0, '1.0.0'), enabled: false, content: capacityText('x', 2_795_018) },
         });
         targetEntries.push({ entryId: `entry_capacity_script_${index}`, kind: 'script', enabled: false,
           body: { mode: 'restore-signed' } });
@@ -1265,9 +1280,9 @@ describe('Workshop Tavern controller', () => {
       const adapter = new FakeAdapter();
       adapter.state = { ...adapter.state, regexes: [
         ...Array.from({ length: 6 }, (_, index) => ({
-          ...builtinRegex(0, '\u0000'.repeat(WORKSHOP_TAVERN_READ_LIMITS.text)), id: `local_${index}`,
+          ...builtinRegex(0, capacityText('\u0000', WORKSHOP_TAVERN_READ_LIMITS.text)), id: `local_${index}`,
         })),
-        builtinRegex(1, 'x'.repeat(1_024 * 1_024)),
+        builtinRegex(1, capacityText('x', 1_024 * 1_024)),
       ] };
       const harness = createHarness(adapter);
       const snapshot = await capture(harness);
@@ -1333,7 +1348,7 @@ describe('Workshop Tavern controller', () => {
       const initial = await capture(harness);
       await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'capacity_install_script');
       adapter.state = { ...adapter.state, regexes: Array.from({ length: 6 }, (_, index) => ({
-        ...builtinRegex(0, '\u0000'.repeat(index < 5
+        ...builtinRegex(0, capacityText('\u0000', index < 5
           ? WORKSHOP_TAVERN_READ_LIMITS.text : Math.floor(23 * 1_024 * 1_024 / 6))),
         id: `local_${index}`,
       })) };
