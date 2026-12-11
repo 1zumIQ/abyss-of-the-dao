@@ -185,7 +185,7 @@ export function getCurrentCharacterRegexState(frame: TavernFrame): Readonly<{
  * (`src/store/scripts.ts`, `src/store/settings/character.ts`,
  * JS-Slash-Runner bf19f07d). Undefined when Helper states no version.
  */
-export function readTavernHelperKeysByAvatar(frame: TavernFrame): boolean | undefined {
+function readTavernHelperKeysByAvatar(frame: TavernFrame): boolean | undefined {
   const version: unknown = frame.has('getTavernHelperVersion')
     ? frame.readTavernHelperVersion()
     : undefined;
@@ -193,6 +193,26 @@ export function readTavernHelperKeysByAvatar(frame: TavernFrame): boolean | unde
   if (release === null) return undefined;
   const major = Number(release[1]);
   return major > 4 || (major === 4 && Number(release[2]) >= 11);
+}
+
+/**
+ * Whether the installed Tavern Helper saves the loaded card into the card's
+ * own file. Before 4.11.0 Helper posts its saves to `<name>.png`
+ * (`writeExtensionField`, `src/util/tavern.ts` at 4.10.0), so a card stored
+ * under another file name never receives them. Undefined when the version
+ * is unknown.
+ */
+export function helperSavesCurrentCard(
+  frame: TavernFrame,
+  character: Readonly<Record<string, unknown>>,
+  avatar: string,
+): boolean | undefined {
+  let byAvatar: boolean | undefined;
+  try {
+    byAvatar = readTavernHelperKeysByAvatar(frame);
+  } catch { return undefined; }
+  if (byAvatar !== false) return byAvatar;
+  return typeof character.name === 'string' && `${character.name}.png` === avatar;
 }
 
 /**
@@ -1059,6 +1079,27 @@ function characterExtensions(input: unknown): Readonly<Record<string, unknown>> 
 
 function characterScriptSettings(input: unknown): unknown {
   return characterExtensions(input)?.[TAVERN_HELPER_CHARACTER_FIELD];
+}
+
+/**
+ * Whether SillyTavern's loaded card holds the Tavern Helper settings stored
+ * in `persisted`. Helper saves a character by setting this field on the
+ * loaded card and then posting the loaded card's complete extensions, Regex
+ * included, to `/api/characters/edit` (`writeExtensionField`,
+ * JS-Slash-Runner `src/util/tavern.ts` at 472b5b92). A loaded field that
+ * differs from the stored one is therefore a save still in flight, and when
+ * it lands it restores every extension it serialized. Helper loads a lazily
+ * loaded card fully before it changes it, so such a card shows no save.
+ */
+export function loadedHelperSettingsMatch(
+  character: Readonly<Record<string, unknown>>,
+  persisted: unknown,
+): boolean {
+  if (character.shallow === true) return true;
+  const loaded = characterScriptSettings(character);
+  const stored = characterScriptSettings(persisted);
+  if (loaded === undefined || stored === undefined) return loaded === stored;
+  return samePersistedHostValue(loaded, stored);
 }
 
 /** The raw script collection Helper loads for a character, or a schema failure. */

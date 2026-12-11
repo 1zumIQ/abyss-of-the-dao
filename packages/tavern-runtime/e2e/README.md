@@ -126,6 +126,13 @@ embedded-Regex prompt opens during the first Regex write and the apply waits
 for the user. Evidence is attached as `native-script-install.json`. Global
 scripts persist in the fixture's settings, so use a fresh Tavern per run.
 
+A further case holds one real Helper `/api/characters/edit` request (a changed
+script variable) before it reaches the server and applies the mixed package:
+Workshop must refuse before writing, and after the request lands storage holds
+Helper's value without a Workshop write. The same apply after the save settles
+must keep both switches and the variable, checked again after a reload
+([#883](https://github.com/1zumIQ/abyss-of-the-dao/issues/883)).
+
 ## Native binding writes
 
 `native-write-order.spec.ts` verifies that an idle stock Tavern tab persists a
