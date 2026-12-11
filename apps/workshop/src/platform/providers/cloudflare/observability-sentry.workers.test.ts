@@ -63,6 +63,26 @@ function expectRedacted(event: ErrorEvent | undefined): void {
   });
 }
 
+describe('Cloudflare Sentry delivery', () => {
+  // LogTape's Sentry sink sends every record it accepts to Sentry Logs too, and SDK 11 sends Logs without `enableLogs`.
+  it('sends a reported failure as an error event only, never as a Sentry Log', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events, itemTypes } = recordWorkflowSentryEvents();
+
+    await invoke(async () => {
+      reportWorkshopServerFailure(new Error('Storage unavailable'), 'cloudflare-worker', {
+        boundary: 'http', subsystem: 'registry', operation: 'get_package_count',
+      });
+      return new Response(null, { status: 503 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(itemTypes).toEqual(['event']);
+    expect(events[0]?.user).toBeUndefined();
+    expect(events[0]?.request).toBeUndefined();
+  });
+});
+
 describe('Cloudflare Sentry URL query redaction', () => {
   it('redacts a signed URL in a reported failure, its cause and its properties', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
