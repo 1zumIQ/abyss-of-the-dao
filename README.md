@@ -136,6 +136,10 @@ Example files contain placeholders that must be filled with development/Preview
 values. Where one of these files is missing, development reads the template's
 empty names from same-named environment variables; cloud setup writes the files
 from them (see [cloud development](./docs/operations/cloud-development.md#full-five-zone-development)).
+The launcher gives every zone one local Worker registry, `.wrangler/dev-registry`
+in the checkout (or `CLOUDFLARE_DEV_REGISTRY_PATH` when set): `wrangler dev` and
+the Cloudflare Vite plugin otherwise register in different directories, and
+Workshop's service binding would not find the Notification Worker.
 
 ```bash
 pnpm start                                  # Background: all zones plus readiness; ports 3000–3004

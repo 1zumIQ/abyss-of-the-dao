@@ -346,7 +346,6 @@ export function readAuthoringDraftSlice(
       return { present: true, value: draft.readme };
     case 'ordering': {
       const { openingPresetOrder: ignoredOpeningPresetOrder, ...ordering } = draft.ordering;
-      void ignoredOpeningPresetOrder;
       return { present: true, value: { contentVersion: draft.contentVersion, ...ordering } };
     }
     case 'opening_presets':

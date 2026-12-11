@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { View } from 'image-size/types/view';
 import { WEBP } from 'image-size/types/webp';
 import { readWorkshopImageSignature } from '@daoyuan/assets/server/image-normalization-policy';
 
@@ -166,14 +167,16 @@ export function inspectNormalizedWebp(
   height: number;
 }> {
   try {
+    // image-size's readers take its byte view, not the bytes themselves.
+    const view = View.from(bytes);
     if (
       readWorkshopImageSignature(bytes) !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
-      || !WEBP.validate(bytes)
+      || !WEBP.validate(view)
     ) {
       throw new TypeError('Normalized output is not WebP');
     }
     assertWorkshopWebpContainer(bytes, options);
-    const dimensions = WEBP.calculate(bytes);
+    const dimensions = WEBP.calculate(view);
     if (
       !Number.isSafeInteger(dimensions.width)
       || !Number.isSafeInteger(dimensions.height)
