@@ -4,6 +4,7 @@ import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 
 import { catalogDataPath } from '@daoyuan/data/paths';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import {
   CARD_SOURCE_TYPES,
   managedEntryDefinitionSchemaV1,
@@ -27,12 +28,35 @@ import {
   CardManifestSourceCoverageError,
 } from './source-builder';
 
-function readSource(coreVersion: CardManifestCoreVersion): unknown {
-  return JSON.parse(fs.readFileSync(
-    catalogDataPath(`data/cards/${coreVersion}/source.json`),
-    'utf8',
-  )) as unknown;
+// Every exact source is decoded, planned and built at most once in this
+// module. The shared values are frozen, so no test can leak a change into
+// another; a test that corrupts a source edits its own copy.
+function onceByVersion<Value>(
+  compute: (coreVersion: CardManifestCoreVersion) => Value,
+): (coreVersion: CardManifestCoreVersion) => Value {
+  const values = new Map<CardManifestCoreVersion, Value>();
+  return (coreVersion) => {
+    if (!values.has(coreVersion)) values.set(coreVersion, deepFreeze(compute(coreVersion)));
+    return values.get(coreVersion)!;
+  };
 }
+
+const readSource = onceByVersion((coreVersion): unknown => JSON.parse(fs.readFileSync(
+  catalogDataPath(`data/cards/${coreVersion}/source.json`),
+  'utf8',
+)));
+
+function copySource(coreVersion: CardManifestCoreVersion): unknown {
+  return structuredClone(readSource(coreVersion));
+}
+
+const reviewedPlan = onceByVersion((coreVersion) => (
+  createReviewedCardManifestSourcePlan(readSource(coreVersion), coreVersion)
+));
+
+const reviewedManifest = onceByVersion((coreVersion) => (
+  buildCardManifestFromSource(readSource(coreVersion), reviewedPlan(coreVersion)).data
+));
 
 function sourceLocatorKey(locator: Readonly<{
   sourceType: 'worldbook' | 'regex' | 'script';
@@ -58,11 +82,7 @@ describe('reviewed built-in entry registry', () => {
   });
 
   it('keeps the reviewed Character classifications in the 5.4.0 release', () => {
-    const source = readSource('5.4.0');
-    const manifest = buildCardManifestFromSource(
-      source,
-      createReviewedCardManifestSourcePlan(source, '5.4.0'),
-    ).data;
+    const manifest = reviewedManifest('5.4.0');
     expect(new Set(manifest.entries
       .filter(({ kind }) => kind === 'character')
       .map(({ entryId }) => entryId))).toEqual(new Set([
@@ -119,10 +139,7 @@ describe('reviewed built-in entry registry', () => {
       coreVersion: CardManifestCoreVersion,
       componentId: string,
     ) => new Set(
-      createReviewedCardManifestSourcePlan(
-        readSource(coreVersion),
-        coreVersion,
-      ).components.find(({ id }) => id === componentId)?.memberEntryIds ?? [],
+      reviewedPlan(coreVersion).components.find(({ id }) => id === componentId)?.memberEntryIds ?? [],
     );
     const mvuEntries = new Set([
       'daoyuan.worldbook.mvu_update',
@@ -236,8 +253,7 @@ describe('reviewed built-in entry registry', () => {
   });
 
   it('publishes installation-only dependencies for the reviewed component split', () => {
-    const source = readSource('5.2.0');
-    const plan = createReviewedCardManifestSourcePlan(source, '5.2.0');
+    const plan = reviewedPlan('5.2.0');
     const components = new Map<string, (typeof plan.components)[number]>(
       plan.components.map(
         (component) => [component.id, component] as const,
@@ -285,11 +301,7 @@ describe('reviewed built-in entry registry', () => {
   it.each(['5.2.0', '5.3.0'] as const)(
     'builds exact mutually exclusive legacy and Workshop character pools for %s',
     (coreVersion) => {
-      const source = readSource(coreVersion);
-      const manifest = buildCardManifestFromSource(
-        source,
-        createReviewedCardManifestSourcePlan(source, coreVersion),
-      ).data;
+      const manifest = reviewedManifest(coreVersion);
       const legacy = manifest.components.find(
         ({ id }) => id === 'daoyuan.regex.legacy_character_injection',
       );
@@ -333,7 +345,7 @@ describe('reviewed built-in entry registry', () => {
   );
 
   it('fails the whole build when a reviewed character pool cannot be parsed losslessly', () => {
-    const source = structuredClone(readSource('5.2.0')) as {
+    const source = copySource('5.2.0') as {
       data: { extensions: { regex_scripts: Array<{ id: string; replaceString: string }> } };
     };
     const target = source.data.extensions.regex_scripts.find(
@@ -347,7 +359,7 @@ describe('reviewed built-in entry registry', () => {
   });
 
   it('fails the whole build when eight legacy slots cannot choose unique names', () => {
-    const source = structuredClone(readSource('5.2.0')) as {
+    const source = copySource('5.2.0') as {
       data: { extensions: { regex_scripts: Array<{ id: string; findRegex: string; replaceString: string }> } };
     };
     const randomPoolRegexes = source.data.extensions.regex_scripts.filter(
@@ -401,8 +413,7 @@ describe('reviewed built-in entry registry', () => {
         ? source.data.extensions.tavern_helper?.scripts ?? [] : [];
       // Blank editor rows have no name to bind. Nonempty unnamed content is rejected by the builder.
       const worldbooks = source.data.character_book.entries.filter(({ comment }) => comment !== '');
-      const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
-      const manifest = buildCardManifestFromSource(source, plan).data;
+      const manifest = reviewedManifest(coreVersion);
       const sourceEntries = manifest.entries.filter(
         (entry) => entry.provenance === 'source-backed',
       );
@@ -436,11 +447,7 @@ describe('reviewed built-in entry registry', () => {
   );
 
   it('groups the original scripts by function while retaining the existing MVU name and Regex owners', () => {
-    const source = readSource('5.5.4');
-    const manifest = buildCardManifestFromSource(
-      source,
-      createReviewedCardManifestSourcePlan(source, '5.5.4'),
-    ).data;
+    const manifest = reviewedManifest('5.5.4');
     const owners = new Map(manifest.components.flatMap((component) => (
       component.memberEntryIds.map((id) => [id, component.id])
     )));
@@ -466,14 +473,8 @@ describe('reviewed built-in entry registry', () => {
   });
 
   it('keeps stable identities across exact v53 inheritance and reviewed deltas', () => {
-    const v52 = buildCardManifestFromSource(
-      readSource('5.2.0'),
-      createReviewedCardManifestSourcePlan(readSource('5.2.0'), '5.2.0'),
-    ).data;
-    const v53 = buildCardManifestFromSource(
-      readSource('5.3.0'),
-      createReviewedCardManifestSourcePlan(readSource('5.3.0'), '5.3.0'),
-    ).data;
+    const v52 = reviewedManifest('5.2.0');
+    const v53 = reviewedManifest('5.3.0');
     const entryAt = (
       manifest: typeof v53,
       sourceType: 'worldbook' | 'regex' | 'script',
@@ -511,12 +512,7 @@ describe('reviewed built-in entry registry', () => {
   });
 
   it('preserves v54 renamed identities but gives a repurposed source slot a new identity', () => {
-    const manifests = (['5.3.0', '5.4.0'] as const).map((version) => (
-      buildCardManifestFromSource(
-        readSource(version),
-        createReviewedCardManifestSourcePlan(readSource(version), version),
-      ).data
-    ));
+    const manifests = (['5.3.0', '5.4.0'] as const).map(reviewedManifest);
     const entryAt = (versionIndex: number, sourceId: number) => (
       manifests[versionIndex]!.entries.find((entry) => (
         entry.provenance === 'source-backed'
@@ -535,12 +531,7 @@ describe('reviewed built-in entry registry', () => {
   });
 
   it('preserves v55 renamed identities and omits removed source entries', () => {
-    const manifests = (['5.4.2', '5.5.0'] as const).map((version) => (
-      buildCardManifestFromSource(
-        readSource(version),
-        createReviewedCardManifestSourcePlan(readSource(version), version),
-      ).data
-    ));
+    const manifests = (['5.4.2', '5.5.0'] as const).map(reviewedManifest);
     const worldbookAt = (versionIndex: number, sourceId: number) => (
       manifests[versionIndex]!.entries.find((entry) => (
         entry.provenance === 'source-backed'
@@ -566,7 +557,7 @@ describe('reviewed built-in entry registry', () => {
   });
 
   it('fails closed when an exact reviewed locator drifts', () => {
-    const source = readSource('5.2.0') as {
+    const source = copySource('5.2.0') as {
       data: { character_book: { entries: Array<{ id: number; comment: string }> } };
     };
     source.data.character_book.entries[227]!.comment = '[mvu_update] renamed';
@@ -577,7 +568,7 @@ describe('reviewed built-in entry registry', () => {
   });
 
   it.each(['5.3.0', '5.4.2'] as const)('rejects changed inherited locators in %s', (coreVersion) => {
-    const source = readSource(coreVersion) as {
+    const source = copySource(coreVersion) as {
       data: { character_book: { entries: Array<{ id: number; comment: string }> } };
     };
     const inheritedEntry = source.data.character_book.entries.find(({ id }) => id === 153);

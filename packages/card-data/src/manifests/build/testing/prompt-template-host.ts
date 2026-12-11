@@ -1,4 +1,4 @@
-import { render } from 'ejs';
+import { compile, type AsyncTemplateFunction } from 'ejs';
 
 /**
  * Executable models of the two host engines that consume a generated
@@ -6,15 +6,24 @@ import { render } from 'ejs';
  * instead of asserting the Regex text.
  */
 
+const compiledTemplates = new Map<string, AsyncTemplateFunction>();
+
 /**
  * Renders a prompt with the real EJS engine, as SillyTavern Prompt Template
- * (which embeds EJS 3.1) does.
+ * (which embeds EJS 3.1) does. Compilation depends only on the template text
+ * and options, so equal templates share one compiled function; each render
+ * still runs it with its own locals.
  */
 export function renderPromptTemplate(
   template: string,
   locals: Readonly<Record<string, unknown>>,
 ): Promise<string> {
-  return render(template, { ...locals }, { async: true });
+  let compiled = compiledTemplates.get(template);
+  if (compiled === undefined) {
+    compiled = compile(template, { async: true });
+    compiledTemplates.set(template, compiled);
+  }
+  return compiled({ ...locals });
 }
 
 /**

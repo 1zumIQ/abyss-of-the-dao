@@ -3,10 +3,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
-import {
-  createCardManifestExactNameIndex,
-  type CardManifestExactNameIndex,
-} from '@daoyuan/rules/card-manifest-integrity';
+import { createCardManifestExactNameIndex } from '@daoyuan/rules/card-manifest-integrity';
 import {
   WORKSHOP_CHARACTER_POOL_SLOTS,
   type CardManifestEnvelopeV1,
@@ -261,14 +258,6 @@ function buildReviewedCardArtifacts(coreVersion: CardManifestCoreVersion) {
   const source = cardSourceJsonSchema.parse(readSource(coreVersion));
   const { plan, characterPoolArtifacts } = planReviewedCardSource(source, coreVersion);
   return { coreVersion, envelope: buildCardManifestFromParsedSource(source, plan), pools: characterPoolArtifacts?.legacyPools };
-}
-
-export function buildReviewedCardManifestExactNameIndex(): CardManifestExactNameIndex {
-  return createCardManifestExactNameIndex(
-    CARD_MANIFEST_CORE_VERSIONS.map(
-      (coreVersion) => buildReviewedCardManifestEnvelope(coreVersion).data,
-    ),
-  );
 }
 
 function renderPublishedCardManifestModule(
