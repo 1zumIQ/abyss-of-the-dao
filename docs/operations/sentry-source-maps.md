@@ -50,8 +50,8 @@ support Cloudflare stack traces. The token is removed from the
 environment passed to the application compiler.
 
 Both deploy and version-upload commands validate the selected build, upload
-the private artifact bundle, and wait for Sentry processing before invoking
-Wrangler. Missing credentials or failed uploads stop publication. Uploads are
+the private artifact bundle, and wait up to ten minutes for Sentry processing
+before invoking Wrangler. Missing credentials or failed uploads stop publication. Uploads are
 outside cached build tasks, so a cache hit cannot silently skip delivery.
 Include `tooling/cli/**` in each trigger's watched paths.
 
@@ -82,12 +82,14 @@ ID, including when Vinext leaves its default client define empty.
 Source cleanliness is captured before building. Dirty builds remain publishable,
 with a null commit and an explicit warning that commit association was omitted.
 
-The existing `sentry-cli` associates the explicit repository revision with
-`--commit 1zumIQ/abyss-of-the-dao@<sha>`, finalizes the release, then records its
-Preview or Production deploy. It never substitutes the publication checkout's
-HEAD for the built source. The repository must remain connected to the Sentry
-GitHub integration; confirm it with `sentry-cli repos list` using the existing
-build credential. Version uploads continue to upload source maps without
+The `sentry` CLI (the `sentry` package, 4.x) associates the explicit
+repository revision with `--commit 1zumIQ/abyss-of-the-dao@<sha>`, finalizes the
+release, then records its Preview or Production deploy. It never substitutes
+the publication checkout's HEAD for the built source. It runs with the build
+credential even beside a stored `sentry auth login` (`SENTRY_FORCE_ENV_TOKEN`),
+and with its usage telemetry and update check off. The repository must remain
+connected to the Sentry GitHub integration; confirm it with `sentry repo list`
+using the existing build credential. Version uploads continue to upload source maps without
 claiming that the version was deployed.
 
 Use the actual Sentry short ID in a fixing commit and preserve it in the PR's

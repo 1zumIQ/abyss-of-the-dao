@@ -48,6 +48,7 @@ export default {
       'monitoring.failure-limits',
       'monitoring.failure-reference',
       'monitoring.sentry',
+      'monitoring.sentry-collection',
       'monitoring.sentry-error-data',
       'embed.protocol',
       'rules.tavern-apply',
