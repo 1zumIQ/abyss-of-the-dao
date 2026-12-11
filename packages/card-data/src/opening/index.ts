@@ -11,6 +11,8 @@ import rawSnapshot from './builtin-data.json';
 import rawCardIdentities from './card-identities.json';
 import { openingSourceDataSchema, openingCoreVersionSchema, type OpeningSourceData } from '@daoyuan/card-data/opening/contracts';
 
+export { OPENING_CREATOR_GREETING } from '@daoyuan/card-data/opening/contracts';
+
 const snapshots = new Map<OpeningCoreVersion, ReturnType<typeof indexOpeningData>>();
 const cardIdentities = z.array(z.object({
   coreVersion: openingCoreVersionSchema,

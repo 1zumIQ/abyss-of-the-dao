@@ -35,7 +35,14 @@ const backupText = computed(() => {
   return ccText('The unreadable draft’s original content is preserved. Export a backup before confirming a reset.');
 });
 const emit = defineEmits<{ close: []; select: [preset: OpeningPresetData]; reset: []; save: [] }>();
-const label = ref(props.draft.protagonist.name ? `${props.draft.protagonist.name}${ccText('’s opening')}` : ccText('My opening'));
+/** A default preset name the preset contract accepts: normalized, trimmed and within the limit with its suffix. */
+function defaultLabel(name: string): string {
+  const suffix = ccText('’s opening');
+  let base = name.normalize('NFC').trim();
+  while (base && base.length + suffix.length > IMAGE_NAME_MAX_LENGTH) base = Array.from(base).slice(0, -1).join('').trimEnd();
+  return base ? `${base}${suffix}` : ccText('My opening');
+}
+const label = ref(defaultLabel(props.draft.protagonist.name));
 const imported = ref<OpeningPresetData[]>([]);
 const error = ref<CreatorFeedback | null>(null);
 const resetRequested = ref(false);

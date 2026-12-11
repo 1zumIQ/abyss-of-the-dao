@@ -43,6 +43,8 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const saveError = ref<CreatorFeedback | null>(host.initialSaveError ?? host.initialError);
   const blockingError = ref<CreatorFeedback | null>(host.initialError);
   const status = ref<CreatorFeedback | null>(null);
+  // Read through a call: progress events change the status while an action awaits.
+  const statusKey = () => status.value?.key;
   const busy = ref(false);
   const activeAction = ref<OpeningAction | null>(null);
   const canCancel = ref(false);
@@ -186,7 +188,9 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       else if (action === 'resume') await host.resume();
       else await host.retryWithNewWorldbook();
       pending.value = host.pending();
-      if (!externalChange.value && !targetChanged.value) status.value = { key: 'Opening completed. You can continue the story.' };
+      // Keep the host's refresh guidance when the saved opening could not be reloaded.
+      const refresh = statusKey() === 'Opening saved. Refresh chat to see the first turn.';
+      if (!externalChange.value && !targetChanged.value && !refresh) status.value = { key: 'Opening completed. You can continue the story.' };
     } catch (error) {
       pending.value = host.pending();
       if (!externalChange.value && !targetChanged.value) {
