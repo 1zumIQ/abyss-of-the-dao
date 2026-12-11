@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 
-import { SentryCli } from '@sentry/cli';
 import { parse } from 'dotenv';
+import { getPath } from 'sentry';
 import { z } from 'zod';
 
 export const SENTRY_SOURCE_MAPS_ENV = 'DAOYUAN_SENTRY_SOURCE_MAPS';
@@ -91,6 +91,64 @@ export async function readSentryUploadConfiguration(
   };
 }
 
+/** The end of a failed command's captured output kept in its error. */
+const CAPTURED_OUTPUT_CHARS = 4_000;
+
+/**
+ * Runs the `sentry` CLI (the `sentry` package, 4.x) in a child process, as
+ * `@sentry/cli` 3 ran its native binary, so the CLI's own runtime stays out of
+ * the build process. `SENTRY_BINARY_PATH`, which `@sentry/cli` 3 also read,
+ * names an executable to run instead; tests stand in a recorder.
+ *
+ * With a configuration, the CLI uses exactly that token, organization and
+ * project: `SENTRY_FORCE_ENV_TOKEN` keeps a stored `sentry auth login` from
+ * replacing the token. The CLI's usage telemetry and update check stay off.
+ * `'inherit'` streams the CLI's output to this process; `'capture'` keeps it,
+ * and a failure's error ends with what the command printed.
+ */
+async function runSentryCli(
+  args: readonly string[],
+  configuration: SentryUploadConfiguration | null,
+  output: 'inherit' | 'capture',
+): Promise<void> {
+  const override = process.env.SENTRY_BINARY_PATH;
+  const [command, commandArgs] = override === undefined || override === ''
+    ? [process.execPath, [getPath(), ...args]]
+    : [override, [...args]];
+  const environment: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...(configuration === null ? {} : {
+      SENTRY_AUTH_TOKEN: configuration.authToken,
+      SENTRY_FORCE_ENV_TOKEN: '1',
+      SENTRY_ORG: configuration.org,
+      SENTRY_PROJECT: configuration.project,
+    }),
+    SENTRY_CLI_NO_TELEMETRY: '1',
+    SENTRY_CLI_NO_UPDATE_CHECK: '1',
+  };
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(command, commandArgs, {
+      env: environment,
+      stdio: output === 'inherit' ? ['ignore', 'inherit', 'inherit'] : ['ignore', 'pipe', 'pipe'],
+    });
+    let printed = '';
+    const keep = (chunk: Buffer) => {
+      printed = `${printed}${chunk.toString('utf8')}`.slice(-CAPTURED_OUTPUT_CHARS);
+    };
+    child.stdout?.on('data', keep);
+    child.stderr?.on('data', keep);
+    child.once('error', reject);
+    child.once('close', (code, signal) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      const status = signal ?? `exit ${code}`;
+      reject(new Error(`sentry ${args.slice(0, 2).join(' ')} failed (${status})${printed.trim() === '' ? '' : `: ${printed.trim()}`}`));
+    });
+  });
+}
+
 const javascriptFile = /\.(?:c|m)?js$/u;
 
 /** Collect artifacts privately, inject Debug IDs, then copy the shipping files. */
@@ -115,7 +173,7 @@ export async function prepareSentrySourceMaps(
   if (!artifacts.some(file => file.name.endsWith('.map'))) {
     throw new Error('Sentry source maps are missing from the selected build');
   }
-  await new SentryCli(null, {}).execute(['sourcemaps', 'inject', artifactDirectory], false);
+  await runSentryCli(['sourcemap', 'inject', artifactDirectory], null, 'capture');
   for (const file of artifacts) {
     if (!javascriptFile.test(file.name) && !(options.retainSourceMaps && file.name.endsWith('.map'))) continue;
     const source = join(file.parentPath, file.name);
@@ -125,14 +183,17 @@ export async function prepareSentrySourceMaps(
   }
 }
 
+/** How long an upload waits for Sentry to process the artifacts; `@sentry/cli` 3 waited without a limit. */
+const SOURCE_MAP_PROCESSING_SECONDS = 600;
+
 /** Upload is an explicit release operation; errors stop publication. */
 export async function uploadSentrySourceMaps(
   artifactDirectory: string,
   configuration: SentryUploadConfiguration,
 ): Promise<void> {
-  await new SentryCli(null, configuration).execute([
-    'sourcemaps', 'upload', '--strict', '--validate', '--wait', artifactDirectory,
-  ], true);
+  await runSentryCli([
+    'sourcemap', 'upload', artifactDirectory, `--wait=${SOURCE_MAP_PROCESSING_SECONDS}`,
+  ], configuration, 'inherit');
 }
 
 /** Associate a published version with its commits and deployment environment. */
@@ -144,27 +205,22 @@ export async function recordSentryRelease(
   options: Readonly<{ commit: string | null; deployedAt?: Date; keepExistingCommits?: boolean }>,
 ): Promise<void> {
   const { commit } = options;
-  const deployedAt = options.deployedAt === undefined
-    ? undefined
-    : String(Math.floor(options.deployedAt.getTime() / 1000));
-  const cli = new SentryCli(null, configuration);
-  const keepCommits = options.keepExistingCommits === true && await cli.execute(
-    ['releases', 'info', version, '--quiet'],
-    false,
+  const deployedAt = options.deployedAt?.toISOString();
+  const release = `${configuration.org}/${version}`;
+  const run = (args: readonly string[]) => runSentryCli(args, configuration, 'inherit');
+  const keepCommits = options.keepExistingCommits === true && await runSentryCli(
+    ['release', 'view', release, '--json'],
+    configuration,
+    'capture',
   ).then(() => true, () => false);
-  await cli.execute(['releases', 'new', version], true);
+  await run(['release', 'create', release, '--project', configuration.project]);
   if (commit === null) {
     console.warn(`Release ${version} was published from a dirty worktree; exact source commit association was omitted`);
   } else if (!keepCommits) {
-    await cli.execute(['releases', 'set-commits', version, '--commit', `1zumIQ/abyss-of-the-dao@${commit}`], true);
+    await run(['release', 'set-commits', release, '--commit', `1zumIQ/abyss-of-the-dao@${commit}`]);
   }
-  await cli.execute([
-    'releases', 'finalize', version, ...(deployedAt === undefined ? [] : ['--released', deployedAt]),
-  ], true);
-  await cli.execute([
-    'deploys', 'new', '--release', version, '--env', environment,
-    ...(deployedAt === undefined ? [] : ['--finished', deployedAt]),
-  ], true);
+  await run(['release', 'finalize', release, ...(deployedAt === undefined ? [] : ['--released', deployedAt])]);
+  await run(['release', 'deploy', release, environment, ...(deployedAt === undefined ? [] : ['--finished', deployedAt])]);
 }
 
 /** Wrangler's deployed version is the SDK's existing CF_VERSION_METADATA release. */
