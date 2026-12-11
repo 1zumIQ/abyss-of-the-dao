@@ -33,6 +33,16 @@ describe('local environment files', () => {
     expect(processInputNames(template, environment)).toEqual(['SECRET']);
   });
 
+  it('lets an explicit process value replace a switch default but not a setting', () => {
+    const environment = { ORIGIN: 'https://preview.example', FLAG: 'true' };
+    expect(readLocalEnvironmentFile(missing, template, { environment }))
+      .toEqual({ ORIGIN: 'http://127.0.0.1:3000', SECRET: '', TOKEN: '', FLAG: 'true' });
+    expect(localEnvironmentFallback(template, { environment: { FLAG: '' } }))
+      .toMatchObject({ FLAG: 'false' });
+    expect(processInputNames(template, environment)).toEqual(['FLAG']);
+    expect(readLocalEnvironmentFile(file, template, { environment })).not.toHaveProperty('FLAG');
+  });
+
   it('writes values that read back unchanged', () => {
     const values = { PLAIN: 'value', JSON: '{"keys":[{"id":"a\'b"}]}', BOTH: 'it\'s "quoted"', EMPTY: '' };
     const text = formatLocalEnvironmentFile(values);
