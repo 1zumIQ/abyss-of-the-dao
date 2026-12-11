@@ -3609,14 +3609,14 @@ describe('Drizzle Workshop authoring persistence', () => {
     });
   });
 
-  it('refuses to reclaim quota from a Draft with poisoned persistence identity', async () => {
+  it('reclaims quota from a deletable package whose Draft content is malformed', async () => {
     await createInitialDraft();
     await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_authoring_drafts
-        set payload_bytes = payload_bytes + 1
+        set payload_bytes = payload_bytes + 1, content_hash = $2
         where draft_id = $1
-      `, [draftId]);
+      `, [draftId, 'f'.repeat(64)]);
     });
 
     await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
@@ -3624,12 +3624,19 @@ describe('Drizzle Workshop authoring persistence', () => {
       transaction,
       { schemaVersion: 1, data: { packageRecordId } },
       { generateId: generateAuthoringId },
-    ))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
+    ))).resolves.toMatchObject({
+      response: { packageRecordId, releasedSlug: true },
+    });
     await expect(database.query(
       'select package_record_id from workshop_packages where package_record_id = $1',
       [packageRecordId],
+    )).resolves.toMatchObject({ rows: [] });
+    const usage = await database.query<{ unpublished_content_bytes: bigint }>(
+      'select unpublished_content_bytes from workshop_profile_usage where profile_id = $1',
+      [profileId],
       { rowMode: 'object' },
-    )).resolves.toMatchObject({ rows: [{ package_record_id: packageRecordId }] });
+    );
+    expect(Number(usage.rows[0]?.unpublished_content_bytes)).toBe(0);
   });
 
   it('hands off object identity without waiting for a historical failed Workflow', async () => {

@@ -30,9 +30,6 @@ import {
 } from '@daoyuan/registry/server/publication/drizzle-package-cleanup';
 import { scheduleAssetGcCleanup, schedulePublicationCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
-  readMaterializedAuthoringDraft,
-} from '@daoyuan/editor/drafts/drizzle-draft-slices';
-import {
   hasWorkshopPackageMutationCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@daoyuan/workshop-governance/identity/domain';
@@ -652,14 +649,10 @@ export async function persistUnpublishedPackageDeletion(
   ) {
     return failure('DRAFT_DATA_INVALID');
   }
+  // Deletion needs only the relational Draft/workflow link. The reclaimed bytes
+  // come from the allocation, so a malformed Draft body must not block deletion.
   const [draftRow] = await transaction.select({
     draftId: workshopAuthoringDrafts.draftId,
-    revision: workshopAuthoringDrafts.revision,
-    contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
-    contentHash: workshopAuthoringDrafts.contentHash,
-    payloadBytes: workshopAuthoringDrafts.payloadBytes,
-    baseContentHash: workshopAuthoringDrafts.baseContentHash,
-    basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
   })
     .from(workshopAuthoringDrafts)
     .innerJoin(
@@ -682,11 +675,6 @@ export async function persistUnpublishedPackageDeletion(
     ))
     .for('update', { of: workshopAuthoringDrafts });
   if (!draftRow) return failure('DRAFT_DATA_INVALID');
-  try {
-    await readMaterializedAuthoringDraft(transaction, draftRow);
-  } catch (cause) {
-    return failure('DRAFT_DATA_INVALID', cause);
-  }
   const reclaimedDraftBytes = allocation.contentBytes;
   const affectedPrivateObjects = await transaction.select({
     privateObjectId: workshopPrivateImageObjects.privateObjectId,
