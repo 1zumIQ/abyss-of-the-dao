@@ -34,12 +34,13 @@ function signedUrlFailure(): Error {
 }
 
 async function invoke(fetch: () => Promise<Response>): Promise<void> {
+  // SDK 11 types the result as a handler or an entrypoint class; this one is a handler.
   const worker = Sentry.withSentry<CloudflareEnv>(workshopCloudflareSentryOptions, {
     fetch() {
       registerWorkshopObservability();
       return fetch();
     },
-  } satisfies ExportedHandler<CloudflareEnv>);
+  } satisfies ExportedHandler<CloudflareEnv>) as ExportedHandler<CloudflareEnv>;
   const waits: Promise<unknown>[] = [];
   await Promise.resolve(worker.fetch!(
     new Request('https://daoyuan.example/workshop') as Parameters<NonNullable<typeof worker.fetch>>[0],
@@ -381,7 +382,7 @@ describe('Cloudflare framework request cancellation', () => {
           }), { status: 200, headers: { 'Content-Type': 'text/x-component' } })
         ));
       },
-    } satisfies ExportedHandler<CloudflareEnv>);
+    } satisfies ExportedHandler<CloudflareEnv>) as ExportedHandler<CloudflareEnv>;
     const response = await worker.fetch!(
       prefetch.clone() as Parameters<NonNullable<typeof worker.fetch>>[0],
       env,

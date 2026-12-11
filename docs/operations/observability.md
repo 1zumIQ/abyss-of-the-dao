@@ -3,8 +3,9 @@
 Sentry owns application errors. Cloudflare Workers owns runtime logs, invocation
 metrics, platform traces and Workers Issues. Keep these destinations separate:
 the Workshop and Wiki server, Workshop and Wiki browser, and Tavern Sentry
-clients disable Sentry Logs, transactions and trace propagation. Browser and Tavern
-reporting keeps its existing user opt-in. Do not add a second tracing SDK or export Workers logs
+clients send error events only: no Sentry Logs, Metrics, spans or trace
+propagation (`ERROR_ONLY_SENTRY_OPTIONS` in `@daoyuan/monitoring/sentry-collection`).
+Browser and Tavern reporting keeps its existing user opt-in. Do not add a second tracing SDK or export Workers logs
 and traces to Sentry.
 
 ## Failure reporting contract
@@ -260,8 +261,8 @@ Sentry project and DSN with its own build flag,
 
 Both Workers build their server SDK options with `cloudflareServerSentryOptions`
 from `@daoyuan/monitoring/cloudflare-sentry`: errors only, with LinkedErrors and
-ExtraErrorData, no default integrations (so no request headers or cookies) and
-default PII off. Each app gates it on its own Worker variable plus `SENTRY_DSN`:
+ExtraErrorData, no default integrations (so no request data on events) and the
+shared data collection below. Each app gates it on its own Worker variable plus `SENTRY_DSN`:
 `DAOYUAN_WORKSHOP_SENTRY_ENABLED` or `DAOYUAN_WIKI_SENTRY_ENABLED`, which must be
 exactly `true` with a valid DSN, in an environment other than `development` or
 `test`. See [Wiki server failures](#wiki-server-failures).
@@ -301,11 +302,25 @@ Failed Tavern entry/regex projections retain that specific input;
 failed applies include their scope and relevant environment settings. Do not
 traverse all chats, characters, worldbooks, local storage or unrelated settings.
 SDK normalization depth is 8, exception message length is 16 KiB and LinkedErrors
-keeps five causes. These are `REPORTED_FAILURE_LIMITS` from
+keeps five causes, AggregateError children included (SDK 10 sent every child). These are `REPORTED_FAILURE_LIMITS` from
 `@daoyuan/monitoring/failure-limits`, which every Sentry client passes explicitly
 and every other reporter of a failure chain uses too. The browser
 keeps at most 30 request/navigation breadcrumbs; DOM and console breadcrumb
-collection are disabled. Default automatic PII collection remains disabled.
+collection are disabled.
+
+What the SDK collects by itself is fixed by `SENTRY_DATA_COLLECTION`, which
+every client passes as `dataCollection`. SDK 11 would otherwise collect user
+fields, cookies, all headers, request and response bodies, GenAI, MCP,
+database and queue data. The policy keeps SDK 10's `sendDefaultPii: false`
+collection or less: no user fields, so events carry `infer_ip: never` and
+Relay stores no IP address; no cookies, bodies, response headers, GraphQL,
+GenAI, MCP, database or queue data, local variables or source lines; of
+request headers only the browser's `User-Agent` and `Referer`; URL query
+values except keys that name a client address or user, which the app
+sanitizers then redact. A Worker therefore never reads a request body for
+Sentry. The constant `satisfies` the SDK's `ExhaustiveDataCollection`, so an
+SDK update that adds a category fails the typecheck until it is decided.
+Synthetic stack traces stay off (`attachStacktrace: false`), as in SDK 10.
 
 ### Tavern surfaces without an SDK
 
@@ -764,17 +779,22 @@ and the announced RPC methods (`runStep`, `refresh`) write a start record; other
 methods and fetches do not. A synchronous object method stays synchronous.
 
 What Sentry's Durable Object instrumentation costs on the objects with an
-alarm (`@sentry/cloudflare` 10.76.2; `WikiCatalogPointer` and the two Agents):
+alarm (`@sentry/cloudflare` 11.26.0; `WikiCatalogPointer` and the two Agents):
 each alarm starts a new trace and initialises a Sentry client
-for that call, as every Worker invocation does, and after the alarm, and after
-every `setAlarm` through the instrumented storage, it writes the alarm span's
-context to the object's synchronous KV storage under `__SENTRY_TRACE_LINK__alarm`,
-so the next alarm's trace links to it. The SDK has no option to turn this off.
-That is one stored row per object, one row write per alarm and per `setAlarm`,
-and a key that `ctx.storage.list()` without a prefix returns; no object here
-lists its storage without one (the Agents SDK lists under its own prefixes).
-RPC methods of Durable Objects are not instrumented
-(`enableRpcTracePropagation` is off).
+for that call, as every Worker invocation does (`cacheClient: false` keeps one
+client per invocation, so each entry keeps its own options), and after the
+alarm, and after every `setAlarm` through the instrumented storage, it writes
+the alarm span's context to the object's synchronous KV storage under
+`__SENTRY_TRACE_LINK__alarm`, so the next alarm's trace links to it. The SDK
+has no option to turn this off. That is one stored row per object, one row
+write per alarm and per `setAlarm`, and a key that `ctx.storage.list()` without
+a prefix returns; no object here lists its storage without one (the Agents SDK
+lists under its own prefixes). SDK 11 also wraps every RPC method of a Durable
+Object (Agents excepted): an external call initialises a client and the SDK
+captures what the method throws. That failure goes back to the caller, which
+reports it, so the entry wrapper marks it as returned to the caller and the
+object's Sentry options drop the SDK's event. No trace context is appended to
+outgoing RPC calls (`rpcTracePropagationBindings` is unset).
 
 **Platform deadlines** run on Effect's clock: the R2 operation (30 s) and body
 deadlines, the Script Review job and Agent sandbox command deadlines (each

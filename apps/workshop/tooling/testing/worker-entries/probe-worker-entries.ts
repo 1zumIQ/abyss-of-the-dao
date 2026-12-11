@@ -345,7 +345,7 @@ import * as Sentry from '@sentry/cloudflare';
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 import { observeAgentClass, observeObjectClass } from '@daoyuan/monitoring/entry';
 
-const sentryOptions = () => ({ enableRpcTracePropagation: false });
+const sentryOptions = () => ({ cacheClient: false });
 const observation = { install() {}, reportUncaught() {} };
 const NAMES = ['id', 'storage', 'props', 'exports', 'container'];
 
