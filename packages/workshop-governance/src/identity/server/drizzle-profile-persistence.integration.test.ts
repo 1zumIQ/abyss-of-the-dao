@@ -13,8 +13,8 @@ import {
   seedWorkshopPublisherProfile,
   seedWorkshopRoleGrant,
 } from '@daoyuan/database/testing/workshop/fixtures';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useWorkshopPGliteFileDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 
@@ -89,13 +89,11 @@ const [activeSubjectKey, oldSubjectKey] = deriveDiscordSubjectKeyCandidates(
 let testDatabase: WorkshopPGliteTestDatabase;
 let execute: WorkshopDatabaseExecutor;
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-  execute = testDatabase.execute;
-});
+const fileDatabase = useWorkshopPGliteFileDatabase();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
+  execute = testDatabase.execute;
 });
 
 async function tableCount(table: string): Promise<number> {

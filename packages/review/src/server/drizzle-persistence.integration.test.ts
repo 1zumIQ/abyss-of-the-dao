@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -39,7 +39,7 @@ import {
 } from './test-fixtures';
 import {
   withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
+  useWorkshopPGliteFileDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
@@ -314,14 +314,12 @@ async function seedAwaitingSubmission(): Promise<void> {
   });
 }
 
+const fileDatabase = useWorkshopPGliteFileDatabase();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
   await seedAwaitingSubmission();
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 function inTransaction<Result>(
