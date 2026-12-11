@@ -9,7 +9,7 @@
 # Preview and Production deploy the published image that published.json pins by
 # digest; a deployment never builds. After changing any file here, publish with
 # `pnpm --filter @daoyuan/workshop sandbox-image:publish` and commit the pin.
-FROM node:24.15.0-bookworm-slim@sha256:4e6b70dd6cbfc88c8157ba19aa3d9f9cce6ba4703576d55459e45efcbc9c5f5d
+FROM node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl git jq ripgrep \
@@ -21,7 +21,7 @@ RUN corepack enable \
   && pnpm install --frozen-lockfile --prod \
   && pnpm store prune \
   && corepack disable \
-  && npm install --global pnpm@11.6.0
+  && npm install --global pnpm@11.29.1
 COPY runner.ts ./
 
 USER node
