@@ -27,7 +27,8 @@ export default defineConfig({
       testMatch: HTTP_HOST_ACCEPTANCE,
       use: {
         ...devices['Desktop Chrome'],
-        launchOptions: { args: ['--host-resolver-rules=MAP tavern-http.invalid 127.0.0.1'] },
+        // A loopback alias, which a proxy from the environment cannot reach.
+        launchOptions: { args: ['--host-resolver-rules=MAP tavern-http.invalid 127.0.0.1', '--proxy-server=direct://'] },
       },
     },
     { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: HTTP_HOST_ACCEPTANCE },

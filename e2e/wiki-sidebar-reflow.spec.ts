@@ -146,6 +146,9 @@ test('Wiki uses the same delayed live reflow without losing visible characters',
 
 for (const top of [0, 1800]) {
   test(`Wiki accepts every rapid click at scroll ${top} and releases the scroll guard`, async ({ page }) => {
+    // Thirteen clicks at 4x slowdown against the development server took 35–49 s
+    // on a 4-core cloud VM.
+    test.setTimeout(90_000);
     const toggle = await openGallery(page);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
