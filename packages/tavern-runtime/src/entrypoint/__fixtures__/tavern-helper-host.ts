@@ -225,6 +225,21 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     /** Runs after a merge is stored, before its response returns. */
     afterMerge: null as (() => void) | null,
     read: (characterAvatar = avatar) => clone(stored.get(characterAvatar)!),
+    /**
+     * Another client's edit of the current card's `tavern_helper` field, stored
+     * exactly as given and reloaded into SillyTavern's card. Helper's store,
+     * which holds the parsed settings, does not change.
+     */
+    replaceHelperField: (value: unknown) => {
+      const card = characters[characterId]!;
+      card.data.extensions.tavern_helper = clone(value);
+      card.json_data = JSON.stringify({ data: card.data });
+      const previous = stored.get(card.avatar)!;
+      stored.set(card.avatar, persisted({
+        ...previous,
+        data: { ...previous.data, extensions: { ...previous.data.extensions, tavern_helper: value } },
+      }));
+    },
   };
 
   /** Helper's deep settings watcher: a save scheduled after the current task. */

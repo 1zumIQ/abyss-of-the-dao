@@ -628,4 +628,129 @@ describe('Workshop Tavern controller character scripts', () => {
     expect(adapter.calls).toEqual([]);
     expect(reportedOperations()).toContain('apply preparation');
   });
+
+  describe('with Helper settings stored as an entry list', () => {
+    // Helper reads this form through Object.fromEntries; a `{ scripts }`
+    // merge would replace the whole list, character variables included.
+    const entryList = Object.entries(unrelatedSettings);
+    const mixedPlan = (snapshotId: string) => scriptPlan(snapshotId, [{ index: 0 }], { regex: true });
+    const notWritable = { field: 'character-scripts', reason: 'target-scripts-not-writable' };
+
+    it('refuses a script change while preparing, before the character Regex write', async () => {
+      const { adapter, host, harness } = scriptHarness({ tavernHelper: entryList });
+      const initial = await capture(harness);
+      expect(initial.coverage).toMatchObject({ characterScripts: true });
+      const selected = mixedPlan(initial.snapshotId);
+
+      await harness.send({
+        ...frameBase(),
+        type: 'prepare-apply',
+        actionId: 'action_scripts_entry_list_01',
+        plan: selected,
+        registrySnapshot: registrySnapshotTransfer(),
+        artifacts: selected.evidence.map((release) => ({
+          release: structuredClone(release),
+          releaseDocumentBytes: new Uint8Array([1, 2, 3]),
+          artifactBytes: new Uint8Array([4, 5, 6, 7]),
+        })),
+      });
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        partial: false,
+        diagnostic: { stage: 'target-materialization', ...notWritable },
+      });
+      expect(adapter.calls).toEqual([]);
+      expect(adapter.regexMutations).toEqual([]);
+      expect(host.merges).toEqual([]);
+      expect(host.server.read().data.extensions.tavern_helper).toEqual(entryList);
+    });
+
+    it('applies a plan that leaves scripts alone', async () => {
+      const { adapter, host, harness } = scriptHarness({ tavernHelper: entryList });
+      const initial = await capture(harness);
+
+      const result = await apply(harness, scriptPlan(initial.snapshotId, [], { regex: true }), 'action_scripts_entry_list_02');
+
+      expect(result).toMatchObject({ type: 'result', partial: false });
+      expect(adapter.calls).toContain('regex');
+      expect(adapter.calls).not.toContain('scripts');
+      expect(host.merges).toEqual([]);
+      expect(host.server.read().data.extensions.tavern_helper).toEqual(entryList);
+    });
+
+    it('completes the same mixed update when the field is an object', async () => {
+      const { adapter, host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+      const initial = await capture(harness);
+
+      const result = await apply(harness, mixedPlan(initial.snapshotId), 'action_scripts_entry_list_03');
+
+      expect(result).toMatchObject({ type: 'result', partial: false });
+      expect(adapter.calls.slice(0, 2)).toEqual(['regex', 'scripts']);
+      expect(host.merges).toHaveLength(1);
+      await host.helper.settle();
+      expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ variables: { affection: 3 } });
+    });
+
+    it('refuses before any write when the field becomes an entry list after preparation', async () => {
+      const { adapter, host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+      const initial = await capture(harness);
+      const prepared = await prepare(harness, mixedPlan(initial.snapshotId));
+      host.server.replaceHelperField(entryList);
+
+      const { terminal } = await applyPrepared(harness, prepared.previewId, 'action_scripts_entry_list_04');
+
+      expect(terminal).toMatchObject({
+        type: 'failure',
+        partial: false,
+        diagnostic: { stage: 'apply-preflight', ...notWritable },
+      });
+      expect(adapter.calls).toEqual([]);
+      expect(host.merges).toEqual([]);
+    });
+
+    it('keeps the writer\'s refusal for a field that changes once writing has begun', async () => {
+      const { adapter, host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+      const initial = await capture(harness);
+      const prepared = await prepare(harness, mixedPlan(initial.snapshotId));
+      adapter.beforeRegexMutation = () => host.server.replaceHelperField(entryList);
+
+      const { terminal } = await applyPrepared(harness, prepared.previewId, 'action_scripts_entry_list_05');
+
+      expect(terminal).toMatchObject({
+        type: 'failure',
+        code: 'partial-apply',
+        partial: true,
+        diagnostic: { stage: 'apply-write', ...notWritable },
+      });
+      expect(adapter.calls).toEqual(['regex', 'scripts']);
+      expect(host.merges).toEqual([]);
+      expect(host.server.read().data.extensions.tavern_helper).toEqual(entryList);
+    });
+
+    it('leaves the refusal to the writer of an owner bridge that predates the capture field', async () => {
+      const { adapter, host, harness } = scriptHarness({ tavernHelper: entryList });
+      const bridge = createWorkshopTavernOwnerBridge(host.window) as Record<string, unknown>;
+      const captureScripts = bridge.captureWorkshopCharacterScripts as (options?: unknown) => Promise<Record<string, unknown>>;
+      adapter.scriptHost = createSillyTavernWorkshopAdapter({
+        ...bridge,
+        captureWorkshopCharacterScripts: async (options?: unknown) => {
+          const { containerWritable: _containerWritable, ...earlier } = await captureScripts(options);
+          return earlier;
+        },
+      } as never);
+      const initial = await capture(harness);
+      const prepared = await prepare(harness, mixedPlan(initial.snapshotId));
+
+      const { terminal } = await applyPrepared(harness, prepared.previewId, 'action_scripts_entry_list_06');
+
+      expect(terminal).toMatchObject({
+        type: 'failure',
+        partial: true,
+        diagnostic: { stage: 'apply-write', ...notWritable },
+      });
+      expect(host.merges).toEqual([]);
+      expect(host.server.read().data.extensions.tavern_helper).toEqual(entryList);
+    });
+  });
 });

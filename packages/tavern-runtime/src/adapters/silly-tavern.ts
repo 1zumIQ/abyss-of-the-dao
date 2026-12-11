@@ -96,6 +96,8 @@ const characterScriptCaptureSchema = z.object({
   synchronization: characterScriptSynchronizationSchema.optional().catch(undefined),
   // An older bridge, or one that cannot read Helper's version, omits it.
   helperIdentifiesCharacter: z.boolean().optional(),
+  // An older bridge omits it; its writer still refuses an unwritable field.
+  containerWritable: z.boolean().optional(),
 });
 /**
  * Bounded owner-bridge request timing attached to a read timeout. Times are
@@ -238,6 +240,13 @@ export type WorkshopTavernCharacterScriptCapture = TavernHelperScriptObservation
    * bridge or an unstated Helper version, where the owner's write decides.
    */
   helperIdentifiesCharacter?: boolean;
+  /**
+   * False when Helper's character settings field is stored as an entry list,
+   * which a script write would replace together with the character's
+   * variables. Absent from an older owner bridge, where the owner's write
+   * decides.
+   */
+  containerWritable?: boolean;
 }>;
 export type CapturedWorkshopTavernState =
   WorkshopTavernOwnershipScan & Readonly<{
@@ -1089,6 +1098,9 @@ function normalizeCharacterScriptCapture(
     ...(capture.helperIdentifiesCharacter === undefined
       ? {}
       : { helperIdentifiesCharacter: capture.helperIdentifiesCharacter }),
+    ...(capture.containerWritable === undefined
+      ? {}
+      : { containerWritable: capture.containerWritable }),
   });
 }
 
