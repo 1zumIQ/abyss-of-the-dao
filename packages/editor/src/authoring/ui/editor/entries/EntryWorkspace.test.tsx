@@ -313,9 +313,10 @@ const entityTypePrefix = new RegExp(
   'u',
 );
 
-function displayedEntryLabels(): readonly string[] {
-  const group = screen.getByRole('region', { name: t('entryworkspace.worldbookAndCharacterOrder') });
-  return within(group).getAllByRole('button', { name: entityTypePrefix })
+/** `hidden` reads the list while a modal dialog hides the rest of the page. */
+function displayedEntryLabels({ hidden = false }: { hidden?: boolean } = {}): readonly string[] {
+  const group = screen.getByRole('region', { name: t('entryworkspace.worldbookAndCharacterOrder'), hidden });
+  return within(group).getAllByRole('button', { name: entityTypePrefix, hidden })
     .map((button) => button.textContent?.replace(entityTypePrefix, '').trim() ?? '');
 }
 
@@ -1517,7 +1518,8 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.pointerDown(dragHandle, { clientX: 1, clientY: 1, pointerId: 1 });
     fireEvent.pointerMove(dragHandle, { clientX: 1, clientY: 20, pointerId: 1 });
     fireEvent.pointerUp(dragHandle, { clientX: 1, clientY: 20, pointerId: 1 });
-    expect(displayedEntryLabels().slice(0, 3)).toEqual(['A', 'B', 'C']);
+    // The deletion dialog stays open, and modal, until the delete settles.
+    expect(displayedEntryLabels({ hidden: true }).slice(0, 3)).toEqual(['A', 'B', 'C']);
 
     await act(async () => {
       deleteResult.resolve({ revision: 2, changed: true });

@@ -9,6 +9,60 @@ manifest, the five capabilities retired through 1.4.7, the adjacent
 Cloudflare adapter and Response Store corrections (A01–A06), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
 
+### Vinext 1.4.8 upgrade
+
+On 2026-12-11 the patches were rebased onto Vinext 1.4.8 and the Cloudflare
+adapter 1.5.1, both published on 2026-12-07. The adapter requires Vinext 1.4.8
+and still pins Response Store 1.2.1, the latest release, so the
+[Response Store patch][rs-patch] is unchanged. Installation schema 22 retains
+the same fourteen capabilities. Neither release provides a retained capability,
+so none is retired.
+
+| Upstream change | Effect on the patches |
+| --- | --- |
+| A final-response veto recorded while the body streams keeps the response private ([#4960][upstream-4960]) | Adds an early return where V07 returns a Handler's preserved policy |
+| An intercept's `force-dynamic` no longer applies to direct loads of its owner ([#4961][upstream-4961]) | The request stage computes `forceDynamic` just above V10's cache-path lines |
+| Cached response bodies are sent without being read in JavaScript ([#4976][upstream-4976]) | HIT responses pass the request method to `publicResponse`, the function A02 and A03 patch |
+| A data entry that a newer build cannot replay is expired instead of failing its regeneration ([#5003][upstream-5003]) | None. The App response-stage protocol also moves from 13 to 14, so invocations stored by the 1.4.7 build are refused after deployment, as another build ID already was. Their data entries now expire and are recomputed |
+| Fully buffered responses and deduplicated fetches no longer keep their request alive on workerd ([#4944][upstream-4944], [#4941][upstream-4941]) | None |
+| Navigation transition types reach view transitions (#4962) | Reorders the navigation shim imports that V01 and V02 change |
+
+The new patches were generated from pristine and patched package trees. Every
+hunk applies at its recorded line, which pnpm's exact-context rule requires: it
+allows no fuzz and at most 20 lines of offset. Apart from the merge decisions
+below and the manifest version, both patches change the same lines as their
+1.4.7 and 1.5.0 predecessors. The other hunks only moved by up to 18 lines.
+
+| Re-created hunk | Capability | Cause | Resolution |
+| --- | --- | --- | --- |
+| Three hunks in `dist/entries/app-rsc-entry.js` | V18 | Upstream code moved them 40–42 lines, beyond pnpm's offset limit | Unchanged content |
+| Cache path in `dist/server/app-rsc-handler.js` | V10 | #4961 inserted `activeInterception` and `forceDynamic` into the context | Upstream's two lines stay above V10's |
+| Captured `app-route` response in `dist/server/cacheability-request.js` | V07 | #4960 returns without shared policy at the same point | Upstream's `finalResponseVetoReason` return runs before V07's `preserveProviderPolicy` return. In the other order, a veto recorded while an explicit-policy Handler streams would not keep its response private, which V07 excludes |
+| Imports in `dist/shims/app-router-navigation.js` | V01, V02 | Upstream reordered and added imports | Same import changes |
+| `dist/daoyuan-patches.json` | Manifest | Release | Version 1.4.8, schema 22 |
+| Import in `dist/cache/response-store-adapter.worker.js` | A02 | #4976 changed the adjacent import | Same `evaluateStaticPreconditions` import |
+| `publicResponse` in the same file | A03 | The function gained a `requestMethod` parameter | The parameter stays; the HEAD length restore is unchanged |
+| Stored-page lookup in the same file | A02 | #4976 passes `false, request.method` to the stored HIT responses | `answerStored(stored)` and the generated-ETag 304 branch pass the same arguments, so a HEAD HIT records no response-start span, as upstream's HITs do |
+
+| Installed patch | SHA-256 |
+| --- | --- |
+| [Vinext 1.4.8][vinext-patch] | `d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919` |
+| [Cloudflare adapter 1.5.1][cf-patch] | `23b30de87cff59e72a675d4e567853f65ddbef6c05d3bfb1d1abfff6a9707f77` |
+| [Response Store 1.2.1][rs-patch] | `919dc4b49ceddacfbe3649d9ec9a9d41ddbfb6f3d23fa3e5402926c41afc731a` |
+
+Verification repeats the checks of the 1.4.7 upgrade below. Because #4961
+changes how `forceDynamic` is derived, the landing redirect and public JSON route
+tests are part of it; the release's metadata fixes change rendered head output,
+so the Wiki and Workshop head assertions are too.
+
+| Local verification on the upgraded packages (2026-12-11) | Result |
+| --- | --- |
+| Installation | pnpm 11.29.1 applied both patches with the hashes above, and the installed manifest reads 1.4.8, schema 22. The lockfile now holds one vinext instance instead of two. `pnpm verify:runtime` passed and `pnpm peers check` found no peer issues. |
+| Production audit | `pnpm audit --prod --audit-level high` exited 0 with five moderate advisories and one ignored high advisory. |
+| Focused suites | All 219 tests in the 18 files under `apps/wiki/tooling/build/vinext`, including the Response Store purge and concurrency cases, passed. 1.4.8 removed `renderMetadataToHtml`'s pathname parameter, because it resolves each URL against `metadataBase` when it resolves the metadata; the Workshop metadata test dropped the argument and its canonical and `hreflang` assertions pass unchanged. |
+| Repository checks and Cloudflare build | `pnpm check` passed 130 static tasks and 72 test tasks, and all six `pnpm build:cloudflare` tasks passed. The build emitted the same diagnostic classes as on 1.4.7. |
+| Built-Worker browser selections | Not run here; the pre-push `pnpm verify:local` gate runs the [reproduction entrypoints](#reproduction-entrypoints). |
+
 ### Vinext 1.4.7 upgrade
 
 On 2026-12-02, [#753](https://github.com/1zumIQ/abyss-of-the-dao/issues/753)
@@ -21,8 +75,8 @@ response's route graph ID before reusing the resolved route.
 
 | Installed patch | SHA-256 |
 | --- | --- |
-| [Vinext 1.4.7][vinext-patch] | `35bceb4a42e70742c94dfc1ca108c70fb06d8d224d73baf681d2913fe2bdbdaa` |
-| [Cloudflare adapter 1.5.0][cf-patch] | `53fc8e069e7f4951be604eb9eb4eebf738bac14deb637eeea464adf2a44c602f` |
+| Vinext 1.4.7 (`vinext@1.4.7.patch`) | `35bceb4a42e70742c94dfc1ca108c70fb06d8d224d73baf681d2913fe2bdbdaa` |
+| Cloudflare adapter 1.5.0 (`@vinext__cloudflare@1.5.0.patch`) | `53fc8e069e7f4951be604eb9eb4eebf738bac14deb637eeea464adf2a44c602f` |
 | [Response Store 1.2.1][rs-patch] | `ae050415fd44c5557fef05d4739daf3f1504bd72dea41f4d9ba0ea7e1e36b6d1` |
 
 Local verification passed all 209 tests in the 19 focused Wiki files and all
@@ -154,6 +208,9 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   than upstream's query-free identity ([#4445](https://github.com/cloudflare/vinext/pull/4445)),
   which assumes a handler reading its URL is never admitted; applying it would
   conflate different queries. Metadata dispatch remains upstream-owned.
+  Since 1.4.8, upstream returns a captured Handler body without shared policy
+  when a final-response veto was recorded while it streamed ([#4960][upstream-4960]).
+  That return precedes the preserved provider policy, so such a veto stays authoritative.
 - **Regression evidence:** [Admission tests][admission-tests], [encoded Handler
   tests][encoded-tests], and [public JSON route tests][json-tests] retain policy,
   invalid-input, private-response, method, and query coverage.
@@ -186,6 +243,8 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   still prevent unsafe sharing.
 - **Interaction:** The new normalization hunk in this file only handles App pages.
   The Handler correction and its original-URL semantics remain unchanged.
+  Since 1.4.8 the request stage derives `forceDynamic` from the active interception
+  just above this correction ([#4961][upstream-4961]); the Handler cache path is unaffected.
 - **Regression evidence:** [Encoded Handler tests][encoded-tests] distinguish
   literal, encoded, percent-case and query variants, malformed encodings,
   response vetoes, ISR keys, and Handler conditional/Range bypasses.
@@ -424,7 +483,9 @@ The Production observation is recorded in [#789][issue-789].
   representations and subsequent ordinary reads; [encoded Handler tests][encoded-tests]
   cover Handler bypass when storage supplies no fresh validator. The Workshop
   [preview runner][workshop-runner] repeats the page rows against
-  the real Response Store's generated ETag under Miniflare.
+  the real Response Store's generated ETag under Miniflare. Since adapter 1.5.1, a
+  HIT is sent as a fully buffered body and receives the request method for its
+  response-start span ([#4976][upstream-4976]); the patched HITs pass it as upstream's do.
 
 ### A03 — Preserve response fill time and cached HEAD length
 
@@ -434,7 +495,8 @@ The Production observation is recorded in [#789][issue-789].
   an invalidation from publishing a fresh entry. For a successful HEAD response,
   the adapter preserves the authored GET length in a private stored header
   because the store drops body framing headers. On a HIT it restores the
-  length and removes the private header.
+  length and removes the private header. Since adapter 1.5.1, `publicResponse`
+  also takes the request method; the length restore is unchanged.
 - **Regression evidence:** [Transport tests][transport-tests] pause a fill
   across an invalidation and verify that a cached HEAD has no body and reports
   the corresponding GET length. Retire the two behaviors independently as the
@@ -649,7 +711,7 @@ objects written by this patch for any version namespace it reuses.
 
 The installation manifest is separate from these runtime/wire contracts. Its
 schema and capability tuple are current-only package metadata, installed together
-with the patch and lockfile. Schema 21 identifies the fourteen installed capabilities.
+with the patch and lockfile. Schema 22 identifies the fourteen installed capabilities.
 
 ## Recorded regression review
 
@@ -734,8 +796,8 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [metadata-tracing-tests]: ../../apps/wiki/tooling/build/vinext/metadata-tracing.test.ts
 [issue-789]: https://github.com/1zumIQ/abyss-of-the-dao/issues/789
 [patch-index]: ../../patches/README.md
-[vinext-patch]: ../../patches/vinext@1.4.7.patch
-[cf-patch]: ../../patches/@vinext__cloudflare@1.5.0.patch
+[vinext-patch]: ../../patches/vinext@1.4.8.patch
+[cf-patch]: ../../patches/@vinext__cloudflare@1.5.1.patch
 [verifier]: ../../apps/wiki/tooling/build/vinext/verify-patches.ts
 [issue-190]: https://github.com/1zumIQ/abyss-of-the-dao/issues/190
 [issue-676]: https://github.com/1zumIQ/abyss-of-the-dao/issues/676
@@ -747,6 +809,12 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [rs-patch]: ../../patches/@cloudflare__workers-response-store@1.2.1.patch
 [upstream-4650]: https://github.com/cloudflare/vinext/pull/4650
 [upstream-4024]: https://github.com/cloudflare/vinext/pull/4024
+[upstream-4941]: https://github.com/cloudflare/vinext/pull/4941
+[upstream-4944]: https://github.com/cloudflare/vinext/pull/4944
+[upstream-4960]: https://github.com/cloudflare/vinext/pull/4960
+[upstream-4961]: https://github.com/cloudflare/vinext/pull/4961
+[upstream-4976]: https://github.com/cloudflare/vinext/pull/4976
+[upstream-5003]: https://github.com/cloudflare/vinext/pull/5003
 [issue-179]: https://github.com/1zumIQ/abyss-of-the-dao/issues/179
 [upstream-3832]: https://github.com/cloudflare/vinext/pull/3832
 [verifier]: ../../apps/wiki/tooling/build/vinext/verify-patches.ts

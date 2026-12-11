@@ -154,7 +154,7 @@ ruleTester.run('no-restricted-syntax (Tavern host restrictions)', noRestrictedSy
       parser: vueParser,
       parserOptions: { parser: tseslint.parser },
     },
-    options: tavernHostRestrictions,
+    options: [...tavernHostRestrictions],
     errors: [{ message: tavernHostRestrictionsById.member.message }, { message: tavernHostRestrictionsById.getContext.message }],
   }],
 });
@@ -164,19 +164,19 @@ ruleTester.run('no-restricted-globals (Tavern host globals)', noRestrictedGlobal
     "function subscribe(eventOn: (name: string) => void) { eventOn('x'); }",
     'const toastr = createToaster(); toastr.error("x");',
     'type T = { eventOn(): void; toastr: unknown };',
-  ].map((code) => ({ code, options: tavernHostGlobals })),
+  ].map((code) => ({ code, options: [...tavernHostGlobals] })),
   invalid: [
     { code: "eventOn('x', listener);", errors: 1 },
     { code: "toastr.error('x');", errors: 1 },
     { code: 'const context = SillyTavern.getContext();', errors: 1 },
     { code: "getCharWorldbookNames('current');", errors: 1 },
-  ].map((testCase) => ({ ...testCase, options: tavernHostGlobals })),
+  ].map((testCase) => ({ ...testCase, options: [...tavernHostGlobals] })),
 });
 
 describe('Tavern host access lint scope', () => {
   const eslint = new ESLint({ cwd: process.cwd() });
   // Disabled or absent rules have no options.
-  const optionsOf = <T>(setting: Linter.RuleEntry | undefined): T[] => (
+  const optionsOf = <T>(setting: Linter.RuleEntry | readonly unknown[] | undefined): T[] => (
     Array.isArray(setting) && setting[0] !== 0 && setting[0] !== 'off' ? setting.slice(1) as T[] : []);
   const subtle = [cryptoSubtleRestriction.selector];
   const host = [...subtle, ...tavernHostRestrictions.map(({ selector }) => selector)];
@@ -202,10 +202,10 @@ describe('Tavern host access lint scope', () => {
     ['apps/scripts/src/vue-shim.d.ts', [], false],
     ['packages/crypto/src/ed25519.ts', [], false],
   ] as const)('%s', async (filePath, selectors, restrictsGlobals) => {
-    const config = await eslint.calculateConfigForFile(filePath) as Linter.Config;
-    expect(optionsOf<SyntaxRestriction>(config.rules?.['no-restricted-syntax']).map(({ selector }) => selector))
+    const config = await eslint.calculateConfigForFile(filePath);
+    expect(optionsOf<SyntaxRestriction>(config?.rules?.['no-restricted-syntax']).map(({ selector }) => selector))
       .toEqual(selectors);
-    expect(optionsOf<GlobalRestriction>(config.rules?.['no-restricted-globals']))
+    expect(optionsOf<GlobalRestriction>(config?.rules?.['no-restricted-globals']))
       .toEqual(restrictsGlobals ? tavernHostGlobals : []);
   }, 60_000);
 });

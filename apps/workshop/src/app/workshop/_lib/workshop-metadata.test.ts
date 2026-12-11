@@ -54,10 +54,8 @@ describe('Workshop public metadata policy', () => {
       locale,
       { title: 'Package', description: 'Summary' },
     );
-    const html = renderMetadataToHtml(
-      (await resolveModuleMetadata({ metadata })) ?? {},
-      `/workshop/${locale}/packages/mod%3Ax`,
-    );
+    // vinext resolves each URL against metadataBase when it resolves the metadata, as Next.js does.
+    const html = renderMetadataToHtml((await resolveModuleMetadata({ metadata })) ?? {});
     const page = new DOMParser().parseFromString(html, 'text/html');
     const alternates = Array.from(page.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]'));
 

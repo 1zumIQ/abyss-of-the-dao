@@ -114,7 +114,6 @@ export function parseTavernHelperScriptExportV1(
     };
   }
   const { type, ...script } = parsed.data;
-  void type;
   return { success: true, script };
 }
 
@@ -169,7 +168,6 @@ export function projectScriptEntryToObservedTavernHelperScriptV1(
   enabled: boolean,
 ): WorkshopTavernObservedScriptV1 {
   const { type, ...script } = projectScriptEntryToTavernHelperScriptV1(entry, enabled);
-  void type;
   return workshopTavernObservedScriptSchemaV1.parse({ ...script, id });
 }
 
@@ -299,7 +297,6 @@ export function inspectTavernHelperScriptTreesV1(input: unknown): TavernHelperSc
       activationSafe = false; fail(raw, position); return null;
     }
     const { type, ...native } = parsed.data;
-    void type;
     try {
       const observed = workshopTavernObservedScriptSchemaV1.parse(native);
       // Non-JSON fields are checked per item, like observation limits.
@@ -405,12 +402,9 @@ export function omitTavernHelperScriptRuntimeStateV1(item: unknown): unknown {
     };
   }
   const { data, info, button, ...rest } = item;
-  void data;
-  void info;
   if (!isNativeRecord(button)) {
     return button === undefined ? rest : { ...rest, button };
   }
   const { buttons, ...buttonRest } = button;
-  void buttons;
   return { ...rest, button: buttonRest };
 }
