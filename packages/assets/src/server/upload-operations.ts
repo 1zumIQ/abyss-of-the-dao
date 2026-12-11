@@ -4,8 +4,8 @@ import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
-  beginImageUploadCommandCodec,
   begunImageUploadSchemaV1,
+  type BeginImageUploadCommandV1,
   type BegunImageUploadV1,
 } from '@daoyuan/domain/assets';
 import {
@@ -31,7 +31,7 @@ import type {
 export type WorkshopImageUploadOperations = Readonly<{
   beginUpload: (
     request: Request,
-    command: unknown,
+    command: BeginImageUploadCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<BegunImageUploadV1>;
 }>;
@@ -44,10 +44,6 @@ type CreateWorkshopImageUploadOperationsOptions<Transaction> = Readonly<{
   generateId?: WorkshopImageIdGenerator;
   now?: WorkshopImageClock;
 }>;
-
-function normalizationPeakReservationBytes(declaredByteLength: number): number {
-  return declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-}
 
 function projectBegunUpload(intent: PersistedUploadIntent): BegunImageUploadV1 {
   return begunImageUploadSchemaV1.parse({
@@ -75,8 +71,7 @@ export function createWorkshopImageUploadOperations<Transaction>(
   } = options;
 
   return Object.freeze({
-    async beginUpload(request, rawCommand, environment) {
-      const command = beginImageUploadCommandCodec.decode(rawCommand);
+    async beginUpload(request, command, environment) {
       const createdAt = now();
       const prepared = Object.freeze({
         environment: deploymentEnvironment,
@@ -86,7 +81,9 @@ export function createWorkshopImageUploadOperations<Transaction>(
         declaredMediaType: command.data.declaredMediaType,
         uploadIntentId: generateId(),
         privateObjectId: generateId(),
-        reservedBytes: normalizationPeakReservationBytes(command.data.declaredByteLength),
+        // The quota covers stored bytes: the source is read into memory and
+        // never stored, so only the normalized output is reserved.
+        reservedBytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
         createdAt,
         uploadDeadlineAt: new Date(
           createdAt.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,

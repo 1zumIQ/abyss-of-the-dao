@@ -12,6 +12,7 @@ import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/pac
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
   type AttachNormalizedImageCommandV1,
+  type BeginImageUploadCommandV1,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
@@ -149,7 +150,7 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
     normalizeImage: normalizeWorkshopImage,
   });
   return Object.freeze({
-    beginUpload(command: unknown) {
+    beginUpload(command: BeginImageUploadCommandV1) {
       return upload.beginUpload(requestFor(), command);
     },
     authorizeNormalization(uploadActor: WorkshopActor, command: NormalizeCommand) {

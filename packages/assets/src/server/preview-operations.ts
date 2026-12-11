@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 
 import {
   WorkshopImageError,
-  getDraftAssetPreviewCommandSchemaV1,
-  getPrivateImagePreviewCommandSchemaV1,
+  type GetDraftAssetPreviewCommandV1,
+  type GetPrivateImagePreviewCommandV1,
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -48,12 +48,12 @@ type ImagePreviewFailureCode = 'PRIVATE_IMAGE_NOT_AVAILABLE' | 'ASSET_NOT_FOUND'
 export type WorkshopImagePreviewOperations = Readonly<{
   getPrivatePreview: (
     request: Request,
-    command: unknown,
+    command: GetPrivateImagePreviewCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<WorkshopImagePreviewRead>;
   getDraftAssetPreview: (
     request: Request,
-    command: unknown,
+    command: GetDraftAssetPreviewCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<WorkshopImagePreviewRead>;
 }>;
@@ -140,8 +140,7 @@ export function createWorkshopImagePreviewOperations<Transaction>(
   }
 
   return Object.freeze({
-    async getPrivatePreview(request, rawCommand, environment) {
-      const command = getPrivateImagePreviewCommandSchemaV1.parse(rawCommand);
+    async getPrivatePreview(request, command, environment) {
       const descriptor = await readDescriptor<PrivateImagePreviewDescriptor>(
         request,
         environment,
@@ -162,8 +161,7 @@ export function createWorkshopImagePreviewOperations<Transaction>(
       );
     },
 
-    async getDraftAssetPreview(request, rawCommand, environment) {
-      const command = getDraftAssetPreviewCommandSchemaV1.parse(rawCommand);
+    async getDraftAssetPreview(request, command, environment) {
       const descriptor = await readDescriptor<DraftAssetPreviewDescriptor>(
         request,
         environment,

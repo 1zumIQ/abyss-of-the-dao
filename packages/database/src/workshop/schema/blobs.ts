@@ -103,9 +103,11 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     'workshop_upload_intents_kind_reserved_bytes',
     sql`((${table.resourceKind} = 'image' and (
         (${table.state} = 'reserved'
-          and ${table.reservedBytes}
-            = ${table.declaredByteLength}
-              + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))})
+          and ${table.reservedBytes} in (
+            ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))},
+            ${table.declaredByteLength}
+              + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))}
+          ))
         or (${table.state} = 'processing'
           and ${table.reservedBytes} in (
             0,
@@ -198,13 +200,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   unique('workshop_upload_intents_owner_request_unique')
     .on(table.ownerProfileId, table.clientRequestId),
   unique('workshop_upload_intents_private_object_unique').on(table.privateObjectId),
-  unique('workshop_upload_intents_object_lineage_unique').on(
-    table.uploadIntentId,
-    table.privateObjectId,
-    table.ownerProfileId,
-    table.packageRecordId,
-    table.environment,
-  ),
   unique('workshop_upload_intents_stable_lineage_unique').on(
     table.uploadIntentId,
     table.privateObjectId,
@@ -321,20 +316,14 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   ),
   check(
     'workshop_private_images_reference_shape',
-    sql`${table.referenceCount} >= 0
-      and ${table.mutableReferenceCount} between 0 and ${table.referenceCount}
-      and (${table.state} = 'active' or (
-        ${table.referenceCount} = 0
-        and ${table.mutableReferenceCount} = 0
-      ))
+    sql`${table.mutableReferenceCount} between 0 and ${table.referenceCount}
+      and (${table.state} = 'active' or ${table.referenceCount} = 0)
       and (${table.state} <> 'planned' or ${table.unreferencedAt} is null)
       and (${table.state} <> 'active'
         or ((${table.referenceCount} = 0) = (${table.unreferencedAt} is not null)))
       and (${table.state} not in ('pending_delete', 'deleted')
         or ${table.blobUrl} is null
-        or ${table.unreferencedAt} is not null)
-      and (${table.state} = 'active' or ${table.referenceCount} = 0)
-      and (${table.mutableReferenceCount} = 0 or ${table.quotaReleasedAt} is null)`,
+        or ${table.unreferencedAt} is not null)`,
   ),
   check(
     'workshop_private_images_deletion_shape',

@@ -16,7 +16,7 @@ Processing lease ID is an invocation ownership fence without independent TTL/ren
 
 GC locks and checks current state, ready owner, references, environment and settlement. Only `DELETE + HEAD(null)` permits deleted/quotaReleasedAt and exact-byte release. Provider failures retain existing backoff and retry. Old deliveries, reattach races and duplicates use row locks/CAS/reference checks. An uncancellable provider PUT can finish late; this accepted residual risk does not create a permanent unknown state, heartbeat or bucket-generation framework.
 
-Dashboard quota pressure is `privateBlobBytes + privateBlobReservedBytes`. Show actual storage and temporary upload reservation as separate accessible labeled values in compact desktop and mobile views, retaining the total 128 MiB meter. Do not equate a reservation with persisted image data. Owning read models and quota enforcement retain their contracts.
+Dashboard quota pressure is `privateBlobBytes + privateBlobReservedBytes`. Show actual storage and temporary upload reservation as separate accessible labeled values in compact desktop and mobile views, retaining the total 512 MiB meter. Do not equate a reservation with persisted image data. Owning read models and quota enforcement retain their contracts.
 
 ## Queue behavior
 
@@ -30,4 +30,4 @@ Cleanup Outbox and two-hour Cron reconciliation remain as [cleanup queues](./wor
 
 Exact-target destructive recovery requires separate authorization, evidence and the existing operator; do not revive asset-in-place staging or silently replace buckets/URLs/artifact authority.
 
-Verify bounded/incorrect/disconnected uploads, absolute deadline, reservation transfer, immediate zero-reference GC, cancellation/replay, attach/delete races, durable deletion, continuation versus actual retry and Cron-only reconciliation. Existing normalization limits (8 MiB, 40 MP, 4096 edge, lossless static WebP/LQIP) and 128 MiB account quota retain their owning contracts.
+Verify bounded/incorrect/disconnected uploads, absolute deadline, reservation transfer, immediate zero-reference GC, cancellation/replay, attach/delete races, durable deletion, continuation versus actual retry and Cron-only reconciliation. Existing normalization limits (8 MiB, 40 MP, 4096 edge, lossless static WebP/LQIP) and 512 MiB account quota retain their owning contracts.
