@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -5,6 +6,10 @@ import {
   developmentPortOffset,
   shiftDevelopmentOriginPort,
 } from '@daoyuan/config/development-ports';
+import {
+  localEnvironmentFallback,
+  readLocalEnvironmentFile,
+} from '@daoyuan/config/local-environment';
 import { parse as parseDotenv } from 'dotenv';
 import { z } from 'zod';
 
@@ -469,15 +474,26 @@ export async function cloudflareDevelopmentEnvironment(
   projectRoot: string,
   source: Readonly<NodeJS.ProcessEnv>,
 ): Promise<NodeJS.ProcessEnv> {
-  const rawInput = await readCloudflareEnvironment(projectRoot, 'preview', {
-    DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE:
-      source.DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE,
-  });
+  // Preview inputs come from `.env.cloudflare.preview` (or the configured
+  // file) and never from stray shell variables. A cloud session without that
+  // file reads its environment variables through the checked-in template, as
+  // cloud setup does when it writes the file; local origins likewise.
+  const configuredInput = source.DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE;
+  const previewFile = resolve(projectRoot, '.env.cloudflare.preview');
+  const rawInput = configuredInput || existsSync(previewFile)
+    ? await readCloudflareEnvironment(projectRoot, 'preview', {
+        DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE: configuredInput,
+      })
+    : Object.freeze(localEnvironmentFallback(
+        resolve(projectRoot, '.env.cloudflare.example'),
+        { environment: source },
+      ));
   const input = parseCloudflareDeploymentInput('preview', rawInput);
   const developmentOrigins = cloudflareDevelopmentOriginSchema.parse(
-    await readOptionalEnvironmentFile(
+    readLocalEnvironmentFile(
       resolve(projectRoot, '.env.cloudflare.development'),
-      true,
+      resolve(projectRoot, '.env.cloudflare.development.example'),
+      { environment: source },
     ),
   );
   const portOffset = developmentPortOffset(source);
