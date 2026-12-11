@@ -259,11 +259,29 @@ describe('related gate plan', () => {
     expect(plan).toEqual({
       whole: [],
       related: [
-        { taskId: '@daoyuan/schema#test:unit', directory: 'packages/schema', arguments: ['--config', 'vitest.config.ts'] },
-        { taskId: '@daoyuan/wiki#test:unit', directory: 'apps/wiki', arguments: ['--config', 'vitest.config.ts', '--project', 'unit'] },
+        { taskId: '@daoyuan/schema#test:unit', directory: 'packages/schema', environment: {}, arguments: ['--config', 'vitest.config.ts'] },
+        {
+          taskId: '@daoyuan/wiki#test:unit',
+          directory: 'apps/wiki',
+          environment: {},
+          arguments: ['--config', 'vitest.config.ts', '--project', 'unit'],
+        },
       ],
       deferred: [],
     });
+  });
+
+  it('narrows a probe suite and keeps the worker budget its script assigns', () => {
+    const probes = suite('registry', 'packages/registry', {
+      taskId: '@daoyuan/registry#test:probes',
+      command: 'VITEST_MAX_WORKERS=1 vitest run --config vitest.config.ts --project probes',
+    });
+    expect(relatedPlan(['packages/registry/src/index.ts'], [probes]).related).toEqual([{
+      taskId: '@daoyuan/registry#test:probes',
+      directory: 'packages/registry',
+      environment: { VITEST_MAX_WORKERS: '1' },
+      arguments: ['--config', 'vitest.config.ts', '--project', 'probes'],
+    }]);
   });
 
   it.each([
@@ -322,7 +340,8 @@ describe('related gate plan', () => {
       .map(([name, file, kind]) => `packages/${name}/src/${file}.${kind}`), { maxLength: 8 });
     const selected = fc.uniqueArray(fc.record({
       name: fc.constantFrom(...names),
-      command: fc.constantFrom('vitest run', 'vitest run --config vitest.config.ts', 'cargo test', '<NONEXISTENT>'),
+      command: fc.constantFrom('vitest run', 'vitest run --config vitest.config.ts',
+        'VITEST_MAX_WORKERS=1 vitest run --config vitest.config.ts --project probes', 'cargo test', '<NONEXISTENT>'),
     }), { selector: ({ name }) => name });
     fc.assert(fc.property(changed, selected, (files, suites) => {
       const tasks = suites.map(({ name, command }) => suite(name, `packages/${name}`, { command }));

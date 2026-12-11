@@ -73,13 +73,11 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import {
   seedWorkshopProfileUsage,
   seedWorkshopPublisherProfile,
@@ -194,8 +192,10 @@ let sectionMutationOptions: WorkshopSectionMutationOptions;
 
 type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
   for (const profile of [
     {
@@ -226,10 +226,6 @@ beforeEach(async () => {
   ][Symbol.iterator]();
   generateAuthoringId = () => generatedIds.next().value!;
   sectionMutationOptions = Object.freeze({ generateEntryId: generateAuthoringId });
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 function inTransaction<Result>(

@@ -87,7 +87,8 @@
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src testing e2e playwright.config.ts vitest.config.ts vitest.setup.ts --max-warnings=0",
-    "test:unit": "vitest run --config vitest.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts --project unit",
+    "test:probes": "VITEST_MAX_WORKERS=1 vitest run --config vitest.config.ts --project probes",
     "test:e2e": "playwright test --config playwright.config.ts"
   },
   "dependencies": {

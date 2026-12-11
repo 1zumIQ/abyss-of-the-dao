@@ -29,6 +29,7 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'module-boundaries',
     'playwright-selection',
     'react-compiler-lint',
+    'test-profile',
     'workshop-auth-preview',
   ],
   // Workspace manifests, boundary registries and the TypeScript and ESLint configuration.

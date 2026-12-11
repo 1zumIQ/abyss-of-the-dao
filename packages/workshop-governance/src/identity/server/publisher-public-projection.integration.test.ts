@@ -4,10 +4,10 @@ import {
   type AuthIdentitySnapshot,
 } from '@daoyuan/auth/contracts';
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 
 // The projection guard trigger RAISEs SQLSTATE 23514 without a constraint name;
 // CHECK violations carry their constraint name.
@@ -137,13 +137,11 @@ const projectionFixtures: readonly ProjectionFixture[] = [
 let testDatabase: WorkshopPGliteTestDatabase;
 let database: PGlite;
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-  database = testDatabase.database;
-});
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
+  database = testDatabase.database;
 });
 
 async function insertBaseProfile(): Promise<void> {

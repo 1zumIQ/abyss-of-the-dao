@@ -68,6 +68,9 @@ async function bundleWorker(): Promise<string> {
   return output.text;
 }
 
+// The bundle's inputs are the same for every harness a test file starts, so it builds once per file.
+let workerBundle: Promise<string> | undefined;
+
 type Frame = Readonly<Record<string, unknown>>;
 
 /** One browser socket, with frames queued for sequential assertions. */
@@ -133,7 +136,7 @@ export class NotificationWorkerHarness {
             compatibilityFlags: ['nodejs_compat'],
             manifest: {
               mainModule: 'notification-worker.mjs',
-              modules: { 'notification-worker.mjs': { type: 'esm', contents: await bundleWorker() } },
+              modules: { 'notification-worker.mjs': { type: 'esm', contents: await (workerBundle ??= bundleWorker()) } },
             },
             exports: {
               NotificationFeed: { type: 'durable-object', storage: 'sqlite' },

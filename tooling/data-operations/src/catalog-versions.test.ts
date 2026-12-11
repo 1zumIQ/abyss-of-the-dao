@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +17,11 @@ const context: ProvisionContext = {
   log: () => undefined,
   signal: new AbortController().signal,
 };
+
+/** Compared as digests: Vitest's deep equality walks a multi-megabyte Buffer element by element. */
+function sha256(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
 
 function temporaryCard(bytes: Uint8Array): string {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-card-'));
@@ -45,8 +51,8 @@ describe('catalogVersions provision', () => {
     const card = temporaryCard(new Uint8Array(Buffer.from(JSON.stringify(value))));
     const extraction = await catalogVersions.extract({ cardPath: card, coreVersion: '5.5.0', apply: true }, context);
     expect(extraction.source.state).toBe('conflict');
-    expect(fs.readFileSync(sourcePath)).toEqual(before.source);
-    expect(fs.readFileSync(coverPath)).toEqual(before.cover);
+    expect(sha256(fs.readFileSync(sourcePath))).toBe(sha256(before.source));
+    expect(sha256(fs.readFileSync(coverPath))).toBe(sha256(before.cover));
   });
 
   it('plans an already applied registration as a no-op', async () => {

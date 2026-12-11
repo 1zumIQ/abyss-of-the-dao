@@ -1,8 +1,8 @@
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import {
   seedWorkshopProfileUsage,
   seedWorkshopPublisherProfile,
@@ -16,7 +16,7 @@ const targetProfileId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const adminPublisherId = `pub_v1_${'a'.repeat(32)}`;
 const targetPublisherId = `pub_v1_${'b'.repeat(32)}`;
 
-const openDatabases: WorkshopPGliteTestDatabase[] = [];
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 async function seedProfile(
   testDatabase: WorkshopPGliteTestDatabase,
@@ -34,8 +34,7 @@ async function seedProfile(
 }
 
 async function createHarness() {
-  const testDatabase = await createWorkshopPGliteTestDatabase();
-  openDatabases.push(testDatabase);
+  const testDatabase = await fileDatabase.reset();
   await seedProfile(testDatabase, adminProfileId, adminPublisherId, 'admin');
   await seedProfile(testDatabase, targetProfileId, targetPublisherId, 'target');
   return testDatabase;
@@ -49,10 +48,6 @@ async function countRows(database: PGlite, table: string): Promise<number> {
   );
   return Number(result.rows[0]?.count ?? 0);
 }
-
-afterEach(async () => {
-  await Promise.all(openDatabases.splice(0).map((database) => database.close()));
-});
 
 describe('Drizzle Workshop RBAC persistence', () => {
   it('bootstraps exactly one existing active profile and writes its audit event', async () => {
