@@ -81,12 +81,16 @@ test('Tab skips a filter group while it fades out', async ({ page }) => {
   const panel = page.locator(`id=${await toggle.getAttribute('aria-controls')}`);
   await toggle.press('Tab');
   expect(await panel.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  // Pause the exit in the commit that starts it. `animationstart` arrives a
+  // frame later, and on a loaded machine the short fade can end before then.
   await panel.evaluate((element) => {
-    element.addEventListener('animationstart', function pauseExit(event) {
-      if (event.target !== element) return;
-      element.removeEventListener('animationstart', pauseExit);
-      for (const animation of element.getAnimations()) animation.pause();
+    const observer = new MutationObserver(() => {
+      const animations = element.getAnimations();
+      if (animations.length === 0) return;
+      observer.disconnect();
+      for (const animation of animations) animation.pause();
     });
+    observer.observe(element, { attributeFilter: ['class'] });
   });
   await toggle.press('Enter');
   await expect.poll(() => panel.evaluate((element) => (
