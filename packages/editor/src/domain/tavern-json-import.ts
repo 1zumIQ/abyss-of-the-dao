@@ -21,7 +21,11 @@ import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
 } from './section-size';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
-import { regexLocalIdSchema, type WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
+import {
+  isWorkshopEntryResourceKind,
+  regexLocalIdSchema,
+  type WorkshopEntryResourceKind,
+} from '@daoyuan/domain/entry-content/resource';
 import {
   deriveTavernWorldbookImportDisplayName,
   editorEntryKind,
@@ -1103,11 +1107,17 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
   return syntaxIssue(text, error);
 }
 
+/**
+ * Measures the inline entries the import command carries. Regex and script
+ * bodies upload separately under their own size and storage limits, and the
+ * server's command budget still bounds the attachment metadata.
+ */
 function exceedsSerializedCandidateBudget(
   candidates: readonly TavernJsonImportEntryCandidateV2[],
 ): boolean {
   let bytes = 2; // JSON array brackets.
-  for (const [index, candidate] of candidates.entries()) {
+  const inline = candidates.filter(({ type }) => !isWorkshopEntryResourceKind(type));
+  for (const [index, candidate] of inline.entries()) {
     const serialized = JSON.stringify(candidate);
     bytes += utf8Encoder.encode(serialized).byteLength + (index === 0 ? 0 : 1);
     if (bytes > WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES) return true;

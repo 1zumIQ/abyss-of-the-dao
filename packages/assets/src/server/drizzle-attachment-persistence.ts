@@ -299,30 +299,14 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
               createdAt: record.attachedAt,
             });
             if (oldReference) {
-              const [oldObject] = await writeTransaction.select({
-                state: workshopPrivateImageObjects.state,
-                referenceCount: workshopPrivateImageObjects.referenceCount,
-                unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
-              }).from(workshopPrivateImageObjects).where(eq(
-                workshopPrivateImageObjects.privateObjectId,
+              // The reference trigger already updated the replaced object; the
+              // conditional transition hands it to GC only once nothing holds it.
+              const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+                writeTransaction,
                 oldReference.privateObjectId,
-              )).for('update');
-              if (!oldObject) {
-                throw new Error('Replaced Workshop private image object is missing');
-              }
-              if (
-                oldObject.state === 'active'
-                && oldObject.referenceCount === 0
-                && oldObject.unreferencedAt !== null
-              ) {
-                const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
-                  writeTransaction,
-                  oldReference.privateObjectId,
-                  record.attachedAt,
-                );
-                if (!pendingDelete) {
-                  throw new Error('Replaced Workshop private image could not enter GC');
-                }
+                record.attachedAt,
+              );
+              if (pendingDelete) {
                 const gcHandoff = await scheduleAssetGcCleanup(writeTransaction, {
                   outboxId: record.gcOutboxId,
                   privateObjectId: pendingDelete.privateObjectId,

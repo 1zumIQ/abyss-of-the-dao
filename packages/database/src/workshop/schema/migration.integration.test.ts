@@ -792,10 +792,19 @@ describe('Workshop PostgreSQL foundation', () => {
       where private_object_id = '${privateObjectId}'
     `)).rejects.toMatchObject(guardTriggerRejection('workshop_reject_row_update'));
 
+    // The CHECK runs per statement; rolling back skips the deferred ledger check.
+    await database.exec(`
+      begin;
+      update workshop_profile_usage
+      set unpublished_private_blob_bytes = 536870911,
+          private_blob_reserved_bytes = 1
+      where profile_id = '${profileId}';
+      rollback;
+    `);
     await expect(database.exec(`
       update workshop_profile_usage
-      set unpublished_private_blob_bytes = 134217728,
-          private_blob_reserved_bytes = 1
+      set unpublished_private_blob_bytes = 536870911,
+          private_blob_reserved_bytes = 2
       where profile_id = '${profileId}'
     `)).rejects.toMatchObject(checkViolation('workshop_profile_usage_private_blob_total_range'));
   });
@@ -1015,7 +1024,7 @@ describe('Workshop PostgreSQL foundation', () => {
         'sha256:${regexSha256}', '${regexSha256}', 'application/json',
         'entry-content-canonical-json-v1', 512, 2
       )
-    `)).rejects.toMatchObject(guardTriggerRejection('workshop_validate_private_image_insert'));
+    `)).rejects.toMatchObject(checkViolation('workshop_private_images_kind_pathname'));
     await expect(database.exec(`
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,

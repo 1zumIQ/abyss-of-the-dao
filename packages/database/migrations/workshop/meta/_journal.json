@@ -288,6 +288,13 @@
       "when": 1796869253282,
       "tag": "20261210022053_backfill_release_retained_private_quota",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796975320590,
+      "tag": "20261211074840_contract_private_storage_quota",
+      "breakpoints": true
     }
   ]
 }

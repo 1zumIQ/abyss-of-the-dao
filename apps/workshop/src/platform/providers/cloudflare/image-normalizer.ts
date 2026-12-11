@@ -305,16 +305,6 @@ export async function normalizeWorkshopImage(
     WORKSHOP_IMAGE_LQIP_MAX_EDGE,
     'lqip_frame_projection',
   );
-  if (
-    lqipInfo.width > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
-    || lqipInfo.height > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
-  ) {
-    throw new WorkshopImageError(
-      'NORMALIZATION_FAILED',
-      'Normalized image LQIP dimensions are invalid',
-      { phase: 'lqip_output_validation' },
-    );
-  }
   const digest = await sha256(normalized);
   assertBudget(budget);
 

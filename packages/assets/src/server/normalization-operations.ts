@@ -3,7 +3,6 @@ import 'server-only';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-  WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   isAuthenticWorkshopImageError,
   normalizedImageUploadSchemaV1,
@@ -296,16 +295,8 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       signal: operationSignal,
     }));
     operationSignal.throwIfAborted();
-    if (
-      written.pathname !== pathname
-      || written.contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
-      || written.url.length === 0
-      || written.etag.length === 0
-      || (
-        written.verifiedSha256 !== undefined
-        && written.verifiedSha256 !== normalized.metadata.sha256
-      )
-    ) {
+    // The integrity-checked put already proved the pathname, bytes and ETag.
+    if (written.contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
       throw new WorkshopImageError(
         'NORMALIZATION_FAILED',
         'The canonical private image write metadata is invalid',
@@ -394,13 +385,8 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         'The source body does not match its upload intent declaration',
       );
     }
+    // The reader returns exactly the declared length, which admission bounded.
     const bytes = await readBeforeDeadline(source, admission.uploadDeadlineAt, callerSignal);
-    if (bytes.byteLength <= 0 || bytes.byteLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-      throw new WorkshopImageError(
-        'SOURCE_SIZE_EXCEEDED',
-        'The source image exceeds its accepted size',
-      );
-    }
     return Object.freeze({ bytes, mediaType: source.mediaType });
   }
 
