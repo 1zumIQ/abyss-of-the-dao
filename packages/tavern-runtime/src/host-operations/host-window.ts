@@ -81,7 +81,8 @@ export function findTavernOwnerWindow(frameWindow: Window): Window | null {
     if (findSillyTavern(current) !== null) owner = current;
     if (current.parent === current) break;
     try {
-      void current.parent.document;
+      // Reading a cross-origin parent's document throws, which ends the search.
+      void Reflect.get(current.parent, 'document');
       current = current.parent;
     } catch {
       break;

@@ -87,12 +87,13 @@ export function prepareTemplateMarkdown(source: string): {
           // An unresolved template is display text, never a navigable/fetchable URL.
           if (node.url.includes(prefix)) {
             node.url = '';
-            if (node.type === 'link') node.data = { hName: 'span', hProperties: { href: null } };
+            // An undefined property is dropped from the rendered element, as `null` is.
+            if (node.type === 'link') node.data = { hName: 'span', hProperties: { href: undefined } };
           }
           if (node.title) node.title = restore(node.title);
         }
         if (node.type === 'linkReference' && dynamicDefinitions.has(node.identifier)) {
-          node.data = { hName: 'span', hProperties: { href: null } };
+          node.data = { hName: 'span', hProperties: { href: undefined } };
         }
       });
     };
