@@ -133,7 +133,9 @@ describes the Preview inputs. The Notification Worker's local development reads
 Wiki's `.env.local`; its deployments read
 [`.env.cloudflare.<target>`](./apps/notification-worker/.env.cloudflare.example).
 Example files contain placeholders that must be filled with development/Preview
-values.
+values. Where one of these files is missing, development reads the template's
+empty names from same-named environment variables; cloud setup writes the files
+from them (see [cloud development](./docs/operations/cloud-development.md#full-five-zone-development)).
 
 ```bash
 pnpm start                                  # Background: all zones plus readiness; ports 3000–3004
@@ -154,7 +156,9 @@ local origins of all five, so its rewrites to zones that are not running fail.
 
 Turbo passes the standard proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`,
 `ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`) through `globalPassThroughEnv`; never
-commit proxy values or credentials.
+commit proxy values or credentials. It also passes `PLAYWRIGHT_BROWSERS_PATH`, so
+browser tasks find browsers that an environment installed outside Playwright's
+default cache.
 
 Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App

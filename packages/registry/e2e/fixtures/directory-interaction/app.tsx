@@ -1,5 +1,6 @@
 import { Profiler, useCallback, useMemo, useState } from 'react';
-import { createRoot } from 'react-dom/client';
+// The production build that keeps <Profiler> timings for the commit report.
+import { createRoot } from 'react-dom/profiling';
 
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';

@@ -40,30 +40,6 @@ zone_ready() {
   printf '%s' "$headers" | tr -d '\r' | grep -qi "^x-daoyuan-zone:[[:space:]]*$zone$"
 }
 
-write_loopback_files() {
-  local zone="$1"
-  if [[ "$zone" == 'wiki' || "$zone" == 'workshop' || "$zone" == 'notifications' ]]; then
-    if [[ ! -f "$AGENT_ENV_ROOT/apps/wiki/.env.local" ]]; then
-      agent_log 'creating apps/wiki/.env.local with non-secret loopback settings'
-      cat >"$AGENT_ENV_ROOT/apps/wiki/.env.local" <<'EOF'
-DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare
-DAOYUAN_ENVIRONMENT=development
-DAOYUAN_AUTH_ORIGIN=http://127.0.0.1:3000
-NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000
-NEXT_PUBLIC_CANONICAL_ORIGIN=http://127.0.0.1:3000
-DAOYUAN_ENABLE_AGENT_FRIENDLY=true
-EOF
-    fi
-  fi
-  if [[ "$zone" == 'workshop' && ! -f "$AGENT_ENV_ROOT/apps/workshop/.env.cloudflare.development" ]]; then
-    agent_log 'creating apps/workshop/.env.cloudflare.development with loopback origins'
-    cat >"$AGENT_ENV_ROOT/apps/workshop/.env.cloudflare.development" <<'EOF'
-DAOYUAN_AUTH_ORIGIN=http://127.0.0.1:3000
-PUBLIC_SITE_ORIGIN=http://127.0.0.1:3000
-EOF
-  fi
-}
-
 all_zones_ready() {
   local zone
   for zone in "$@"; do
@@ -123,7 +99,6 @@ start_services() {
   local zone pid started_pid=''
   for zone in "${zones[@]}"; do
     zone_port "$zone" >/dev/null
-    write_loopback_files "$zone"
     arguments+=("--zone=$zone")
   done
   if [[ "$clean" == 'true' ]]; then

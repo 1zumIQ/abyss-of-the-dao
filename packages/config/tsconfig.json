@@ -4,5 +4,5 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "tsBuildInfoFile": "../../node_modules/.tmp/config-tsconfig.tsbuildinfo"
   },
-  "include": ["development-ports.ts", "testing/**/*.ts"]
+  "include": ["development-ports.ts", "local-environment.ts", "testing/**/*.ts"]
 }
