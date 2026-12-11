@@ -1,8 +1,8 @@
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
+  useWorkshopPGliteFileDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import {
   readWorkshopTestExpectedMigrationJournal,
@@ -32,8 +32,10 @@ const imageUploadPeakReservationBytes = (declaredByteLength: number) =>
 let database: PGlite;
 let testDatabase: WorkshopPGliteTestDatabase;
 
+const fileDatabase = useWorkshopPGliteFileDatabase();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
   await database.exec(`
     insert into workshop_publisher_profiles (
@@ -73,10 +75,6 @@ beforeEach(async () => {
       '${packageRecordId}', '${workItemId}', '${profileId}', 29
     );
   `);
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('Workshop PostgreSQL foundation', () => {

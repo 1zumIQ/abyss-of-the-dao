@@ -7,10 +7,10 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
+  useWorkshopPGliteFileDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
@@ -51,7 +51,7 @@ type Harness = Readonly<{
   service: ReturnType<typeof createWorkshopPublisherAdministrationService>;
 }>;
 
-const openDatabases: WorkshopPGliteTestDatabase[] = [];
+const fileDatabase = useWorkshopPGliteFileDatabase();
 
 async function seedProfile(
   testDatabase: WorkshopPGliteTestDatabase,
@@ -71,8 +71,7 @@ async function seedProfile(
 async function createHarness(
   options: Readonly<{ withAdmin?: boolean }> = {},
 ): Promise<Harness> {
-  const testDatabase = await createWorkshopPGliteTestDatabase();
-  openDatabases.push(testDatabase);
+  const testDatabase = await fileDatabase.reset();
   await seedProfile(testDatabase, adminProfileId, adminPublisherId, 'admin-user');
   await seedProfile(testDatabase, targetProfileId, targetPublisherId, 'target-user');
   await seedProfile(testDatabase, secondAdminProfileId, secondAdminPublisherId, 'second-admin');
@@ -178,10 +177,6 @@ async function seedReleaseHistoryRelease(
     ]);
   });
 }
-
-afterEach(async () => {
-  await Promise.all(openDatabases.splice(0).map((database) => database.close()));
-});
 
 describe('Drizzle Workshop publisher administration', () => {
   it('grants a role with CAS, immutable before/after audit, and exact idempotency', async () => {
