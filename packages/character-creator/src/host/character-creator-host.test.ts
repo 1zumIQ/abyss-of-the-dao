@@ -477,6 +477,43 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     if (kind === 'generated') expect(f.modelRequests[0]?.[0]).toContain('身份: 游方散修');
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
+  it.each(['null inactive variables', 'empty swipe_info', 'header without chat_metadata'] as const)('starts from a saved chat shape Tavern accepts: %s', async (shape) => {
+    const f = await hostFixture();
+    // Tavern Helper leaves an unwritten swipe's slot null; Tavern fills absent swipe_info slots and metadata on load.
+    if (shape === 'null inactive variables') (f.context.chat[0]!.variables as unknown[])[1] = null;
+    if (shape === 'empty swipe_info') f.context.chat[0]!.swipe_info = [];
+    await f.context.saveChat();
+    if (shape === 'header without chat_metadata') f.replaceSavedChat([{ user_name: 'Player' }, ...f.server().slice(1)]);
+    await f.host.start(f.draft, 4);
+    const saved = f.server() as [unknown, OpeningMessage, OpeningMessage];
+    expect(saved).toHaveLength(3);
+    expect(saved[1]).toHaveProperty(['extra', OPENING_OWNERSHIP_KEY]);
+    if (shape === 'empty swipe_info') expect(saved[1].swipe_info).toEqual([]);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('resumes a saved setup without reading or recreating a guide the player deleted', async () => {
+    const f = await hostFixture();
+    const pending = await leaveAwaitingGeneration(f);
+    f.books.delete(pending.worldbookName);
+    const reads = vi.spyOn(f.adapter, 'readWorldbook');
+    await f.host.resume();
+    expect(reads).not.toHaveBeenCalled();
+    expect(f.books.has(pending.worldbookName)).toBe(false);
+    expect(f.server()).toHaveLength(3);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('invalidates a session that started without a target once the chat changes', async () => {
+    const f = await hostFixture();
+    Object.assign(f.context, { characterId: undefined });
+    const session = await createCharacterCreatorSession(f.adapter, window);
+    expect(session.target).toBeNull();
+    const events: string[] = [];
+    session.subscribe((event) => { events.push(event.type); });
+    Object.assign(f.context, { characterId: 0 });
+    f.notifyCurrentChat();
+    expect(events).toContain('target-changed');
+    session.dispose(); f.host.dispose();
+  });
   it('reads an opening without validating later chat messages it never uses', async () => {
     const f = await hostFixture();
     const before = f.adapter.capture();
@@ -1356,7 +1393,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern opening start failed'), expect.anything());
     } else expect(errors).not.toHaveBeenCalled();
   });
-  it.each(['single-message', 'two-message'] as const)('keeps concurrent entries when splitting a legacy guide during %s recovery', async (layout) => {
+  // Only single-message attempts wrote legacy guides; two-message openings need no guide maintenance.
+  it.each(['single-message'] as const)('keeps concurrent entries when splitting a legacy guide during %s recovery', async (layout) => {
     const additions = {
       '1': { uid: 1, content: '占用下一个编号' },
       '999': { uid: 999, comment: '用户并发条目', content: '保留内容' },
@@ -1792,7 +1830,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.server()[1]).toMatchObject({ extra: { otherExtension: '重试前更新的附加数据' } });
     expect(f.books.get(old.worldbookName)).toEqual({ entries: {} }); f.host.dispose();
   });
-  it('preserves newer server data while resuming and unbinding an interrupted opening book', async () => {
+  it('preserves newer server data and the player\'s book bindings while resuming an interrupted opening', async () => {
     const errors = captureConsoleErrors();
     const f = await hostFixture(); const writeWorldbook = f.adapter.writeWorldbook;
     const lost = new Error('Worldbook save result lost');
@@ -1819,8 +1857,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect((f.server()[0] as { chat_metadata: object }).chat_metadata).not.toHaveProperty('world_info');
     expect(f.server()[1]).toMatchObject({ mes: expect.stringContaining('身份: 游方散修'),
       extra: { otherExtension: '服务端新附加数据' }, variables: [{ otherExtension: '服务端新变量' }, {}] });
-    expect(f.bindings.global).toEqual(['unrelated-global']);
-    expect(f.bindings.character).toEqual({ primary: 'main-card', additional: ['unrelated-character'] });
+    expect(f.bindings.global).toEqual(['unrelated-global', pending.worldbookName]);
+    expect(f.bindings.character).toEqual({ primary: 'main-card', additional: ['unrelated-character', pending.worldbookName] });
     expect(f.context.chatMetadata).not.toHaveProperty('world_info');
     expect(f.context.chatMetadata).toHaveProperty('lastInContextMessageId', 0);
     expect(f.host.pending()).toBeNull();
@@ -2267,7 +2305,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.server()).toEqual(persisted); expect([...f.books.entries()]).toEqual(books);
     expect(f.state.reloads).toBe(0); resumed.dispose();
   });
-  it('clears completed pending without saving stale chat memory while maintaining its bound book', async () => {
+  it('clears completed pending without saving stale chat memory or changing its book bindings', async () => {
     const f = await hostFixture(); await leaveCompletedPending(f);
     const pending = f.host.pending()!;
     f.context.chatMetadata.world_info = pending.worldbookName;
@@ -2286,8 +2324,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await f.host.resume();
     expect(f.host.pending()).toBeNull(); expect(f.server()).toEqual(persisted);
     expect(f.state.reloads).toBe(0);
-    expect(f.bindings.global).toEqual(['unrelated-global']);
-    expect(f.bindings.character).toEqual({ primary: 'main-card', additional: ['unrelated-character'] });
+    expect(f.bindings.global).toEqual(['unrelated-global', pending.worldbookName]);
+    expect(f.bindings.character).toEqual({ primary: 'main-card', additional: ['unrelated-character', pending.worldbookName] });
     f.host.dispose();
   });
   it.each(['missing', 'content', 'ownership', 'retained content', 'delete entries'])('finishes completed pending after user edits: %s', async (edit) => {
@@ -2614,41 +2652,6 @@ describe('opening operation lifetimes', () => {
     if (field === 'characterId') Object.assign(f.context, { characterId: value });
     else Object.assign(f.context.characters[0]!, { chat: value });
     expect(f.adapter.identifyTarget).toThrow(expect.objectContaining({ name: 'CreatorError', message: expect.stringContaining(`chatState.${field} unavailable`) }));
-    f.host.dispose();
-  });
-
-  it.each([false, true])('preserves the character binding after target loss during global unlinking (restored before catch: %s)', async (restored) => {
-    const f = await hostFixture();
-    const errors = captureConsoleErrors();
-    const warnings = vi.spyOn(console, 'warn');
-    const save = f.adapter.saveChat;
-    f.adapter.saveChat = async (...args) => {
-      await save(...args);
-      if (Object.hasOwn(f.context.chat[0]!.extra, OPENING_OWNERSHIP_KEY)) {
-        const guide = f.host.pending()!.worldbookName;
-        f.bindings.global.push(guide);
-        f.bindings.character.additional.push(guide);
-      }
-    };
-    const saves = vi.spyOn(f.context, 'saveChat');
-    const unlinkGlobal = f.helper.rebindGlobalWorldbooks;
-    vi.spyOn(f.helper, 'rebindGlobalWorldbooks').mockImplementationOnce(async (names) => {
-      await unlinkGlobal(names);
-      saves.mockClear();
-      if (restored) vi.spyOn(f.context, 'getCurrentChatId').mockReturnValueOnce(undefined);
-      else Object.assign(f.context.characters[0]!, { chat: undefined });
-    });
-
-    const error = await f.host.start(f.draft, 4).catch((failure: unknown) => failure);
-    const report = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'start-opening', outcome: 'opening-pending' });
-    expect(report).toMatchObject({ ...TARGET_UNAVAILABLE, reason: 'creator' });
-    const pending = f.host.pending()!;
-    expect((await createOpeningRecoveryStore(window, openingDraftKey(pending.target)).load())?.pending).toEqual(pending);
-    expect(saves).not.toHaveBeenCalled();
-    expect(f.bindings.global).toEqual(['unrelated-global']);
-    expect(f.bindings.character.additional).toContain(pending.worldbookName);
-    expect(warnings).not.toHaveBeenCalled();
-    expect(errors).not.toHaveBeenCalled();
     f.host.dispose();
   });
 

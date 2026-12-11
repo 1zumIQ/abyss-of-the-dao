@@ -5,6 +5,7 @@ import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { extractOpeningSourceData } from './extract';
 
 export { extractOpeningSourceData };
+export { OPENING_CREATOR_GREETING } from '@daoyuan/card-data/opening/contracts';
 import { openingBuiltinSnapshotSchema } from '@daoyuan/card-data/opening/contracts';
 
 const builtinDataPath = fileURLToPath(new URL('../builtin-data.json', import.meta.url));
