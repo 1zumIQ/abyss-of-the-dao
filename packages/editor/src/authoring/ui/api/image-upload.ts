@@ -15,8 +15,7 @@ import {
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
-  workshopSourceImageDeclarationSchema,
-  workshopSourceImageMetadataSchema,
+  workshopSourceImageMediaTypeSchema,
   type AttachedNormalizedImageV1,
   type NormalizedImageUploadV1,
 } from '@daoyuan/domain/assets';
@@ -58,46 +57,28 @@ async function cancelImageUploadBestEffort(uploadIntentId: string): Promise<void
   ));
 }
 
+/** Early browser feedback; the Worker inspects the uploaded bytes authoritatively. */
 async function validateSourceImageBeforeUpload(file: File): Promise<void> {
-  const declaration = workshopSourceImageDeclarationSchema.safeParse({
-    byteLength: file.size,
-    mimeType: file.type,
-  });
-  if (!declaration.success) {
-    if (file.size <= 0) {
-      throw new WorkshopAuthoringValidationError('IMAGE_EMPTY');
-    }
-    if (file.size > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-      throw new WorkshopAuthoringValidationError('IMAGE_TOO_LARGE');
-    }
+  if (file.size <= 0) throw new WorkshopAuthoringValidationError('IMAGE_EMPTY');
+  if (file.size > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
+    throw new WorkshopAuthoringValidationError('IMAGE_TOO_LARGE');
+  }
+  if (!workshopSourceImageMediaTypeSchema.safeParse(file.type).success) {
     throw new WorkshopAuthoringValidationError('IMAGE_TYPE_UNSUPPORTED');
   }
-
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
   } catch (error) {
     throw new WorkshopAuthoringValidationError('IMAGE_DIMENSIONS_UNREADABLE', undefined, { cause: error });
   }
-  try {
-    const metadata = workshopSourceImageMetadataSchema.safeParse({
-      ...declaration.data,
-      width: bitmap.width,
-      height: bitmap.height,
-    });
-    if (metadata.success) return;
-    if (
-      bitmap.width > WORKSHOP_SOURCE_IMAGE_MAX_EDGE
-      || bitmap.height > WORKSHOP_SOURCE_IMAGE_MAX_EDGE
-    ) {
-      throw new WorkshopAuthoringValidationError('IMAGE_EDGE_TOO_LARGE');
-    }
-    if (bitmap.width * bitmap.height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
-      throw new WorkshopAuthoringValidationError('IMAGE_PIXEL_COUNT_TOO_LARGE');
-    }
-    throw new WorkshopAuthoringValidationError('IMAGE_METADATA_INVALID');
-  } finally {
-    bitmap.close();
+  const { width, height } = bitmap;
+  bitmap.close();
+  if (width > WORKSHOP_SOURCE_IMAGE_MAX_EDGE || height > WORKSHOP_SOURCE_IMAGE_MAX_EDGE) {
+    throw new WorkshopAuthoringValidationError('IMAGE_EDGE_TOO_LARGE');
+  }
+  if (width * height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
+    throw new WorkshopAuthoringValidationError('IMAGE_PIXEL_COUNT_TOO_LARGE');
   }
 }
 

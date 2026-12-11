@@ -46,3 +46,23 @@ export async function lockWorkshopPackageUsage(
   if (usageRows.length !== profileIds.length) return null;
   return new Map(usageRows.map(({ profileId, ...usage }) => [profileId, usage]));
 }
+
+/**
+ * Locks one profile's usage row before a change to its content allocation.
+ * Null means the profile has no usage ledger.
+ */
+export async function lockWorkshopProfileUsage(
+  transaction: WorkshopDatabaseTransaction,
+  profileId: string,
+): Promise<LockedWorkshopPackageUsage | null> {
+  const [usage] = await transaction
+    .select({
+      unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
+      unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
+      privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
+    })
+    .from(workshopProfileUsage)
+    .where(eq(workshopProfileUsage.profileId, profileId))
+    .for('update');
+  return usage ?? null;
+}

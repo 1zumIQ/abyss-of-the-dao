@@ -9,6 +9,7 @@ import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   isAuthenticWorkshopImageError,
+  type BeginImageUploadCommandV1,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
 import {
@@ -325,7 +326,7 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
   });
   return Object.freeze({
     normalizationPersistence,
-    async beginUpload(uploadActor: WorkshopActor, command: unknown) {
+    async beginUpload(uploadActor: WorkshopActor, command: BeginImageUploadCommandV1) {
       const handoffCount = deferredCleanupOutboxIds.length;
       const response = await upload.beginUpload(requestFor(uploadActor), command);
       return Object.freeze({
@@ -406,6 +407,31 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
     const error: unknown = await attempt.catch(cause => cause);
     expect(error).toMatchObject({ code: 'DRAFT_NOT_EDITABLE' });
     expect(isExpectedRejection(error)).toBe(expected);
+  });
+
+  it('releases the source bytes an intent begun before the output-only reservation held', async () => {
+    const claimedAt = await seedReservedIntent('image', packageRecordId);
+    const claim = await inTransaction(tx => createDrizzleWorkshopImageNormalizationPersistence(drafts.port)
+      .claimNormalization(tx, {
+        actor,
+        environment: 'preview',
+        uploadIntentId,
+        claimedAt,
+        receivedByteLength: 1,
+        receivedMediaType: 'image/png',
+      })).then(unwrapImagePersistenceResult);
+    expect(claim.kind).toBe('claimed');
+    await expect(database.query(`
+      select i.reserved_bytes, u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [uploadIntentId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        reserved_bytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+        usage_reserved: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      }],
+    });
   });
 
   it('returns an expected missing-intent rejection when normalization cleanup loses the intent', async () => {
@@ -534,7 +560,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
     `, [begun.data.uploadIntentId, adminProfileId], { rowMode: 'object' })).resolves.toMatchObject({
       rows: [{
         owner_profile_id: profileId,
-        owner_reserved: 1_024 + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+        owner_reserved: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
         admin_reserved: 0,
       }],
     });
@@ -553,7 +579,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
     });
   });
 
-  it('creates one three-minute peak reservation and authorizes the exact declaration', async () => {
+  it('reserves only the normalized output for three minutes and authorizes the exact declaration', async () => {
     const currentTime = new Date('2029-01-01T00:00:00.000Z');
     const replayUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37101';
     const replayPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37102';
@@ -620,7 +646,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
     expect(intent.rows[0]).toEqual({
       state: 'reserved',
       declared_media_type: 'image/png',
-      reserved_bytes: 1_024 + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      reserved_bytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
       upload_deadline_at: uploadDeadlineAt,
       quota_released_at: null,
     });
@@ -628,9 +654,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       select private_blob_reserved_bytes as reserved_bytes
       from workshop_profile_usage where profile_id = $1
     `, [profileId], { rowMode: 'object' });
-    expect(Number(usage.rows[0]?.reserved_bytes)).toBe(
-      1_024 + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-    );
+    expect(Number(usage.rows[0]?.reserved_bytes)).toBe(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES);
     const expiry = await database.query<{
       topic: string;
       aggregate_id: string;

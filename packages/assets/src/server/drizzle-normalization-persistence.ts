@@ -4,7 +4,6 @@ import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
   WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
-  WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
 } from '@daoyuan/domain/assets';
@@ -196,12 +195,10 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
         .where(eq(workshopPrivateImageObjects.privateObjectId, intent.privateObjectId))
         .for('update');
       if (existingObject) return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      const expectedReservedBytes = intent.declaredByteLength
-        + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-      if (
-        intent.reservedBytes !== expectedReservedBytes
-        || usage.privateBlobReservedBytes < intent.declaredByteLength
-      ) {
+      // Begin reserves the normalized output allowance; an intent begun before
+      // that change also reserved its source bytes, which the claim releases.
+      const releasedSourceBytes = intent.reservedBytes - WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+      if (usage.privateBlobReservedBytes < releasedSourceBytes) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
       await transaction.execute(sql`select pg_advisory_xact_lock(${NORMALIZATION_CAPACITY_LOCK_KEY})`);
@@ -234,11 +231,12 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
       if (!claimed) {
         throw new Error('Workshop normalization claim lost its intent lock');
       }
-      await transaction.update(workshopProfileUsage).set({
-        privateBlobReservedBytes:
-          usage.privateBlobReservedBytes - intent.declaredByteLength,
-        updatedAt: record.claimedAt,
-      }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
+      if (releasedSourceBytes > 0) {
+        await transaction.update(workshopProfileUsage).set({
+          privateBlobReservedBytes: usage.privateBlobReservedBytes - releasedSourceBytes,
+          updatedAt: record.claimedAt,
+        }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
+      }
 
       return success(Object.freeze({
         kind: 'claimed' as const,
@@ -278,13 +276,9 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
       ) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
-      const nextReserved = usage.privateBlobReservedBytes
-        - WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-      const nextPrivate = usage.unpublishedPrivateBlobBytes + record.metadata.byteLength;
-      if (nextPrivate + nextReserved > WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES) {
-        return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
-      }
-      await transaction.insert(workshopPrivateImageObjects).values({
+      // The reserved allowance bounds every normalized image, so replacing it
+      // with the actual bytes cannot raise the author's total.
+      const [planned] = await transaction.insert(workshopPrivateImageObjects).values({
         privateObjectId: record.claim.privateObjectId,
         sourceUploadIntentId: record.claim.uploadIntentId,
         ownerProfileId: record.claim.ownerProfileId,
@@ -302,10 +296,13 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
         blurDataUrl: record.metadata.blurDataURL,
         createdAt: record.plannedAt,
         updatedAt: record.plannedAt,
-      });
+      }).returning();
+      if (!planned) throw new Error('Workshop normalized image plan returned no object');
       await transaction.update(workshopProfileUsage).set({
-        privateBlobReservedBytes: nextReserved,
-        unpublishedPrivateBlobBytes: nextPrivate,
+        privateBlobReservedBytes:
+          usage.privateBlobReservedBytes - WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+        unpublishedPrivateBlobBytes:
+          usage.unpublishedPrivateBlobBytes + record.metadata.byteLength,
         updatedAt: record.plannedAt,
       }).where(eq(workshopProfileUsage.profileId, record.claim.ownerProfileId));
       if (!await transferIntentReservation(
@@ -316,11 +313,7 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
       )) {
         throw new Error('Workshop normalized image plan lost its reservation transfer');
       }
-      const [planned] = await transaction
-        .select()
-        .from(workshopPrivateImageObjects)
-        .where(eq(workshopPrivateImageObjects.privateObjectId, record.claim.privateObjectId));
-      return planned ? success(mapPrivateObject(planned)) : failure('NORMALIZATION_FAILED');
+      return success(mapPrivateObject(planned));
     },
 
     async finalizeNormalization(transaction, record) {
@@ -329,18 +322,8 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
       }
       const intent = await lockClaimIntent(transaction, record.claim);
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      const [deadline] = await transaction.select({
-        open: sql<boolean>`
-          ${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()
-        `,
-      }).from(workshopImageUploadIntents).where(eq(
-        workshopImageUploadIntents.uploadIntentId,
-        intent.uploadIntentId,
-      )).limit(1);
-      if (
-        record.completedAt >= intent.uploadDeadlineAt
-        || deadline?.open !== true
-      ) {
+      // markIntentReady rechecks the deadline against database time.
+      if (record.completedAt >= intent.uploadDeadlineAt) {
         return rejection('UPLOAD_INTENT_EXPIRED');
       }
       const [object] = await transaction

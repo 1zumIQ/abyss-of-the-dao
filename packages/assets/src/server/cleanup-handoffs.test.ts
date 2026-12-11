@@ -132,7 +132,7 @@ describe('Workshop image asset request cleanup handoffs', () => {
       actor,
       declaredByteLength: 128,
       declaredMediaType: 'image/png',
-      reservedBytes: 128 + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      reservedBytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
       createdAt,
       uploadDeadlineAt,
       expiryOutboxId,

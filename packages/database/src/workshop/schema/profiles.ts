@@ -15,6 +15,10 @@ import {
 import { workshopProfileStatus, workshopRole, workshopRoleGrantSource } from './enums';
 import { jsSafeNonnegativeIntegerCheck } from './shared';
 
+// The PostgreSQL copy of the author private storage quota in
+// @daoyuan/domain/assets; shipped migrations keep the earlier values.
+const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 512 * 1024 * 1024;
+
 /**
  * The row lock for serializing against a Profile's status and roles. It does not
  * block the KEY SHARE lock of a foreign key check, so a transaction inserting a
@@ -103,21 +107,16 @@ export const workshopProfileUsage = pgTable('workshop_profile_usage', {
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
   check(
-    'workshop_profile_usage_private_blob_reserved_bytes_range',
-    sql`${table.privateBlobReservedBytes} between 0 and 134217728`,
-  ),
-  check(
     'workshop_profile_usage_unpublished_content_bytes_range',
     sql`${table.unpublishedContentBytes} between 0 and 8388608`,
   ),
-  check(
-    'workshop_profile_usage_unpublished_private_blob_bytes_range',
-    sql`${table.unpublishedPrivateBlobBytes} between 0 and 134217728`,
-  ),
+  // The quota caps the sum, which also bounds each nonnegative counter.
   check(
     'workshop_profile_usage_private_blob_total_range',
-    sql`${table.unpublishedPrivateBlobBytes}
-      + ${table.privateBlobReservedBytes} <= 134217728`,
+    sql`${table.unpublishedPrivateBlobBytes} >= 0
+      and ${table.privateBlobReservedBytes} >= 0
+      and ${table.unpublishedPrivateBlobBytes} + ${table.privateBlobReservedBytes}
+        <= ${sql.raw(String(WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES))}`,
   ),
 ]);
 

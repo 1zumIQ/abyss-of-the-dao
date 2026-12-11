@@ -4,6 +4,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
   workshopDraftEntryContentReferences,
+  workshopImageUploadIntents,
   workshopPrivateImageObjects,
   workshopProfileUsage,
   workshopReleaseEntryContentReferences,
@@ -23,7 +24,7 @@ import {
 } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
 
-import { ENTRY_RESOURCE_KIND, entryContentObjectHeldByReadyUpload, entryUuid } from './drizzle-entry-content-primitives';
+import { ENTRY_RESOURCE_KIND, entryUuid } from './drizzle-entry-content-primitives';
 import { lockMaintenanceLedgers } from './drizzle-persistence-primitives';
 import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
 
@@ -76,9 +77,22 @@ export async function scheduleReleasedEntryContentObjects(
     ))
     .orderBy(asc(workshopPrivateImageObjects.privateObjectId))
     .for('update');
+  if (objects.length === 0) return outboxIds;
+  // Read after taking the object locks, which upload resolution also takes: a
+  // ready upload resolved to an object may still attach it.
+  const held = new Set((await transaction
+    .select({ privateObjectId: workshopImageUploadIntents.resolvedPrivateObjectId })
+    .from(workshopImageUploadIntents)
+    .where(and(
+      inArray(
+        workshopImageUploadIntents.resolvedPrivateObjectId,
+        objects.map(({ privateObjectId }) => privateObjectId),
+      ),
+      eq(workshopImageUploadIntents.state, 'ready'),
+    ))).map(({ privateObjectId }) => privateObjectId));
   for (const object of objects) {
     const { privateObjectId } = object;
-    if (await entryContentObjectHeldByReadyUpload(transaction, privateObjectId)) continue;
+    if (held.has(privateObjectId)) continue;
     const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
       transaction,
       privateObjectId,

@@ -5,17 +5,9 @@ import {
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   attachNormalizedImageBodySchemaV1,
-  attachNormalizedImageCommandSchemaV1,
-  attachedNormalizedImageSchemaV1,
   beginImageUploadCommandCodec,
-  begunImageUploadSchemaV1,
   cancelImageUploadBodySchemaV1,
-  cancelImageUploadCommandSchemaV1,
-  cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
-  getPrivateImagePreviewCommandSchemaV1,
-  normalizeImageUploadCommandSchemaV1,
-  normalizedImageUploadSchemaV1,
   workshopImageUploadIntentIdSchema,
   workshopPrivateImageObjectIdSchema,
   workshopSourceImageMediaTypeSchema,
@@ -42,18 +34,13 @@ import type {
 } from '@daoyuan/assets/server/entry-content-operations';
 import {
   attachEntryContentBodySchemaV1,
-  attachEntryContentCommandSchemaV1,
-  attachedEntryContentSchemaV1,
   beginEntryContentUploadCommandCodec,
-  begunEntryContentUploadSchemaV1,
-  uploadEntryContentCommandSchemaV1,
-  uploadedEntryContentSchemaV1,
 } from '@daoyuan/domain/assets/entry-content';
 import {
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
   WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
 } from '@daoyuan/domain/entry-content/resource';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
@@ -182,15 +169,12 @@ async function readCommand<Command>(
   return { ok: true, command: body.value };
 }
 
-function assembleCommand<Command>(
-  schema: z.ZodType<Command>,
-  body: Readonly<{ schemaVersion: 1; data: object }>,
-  locator: object,
-): Command {
-  return schema.parse({
-    schemaVersion: body.schemaVersion,
-    data: { ...body.data, ...locator },
-  });
+/** Joins a decoded body with its decoded route locator; both were validated. */
+function assembleCommand<Data extends object, Locator extends object>(
+  body: Readonly<{ schemaVersion: 1; data: Data }>,
+  locator: Locator,
+) {
+  return { schemaVersion: body.schemaVersion, data: { ...body.data, ...locator } };
 }
 
 function disabled(dependencies: WorkshopAssetHandlerDependencies<unknown>): Response | null {
@@ -332,7 +316,7 @@ export function createWorkshopAssetUploadHttpHandlers(
         parsed.command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(begunImageUploadSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         status: 201,
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
@@ -361,10 +345,10 @@ export function createWorkshopAssetNormalizationHttpHandler(
     if (!hasNoQueryParameters(request)) {
       return workshopAssetError('INVALID_REQUEST', 400);
     }
-    const command = normalizeImageUploadCommandSchemaV1.parse({
-      schemaVersion: 1,
+    const command = {
+      schemaVersion: 1 as const,
       data: { uploadIntentId: parameters.uploadIntentId },
-    });
+    };
     return respondAssetRoute(dependencies, request, 'normalize_upload', async () => {
       const result = await operations().normalizeUpload(
         request,
@@ -372,7 +356,7 @@ export function createWorkshopAssetNormalizationHttpHandler(
         () => openRequestImageSource(request),
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(normalizedImageUploadSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     });
@@ -403,7 +387,6 @@ export function createWorkshopAssetAttachmentHttpHandlers(
     );
     if (!parsed.ok) return parsed.response;
     const command = assembleCommand(
-      attachNormalizedImageCommandSchemaV1,
       parsed.command,
       { uploadIntentId },
     );
@@ -413,7 +396,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
         command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(attachedNormalizedImageSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     });
@@ -432,7 +415,6 @@ export function createWorkshopAssetAttachmentHttpHandlers(
     const parsed = await readCommand(request, cancelImageUploadBodySchemaV1);
     if (!parsed.ok) return parsed.response;
     const command = assembleCommand(
-      cancelImageUploadCommandSchemaV1,
       parsed.command,
       parameters,
     );
@@ -442,7 +424,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
         command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(cancelledImageUploadSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     });
@@ -470,10 +452,10 @@ export function createWorkshopAssetPreviewHttpHandlers(
     );
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
     const { privateObjectId } = parameters;
-    const command = getPrivateImagePreviewCommandSchemaV1.parse({
-      schemaVersion: 1,
+    const command = {
+      schemaVersion: 1 as const,
       data: { privateObjectId },
-    });
+    };
     return respondAssetRoute(dependencies, request, 'get_private_preview', async () => {
       const preview = await operations().getPrivatePreview(
         request,
@@ -499,10 +481,10 @@ export function createWorkshopAssetPreviewHttpHandlers(
     }
     const parameters = await readWorkshopRouteParameters(params, draftAssetParametersSchema);
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    const command = getDraftAssetPreviewCommandSchemaV1.parse({
-      schemaVersion: 1,
+    const command = {
+      schemaVersion: 1 as const,
       data: parameters,
-    });
+    };
     return respondAssetRoute(dependencies, request, 'get_draft_asset_preview', async () => {
       const preview = await operations().getDraftAssetPreview(
         request,
@@ -554,7 +536,7 @@ export function createWorkshopEntryContentHttpHandlers(
     if (!parsed.ok) return parsed.response;
     return respondAssetRoute(dependencies, request, 'begin_entry_content_upload', async () => {
       const result = await operations().beginUpload(request, parsed.command, dependencies.environment);
-      return workshopBrowserJsonResponse(begunEntryContentUploadSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         status: 201,
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
@@ -572,10 +554,10 @@ export function createWorkshopEntryContentHttpHandlers(
     const parameters = await readWorkshopRouteParameters(params, uploadIntentParametersSchema);
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) return workshopAssetError('INVALID_REQUEST', 400);
-    const command = uploadEntryContentCommandSchemaV1.parse({
-      schemaVersion: 1,
+    const command = {
+      schemaVersion: 1 as const,
       data: { uploadIntentId: parameters.uploadIntentId },
-    });
+    };
     return respondAssetRoute(dependencies, request, 'upload_entry_content', async () => {
       const result = await operations().uploadContent(
         request,
@@ -583,7 +565,7 @@ export function createWorkshopEntryContentHttpHandlers(
         () => openRequestEntryContent(request),
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(uploadedEntryContentSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     });
@@ -601,10 +583,10 @@ export function createWorkshopEntryContentHttpHandlers(
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
     const parsed = await readCommand(request, attachEntryContentBodySchemaV1);
     if (!parsed.ok) return parsed.response;
-    const command = assembleCommand(attachEntryContentCommandSchemaV1, parsed.command, parameters);
+    const command = assembleCommand(parsed.command, parameters);
     return respondAssetRoute(dependencies, request, 'attach_entry_content', async () => {
       const result = await operations().attachContent(request, command, dependencies.environment);
-      return workshopBrowserJsonResponse(attachedEntryContentSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     });
