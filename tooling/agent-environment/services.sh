@@ -31,11 +31,21 @@ zone_origin() {
   printf 'http://127.0.0.1:%s\n' "$(zone_port "$1")"
 }
 
+# The route that answers with the zone header once the zone serves requests.
+# Workshop's Vite server answers `/` with a bare redirect to its static
+# prefix, so its own health route identifies it instead.
+zone_probe_path() {
+  case "$1" in
+    workshop) printf '%s\n' '/workshop/api/healthz' ;;
+    *) printf '%s\n' '/' ;;
+  esac
+}
+
 zone_ready() {
   local zone="$1"
   local headers
   headers="$(curl --silent --dump-header - --output /dev/null --max-time 2 \
-    "$(zone_origin "$zone")/" 2>/dev/null)" || return 1
+    "$(zone_origin "$zone")$(zone_probe_path "$zone")" 2>/dev/null)" || return 1
   [[ "$zone" == 'notifications' ]] && return 0
   printf '%s' "$headers" | tr -d '\r' | grep -qi "^x-daoyuan-zone:[[:space:]]*$zone$"
 }
