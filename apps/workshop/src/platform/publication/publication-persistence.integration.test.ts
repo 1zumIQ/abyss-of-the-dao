@@ -110,6 +110,7 @@ import {
   actor,
   publisherId,
   openPublicationDatabase,
+  sharePublicationDatabaseAcrossFile,
   closePublicationDatabase,
   fixtureEntryContentBytes,
 } from '@daoyuan/publication/testing/persistence-fixture';
@@ -508,6 +509,7 @@ vi.mock('#workshop/provider/workflow-start', () => ({
   startWorkshopWorkflow: startWorkflow,
 }));
 
+sharePublicationDatabaseAcrossFile();
 beforeEach(openPublicationDatabase);
 afterEach(async () => {
   startWorkflow.mockReset();
