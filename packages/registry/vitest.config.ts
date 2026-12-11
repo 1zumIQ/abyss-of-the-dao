@@ -11,4 +11,11 @@ export default defineDaoyuanVitestConfig({
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     setupFiles: ['./vitest.setup.ts'],
   },
-}, { heavy: true });
+}, {
+  heavy: true,
+  probes: [
+    'src/server/publication/publication-memory.test.ts',
+    'src/server/publication/publication-runtime.workerd.test.ts',
+    'src/server/publication/release-preparation-memory.test.ts',
+  ],
+});
