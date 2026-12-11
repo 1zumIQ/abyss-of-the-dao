@@ -96,5 +96,7 @@ export default defineDaoyuanVitestConfig({
       },
     ],
     setupFiles: ['./tooling/testing/vitest-setup.ts'],
+    // The run's directory for the builtin Wiki catalog listing (`tooling/testing/cloudflare-workers.ts`).
+    globalSetup: ['./tooling/testing/builtin-wiki-catalog-run.ts'],
   },
 }, { heavy: true });
