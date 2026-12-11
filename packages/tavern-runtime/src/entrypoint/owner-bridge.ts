@@ -639,6 +639,11 @@ function parseWorldbookEnabledChanges(
   return changes;
 }
 
+/** Tavern Helper names each generate/generateRaw request with a nonempty string. */
+function isHelperGenerationId(value: unknown): value is string {
+  return typeof value === 'string' && value !== '';
+}
+
 /** A subscription its consumer owns through the bridge's shipped `{ stop }` shape. */
 function subscribeTavernEvent(
   timers: TimerPort,
@@ -1985,18 +1990,46 @@ export function createWorkshopTavernOwnerBridge(
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop generation listener must be a function');
     }
-    const clear = listener as () => void;
+    const clear = listener as (stoppedGenerationId?: string) => void;
     const subscriptions = ['generation_ended', 'generation_stopped'].map(
       (event) => subscribeTavernEvent(
         timers,
         events,
         event,
-        () => clear(),
+        // Tavern Helper stops one of its own requests with its generation ID;
+        // the native end passes a message count and the native stop nothing.
+        (generationId) => (event === 'generation_stopped' && isHelperGenerationId(generationId)
+          ? clear(generationId)
+          : clear()),
       ),
     );
     return Object.freeze({
       stop: () => subscriptions.forEach((subscription) => subscription.stop()),
     });
+  };
+  // Additive live ABI: Tavern Helper's own generate/generateRaw lifecycle. A
+  // silent request ends only with js_generation_ended, without a native end.
+  bridge.onHelperGeneration = (listener: unknown): TavernEventSubscription => {
+    if (typeof listener !== 'function') {
+      throw new TypeError('Workshop Helper generation listener must be a function');
+    }
+    const notify = listener as (event: 'requested' | 'started' | 'ended', generationId: string) => void;
+    const scope = createHostOperationScope({ operation: 'Helper generation subscription', timers });
+    try {
+      subscribeHostEvent(scope, events, 'js_generation_requested', (generationId) => {
+        if (isHelperGenerationId(generationId)) notify('requested', generationId);
+      });
+      subscribeHostEvent(scope, events, 'js_generation_started', (generationId) => {
+        if (isHelperGenerationId(generationId)) notify('started', generationId);
+      });
+      subscribeHostEvent(scope, events, 'js_generation_ended', (_message, generationId) => {
+        if (isHelperGenerationId(generationId)) notify('ended', generationId);
+      });
+    } catch (error) {
+      scope.end();
+      throw error;
+    }
+    return Object.freeze({ stop: () => scope.end() });
   };
   // Additive live ABI: native World Info acceptance, after its activation gates.
   bridge.onWorldInfoActivated = (listener: unknown): TavernEventSubscription => {
