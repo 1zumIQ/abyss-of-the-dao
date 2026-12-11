@@ -23,7 +23,7 @@ function durationMs(duration: AgentDuration): number {
  * Think's `step.prompt()`, which cancels the Agent's submission only once the
  * prompt's deadline has passed.
  *
- * Think 0.22 reports any end of its event wait as a timeout, and cancels the
+ * Think reports any end of its event wait as a timeout, and cancels the
  * submission unless told not to. The platform also ends that wait when it shuts
  * down an idle Workflow invocation; the submission is still running, and the
  * next replay waits for it again. So Think never cancels here. The Workflow

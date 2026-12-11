@@ -53,6 +53,12 @@ function heldModel(agent) {
 export class Probe extends Think {
   getModel() { return heldModel(this); }
 
+  /** What an attempt Agent's beforeTurn reads to date the turn's wait: the running submission. */
+  async beforeTurn() {
+    const [running] = await this.listSubmissions({ status: 'running', limit: 1 });
+    this.ctx.storage.kv.put('turn-submission', running?.submissionId ?? null);
+  }
+
   async alarm() {
     try {
       return await super.alarm();
@@ -72,7 +78,12 @@ export class Probe extends Think {
   async state(submissionId) {
     const { kv } = this.ctx.storage;
     const submission = await this.inspectSubmission(submissionId);
-    return { modelCalls: kv.get('model-calls') ?? 0, alarmsEnded: kv.get('alarms-ended') ?? 0, status: submission?.status ?? null };
+    return {
+      modelCalls: kv.get('model-calls') ?? 0,
+      alarmsEnded: kv.get('alarms-ended') ?? 0,
+      status: submission?.status ?? null,
+      turnSubmission: kv.get('turn-submission') ?? null,
+    };
   }
 
   release() { this.ctx.storage.kv.put('released', true); }
@@ -98,7 +109,12 @@ export default {
 };
 `;
 
-const stateSchema = z.object({ modelCalls: z.number(), alarmsEnded: z.number(), status: z.string().nullable() });
+const stateSchema = z.object({
+  modelCalls: z.number(),
+  alarmsEnded: z.number(),
+  status: z.string().nullable(),
+  turnSubmission: z.string().nullable(),
+});
 
 let miniflare: Miniflare;
 
@@ -173,8 +189,9 @@ async function heldTurn(agent: string) {
 it('ends the alarm that starts a submitted turn while the turn still runs', async () => {
   const submissionId = await heldTurn('handoff');
 
+  // The turn's beforeTurn already lists its submission as running (attempt-agent.ts dates the wait from it).
   await expect(waitFor('handoff', submissionId, ({ alarmsEnded }) => alarmsEnded > 0))
-    .resolves.toMatchObject({ status: 'running' });
+    .resolves.toMatchObject({ status: 'running', turnSubmission: submissionId });
   await call('handoff', 'release');
   await expect(waitFor('handoff', submissionId, ({ status }) => status === 'completed'))
     .resolves.toMatchObject({ modelCalls: 1 });

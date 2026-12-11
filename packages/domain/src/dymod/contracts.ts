@@ -543,7 +543,6 @@ function manifestPayloadSchemaAt<V extends WorkshopEntryContentVersion>(version:
 }
 function manifestPayloadSourceSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
   const { files: ignoredFiles, ...shape } = manifestPayloadShapeAt(version);
-  void ignoredFiles;
   return z.strictObject(shape);
 }
 export const workshopDymodManifestPayloadSchemaV3 = byWorkshopEntryContentVersion(manifestPayloadSchemaAt);

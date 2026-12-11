@@ -28,17 +28,17 @@ describe('vinext patch contract', () => {
   it('accepts the installed package capabilities', async () => {
     await expect(verifyVinextPatches()).resolves.toMatchObject({
       package: 'vinext',
-      packageVersion: '1.4.7',
+      packageVersion: '1.4.8',
     });
   });
 
   it('strips additive fields from the current manifest', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 21,
+      schemaVersion: 22,
       ignored: true,
       data: {
         package: 'vinext',
-        packageVersion: '1.4.7',
+        packageVersion: '1.4.8',
         capabilities: [
           'mounted-slot-prefetch-compatibility',
           'prefetch-interception-context',
@@ -59,7 +59,7 @@ describe('vinext patch contract', () => {
       },
     }))).resolves.toEqual({
       package: 'vinext',
-      packageVersion: '1.4.7',
+      packageVersion: '1.4.8',
       capabilities: [
         'mounted-slot-prefetch-compatibility',
         'prefetch-interception-context',
@@ -81,10 +81,10 @@ describe('vinext patch contract', () => {
 
   it('rejects an incomplete patch capability set', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 21,
+      schemaVersion: 22,
       data: {
         package: 'vinext',
-        packageVersion: '1.4.7',
+        packageVersion: '1.4.8',
         capabilities: ['intercepted-slot-persistence'],
       },
     }))).rejects.toMatchObject(incompatibleAt(['data', 'capabilities']));
@@ -93,8 +93,8 @@ describe('vinext patch contract', () => {
   it('rejects the previous schema and vinext release', async () => {
     const data = await verifyVinextPatches();
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 20,
-      data: { ...data, packageVersion: '1.4.3' },
+      schemaVersion: 21,
+      data: { ...data, packageVersion: '1.4.7' },
     }))).rejects.toMatchObject({
       cause: { issues: expect.arrayContaining([
         expect.objectContaining({ path: ['schemaVersion'] }),
@@ -105,7 +105,7 @@ describe('vinext patch contract', () => {
 
   it('rejects an unknown future manifest', async () => {
     await expect(verifyVinextPatches(writeManifest({
-      schemaVersion: 21,
+      schemaVersion: 22,
       data: {},
     }))).rejects.toMatchObject(incompatibleAt(['data', 'package']));
   });

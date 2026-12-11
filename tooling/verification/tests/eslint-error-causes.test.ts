@@ -193,6 +193,11 @@ function lintCauses(fixtures: Array<{ filePath: string; code: string }>, diskFil
 // both lint tests get a wider budget than Vitest's 30 s default.
 const lintChildTimeout = 120_000;
 
+/** typescript-eslint marks a rule that needs type information in its docs, which ESLint's types do not declare. */
+function requiresTypeChecking(rule: unknown): boolean {
+  return (rule as { meta?: { docs?: { requiresTypeChecking?: unknown } } } | undefined)?.meta?.docs?.requiresTypeChecking === true;
+}
+
 describe('repository lint configuration', () => {
   it('delegates built-in typed lint and TypeScript unused bindings out of ESLint', async () => {
     const eslint = new ESLint({ cwd: process.cwd() });
@@ -202,13 +207,15 @@ describe('repository lint configuration', () => {
       'apps/workshop/tooling/testing/browser-tests/notifications/notifications.spec.ts',
     ]) {
       const config = await eslint.calculateConfigForFile(filePath);
+      if (config === undefined) throw new Error(`${filePath} has no ESLint configuration`);
       const activeRules = Object.entries(config.rules ?? {})
         .filter(([, setting]) => Array.isArray(setting) && setting[0] !== 0)
         .map(([ruleId]) => ruleId);
       expect(activeRules, filePath).not.toContain('no-unused-vars');
       expect(activeRules, filePath).not.toContain('@typescript-eslint/no-unused-vars');
+      const typescriptRules = config.plugins['@typescript-eslint']?.rules ?? {};
       const typedRules = activeRules.filter((ruleId) => ruleId.startsWith('@typescript-eslint/')
-        && config.plugins['@typescript-eslint'].rules[ruleId.slice('@typescript-eslint/'.length)].meta.docs?.requiresTypeChecking);
+        && requiresTypeChecking(typescriptRules[ruleId.slice('@typescript-eslint/'.length)]));
       expect(typedRules, filePath).toEqual([]);
     }
   });
