@@ -161,6 +161,9 @@
         "$TURBO_ROOT$/apps/workshop/.env.cloudflare.development",
         "$TURBO_ROOT$/apps/*/.dev.vars*",
         "$TURBO_ROOT$/patches/**",
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/turbo.json"
