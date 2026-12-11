@@ -8,6 +8,7 @@
   "globalPassThroughEnv": [
     "ALL_PROXY",
     "DAOYUAN_BROWSER_RETRIES",
+    "DAOYUAN_TEST_PROFILE_DIR",
     "HTTP_PROXY",
     "HTTPS_PROXY",
     "NODE_EXTRA_CA_CERTS",
