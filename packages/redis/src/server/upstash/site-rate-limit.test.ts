@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
+// An Upstash host, as deployed: the rate limit SDK tries a cached script
+// (EVALSHA) only on Upstash and sends the whole script to any other host.
 const connection = {
-  url: 'https://site-rate-limit.example',
+  url: 'https://site-rate-limit.upstash.io',
   token: 'test-token',
 };
 const subject = 'a'.repeat(64);

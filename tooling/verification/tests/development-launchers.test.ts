@@ -7,6 +7,7 @@ type Invocation = Readonly<{
   arguments: string[];
   origins: Record<string, string>;
   port: string;
+  registry: string;
 }>;
 
 const configuredOrigin = 'http://localhost:3000';
@@ -24,7 +25,7 @@ function spawnLauncher(entry: string, arguments_: readonly string[], offset: str
     import { fileURLToPath } from 'node:url';
     childProcess.spawn = (_command, args, {env}) => {
       if (!args.includes('dev:cloudflare')) return new EventEmitter();
-      writeSync(1, JSON.stringify({arguments: args, port: env.DAOYUAN_WIKI_PORT, origins: {
+      writeSync(1, JSON.stringify({arguments: args, port: env.DAOYUAN_WIKI_PORT, registry: env.CLOUDFLARE_DEV_REGISTRY_PATH, origins: {
         DAOYUAN_AUTH_ORIGIN: env.DAOYUAN_AUTH_ORIGIN,
         NEXT_PUBLIC_SITE_URL: env.NEXT_PUBLIC_SITE_URL,
         NEXT_PUBLIC_CANONICAL_ORIGIN: env.NEXT_PUBLIC_CANONICAL_ORIGIN,
@@ -55,6 +56,7 @@ function spawnLauncher(entry: string, arguments_: readonly string[], offset: str
       DAOYUAN_AUTH_ORIGIN: configuredOrigin,
       NEXT_PUBLIC_SITE_URL: configuredOrigin,
       NEXT_PUBLIC_CANONICAL_ORIGIN: configuredOrigin,
+      CLOUDFLARE_DEV_REGISTRY_PATH: '',
     },
   });
 }
@@ -83,6 +85,11 @@ describe('Cloudflare development launchers', () => {
       '--filter=@daoyuan/notification-worker',
       '--dry-run=json',
     ]);
+  });
+
+  it('gives every zone the Worker registry of its own checkout', () => {
+    const turbo = runLauncher('run-development', ['--dry-run=json'], '0');
+    expect(turbo.registry).toBe(fileURLToPath(new URL('../../../.wrangler/dev-registry', import.meta.url)));
   });
 
   it('refuses an unknown zone before any cleanup', () => {
