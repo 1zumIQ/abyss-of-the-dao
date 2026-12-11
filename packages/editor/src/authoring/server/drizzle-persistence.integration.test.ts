@@ -601,12 +601,10 @@ async function readPrivateImageAfterPackageDeletion() {
     package_record_id: string | null;
     reference_count: number;
     mutable_reference_count: number;
-    allocations: number;
     snapshot_sources: number;
     gc_outboxes: number;
   }>(`
     select o.package_record_id, o.reference_count, o.mutable_reference_count,
-      (select count(*)::int from workshop_unpublished_private_image_allocations) allocations,
       (select count(*)::int from workshop_validation_snapshot_private_image_sources) snapshot_sources,
       (select count(*)::int from workshop_cleanup_outbox
         where topic = 'asset_gc' and aggregate_id = o.private_object_id) gc_outboxes
@@ -3231,7 +3229,6 @@ describe('Drizzle Workshop authoring persistence', () => {
       package_record_id: null,
       reference_count: 0,
       mutable_reference_count: 0,
-      allocations: 0,
       snapshot_sources: 0,
       gc_outboxes: 1,
     });

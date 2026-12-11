@@ -168,7 +168,6 @@ async function readUnpublishedQuotaState() {
     unpublished_content_bytes: number;
     unpublished_private_blob_bytes: number;
     allocation_count: number;
-    private_allocation_count: number;
     private_object_quota_released: boolean | null;
   }>(`
     select usage.unpublished_content_bytes::int unpublished_content_bytes,
@@ -178,11 +177,6 @@ async function readUnpublishedQuotaState() {
         from workshop_unpublished_quota_allocations allocation
         where allocation.package_record_id = $2
       ) allocation_count,
-      (
-        select count(*)::int
-        from workshop_unpublished_private_image_allocations allocation
-        where allocation.package_record_id = $2
-      ) private_allocation_count,
       (
         select object.quota_released_at is not null
         from workshop_private_image_objects object
@@ -1231,7 +1225,6 @@ describe('Drizzle Publication persistence', () => {
       object_reference_count: number;
       object_state: string;
       private_usage_bytes: number;
-      private_allocation_count: number;
       gc_outbox_count: number;
     }>(`
       select (
@@ -1242,11 +1235,6 @@ describe('Drizzle Publication persistence', () => {
         object.reference_count object_reference_count,
         object.state object_state,
         usage.unpublished_private_blob_bytes::int private_usage_bytes,
-        (
-          select count(*)::int
-          from workshop_unpublished_private_image_allocations
-          where private_object_id = $2
-        ) private_allocation_count,
         (
           select count(*)::int
           from workshop_cleanup_outbox
@@ -1262,7 +1250,6 @@ describe('Drizzle Publication persistence', () => {
       object_reference_count: 1,
       object_state: 'active',
       private_usage_bytes: facts.metadata.byteLength + fixtureEntryContentBytes(),
-      private_allocation_count: 1,
       gc_outbox_count: 0,
     }];
     await expect(readRetention()).resolves.toMatchObject({ rows: retained });
@@ -1731,7 +1718,6 @@ describe('Drizzle Publication persistence', () => {
       unpublished_content_bytes: canonicalBytes(submissionEnvelope),
       unpublished_private_blob_bytes: fixtureEntryContentBytes(),
       allocation_count: 1,
-      private_allocation_count: 0,
       private_object_quota_released: null,
     });
     const claimed = await services.registerAndClaimAttempt(initialPublicationAddress());
