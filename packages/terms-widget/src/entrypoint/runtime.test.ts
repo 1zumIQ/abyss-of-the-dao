@@ -1,5 +1,5 @@
 import type { InstallOptions } from './runtime';
-import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
+import { describe, expect, it, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { within } from '@testing-library/react';
 import type {} from '@daoyuan/config/testing/vitest-setup';
@@ -369,17 +369,29 @@ async function installAndOpenModal(): Promise<{
 }
 
 describe('DaoYuanTermWidget browser API', () => {
-  beforeEach(async () => {
+  // One runtime evaluation serves every case, as one serves a page. Its
+  // singleton lives on the window, and uninstall() is its reset.
+  beforeAll(async () => {
     vi.resetModules();
+    await import('./runtime');
+  });
+
+  beforeEach(() => {
     invalidateRegionalAvailability(window);
     recordRegionalAvailability(window, termIndex.canonicalOrigin, 'available');
     document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
     serveTermIndex(termIndex);
-    await import('./runtime');
   });
 
   afterEach(() => {
     window.DaoYuanTermWidget?.uninstall();
+    // No instance, install or registered record outlives a case.
+    const state = Reflect.get(window, '__DaoYuanTermWidgetState__') as Readonly<{
+      instances: ReadonlyMap<unknown, unknown>;
+      pendingInstalls: ReadonlySet<unknown>;
+      recordRegistry: ReadonlyMap<unknown, unknown>;
+    }>;
+    expect([state.instances.size, state.pendingInstalls.size, state.recordRegistry.size]).toEqual([0, 0, 0]);
     document.body.replaceChildren();
     Reflect.deleteProperty(window, '__TAURITAVERN__');
     Reflect.deleteProperty(window, 'DaoyuanWorkshopAPI');
