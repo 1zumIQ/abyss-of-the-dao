@@ -39,5 +39,6 @@
   "20261119083101_expand_wiki_source_material_hash": "a14e8e76f2e69c7abfc97add203b846b6edee874f7a91799da53abdbd14295f6",
   "20261127020719_expand_wiki_generation_operations": "64a67a3d83c203b393698e666acc22767e5f7f9bd4b33d240823ffe343ba463b",
   "20261210021925_expand_release_retained_entry_content": "91b38f707660da86dadfa752dc1a2e2f511baca8cbb3c730b22efbee755b6c4c",
-  "20261210022053_backfill_release_retained_private_quota": "82f8bc637f777215a2cbd9e30388b6628f9797d0ff10f246bcfb6b86c4fbeafd"
+  "20261210022053_backfill_release_retained_private_quota": "82f8bc637f777215a2cbd9e30388b6628f9797d0ff10f246bcfb6b86c4fbeafd",
+  "20261211074840_contract_private_storage_quota": "8fe313b8ae7bdd99389efefa355f06aa6425bad34f586728a25ae89fcc6ad2a2"
 }

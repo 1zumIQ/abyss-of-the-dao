@@ -2538,17 +2538,12 @@ describe('Drizzle Workshop authoring persistence', () => {
       },
     });
 
-    const preliminaryReferenceIndex = queryLog.findIndex(({ query }) => (
+    const unlockedReferenceIndex = queryLog.findIndex(({ query }) => (
       /from "workshop_draft_private_image_references"/iu.test(query)
       && !/for update/iu.test(query)
     ));
     const packageLockIndex = queryLog.findIndex(({ query }) => (
       /from "workshop_packages"/iu.test(query) && /for update/iu.test(query)
-    ));
-    const usageLockIndex = queryLog.findIndex(({ query }) => (
-      /from "workshop_profile_usage"/iu.test(query)
-      && /order by "workshop_profile_usage"\."profile_id" asc/iu.test(query)
-      && /for update/iu.test(query)
     ));
     const workflowLockIndex = queryLog.findIndex(({ query }) => (
       /from "workshop_package_version_workflows"/iu.test(query) && /for update/iu.test(query)
@@ -2556,20 +2551,20 @@ describe('Drizzle Workshop authoring persistence', () => {
     const draftLockIndex = queryLog.findIndex(({ query }) => (
       /from "workshop_authoring_drafts"/iu.test(query) && /for update/iu.test(query)
     ));
-    const objectLockIndex = queryLog.findIndex(({ query }) => (
-      /from "workshop_private_image_objects"/iu.test(query) && /for update/iu.test(query)
-    ));
     const referenceLockIndex = queryLog.findIndex(({ query }) => (
       /from "workshop_draft_private_image_references"/iu.test(query)
       && /for update/iu.test(query)
     ));
-    expect(preliminaryReferenceIndex).toBeGreaterThanOrEqual(0);
-    expect(packageLockIndex).toBeGreaterThan(preliminaryReferenceIndex);
-    expect(usageLockIndex).toBeGreaterThan(packageLockIndex);
-    expect(workflowLockIndex).toBeGreaterThan(usageLockIndex);
+    const objectLockIndex = queryLog.findIndex(({ query }) => (
+      /from "workshop_private_image_objects"/iu.test(query) && /for update/iu.test(query)
+    ));
+    // References are read only under the Draft lock.
+    expect(unlockedReferenceIndex).toBe(-1);
+    expect(workflowLockIndex).toBeGreaterThan(packageLockIndex);
+    expect(packageLockIndex).toBeGreaterThanOrEqual(0);
     expect(draftLockIndex).toBeGreaterThan(workflowLockIndex);
-    expect(objectLockIndex).toBeGreaterThan(draftLockIndex);
-    expect(referenceLockIndex).toBeGreaterThan(objectLockIndex);
+    expect(referenceLockIndex).toBeGreaterThan(draftLockIndex);
+    expect(objectLockIndex).toBeGreaterThan(referenceLockIndex);
 
     await expect(readDraft()).resolves.toMatchObject({
       revision: 3,

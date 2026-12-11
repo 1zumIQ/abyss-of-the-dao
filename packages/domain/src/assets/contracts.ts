@@ -35,7 +35,7 @@ export const WORKSHOP_SOURCE_IMAGE_MAX_EDGE = 8_192;
 export const WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY = 2;
 export const WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY = 1;
 export const WORKSHOP_IMAGE_LQIP_MAX_EDGE = 10;
-export const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 128 * 1024 * 1024;
+export const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 512 * 1024 * 1024;
 /** The longest public origin or published object URL a release store accepts. */
 export const WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES = 2_048;
 export const WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS = 3 * 60 * 1_000;
@@ -112,29 +112,6 @@ type LiteralSchemas<Values extends readonly string[]> = {
 export const workshopSourceImageMediaTypeSchema = z.enum(
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
 );
-
-export const workshopSourceImageDeclarationSchema = z.object({
-  mimeType: workshopSourceImageMediaTypeSchema,
-  byteLength: z.number()
-    .int()
-    .positive()
-    .max(WORKSHOP_RAW_IMAGE_MAX_BYTES)
-    .safe(),
-});
-
-export const workshopSourceImageMetadataSchema =
-  workshopSourceImageDeclarationSchema.extend({
-    width: z.number().int().positive().max(WORKSHOP_SOURCE_IMAGE_MAX_EDGE).safe(),
-    height: z.number().int().positive().max(WORKSHOP_SOURCE_IMAGE_MAX_EDGE).safe(),
-  }).superRefine((metadata, context) => {
-    if (metadata.width * metadata.height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
-      context.addIssue({
-        code: 'custom',
-        path: ['width'],
-        message: 'Source image pixel count exceeds the Workshop limit',
-      });
-    }
-  });
 
 export const workshopImageUploadIntentIdSchema = z.uuidv7();
 export const workshopImageUploadClientRequestIdSchema = z.uuidv7();
@@ -384,7 +361,12 @@ export type WorkshopSourceImageMediaType = z.infer<
 export type NormalizeImageUploadCommandV1 = z.infer<
   typeof normalizeImageUploadCommandSchemaV1
 >;
+export type BeginImageUploadCommandV1 = z.infer<typeof beginImageUploadCommandCodec.decodedSchema>;
 export type CancelImageUploadCommandV1 = z.infer<typeof cancelImageUploadCommandSchemaV1>;
+export type GetPrivateImagePreviewCommandV1 = z.infer<
+  typeof getPrivateImagePreviewCommandSchemaV1
+>;
+export type GetDraftAssetPreviewCommandV1 = z.infer<typeof getDraftAssetPreviewCommandSchemaV1>;
 export type AttachNormalizedImageCommandV1 = z.infer<
   typeof attachNormalizedImageCommandSchemaV1
 >;

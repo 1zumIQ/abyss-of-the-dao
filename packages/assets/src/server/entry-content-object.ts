@@ -21,7 +21,7 @@ export function identifyEntryContentBytes(canonicalBytes: Uint8Array): EntryCont
   return Object.freeze({ sha256, blobId: `sha256:${sha256}`, byteLength: canonicalBytes.byteLength });
 }
 
-/** Writes canonical resource bytes and accepts only metadata that proves the exact write. */
+/** Writes canonical resource bytes through an integrity-checked put. */
 export async function putEntryContentObject(
   privateStore: Pick<WorkshopBlobStorePort<'private'>, 'put'>,
   record: Readonly<{
@@ -40,13 +40,8 @@ export async function putEntryContentObject(
     expectedSha256: record.sha256,
     ...(record.signal ? { signal: record.signal } : {}),
   });
-  if (
-    written.pathname !== record.pathname
-    || written.contentType !== WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE
-    || written.url.length === 0
-    || written.etag.length === 0
-    || (written.verifiedSha256 !== undefined && written.verifiedSha256 !== record.sha256)
-  ) {
+  // The integrity-checked put already proved the pathname, bytes and ETag.
+  if (written.contentType !== WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE) {
     throw new WorkshopImageError('PRIVATE_IMAGE_NOT_AVAILABLE', 'The entry-content write metadata is invalid');
   }
   return Object.freeze({ blobUrl: written.url, etag: written.etag });

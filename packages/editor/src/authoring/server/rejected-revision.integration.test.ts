@@ -108,19 +108,23 @@ const foreignActor: WorkshopActor = {
 
 async function seedUploadReservations(totalReservedBytes: number): Promise<void> {
   if (totalReservedBytes === 0) return;
-  const intentCount = 8;
-  if (totalReservedBytes % intentCount !== 0) {
-    throw new RangeError('Upload reservation fixture must divide into equal intents');
-  }
-  const reservedBytes = totalReservedBytes / intentCount;
-  const declaredByteLength = reservedBytes - WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-  if (declaredByteLength < 1 || declaredByteLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-    throw new RangeError('Upload reservation fixture exceeds one intent budget');
+  // Intents begun before the output-only reservation also hold their source
+  // bytes, so each can reserve up to the source and output limits together.
+  const intentCount = Math.ceil(
+    totalReservedBytes / (WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + WORKSHOP_RAW_IMAGE_MAX_BYTES),
+  );
+  const declaredTotal = totalReservedBytes - intentCount * WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+  if (declaredTotal < intentCount || intentCount > 100) {
+    throw new RangeError('Upload reservation fixture cannot divide into valid intents');
   }
   for (let index = 0; index < intentCount; index += 1) {
+    const declaredByteLength = Math.floor(declaredTotal / intentCount)
+      + (index < declaredTotal % intentCount ? 1 : 0);
+    const reservedBytes = declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+    const suffix = String(index).padStart(2, '0');
     await seedRows(testDatabase, workshopImageUploadIntents, {
-      uploadIntentId: `01890d57-02d8-7cc1-98a1-123456789b0${index}`,
-      clientRequestId: `01890d57-02d8-7cc1-98a1-123456789c0${index}`,
+      uploadIntentId: `01890d57-02d8-7cc1-98a1-123456789b${suffix}`,
+      clientRequestId: `01890d57-02d8-7cc1-98a1-123456789c${suffix}`,
       ownerProfileId,
       packageRecordId,
       draftId: sourceDraftId,
@@ -128,7 +132,7 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
       declaredByteLength,
       declaredMediaType: 'image/png',
       reservedBytes,
-      privateObjectId: `01890d57-02d8-7cc1-98a1-123456789d0${index}`,
+      privateObjectId: `01890d57-02d8-7cc1-98a1-123456789d${suffix}`,
       uploadDeadlineAt: sql`now() + interval '3 minutes'`,
     });
   }
