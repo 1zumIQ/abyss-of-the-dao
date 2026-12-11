@@ -174,6 +174,17 @@ describe('character creator draft actions', () => {
     expect(state.draft.value.protagonist.name).toBe('林青');
     complete(); await running;
   });
+  it('keeps the refresh guidance when the saved opening could not be reloaded', async () => {
+    const { state, host, notify } = setup();
+    state.edit((draft) => { draft.protagonist.name = '林青'; draft.opening = { kind: 'fixed', text: '山门在望。' }; });
+    vi.mocked(host.start).mockImplementationOnce(async () => {
+      notify({ type: 'progress', message: { key: 'Opening saved. Refresh chat to see the first turn.' } });
+    });
+    await state.run('start');
+    expect(state.status.value).toEqual({ key: 'Opening saved. Refresh chat to see the first turn.' });
+    await state.run('start');
+    expect(state.status.value).toEqual({ key: 'Opening completed. You can continue the story.' });
+  });
   it('does not schedule a draft save when navigating during the first Start', async () => {
     const { state, host, timers } = setup();
     state.edit((draft) => { draft.protagonist.name = 'Lin'; });
