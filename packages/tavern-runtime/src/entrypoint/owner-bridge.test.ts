@@ -1,5 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { runInNewContext } from 'node:vm';
+import { workshopCharacterPoolReplaceString } from '@daoyuan/domain/tavern/character-regex-contract';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,7 @@ import { createApplyWriter } from '../controller/apply-writer';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
+import { connectCharacterPoolPreparation } from '../runtime/character-pool-preparation';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry, projectedWorldbookEntry } from './__fixtures__/worldbook-entry';
 import { createTavernHelperHostFixture } from './__fixtures__/tavern-helper-host';
@@ -2936,6 +2938,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
       rawTrees: [stored],
       trees: [{ kind: 'script', script: { id: scriptId, data: { notes: [] } } }],
       hostScriptIds: ['global-script', 'preset-folder', 'preset-script'],
+      containerWritable: true,
     });
   });
 
@@ -3242,6 +3245,8 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     });
     const capture = await adapter.captureCharacterScripts();
     if (capture === null) throw new TypeError('Expected script capture');
+    // Capture reads the collection and reports the field for preparation.
+    expect(capture).toMatchObject({ rawTrees: [stored], containerWritable: false });
 
     const failure = await adapter.mutateCharacterScripts({
       target: capture.target,
@@ -3442,6 +3447,31 @@ describe('Workshop character-pool generation bridge', () => {
     expect(host.events.subscribed()).toEqual([]);
   });
 
+  it('forwards Tavern Helper request events and the ID of a Helper stop', async () => {
+    const host = ownerHost();
+    const bridge = ownerBridge(host);
+    const ends: unknown[][] = [];
+    const end = bridge.onGenerationEnd!((...args: unknown[]) => { ends.push(args); }) as { stop(): void };
+    const helper: unknown[][] = [];
+    const lifecycle = bridge.onHelperGeneration!((...args: unknown[]) => { helper.push(args); }) as { stop(): void };
+
+    await host.events.emit('js_generation_requested', 'id-1', 'generateRaw', { should_silence: true });
+    await host.events.emit('js_generation_started', 'id-1');
+    await host.events.emit('js_generation_ended', 'reply', 'id-1', undefined);
+    await host.events.emit('js_generation_started', '');
+    await host.events.emit('js_generation_ended', 'reply');
+    await host.events.emit('generation_stopped', 'id-2');
+    await host.events.emit('generation_stopped');
+    await host.events.emit('generation_ended', 3);
+
+    expect(helper).toEqual([['requested', 'id-1'], ['started', 'id-1'], ['ended', 'id-1']]);
+    expect(ends).toEqual([['id-2'], [], []]);
+    expect(() => bridge.onHelperGeneration!(undefined)).toThrow(TypeError);
+    end.stop();
+    lifecycle.stop();
+    expect(host.events.subscribed()).toEqual([]);
+  });
+
   it('reads the current character Regex scope and owns one scan-only prompt', () => {
     const regexScripts = [{ id: 'pool', replaceString: 'template', placement: [5] }];
     const extensionPrompts: Record<string, unknown> = { other: { value: 'kept' } };
@@ -3486,6 +3516,145 @@ describe('Workshop character-pool generation bridge', () => {
     setScanInput(null);
     expect(extensionPrompts).toEqual({ other: { value: 'kept' } });
     expect(() => setScanInput('')).toThrow(TypeError);
+  });
+});
+
+describe('Workshop character-pool preparation over Tavern Helper requests', () => {
+  const SCAN_PROMPT = 'daoyuan-workshop-character-pool-scan';
+  const SENTINEL = Object.freeze(['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta'] as const);
+
+  /** A card with the generated slot-0 Regex, under the real owner bridge and preparation. */
+  function preparedHost() {
+    const extensionPrompts: Record<string, unknown> = {};
+    const host = ownerHost();
+    Object.assign(host.context, {
+      characterId: 2,
+      characters: {
+        2: {
+          avatar: 'card.png',
+          data: {
+            extensions: {
+              regex_scripts: [{
+                id: 'pool',
+                replaceString: workshopCharacterPoolReplaceString('5.4.2', 0),
+                placement: [5],
+                promptOnly: true,
+                disabled: false,
+              }],
+            },
+          },
+        },
+      },
+      chat: [{ mes: 'greeting' }, { mes: 'reply' }],
+      getCurrentChatId: () => 'card - chat',
+      extensionSettings: { disabledExtensions: [], character_allowed_regex: ['card.png'] },
+      extensionPrompts,
+      setExtensionPrompt: (key: string, value: string, position: number, depth: number, scan: boolean) => {
+        extensionPrompts[key] = { value, position, depth, scan };
+      },
+    });
+    const report = vi.fn();
+    const preparation = connectCharacterPoolPreparation(
+      ownerBridge(host),
+      async () => SENTINEL,
+      (names, slots) => slots.map((slot) => names[slot]!),
+      report,
+      () => [],
+    );
+    if (preparation === null) throw new TypeError('Expected a preparation');
+    // A caller asking for a different turn of the same chat and core version.
+    const laterTurn = { coreVersion: '5.4.2', chatId: 'card - chat', turn: 7 };
+    return {
+      host,
+      preparation,
+      report,
+      prompt: () => (extensionPrompts[SCAN_PROMPT] as { value: string } | undefined)?.value,
+      retained: () => preparation.retained(laterTurn)?.[0],
+    };
+  }
+
+  /** Helper 4.12's generateRaw up to its request: requested, awaited start, response start. */
+  async function helperRequest(host: OwnerHost, generationId: string, shouldSilence: boolean): Promise<void> {
+    await host.events.emit('js_generation_requested', generationId, 'generateRaw', { should_silence: shouldSilence });
+    await host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, false);
+    await host.events.emit('js_generation_started', generationId);
+  }
+
+  async function helperSuccess(host: OwnerHost, generationId: string): Promise<void> {
+    await host.events.emit('js_generation_before_end', { message: 'reply' }, generationId);
+    await host.events.emit('js_generation_ended', 'reply', generationId, undefined);
+  }
+
+  it('ends a successful silent request, which emits no native end', async () => {
+    const { host, preparation, report, prompt, retained } = preparedHost();
+    await helperRequest(host, 'silent', true);
+    expect(prompt()).toBe('Alpha');
+    expect(retained()).toBe('Alpha');
+
+    await helperSuccess(host, 'silent');
+
+    expect(prompt()).toBeUndefined();
+    expect(retained()).toBeUndefined();
+    preparation.stop();
+    expect(host.events.subscribed()).toEqual([]);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('still ends a native generation on its native end', async () => {
+    const { host, prompt, retained } = preparedHost();
+    await host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', { automatic_trigger: false }, false);
+    expect(retained()).toBe('Alpha');
+
+    await host.events.emit('generation_ended', 3);
+
+    expect(prompt()).toBeUndefined();
+    expect(retained()).toBeUndefined();
+  });
+
+  it('ends a visible request once, whichever of its two ends arrives', async () => {
+    const { host, prompt, retained } = preparedHost();
+    await helperRequest(host, 'visible', false);
+    await helperSuccess(host, 'visible');
+    expect(retained()).toBeUndefined();
+    // Helper's finally block then hides the stop button, which ends natively.
+    await host.events.emit('generation_ended', 3);
+    expect(prompt()).toBeUndefined();
+
+    await helperRequest(host, 'next', true);
+    await helperSuccess(host, 'visible');
+    expect(prompt()).toBe('Alpha');
+    expect(retained()).toBe('Alpha');
+  });
+
+  it('keeps a newer preparation when an overlapping older request ends or stops', async () => {
+    const { host, prompt, retained } = preparedHost();
+    await helperRequest(host, 'first', true);
+    await helperRequest(host, 'second', true);
+    await host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', { automatic_trigger: false }, false);
+
+    await helperSuccess(host, 'first');
+    // Helper's stopGenerationById names the request it stops.
+    await host.events.emit('generation_stopped', 'second');
+
+    expect(prompt()).toBe('Alpha');
+    expect(retained()).toBe('Alpha');
+    await host.events.emit('generation_stopped');
+    expect(prompt()).toBeUndefined();
+    expect(retained()).toBeUndefined();
+  });
+
+  it('ends a stopped silent request whose response then fails without an end', async () => {
+    const { host, prompt, retained } = preparedHost();
+    await host.events.emit('js_generation_requested', 'stopped', 'generateRaw', { should_silence: true });
+    await host.events.emit('generation_stopped', 'stopped');
+    // The aborted request still finishes assembling before its response fails.
+    await host.events.emit('GENERATION_AFTER_COMMANDS', 'normal', {}, false);
+    expect(retained()).toBe('Alpha');
+
+    await host.events.emit('js_generation_started', 'stopped');
+
+    expect(prompt()).toBeUndefined();
+    expect(retained()).toBeUndefined();
   });
 });
 
