@@ -1,9 +1,9 @@
 {
   "artifact": "workshop_resolver_bg.wasm",
-  "byteLength": 315966,
+  "byteLength": 317817,
   "pubgrub": "0.4.0",
   "rustToolchain": "1.92.0",
   "schemaVersion": 1,
-  "sha256": "ad91e3184ae21d96a87c1fdd62c16678aea97751fbe005bb61edf0c5a2072bb2",
+  "sha256": "9c48a0adf27c156f054542dc0dbe1315f7fdaebc62648dae3f9ddb4b2c64cedb",
   "wasmBindgen": "0.2.126"
 }

@@ -406,13 +406,23 @@ test('returning from a package page restores the scrolled directory in its chose
   await expect(latest).toBeChecked();
   await expect(page).toHaveURL(/[?&]sort=latest/u);
 
-  const packageHref = await content.locator('a[href*="/workshop/packages/"]').last().getAttribute('href');
+  // A package from the middle of the sorted directory. At its end the page sits at its bottom scroll limit,
+  // which the sticky preview dock lowers when it grows as it loads, so the saved position may no longer exist.
+  const packageLinks = content.locator('a[href*="/workshop/packages/"]');
+  const packageHref = await packageLinks.nth(Math.floor((await packageLinks.count()) / 2)).getAttribute('href');
   if (!packageHref) throw new Error('Expected a package in the sorted directory');
   const selected = content.locator(`a[href="${packageHref}"]`).first();
   await selected.scrollIntoViewIfNeeded();
-  const scrollBeforeOpening = await page.evaluate(() => window.scrollY);
-  expect(scrollBeforeOpening).toBeGreaterThan(0);
+  // The position to restore is the one at the click, which the router saves. Playwright scrolls again before
+  // clicking when the sticky preview dock, which grows as it loads, covers the card.
+  await page.evaluate(() => {
+    addEventListener('click', () => {
+      (window as Window & { __scrollAtClick?: number }).__scrollAtClick = window.scrollY;
+    }, { capture: true, once: true });
+  });
   await selected.click();
+  const scrollBeforeOpening = await page.evaluate(() => (window as Window & { __scrollAtClick?: number }).__scrollAtClick);
+  expect(scrollBeforeOpening).toBeGreaterThan(0);
   await expect(page).toHaveURL(/\/workshop\/packages\//u);
   await expect(content).toHaveCount(0);
 

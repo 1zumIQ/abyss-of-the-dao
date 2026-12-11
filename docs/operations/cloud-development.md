@@ -39,7 +39,7 @@ fixtures on every static/test shard.
 | --- | --- |
 | `common.sh` | Repository/tool discovery, pnpm selection and content-keyed stage markers |
 | `system.sh` | Root-only Linux browser/system dependencies, locked browser binaries, Rust and optional pnpm-store prefetch |
-| `bootstrap.sh` | Frozen-lockfile install, pinned runtime, local Husky, Rust, both Playwright browsers and public test fixtures; `--cloud` and `--ci` select their respective modes |
+| `bootstrap.sh` | Frozen-lockfile install, pinned runtime, local Husky, Rust, both Playwright browsers and public test fixtures; `--cloud` and `--ci` select their respective modes, and `--cloud` writes missing local env files from the environment |
 | `third-party.sh` | Required public test fixtures or the explicit complete third-party inventory |
 | `claude-session-start.sh` | Claude remote/linked-worktree detection, concurrent-session locking and bootstrap logging |
 | `services.sh` | Background startup, readiness, status, logs and ownership-checked shutdown using the existing zone launcher |
@@ -58,9 +58,10 @@ requires root; ordinary local `pnpm bootstrap` does not escalate privileges.
 
 Bootstrap prepares only the public Tavern test fixtures. See
 [third-party repositories](../development/third-party.md) for the optional
-source-inspection and private-SDK inventory. It never copies provider
-credentials, pulls provider environments, starts services or uses Production
-data. Committed generated artifacts stay in their owning packages; workspace
+source-inspection and private-SDK inventory. It never pulls provider
+environments, starts services or uses Production data; `--cloud` copies only
+the environment variables a session already has into the ignored local files
+described under [full five-zone development](#full-five-zone-development). Committed generated artifacts stay in their owning packages; workspace
 type generation remains in the existing typecheck/build tasks.
 
 Start and inspect services using the README or the shared
@@ -110,6 +111,11 @@ BASH_DEFAULT_TIMEOUT_MS=600000
 BASH_MAX_TIMEOUT_MS=1800000
 ```
 
+On a four-core VM, also set `DAOYUAN_CHECK_TEST_CONCURRENCY=2` and
+`DAOYUAN_CHECK_STATIC_CONCURRENCY=2`: at the defaults, unrelated unit tests
+timed out under load in the pre-push gate. They change only how many tasks run
+at once, never which checks run.
+
 Do not set `NODE_ENV` globally. Setup-script requests do not receive Claude
 network secrets. Runtime programs that need a raw credential require an
 environment variable; a network secret is suitable only when the proxy can
@@ -132,6 +138,9 @@ Create an environment, attach this repository and set:
   `.agents/skills/daoyuan-start/SKILL.md` (paste that instruction and the Skill
   body if the environment form does not offer a file picker).
 - **HTTP Preview ports** when needed: `3000`, `3001`, `3002`, `3003` and `3004`.
+- **Environment variables**: the isolated Preview values under
+  [full five-zone development](#full-five-zone-development), as direct
+  variables, when the task runs remote-backed zones.
 
 Let Codex test the setup, save and **Publish** it. Start a new task, not an
 existing task with retained state, and run the smoke test below. Republish after
@@ -205,9 +214,26 @@ PUBLIC_SITE_ORIGIN
 STORAGE_PREVIEW_DATABASE_URL
 ```
 
+The apps read these values from their ignored local files first: Wiki's
+`.env.local` and `.env.cloudflare.preview`, and Workshop's
+`.env.cloudflare.preview`. `pnpm bootstrap:cloud` writes each missing file, with
+mode `600`, from its checked-in template and the environment variables of the
+same names, the same way on every platform. It never replaces an existing file,
+and skips a file while the environment sets none of its inputs. When a file is
+still missing, development reads the environment variables directly through
+the same template (`packages/config/local-environment.ts`), so a cloud session
+also starts without them. Either way a template's own values are development
+settings and win: `DAOYUAN_ENVIRONMENT=development`, loopback origins and zone
+flags, which the all-zone launcher turns on. Turbo passes the input names to
+`dev:cloudflare` and to the pre-push gate's `test:e2e:wiki-apps` stage, which
+starts every zone. A workstation keeps its own files; with a file in place,
+same-named shell variables do not replace Workshop's inputs.
+
 `DAOYUAN_AUTH_ORIGIN` and `PUBLIC_SITE_ORIGIN` are the same isolated HTTPS
-Preview origin in these inputs. The separate generated development file maps
-them to loopback for the local listener. `STORAGE_PREVIEW_DATABASE_URL` must be
+Preview origin in these inputs. Development still serves on loopback: Workshop
+takes its local origins from `.env.cloudflare.development` (or, without it, from
+that file's template), and Wiki and the Notification Worker take Wiki's from its
+`.env.local`. `STORAGE_PREVIEW_DATABASE_URL` must be
 a non-Production pooled Neon URL accepted by the existing development loader.
 Use a disposable Preview database and R2/Redis namespaces. Current Cloudflare
 development also requires the API token for its supported remote bindings/Queue

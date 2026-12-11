@@ -160,6 +160,9 @@ async function expectNavigation(page: Page, insets: Insets, mobile: boolean) {
 }
 
 test('controlled Tauri contract: safe area is consumed once through navigation, resize and reopening', async ({ page }, testInfo) => {
+  // Five layouts in sequence: 12 s alone in WebKit on a 4-core cloud VM, and
+  // past 30 s there while the pre-push gate runs four suites at once.
+  test.setTimeout(90_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.setViewportSize(portrait);

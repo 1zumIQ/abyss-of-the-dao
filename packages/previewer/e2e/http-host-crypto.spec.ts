@@ -39,7 +39,9 @@ const ENTRY_ID = 'daoyuan.regex.http_host';
 
 test.use({
   ignoreHTTPSErrors: true,
-  launchOptions: { args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1, MAP ${FRAME} 127.0.0.1`] },
+  // Both names are loopback aliases, which a proxy from the environment cannot
+  // reach. Headless Chromium still used HTTPS_PROXY with --no-proxy-server.
+  launchOptions: { args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1, MAP ${FRAME} 127.0.0.1`, '--proxy-server=direct://'] },
 });
 
 const regex: WorkshopTavernRegexV1 = {
