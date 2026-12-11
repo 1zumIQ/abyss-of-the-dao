@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { decodeSourceBookEntries } from '@daoyuan/data/source-json';
@@ -75,8 +75,13 @@ describe('SillyTavern find-expression semantics', () => {
 });
 
 describe.each(coreVersions)('generated character-pool Regex for core %s', (coreVersion) => {
-  const source = JSON.parse(fs.readFileSync(catalogDataCardSourcePath(coreVersion), 'utf8')) as unknown;
-  const entries = loadPlaceholderEntries(source);
+  // Decoded once when the block runs, not while Vitest collects every block.
+  let source: unknown;
+  let entries: ReturnType<typeof loadPlaceholderEntries>;
+  beforeAll(() => {
+    source = JSON.parse(fs.readFileSync(catalogDataCardSourcePath(coreVersion), 'utf8')) as unknown;
+    entries = loadPlaceholderEntries(source);
+  });
 
   it('covers entries that repeat a placeholder', () => {
     expect(entries.some(({ placeholders }) => (
