@@ -414,3 +414,84 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
   await page.reload();
   expect((await storedScripts(page, main)).map(item => item.id)).toEqual([unrelatedId, folder.id, rewritten!.id]);
 });
+
+/** The card's stored extensions, read independently of the page. */
+async function storedExtensions(page: Page, avatar: string) {
+  return object.parse(object.parse(object.parse(await post(page, '/api/characters/get', { avatar_url: avatar })).data).extensions);
+}
+const storedRegexes = async (page: Page, avatar: string) => z.array(object).parse((await storedExtensions(page, avatar)).regex_scripts ?? []);
+
+test('a Helper save held across a mixed apply cannot undo a reported success', async ({ page }) => {
+  test.setTimeout(300_000);
+  expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
+  const { worldbook, regex, mixedScript } = input.entryIds;
+  const notesId = '5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d71';
+  const notes = nativeScript(notesId, 'Player notes', { enabled: false, content: '', data: { mood: 'calm' } });
+  const name = `Helper save order ${Date.now()}`;
+  const avatar = await importCard(page, name, { scripts: [notes], variables: {} });
+  await page.goto(fixture.url);
+  await page.waitForFunction(avatar => {
+    const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
+    return Reflect.get(window, 'TavernHelper') && context?.characters.some((character: { avatar: string }) => character.avatar === avatar);
+  }, avatar);
+  await page.evaluate(async ({ avatar, realm }) => {
+    const context = Reflect.get(window, 'SillyTavern').getContext();
+    const regex = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);
+    regex.allowScopedScripts(context.characters.find((character: { avatar: string }) => character.avatar === avatar));
+    const helper = Reflect.get(window, 'TavernHelper');
+    helper.replaceScriptTrees([...helper.getScriptTrees({ type: 'global' }).filter((tree: { name: string }) => (
+      tree.name !== realm.name && tree.name !== 'Imported global')), realm], { type: 'global' });
+  }, { avatar, realm: nativeScript(realmId, 'Workshop realm', { content: '' }) });
+  await expectHelperConsentPending(page, { avatar, name });
+  await selectCharacter(page, avatar);
+  await answerHelperScriptConsent(page, { avatar, name }, 'confirm');
+  await connect(page);
+  await settled(page);
+  const regexesBefore = await storedRegexes(page, avatar);
+  const target: ScriptInstallTarget = [{
+    release: 'mixed@1.0.0',
+    entries: [worldbook, regex, mixedScript].map(entryId => ({ entryId, enabled: true, body: 'restore-signed' as const })),
+  }];
+
+  // Helper's next character save leaves the page but does not reach the server yet.
+  let releaseSave!: () => void;
+  const heldSave = new Promise<void>(resolve => { releaseSave = resolve; });
+  let saves = 0;
+  await page.route('**/api/characters/edit', async route => {
+    if (saves++ === 0) await heldSave;
+    await route.continue();
+  });
+  const helperSave = page.waitForRequest('**/api/characters/edit');
+  await page.evaluate(id => {
+    Reflect.get(window, 'TavernHelper').updateScriptTreesWith((trees: { id: string; data: unknown }[]) => (
+      trees.map(tree => tree.id === id ? { ...tree, data: { mood: 'cheerful' } } : tree)), { type: 'character' });
+  }, notesId);
+  await helperSave;
+
+  // Held request: Workshop must not report a result the save can still undo.
+  const refused = await page.evaluate(target => (window as unknown as TestWindow).__scriptInstallHarness.apply(target), target);
+  expect(refused.terminal, JSON.stringify(refused.terminal)).toMatchObject({ type: 'failure', code: 'stale', partial: false });
+  const delivered = page.waitForResponse('**/api/characters/edit');
+  releaseSave();
+  expect((await delivered).ok()).toBe(true);
+  await page.unroute('**/api/characters/edit');
+  // What the refusal reported is what storage holds: Helper's value and no Workshop write.
+  expect(await storedRegexes(page, avatar)).toEqual(regexesBefore);
+  expect(await storedScripts(page, avatar)).toEqual([{ ...notes, data: { mood: 'cheerful' } }]);
+
+  // Settled request: the same apply succeeds and keeps Helper's value.
+  const installed = await apply(page, target);
+  expectApplied(installed);
+  const regexId = installed.snapshot!.regexes.find(item => item.managed?.entryId === regex)!.regex.id;
+  const scriptId = installed.snapshot!.scripts.find(item => item.managed?.entryId === mixedScript)!.script.id;
+  await settled(page);
+  const expectBothEnabled = async () => {
+    expect((await storedRegexes(page, avatar)).find(item => item.id === regexId)).toMatchObject({ disabled: false });
+    const scripts = await storedScripts(page, avatar);
+    expect(scripts.find(item => item.id === scriptId)).toMatchObject({ enabled: true });
+    expect(scripts.find(item => item.id === notesId)).toMatchObject({ data: { mood: 'cheerful' } });
+  };
+  await expectBothEnabled();
+  await page.reload();
+  await expectBothEnabled();
+});

@@ -73,6 +73,8 @@ import {
   assertCharacterScriptTreesWritable,
   readCharacterScriptTrees,
   readHelperCharacterKey,
+  helperSavesCurrentCard,
+  loadedHelperSettingsMatch,
   sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
 
@@ -442,6 +444,7 @@ async function mutateWorkshopCharacterScripts(
     if (!samePersistedHostValue(readCharacterScriptTrees(writeState.character), stored)) {
       throwMutationConflict('Tavern Helper character scripts have unsaved changes', 'cache-diverged');
     }
+    const assertNoHelperSaveSince = admitCharacterWriteAgainstHelperSaves(frame, writeState, persistedBefore);
     const rawTarget = applyCharacterScriptMutation(stored, mutation);
     const target = toPersistedJsonValue(
       rawTarget,
@@ -464,17 +467,17 @@ async function mutateWorkshopCharacterScripts(
       { extensions: { tavern_helper: { scripts: target } } },
       { onSubmissionStarted },
     );
-    const persisted = readCharacterScriptTrees(await readForWrite(
-      write,
-      'readPersistedCharacter',
-      (signal) => readPersistedCharacter(frame, mutation.target.avatar, signal),
-    ));
+    const persistedAfter = await readPersistedCharacterForWrite(write, frame, mutation.target.avatar);
+    const persisted = readCharacterScriptTrees(persistedAfter);
     if (!sameHostValue(persisted, target)) {
       throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern character persistence was not confirmed');
     }
     // Helper's next save writes SillyTavern's loaded card, so it must hold the
     // confirmed collection before Helper's store does.
     await getOneCharacter(mutation.target.avatar);
+    // Before Helper's store receives the collection: a save from the
+    // admitted card would replace the confirmed one with Helper's own.
+    assertNoHelperSaveSince(persistedAfter);
     const loaded = getCurrentCharacterRegexState(frame);
     if (
       !Object.is(loaded.characterId, mutation.target.sessionIndex)
@@ -1183,30 +1186,27 @@ function toPersistedJsonValue(value: unknown, message: string): unknown {
   }
 }
 
-async function readPersistedCharacterRegexes(
+async function readPersistedCharacterForWrite(
   write: HostOperationScope,
   frame: TavernFrame,
   avatar: string,
-): Promise<readonly unknown[]> {
-  const persisted = await readForWrite(
+): Promise<unknown> {
+  return readForWrite(
     write,
     'readPersistedCharacter',
     (signal) => readPersistedCharacter(frame, avatar, signal),
   );
-  return readCharacterRegexesFromPayload(persisted);
 }
 
+/** The stored character, once it holds the expected Regex collection. */
 async function confirmCharacterRegexPersistence(
   write: HostOperationScope,
   frame: TavernFrame,
   avatar: string,
   expected: readonly unknown[],
-): Promise<void> {
-  const regexes = await readPersistedCharacterRegexes(
-    write,
-    frame,
-    avatar,
-  );
+): Promise<unknown> {
+  const persisted = await readPersistedCharacterForWrite(write, frame, avatar);
+  const regexes = readCharacterRegexesFromPayload(persisted);
   const persistedExpected = toPersistedJsonValue(
     expected,
     'SillyTavern character persistence was not confirmed',
@@ -1214,6 +1214,43 @@ async function confirmCharacterRegexPersistence(
   if (!sameHostValue(regexes, persistedExpected)) {
     throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
   }
+  return persisted;
+}
+
+/**
+ * Admits a character write only while Tavern Helper has no save of the card
+ * in flight, and returns the check that no Helper save started from the
+ * admitted card before SillyTavern replaced it with the written one.
+ *
+ * Helper posts the loaded card's complete extensions (see
+ * `loadedHelperSettingsMatch`). A save already in flight carries the
+ * collections this write replaces; landing after it, the save would restore
+ * them after Workshop confirmed the write. The writer's own refresh replaces
+ * the loaded card, so the evidence is read from the card the write was
+ * admitted against: a field that changed there, unless storage already holds
+ * the value Helper set, is a save that can still land. A Helper release that
+ * saves into another file cannot replace this card's write.
+ */
+function admitCharacterWriteAgainstHelperSaves(
+  frame: TavernFrame,
+  { character, avatar }: ReturnType<typeof getCurrentCharacterRegexState>,
+  persistedBefore: unknown,
+): (persistedAfter: unknown) => void {
+  if (helperSavesCurrentCard(frame, character, avatar) === false) return () => undefined;
+  if (!loadedHelperSettingsMatch(character, persistedBefore)) {
+    throwMutationConflict('Tavern Helper has not saved its character settings yet', 'cache-diverged');
+  }
+  return (persistedAfter) => {
+    if (
+      !loadedHelperSettingsMatch(character, persistedBefore)
+      && !loadedHelperSettingsMatch(character, persistedAfter)
+    ) {
+      throw new WorkshopTavernHostError(
+        'readback-mismatch',
+        'A Tavern Helper character save started during the write and can still replace it',
+      );
+    }
+  };
 }
 
 function assertCurrentCharacterEditorCanMutate(
@@ -1515,11 +1552,12 @@ async function mutateWorkshopCharacterRegexes(
 
     assertCurrentCharacterEditorCanMutate(character);
 
-    const persistedBefore = await readPersistedCharacterRegexes(
+    const persistedCharacterBefore = await readPersistedCharacterForWrite(
       write,
       frame,
       mutation.target.avatar,
     );
+    const persistedBefore = readCharacterRegexesFromPayload(persistedCharacterBefore);
     const expectedBefore = toPersistedJsonValue(
       mutation.expectedRawRegexes,
       'SillyTavern character persistence was not confirmed',
@@ -1547,18 +1585,24 @@ async function mutateWorkshopCharacterRegexes(
       );
     }
     assertCurrentCharacterEditorCanMutate(writeState.character);
+    const assertNoHelperSaveSince = admitCharacterWriteAgainstHelperSaves(
+      frame,
+      writeState,
+      persistedCharacterBefore,
+    );
     await frame.mergeCharacterAttributes(
       mutation.target.avatar,
       { extensions: { regex_scripts: persistedOrderedRaw } },
       { onSubmissionStarted },
     );
-    await confirmCharacterRegexPersistence(
+    const persistedAfter = await confirmCharacterRegexPersistence(
       write,
       frame,
       mutation.target.avatar,
       persistedOrderedRaw,
     );
     await getOneCharacter(mutation.target.avatar);
+    assertNoHelperSaveSince(persistedAfter);
     const refreshedState = getCurrentCharacterRegexState(frame);
     if (
       !Object.is(refreshedState.characterId, mutation.target.sessionIndex)

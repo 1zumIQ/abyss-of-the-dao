@@ -37,7 +37,7 @@ import {
   readPersistedCharacter,
   readPersistedTavernSettings,
   readTavernHelperScopeScriptIds,
-  readTavernHelperKeysByAvatar,
+  helperSavesCurrentCard,
   readHelperCharacterKey,
   projectPersistedAdditionalBindings,
   compareLoadedCharacterScripts,
@@ -592,26 +592,6 @@ async function captureWorkshopCharacterRegexes(
     target,
     rawRegexes: Object.freeze(cloneHostValue(frame.window, persistedRegexes)),
   });
-}
-
-/**
- * Whether the installed Tavern Helper saves the loaded card into the card's
- * own file. Before 4.11.0 Helper posts its saves to `<name>.png`
- * (`writeExtensionField`, `src/util/tavern.ts` at 4.10.0), so a card stored
- * under another file name never receives them. Undefined when the version
- * is unknown.
- */
-function helperSavesCurrentCard(
-  frame: TavernFrame,
-  character: Readonly<Record<string, unknown>>,
-  avatar: string,
-): boolean | undefined {
-  let byAvatar: boolean | undefined;
-  try {
-    byAvatar = readTavernHelperKeysByAvatar(frame);
-  } catch { return undefined; }
-  if (byAvatar !== false) return byAvatar;
-  return typeof character.name === 'string' && `${character.name}.png` === avatar;
 }
 
 /**
