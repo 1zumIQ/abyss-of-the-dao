@@ -1,10 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import type { MaterializedAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import {
@@ -59,12 +57,10 @@ function seedSubmission(draft: MaterializedAuthoringDraftData): Promise<void> {
   return seedScriptReviewSubmission(testDatabase, { ids, snapshotHash, draft });
 }
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-});
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
 });
 
 describe('Script Review admission of committed submissions', () => {

@@ -288,10 +288,11 @@ clears `apps/wiki/dist`, because a cache hit restores files without removing
 others and `pnpm build` writes the default-target Worker there.
 The pre-push gate runs this without an opt-in flag.
 `pnpm test:e2e:wiki-apps` runs the Wiki suite in `e2e/`, Playwright's
-`chromium-mobile` project, as E2E's cached `test:wiki-apps` task against every
-zone the development launcher starts. It hashes those zones' sources and
-stylesheets, the launcher, `e2e/` and `playwright.config.ts`, so an unchanged
-branch replays it from cache. Arguments after the command reach Playwright.
+`chromium-mobile` project and then its `@performance-budget` tests in
+`chromium-mobile-performance` on one worker, as E2E's cached `test:wiki-apps`
+task against every zone the development launcher starts. It hashes those
+zones' sources and stylesheets, the launcher, `e2e/` and `playwright.config.ts`,
+so an unchanged branch replays it from cache. Arguments after the command reach Playwright.
 The task always starts its own servers; to test another server, run
 `pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
 The local suite includes development environment files in its cache key. Its Wiki
@@ -402,12 +403,14 @@ regressions. Wait for final hook exit status; truncated output is not success.
 The gate is built to fail only on real faults. `check:static` defaults to
 `DAOYUAN_CHECK_STATIC_CONCURRENCY=100%`; `test` and `check:test` default to
 `DAOYUAN_CHECK_TEST_CONCURRENCY=8`. Set these to smaller values on constrained
-VMs without changing the checks. `check:test` caps each of its
-parallel Vitest runs at a third of the cores (`VITEST_MAX_WORKERS`, which
-a caller may set), since one worker per core each oversubscribed the machine
-until 30 s tests timed out. The pre-push hook sets `DAOYUAN_BROWSER_RETRIES=1`,
-so a browser test retries once and Playwright reports it as flaky; other runs
-fail at once. A test that fails both attempts, or a unit test that fails,
+VMs without changing the checks. `pnpm test` runs `check:test`, which caps each
+of its parallel Vitest runs at a third of the cores and at least two
+(`VITEST_MAX_WORKERS`, which a caller may set), since one worker per core each
+oversubscribed the machine until 30 s tests timed out. `check:affected` and
+`check:related` use the same cap. To measure a suite's time, see
+[profiling test time](./docs/development/writing-tests.md#profiling-test-time).
+The pre-push hook sets `DAOYUAN_BROWSER_RETRIES=1`, so a browser test retries
+once and Playwright reports it as flaky; other runs fail at once. A test that fails both attempts, or a unit test that fails,
 is a fault to fix: run it alone through the slot to confirm, not the whole push.
 Its database, resolver and local browser stages are Turbo tasks keyed on the
 sources they exercise, so a stage replays from the shared worktree cache when

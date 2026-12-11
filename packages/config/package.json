@@ -15,6 +15,7 @@
     "./testing/server-only": "./testing/server-only.ts",
     "./testing/vitest-budget": "./testing/vitest-budget.ts",
     "./testing/vitest-config": "./testing/vitest-config.ts",
+    "./testing/vitest-profile-reporter": "./testing/vitest-profile-reporter.ts",
     "./testing/vitest-setup": "./testing/vitest-setup.ts",
     "./tsconfig/base.json": "./tsconfig/base.json",
     "./tsconfig/next.json": "./tsconfig/next.json",

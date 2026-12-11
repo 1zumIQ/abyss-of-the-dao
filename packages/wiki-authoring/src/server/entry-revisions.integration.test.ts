@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import {
   readWikiEntryEditorState,
@@ -24,7 +23,7 @@ import { readWikiPublicationSelections } from '@daoyuan/wiki-authoring/server/pu
 
 import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
 
-type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
+type WikiTestDatabase = WorkshopPGliteTestDatabase;
 
 let testDatabase: WikiTestDatabase;
 let fixtures: WikiSourceFixtures;
@@ -90,8 +89,10 @@ async function documentOf(revisionId: string) {
   return wikiEntryDocumentCodec.decode(revision?.document).data;
 }
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   fixtures = wikiSourceFixtures(testDatabase);
   await withReplicaFixtureWrites(testDatabase.database, async () => {
     editor = await fixtures.insertProfile();
@@ -99,10 +100,6 @@ beforeEach(async () => {
     entryId = await fixtures.insertEntry(packageRecordId);
     releaseId = await fixtures.insertRelease(packageRecordId, '1.0.0', [entryId]);
   });
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('saveWikiEntryRevision', () => {

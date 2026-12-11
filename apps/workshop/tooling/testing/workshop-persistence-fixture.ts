@@ -17,6 +17,7 @@ import {
   type WorkshopFixtureTarget,
 } from '@daoyuan/database/testing/workshop/fixtures';
 import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { authoringDraftCodec, type AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS } from '@daoyuan/domain/assets';
@@ -44,20 +45,24 @@ type WorkshopPersistenceHarness = Readonly<{
 }>;
 
 /**
- * Opens a migrated PGlite database before each test of the calling file and
- * closes it after. Register it before any `beforeEach` that seeds rows.
+ * Gives each test of the calling file a migrated PGlite database in its
+ * snapshot state. Register it before any `beforeEach` that seeds rows. The
+ * file's tests share one engine reset between them; prepared transactions
+ * get an engine per test, because their locks outlive a reset.
  */
 export function openWorkshopPersistenceDatabasePerTest(
   options?: Parameters<typeof createWorkshopPGliteTestDatabase>[0],
 ): WorkshopPersistenceHarness {
+  const fileDatabase = options?.preparedTransactions ? undefined : shareWorkshopPGliteDatabaseAcrossFile();
   let current: WorkshopPGliteTestDatabase | undefined;
   beforeEach(async () => {
-    current = await createWorkshopPGliteTestDatabase(options);
+    current = fileDatabase ? await fileDatabase.reset() : await createWorkshopPGliteTestDatabase(options);
   });
   afterEach(async () => {
     const open = current;
     current = undefined;
-    await open?.close();
+    // The shared engine closes after the file's last test.
+    if (!fileDatabase) await open?.close();
   });
   const opened = () => {
     if (!current) throw new Error('The Workshop test database is open only inside a test');

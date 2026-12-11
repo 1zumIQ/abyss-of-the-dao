@@ -1,10 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { seedScriptReviewSubmission,
@@ -102,14 +100,12 @@ async function failInitial(): Promise<void> {
   await settle({ ...run, status: 'failed', failure: dispatchFailure, report: null });
 }
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   // The administrators who start retries, and the submission the attempts bind to.
   await seedScriptReviewSubmission(testDatabase, { ids, snapshotHash, publisherProfileIds: [ids.admin, ids.otherAdmin] });
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('Script Review attempt admission', () => {

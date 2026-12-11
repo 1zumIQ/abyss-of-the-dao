@@ -1,9 +1,9 @@
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { changedPathsSince, trunkBase, type GitRepository } from './change-surface/git.ts';
 
 /**
@@ -111,14 +111,24 @@ const verification = '@daoyuan/verification';
 const documentationTask = `${verification}#test:repo-docs`;
 /** Files Vitest relates to tests through the import graph. */
 const moduleFile = /\.(?:[cm]?[jt]sx?|vue|css|json)$/u;
+/** A plain Vitest run, after any `NAME=value` assignments, such as a probe suite's worker budget. */
+const vitestCommand = /^((?:[A-Z][A-Z0-9_]*=\S+\s+)*)vitest run(?:\s+(.*))?$/u;
 /** Files that change how a workspace's suites run, whatever imports them. */
 const configurationFile = /(?:^|\/)(?:package\.json|turbo\.json|tsconfig[^/]*\.json|[^/]+\.config\.[^/]+|vitest[^/]*setup[^/]*)$/u;
 
 export type RelatedPlan = Readonly<{
   /** Tasks Turbo runs whole, from its cache when their inputs already passed. */
   whole: readonly string[];
-  /** Vitest runs narrowed to the test files that import a changed file. */
-  related: readonly Readonly<{ taskId: string; directory: string; arguments: readonly string[] }>[];
+  /**
+   * Vitest runs narrowed to the test files that import a changed file, with
+   * the variables the task's script assigns before `vitest run`.
+   */
+  related: readonly Readonly<{
+    taskId: string;
+    directory: string;
+    environment: Readonly<Record<string, string>>;
+    arguments: readonly string[];
+  }>[];
   /** Tasks left to the pre-push gate and CI. */
   deferred: readonly string[];
 }>;
@@ -155,7 +165,7 @@ export function relatedPlan(changedFiles: readonly string[], selected: readonly 
       else deferred.push(task.taskId);
       continue;
     }
-    const vitest = /^vitest run(?:\s+(.*))?$/u.exec(task.command);
+    const vitest = vitestCommand.exec(task.command);
     if (vitest === null
       || own.some((file) => !isRelatableFile(file))
       || changedFiles.some((file) => declaredOutside(task, file))) {
@@ -165,7 +175,11 @@ export function relatedPlan(changedFiles: readonly string[], selected: readonly 
     related.push({
       taskId: task.taskId,
       directory: task.directory,
-      arguments: (vitest[1] ?? '').split(/\s+/u).filter(Boolean),
+      environment: Object.fromEntries((vitest[1] ?? '').split(/\s+/u).filter(Boolean).map((assignment) => {
+        const separator = assignment.indexOf('=');
+        return [assignment.slice(0, separator), assignment.slice(separator + 1)];
+      })),
+      arguments: (vitest[2] ?? '').split(/\s+/u).filter(Boolean),
     });
     for (const dependency of task.dependencies) {
       if (byId.get(dependency)?.command !== scriptless && byId.has(dependency)) whole.add(dependency);
@@ -198,11 +212,6 @@ function runStage(repository: GitRepository, stage: Stage, filters: readonly str
   return result.status ?? 1;
 }
 
-/** The suite workers each Vitest run may use, as `pnpm check:test` allots them. */
-function vitestWorkers(): string {
-  return process.env.VITEST_MAX_WORKERS ?? String(Math.max(2, Math.round(availableParallelism() / 3)));
-}
-
 /**
  * The environment of a related Vitest run. A commit hook exports the
  * committing repository (`GIT_INDEX_FILE` and the like); Turbo's strict env
@@ -212,13 +221,13 @@ function vitestWorkers(): string {
 export function relatedTestEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
     ...Object.fromEntries(Object.entries(environment).filter(([name]) => !name.startsWith('GIT_'))),
-    VITEST_MAX_WORKERS: vitestWorkers(),
+    VITEST_MAX_WORKERS: gateVitestMaxWorkers(environment),
   };
 }
 
 /** Runs `plan`: Turbo's whole tasks first, then the related Vitest runs, a few at a time. */
 async function runRelated(repository: GitRepository, plan: RelatedPlan, changedFiles: readonly string[]): Promise<number> {
-  const env = { ...process.env, VITEST_MAX_WORKERS: vitestWorkers() };
+  const env = { ...process.env, VITEST_MAX_WORKERS: gateVitestMaxWorkers() };
   const testEnv = relatedTestEnvironment(process.env);
   if (plan.whole.length > 0) {
     const result = spawnSync(path.join(repository.root, 'node_modules/.bin/turbo'), [
@@ -240,7 +249,7 @@ async function runRelated(repository: GitRepository, plan: RelatedPlan, changedF
       const cwd = path.join(repository.root, run.directory);
       const child = spawn(path.join(cwd, 'node_modules/.bin/vitest'), [
         'related', '--run', '--passWithNoTests', ...run.arguments, ...files,
-      ], { cwd, env: testEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+      ], { cwd, env: { ...testEnv, ...run.environment }, stdio: ['ignore', 'pipe', 'pipe'] });
       const chunks: Buffer[] = [];
       child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
       child.stderr.on('data', (chunk: Buffer) => chunks.push(chunk));

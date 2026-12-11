@@ -51,6 +51,10 @@ import {
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import {
+  shareWorkshopPGliteDatabaseAcrossFile,
+  type WorkshopPGliteFileDatabase,
+} from '@daoyuan/database/testing/workshop/file-database';
+import {
   seedWorkshopAuthoringDraft,
   seedWorkshopPackage,
   seedWorkshopPackageAuditEvent,
@@ -1813,13 +1817,25 @@ const actor: WorkshopActor = {
   roles: ['moderator'],
 };
 
+let fileDatabase: Pick<WorkshopPGliteFileDatabase, 'reset'> | undefined;
+
+/**
+ * Makes `openPublicationDatabase` reset one engine shared by the calling
+ * file's cases instead of starting one per case. Call it at the file's top
+ * level.
+ */
+export function sharePublicationDatabaseAcrossFile(): void {
+  fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+}
+
 export async function openPublicationDatabase(): Promise<void> {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = fileDatabase ? await fileDatabase.reset() : await createWorkshopPGliteTestDatabase();
   await seedApprovedPublication();
 }
 
 export async function closePublicationDatabase(): Promise<void> {
-  await testDatabase.close();
+  // A shared engine stays open for the next case and closes after the file.
+  if (!fileDatabase) await testDatabase.close();
 }
 
 /** Private bytes of the fixture's Regex/script objects, charged to their uploader. */

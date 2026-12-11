@@ -35,8 +35,7 @@ for (const [catalog, path, emptyTitle, contentName] of [
   test(`empty ${catalog} results fill the desktop content area`, async ({ page }) => {
     await page.goto(`${path}?q=zz-no-matching-entry-zz`);
     const emptyState = page.getByRole('status', { name: emptyTitle });
-    // A development server compiles a version's search index on first use.
-    await expect(emptyState).toBeVisible({ timeout: 30_000 });
+    await expect(emptyState).toBeVisible();
     const sidebar = contentName === null
       ? page.getByRole('region', { name: gallery('characterFilters') })
       : page.getByRole('complementary').filter({ has: page.getByRole('searchbox') });

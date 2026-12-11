@@ -4,6 +4,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import {
   cacheEntryHash,
   cacheFilesToDrop,
@@ -163,7 +164,7 @@ function run(): number {
     {
       tasks: taskIds('CHECK_TEST'),
       concurrency: Math.max(1, Math.floor(cores / 2)),
-      env: { VITEST_MAX_WORKERS: process.env.VITEST_MAX_WORKERS ?? String(Math.max(2, Math.round(cores / 3))) },
+      env: { VITEST_MAX_WORKERS: gateVitestMaxWorkers(process.env, cores) },
     },
   ];
   let status = 0;
