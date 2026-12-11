@@ -32,7 +32,7 @@ function toolingEnvironment(context: ProvisionContext) {
 }
 
 /** Release dependencies bound to the repository, environment and deadline. */
-export function scriptReleaseDependencies(context: ReleaseContext): ScriptReleaseDependencies {
+function scriptReleaseDependencies(context: ReleaseContext): ScriptReleaseDependencies {
   const git = async (args: string[]) => (await execFileAsync('git', args, {
     cwd: context.repositoryRoot, signal: context.signal, maxBuffer,
   })).stdout;

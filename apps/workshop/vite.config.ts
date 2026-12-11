@@ -310,6 +310,10 @@ export default defineConfig(({ command }) => ({
       images: {
         optimizer: imagesOptimizer(),
       },
+      // Each client component keeps its own chunk, as before vinext 1.4.8
+      // grouped them per route. The deployment artifact check finds the
+      // Registry client, and the trust root it must embed, by that chunk.
+      disableNextLikeChunking: true,
     }),
     cloudflare({
       config: (config) => {

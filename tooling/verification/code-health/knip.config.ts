@@ -68,8 +68,6 @@ export default async function knipConfig(): Promise<KnipConfiguration> {
   }
   return {
     ignoreDependencies: [
-      // Workers runtime modules (`cloudflare:workers`) are not npm packages.
-      'cloudflare',
       // Keep its @babel/core subtree to preserve `next`'s optional peer context.
       // Removing it from apps splits Wiki's `vinext` from the copy resolved by
       // @vinext/cloudflare.
