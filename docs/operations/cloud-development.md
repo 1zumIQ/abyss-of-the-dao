@@ -61,7 +61,9 @@ Bootstrap prepares only the public Tavern test fixtures. See
 source-inspection and private-SDK inventory. It never pulls provider
 environments, starts services or uses Production data; `--cloud` copies only
 the environment variables a session already has into the ignored local files
-described under [full five-zone development](#full-five-zone-development). Committed generated artifacts stay in their owning packages; workspace
+described under [full five-zone development](#full-five-zone-development). It
+also fetches the full history of a shallow cloud checkout: Wiki development and
+the pre-push gate read the commit that last changed each dataset input. Committed generated artifacts stay in their owning packages; workspace
 type generation remains in the existing typecheck/build tasks.
 
 Start and inspect services using the README or the shared
@@ -223,8 +225,11 @@ and skips a file while the environment sets none of its inputs. When a file is
 still missing, development reads the environment variables directly through
 the same template (`packages/config/local-environment.ts`), so a cloud session
 also starts without them. Either way a template's own values are development
-settings and win: `DAOYUAN_ENVIRONMENT=development`, loopback origins and zone
-flags, which the all-zone launcher turns on. Turbo passes the input names to
+settings and win, such as `DAOYUAN_ENVIRONMENT=development` and loopback
+origins. A template value of `true` or `false` is only a switch's default: an
+explicit environment value replaces it, so `DAOYUAN_WIKI_SENTRY_ENABLED`,
+`DAOYUAN_WORKSHOP_SENTRY_ENABLED` and their `NEXT_PUBLIC_` variants reach
+development without a hand-written file. Turbo passes the input names to
 `dev:cloudflare` and to the pre-push gate's `test:e2e:wiki-apps` stage, which
 starts every zone. A workstation keeps its own files; with a file in place,
 same-named shell variables do not replace Workshop's inputs.
@@ -235,6 +240,12 @@ takes its local origins from `.env.cloudflare.development` (or, without it, from
 that file's template), and Wiki and the Notification Worker take Wiki's from its
 `.env.local`. `STORAGE_PREVIEW_DATABASE_URL` must be
 a non-Production pooled Neon URL accepted by the existing development loader.
+Cloud sessions reach the internet only through an HTTPS proxy, which refuses
+Postgres on port 5432. When an HTTPS proxy is set and the direct connection
+fails, Workshop development bridges local Hyperdrive to the same database over
+Neon's WebSocket endpoint (`wss://<host>/v2`) through that proxy
+(`apps/workshop/tooling/environment/cloud-database-bridge.ts`); elsewhere it
+connects directly.
 Use a disposable Preview database and R2/Redis namespaces. Current Cloudflare
 development also requires the API token for its supported remote bindings/Queue
 path; the built Cloudflare E2E fixture is the credential-free alternative for

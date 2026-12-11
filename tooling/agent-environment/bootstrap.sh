@@ -63,6 +63,15 @@ if [[ "$ci" != 'true' ]]; then
   bash "$AGENT_ENV_ROOT/tooling/agent-environment/third-party.sh" --test-fixtures
 fi
 
+if [[ "$cloud" == 'true' ]] \
+  && [[ "$(git -C "$AGENT_ENV_ROOT" rev-parse --is-shallow-repository 2>/dev/null)" == 'true' ]]; then
+  # Cloud platforms may clone only recent history, but Wiki development and the
+  # pre-push gate read the commit that last changed each dataset input.
+  agent_log 'fetching the full history of the shallow checkout'
+  git -C "$AGENT_ENV_ROOT" fetch --unshallow --quiet \
+    || agent_log 'warning: could not fetch the full history; Wiki development and verify:local need it'
+fi
+
 if [[ "$cloud" == 'true' ]]; then
   # Development reads a missing file's values from the environment too; the
   # files keep a cloud checkout working like a workstation's on any platform.
