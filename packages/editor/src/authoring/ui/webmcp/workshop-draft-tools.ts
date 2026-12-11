@@ -155,9 +155,5 @@ export function createWorkshopDraftTools(
   return tools;
 }
 
-export {
-  workshopDraftWebMcpValueSchemas,
-  type CurrentDraftSectionBinding,
-  type CurrentDraftSectionTarget,
-} from './draft-tool-contracts';
+export type { CurrentDraftSectionBinding } from './draft-tool-contracts';
 export type { WorkshopDraftToolApi } from './draft-tool-runtime';

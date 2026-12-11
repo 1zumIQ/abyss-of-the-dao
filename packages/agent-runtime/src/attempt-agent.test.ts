@@ -398,5 +398,7 @@ it('continues a reply lost to its connection, and leaves any other failure to th
   const { agent } = attemptAgent();
   expect(agent.chatRecovery).toEqual({ maxAttempts: 3, terminalMessage: AGENT_TURN_UNRECOVERED_MESSAGE });
   expect(agent.classifyChatError('WorkBuddy: connection lost mid-reply (ECONNRESET: closed)')).toBe('transient');
-  expect(agent.classifyChatError(new Error('Incorrect API key provided'))).toBeUndefined();
+  expect(agent.classifyChatError(new Error('Incorrect API key provided'))).toBe('unknown');
+  // A rate limit the AI SDK already retried is not retried again on the conversation's steps.
+  expect(agent.classifyChatError(Object.assign(new Error('Too Many Requests'), { statusCode: 429 }))).toBe('unknown');
 });

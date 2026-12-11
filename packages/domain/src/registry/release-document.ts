@@ -421,7 +421,6 @@ const releaseDocumentDownlevelV2: DownlevelVersion<ReleaseDocument, 2, ReleaseDo
   schemaVersion: 2,
   schema: releaseDocumentWireSchemaV2,
   lower: ({ contentVersion: ignoredContentVersion, ordering, ...document }) => {
-    void ignoredContentVersion;
     return { ...document, schemaVersion: 2, ordering: lowerWorkshopEntryOrdering(ordering, 1) };
   },
 };

@@ -62,7 +62,6 @@ const fixtures = scenarios.map((scenario) => {
   };
   if (envelope.data.status !== 'completed') throw new Error('Expected a completed report fixture');
   const { findings: ignoredFindings, ...metadata } = envelope.data;
-  void ignoredFindings;
   return { ...scenario, envelope, metadata, identity, read, samples: [] as number[] };
 });
 
