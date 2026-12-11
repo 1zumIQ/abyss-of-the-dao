@@ -1073,15 +1073,22 @@ export function readCharacterScriptTrees(input: unknown): readonly unknown[] {
 /**
  * `/api/characters/merge-attributes` deep-merges objects and replaces arrays,
  * so a `{ scripts }` write keeps Helper's other character settings only when
- * the stored field is absent or an object. An entry-list field would be
- * replaced, so it is refused before any request.
+ * the stored field is absent or an object. An entry-list field, which Helper
+ * also reads, would be replaced together with its character variables.
+ */
+export function characterScriptTreesWritable(input: unknown): boolean {
+  const settings = characterScriptSettings(input);
+  return settings === undefined
+    || (isRecord(settings) && (settings.scripts === undefined || Array.isArray(settings.scripts)));
+}
+
+/**
+ * Refuses an unwritable settings field before any request. Capture reports
+ * the same condition so a plan is refused before its first write; this check
+ * covers a field whose shape changed after that capture.
  */
 export function assertCharacterScriptTreesWritable(input: unknown): void {
-  const settings = characterScriptSettings(input);
-  if (
-    settings !== undefined
-    && (!isRecord(settings) || (settings.scripts !== undefined && !Array.isArray(settings.scripts)))
-  ) {
+  if (!characterScriptTreesWritable(input)) {
     throw new WorkshopTavernHostError('target-scripts-not-writable', 'Tavern Helper character scripts cannot be written exactly');
   }
 }

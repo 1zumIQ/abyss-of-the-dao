@@ -2936,6 +2936,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
       rawTrees: [stored],
       trees: [{ kind: 'script', script: { id: scriptId, data: { notes: [] } } }],
       hostScriptIds: ['global-script', 'preset-folder', 'preset-script'],
+      containerWritable: true,
     });
   });
 
@@ -3242,6 +3243,8 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     });
     const capture = await adapter.captureCharacterScripts();
     if (capture === null) throw new TypeError('Expected script capture');
+    // Capture reads the collection and reports the field for preparation.
+    expect(capture).toMatchObject({ rawTrees: [stored], containerWritable: false });
 
     const failure = await adapter.mutateCharacterScripts({
       target: capture.target,
