@@ -142,7 +142,7 @@ describe('compiler, native and residual lint ownership', () => {
       + 'void Promise.reject("failed");\n'
       + 'export const assignment: string = JSON.parse("null");\n'
       + 'export function argument(text: string): void { text.includes(JSON.parse("null")); }\n'
-      + 'export function member(text: string): void { void JSON.parse(text).value; }\n'
+      + 'export function member(text: string): boolean { return JSON.parse(text).value === 1; }\n'
       + 'export function call(text: string): void { JSON.parse(text)(); }\n'
       + 'export function returned(text: string): string { return JSON.parse(text); }\n';
     withFixtures({
