@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./development-ports": "./development-ports.ts",
+    "./local-environment": "./local-environment.ts",
     "./postcss": "./postcss.mjs",
     "./testing/dom-feature-setup": "./testing/setup/dom-feature.ts",
     "./testing/fail-on-unexpected-console": "./testing/fail-on-unexpected-console.ts",
@@ -24,7 +25,7 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs testing development-ports.ts --max-warnings=0"
+    "lint": "node ../../tooling/verification/lint.mjs testing development-ports.ts local-environment.ts --max-warnings=0"
   },
   "dependencies": {
     "@testing-library/jest-dom": "catalog:",

@@ -133,7 +133,9 @@ describes the Preview inputs. The Notification Worker's local development reads
 Wiki's `.env.local`; its deployments read
 [`.env.cloudflare.<target>`](./apps/notification-worker/.env.cloudflare.example).
 Example files contain placeholders that must be filled with development/Preview
-values.
+values. Where one of these files is missing, development reads the template's
+empty names from same-named environment variables; cloud setup writes the files
+from them (see [cloud development](./docs/operations/cloud-development.md#full-five-zone-development)).
 
 ```bash
 pnpm start                                  # Background: all zones plus readiness; ports 3000–3004
