@@ -195,6 +195,12 @@ placeholder when an older bridge cannot confirm native activation. Worldbook
 names and entry UIDs used for this confirmation stay in the in-memory inventory;
 entry indexes, ledgers, artifacts and persisted schemas are unchanged.
 
+The owner bridge's optional `onHelperGeneration` callback is also additive: it
+reports Tavern Helper's request, response-start and end events by generation
+ID, and `onGenerationEnd` now passes the ID Helper gives a stop as an optional
+argument. Older runtimes ignore both. A new runtime over an older bridge ends a
+character-pool preparation only on native end and stop events, as before.
+
 ### 2.4 Entry-content tag and down-level emission
 
 Workshop entry content (Worldbook, Character, Regex and script entries) has one
