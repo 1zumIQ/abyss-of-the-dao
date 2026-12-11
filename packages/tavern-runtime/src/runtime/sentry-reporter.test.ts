@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserClient, Scope } from '@sentry/browser';
+import { SENTRY_DATA_COLLECTION } from '@daoyuan/monitoring/sentry-collection';
 
 import { createHostFailureReport, type HostFailureDiagnostics } from '../host-operations/report';
 import { WORKSHOP_TAVERN_RUNTIME_KEY } from './contracts';
@@ -77,6 +78,22 @@ describe('Tavern Sentry reporter', () => {
     reporter.setWorkshopTavernReportingConsent(true);
     send(reporter, 'prepared apply', new Error('approved'));
     await waitForMessages(['approved']);
+  });
+
+  it('sends the error alone, without user data, IP inference, request data or a synthetic stack', async () => {
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    send(reporter, 'prepared apply', 'a thrown string');
+    const client = await waitForMessages(['a thrown string']);
+
+    expect(client.getDataCollectionOptions()).toEqual(SENTRY_DATA_COLLECTION);
+    expect(delivery.envelopes.flatMap(([, items]) => items.map(([header]) => header.type))).toEqual(['event']);
+    const event = sentSentryEvent(delivery.envelopes[0]!);
+    expect(event.user).toBeUndefined();
+    expect(event.request).toBeUndefined();
+    // A browser event without this setting lets Relay store the sender's IP address.
+    expect(event.sdk?.settings?.infer_ip).toBe('never');
+    expect(event.exception?.values?.[0]?.stacktrace).toBeUndefined();
   });
 
   it.each(['preview', 'prod'] as const)('delivers %s errors with complete SDK diagnostics and consented attachments', async (channel) => {

@@ -63,11 +63,12 @@ function markReturnedToCaller(error: unknown): void {
 }
 
 /**
- * Whether `error` is the failure of an RPC entrypoint method or fetch, which
- * goes back to the caller that owns the operation and reports it. The app's
- * Sentry options for its entrypoints drop the event the SDK captures for it,
- * so the failure is not a second, unrecorded Sentry event; the caller
- * receives a copy, which no identity check could match.
+ * Whether `error` is the failure of an RPC entrypoint method or fetch, or of
+ * a Durable Object RPC method, which goes back to the caller that owns the
+ * operation and reports it. The app's Sentry options for its entrypoints and
+ * objects drop the event the SDK captures for it, so the failure is not a
+ * second, unrecorded Sentry event; the caller receives a copy, which no
+ * identity check could match.
  */
 export function isReturnedToCaller(error: unknown): boolean {
   return ((typeof error === 'object' && error !== null) || typeof error === 'function')
@@ -317,9 +318,9 @@ export type ObservedObjectOptions = Readonly<{
  * the reporter; every method its classes declare, and `alarm` and `fetch`,
  * runs as an invocation: an alarm announces itself and reports what it
  * throws, an RPC method's failure goes back to its caller, which reports it
- * (an entrypoint marks it, `isReturnedToCaller`). A method the object calls
- * on itself runs inside the current invocation, and a synchronous method
- * stays synchronous.
+ * (marked `isReturnedToCaller`, as is an entrypoint's fetch failure). A
+ * method the object calls on itself runs inside the current invocation, and
+ * a synchronous method stays synchronous.
  */
 export function observeObjectClass<Base extends Constructor>(
   ObjectClass: Base,
@@ -358,7 +359,8 @@ export function observeObjectClass<Base extends Constructor>(
           ? reportingUncaught(observation, marker, () => Reflect.apply(original, this, args))
           : Reflect.apply(original, this, args);
       }, { announce: marker.trigger === 'alarm' || announce.includes(method) }));
-      return options.kind === 'entrypoint' ? returningFailures(invoke) : invoke();
+      // Sentry captures what an object's RPC method throws (SDK 11 wraps them all), so it is marked too.
+      return options.kind === 'entrypoint' || trigger === 'rpc' ? returningFailures(invoke) : invoke();
     };
     Object.defineProperty(ObservedObject.prototype, method, {
       value: keepName(observed, method),

@@ -2,6 +2,7 @@ import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
+import { ERROR_ONLY_SENTRY_OPTIONS } from '@daoyuan/monitoring/sentry-collection';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   type WorkshopTavernFailureDiagnostic,
@@ -220,13 +221,9 @@ async function loadSentry(dsn: string): Promise<void> {
       ],
       normalizeDepth: REPORTED_FAILURE_LIMITS.depth,
       maxValueLength: REPORTED_FAILURE_LIMITS.textLength,
-      sendDefaultPii: false,
-      sendClientReports: false,
-      enableLogs: false,
+      ...ERROR_ONLY_SENTRY_OPTIONS,
       maxBreadcrumbs: 30,
-      tracePropagationTargets: [],
       beforeSend: sanitizeTavernEvent,
-      beforeSendTransaction: () => null,
     });
     initialized.init();
     sdk = imported;
