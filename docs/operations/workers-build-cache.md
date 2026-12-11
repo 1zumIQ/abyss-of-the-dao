@@ -127,7 +127,7 @@ passed began to fail:
   The Wiki's former modal asset generator imported about 2,000 generated JSON
   modules and ran with `TSX_DISABLE_CACHE=1` for this reason; any script that
   imports the generated catalog wholesale needs the same. Reproduce with
-  `docker run --ulimit nofile=1024:1024` on the `node:24.15.0-bookworm-slim`
+  `docker run --ulimit nofile=1024:1024` on the `node:24.24.0-bookworm-slim`
   image.
 - No container can start: mounting `/proc` for a build step or `docker run` is
   refused. A deployment therefore cannot build a container image. Workshop
