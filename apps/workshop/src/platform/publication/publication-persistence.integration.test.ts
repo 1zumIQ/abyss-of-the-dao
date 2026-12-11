@@ -1000,7 +1000,6 @@ describe('Workshop publication composition', () => {
       object_reference_count: number;
       quota_released: boolean;
       private_usage_bytes: number;
-      private_allocation_count: number;
       outbox_count: number;
       outbox_id: string | null;
     }>(`
@@ -1013,11 +1012,6 @@ describe('Workshop publication composition', () => {
         object.reference_count object_reference_count,
         object.quota_released_at is not null quota_released,
         usage.unpublished_private_blob_bytes::int private_usage_bytes,
-        (
-          select count(*)::int
-          from workshop_unpublished_private_image_allocations
-          where private_object_id = $2
-        ) private_allocation_count,
         (
           select count(*)::int
           from workshop_cleanup_outbox
@@ -1039,7 +1033,6 @@ describe('Workshop publication composition', () => {
       object_reference_count: 0,
       quota_released: false,
       private_usage_bytes: facts.metadata.byteLength,
-      private_allocation_count: 0,
       outbox_count: 1,
       outbox_id: completed.cleanupOutboxIds[0],
     }]);
