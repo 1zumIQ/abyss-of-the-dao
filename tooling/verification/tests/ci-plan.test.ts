@@ -117,7 +117,7 @@ describe('Check workflow plan', () => {
     expect(() => plan([cookie])).toThrow();
   });
 
-  it('shares setup for queued suites without dropping a task or skipping a sibling on failure', () => {
+  it('shares setup in large matrices without dropping a task or skipping a sibling on failure', () => {
     const tasks = fullWorkloads.flatMap((job) => job.tasks);
     const runners = fullRunners(fullWorkloads);
     expect(runners.flatMap((runner) => runner.tasks).sort()).toEqual(tasks.sort());

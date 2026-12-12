@@ -83,7 +83,6 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       verify: ${{ steps.plan.outputs.verify }}
       workloads: ${{ steps.plan.outputs.workloads }}
-      parallelism: ${{ steps.plan.outputs.parallelism }}
     steps:
       # The planner reads both parents of the proposed merge.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -193,7 +192,6 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(needs.plan.outputs.parallelism) }}
       matrix: ${{ fromJSON(needs.plan.outputs.verify) }}
     steps:
       - *checkout
