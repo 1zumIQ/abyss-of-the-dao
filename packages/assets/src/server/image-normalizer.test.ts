@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 
-import { describe, expect, it } from 'vitest';
-import sharp from 'sharp';
+import { describe, expect, it, vi } from 'vitest';
+import sharp, { type Sharp } from 'sharp';
+
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 import {
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
@@ -211,18 +213,43 @@ describe('normalizeWorkshopImage', () => {
     },
   );
 
-  it('uses one total deadline across metadata, main output, and LQIP compute', async () => {
-    const source = await createImage('jpeg', 6_000, 5_000);
-    const startedAt = performance.now();
+  it('charges metadata to the same deadline and stops before LQIP when the main transform expires', async () => {
+    const bytes = await createImage('jpeg');
+    const metadata = await sharp(bytes).metadata();
+    const clock = makeTestRunner();
+    let finishDecode!: () => void;
+    const decode = new Promise<typeof metadata>((resolve) => { finishDecode = () => resolve(metadata); });
+    let startTransform!: (pipeline: Sharp) => void;
+    const transforming = new Promise<Sharp>((resolve) => { startTransform = resolve; });
+    // Hold only the native operations. The real pipelines must be cancelled by the deadline.
+    const prototype: Sharp = sharp.prototype;
+    const inspect = vi.spyOn(prototype, 'metadata').mockReturnValueOnce(decode);
+    const output = vi.spyOn(prototype, 'toBuffer').mockImplementationOnce(function (this: Sharp) {
+      startTransform(this);
+      return new Promise<never>(() => {});
+    });
+    try {
+      const result = expect(normalizeWorkshopImage({
+        bytes, declaredMediaType: 'image/jpeg',
+      }, { runner: clock.runner, timeoutMs: 1_000 })).rejects.toMatchObject({
+        code: 'NORMALIZATION_FAILED', phase: 'compute_deadline',
+      });
 
-    await expectImageError(
-      normalizeWorkshopImage({
-        bytes: source,
-        declaredMediaType: 'image/jpeg',
-      }, { timeoutMs: 1 }),
-      'NORMALIZATION_FAILED',
-    );
-    expect(performance.now() - startedAt).toBeLessThan(5_000);
+      await clock.advance(600);
+      finishDecode();
+      const pipeline = await transforming;
+      expect(await clock.nextWakeUp()).toBe(400);
+      await clock.advance(399);
+      expect(pipeline.destroyed).toBe(false);
+      await clock.advance(1);
+      await result;
+      expect(pipeline.destroyed).toBe(true);
+      expect(output).toHaveBeenCalledOnce();
+    } finally {
+      inspect.mockRestore();
+      output.mockRestore();
+      await clock.dispose();
+    }
   });
 
   it('preserves caller cancellation and validates the fixed production budget', async () => {

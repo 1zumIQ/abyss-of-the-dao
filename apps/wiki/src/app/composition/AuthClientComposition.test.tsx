@@ -1354,6 +1354,9 @@ describe('AuthProvider', () => {
     const parent = { postMessage: vi.fn() } as unknown as Window;
     Object.defineProperty(window, 'parent', { configurable: true, value: parent });
     const attemptId = 'a'.repeat(32);
+    // Give the wall-clock timestamp room to reach the client. The scheduled
+    // deadline, not time spent handling the response, drives the virtual wait.
+    const attemptLifetimeMs = 60_000;
     let pollSignal: AbortSignal | undefined;
     const resultFetch = vi.fn();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -1363,7 +1366,7 @@ describe('AuthProvider', () => {
         return Response.json(encodeExternalAuthAttemptCreateResponse({
           attemptId,
           pollSecret: 's'.repeat(43),
-          expiresAt: new Date(Date.now() + 1_000).toISOString(),
+          expiresAt: new Date(Date.now() + attemptLifetimeMs).toISOString(),
           startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
         }), { status: 201 });
       }
@@ -1388,10 +1391,12 @@ describe('AuthProvider', () => {
       await Promise.resolve();
     });
     await clickDiscordLogin();
-    // The first poll is still hanging when the attempt expires a second after it was created.
     await pollAfterExternalOpen(parent);
     await waitFor(() => expect(resultFetch).toHaveBeenCalledTimes(1));
-    await clock.advance(1_001 - AUTH_RESULT_POLL_DELAY_MS);
+    expect(pollSignal?.aborted).toBe(false);
+    const untilDeadline = await clock.nextWakeUp();
+    expect(untilDeadline).toBeLessThanOrEqual(attemptLifetimeMs - AUTH_RESULT_POLL_DELAY_MS);
+    await clock.advance(untilDeadline);
 
     expect(resultFetch).toHaveBeenCalledTimes(1);
     expect(pollSignal?.aborted).toBe(true);
