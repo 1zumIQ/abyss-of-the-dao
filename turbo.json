@@ -188,6 +188,9 @@
       "dependsOn": [
         "^transit"
       ],
+      "env": [
+        "!NEXT_PUBLIC_*"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/.claude/**",
@@ -223,6 +226,9 @@
       ]
     },
     "boundaries": {
+      "env": [
+        "!NEXT_PUBLIC_*"
+      ],
       "inputs": [
         "module-boundaries.ts",
         "package.json"
@@ -234,8 +240,7 @@
         "^boundaries"
       ],
       "env": [
-        "CI",
-        "NODE_ENV"
+        "!NEXT_PUBLIC_*"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -273,8 +278,7 @@
         "transit"
       ],
       "env": [
-        "CI",
-        "NODE_ENV"
+        "!NEXT_PUBLIC_*"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",

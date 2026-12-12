@@ -1,0 +1,133 @@
+--- a/apps/api/src/middleware/2.auth.ts
++++ b/apps/api/src/middleware/2.auth.ts
+@@ -5,18 +5,50 @@
+ import { eventEnv } from '../utils/env';
+
+ const PROTECTED_PREFIXES = ['/v8/', '/internal/'];
++const CI_TEAM = 'daoyuan-ci';
+
+ const sha256 = (value: string) => createHash('sha256').update(value).digest();
+
+ export default defineHandler((event) => {
+-  if (!PROTECTED_PREFIXES.some((prefix) => event.url.pathname.startsWith(prefix))) {
+-    return;
++  const { pathname, searchParams } = event.url;
++  if (!PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
++    return undefined;
+   }
+-  const expected = readToken(eventEnv(event));
++  const env = eventEnv(event);
++  const legacy = readToken(env);
++  const writer = env.TURBO_RW_TOKEN;
++  const reader = env.TURBO_RO_TOKEN;
+   const token = /^Bearer\s+(?<token>\S+)$/iu.exec(event.req.headers.get('authorization') ?? '')
+     ?.groups?.token;
+   // Hashing gives both sides the same length, which timingSafeEqual requires.
+-  if (token === undefined || !timingSafeEqual(sha256(token), sha256(expected))) {
++  const matches = (expected: unknown) =>
++    token !== undefined &&
++    typeof expected === 'string' &&
++    timingSafeEqual(sha256(token), sha256(expected));
++  const builds = matches(legacy);
++  const write = matches(writer);
++  const read = matches(reader);
++  if (!builds && !write && !read) {
+     throw new HTTPError({ status: 401, message: 'Missing or invalid bearer token' });
+   }
++  if ((builds && (write || read)) || (write && read)) {
++    throw new HTTPError({ status: 503, message: 'Ambiguous cache credentials' });
++  }
++
++  // Do not let duplicate parameters or teamId precedence change the key after admission.
++  const teams = [...searchParams.getAll('teamId'), ...searchParams.getAll('slug')];
++  if (builds) {
++    if (!teams.some((team) => team === CI_TEAM || /[/\\]/u.test(team))) return undefined;
++  } else if (teams.length === 1 && teams[0] === CI_TEAM) {
++    const { method, headers } = event.req;
++    if (method === 'GET' && pathname === '/v8/artifacts/status') return undefined;
++    // Turbo's dry run queries metadata in bulk. No artifact or stats writes are involved.
++    if (method === 'POST' && pathname === '/v8/artifacts') return undefined;
++    if (method === 'POST' && pathname === '/v8/artifacts/events') return new Response(null);
++    if (/^\/v8\/artifacts\/[a-f0-9]+$/iu.test(pathname)) {
++      if (method === 'GET' || method === 'HEAD') return undefined;
++      if (method === 'PUT' && write && headers.get('x-artifact-tag')) return undefined;
++    }
++  }
++  throw new HTTPError({ status: 403, message: 'Cache access denied' });
+ });
+--- /dev/null
++++ b/apps/api/tests/ci-access.test.ts
+@@ -0,0 +1,73 @@
++import { afterEach, beforeEach, expect, test, vi } from 'vitest';
++
++import { authorized, randomHash, send } from './support/client';
++
++vi.mock('../src/custom-adapter', () => import('./support/memory-storage'));
++
++beforeEach(() => {
++  vi.stubEnv('TURBO_RO_TOKEN', 'fixture-reader');
++  vi.stubEnv('TURBO_RW_TOKEN', 'fixture-writer');
++});
++afterEach(() => vi.unstubAllEnvs());
++
++const request = (role: 'reader' | 'writer', path: string, method = 'GET', body?: string) =>
++  send(path, {
++    method,
++    headers: {
++      authorization: `Bearer fixture-${role}`,
++      'content-length': String(body?.length ?? 0),
++      'x-artifact-tag': 'fixture-signature',
++    },
++    body,
++  });
++
++test('only a CI writer can publish a result and readers cannot replace it', async () => {
++  const path = `/v8/artifacts/${randomHash()}?slug=daoyuan-ci`;
++  expect((await request('writer', path, 'PUT', 'original')).status).toBe(202);
++  expect((await request('reader', path, 'PUT', 'replacement')).status).toBe(403);
++  expect((await request('reader', path, 'HEAD')).headers.get('x-artifact-tag')).toBe(
++    'fixture-signature',
++  );
++  expect(await (await request('reader', path)).text()).toBe('original');
++  expect((await authorized(path)).status).toBe(403);
++});
++
++test('a reader can query metadata for a dry run', async () => {
++  const hash = randomHash();
++  await request('writer', `/v8/artifacts/${hash}?slug=daoyuan-ci`, 'PUT', 'contents');
++  const result = await request(
++    'reader',
++    '/v8/artifacts?slug=daoyuan-ci',
++    'POST',
++    JSON.stringify({ hashes: [hash] }),
++  );
++  expect(await result.json()).toMatchObject({ [hash]: { tag: 'fixture-signature' } });
++});
++
++test.each([
++  '',
++  '?slug=daoyuan-workers-production',
++  '?slug=daoyuan-ci&teamId=daoyuan-workers-preview',
++  '?slug=daoyuan-ci&slug=daoyuan-workers-production',
++  '?teamId=daoyuan-ci%2F..%2Fdaoyuan-workers-preview',
++])('CI credentials reject a foreign or ambiguous team %s', async (query) => {
++  const path = `/v8/artifacts/${randomHash()}${query}`;
++  expect((await request('writer', path, 'PUT', 'bytes')).status).toBe(403);
++  expect((await request('reader', path)).status).toBe(403);
++});
++
++test('CI writers cannot invoke the bucket-wide cleanup endpoint', async () => {
++  const result = await request(
++    'writer',
++    '/internal/delete-expired-objects?slug=daoyuan-ci',
++    'POST',
++    '{}',
++  );
++  expect(result.status).toBe(403);
++});
++
++test('rejects a reader accidentally provisioned with the writer credential', async () => {
++  vi.stubEnv('TURBO_RO_TOKEN', 'fixture-writer');
++  const path = `/v8/artifacts/${randomHash()}?slug=daoyuan-ci`;
++  expect((await request('writer', path, 'PUT', 'bytes')).status).toBe(503);
++});
