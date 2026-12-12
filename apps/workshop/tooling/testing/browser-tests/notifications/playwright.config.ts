@@ -1,9 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import { retries } from '@daoyuan/config/testing/playwright';
 
 /** Uses the existing Wiki → Workshop development servers and Preview database. */
 export default defineConfig({
-  // The pre-push gate retries a failed test once and reports it as flaky.
-  retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
+  retries,
   testDir: '.',
   testMatch: 'notifications.spec.ts',
   outputDir: '/tmp/daoyuan-notifications-preview-results',

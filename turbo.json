@@ -316,7 +316,7 @@
         "!module-boundaries.ts",
         "$TURBO_ROOT$/packages/config/testing/**",
         "!$TURBO_ROOT$/packages/config/testing/benchmark.ts",
-        "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "!$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
@@ -341,7 +341,7 @@
         "!module-boundaries.ts",
         "$TURBO_ROOT$/packages/config/testing/**",
         "!$TURBO_ROOT$/packages/config/testing/benchmark.ts",
-        "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "!$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
@@ -375,7 +375,7 @@
         "!vitest*.config.*",
         "!vitest*setup.*",
         "!tsconfig.test.json",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "!tooling/testing/**"
       ],
       "outputs": []
@@ -387,6 +387,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
         "NODE_ENV"
       ],
       "inputs": [
@@ -398,7 +399,7 @@
         "!src/**/*.test.*",
         "!src/**/*.spec.*",
         "!**/README.md",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "!**/.claude/**",
         "!**/AGENTS.md",
         "!**/CLAUDE.md"

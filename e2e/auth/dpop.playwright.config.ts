@@ -1,12 +1,12 @@
 import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
+import { retries } from '@daoyuan/config/testing/playwright';
 
 const HTTP_HOST_ACCEPTANCE = 'auth/http-host-consumer.acceptance.ts';
 
 // External-host routed fixtures plus native cross-site OAuth; real WebCrypto and IndexedDB.
 export default defineConfig({
-  // Full CI retries a failed test once and reports it as flaky.
-  retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
+  retries,
   testDir: '..',
   testMatch: ['cross-zone/applause-external-auth.spec.ts', 'auth/embedded-consumer.acceptance.ts', 'auth/workshop-login.acceptance.ts', 'auth/workshop-preview.acceptance.ts', 'auth/http-host-consumer.acceptance.ts'],
   grep: /consumer binds real browser DPoP|cross-site settings login|Workshop React shared login|Workshop protected preview|nonsecure and secure parents/u,
