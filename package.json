@@ -64,6 +64,7 @@
     "test:e2e:wiki-built-cache": "rm -rf apps/wiki/dist && CLOUDFLARE_ENV=preview turbo run test:built-cache --filter=@daoyuan/wiki --output-logs=new-only",
     "test:e2e:workshop-cloudflare-preview": "preview_task=test:e2e:cloudflare-preview; if [ -z \"$DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH\" ]; then preview_task=${preview_task}:default; fi; turbo run \"$preview_task\" --filter=@daoyuan/workshop --output-logs=new-only",
     "test:e2e:streaming-perf": "pnpm --filter @daoyuan/scripts test:e2e:streaming-perf",
+    "benchmark": "tsx tooling/verification/test-profile/benchmark.ts",
     "profile:tests": "tsx tooling/verification/test-profile/cli.ts",
     "test:watch": "pnpm --filter @daoyuan/wiki test:watch",
     "typecheck:root": "turbo run typecheck --filter @daoyuan/e2e --filter @daoyuan/dev-tooling --output-logs=new-only",

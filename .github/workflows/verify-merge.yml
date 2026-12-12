@@ -74,8 +74,8 @@ jobs:
             command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep-invert @performance-budget --shard=4/4
             browsers: chromium
             runner: jog-4vcpu
-          # These measurements only need Wiki. Avoid the Workshop build,
-          # unrelated development servers, cached results and trace overhead.
+          # Preserve the existing job name. Check interaction and presented
+          # pixels here. Only benchmark.yml evaluates speed targets.
           - name: Wiki performance
             command: env -u TURBO_TOKEN -u TURBO_REMOTE_CACHE_SIGNATURE_KEY pnpm test:perf:wiki
             browsers: chromium
