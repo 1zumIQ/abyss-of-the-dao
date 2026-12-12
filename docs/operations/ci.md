@@ -56,14 +56,14 @@ and still runs when the artifact is restored.
 
 The [Full workloads](../../tooling/verification/ci-plan/full.ts) run at most
 six jobs concurrently. Only builds and tests that depend on dataset history
-fetch the full Git history in this matrix. Two four-core Wiki shards use two workers each, leaving
-capacity for the local zones and signed Workshop fixture. Those zones and
+fetch the full Git history in this matrix. Two four-core Wiki shards use three
+workers each, leaving capacity for the local zones and signed Workshop fixture. Those zones and
 Chromium previously exhausted 8 GB on a two-core runner. Each shard's arguments
 are part of its Turbo hash. Capabilities runs two browser suites concurrently.
 The focused Navigation cases already run in Capabilities and Workshop composition.
 
 Wiki cache acceptance and the three interaction and pixel checks depend on
-one local Preview compilation. They run serially. Reproduce the interaction
+one local Preview compilation. They run serially on a two-core runner. Reproduce the interaction
 checks with `pnpm test:perf:wiki`. Only the separate benchmark measures speed
 targets. Use `pnpm verify:local` for the complete local release gate.
 
