@@ -98,7 +98,7 @@
     "test:e2e:character-creator": "turbo run test:character-creator-artifact --filter=@daoyuan/scripts --output-logs=new-only",
     "test:e2e:workshop-composition": "turbo run test:e2e:composition --filter=@daoyuan/workshop --output-logs=new-only",
     "test:e2e:apps": "playwright test",
-    "test:perf:wiki": "CI=true DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare playwright test --project=chromium-mobile-performance --no-deps --workers=1 --trace off --retries=0",
+    "test:perf:wiki": "CLOUDFLARE_ENV=preview pnpm --filter @daoyuan/wiki build:cloudflare:compile && CI=true DAOYUAN_E2E_BUILT_WIKI=true playwright test --project=chromium-mobile-performance --no-deps --workers=1 --trace off --retries=0",
     "test:e2e:wiki-apps": "turbo run test:wiki-apps --filter=@daoyuan/e2e --output-logs=new-only --"
   },
   "devDependencies": {
