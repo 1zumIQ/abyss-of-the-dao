@@ -1,9 +1,8 @@
-import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
+import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 
-import * as Effect from 'effect/Effect';
 import { EnvHttpProxyAgent, WebSocket, type Dispatcher } from 'undici';
 
-import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { fallbackHttpsProxy, type DirectProbeOptions } from './cloud-proxy';
 
 /**
  * Cloud sessions (Claude Code Cloud, Codex Cloud) reach the internet only
@@ -17,7 +16,6 @@ import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
  * TLS. Nothing changes where the direct connection works.
  */
 
-const DIRECT_PROBE_TIMEOUT_MILLISECONDS = 3_000;
 const NEON_HOST_SUFFIX = '.neon.tech';
 const DEFAULT_POSTGRES_PORT = 5432;
 
@@ -26,38 +24,6 @@ export type DatabaseBridge = Readonly<{
   connectionString: string;
   close: () => Promise<void>;
 }>;
-
-export type DatabaseBridgeOptions = Readonly<{
-  /** Answers whether a direct TCP connection to the database works. */
-  probeDirect?: (host: string, port: number) => Promise<boolean>;
-  runner?: EffectRunner;
-}>;
-
-function httpsProxy(environment: Readonly<Record<string, string | undefined>>): string | undefined {
-  return [environment.HTTPS_PROXY, environment.https_proxy].find(
-    (value): value is string => value !== undefined && value !== '',
-  );
-}
-
-const probeDirectConnection = (host: string, port: number) => Effect.callback<boolean>((resume) => {
-  const socket = connect({ host, port });
-  socket.once('connect', () => {
-    socket.destroy();
-    resume(Effect.succeed(true));
-  });
-  socket.once('error', () => {
-    socket.destroy();
-    resume(Effect.succeed(false));
-  });
-  return Effect.sync(() => socket.destroy());
-}).pipe(
-  // A dropped SYN hangs rather than failing; treat a slow answer as blocked.
-  Effect.timeoutOrElse({
-    duration: DIRECT_PROBE_TIMEOUT_MILLISECONDS,
-    orElse: () => Effect.succeed(false),
-  }),
-  Effect.withSpan('workshop.dev.database-direct-probe'),
-);
 
 /** The configured URL with its host replaced by the loopback bridge. */
 export function bridgedConnectionString(connectionString: string, port: number): string {
@@ -113,22 +79,14 @@ async function listen(server: Server): Promise<number> {
 export async function startCloudDatabaseBridge(
   connectionString: string,
   environment: Readonly<Record<string, string | undefined>>,
-  options: DatabaseBridgeOptions = {},
+  options: DirectProbeOptions = {},
 ): Promise<DatabaseBridge | undefined> {
   const url = new URL(connectionString);
   const host = url.hostname;
   const port = url.port === '' ? DEFAULT_POSTGRES_PORT : Number(url.port);
-  const proxy = httpsProxy(environment);
-  if (!host.endsWith(NEON_HOST_SUFFIX) || proxy === undefined) {
-    return undefined;
-  }
-  const direct = options.probeDirect
-    ? await options.probeDirect(host, port)
-    : await runPromise(
-        probeDirectConnection(host, port),
-        options.runner === undefined ? {} : { runner: options.runner },
-      );
-  if (direct) return undefined;
+  if (!host.endsWith(NEON_HOST_SUFFIX)) return undefined;
+  const proxy = await fallbackHttpsProxy(environment, { host, port, protocol: 'tcp' }, options);
+  if (!proxy) return undefined;
 
   const noProxy = environment.NO_PROXY ?? environment.no_proxy;
   const dispatcher = new EnvHttpProxyAgent({
