@@ -8,6 +8,7 @@
     "test:auth-cookie-flow": "playwright test --config auth/cookie-flow.playwright.config.ts",
     "test:auth-dpop-flow": "playwright test --config auth/dpop.playwright.config.ts",
     "test:auth-cookie-flow:serve": "tsx fixtures/cookie-auth-server.ts",
+    "test:wiki-interactions": "DAOYUAN_E2E_BUILT_WIKI=true playwright test --config ../playwright.config.ts --project=chromium-mobile-performance --no-deps --workers=1 --trace off --retries=0",
     "test:wiki-apps": "DAOYUAN_E2E_OWN_SERVERS=true playwright test --config ../playwright.config.ts --project=chromium-mobile --project=chromium-mobile-performance",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "lint": "node ../tooling/verification/lint.mjs . ../playwright.config.ts --max-warnings=0"
