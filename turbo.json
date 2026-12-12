@@ -312,6 +312,7 @@
         "!lint-baseline.json",
         "!module-boundaries.ts",
         "$TURBO_ROOT$/packages/config/testing/**",
+        "!$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
@@ -336,6 +337,7 @@
         "!lint-baseline.json",
         "!module-boundaries.ts",
         "$TURBO_ROOT$/packages/config/testing/**",
+        "!$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"

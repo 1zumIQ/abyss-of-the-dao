@@ -1,0 +1,73 @@
+name: Browser benchmarks
+
+on:
+  schedule:
+    - cron: '17 10 * * 2'
+  workflow_dispatch:
+    inputs:
+      base_sha:
+        description: Optional full commit SHA for a same-machine comparison
+        required: false
+        type: string
+  pull_request:
+    branches: [dev-cf]
+    types: [labeled, synchronize, reopened, opened]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Wiki and Registry samples
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'run-benchmarks') ||
+      (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-benchmarks'))
+    concurrency:
+      group: browser-benchmarks-${{ github.event.number || github.ref }}
+      cancel-in-progress: true
+    runs-on: jog-4vcpu
+    timeout-minutes: 60
+    env:
+      HUSKY: '0'
+      TURBO_TELEMETRY_DISABLED: '1'
+      pnpm_config_store_dir: /home/runner/pnpm-store
+      BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/check-setup
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Validate baseline revision
+        if: env.BASE_SHA != ''
+        run: '[[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.BASE_SHA != ''
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: .daoyuan/benchmark-base
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install compatible baseline
+        if: env.BASE_SHA != '' && hashFiles('.daoyuan/benchmark-base/tooling/verification/test-profile/benchmark.ts') != ''
+        working-directory: .daoyuan/benchmark-base
+        run: bash tooling/agent-environment/bootstrap.sh --ci
+      - name: Measure without retries or result replay
+        run: |
+          if [[ -n "$BASE_SHA" ]]; then
+            pnpm benchmark --base-dir .daoyuan/benchmark-base
+          else
+            pnpm benchmark
+          fi
+      - name: Keep samples and diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-samples-${{ github.run_attempt }}
+          path: .daoyuan/benchmarks/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

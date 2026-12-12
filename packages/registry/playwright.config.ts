@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 const performanceBudget = /@performance-budget/u;
 
 export default defineConfig({
-  // The pre-push gate retries a failed test once and reports it as flaky.
+  // Full CI retries functional failures once.
   retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
   // Spec files build their static fixtures through one compiler for the run.
   globalSetup: '@daoyuan/config/testing/browser-fixture',
@@ -13,17 +13,16 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
-  projects: [
-    { name: 'chromium', grepInvert: performanceBudget, use: { ...devices['Desktop Chrome'] } },
+  projects: process.env.DAOYUAN_BENCHMARK === 'true' ? [
     {
-      // Runs after the main project, one test at a time, so no other page
-      // competes for the CPU these budgets measure.
       name: 'chromium-performance',
       grep: performanceBudget,
-      dependencies: ['chromium'],
+      retries: 0,
       workers: 1,
-      use: { ...devices['Desktop Chrome'] },
+      use: { ...devices['Desktop Chrome'], trace: 'off' },
     },
+  ] : [
+    { name: 'chromium', grepInvert: performanceBudget, use: { ...devices['Desktop Chrome'] } },
   ],
   reporter: 'line',
   use: { trace: 'retain-on-failure' },

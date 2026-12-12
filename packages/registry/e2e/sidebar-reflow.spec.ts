@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 import { expectNoOverlap, stubDirectoryCardImages, type DirectoryCardRect } from './fixtures/directory-cards';
 
-type Frame = { time: number; cards: DirectoryCardRect[]; scrollY: number; overflow: boolean };
+type Frame = { cards: DirectoryCardRect[]; scrollY: number; overflow: boolean };
 declare global {
   interface Window {
     masonryFrames: Frame[];
@@ -52,10 +52,9 @@ async function sampleNextClick(page: Page) {
     button.addEventListener('click', () => {
       window.masonryFrames = [];
       window.masonryFramesDone = false;
-      const start = performance.now();
+      let reflowStarted = false;
       const sample = () => {
         window.masonryFrames.push({
-          time: performance.now() - start,
           scrollY: window.scrollY,
           overflow: document.documentElement.scrollWidth > innerWidth,
           cards: Array.from(document.querySelectorAll(`section[aria-label="${CSS.escape(regionName)}"] article`), (card) => {
@@ -63,17 +62,12 @@ async function sampleNextClick(page: Page) {
             return { key: card.querySelector('h2 a')?.getAttribute('href') ?? '', x, y, width, height };
           }),
         });
-        // Sample for a second, then until the reflow's own animations end: under
-        // CPU throttling on a slow machine the last cards can still be moving at
-        // one second, and a mid-flight transform is not a settled layout.
-        const elapsed = performance.now() - start;
-        const moving = document.getAnimations().some((animation) => (
-          animation.effect instanceof KeyframeEffect
-          && animation.effect.target instanceof Element
-          && animation.effect.target.classList.contains('c-grid-reflow-item')
-        ));
-        if (elapsed < 1000 || (moving && elapsed < 3000)) requestAnimationFrame(sample);
-        else window.masonryFramesDone = true;
+        // The resize owner holds the scroll guard across both slide and reflow.
+        // Wait for its release before checking the final card positions.
+        const moving = document.documentElement.classList.contains('is-grid-reflow');
+        if (moving) reflowStarted = true;
+        if (reflowStarted && !moving) window.masonryFramesDone = true;
+        else requestAnimationFrame(sample);
       };
       sample();
     }, { once: true });
@@ -93,15 +87,13 @@ test('many cards move with the sidebar before changing columns and settle withou
     const second = start.cards[1];
     // The first visible rows must contain substantially more than three cards.
     expect(start.cards.filter((card) => card.y < 1000 && card.y + card.height > 0).length).toBeGreaterThan(6);
-    // The slide starts about 40–50ms after the click, so a fixed sample time can land on the last still frame.
-    // Take the first frame that has moved, and require it early enough to precede the column change.
-    const movedFrom = (frame: Frame) => {
-      const card = frame.cards.find(({ key }) => key === first.key);
-      return card !== undefined && Math.abs(card.x - first.x) > 1;
-    };
-    const lead = frames.find((frame) => frame.time > 0 && movedFrom(frame))!;
-    expect(lead).toBeDefined();
-    expect(lead.time).toBeLessThan(130);
+    // The cards must start sliding together while they still occupy their old columns.
+    const positions = frames.map((frame) => frame.cards.find(({ key }) => key === first.key)!);
+    const slide = positions.findIndex((card) => Math.abs(card.x - first.x) > 1);
+    const resize = positions.findIndex((card) => Math.abs(card.width - first.width) > 1);
+    expect(slide).toBeGreaterThan(0);
+    expect(resize).toBeGreaterThan(slide);
+    const lead = frames[slide];
     const leadFirst = lead.cards.find((card) => card.key === first.key)!;
     const leadSecond = lead.cards.find((card) => card.key === second.key)!;
     expect(Math.abs(leadFirst.width - first.width)).toBeLessThan(1);
@@ -113,7 +105,7 @@ test('many cards move with the sidebar before changing columns and settle withou
     expectNoOverlap(final.cards);
     // Keep the old visible window mounted throughout the column change.
     const initialVisible = start.cards.filter((card) => card.y < 1000 && card.y + card.height > 0);
-    for (const frame of frames.filter((sample) => sample.time < 600)) {
+    for (const frame of frames.slice(0, -1)) {
       for (const card of initialVisible) expect(frame.cards.some((item) => item.key === card.key)).toBe(true);
     }
     expect(await toggle.boundingBox()).toEqual(topbarPosition);
