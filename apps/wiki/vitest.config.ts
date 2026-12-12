@@ -1,12 +1,20 @@
 import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
+import { vitestProbeMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 import { configDefaults } from 'vitest/config';
 
 import { cloudflareProviderAliases } from './tooling/build/platform/cloudflare-provider-aliases';
 
 const fromProjectRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+// Keep the existing Node and jsdom projects separate from real workerd processes.
+const probes = [
+  'tooling/build/platform/wiki-image-worker.test.ts',
+  'tooling/build/vinext/response-store-concurrency.test.ts',
+  'tooling/build/vinext/response-store-purge-retry.test.ts',
+];
 
 // Components and the few TypeScript suites that exercise browser state need a
 // DOM. Server, domain and tooling tests otherwise use Node's native web APIs.
@@ -80,7 +88,7 @@ export default defineDaoyuanVitestConfig({
           pool: 'threads',
           environment: 'node',
           include: ['src/**/*.test.ts', 'tooling/**/*.test.ts'],
-          exclude: browserTests,
+          exclude: [...browserTests, ...probes],
         },
       },
       {
@@ -92,6 +100,17 @@ export default defineDaoyuanVitestConfig({
           include: browserTests,
           // Vinext's optimistic router reads import.meta.env, which only Vite-transformed modules define.
           server: { deps: { inline: [/vinext\/dist\/server\/app-optimistic-routing\.js$/u] } },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'probes',
+          pool: 'forks',
+          environment: 'node',
+          include: probes,
+          maxWorkers: vitestProbeMaxWorkers,
+          sequence: { groupOrder: 1 },
         },
       },
     ],
