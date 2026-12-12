@@ -154,6 +154,11 @@ async function decodeFrame(data: Buffer): Promise<RawFrame> {
   };
 }
 
+/** A frame can still arrive while the screencast stops; it then needs no acknowledgement. */
+function acknowledgeFrame(session: CDPSession, sessionId: number): void {
+  void session.send('Page.screencastFrameAck', { sessionId }).catch(() => undefined);
+}
+
 async function captureCurrentFrame(session: CDPSession): Promise<Buffer> {
   let resolveFrame!: (frame: Buffer) => void;
   const frame = new Promise<Buffer>((resolve) => {
@@ -161,7 +166,7 @@ async function captureCurrentFrame(session: CDPSession): Promise<Buffer> {
   });
   let settled = false;
   const onFrame = (event: { data: string; sessionId: number }) => {
-    void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
+    acknowledgeFrame(session, event.sessionId);
     if (settled) return;
     settled = true;
     resolveFrame(Buffer.from(event.data, 'base64'));
@@ -275,7 +280,7 @@ async function capturePaintSequence(
   });
   const onFrame = (event: { data: string; sessionId: number }) => {
     frames.push(Buffer.from(event.data, 'base64'));
-    void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
+    acknowledgeFrame(session, event.sessionId);
     if (frames.length === 1) resolveStarted();
   };
 
@@ -319,7 +324,7 @@ async function captureTimedPaintSequence(
       data: Buffer.from(event.data, 'base64'),
       timestamp: event.metadata?.timestamp ?? Number.NaN,
     });
-    void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
+    acknowledgeFrame(session, event.sessionId);
     if (frames.length === 1) resolveStarted();
   };
 

@@ -77,10 +77,17 @@ job. An isolated smoke test never installs a browser.
 
 Check installs Chromium's headless shell and the requested WebKit builds
 with their system libraries. Builds and tests that use dataset history keep
-full checkouts. Two four-core Wiki shards use three workers each, leaving
-capacity for the local zones and signed Workshop fixture. Those zones and
-Chromium previously exhausted 8 GB on a two-core runner. Each shard's arguments
-are part of its Turbo hash. Capabilities runs two browser suites concurrently.
+full checkouts. The Wiki suite runs as three tasks, each with its own job and
+cache key. [`wiki-suites.ts`](../../e2e/fixtures/wiki-suites.ts) assigns every
+spec by the servers it opens, and Verification's `test:repo-tasks` fails on a
+spec it leaves out. Wiki fixtures starts no zone and runs two workers on a
+two-core runner. Wiki pages starts only the Wiki, and Wiki cross-zone adds
+Scripts and the signed Workshop fixture. Both use three workers on four cores,
+leaving capacity for those zones. Those zones and Chromium previously exhausted
+8 GB on a two-core runner. Each task hashes its own specs, the sources it loads
+and the zones it starts, so a Workshop server change replays Wiki pages and
+fixtures. Each job's arguments are part of its Turbo hash. Capabilities runs
+two browser suites concurrently.
 The focused Navigation cases already run in Capabilities and Workshop composition.
 
 Wiki cache acceptance and the three interaction and pixel checks depend on
@@ -154,7 +161,7 @@ can enter the signed results index. An unaffected workload is excluded from
 the cache hit count. A docs-only PR can pass Full with zero matrix jobs even
 on a cold cache. Full and integrity tasks hash the runner distribution,
 architecture, Node and pnpm versions through `DAOYUAN_CI_TOOLCHAIN`. Suites
-that honor the retry setting hash it too. Each Wiki shard passes its own
+that honor the retry setting hash it too. Each Wiki suite passes its own
 arguments to planning and execution. A partial hit schedules only missing
 targets, such as one Auth flow. Turbo still restores or rebuilds dependencies
 on the consuming runner. The WASM Git comparison and dependency audit run
@@ -310,3 +317,26 @@ times its runner rate, including superseded attempts. Compare per-update
 and per-merged-change totals including trusted warmups, and verify actual
 charges separately. Separate cold starts, Ready transitions, targeted and
 documentation updates. Do not compare a cold Full run with a warm docs edit.
+
+### Wiki suite split
+
+[#1082](https://github.com/1zumIQ/abyss-of-the-dao/pull/1082) replaced the two
+Wiki apps shards with three suites. Its
+[cold run](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48989848708)
+missed every Full target and took 480 s to the aggregate result:
+
+| Job | Runner | Tests | Route warmup | Job seconds |
+| --- | --- | ---: | ---: | ---: |
+| Wiki pages | `jog-4vcpu` | 87 | 12 routes, 16.5 s | 361 |
+| Wiki cross-zone | `jog-4vcpu` | 35 | 16 routes, 23.2 s | 243 |
+| Wiki fixtures | `jog` | 59 | none | 170 |
+
+The three jobs used 774 runner seconds ($0.02756). The two shards used 866
+seconds ($0.03464) in [#1080](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48981464402)
+and 628 seconds ($0.02512) in an [#1078 update](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48978060005),
+so a cold run costs about the same. The saving comes from partial changes. A
+Workshop or Scripts change reruns only cross-zone, a spec reruns only its
+suite, and Check-IP or notification changes rerun none. Replaying the changed
+paths of the 40 dev-cf merges before #1082 changed the old task's hash on 33.
+The new hashes changed on 26 (fixtures), 27 (pages) and 33 (cross-zone),
+mostly through the Wiki's own dependency graph.

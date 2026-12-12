@@ -11,6 +11,8 @@ import { vitestProbeMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
 import { fullWorkloads } from '../ci-plan/full.ts';
+import { wikiSuitesSelecting } from '../../../e2e/fixtures/wiki-suite-selection';
+import { unclassifiedSpecs, wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 
 type PackageJson = Readonly<{
   devDependencies?: Readonly<Record<string, string>>;
@@ -145,6 +147,7 @@ function taskHashes(targets: string[], environment: NodeJS.ProcessEnv): Map<stri
 
 const upstreamStylesheet = resolve(root, 'packages/ui/src/styles/tokens.css');
 
+const wikiSuiteTasks = Object.keys(wikiSuites).map((suite) => `test:wiki-${suite}`);
 const browserSuiteOwners = ['ui', 'editor', 'notifications', 'previewer', 'registry', 'release-presentation', 'workshop-client'];
 let browserSuiteGraph: { tasks: DryRunTask[] } | undefined;
 /**
@@ -156,7 +159,7 @@ function browserSuiteTasks(): DryRunTask[] {
   browserSuiteGraph ??= JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
     'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition', 'test:e2e:transport',
     'test:workflow:cloudflare', 'test:workshop-runtime', 'test:auth-cookie-flow',
-    'test:auth-dpop-flow', 'test:e2e:cloudflare-preview:default', 'test:wiki-apps', 'typecheck', 'lint', '--dry=json',
+    'test:auth-dpop-flow', 'test:e2e:cloudflare-preview:default', ...wikiSuiteTasks, 'typecheck', 'lint', '--dry=json',
     ...[...browserSuiteOwners, 'workshop', 'scripts', 'e2e', 'tavern-runtime'].map((owner) => `--filter=@daoyuan/${owner}`),
   ], {
     cwd: root,
@@ -1086,8 +1089,8 @@ describe('monorepo operational safety', () => {
     const changed = taskHashes(targets, { ...runner, DAOYUAN_CI_TOOLCHAIN: 'linux-arm64' });
     for (const [id, hash] of ordinary) expect(changed.get(id), id).not.toBe(hash);
 
-    const strict = taskHashes(['test:wiki-apps', 'test:built-cache'], { ...runner, DAOYUAN_BROWSER_RETRIES: '0' });
-    for (const id of ['@daoyuan/e2e#test:wiki-apps', '@daoyuan/wiki#test:built-cache']) {
+    const strict = taskHashes([...wikiSuiteTasks, 'test:built-cache'], { ...runner, DAOYUAN_BROWSER_RETRIES: '0' });
+    for (const id of [...wikiSuiteTasks.map((task) => `@daoyuan/e2e#${task}`), '@daoyuan/wiki#test:built-cache']) {
       expect(strict.get(id), id).not.toBe(ordinary.get(id));
     }
     const build = '@daoyuan/wiki#build:cloudflare:compile';
@@ -1152,35 +1155,67 @@ describe('monorepo operational safety', () => {
     }
   });
 
-  it('replays the Wiki browser suite unless the stack it starts changes', () => {
-    // A Turbo task, so an unchanged branch replays it during full verification; arguments still reach Playwright.
-    expect(rootPackage.scripts?.['test:e2e:wiki-apps'])
-      .toBe('turbo run test:wiki-apps --filter=@daoyuan/e2e --output-logs=new-only --');
+  it('replays each Wiki browser suite unless the stack it starts changes', () => {
+    // Turbo tasks, so an unchanged branch replays them during full verification;
+    // the runner sends its Playwright arguments to the suites they select.
+    expect(rootPackage.scripts?.['test:e2e:wiki-apps']).toBe('tsx e2e/run-wiki-suites.ts');
     expect(rootPackage.scripts?.['verify:local']?.split(' && ')).toContain('pnpm test:e2e:wiki-apps');
-    // The same run then measures the frame and long-task budgets on one worker,
-    // after the main project, so they are gated without a second server start.
-    expect(e2ePackage.scripts?.['test:wiki-apps']).toBe(
-      'DAOYUAN_E2E_OWN_SERVERS=true playwright test --config ../playwright.config.ts --project=chromium-mobile --project=chromium-mobile-performance',
-    );
-    const files = hashedFiles(browserSuiteTasks(), '@daoyuan/e2e#test:wiki-apps');
-    // The launcher runs every workspace's `dev:cloudflare`; the suite hashes each of those zones.
-    const zones = readdirSync(resolve(root, 'apps'))
-      .filter((app) => readJson<PackageJson>(`apps/${app}/package.json`).scripts?.['dev:cloudflare'] !== undefined);
-    expect(zones).toContain('wiki');
-    for (const zone of zones) expect(files, zone).toContain(resolve(root, `apps/${zone}/package.json`));
-    expect([...files]).toEqual(expect.arrayContaining([
+    // Every test file the Wiki configuration finds runs in exactly one suite, so a
+    // new one fails here instead of silently leaving every suite's hash and run.
+    expect(unclassifiedSpecs(resolve(root, 'e2e'))).toEqual([]);
+    const classified = Object.values(wikiSuites).flatMap((suite): readonly string[] => suite.specs);
+    expect(classified.filter((spec) => !existsSync(resolve(root, 'e2e', spec)))).toEqual([]);
+    const tasks = browserSuiteTasks();
+    const zoneSources = (zone: string) => resolve(root, `apps/${zone === 'notifications' ? 'notification-worker' : zone}/src`);
+    for (const [name, suite] of Object.entries(wikiSuites)) {
+      // The same run then measures the frame and long-task budgets on one worker,
+      // after the main project, so they are gated without a second server start.
+      expect(e2ePackage.scripts?.[`test:wiki-${name}`]).toBe(
+        `DAOYUAN_E2E_SUITE=${name} DAOYUAN_E2E_OWN_SERVERS=true playwright test --config ../playwright.config.ts --project=chromium-mobile --project=chromium-mobile-performance`,
+      );
+      const files = [...hashedFiles(tasks, `@daoyuan/e2e#test:wiki-${name}`)];
+      expect(files, name).toEqual(expect.arrayContaining([
+        'playwright.config.ts', 'e2e/fixtures/wiki-suites.ts', 'packages/config/testing/browser-fixture.ts',
+        ...suite.specs.map((spec) => `e2e/${spec}`),
+      ].map((file) => resolve(root, file))));
+      // Never another suite's specs, unit tests, other suites' entries or the operations CLI.
+      expect(files.filter((file) => /\.spec\.ts$/u.test(file) && !suite.specs.some((spec) => file === resolve(root, 'e2e', spec))), name)
+        .toEqual([]);
+      expect(files.filter((file) => /\.test\.|\.acceptance\.|\/[^/]+\.playwright\.config\.|\/tooling\/daoyuan-ops-cli\//u.test(file)), name)
+        .toEqual([]);
+      // Server code only of the zones the suite starts; a zone's stylesheets may still style a fixture.
+      for (const zone of ['wiki', 'workshop', 'scripts', 'check-ip', 'notifications'] as const) {
+        const sources = files.filter((file) => file.startsWith(`${zoneSources(zone)}/`) && !file.endsWith('.css'));
+        if ((suite.zones as readonly string[]).includes(zone)) expect(sources.length, `${name}: ${zone}`).toBeGreaterThan(0);
+        else if (zone !== 'wiki' || name !== 'fixtures') expect(sources, `${name}: ${zone}`).toEqual([]);
+      }
+      // The launcher and the route warmup only matter where a zone starts.
+      const launcher = ['e2e/fixtures/prewarm-development-routes.ts', 'tooling/dev/run-development.ts', 'turbo.json']
+        .map((file) => resolve(root, file));
+      expect(files.filter((file) => launcher.includes(file)).sort(), name).toEqual(suite.zones.length > 0 ? launcher : []);
+    }
+    expect([...hashedFiles(tasks, '@daoyuan/e2e#test:wiki-fixtures')]).toEqual(expect.arrayContaining([
+      'apps/wiki/tooling/testing/browser-fixtures/changelog-virtualization/app.tsx',
+    ].map((file) => resolve(root, file))));
+    expect([...hashedFiles(tasks, '@daoyuan/e2e#test:wiki-pages')]).toEqual(expect.arrayContaining([
       'apps/wiki/src/app/globals.css',
       'packages/ui/src/styles/tokens.css',
-      'tooling/dev/run-development.ts',
       'e2e/fixtures/catalog-asset-origin.ts',
-      'e2e/locale-routing.spec.ts',
       'e2e/android/modal-display-analysis.ts',
-      'playwright.config.ts',
     ].map((file) => resolve(root, file))));
-    // Never unit tests, other suites' entries or the operations CLI, which the suite does not start.
-    expect([...files].filter((file) => /\.test\.|\.acceptance\.|\/[^/]+\.playwright\.config\.|\/tooling\/daoyuan-ops-cli\//u.test(file)))
-      .toEqual([]);
+    expect([...hashedFiles(tasks, '@daoyuan/e2e#test:wiki-cross-zone')]).toEqual(expect.arrayContaining([
+      'apps/workshop/tooling/testing/browser-fixtures/cloudflare-preview/run-preview.ts',
+      'apps/workshop/tooling/testing/e2e/workshop-tavern-browser-fixture.ts',
+    ].map((file) => resolve(root, file))));
   });
+
+  it('sends a focused Wiki run only to the suites it selects tests in', async () => {
+    // Playwright's own listing decides, so file, line, grep and project filters all count.
+    expect(await wikiSuitesSelecting(['mobile-controls.spec.ts'])).toEqual(['fixtures']);
+    expect(await wikiSuitesSelecting(['locale-routing.spec.ts', 'gallery-query-state.spec.ts:3'])).toEqual(['pages', 'cross-zone']);
+    expect(await wikiSuitesSelecting(['--grep', 'zz-no-test-has-this-title-zz'])).toEqual([]);
+    expect(await wikiSuitesSelecting([])).toEqual(Object.keys(wikiSuites));
+  }, 120_000);
 
   it('keeps resolver verification sensitive to generated artifact drift', () => {
     const verify = previewerPackage.scripts?.['verify:resolver-wasm'] ?? '';

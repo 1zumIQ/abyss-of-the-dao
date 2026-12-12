@@ -13,18 +13,20 @@ type Workload = {
   combined?: boolean;
 };
 
-// Start long suites first. Playwright arguments must reach both the
-// dry run and execution so that each shard has its own Turbo hash.
-const wikiShards = 2;
+// Start long suites first. Playwright arguments must reach both the dry run
+// and execution so that each job has its own Turbo hash. Each Wiki suite is a
+// task of its own that hashes only the zones it starts, so a change replays
+// only the suites whose runtime it reaches.
+const wikiSuite = (suite: string, workers: number): Workload => ({
+  name: `Wiki ${suite}`,
+  tasks: [`test:wiki-${suite}`],
+  browsers: 'chromium',
+  args: ['--no-deps', `--workers=${workers}`, '--grep-invert', '@performance-budget'],
+});
 export const fullWorkloads: Workload[] = [
-  ...Array.from({ length: wikiShards }, (_, index): Workload => ({
-    name: `Wiki apps (${index + 1}/${wikiShards})`,
-    tasks: ['test:wiki-apps'],
-    history: true,
-    runner: 'jog-4vcpu',
-    browsers: 'chromium',
-    args: ['--no-deps', '--workers=3', '--grep-invert', '@performance-budget', `--shard=${index + 1}/${wikiShards}`],
-  })),
+  // Four cores leave capacity for the zones and the signed Workshop fixture.
+  { ...wikiSuite('cross-zone', 3), runner: 'jog-4vcpu', history: true },
+  { ...wikiSuite('pages', 3), runner: 'jog-4vcpu', history: true },
   {
     name: 'Capabilities',
     tasks: ['ui', 'editor', 'previewer', 'registry', 'release-presentation', 'notifications', 'workshop-client']
@@ -33,6 +35,8 @@ export const fullWorkloads: Workload[] = [
     runner: 'jog-4vcpu',
     concurrency: 2,
   },
+  // Self-contained fixtures start no server.
+  wikiSuite('fixtures', 2),
   { name: 'Workshop Cloudflare preview', tasks: ['test:e2e:cloudflare-preview:default'], browsers: 'chromium webkit' },
   { name: 'Auth', tasks: ['test:auth-cookie-flow', 'test:auth-dpop-flow'], browsers: 'chromium webkit' },
   {
@@ -50,7 +54,7 @@ export const fullWorkloads: Workload[] = [
   { name: 'Native lint smoke', tasks: ['test:smoke:native-lint'], shareWith: 'Character Creator' },
 ];
 
-// Skip whole dry runs (including both Wiki shards) when none of their
+// Skip whole dry runs when none of their
 // targets changed. Bare names such as "build" still need package resolution.
 export function selectedWorkloads(affected?: ReadonlySet<string>): Workload[] {
   if (!affected) return fullWorkloads;

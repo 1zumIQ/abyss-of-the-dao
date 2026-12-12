@@ -239,8 +239,8 @@ origins. A template value of `true` or `false` is only a switch's default: an
 explicit environment value replaces it, so `DAOYUAN_WIKI_SENTRY_ENABLED`,
 `DAOYUAN_WORKSHOP_SENTRY_ENABLED` and their `NEXT_PUBLIC_` variants reach
 development without a hand-written file. Turbo passes the input names to
-`dev:cloudflare` and to the `test:e2e:wiki-apps` stage, which
-starts every zone. A workstation keeps its own files; with a file in place,
+`dev:cloudflare` and to the Wiki suites of the `test:e2e:wiki-apps` stage
+that start zones. A workstation keeps its own files; with a file in place,
 same-named shell variables do not replace Workshop's inputs.
 
 `DAOYUAN_AUTH_ORIGIN` and `PUBLIC_SITE_ORIGIN` are the same isolated HTTPS
