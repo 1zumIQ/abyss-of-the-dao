@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { changedPathsSince, verificationCheckout } from '../change-surface/git.ts';
 import { planCache, type TurboTask } from './cache.ts';
-import { fullParallelism, fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from './full.ts';
+import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from './full.ts';
 import {
   checkPlanLimits,
   integrityChecks,
@@ -193,7 +193,6 @@ async function plan(): Promise<number> {
     reused: verify.reused,
     verify: JSON.stringify({ include: verify.include }),
     workloads: String(verify.include.length),
-    parallelism: String(fullParallelism),
     ...(!fanout && shardInputs(shards[0], 0)),
     fanout: String(fanout),
     matrix: JSON.stringify({

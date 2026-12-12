@@ -68,12 +68,12 @@ two-worker Vitest pools or one four-worker suite. Runtime probes stay serial.
 The generated WASM comparison against Git accompanies the solver on one runner
 and still runs when the artifact is restored.
 
-The [Full workloads](../../tooling/verification/ci-plan/full.ts) run at most
-six jobs concurrently. When all six slots are occupied, Tavern transport can
-share Workshop runtime's runner and Native lint smoke can share Character
-Creator's. Each pair runs serially with independent Turbo hashes. A failed
-task leaves unrelated tasks runnable and fails the job. An isolated smoke
-test never installs a browser.
+GitHub schedules the [Full matrix](../../tooling/verification/ci-plan/full.ts)
+as runners become available. Once the planner has assigned six jobs, it can
+pair Tavern transport with Workshop runtime and Native lint smoke with
+Character Creator to share setup. Each pair runs serially with independent
+Turbo hashes. A failed task leaves unrelated tasks runnable and fails the
+job. An isolated smoke test never installs a browser.
 
 Check installs Chromium's headless shell and the requested WebKit builds
 with their system libraries. Builds and tests that use dataset history keep
@@ -235,8 +235,8 @@ from draft through push, run
 pnpm exec node tooling/verification/test-profile/ci-runs.ts 48957587907 48957673622 48958742744
 ```
 
-The JSON includes each attempt, initial wait, job queues (including matrix
-limits), runner names, setup and execution steps, and total runner seconds.
+The JSON includes each attempt, initial wait, job queues, runner names,
+setup and execution steps, and total runner seconds.
 Post-job work contributes to runner time. Sum the per-attempt cost estimates
 and use the final attempt's elapsed time for the whole run. Unknown runner
 rates return `null`. Check browser logs separately for test retries and the
