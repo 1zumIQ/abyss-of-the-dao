@@ -5,6 +5,7 @@ import {
   defaultWeight,
   integrityChecks,
   missedTasks,
+  planPrReuse,
   planShards,
   planStages,
   type MissedTask,
@@ -26,6 +27,32 @@ function dryRunTask(taskId: string, overrides: Partial<PlanDryRunTask> = {}): Pl
 }
 
 describe('Check workflow plan', () => {
+  it('reuses only output-free checks certified on the same PR with the current Turbo hash', () => {
+    const ref = 'refs/pull/42/merge';
+    const check = dryRunTask('a#lint', {
+      hash: 'abc123456789abcd',
+      resolvedTaskDefinition: { cache: true, outputs: [] },
+    });
+    const changed = { ...check, taskId: 'b#lint' };
+    const first = planPrReuse([
+      check, changed,
+      { ...check, taskId: 'a#build', resolvedTaskDefinition: { cache: true, outputs: ['dist/**'] } },
+      { ...check, taskId: 'b#test', resolvedTaskDefinition: { cache: false, outputs: [] } },
+      { ...check, taskId: 'a#test', cache: { status: 'HIT' } },
+      { ...check, taskId: 'c#build', dependents: ['a#test'] },
+    ], ref, undefined);
+    const saved: unknown = JSON.parse(first.candidate);
+    expect(saved).toEqual({ ref, passed: { 'a#lint': check.hash, 'b#lint': check.hash } });
+    const ready = [
+      { ...changed, hash: 'deadbeef12345678' }, { ...check, taskId: 'a#test:resolver-wasm' }, check,
+    ];
+    expect(planPrReuse(ready, ref, saved).reused).toEqual(new Set(['a#lint']));
+    expect(planPrReuse([check], ref, saved)).toEqual({ reused: new Set(['a#lint']), candidate: '' });
+    expect(planPrReuse(ready, 'refs/pull/43/merge', saved).reused.size).toBe(0);
+    expect(planPrReuse(ready, 'refs/heads/dev-cf', saved)).toEqual({ reused: new Set(), candidate: '' });
+    expect(planPrReuse(ready, ref, { ref, passed: [] }).reused.size).toBe(0);
+  });
+
   it.each([
     ['packages/database/migrations/workshop/change.sql', true, false],
     ['packages/previewer/solver/src/lib.rs', false, true],

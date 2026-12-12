@@ -52,6 +52,7 @@ jobs:
       TURBO_CACHE: ${{ secrets.TURBO_RW_TOKEN && 'local:rw,remote:rw' || secrets.TURBO_RO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}
     timeout-minutes: 30
     outputs:
+      candidate: ${{ steps.plan.outputs.candidate }}
       database: ${{ steps.plan.outputs.database }}
       wasm: ${{ steps.plan.outputs.wasm }}
       fanout: ${{ steps.plan.outputs.fanout }}
@@ -76,11 +77,24 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: pnpm --silent report:change-surface --base "origin/$BASE_REF" >> "$GITHUB_STEP_SUMMARY"
 
+      # A PR can reuse its own successful checks across commits. Download no
+      # task archives, logs or executable outputs from another job.
+      - name: Restore previous PR check results
+        id: previous
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .daoyuan/pr-checks.json
+          key: pr-checks-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pr-checks-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-
+
       - name: Plan
         id: plan
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_RESULTS_REF: ${{ github.event_name == 'pull_request' && github.ref || '' }}
+          PR_RESULTS_FILE: ${{ steps.previous.outputs.cache-matched-key && '.daoyuan/pr-checks.json' || '' }}
         run: pnpm -s check:ci plan
 
       - uses: ./.github/actions/solver-toolchain
@@ -157,3 +171,16 @@ jobs:
           test "${{ needs.plan.result }}" = success
           test "${{ needs.shard.result }}" = "${{ needs.plan.outputs.fanout == 'true' && 'success' || 'skipped' }}"
           test "${{ needs.integrity.result }}" = "${{ (needs.plan.outputs.database == 'true' || needs.plan.outputs.wasm == 'true') && 'success' || 'skipped' }}"
+      - name: Record successful checks for this PR
+        if: github.event_name == 'pull_request' && needs.plan.outputs.candidate != ''
+        env:
+          RESULTS: ${{ needs.plan.outputs.candidate }}
+        run: |
+          mkdir -p .daoyuan
+          printf '%s\n' "$RESULTS" > .daoyuan/pr-checks.json
+      - name: Save PR check results
+        if: github.event_name == 'pull_request' && needs.plan.outputs.candidate != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .daoyuan/pr-checks.json
+          key: pr-checks-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.run_id }}-${{ github.run_attempt }}

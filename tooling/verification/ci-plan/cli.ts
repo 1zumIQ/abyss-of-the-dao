@@ -10,6 +10,7 @@ import {
   checkPlanLimits,
   integrityChecks,
   missedTasks,
+  planPrReuse,
   planShards,
   planStages,
   type PlanDryRunTask,
@@ -65,18 +66,32 @@ function timings(tasks: readonly TimedDryRunTask[]): Record<string, number> {
 
 const needsSolver = (shard: Shard | undefined) => shard?.test.some((taskId) => taskId.endsWith(solverTask)) ?? false;
 
+function previousPrResults(): unknown {
+  if (!process.env.PR_RESULTS_FILE) return undefined;
+  try {
+    return JSON.parse(readFileSync(process.env.PR_RESULTS_FILE, 'utf8'));
+  } catch {
+    process.stderr.write('PR results unavailable. Planning without them.\n');
+    return undefined;
+  }
+}
+
 async function plan(): Promise<number> {
   const { PR_BASE, PR_DRAFT } = process.env;
   const checks = integrityChecks(PR_BASE && PR_DRAFT === 'false' ? changedPathsSince({ root }, PR_BASE) : []);
   const weights = JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>;
+  const previous = previousPrResults();
   const runs = await Promise.all(planStages.map(async (stage) => ({ stage, tasks: await dryRun(stage) })));
-  const missed = runs.flatMap(({ stage, tasks }) => missedTasks(stage, tasks, weights));
+  const { reused, candidate } = planPrReuse(runs.flatMap(({ tasks }) => tasks), process.env.PR_RESULTS_REF, previous);
+  const missed = runs.flatMap(({ stage, tasks }) => missedTasks(stage, tasks, weights))
+    .filter(({ taskId }) => !reused.has(taskId));
   const shards = planShards(missed, checkPlanLimits);
   // One shard runs in the planning job, which is already set up. More start
   // as their own jobs as soon as this one ends, so it runs none of them.
   const fanout = shards.length > 1;
   const own = fanout ? undefined : shards[0];
   output({
+    candidate,
     static: own?.static.join(' ') ?? '',
     test: own?.test.join(' ') ?? '',
     solver: String(needsSolver(own)),
@@ -95,10 +110,12 @@ async function plan(): Promise<number> {
   const asked = runs.reduce((sum, { tasks }) => sum
     + tasks.filter((task) => task.command !== '<NONEXISTENT>' && task.dependents.length === 0).length, 0);
   const weightOf = new Map(missed.map((task) => [task.taskId, task.weight]));
+  const counts = `Selected ${asked} checks. Turbo hits ${asked - missed.length - reused.size}. PR hits ${reused.size}. Scheduled ${missed.length} across ${shards.length} shard(s).`;
   const summary = [
     '### Check plan',
     '',
-    `${missed.length} of ${asked} tasks miss the cache${shards.length === 0 ? '.' : `; ${fanout ? `${shards.length} jobs run` : 'this job runs'} them.`}`,
+    counts,
+    'Counts exclude dependencies, shard-level Turbo hits and pnpm store restores.',
     '',
     ...(fanout ? [
       '| Job | Static tasks | Test tasks | Weight |',
@@ -110,8 +127,8 @@ async function plan(): Promise<number> {
       '',
     ] : []),
   ].join('\n');
+  process.stderr.write(`${counts}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-  else process.stderr.write(summary);
   return 0;
 }
 
