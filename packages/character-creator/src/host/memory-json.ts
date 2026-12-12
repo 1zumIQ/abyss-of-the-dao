@@ -85,13 +85,14 @@ function normalizeMemoryJson(input: unknown, ctx: z.RefinementCtx, serializers: 
     }
     if (typeof value !== 'object') return invalid(path, `Invalid input: expected JSON value, received ${typeof value}`);
     if (seen.has(value)) return invalid(path, 'Cyclic structure is not valid JSON');
-    const timestamp = dateTime(value);
-    if (timestamp !== undefined && !Number.isFinite(timestamp)) {
-      return invalid(path, 'Invalid input: expected valid Date, received Invalid Date');
-    }
-
     seen.add(value);
     try {
+      const isArray = Array.isArray(value);
+      const plain = !isArray && isPlainObject(value);
+      const timestamp = isArray || plain ? undefined : dateTime(value);
+      if (timestamp !== undefined && !Number.isFinite(timestamp)) {
+        return invalid(path, 'Invalid input: expected valid Date, received Invalid Date');
+      }
       if (allowToJson) {
         if (serializers === 'native-date' && timestamp !== undefined) {
           if (usesNativeDateSerialization(value)) return Date.prototype.toISOString.call(value);
@@ -116,7 +117,7 @@ function normalizeMemoryJson(input: unknown, ctx: z.RefinementCtx, serializers: 
         catch { return invalid(childPath, `Property getter threw on ${hostValueType(value)}`); }
         return normalizeValue(item, String(property), childPath);
       };
-      if (Array.isArray(value)) {
+      if (isArray) {
         const array: JsonValue[] = [];
         const length = value.length;
         for (let i = 0; i < length && issueCount < MAX_MEMORY_JSON_ISSUES; i += 1) {
@@ -125,7 +126,7 @@ function normalizeMemoryJson(input: unknown, ctx: z.RefinementCtx, serializers: 
         }
         return array;
       }
-      if (!isPlainObject(value)) return invalid(path, `Invalid input: expected JSON value, received ${hostValueType(value)}`);
+      if (!plain) return invalid(path, `Invalid input: expected JSON value, received ${hostValueType(value)}`);
       const object: Record<string, JsonValue> = {};
       for (const property of Object.keys(value)) {
         if (issueCount >= MAX_MEMORY_JSON_ISSUES) break;
