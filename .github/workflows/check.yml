@@ -103,8 +103,16 @@ jobs:
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-e2e') }}
           VITEST_MAX_WORKERS: '1'
         run: pnpm -s check:ci plan
-      - uses: ./.github/actions/check-install
+      - name: Restore the workspace store for inline checks
+        id: inline
         if: steps.store.outputs.cache-hit == 'true' && (steps.plan.outputs.static || steps.plan.outputs.test)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/pnpm-store
+          key: ${{ steps.store.outputs.cache-primary-key }}
+      - name: Install workspace dependencies for inline checks
+        if: steps.inline.outcome == 'success'
+        run: bash tooling/agent-environment/bootstrap.sh --ci
       - uses: ./.github/actions/solver-toolchain
         if: steps.plan.outputs.solver == 'true'
       - name: Verify generated solver artifacts against Git

@@ -113,11 +113,15 @@ desktop Chromium or set a new gate from one runner.
 
 The [cache Worker](../../tooling/turbo-cache/README.md) serves signed Turbo
 artifacts from the existing private R2 bucket for seven days. The pnpm store
-and Cargo use separate Actions caches.
+and Cargo use separate Actions caches. With [Jog Cache](https://usejog.com/docs/runners/#cache)
+enabled, Jog serves the existing `actions/cache` steps. Keep the default
+branch scopes and restore the selected store before `pnpm/setup` so the
+pinned Node runtime can be reused too. A store hit still requires archive
+extraction and dependency linking on each fresh VM.
 
 Plan first checks for the exact workspace store key without downloading it.
-On a miss it primes the full store before fanout. On a hit, `bootstrap.sh
---ci-plan` installs only the root tools from a separate `pnpm-plan-` cache
+On a miss it primes the full store before fanout. On a hit,
+`bootstrap.sh --ci-plan` installs the root tools from a separate `pnpm-plan-` cache
 and validates the frozen lockfile. The planner saves that small store before
 restoring the workspace store into the same path for any inline Fast tasks.
 A Turbo hit for every task still requires the selected WASM comparison with
