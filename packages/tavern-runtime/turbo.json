@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "test:e2e:transport": {
-      "dependsOn": ["transit"],
+      "dependsOn": ["transit", "@daoyuan/workshop-observability#transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "package.json",
@@ -16,8 +16,13 @@
         "e2e/frame-startup.spec.ts",
         "e2e/fixtures/refresh-read-host.ts",
         "e2e/fixtures/frame-startup-host.ts",
+        "$TURBO_ROOT$/apps/scripts/package.json",
+        "$TURBO_ROOT$/apps/scripts/tsconfig.json",
         "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-bootstrap.ts",
         "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-controller.ts",
+        "$TURBO_ROOT$/packages/previewer/package.json",
+        "$TURBO_ROOT$/packages/previewer/tsconfig.json",
+        "$TURBO_ROOT$/packages/previewer/src/domain/tavern-apply-rejection.ts",
         "$TURBO_ROOT$/packages/previewer/src/workshop/client/**",
         "!$TURBO_ROOT$/packages/previewer/src/workshop/client/**/*.test.*",
         "!**/README.md"

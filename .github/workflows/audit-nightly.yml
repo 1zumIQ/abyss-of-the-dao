@@ -12,11 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: audits-${{ github.event.pull_request.number || github.run_id }}
+  group: audits-${{ (github.event.action == 'edited' && !github.event.changes.base) && github.run_id || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   audits:
+    if: github.event.action != 'edited' || github.event.changes.base
     name: Dependency, duplication and unused code reports
     runs-on: jog
     timeout-minutes: 15

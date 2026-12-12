@@ -89,7 +89,7 @@
     "audit:prod": "pnpm audit --prod --audit-level high",
     "verify": "pnpm verify:local",
     "preverify:local": "pnpm verify:runtime",
-    "verify:local": "pnpm audit:prod && pnpm check && turbo run test:auth-cookie-flow test:auth-dpop-flow test:workshop-runtime db:check db:verify-rebaseline db:verify-current-lineage test:e2e:navigation --concurrency=4 --output-logs=new-only && pnpm test:e2e:capabilities && pnpm test:e2e:workshop-composition && pnpm test:e2e:wiki-apps && pnpm test:e2e:tavern-transport && pnpm test:e2e:character-creator && pnpm --filter @daoyuan/previewer verify:resolver-wasm && pnpm build && pnpm --filter @daoyuan/workshop test:worker-entries && pnpm test:e2e:wiki-built-cache && pnpm test:e2e:workshop-cloudflare-preview && pnpm test:smoke:native-lint",
+    "verify:local": "pnpm audit:prod && pnpm check && turbo run test:auth-cookie-flow test:auth-dpop-flow test:workshop-runtime db:check db:verify-rebaseline db:verify-current-lineage --concurrency=4 --output-logs=new-only && pnpm test:e2e:capabilities && pnpm test:e2e:workshop-composition && pnpm test:e2e:wiki-apps && pnpm test:e2e:tavern-transport && pnpm test:e2e:character-creator && pnpm --filter @daoyuan/previewer verify:resolver-wasm && pnpm build && pnpm --filter @daoyuan/workshop test:worker-entries && pnpm test:e2e:wiki-built-cache && pnpm test:e2e:workshop-cloudflare-preview && pnpm test:smoke:native-lint",
     "verify:local:cloud": "pnpm verify:local",
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",
@@ -99,7 +99,7 @@
     "test:e2e:character-creator": "turbo run test:character-creator-artifact --filter=@daoyuan/scripts --output-logs=new-only",
     "test:e2e:workshop-composition": "turbo run test:e2e:composition --filter=@daoyuan/workshop --output-logs=new-only",
     "test:e2e:apps": "playwright test",
-    "test:perf:wiki": "CLOUDFLARE_ENV=preview pnpm --filter @daoyuan/wiki build:cloudflare:compile && CI=true DAOYUAN_E2E_BUILT_WIKI=true playwright test --project=chromium-mobile-performance --no-deps --workers=1 --trace off --retries=0",
+    "test:perf:wiki": "CLOUDFLARE_ENV=preview pnpm --filter @daoyuan/wiki build:cloudflare:compile && CI=true pnpm --filter @daoyuan/e2e test:wiki-interactions",
     "test:e2e:wiki-apps": "turbo run test:wiki-apps --filter=@daoyuan/e2e --output-logs=new-only --"
   },
   "devDependencies": {

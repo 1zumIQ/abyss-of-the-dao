@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { wikiModal } from './fixtures/app-copy';
+import { changelogUpdateLink } from './fixtures/changelog';
 import { copy } from './fixtures/copy';
 
 const modal = copy(modalMessages);
@@ -443,10 +444,8 @@ test('desktop lore route and embed surfaces keep body scrolling actionable', asy
 });
 
 test('changelog linked history returns to the previous modal layer', async ({ page }) => {
-  await page.goto('/changelog#v50', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.c-changelog__virtual-row').first()).toBeAttached();
-  const characterLink = page.getByRole('link', { name: TARGET_NAME, exact: true }).first();
-  await expect(characterLink).toBeVisible();
+  const characterLink = await changelogUpdateLink(page, TARGET_NAME);
+  await expect(characterLink).toHaveAttribute('href', V50_CHARACTER_PATH);
   await characterLink.click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V50_CHARACTER_PATH);

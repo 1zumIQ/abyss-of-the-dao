@@ -1,10 +1,11 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 
 const HTTP_HOST_ACCEPTANCE = 'auth/http-host-consumer.acceptance.ts';
 
 // External-host routed fixtures plus native cross-site OAuth; real WebCrypto and IndexedDB.
 export default defineConfig({
-  // The pre-push gate retries a failed test once and reports it as flaky.
+  // Full CI retries a failed test once and reports it as flaky.
   retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
   testDir: '..',
   testMatch: ['cross-zone/applause-external-auth.spec.ts', 'auth/embedded-consumer.acceptance.ts', 'auth/workshop-login.acceptance.ts', 'auth/workshop-preview.acceptance.ts', 'auth/http-host-consumer.acceptance.ts'],
@@ -12,7 +13,7 @@ export default defineConfig({
   outputDir: '/tmp/daoyuan-dpop-browser-results',
   // Each file/project owns its fixtures; keep cases within a file sequential.
   fullyParallel: false,
-  workers: 4,
+  workers: Math.min(4, availableParallelism()),
   timeout: 30_000,
   use: {
     baseURL: 'https://dpop-fixture.test',
