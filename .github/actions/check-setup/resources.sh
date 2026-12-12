@@ -28,5 +28,5 @@ snapshot | awk -v group="$group" '
     printf "VM (%d CPUs) — busy %s, I/O wait %s, OOM kills %s\n\n", now["cores"], delta("busy",ticks/100,"%"), delta("wait",ticks/100,"%"), delta("oom_kill",1,"")
     printf "VM memory available at end %.0f / %.0f MiB, read %s, written %s\n\n", now["MemAvailable:"]/1024, now["MemTotal:"]/1024, delta("pgpgin",1024," MiB"), delta("pgpgout",1024," MiB")
     printf "Cgroup — peak / limit %s / %s, CPU quota / period (µs) %s, throttled %s\n", mib(readLimit("memory.peak")), mib(readLimit("memory.max")), readLimit("cpu.max"), delta("throttled_usec",1000," ms")
-  }' "$baseline" - >> "$GITHUB_STEP_SUMMARY"
+  }' "$baseline" - | tee -a "$GITHUB_STEP_SUMMARY"
 exit 0

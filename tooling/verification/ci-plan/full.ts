@@ -50,6 +50,17 @@ export const fullWorkloads: Workload[] = [
   { name: 'Native lint smoke', tasks: ['test:smoke:native-lint'], shareWith: 'Character Creator' },
 ];
 
+// Skip whole dry runs (including both Wiki shards) when none of their
+// targets changed. Bare names such as "build" still need package resolution.
+export function selectedWorkloads(affected?: ReadonlySet<string>): Workload[] {
+  if (!affected) return fullWorkloads;
+  const names = new Set([...affected].map((id) => id.slice(id.indexOf('#') + 1)));
+  return fullWorkloads.flatMap((job) => {
+    const tasks = job.tasks.filter((target) => affected.has(target) || names.has(target));
+    return tasks.length ? [{ ...job, tasks }] : [];
+  });
+}
+
 // Only pack the short tail when it would queue behind another job.
 // Keep the long suites and partially cached runs free to start in parallel.
 export const fullParallelism = 6;
@@ -78,12 +89,14 @@ export function turboArgs(job: Workload): string[] {
 
 // Resolve bare task names against the current graph, including requested
 // builds that are also dependencies of another target in the same batch.
-export function requestedTasks<T extends PlanDryRunTask>(targets: readonly string[], tasks: readonly T[]): T[] {
+export function requestedTasks<T extends PlanDryRunTask>(
+  targets: readonly string[], tasks: readonly T[], affected?: ReadonlySet<string>,
+): T[] {
   const executable = tasks.filter((task) => task.command !== '<NONEXISTENT>');
   return targets.flatMap((target) => {
     const selected = executable.filter(({ taskId }) => taskId === target || taskId.endsWith(`#${target}`));
     if (!selected.length) throw new Error(`No executable Turbo task for ${target}`);
-    return selected;
+    return affected ? selected.filter(({ taskId }) => affected.has(taskId)) : selected;
   });
 }
 

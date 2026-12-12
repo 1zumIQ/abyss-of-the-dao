@@ -2,13 +2,14 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { planCache, type TurboTask } from '../ci-plan/cache.ts';
-import { fullRunners, fullWorkloads, remainingWork, requestedTasks, turboArgs } from '../ci-plan/full.ts';
+import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from '../ci-plan/full.ts';
 import {
   defaultWeight,
   integrityChecks,
   missedTasks,
   planShards,
   planStages,
+  requiresCompletePlan,
   shardDepth,
   type MissedTask,
   type PlanDryRunTask,
@@ -29,6 +30,33 @@ function dryRunTask(taskId: string, overrides: Partial<PlanDryRunTask> = {}): Pl
 }
 
 describe('Check workflow plan', () => {
+  it('keeps a documentation change out of the browser matrix even on a cold cache', () => {
+    expect(requiresCompletePlan(['docs/operations/ci.md'], {})).toBe(false);
+    expect(selectedWorkloads(new Set(['@daoyuan/verification#test:repo-docs']))).toEqual([]);
+  });
+
+  it('limits shared jobs to affected targets and preserves both Wiki shards and the Preview build', () => {
+    const affected = new Set([
+      '@daoyuan/ui#test:e2e', '@daoyuan/e2e#test:wiki-apps', '@daoyuan/wiki#test:built-cache',
+    ]);
+    const jobs = fullRunners(selectedWorkloads(affected));
+    expect(jobs.flatMap((job) => job.tasks).sort()).toEqual([
+      '@daoyuan/ui#test:e2e', 'test:built-cache', 'test:wiki-apps', 'test:wiki-apps',
+    ]);
+    expect(jobs.find((job) => job.preview)?.tasks).toEqual(['test:built-cache']);
+  });
+
+  it('resolves a bare build target per package before checking the cache', () => {
+    const builds = [dryRunTask('wiki#build'), dryRunTask('workshop#build')];
+    expect(requestedTasks(['build'], builds, new Set(['workshop#build']))).toEqual([builds[1]]);
+  });
+
+  it('expands coverage for an explicit full run or a change to the planner itself', () => {
+    expect(requiresCompletePlan([], { FULL_LABEL: 'true' })).toBe(true);
+    expect(requiresCompletePlan([], { TURBO_FORCE: 'true' })).toBe(true);
+    expect(requiresCompletePlan(['tooling/verification/ci-plan/full.ts'], {})).toBe(true);
+  });
+
   it('schedules remote hits without a valid signature over the exact task and artifact', async () => {
     // A signed PUT from Turbo 2.11.14 with a team slug and a fixture key.
     const artifact = Buffer.from(
