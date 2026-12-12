@@ -1078,6 +1078,7 @@ describe('monorepo operational safety', () => {
       'tooling/dev/run-development.ts',
       'e2e/fixtures/catalog-asset-origin.ts',
       'e2e/locale-routing.spec.ts',
+      'e2e/android/modal-display-analysis.ts',
       'playwright.config.ts',
     ].map((file) => resolve(root, file))));
     // Never unit tests, other suites' entries or the operations CLI, which the suite does not start.

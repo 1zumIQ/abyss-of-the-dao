@@ -4,6 +4,7 @@ import {
   classifyGalleryExposure,
   classifyStableSurfaceHole,
   colorDistance,
+  eligiblePixelCount,
   evaluateDetectionCoverage,
   galleryCandidateIndexes,
   stableSurfaceCandidateIndexes,
@@ -1349,7 +1350,9 @@ test('portrait paint never restores a Gallery tile inside the dialog', async ({
     const excludedBounds = [initialImageBounds, finalImageBounds].map((bounds) => (
       mapCssBoxToFrame(gallery!, bounds, viewport)
     ));
-    const interior = interiorPixelIndexes(gallery!, analysisBounds);
+    // Both detectors exclude the changing portrait. Measure their coverage
+    // against the same inset and exclusions used to select candidate pixels.
+    const analysisPixelCount = eligiblePixelCount({ frame: gallery!, bounds: analysisBounds, excludedBounds });
     const galleryCandidates = galleryCandidateIndexes({
       galleryReference: gallery!,
       oldReference: initial!,
@@ -1386,12 +1389,12 @@ test('portrait paint never restores a Gallery tile inside the dialog', async ({
     const galleryCoverage = evaluateDetectionCoverage({
       candidateBlockCount: galleryClassifications[0]?.candidateBlockCount ?? 0,
       candidatePixelCount: galleryCandidates.length,
-      eligiblePixelCount: interior.length,
+      eligiblePixelCount: analysisPixelCount,
     });
     const stableSurfaceCoverage = evaluateDetectionCoverage({
       candidateBlockCount: surfaceHoleClassifications[0]?.candidateBlockCount ?? 0,
       candidatePixelCount: stableSurfaceCandidates.length,
-      eligiblePixelCount: interior.length,
+      eligiblePixelCount: analysisPixelCount,
     });
 
     await attachWorstFrame(testInfo, 'portrait-switch', frames, galleryMatchRatios);
