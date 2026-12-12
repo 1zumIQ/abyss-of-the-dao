@@ -8,7 +8,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "!testing/benchmark.ts",
-        "!testing/browser-fixture.ts",
+        "!testing/{browser-fixture,playwright}.ts",
         "!testing/fixture-app-router.ts",
         "!testing/text-contrast.ts"
       ]

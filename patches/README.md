@@ -48,7 +48,7 @@ landing redirect off the Response Store ([#676](https://github.com/1zumIQ/abyss-
 `apps/wiki/src/app/[locale]/landing-cache.test.ts` runs the installed request stage and adapter).
 
 Remove each capability only after an upstream release provides equivalent behavior and its
-regression passes. Schema 22 identifies this release's fourteen capabilities. The [upgrade record](../docs/development/vinext-patch-regression-tracking.md#vinext-148-upgrade) records the three patch hashes and local verification.
+regression passes. The build verifies the installed package version and capability list. The [upgrade record](../docs/development/vinext-patch-regression-tracking.md#vinext-148-upgrade) records the three patch hashes and local verification.
 
 ## Workers Response Store purge acknowledgement
 

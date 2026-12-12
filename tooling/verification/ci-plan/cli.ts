@@ -4,7 +4,7 @@ import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { changedPathsSince } from '../change-surface/git.ts';
+import { changedPathsSince, verificationCheckout } from '../change-surface/git.ts';
 import { planCache, type TurboTask } from './cache.ts';
 import { fullParallelism, fullRunners, fullWorkloads, remainingWork, requestedTasks, turboArgs } from './full.ts';
 import {
@@ -56,17 +56,16 @@ function output(values: Readonly<Record<string, string | boolean>>): void {
   else process.stdout.write(lines);
 }
 
-async function dryRun(stage: PlanStage, database = false): Promise<TurboTask[]> {
-  const { PR_BASE } = process.env;
-  const filters = PR_BASE && draft && stage === 'test'
-    ? [`--filter=...[${PR_BASE}]`, '--filter=@daoyuan/verification']
+async function dryRun(stage: PlanStage, database = false, base?: string): Promise<TurboTask[]> {
+  const filters = base && draft && stage === 'test'
+    ? [`--filter=...[${base}]`, '--filter=@daoyuan/verification']
     : [];
   const db = database && stage === 'test' ? databaseTasks : [];
   const tasks = await query('pnpm', ['-s', stageScripts[stage], '--dry=json', ...filters, ...db]);
   // Keep the complete manual gate. PR and nightly reports already run Knip.
   const manual = full && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch';
   return tasks.filter(({ taskId }) => (manual || taskId !== '@daoyuan/verification#validate:unused')
-    && !(PR_BASE && draft && taskId === solverTask));
+    && !(base && draft && taskId === solverTask));
 }
 
 async function query(command: string, args: string[], env = process.env): Promise<TurboTask[]> {
@@ -95,8 +94,8 @@ function origin({ cache }: TurboTask): string {
   return `${cache.source} (reported SHA ${sha})`;
 }
 
-async function planStage(stage: PlanStage, database: boolean) {
-  const tasks = await dryRun(stage, database);
+async function planStage(stage: PlanStage, database: boolean, base?: string) {
+  const tasks = await dryRun(stage, database, base);
   const roots = tasks.filter((task) => task.command !== '<NONEXISTENT>' && !task.dependents.length);
   if (!roots.length) throw new Error(`Empty ${stage} verification plan`);
   if (stage === 'test' && !draft) {
@@ -138,15 +137,15 @@ async function planFull(wasm: boolean) {
 }
 
 async function plan(): Promise<number> {
-  const { PR_BASE } = process.env;
-  const checks = full && (!PR_BASE || process.env.FULL_LABEL === 'true')
+  const { revision, base } = verificationCheckout({ root }, process.env);
+  const checks = full && (!base || process.env.FULL_LABEL === 'true')
     ? { database: true, wasm: true }
-    : integrityChecks(full && PR_BASE ? changedPathsSince({ root }, PR_BASE) : []);
+    : integrityChecks(full && base ? changedPathsSince({ root }, base) : []);
   const weights = JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>;
   // Overlap the independent remote lookups. Only one Full query runs
   // alongside the two Fast stages on the planning runner.
   const [runs, verify] = await Promise.all([
-    Promise.all(planStages.map((stage) => planStage(stage, checks.database))),
+    Promise.all(planStages.map((stage) => planStage(stage, checks.database, base))),
     full ? planFull(checks.wasm) : { include: [], summary: [], reused: '', wasmCached: false },
   ]);
   const missed = runs.flatMap(({ stage, tasks }) => missedTasks(stage, tasks, weights));
@@ -163,6 +162,7 @@ async function plan(): Promise<number> {
     wasm: verificationShard === index,
   });
   output({
+    revision,
     candidate: cache.candidate(),
     reused: verify.reused,
     verify: JSON.stringify({ include: verify.include }),
@@ -190,7 +190,8 @@ async function plan(): Promise<number> {
   const summary = [
     '### Check plan',
     '',
-    ...(process.env.GITHUB_SHA ? [`Revision \`${process.env.GITHUB_SHA}\`.`, ''] : []),
+    `Revision \`${revision}\`.${base ? ` Compared with \`${base}\`.` : ''}`,
+    '',
     counts,
     ...(origins.length ? [`Fast hit origins: ${origins.join(', ')}.`] : []),
     'Counts exclude dependencies, shard-level Turbo hits and pnpm store restores.',

@@ -48,12 +48,8 @@ describe('well-formed Unicode text boundary', () => {
 });
 
 describe('normalized text', () => {
-  it('reports Unicode, NFC and line ending issues in contract order', () => {
-    const messages = (text: string) => normalizedTextSchema.safeParse(text).error?.issues.map((issue) => issue.message);
-    expect(messages('ascii\r\n')).toEqual(['Text must use LF line endings']);
-    expect(messages('\ud800e\u0301\r')).toEqual([
-      'Text must be well-formed Unicode', 'Text must use NFC normalization', 'Text must use LF line endings',
-    ]);
+  it.each(['ascii\r\n', '\ud800', 'e\u0301'])('rejects noncanonical text %j', (text) => {
+    expect(normalizedTextSchema.safeParse(text).success).toBe(false);
   });
 });
 

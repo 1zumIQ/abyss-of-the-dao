@@ -88,11 +88,26 @@ describe('Workshop route Effect boundary', () => {
     expect(readFailureStage(defect)).toBe('example.read_example');
   });
 
-  it('projects a defect once', async () => {
+  it('builds a fresh response when a cached rejection reaches another request', async () => {
+    const defect = new TypeError('catalog unavailable');
+    const read = async () => { throw defect; };
+    const first = await respond(read);
+    await first.json();
+
+    const second = await respondWorkshopRoute('example', read, {
+      request: new Request(request.url), subsystem: 'registry', operation: 'read_next',
+      project: () => Response.json({ code: 'RETRY' }, { status: 503 }),
+    });
+
+    expect(await second.json()).toEqual({ code: 'RETRY' });
+    expect(readFailureIdHeader(second.headers)).toBe(capturedWorkshopFailures()[0]?.failure?.failureId);
+  });
+
+  it('projects a primitive rejection once', async () => {
     let projections = 0;
     const counting: WorkshopRouteProjection = (error) => { projections += 1; return project(error); };
 
-    const response = await respondWorkshopRoute('example', async () => { throw new TypeError('unexpected shape'); }, {
+    const response = await respondWorkshopRoute('example', async () => Promise.reject('offline'), {
       request, subsystem: 'registry', operation: 'read_example', project: counting,
     });
 

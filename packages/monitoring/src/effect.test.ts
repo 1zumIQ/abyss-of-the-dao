@@ -7,14 +7,7 @@ import * as TestClock from 'effect/testing/TestClock';
 import { describe, expect, it } from 'vitest';
 
 import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
-import {
-  effectFailureReport,
-  runInvocationEffect,
-  runServerEffect,
-  withFailurePhase,
-  WorkerBackground,
-  type EffectFailureReport,
-} from '@daoyuan/monitoring/effect';
+import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
 import {
   readFailureKind,
   readFailurePhase,
@@ -25,35 +18,27 @@ import { readInvocationFacts, runInvocation } from '@daoyuan/monitoring/invocati
 
 class LeaseExpired extends Data.TaggedError('LeaseExpired')<{ readonly reason: string; readonly cause?: unknown }> {}
 
-describe('effectFailureReport', () => {
+describe('runServerEffect', () => {
   it('reports the declared failure first and keeps the run\'s other failure with it', async () => {
     const declared = new LeaseExpired({ reason: 'lease-expired' });
     const finalizer = new RangeError('release failed');
     const read = Effect.fn('registry.read-lease')(function* () {
       return yield* Effect.failCause(Cause.combine(Cause.die(finalizer), Cause.fail(declared)));
     });
-    const exit = await Effect.runPromiseExit(read());
 
-    const report = exit._tag === 'Failure' ? effectFailureReport(exit.cause) : undefined;
-
-    expect(report).toMatchObject({
-      primary: { error: declared, kind: 'failure', operation: 'registry.read-lease', stage: 'registry.read-lease' },
-      others: [{ error: finalizer, kind: 'defect' }],
-    });
+    await expect(runServerEffect(read())).rejects.toBe(declared);
+    expect(readFailureStage(declared)).toBe('registry.read-lease');
+    expect(readFailureKind(finalizer)).toBe('defect');
     expect(readRuntimeFailureFacts(declared)).toMatchObject({
       failureKind: 'failure',
       exception: { name: 'LeaseExpired', related: [{ name: 'RangeError', message: 'release failed' }] },
     });
   });
 
-  it('reports nothing for an interruption', async () => {
-    const exit = await Effect.runPromiseExit(Effect.interrupt);
-
-    expect(exit._tag === 'Failure' ? effectFailureReport(exit.cause) : 'success').toBeUndefined();
+  it('rejects an interruption without a signal as an abort', async () => {
+    await expect(runServerEffect(Effect.interrupt)).rejects.toMatchObject({ name: 'AbortError' });
   });
-});
 
-describe('runServerEffect', () => {
   it('rejects with a defect as raised and records that it was not declared', async () => {
     const defect = new TypeError('row is not an object');
 
@@ -121,56 +106,5 @@ describe('withFailurePhase', () => {
 
     expect(readFailureStage(failure)).toBe('registry_index_read');
     expect(readFailureSpans(failure)).toEqual(['registry_index_read', 'registry_read']);
-  });
-});
-
-describe('runInvocationEffect', () => {
-  function lifetime() {
-    const pending: Promise<unknown>[] = [];
-    return { pending, context: { waitUntil: (promise: Promise<unknown>) => { pending.push(promise); } } };
-  }
-
-  it('keeps the invocation alive for its background work and reports a background failure', async () => {
-    const { pending, context } = lifetime();
-    const background = new RangeError('cache write failed');
-    const reports: EffectFailureReport[] = [];
-    const program = Effect.gen(function* () {
-      const work = yield* WorkerBackground;
-      yield* work.run(Effect.sleep('1 millis').pipe(Effect.andThen(Effect.die(background))));
-      return 'response';
-    });
-
-    const result = await runInvocationEffect(program, {
-      context,
-      onFailure: () => 'failure response',
-      onBackgroundFailure: (report) => { reports.push(report); },
-    });
-    await Promise.all(pending);
-
-    expect(result).toBe('response');
-    expect(reports).toMatchObject([{ primary: { error: background, kind: 'defect' } }]);
-  });
-
-  it('maps a declared failure through onFailure instead of treating it as a defect', async () => {
-    const failure = new LeaseExpired({ reason: 'lease-expired' });
-
-    const result = await runInvocationEffect(Effect.fail(failure), {
-      context: lifetime().context,
-      onFailure: (error) => `mapped ${error.reason}`,
-      onDefect: () => 'defect',
-      onBackgroundFailure: () => undefined,
-    });
-
-    expect(result).toBe('mapped lease-expired');
-  });
-
-  it('rejects with a defect as raised when the caller has no defect mapping', async () => {
-    const defect = new TypeError('broken invariant');
-
-    await expect(runInvocationEffect(Effect.die(defect), {
-      context: lifetime().context,
-      onFailure: () => 'failure',
-      onBackgroundFailure: () => undefined,
-    })).rejects.toBe(defect);
   });
 });

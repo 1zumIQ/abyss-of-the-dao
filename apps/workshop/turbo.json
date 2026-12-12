@@ -91,6 +91,7 @@
       ],
       "inputs": [
         "tooling/testing/browser-fixtures/{cloudflare-preview,public-production}/**",
+        "$TURBO_ROOT$/packages/config/testing/playwright.ts",
         "tooling/testing/http/**",
         "!tooling/testing/http/**/*.test.*",
         "!tooling/testing/http/**/*.bench.*",
@@ -133,7 +134,7 @@
         "!tooling/testing/browser-tests/**",
         "!tooling/testing/e2e/**",
         "!$TURBO_ROOT$/packages/config/testing/benchmark.ts",
-        "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "!$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
@@ -156,7 +157,7 @@
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
         "!**/README.md",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts"
@@ -170,6 +171,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
         "NODE_ENV"
       ],
       "inputs": [
@@ -186,7 +188,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/tooling/verification/run-parallel.ts",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts"
@@ -195,7 +197,7 @@
     "lint": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts"

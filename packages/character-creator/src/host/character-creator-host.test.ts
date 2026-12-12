@@ -422,7 +422,7 @@ function legacyGuideEntry(f: Awaited<ReturnType<typeof hostFixture>>, attemptId:
   } } } };
 }
 
-async function resumeWithGuideEdit(layout: 'single-message' | 'two-message', edit: (book: OpeningWorldbook) => void) {
+async function resumeWithGuideEdit(edit: (book: OpeningWorldbook) => void) {
   const f = await hostFixture();
   f.draft.companions = [{ name: '明月' }];
   vi.spyOn(f.adapter, 'setMessage').mockRejectedValueOnce(new Error('Interrupted after guide creation'));
@@ -431,7 +431,7 @@ async function resumeWithGuideEdit(layout: 'single-message' | 'two-message', edi
   const book = clone(f.shared);
   book.entries['0'] = legacyGuideEntry(f, attemptId);
   f.books.set(worldbookName, book);
-  if (layout === 'single-message') await persistAsV1(f, rawPendingV53.data.pending.target.cardManifestHash);
+  await persistAsV1(f, rawPendingV53.data.pending.target.cardManifestHash);
   f.host.dispose();
 
   const resumed = await createCharacterCreatorSession(f.adapter, window);
@@ -629,18 +629,28 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
 
-  it('keeps a Quick Reply selection changed on this page while the opening guide is saved', async () => {
+  it.each(['initial chat read', 'guide save'])('keeps a Quick Reply selection changed on this page during the %s', async (step) => {
     const f = await hostFixture();
     const initial = { setList: [{ set: 'Default', isVisible: false }] };
     const changed = { setList: [{ set: 'Combat', isVisible: true }] };
     Object.assign(f.context.chatMetadata, { quickReply: initial });
     await f.context.saveChat();
-    const writeWorldbook = f.adapter.writeWorldbook;
-    f.adapter.writeWorldbook = async (...args) => {
-      // Tavern updates the page first and saves it after a debounce.
-      Object.assign(f.context.chatMetadata, { quickReply: clone(changed) });
-      return writeWorldbook(...args);
-    };
+    // Tavern updates the page first and saves it after a debounce.
+    const select = () => Object.assign(f.context.chatMetadata, { quickReply: clone(changed) });
+    if (step === 'initial chat read') {
+      const readChat = f.adapter.readChat;
+      vi.spyOn(f.adapter, 'readChat').mockImplementationOnce(async (...args) => {
+        const chat = await readChat(...args);
+        select();
+        return chat;
+      });
+    } else {
+      const writeWorldbook = f.adapter.writeWorldbook;
+      f.adapter.writeWorldbook = async (...args) => {
+        select();
+        return writeWorldbook(...args);
+      };
+    }
     await f.host.start(f.draft, 4);
     expect(f.server()[0]).toMatchObject({ chat_metadata: { quickReply: changed } });
     expect(f.context.chatMetadata).toMatchObject({ quickReply: changed });
@@ -1393,13 +1403,12 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern opening start failed'), expect.anything());
     } else expect(errors).not.toHaveBeenCalled();
   });
-  // Only single-message attempts wrote legacy guides; two-message openings need no guide maintenance.
-  it.each(['single-message'] as const)('keeps concurrent entries when splitting a legacy guide during %s recovery', async (layout) => {
+  it('keeps concurrent entries when splitting a legacy guide during recovery', async () => {
     const additions = {
       '1': { uid: 1, content: '占用下一个编号' },
       '999': { uid: 999, comment: '用户并发条目', content: '保留内容' },
     };
-    const book = await resumeWithGuideEdit(layout, (guide) => {
+    const book = await resumeWithGuideEdit((guide) => {
       Object.assign(guide.entries, additions);
       guide.customRoot = { keep: true, revision: 2 };
     });
@@ -1409,7 +1418,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(Object.values(book.entries).map((entry) => entry.comment)).toContain('天命道侣-明月');
   });
   it('keeps a user rewrite of the legacy guide saved during recovery', async () => {
-    const book = await resumeWithGuideEdit('single-message', (guide) => {
+    const book = await resumeWithGuideEdit((guide) => {
       guide.entries['0']!.content = '玩家重新编写的开局设定';
     });
     expect(book.entries['0']).toMatchObject({ comment: '开局设定', content: '玩家重新编写的开局设定' });

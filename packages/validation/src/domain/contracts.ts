@@ -155,17 +155,10 @@ export const failedValidationExecutionReportSchemaV1 = z.object({
   failure: validationInfrastructureFailureSchemaV1,
 });
 
-const reportStatuses = [completedValidationExecutionReportSchemaV1, failedValidationExecutionReportSchemaV1] as const;
-const taggedReport = z.discriminatedUnion('status', reportStatuses);
-const reportDiagnostics = z.union(reportStatuses);
-export const validationExecutionReportDataSchemaV1 = z.unknown().transform((input, context) => {
-  const parsed = taggedReport.safeParse(input);
-  if (parsed.success) return parsed.data;
-  const original = reportDiagnostics.safeParse(input);
-  if (original.success) return original.data;
-  for (const issue of original.error.issues) context.addIssue({ ...issue, path: issue.path });
-  return z.NEVER;
-});
+export const validationExecutionReportDataSchemaV1 = z.discriminatedUnion('status', [
+  completedValidationExecutionReportSchemaV1,
+  failedValidationExecutionReportSchemaV1,
+]);
 
 export const validationExecutionReportCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: ValidationExecutionReportSchemaVersion,

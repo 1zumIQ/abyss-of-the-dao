@@ -305,27 +305,12 @@ type ReleaseDocumentWireV3 = z.infer<typeof releaseDocumentWireSchemaV3>;
 type ReleaseDocumentWireV4 = z.infer<typeof releaseDocumentWireSchemaV4>;
 export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2 | ReleaseDocumentWireV3 | ReleaseDocumentWireV4;
 
-const releaseDocumentDiagnosticSchema = z.union([
-  releaseDocumentWireSchemaV4,
-  releaseDocumentWireSchemaV1,
-  releaseDocumentWireSchemaV2,
-  releaseDocumentWireSchemaV3,
-]);
-
-const releaseDocumentVersionedSchema = createRegistryLosslessCanonicalWireSchema(
+export const releaseDocumentPersistedWireSchema = createRegistryLosslessCanonicalWireSchema(
   z.discriminatedUnion('schemaVersion', [
     releaseDocumentObjectSchemaV1, releaseDocumentObjectSchemaV2, releaseDocumentObjectSchemaV3, releaseDocumentObjectSchemaV4,
   ]),
   { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
-export const releaseDocumentPersistedWireSchema = z.unknown().transform((input, context) => {
-  const result = releaseDocumentVersionedSchema.safeParse(input);
-  if (result.success) return result.data;
-  const diagnostic = releaseDocumentDiagnosticSchema.safeParse(input);
-  if (diagnostic.success) return diagnostic.data;
-  for (const issue of diagnostic.error.issues) context.addIssue({ ...issue, path: issue.path });
-  return z.NEVER;
-});
 
 /** Entries representable by the shipped v1/v2 contracts; they never include scripts. */
 export type ReleaseDocumentEntryV1 = z.infer<typeof workshopReleaseDocumentEntrySchemaV1>;
@@ -368,7 +353,7 @@ function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentPersiste
       schemaVersion.data.schemaVersion,
     );
   }
-  return releaseDocumentPersistedWireSchema.parse(input);
+  throw parsed.error;
 }
 
 export function decodeReleaseDocumentVersionedWire(
