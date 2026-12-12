@@ -12,6 +12,7 @@ import { workshopResponseStoreAdapter } from './tooling/build/response-store-ada
 import { stageScriptReviewImageContext } from './tooling/deployment/script-review-image';
 import { resolveCloudflareFlagshipAppId } from './tooling/environment/cloudflare-environment';
 import { WORKSHOP_DEVELOPMENT_CONFIG_PATH_VARIABLE } from './tooling/environment/cloudflare-development-runtime';
+import { cloudWorkerProxy } from './tooling/environment/cloud-worker-proxy';
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
@@ -301,6 +302,9 @@ export default defineConfig(({ command }) => ({
     unavailableSkillScriptShell(),
     vinextBrowserSentryRelease(),
     workshopDevelopmentBase(),
+    isCloudflareDevelopment && process.env[WORKSHOP_DEVELOPMENT_CONFIG_PATH_VARIABLE]
+      ? cloudWorkerProxy(process.env)
+      : undefined,
     inlineRegistryBuildTrustRoot(),
     workshopCloudflareClientBoundaries(),
     enforceCloudflareBundleBoundaries(),
