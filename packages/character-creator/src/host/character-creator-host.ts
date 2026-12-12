@@ -567,9 +567,6 @@ export async function createCharacterCreatorSession(
     hasOwnWorldbook(book, pending) || server.worldbookName === pending.worldbookName
       || (memory ?? adapter.capture()).worldbookName === pending.worldbookName;
   const prepareWorldbook = async (scope: HostOperationScope, pending: OpeningPending, server: OpeningCapture): Promise<void> => {
-    // Once saved, floor zero proves the guide stage finished. Later edits or a
-    // deletion of the guide are the player's and do not block the opening.
-    if (pending.layout === 'two-message' && hasOwnSetup(server.message, pending)) return;
     let actual = await cancellableStep(scope, () => adapter.readWorldbook(scope, pending.worldbookName));
     emit({ type: 'progress', message: { key: 'Saving the opening guide worldbook.' } });
     if (!actual) {
@@ -582,16 +579,6 @@ export async function createCharacterCreatorSession(
     }
     if (!actual || !acceptsWorldbook(actual, pending, server)) {
       throw new CreatorError('The opening worldbook could not be confirmed.');
-    }
-  };
-  // Start observes the chat before preparing MVU; Resume and Retry at their first read.
-  // A page that cannot be captured fails the next step that needs it.
-  const observeMetadata = (server: OpeningCapture, replace = false) => {
-    if (metadataBaseline && !replace) return;
-    try { metadataBaseline = { memory: adapter.capture().metadata, server: server.metadata }; }
-    catch {
-      // Without a baseline the merge keeps saved values, as before; the opening's own capture reports the page failure.
-      metadataBaseline = null;
     }
   };
   const mergeMetadata = (memory: OpeningCapture, server: OpeningCapture, pending: OpeningPending): MetadataWrite => {
@@ -629,14 +616,11 @@ export async function createCharacterCreatorSession(
   }, async () => {
     const server = await checked(scope, () => adapter.readChat(scope, pending.target));
     verify(server);
-    // The page now holds what was saved.
-    observeMetadata(server, true);
     return server;
   });
   const commitSingle = async (scope: HostOperationScope, pending: OpeningSinglePending) => {
     preparing = null;
     let server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
-    observeMetadata(server);
     // The marker was saved together with this attempt's first turn and MVU.
     // Once present in the persisted target, never initialize it again: native
     // MVU may already have added its status bar or changed that message's state.
@@ -648,6 +632,11 @@ export async function createCharacterCreatorSession(
     if (pending.mvu === null) requireInitial({ target: pending.target, message: pending.baseline.message }, true);
     const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText, pending.values.opening.kind)];
     if (issues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
+    try { metadataBaseline = { memory: adapter.capture().metadata, server: server.metadata }; }
+    catch {
+      // Legacy recovery can still use saved metadata. The required capture follows the guide read.
+      metadataBaseline = null;
+    }
     await prepareWorldbook(scope, pending, server);
     // The book is reference material; never bind or activate it automatically.
     // Recheck the server after book I/O before replacing the initial message.
@@ -673,28 +662,31 @@ export async function createCharacterCreatorSession(
     let pending = initial;
     preparing = null;
     let server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
-    observeMetadata(server);
     // Two-message openings never bind or convert their guide, so they need no guide maintenance.
     if (hasOwnCompletion(server.message, pending)) { await finish(scope, pending, false); return; }
     const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values)];
     const textIssues = pending.firstText === null ? [] : validateOpeningFirstText(pending.firstText, pending.values.opening.kind);
     if (issues.length || textIssues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
     const captureBaseline = (server: OpeningCapture) => {
+      requireBaseline(pending, server);
       const memory = adapter.capture();
+      metadataBaseline ??= { memory: memory.metadata, server: server.metadata };
       // A stale frame can already have this attempt's reply even though its
       // floor zero still shows the original opening. Validate both before repair.
-      const staleSetupWithReply = hasOwnSetup(server.message, pending) && !hasOwnSetup(memory.message, pending)
+      const setupSaved = hasOwnSetup(server.message, pending);
+      const staleSetupWithReply = setupSaved && !hasOwnSetup(memory.message, pending)
         && memory.messageCount === 2 && memory.reply && hasOwnReply(memory.reply, pending);
       requireBaseline(pending, staleSetupWithReply ? { ...memory, messageCount: 1, reply: null } : memory);
-      return memory;
+      return { memory, setupSaved };
     };
-    requireBaseline(pending, server);
-    captureBaseline(server);
-    await prepareWorldbook(scope, pending, server);
-    server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
-    requireBaseline(pending, server);
-    let memory = captureBaseline(server);
-    if (!hasOwnSetup(server.message, pending)) {
+    let { memory, setupSaved } = captureBaseline(server);
+    // A saved floor zero proves the guide stage finished. Only book I/O needs a fresh chat read.
+    if (!setupSaved) {
+      await prepareWorldbook(scope, pending, server);
+      server = await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
+      ({ memory, setupSaved } = captureBaseline(server));
+    }
+    if (!setupSaved) {
       preparing = pending;
       // A previous save may have changed only memory. Reuse the same frozen setup.
       emit({ type: 'progress', message: { key: 'Saving floor zero opening setup.' } });
@@ -703,7 +695,7 @@ export async function createCharacterCreatorSession(
       server = await saveOpeningMessage(scope, pending, message, metadata, (saved) => {
         if (!hasOwnSetup(saved.message, pending)) throw new CreatorError('The saved result still needs confirmation.');
       });
-      memory = adapter.capture();
+      metadataBaseline = { memory: adapter.capture().metadata, server: server.metadata };
     } else if (!hasOwnSetup(memory.message, pending)) {
       const synced = structuredClone(server.message);
       preserveActiveEjsFlag(synced, memory.message, pending.target.swipeId);
@@ -712,14 +704,12 @@ export async function createCharacterCreatorSession(
       const syncedMetadata = mergeMetadata(memory, server, pending);
       if (!Object.hasOwn(server.metadata, 'world_info')) delete syncedMetadata.metadata.world_info;
       adapter.setMetadata(syncedMetadata.metadata, syncedMetadata.removed);
-      observeMetadata(server, true);
       memory = adapter.capture();
       requireBaseline(pending, memory);
+      metadataBaseline = { memory: memory.metadata, server: server.metadata };
     }
     preparing = pending;
     if (pending.firstText === null) {
-      // Native generation may advance timed effects before its debounced save.
-      observeMetadata(server);
       emit({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
       const firstText = await cancellableStep(scope, () => adapter.generate(scope, uuidv4(),
         '根据当前预设和世界书规则，结合第零楼的开局资料与情景撰写开局首轮。', pending.setupText));
@@ -872,7 +862,9 @@ export async function createCharacterCreatorSession(
         assertDraftCurrent();
         const baseline = adapter.capture();
         preparing = baseline.target;
-        observeMetadata(await verifyStartingChat(scope, baseline));
+        const server = await verifyStartingChat(scope, baseline);
+        // A page edit during the first read is newer than the saved chat.
+        metadataBaseline = { memory: baseline.metadata, server: server.metadata };
         const variables = messageValues(baseline.message);
         if (!Object.hasOwn(variables, 'schema')) {
           throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.');
