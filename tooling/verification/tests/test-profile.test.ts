@@ -3,9 +3,35 @@ import { ZodError } from 'zod';
 import type { VitestProfile } from '@daoyuan/config/testing/vitest-profile-reporter';
 
 import { benchmarkRound, benchmarkSummary } from '../test-profile/benchmark-report.ts';
+import { measureAttempt } from '../test-profile/ci-runs.ts';
 import { summarize, type RunEvidence } from '../test-profile/summary.ts';
 
 const resources = { exitCode: 0, peakRssMiB: 512, peakProcesses: 6, peakNodeProcesses: 4, playwright: undefined, turbo: undefined };
+
+it('charges overlapping and cancelled work by runner size while timing a retry from its own start', () => {
+  const at = (second: number) => new Date(second * 1000).toISOString();
+  const run = {
+    id: 1, event: 'pull_request', head_sha: 'head', created_at: at(0),
+    run_started_at: at(100), run_attempt: 2, conclusion: 'cancelled',
+  };
+  const job = {
+    name: 'Auth', created_at: at(100), started_at: at(110), completed_at: at(170), conclusion: 'success',
+    runner_name: 'jog-small', labels: ['jog'],
+    steps: [
+      { name: 'Install Playwright browsers', started_at: at(110), completed_at: at(130), conclusion: 'success' },
+      { name: 'Run Auth', started_at: at(130), completed_at: at(170), conclusion: 'success' },
+    ],
+  };
+  const summary = measureAttempt(run, [
+    job,
+    { ...job, runner_name: 'jog-large', labels: ['jog-4vcpu'], conclusion: 'cancelled', completed_at: at(140), steps: [] },
+    { ...job, runner_name: null, conclusion: 'skipped', completed_at: at(180), steps: [] },
+  ]);
+  expect(summary).toMatchObject({
+    elapsedSeconds: 170, attemptSeconds: 70, maxQueueSeconds: 10, runnerSeconds: 90,
+    setupSeconds: 20, executionSeconds: 40, estimatedUsd: 0.0024,
+  });
+});
 
 describe('browser benchmark evidence', () => {
   const report = (suite: string, names: string[]) => ({
