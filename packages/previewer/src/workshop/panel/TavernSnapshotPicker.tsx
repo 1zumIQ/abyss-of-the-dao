@@ -100,9 +100,8 @@ export function TavernSnapshotPicker({
     || isWorkshopTavernApplyPhaseDismissible(applyState.state);
 
   const hasCard = preview.state.card !== null;
-  const tavernActionLabel = capturing
-    ? t("reading")
-    : hasCard ? t("read_again") : t("read_current_character");
+  const readLabel = hasCard ? t("read_again") : t("read_current_character");
+  const readingLabel = t("busy_label", { label: t("reading") });
   const actionDisabled = capturing
     || preparing
     || applying
@@ -122,8 +121,11 @@ export function TavernSnapshotPicker({
       ) : (
         <RefreshCw aria-hidden="true" data-icon="inline-start" />
       )}
-      {/* A busy step trails off, as the board writes it: "Reading…", "Connecting…". */}
-      {capturing ? t("busy_label", { label: tavernActionLabel }) : tavernActionLabel}
+      {/* Both labels size the same cell, even when the font exceeds the bar's minimum width. */}
+      <span className="inline-grid justify-items-center">
+        <span className="col-start-1 row-start-1 aria-hidden:invisible" aria-hidden={capturing}>{readLabel}</span>
+        <span className="col-start-1 row-start-1 aria-hidden:invisible" aria-hidden={!capturing}>{readingLabel}</span>
+      </span>
     </Button>
   ) : state.status === 'connecting' ? (
     <Button disabled type="button" variant="outline">
@@ -247,7 +249,7 @@ export function TavernSnapshotPicker({
           onClick={captureTavernSnapshot}
           variant={canPrepare ? 'secondary' : 'primary'}
         >
-          {capturing ? t("busy_label", { label: tavernActionLabel }) : tavernActionLabel}
+          {capturing ? readingLabel : readLabel}
         </MobileShellDockAction>
       )}
       {mobileApplyAction}
@@ -266,7 +268,7 @@ export function TavernSnapshotPicker({
   const mobileMenuItems: readonly MobileShellMenuItem[] = state.status === 'ready' && preparedPreview ? [{
     kind: 'action',
     key: 'tavern-read-again',
-    label: tavernActionLabel,
+    label: readLabel,
     icon: RefreshCw,
     disabled: actionDisabled,
     onSelect: captureTavernSnapshot,
