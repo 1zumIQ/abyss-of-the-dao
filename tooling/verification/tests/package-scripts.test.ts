@@ -11,7 +11,8 @@ import { vitestProbeMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
 import { fullWorkloads } from '../ci-plan/full.ts';
-import { wikiSuites } from '../../../e2e/fixtures/wiki-suites';
+import { wikiSuitesSelecting } from '../../../e2e/fixtures/wiki-suite-selection';
+import { unclassifiedSpecs, wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 
 type PackageJson = Readonly<{
   devDependencies?: Readonly<Record<string, string>>;
@@ -145,15 +146,6 @@ function taskHashes(targets: string[], environment: NodeJS.ProcessEnv): Map<stri
 }
 
 const upstreamStylesheet = resolve(root, 'packages/ui/src/styles/tokens.css');
-
-/** Spec files under a directory, as Playwright discovers them: no dependencies or linked directories. */
-function specFiles(directory: string, prefix = ''): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.name === 'node_modules') return [];
-    if (entry.isDirectory()) return specFiles(resolve(directory, entry.name), `${prefix}${entry.name}/`);
-    return entry.isFile() && entry.name.endsWith('.spec.ts') ? [`${prefix}${entry.name}`] : [];
-  });
-}
 
 const wikiSuiteTasks = Object.keys(wikiSuites).map((suite) => `test:wiki-${suite}`);
 const browserSuiteOwners = ['ui', 'editor', 'notifications', 'previewer', 'registry', 'release-presentation', 'workshop-client'];
@@ -1164,16 +1156,15 @@ describe('monorepo operational safety', () => {
   });
 
   it('replays each Wiki browser suite unless the stack it starts changes', () => {
-    // Turbo tasks, so an unchanged branch replays them during full verification; arguments still reach Playwright.
-    expect(rootPackage.scripts?.['test:e2e:wiki-apps']).toBe(
-      `turbo run ${wikiSuiteTasks.join(' ')} --filter=@daoyuan/e2e --concurrency=1 --output-logs=new-only --`,
-    );
+    // Turbo tasks, so an unchanged branch replays them during full verification;
+    // the runner sends its Playwright arguments to the suites they select.
+    expect(rootPackage.scripts?.['test:e2e:wiki-apps']).toBe('tsx e2e/run-wiki-suites.ts');
     expect(rootPackage.scripts?.['verify:local']?.split(' && ')).toContain('pnpm test:e2e:wiki-apps');
-    // Every spec the Wiki configuration finds runs in exactly one suite, so a new
-    // spec fails here instead of silently leaving every suite's hash and run.
-    const specs = specFiles(resolve(root, 'e2e'));
+    // Every test file the Wiki configuration finds runs in exactly one suite, so a
+    // new one fails here instead of silently leaving every suite's hash and run.
+    expect(unclassifiedSpecs(resolve(root, 'e2e'))).toEqual([]);
     const classified = Object.values(wikiSuites).flatMap((suite): readonly string[] => suite.specs);
-    expect([...classified].sort()).toEqual(specs.sort());
+    expect(classified.filter((spec) => !existsSync(resolve(root, 'e2e', spec)))).toEqual([]);
     const tasks = browserSuiteTasks();
     const zoneSources = (zone: string) => resolve(root, `apps/${zone === 'notifications' ? 'notification-worker' : zone}/src`);
     for (const [name, suite] of Object.entries(wikiSuites)) {
@@ -1217,6 +1208,14 @@ describe('monorepo operational safety', () => {
       'apps/workshop/tooling/testing/e2e/workshop-tavern-browser-fixture.ts',
     ].map((file) => resolve(root, file))));
   });
+
+  it('sends a focused Wiki run only to the suites it selects tests in', async () => {
+    // Playwright's own listing decides, so file, line, grep and project filters all count.
+    expect(await wikiSuitesSelecting(['mobile-controls.spec.ts'])).toEqual(['fixtures']);
+    expect(await wikiSuitesSelecting(['locale-routing.spec.ts', 'gallery-query-state.spec.ts:3'])).toEqual(['pages', 'cross-zone']);
+    expect(await wikiSuitesSelecting(['--grep', 'zz-no-test-has-this-title-zz'])).toEqual([]);
+    expect(await wikiSuitesSelecting([])).toEqual(Object.keys(wikiSuites));
+  }, 120_000);
 
   it('keeps resolver verification sensitive to generated artifact drift', () => {
     const verify = previewerPackage.scripts?.['verify:resolver-wasm'] ?? '';

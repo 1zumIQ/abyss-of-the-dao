@@ -1,3 +1,6 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { DevelopmentZone } from '@daoyuan/config/development-ports';
 
 export type { DevelopmentZone };
@@ -81,4 +84,29 @@ export function selectedWikiSuite(name: string | undefined): WikiSuite | undefin
     throw new Error(`Unknown DAOYUAN_E2E_SUITE ${name}; expected one of ${Object.keys(wikiSuites).join(', ')}.`);
   }
   return wikiSuites[name as WikiSuiteName];
+}
+
+/** Playwright's default `testMatch`, which the Wiki configuration keeps without a suite. */
+const testFile = /\.(?:spec|test)\.[cm]?[jt]sx?$/u;
+
+/**
+ * Test files Playwright would find under `testDirectory` that no suite lists,
+ * relative to it. Like Playwright, skips installed dependencies and does not
+ * follow linked directories.
+ */
+export function unclassifiedSpecs(testDirectory: string): string[] {
+  const classified = new Set<string>(Object.values(wikiSuites).flatMap((suite): readonly string[] => suite.specs));
+  const unclassified: string[] = [];
+  const visit = (directory: string, prefix: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const file = `${prefix}${entry.name}`;
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules') visit(join(directory, entry.name), `${file}/`);
+      } else if (entry.isFile() && testFile.test(entry.name) && !classified.has(file)) {
+        unclassified.push(file);
+      }
+    }
+  };
+  visit(testDirectory, '');
+  return unclassified.sort();
 }

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { onlySelectsStandaloneFixtures } from '../../../e2e/fixtures/standalone-selection';
-import { selectedWikiSuite, wikiSuites } from '../../../e2e/fixtures/wiki-suites';
+import { selectedWikiSuite, unclassifiedSpecs, wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 
 describe('standalone browser selection', () => {
   let testDirectory: string;
@@ -77,6 +77,23 @@ describe('Wiki suite selection', () => {
   it('starts no zone for the specs that own their fixtures', () => {
     expect(selectedWikiSuite('fixtures')).toBe(wikiSuites.fixtures);
     expect(wikiSuites.fixtures.zones).toEqual([]);
+  });
+
+  it('reports every test file Playwright would find that no suite lists', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'daoyuan-wiki-suites-'));
+    try {
+      for (const file of [
+        'mobile-controls.spec.ts', 'cross-zone/workshop-tavern.spec.ts', 'new.spec.tsx', 'new.test.ts',
+        'nested/new.spec.mjs', 'helper.ts', 'auth/flow.acceptance.ts', 'node_modules/package/dependency.spec.ts',
+      ]) {
+        mkdirSync(join(directory, file, '..'), { recursive: true });
+        writeFileSync(join(directory, file), '');
+      }
+      symlinkSync(join(directory, 'nested'), join(directory, 'linked'), 'dir');
+      expect(unclassifiedSpecs(directory)).toEqual(['nested/new.spec.mjs', 'new.spec.tsx', 'new.test.ts']);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it('places each spec in one suite only', () => {

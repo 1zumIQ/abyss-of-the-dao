@@ -299,10 +299,12 @@ spec to one of them by what it opens: `test:wiki-fixtures` starts no zone,
 `test:wiki-pages` starts the Wiki and `test:wiki-cross-zone` the Wiki, Scripts
 and Workshop. Each hashes its own specs, the sources and stylesheets it loads,
 and, when it starts zones, the launcher, so an unchanged branch replays it from
-cache and a change replays only the suites it reaches. Run one suite with
-`pnpm exec turbo run test:wiki-pages --filter=@daoyuan/e2e`. Arguments after
-either command reach Playwright.
-The task always starts its own servers; to test another server, run
+cache and a change replays only the suites it reaches. Arguments after the
+command reach Playwright in each suite where they select a test, so
+`pnpm test:e2e:wiki-apps mobile-controls.spec.ts` runs only the fixture suite;
+arguments that select no test fail. Run one whole suite with
+`pnpm exec turbo run test:wiki-pages --filter=@daoyuan/e2e`.
+Each task always starts its own servers; to test another server, run
 `pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
 The local suite includes development environment files in its cache key.
 These projects check behavior, geometry, visible pixels and valid sampling.

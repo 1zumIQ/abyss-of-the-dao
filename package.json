@@ -100,7 +100,7 @@
     "test:e2e:workshop-composition": "turbo run test:e2e:composition --filter=@daoyuan/workshop --output-logs=new-only",
     "test:e2e:apps": "playwright test",
     "test:perf:wiki": "CLOUDFLARE_ENV=preview pnpm --filter @daoyuan/wiki build:cloudflare:compile && CI=true pnpm --filter @daoyuan/e2e test:wiki-interactions",
-    "test:e2e:wiki-apps": "turbo run test:wiki-fixtures test:wiki-pages test:wiki-cross-zone --filter=@daoyuan/e2e --concurrency=1 --output-logs=new-only --"
+    "test:e2e:wiki-apps": "tsx e2e/run-wiki-suites.ts"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",
