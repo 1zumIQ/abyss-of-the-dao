@@ -32,6 +32,9 @@ const { tokens } = parseArgs({
   },
 });
 const nativeArgs = [...args];
+if (process.env.DAOYUAN_STATIC_WORKERS && !tokens.some((token) => token.kind === 'option' && token.name === 'threads')) {
+  nativeArgs.push(`--threads=${process.env.DAOYUAN_STATIC_WORKERS}`);
+}
 for (const token of tokens) {
   if (token.kind === 'positional') nativeArgs[token.index] = resolve(token.value);
 }

@@ -79,14 +79,18 @@
     "test:e2e:cloudflare-preview:default": {
       "dependsOn": [
         "transit",
-        "stylesheets"
+        "stylesheets",
+        "@daoyuan/tavern-runtime#transit"
       ],
       "env": [
         "CI",
         "NODE_ENV"
       ],
       "inputs": [
-        "$TURBO_DEFAULT$",
+        "tooling/testing/browser-fixtures/{cloudflare-preview,public-production}/**",
+        "tooling/testing/http/**",
+        "!tooling/testing/http/**/*.test.*",
+        "!tooling/testing/http/**/*.bench.*",
         "!**/.claude/**",
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
@@ -94,10 +98,17 @@
         ".env*",
         "!.env*.example",
         ".dev.vars*",
-        "$TURBO_ROOT$/packages/tavern-runtime/src/**",
-        "!$TURBO_ROOT$/packages/tavern-runtime/src/**/*.test.*",
+        "$TURBO_ROOT$/patches/*.patch",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/packages/tavern-runtime/e2e/fixtures/frame-startup-host.ts"
       ],
+      "outputs": []
+    },
+    "test:worker-entries": {
+      "dependsOn": ["build", "@daoyuan/wiki#build"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": ["package.json", "tsconfig.json", "tooling/testing/worker-entries/**"],
       "outputs": []
     },
     "test:workflow:cloudflare": {
@@ -118,6 +129,7 @@
         "!tooling/testing/browser-fixtures/**",
         "!tooling/testing/browser-tests/**",
         "!tooling/testing/e2e/**",
+        "!$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
@@ -133,27 +145,16 @@
         "NODE_ENV"
       ],
       "inputs": [
-        "$TURBO_DEFAULT$",
+        "tooling/testing/browser-tests/composition/**",
+        "tooling/testing/browser-fixtures/{preview-panel,workshop-layout}/**",
         "!**/.claude/**",
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
         "!**/README.md",
         "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
-        "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts",
-        "!frozen-fixtures.ts",
-        "!knip.workspace.ts",
-        "!lint-baseline.json",
-        "!module-boundaries.ts",
-        "!**/__fixtures__/**",
-        "!**/__tests__/**",
-        "!**/*.test.*",
-        "!src/**/*.spec.*",
-        "!tests/**",
-        "!vitest*.config.*",
-        "!vitest*setup.*",
-        "!tsconfig.test.json",
-        "!tooling/testing/**"
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
+        "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts"
       ],
       "outputs": []
     },
@@ -182,6 +183,7 @@
         "$TURBO_ROOT$/tooling/verification/run-parallel.ts",
         "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts"
       ]
     },
@@ -190,6 +192,7 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts"
       ]
     },

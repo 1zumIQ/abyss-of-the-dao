@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 
-// Runs each argument as a shell command at once, e.g. one `tsc -p` per
-// tsconfig. Output is buffered per command so diagnostics never interleave.
+// Turbo may be running several workspace typechecks on the same runner.
+// Buffer output per command so diagnostics never interleave.
 // The first failure stops the others and sets the exit code.
 const commands = process.argv.slice(2);
 if (commands.length === 0) {
@@ -11,7 +11,7 @@ if (commands.length === 0) {
 const running = new Set<ChildProcess>();
 let failed = false;
 
-const results = commands.map((command) => new Promise<void>((resolve) => {
+const run = (command: string) => new Promise<void>((resolve) => {
   const child = spawn(command, { shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
   running.add(child);
   const output: Buffer[] = [];
@@ -32,6 +32,10 @@ const results = commands.map((command) => new Promise<void>((resolve) => {
     }
     resolve();
   });
-}));
+});
 
-await Promise.all(results);
+const parallelism = Number(process.env.DAOYUAN_STATIC_WORKERS || commands.length);
+if (!Number.isInteger(parallelism) || parallelism < 1) throw new Error('Expected a positive static worker count');
+await Promise.all(Array.from({ length: Math.min(parallelism, commands.length) }, async () => {
+  while (!failed && commands.length) await run(commands.shift()!);
+}));

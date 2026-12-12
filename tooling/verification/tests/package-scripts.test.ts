@@ -141,10 +141,10 @@ let browserSuiteGraph: { tasks: DryRunTask[] } | undefined;
  */
 function browserSuiteTasks(): DryRunTask[] {
   browserSuiteGraph ??= JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
-    'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition',
+    'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition', 'test:e2e:transport',
     'test:workflow:cloudflare', 'test:workshop-runtime', 'test:auth-cookie-flow',
     'test:auth-dpop-flow', 'test:e2e:cloudflare-preview:default', 'test:wiki-apps', 'typecheck', 'lint', '--dry=json',
-    ...[...browserSuiteOwners, 'workshop', 'scripts', 'e2e'].map((owner) => `--filter=@daoyuan/${owner}`),
+    ...[...browserSuiteOwners, 'workshop', 'scripts', 'e2e', 'tavern-runtime'].map((owner) => `--filter=@daoyuan/${owner}`),
   ], {
     cwd: root,
     encoding: 'utf8',
@@ -310,6 +310,29 @@ describe('monorepo operational safety', () => {
       expect([...files].filter((file) => /\/tooling\/(?:browser-fixtures|browser-tests|e2e)\//u.test(file)), task)
         .toEqual([]);
     }
+  });
+
+  it('invalidates Workshop composition for both fixture trees and their Playwright tests', () => {
+    const inputs = hashedFiles(browserSuiteTasks(), '@daoyuan/workshop#test:e2e:composition');
+    expect([...inputs]).toEqual(expect.arrayContaining([
+      'apps/workshop/tooling/testing/browser-tests/composition/playwright.config.ts',
+      'apps/workshop/tooling/testing/browser-tests/composition/preview-panel.spec.ts',
+      'apps/workshop/tooling/testing/browser-tests/composition/workshop-layout-overflow.spec.ts',
+      'apps/workshop/tooling/testing/browser-fixtures/preview-panel/read-models.ts',
+      'apps/workshop/tooling/testing/browser-fixtures/workshop-layout/review-submission.tsx',
+      'packages/config/testing/text-contrast.ts',
+    ].map((file) => resolve(root, file))));
+    expect(inputs).not.toContain(resolve(root, 'apps/workshop/tooling/testing/browser-fixtures/auth/app.tsx'));
+  });
+
+  it.each([
+    ['ui#test:e2e', 'apps/workshop/public/daoyuan-logo.png'],
+    ['previewer#test:e2e', 'apps/workshop/public/daoyuan-logo.png'],
+    ['registry#test:e2e', 'packages/config/testing/fixture-app-router.ts'],
+    ['tavern-runtime#test:e2e:transport', 'packages/previewer/src/domain/tavern-apply-rejection.ts'],
+    ['tavern-runtime#test:e2e:transport', 'packages/workshop-observability/src/failure/browser-reporter.ts'],
+  ])('invalidates %s when its browser input %s changes', (task, file) => {
+    expect(hashedFiles(browserSuiteTasks(), `@daoyuan/${task}`)).toContain(resolve(root, file));
   });
 
   it('validates generated versions before building Catalog data', () => {
@@ -1006,6 +1029,18 @@ describe('monorepo operational safety', () => {
     expect(generated?.env).not.toContain(fixturePath);
   });
 
+  it('keys the generated Workshop preview on its build and selected fixtures', () => {
+    const files = hashedFiles(browserSuiteTasks(), '@daoyuan/workshop#test:e2e:cloudflare-preview:default');
+    expect([...files]).toEqual(expect.arrayContaining([
+      'apps/workshop/vite.config.ts',
+      'apps/workshop/tooling/testing/browser-fixtures/cloudflare-preview/run-preview.ts',
+      'apps/workshop/tooling/testing/browser-fixtures/public-production/public-production.spec.ts',
+      'apps/workshop/tooling/testing/http/verify-public-route-semantics.ts',
+      'tsconfig.json',
+    ].map((file) => resolve(root, file))));
+    expect(files).not.toContain(resolve(root, 'apps/workshop/tooling/testing/browser-tests/composition/preview-panel.spec.ts'));
+  });
+
   it('shares static checks between developer and hosted environments without sharing environment-sensitive suites', () => {
     const hashes = (environment: NodeJS.ProcessEnv) => {
       const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
@@ -1039,7 +1074,7 @@ describe('monorepo operational safety', () => {
     // Node omits undefined values from a child's environment.
     const dryRun = (target: string | undefined) => new Map((JSON.parse(execFileSync(
       resolve(root, 'node_modules/.bin/turbo'),
-      ['run', 'test:built-cache', '--filter=@daoyuan/wiki', '--dry=json'],
+      ['run', 'test:built-cache', 'test:wiki-interactions', '--dry=json'],
       {
         cwd: root,
         encoding: 'utf8',
@@ -1055,6 +1090,14 @@ describe('monorepo operational safety', () => {
     const production = dryRun(undefined);
     const compileId = '@daoyuan/wiki#build:cloudflare:compile';
     const suite = preview.get('@daoyuan/wiki#test:built-cache')!;
+    const interactions = preview.get('@daoyuan/e2e#test:wiki-interactions')!;
+    expect(interactions.dependencies).toEqual([compileId]);
+    expect([...hashedFiles([...preview.values()], interactions.taskId)]).toEqual(expect.arrayContaining([
+      'e2e/modal-paint-stability.spec.ts',
+      'e2e/modal-portrait-switch.spec.ts',
+      'e2e/wiki-gallery-reorder.spec.ts',
+      'packages/config/testing/benchmark.ts',
+    ].map((file) => resolve(root, file))));
     expect(suite.dependencies).toEqual([compileId]);
     expect(suite.resolvedTaskDefinition.cache).toBe(true);
     // The suite hashes its runner, fixtures and Playwright spec, never unit tests;
@@ -1069,7 +1112,7 @@ describe('monorepo operational safety', () => {
     ].map((file) => resolve(root, file))));
     expect(Object.keys(suite.inputs).filter((file) => /\.test\./u.test(file))).toEqual([]);
     // Preview and default-target compilations never share a cache entry.
-    for (const taskId of [compileId, suite.taskId]) {
+    for (const taskId of [compileId, suite.taskId, interactions.taskId]) {
       expect(preview.get(taskId)!.hash, taskId).not.toBe(production.get(taskId)!.hash);
     }
   });
@@ -1169,6 +1212,7 @@ describe('monorepo operational safety', () => {
       'pnpm build',
       'test:e2e:workshop-cloudflare-preview',
       'pnpm test:e2e:capabilities',
+      'pnpm test:e2e:workshop-composition',
       'pnpm test:e2e:tavern-transport',
       'pnpm test:e2e:character-creator',
     ]) {
@@ -1186,7 +1230,6 @@ describe('monorepo operational safety', () => {
       'db:check',
       'db:verify-rebaseline',
       'db:verify-current-lineage',
-      'test:e2e:navigation',
       '--concurrency=4',
     ]));
     expect(audit).toContain('--prod');
