@@ -54,6 +54,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV",
         "SOURCE_DATE_EPOCH",
         "VERCEL_ENV"
@@ -352,6 +353,8 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -443,6 +446,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV",
         "SOURCE_DATE_EPOCH",
         "WORKERS_BUILD_TOOLCHAIN",

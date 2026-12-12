@@ -13,6 +13,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "CLOUDFLARE_WEB_ANALYTICS_TOKEN",
         "DAOYUAN_ASSET_ORIGIN",
         "DAOYUAN_ENABLE_AGENT_FRIENDLY",
@@ -80,6 +81,8 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -91,7 +94,10 @@
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/e2e/package.json",
         "$TURBO_ROOT$/e2e/tsconfig.json",
+        "$TURBO_ROOT$/e2e/fixtures/catalog-asset-origin-address.ts",
+        "$TURBO_ROOT$/e2e/fixtures/settle.ts",
         "$TURBO_ROOT$/e2e/fixtures/standalone-selection.ts",
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "$TURBO_ROOT$/e2e/wiki-prefetch-budget.spec.ts"
       ],
       "outputs": []

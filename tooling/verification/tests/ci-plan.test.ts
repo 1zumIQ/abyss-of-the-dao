@@ -1,7 +1,8 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { fullRunners, fullWorkloads, turboArgs, workloadMisses } from '../ci-plan/full.ts';
+import { planCache, type TurboTask } from '../ci-plan/cache.ts';
+import { fullRunners, fullWorkloads, remainingWork, requestedTasks, turboArgs } from '../ci-plan/full.ts';
 import {
   defaultWeight,
   integrityChecks,
@@ -28,13 +29,64 @@ function dryRunTask(taskId: string, overrides: Partial<PlanDryRunTask> = {}): Pl
 }
 
 describe('Check workflow plan', () => {
+  it('schedules remote hits without a valid signature over the exact task and artifact', async () => {
+    // A signed PUT from Turbo 2.11.14 with a team slug and a fixture key.
+    const artifact = Buffer.from(
+      'KLUv/QBYdQMAMgUTGoC3OsBmf4UvNCBEhBkAmgtJB98VltBcUC4FNivNCawEGKvp6SbHEg4+hK+wBxI3IlIoyeL7zTH12479d2b71W2spkOhBiTYAbIoKQwA6A78zwAKwOYA2G4DlAOQHGAAra6gAIazOIQiFCM=',
+      'base64',
+    );
+    const headers = { 'x-artifact-tag': 'WSDCf9xQgyLjvUnCt1GyqNMdpMVOpCXqwcA92J5HKgQ=', 'content-length': String(artifact.length) };
+    const env = {
+      TURBO_API: 'https://cache.example', TURBO_TEAM: 'daoyuan-ci', TURBO_TOKEN: 'reader',
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY: '0123456789abcdef0123456789abcdef',
+    };
+    const task: TurboTask = {
+      ...dryRunTask('e2e#test:wiki-apps'), hash: '7e80fc666fd1a47e',
+      resolvedTaskDefinition: { cache: true }, cache: { status: 'HIT', source: 'REMOTE' },
+    };
+    const misses = async (response: Response, target = task) => missedTasks(
+      'test', await planCache(env, '', async () => response).verifyHits([target]), {},
+    );
+    expect(await misses(new Response(artifact, { headers }))).toEqual([]);
+    const scheduled = [{ taskId: task.taskId, stage: 'test', weight: 1 }];
+    expect(await misses(new Response(artifact, { headers }), { ...task, hash: '7e80fc666fd1a47f' })).toEqual(scheduled);
+    expect(await misses(new Response(artifact.map(byte => byte ^ 1), { headers }))).toEqual(scheduled);
+    expect(await misses(new Response(artifact))).toEqual(scheduled);
+    expect(await misses(new Response(null, { status: 404 }))).toEqual(scheduled);
+  });
+
+  it('reuses only matching tasks from a successful plan on the same PR, attempt key and toolchain', async () => {
+    const env = {
+      GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/42/merge', DAOYUAN_CI_TOOLCHAIN: 'linux-x64',
+      PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-120-1', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(32),
+    };
+    const wiki: TurboTask = {
+      ...dryRunTask('e2e#test:wiki-apps'), hash: '7e80fc666fd1a47e', resolvedTaskDefinition: { cache: true },
+    };
+    const draft = planCache(env);
+    await draft.verifyHits([wiki]);
+    const ready = { ...env, PR_PREVIOUS_KEY: env.PR_RESULTS_KEY, PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-121-1' };
+    const hit = { ...wiki, cache: { status: 'HIT', source: 'REMOTE' } };
+    const next = async (changes = {}, saved = draft.candidate()) => {
+      const tasks = await planCache({ ...ready, ...changes }, saved).verifyHits([hit, { ...hit, hash: '7e80fc666fd1a47f' }]);
+      return tasks.filter(task => task.cache.status === 'HIT').map(task => task.hash);
+    };
+    expect(await next()).toEqual([wiki.hash]);
+    expect(await next({}, draft.candidate().slice(1))).toEqual([]);
+    for (const change of [
+      { GITHUB_REF: 'refs/pull/43/merge' }, { GITHUB_EVENT_NAME: 'push' }, { DAOYUAN_CI_TOOLCHAIN: 'linux-arm64' },
+      { PR_PREVIOUS_KEY: 'pr-checks-v2-Linux-X64-42-120-2' }, { TURBO_FORCE: 'true' },
+    ]) expect(await next(change)).toEqual([]);
+  });
+
   it('requires both Auth flows and ignores misses outside the workload', () => {
     const auth = fullWorkloads.find((job) => job.tasks.includes('test:auth-cookie-flow'))!;
     const cookie = dryRunTask('e2e#test:auth-cookie-flow', { cache: { status: 'HIT' } });
     const dpop = dryRunTask('e2e#test:auth-dpop-flow');
-    expect(workloadMisses(auth, [cookie, dpop])).toEqual([dpop.taskId]);
-    expect(workloadMisses(auth, [cookie, { ...dpop, cache: cookie.cache }, dryRunTask('wiki#build')])).toEqual([]);
-    expect(() => workloadMisses(auth, [cookie])).toThrow();
+    const plan = (graph: PlanDryRunTask[]) => remainingWork(auth, requestedTasks(auth.tasks, graph));
+    expect(plan([cookie, dpop])?.tasks).toEqual([dpop.taskId]);
+    expect(plan([cookie, { ...dpop, cache: cookie.cache }, dryRunTask('wiki#build')])).toBeUndefined();
+    expect(() => plan([cookie])).toThrow();
   });
 
   it('shares setup for queued suites without dropping a task or skipping a sibling on failure', () => {

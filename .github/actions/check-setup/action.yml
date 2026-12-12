@@ -54,7 +54,12 @@ runs:
 
     - name: Install dependencies
       shell: bash
-      run: bash tooling/agent-environment/bootstrap.sh ${{ inputs.plan-only == 'true' && '--ci-plan' || '--ci' }}
+      run: |
+        bash tooling/agent-environment/bootstrap.sh ${{ inputs.plan-only == 'true' && '--ci-plan' || '--ci' }}
+        # Planning and execution must use the same platform-specific Turbo keys.
+        distro=$(grep '^PRETTY_NAME=' /etc/os-release)
+        toolchain="${distro#*=}/$RUNNER_ARCH/$(node --version)/$(pnpm --version)"
+        echo "DAOYUAN_CI_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
 
     # Save before any inline checks add the rest of the workspace.
     - name: Save the planner store

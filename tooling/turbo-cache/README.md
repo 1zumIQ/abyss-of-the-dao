@@ -72,3 +72,4 @@ artifacts or changing the other clients' access.
 | --- | --- | --- |
 | Turbo v8 artifacts | Turbo clients and upstream API 5.1.0 | Opaque bytes and upstream metadata at `<team>/<hash>` in R2 expire after seven days. CI adds a team and an authorization policy. Existing bytes and format stay unchanged. |
 | PR token exchange v1 | Cache Worker and CI jobs | The uncached response contains one opaque `token` string. Only the Worker reads the signed merge ref. Tokens expire in 40 minutes. |
+| PR checks v2 | Check aggregate and [planner](../verification/ci-plan/cache.ts) | Immutable Actions caches under `pr-checks-v2-` hold space-separated HMAC-SHA256 tags scoped to the PR merge ref, toolchain, run key and current Turbo task. The former v1 JSON index uses a disjoint prefix and cannot reach this reader. Eviction or key rotation falls back to signed Turbo artifacts. |
