@@ -30,8 +30,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Per-commit change reports need the complete PR history.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
           persist-credentials: false
       - uses: ./.github/actions/check-setup
+
+      - name: Report change surface
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: pnpm --silent report:change-surface --base "$PR_BASE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Audit production dependencies
         id: dependencies
