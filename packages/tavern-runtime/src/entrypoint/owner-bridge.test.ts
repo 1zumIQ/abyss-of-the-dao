@@ -386,6 +386,33 @@ describe('native whole-file settings saves', () => {
     await old;
   });
 
+  it('uses a revision-aware host even when IndexedDB refuses to open', async () => {
+    const disk = file();
+    vi.spyOn(disk.indexedDB, 'open').mockImplementation(() => { throw new DOMException('Denied', 'SecurityError'); });
+    const tab = settingsTab(disk, 'A');
+    const respond = tab.host.hooks.respond!;
+    tab.host.hooks.respond = request => request.pathname === '/api/settings/get'
+      ? jsonResponse({ world_names: [], settings: disk.json, tauritavern_settings_revision: { token: 'base' } })
+      : respond(request);
+    tab.host.context.saveSettingsDebounced = () => { void tab.save(undefined, '{"token":"base"}'); };
+    await tab.bind(tab.writers());
+    expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+  });
+
+  it('allows another card to bind after a dropped debounce with no settings request', async () => {
+    const disk = file();
+    const a = settingsTab(disk, 'A');
+    const scheduled = gate();
+    a.host.context.saveSettingsDebounced = scheduled.open;
+    const first = settle(a.bind(a.writers()));
+    await scheduled.promise;
+    clock.advance(HOST_READ_TIMEOUT_MS);
+    expect(await first).toMatchObject({ error: { reason: 'readback-mismatch' } });
+    const b = settingsTab(disk, 'B');
+    await b.bind(b.writers());
+    expect(await b.saved()).toEqual([{ name: 'B', extraBooks: ['Book B'] }]);
+  });
+
   it('keeps a lost settings response indeterminate on a later binding attempt', async () => {
     const tab = settingsTab(file(), 'A');
     const writers = tab.writers();
@@ -474,6 +501,13 @@ describe('native whole-file settings saves', () => {
     if (outcome === 'lost') {
       await expect(attempt).rejects.toMatchObject(MUTATION_CONFLICT);
       expect(fresh.setRows).not.toHaveBeenCalled();
+      // A later read proves that the original POST reached the settings file.
+      disk.json = JSON.stringify({ world_info_settings: { world_info: {
+        charLore: [{ name: 'A', extraBooks: ['Book A'] }],
+      } } });
+      const reloaded = settingsTab(disk, 'B');
+      await reloaded.bind(reloaded.writers());
+      expect(await reloaded.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }, { name: 'B', extraBooks: ['Book B'] }]);
     } else {
       await attempt;
       expect(await fresh.saved()).toEqual([{ name: 'B', extraBooks: ['Book B'] }]);
@@ -849,7 +883,7 @@ describe('Workshop apply Worldbook submissions', () => {
     });
   });
 
-  it('checks a cold or matching cache without decoding either Worldbook revision', async () => {
+  it('skips a cold cache and consults no replaced revision for a matching cache', async () => {
     const before = { entries: { 1: { uid: 1, disable: false } } };
     const host = worldbookHost('Primary', before);
     const writers = writersOf(host, 'apply');
@@ -864,11 +898,10 @@ describe('Workshop apply Worldbook submissions', () => {
       host.worldInfoCache.delete('Primary');
       await writers.checkWorldbookCache!('Primary', serialized);
       await writers.checkWorldbookCache!('Primary', baseline);
+      expect(parse.mock.calls.map(([raw]) => raw)).not.toContain(serialized);
       host.worldInfoCache.set('Primary', written);
       await writers.checkWorldbookCache!('Primary', baseline);
-      const decoded = parse.mock.calls.map(([raw]) => raw);
-      expect(decoded).not.toContain(serialized);
-      expect(decoded).not.toContain(replaced);
+      expect(parse.mock.calls.map(([raw]) => raw)).not.toContain(replaced);
     } finally {
       parse.mockRestore();
     }

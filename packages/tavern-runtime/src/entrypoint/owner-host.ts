@@ -253,144 +253,12 @@ export function sameHostValue(left: unknown, right: unknown): boolean {
     ));
 }
 
-/** A value `JSON.stringify` leaves out: omitted as a property, null in an array. */
-const OMITTED: unique symbol = Symbol('omitted');
-
-function hasInternalSlot(read: (this: unknown) => unknown, value: object): boolean {
-  try {
-    read.call(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The value `JSON.stringify` serializes in place of `value` under `key`:
- * `toJSON` applied, primitive wrappers unwrapped, a non-finite number as null
- * and -0 as 0. Objects stay as they are, to be compared member by member.
- * Throws where `JSON.stringify` throws (a BigInt).
- */
-function persistedJsonValue(value: unknown, key: string): unknown {
-  let current = value;
-  if ((typeof current === 'object' && current !== null) || typeof current === 'bigint') {
-    const toJSON: unknown = (current as { toJSON?: unknown }).toJSON;
-    if (typeof toJSON === 'function') current = toJSON.call(current, key) as unknown;
-  }
-  if (typeof current === 'object' && current !== null && !Array.isArray(current)) {
-    const tag = Object.prototype.toString.call(current);
-    if (tag === '[object Number]' && hasInternalSlot(Number.prototype.valueOf, current)) {
-      current = Number(current);
-    } else if (tag === '[object String]' && hasInternalSlot(String.prototype.valueOf, current)) {
-      // JSON.stringify applies ToString to a String object, as String() does.
-      current = String(current as { toString(): string });
-    } else if (tag === '[object Boolean]' && hasInternalSlot(Boolean.prototype.valueOf, current)) {
-      current = Boolean.prototype.valueOf.call(current);
-    } else if (tag === '[object BigInt]' && hasInternalSlot(BigInt.prototype.valueOf, current)) {
-      current = BigInt.prototype.valueOf.call(current);
-    }
-  }
-  switch (typeof current) {
-    case 'number':
-      return Number.isFinite(current) ? current + 0 : null;
-    case 'bigint':
-      throw new TypeError('BigInt has no JSON form');
-    case 'undefined':
-    case 'function':
-    case 'symbol':
-      return OMITTED;
-    default:
-      return current;
-  }
-}
-
-/** Compares two persisted JSON values; objects on the current path detect cycles. */
-function samePersistedJson(
-  left: unknown,
-  right: unknown,
-  leftPath: Set<object>,
-  rightPath: Set<object>,
-): boolean {
-  if (typeof left !== 'object' || left === null || typeof right !== 'object' || right === null) {
-    return left === right;
-  }
-  // JSON.stringify throws on a cycle, so a cyclic value equals nothing.
-  if (leftPath.has(left) || rightPath.has(right)) throw new TypeError('Cyclic host value');
-  const isArray = Array.isArray(left);
-  if (isArray !== Array.isArray(right)) return false;
-  leftPath.add(left);
-  rightPath.add(right);
-  try {
-    if (isArray) {
-      const leftItems = left as readonly unknown[];
-      const rightItems = right as readonly unknown[];
-      if (leftItems.length !== rightItems.length) return false;
-      for (let index = 0; index < leftItems.length; index += 1) {
-        const key = String(index);
-        const leftItem = persistedJsonValue(leftItems[index], key);
-        const rightItem = persistedJsonValue(rightItems[index], key);
-        if (!samePersistedJson(
-          leftItem === OMITTED ? null : leftItem,
-          rightItem === OMITTED ? null : rightItem,
-          leftPath,
-          rightPath,
-        )) return false;
-      }
-      return true;
-    }
-    const leftRecord = left as Readonly<Record<string, unknown>>;
-    const rightRecord = right as Readonly<Record<string, unknown>>;
-    let rightCount = 0;
-    for (const key of Object.keys(rightRecord)) {
-      if (persistedJsonValue(rightRecord[key], key) !== OMITTED) rightCount += 1;
-    }
-    let leftCount = 0;
-    for (const key of Object.keys(leftRecord)) {
-      const leftValue = persistedJsonValue(leftRecord[key], key);
-      if (leftValue === OMITTED) continue;
-      leftCount += 1;
-      if (!Object.prototype.propertyIsEnumerable.call(rightRecord, key)) return false;
-      const rightValue = persistedJsonValue(rightRecord[key], key);
-      if (rightValue === OMITTED) return false;
-      if (!samePersistedJson(leftValue, rightValue, leftPath, rightPath)) return false;
-    }
-    return leftCount === rightCount;
-  } finally {
-    leftPath.delete(left);
-    rightPath.delete(right);
-  }
-}
-
-/**
- * Whether two host values are equal once SillyTavern persists them as JSON,
- * which stores a non-finite number as null and drops a key whose value is
- * undefined. In-memory character data can hold such values: the Regex editor
- * keeps an empty depth field as `parseInt('')`, NaN, while the saved card
- * holds null.
- *
- * Equal to comparing `JSON.parse(JSON.stringify(value))` of each side with
- * sameHostValue, without serializing either: a value JSON cannot hold (a
- * cycle, a BigInt, nothing at all) equals nothing.
- */
+/** Compare what Tavern saves, including native toJSON hooks and NaN depths saved as null. */
 export function samePersistedHostValue(left: unknown, right: unknown): boolean {
   try {
-    const leftValue = persistedJsonValue(left, '');
-    const rightValue = persistedJsonValue(right, '');
-    if (leftValue === OMITTED || rightValue === OMITTED) return false;
-    return samePersistedJson(leftValue, rightValue, new Set(), new Set());
-  } catch {
-    return false;
-  }
-}
-
-/** Whether a value persists as a JSON object whose `entries` persist as one too. */
-function persistsAsWorldbook(value: unknown): boolean {
-  const persistsAsRecord = (candidate: unknown) => (
-    isRecord(candidate) && persistedJsonValue(candidate, '') === candidate
-  );
-  try {
-    return persistsAsRecord(value)
-      && persistsAsRecord((value as Readonly<Record<string, unknown>>).entries);
+    const a = JSON.stringify(left);
+    const b = JSON.stringify(right);
+    return a !== undefined && b !== undefined && (a === b || sameHostValue(JSON.parse(a), JSON.parse(b)));
   } catch {
     return false;
   }
@@ -687,10 +555,13 @@ function compareEntryKeys(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-type WorldbookComparison = Readonly<{ evidence: WorkshopTavernRecordedCacheConflictEvidenceV1; totalDifferences: number }>;
+type WorldbookComparison = Readonly<{
+  evidence: WorkshopTavernRecordedCacheConflictEvidenceV1;
+  remaining?: Generator<WorkshopTavernCacheConflictDifferenceV1>;
+}>;
 
 function singleCacheConflict(difference: WorkshopTavernCacheConflictDifferenceV1): WorldbookComparison {
-  return { evidence: { status: 'recorded', differences: [difference], truncated: false }, totalDifferences: 1 };
+  return { evidence: { status: 'recorded', differences: [difference], truncated: false } };
 }
 
 function allKeys(cached: HostRecord, expected: HostRecord): string[] {
@@ -736,36 +607,7 @@ function* worldbookDifferences(
   }
 }
 
-/** Compares the working copy with an admissible revision, returning only bounded, value-free differences. */
-export function findWorldbookWorkingCopyDifferences(
-  working: unknown,
-  persisted: unknown,
-): WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
-  return compareWorldbookWorkingCopy(working, persisted)?.evidence ?? null;
-}
-
-/** Counts past the first omitted difference only when ranking two truncated comparisons. */
-export function compareWorldbookWorkingCopy(
-  working: unknown,
-  persisted: unknown,
-  options?: Readonly<{ countAll?: boolean }>,
-): WorldbookComparison | null {
-  if (persistsAsWorldbook(working) && persistsAsWorldbook(persisted) && samePersistedHostValue(working, persisted)) {
-    return null;
-  }
-  let copy: unknown;
-  let book: unknown;
-  try {
-    const rawCopy = JSON.stringify(working);
-    const rawBook = JSON.stringify(persisted);
-    if (rawCopy === undefined || rawBook === undefined) {
-      return singleCacheConflict({ scope: 'book', change: 'shape-mismatch' });
-    }
-    copy = JSON.parse(rawCopy);
-    book = JSON.parse(rawBook);
-  } catch {
-    return singleCacheConflict({ scope: 'book', change: 'uncomparable' });
-  }
+function compareRevision(copy: unknown, book: unknown): WorldbookComparison | null {
   if (!isRecord(copy) || !isRecord(book)) return singleCacheConflict({ scope: 'book', change: 'shape-mismatch' });
   if (!isRecord(copy.entries) || !isRecord(book.entries)) {
     const change = fieldChange(copy, book, 'entries');
@@ -774,25 +616,68 @@ export function compareWorldbookWorkingCopy(
       : { scope: 'book', change, field: 'entries' });
   }
 
+  const changes = worldbookDifferences(copy, book, copy.entries, book.entries);
   const differences: WorkshopTavernCacheConflictDifferenceV1[] = [];
-  let totalDifferences = 0;
-  for (const difference of worldbookDifferences(copy, book, copy.entries, book.entries)) {
-    totalDifferences += 1;
-    if (totalDifferences <= WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT) {
-      differences.push(difference);
-    } else if (!options?.countAll) {
-      break;
-    }
+  while (differences.length < WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT) {
+    const next = changes.next();
+    if (next.done) break;
+    differences.push(next.value);
   }
-  return totalDifferences === 0 ? null : {
+  if (!differences.length) return null;
+  const truncated = !changes.next().done;
+  return {
     evidence: {
       status: 'recorded',
       entryCounts: { cached: Object.keys(copy.entries).length, expected: Object.keys(book.entries).length },
       differences,
-      truncated: totalDifferences > WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT,
+      truncated,
     },
-    totalDifferences,
+    remaining: truncated ? changes : undefined,
   };
+}
+
+/** Only two truncated reports need more work. Advance both until the shorter one ends. */
+function hasFewerDifferences(candidate: WorldbookComparison, current: WorldbookComparison): boolean {
+  if (!current.remaining) {
+    return candidate.evidence.differences.length < current.evidence.differences.length;
+  }
+  if (!candidate.remaining) return true;
+  while (!current.remaining.next().done) {
+    if (candidate.remaining.next().done) return true;
+  }
+  return false;
+}
+
+/** Compare one snapshot of the live cache with the durable book and, only on conflict, its predecessor. */
+export function compareWorldbookWorkingCopy(
+  working: unknown,
+  persisted: unknown,
+  readSuperseded?: (persistedJson: string) => string | undefined,
+): WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
+  let copy: unknown;
+  let book: unknown;
+  let rawBook: string | undefined;
+  try {
+    const rawCopy = JSON.stringify(working);
+    rawBook = typeof persisted === 'string' ? persisted : JSON.stringify(persisted);
+    if (rawCopy === undefined || rawBook === undefined) {
+      return singleCacheConflict({ scope: 'book', change: 'shape-mismatch' }).evidence;
+    }
+    copy = JSON.parse(rawCopy);
+    if (rawCopy === rawBook && isRecord(copy) && isRecord(copy.entries)) return null;
+    book = JSON.parse(rawBook);
+  } catch {
+    return singleCacheConflict({ scope: 'book', change: 'uncomparable' }).evidence;
+  }
+  const current = compareRevision(copy, book);
+  if (!current) return null;
+  const previous = isRecord(book) ? readSuperseded?.(rawBook) : undefined;
+  if (previous === undefined) return current.evidence;
+  const superseded = compareRevision(copy, JSON.parse(previous));
+  if (!superseded) return null;
+  return hasFewerDifferences(superseded, current)
+    ? { ...superseded.evidence, baseline: 'superseded' }
+    : current.evidence;
 }
 
 export function parseCharacterWorldbookBindings(
