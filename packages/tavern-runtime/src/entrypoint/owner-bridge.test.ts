@@ -399,20 +399,6 @@ describe('native whole-file settings saves', () => {
     expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
   });
 
-  it('allows another card to bind after a dropped debounce with no settings request', async () => {
-    const disk = file();
-    const a = settingsTab(disk, 'A');
-    const scheduled = gate();
-    a.host.context.saveSettingsDebounced = scheduled.open;
-    const first = settle(a.bind(a.writers()));
-    await scheduled.promise;
-    clock.advance(HOST_READ_TIMEOUT_MS);
-    expect(await first).toMatchObject({ error: { reason: 'readback-mismatch' } });
-    const b = settingsTab(disk, 'B');
-    await b.bind(b.writers());
-    expect(await b.saved()).toEqual([{ name: 'B', extraBooks: ['Book B'] }]);
-  });
-
   it('keeps a lost settings response indeterminate on a later binding attempt', async () => {
     const tab = settingsTab(file(), 'A');
     const writers = tab.writers();
@@ -514,17 +500,21 @@ describe('native whole-file settings saves', () => {
     }
   });
 
-  it('keeps a timed-out Workshop POST fenced on LAN HTTP until delivery, then allows a fresh tab to save', async () => {
+  it.each(['debounce', 'delivery'])('blocks other tabs when settings time out during %s until a fresh read confirms the save', async phase => {
     const disk = file();
     const a = settingsTab(disk, 'A');
     const b = settingsTab(disk, 'B');
     const hold = gate();
-    a.holdDelivery(hold.promise);
+    const scheduled = gate();
+    if (phase === 'delivery') a.holdDelivery(hold.promise);
     let native!: Promise<void>;
-    a.host.context.saveSettingsDebounced = () => { native = a.save(); };
+    a.host.context.saveSettingsDebounced = () => {
+      native = phase === 'debounce' ? hold.promise.then(() => a.save()) : a.save();
+      scheduled.open();
+    };
     try {
       const first = settle(a.bind(a.writers()));
-      await vi.waitFor(() => expect(a.host.requestPaths()).toContain('/api/settings/save'));
+      await scheduled.promise;
       clock.advance(HOST_READ_TIMEOUT_MS);
       expect(await first).toMatchObject({ error: { reason: 'readback-mismatch' } });
       await expect(b.bind(b.writers('apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
