@@ -1,0 +1,1 @@
+DROP FUNCTION public.workshop_validate_profile_usage_ledger_commit();
