@@ -52,7 +52,10 @@ env:
 
 jobs:
   plan:
-    name: pnpm check
+    name: >-
+      ${{ ((github.event.action == 'edited' && !github.event.changes.base) ||
+          (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) && github.event.label.name != 'run-full-e2e'))
+          && 'Ignored PR metadata' || 'pnpm check' }}
     if: >-
       (github.event.action != 'edited' || github.event.changes.base) &&
       (!contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || github.event.label.name == 'run-full-e2e')
@@ -72,6 +75,10 @@ jobs:
     timeout-minutes: 30
     outputs:
       full: ${{ env.CHECK_FULL }}
+      revision: ${{ steps.plan.outputs.revision }}
+      reused: ${{ steps.plan.outputs.reused }}
+      candidate: ${{ steps.plan.outputs.candidate }}
+      results-key: ${{ steps.previous.outputs.cache-primary-key }}
       fanout: ${{ steps.plan.outputs.fanout }}
       matrix: ${{ steps.plan.outputs.matrix }}
       verify: ${{ steps.plan.outputs.verify }}
@@ -95,14 +102,33 @@ jobs:
       - uses: ./.github/actions/check-setup
         with:
           plan-only: ${{ steps.store.outputs.cache-hit == 'true' }}
+      - name: Restore signed results for this PR
+        id: previous
+        if: github.event_name == 'pull_request' && env.TURBO_REMOTE_CACHE_SIGNATURE_KEY
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pr-checks
+          key: pr-checks-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pr-checks-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-
       - name: Plan
         id: plan
         env:
+          PR_RESULTS_KEY: ${{ steps.previous.outputs.cache-primary-key }}
+          PR_PREVIOUS_KEY: ${{ steps.previous.outputs.cache-matched-key }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-e2e') }}
           VITEST_MAX_WORKERS: '1'
-        run: pnpm -s check:ci plan
+        run: |
+          revision=$(git rev-parse HEAD)
+          test "$revision" = "$GITHUB_SHA"
+          if [[ -n "$PR_BASE" ]]; then
+            test "$(git rev-parse HEAD^1)" = "$PR_BASE"
+            test "$(git rev-parse HEAD^2)" = "$PR_HEAD"
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          pnpm -s check:ci plan
       - name: Restore the workspace store for inline checks
         id: inline
         if: steps.store.outputs.cache-hit == 'true' && (steps.plan.outputs.static || steps.plan.outputs.test)
@@ -206,8 +232,24 @@ jobs:
       - name: Require every selected job
         run: |
           test "${{ needs.plan.result }}" = success
-          test -n "${{ needs.plan.outputs.fanout }}"
+          test "${{ needs.plan.outputs.revision }}" = "$GITHUB_SHA"
+          [[ "${{ needs.plan.outputs.fanout }}" =~ ^(true|false)$ ]]
           test "${{ needs.shard.result }}" = "${{ needs.plan.outputs.fanout == 'true' && 'success' || 'skipped' }}"
+      # A Full plan must wait for its own aggregate before publishing.
+      - &write-results
+        name: Record completed PR checks
+        if: github.event_name == 'pull_request' && needs.plan.outputs.candidate && (needs.plan.outputs.full == 'false' || github.job == 'full')
+        env:
+          PASSED: ${{ needs.plan.outputs.candidate }}
+        run: printf '%s\n' "$PASSED" > "$RUNNER_TEMP/pr-checks"
+        id: recorded
+      - &save-results
+        name: Save signed results for this PR
+        if: steps.recorded.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pr-checks
+          key: ${{ needs.plan.outputs.results-key }}
 
   full:
     name: ${{ needs.plan.outputs.full == 'true' && 'Full verification' || 'No full checks requested' }}
@@ -217,8 +259,15 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Require all selected workloads
+        env:
+          REUSED: ${{ needs.plan.outputs.reused }}
+          JOBS: ${{ needs.plan.outputs.workloads }}
         run: |
           test "${{ needs.plan.result }}" = success
           test "${{ needs.result.result }}" = success
-          test -n "${{ needs.plan.outputs.workloads }}"
+          test "${{ needs.plan.outputs.revision }}" = "$GITHUB_SHA"
+          [[ "$JOBS" =~ ^[0-9]+$ && "$REUSED" =~ ^[0-9]+/[1-9][0-9]*$ ]]
           test "${{ needs.verify.result }}" = "${{ needs.plan.outputs.workloads == '0' && 'skipped' || 'success' }}"
+          echo "Verified \`$GITHUB_SHA\`. Reused $REUSED Full workloads. Ran $JOBS matrix jobs." >> "$GITHUB_STEP_SUMMARY"
+      - *write-results
+      - *save-results

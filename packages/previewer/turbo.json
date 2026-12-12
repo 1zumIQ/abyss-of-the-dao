@@ -46,6 +46,7 @@
       ]
     },
     "build:resolver-wasm": {
+      "env": ["DAOYUAN_CI_TOOLCHAIN"],
       "passThroughEnv": [
         "CARGO_TARGET_DIR"
       ],
@@ -62,6 +63,7 @@
       ]
     },
     "test:resolver-wasm": {
+      "env": ["DAOYUAN_CI_TOOLCHAIN"],
       "passThroughEnv": [
         "CARGO_TARGET_DIR"
       ],
