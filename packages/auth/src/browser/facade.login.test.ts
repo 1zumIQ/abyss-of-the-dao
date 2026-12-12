@@ -311,6 +311,42 @@ describe('browser Auth facade login', () => {
     });
   });
 
+  it.each(['settings', 'embed'] as const)('ends a %s popup attempt on its failed result and opens a fresh one next', async (surface) => {
+    // #1087: the callback page posts this failure after Discord's token endpoint answered 500.
+    const harness = createHarness();
+    harness.signOut();
+    const { facade, results } = startFacade(harness, surface === 'embed' ? 'wiki-iframe' : 'wiki-top-level');
+    const intent = surface === 'embed' ? 'prompt' : 'settings';
+    facade.startLogin(intent);
+    await settle();
+    expect(harness.navigationsOf('login-form')).toHaveLength(1);
+    expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
+    const sessionReads = harness.requests('session').length;
+
+    harness.emitWindowMessage({
+      origin: 'https://wiki.example',
+      source: harness.popup,
+      data: encodeAuthResultMessage({
+        type: AUTH_POPUP_MESSAGE_TYPE, requestId: REQUEST_ID, surface, ok: false, error: 'failed',
+      }),
+    });
+    await settle();
+
+    expect(facade.getSnapshot().flow.phase).toBe('failed');
+    expect(results).toEqual([expect.objectContaining({
+      kind: 'failure',
+      failure: { kind: 'terminal', stage: 'oauth-callback', reason: 'invalid-credential' },
+    })]);
+    // A failure result establishes nothing: no session read and no embed grant.
+    expect(harness.requests('session')).toHaveLength(sessionReads);
+    expect(harness.requests('embed-bootstrap')).toEqual([]);
+
+    facade.startLogin(intent);
+    await settle();
+    expect(harness.navigationsOf('login-form')).toHaveLength(2);
+    expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
+  });
+
   it('keeps embed bootstrap fallback behind the accepted OAuth grant', async () => {
     const harness = createHarness();
     const { facade, results, failures } = startFacade(harness, 'wiki-iframe');
