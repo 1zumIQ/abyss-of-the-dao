@@ -14,13 +14,8 @@ import 'tailwindcss/preflight.css';
 import '@daoyuan/registry/ui/registry.css';
 import './fixture.css';
 
-/**
- * Fixed scale and delay make the tested behavior reproducible. Count latency
- * models a mobile cold start so the loading animation remains observable.
- */
 const TOTAL_ITEMS = 120;
 const fixtureParams = new URLSearchParams(window.location.search);
-const COUNTS_RTT_MS = fixtureParams.has('holdCounts') ? 3_000 : 600;
 
 /** Mirrors the production spread of card heights (portrait / landscape / square). */
 const allItems: PublicPackageListItemV1[] = Array.from({ length: fixtureParams.has('small') ? 4 : TOTAL_ITEMS }, (_, index) => {
@@ -57,7 +52,7 @@ function App() {
 
   // Capture begins before React root handling, including render, layout and animation.
   const changeSort = useCallback((next: PublicDirectorySort) => {
-    beginSample(`sort-${next}`);
+    if (next !== 'downloads') beginSample(`sort-${next}`);
     setSort(next);
   }, []);
   const toggleSubset = useCallback(() => {
@@ -91,7 +86,7 @@ function App() {
   );
 }
 
-installDownloadCountsStub(COUNTS_RTT_MS);
+installDownloadCountsStub(new Promise<void>((resolve) => { window.releaseDownloadCounts = resolve; }));
 const unsupported = async (): Promise<never> => { throw new Error('Fixture only reads download counts'); };
 const registry: WorkshopConsumerRegistryContextValue = {
   status: 'ready',

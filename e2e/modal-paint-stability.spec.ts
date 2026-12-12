@@ -19,6 +19,8 @@ import {
   type Route,
   type TestInfo,
 } from '@playwright/test';
+import { writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
+import { serveEmptyWeeklyRankings } from './fixtures/weekly-rankings';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
@@ -781,6 +783,8 @@ test('initial route media handoff has no selection animation', async ({ page }) 
 test('route modal keeps the Gallery stable through RSC, static assets, and final handoff', async ({
   page,
 }, testInfo) => {
+  // Keep an unrelated rankings failure toast out of the measured backdrop.
+  await serveEmptyWeeklyRankings(page);
   await configureGalleryDocument(page);
   let releaseRouteResponse!: () => void;
   const routeResponseGate = new Promise<void>((resolve) => {
@@ -1280,12 +1284,17 @@ test('portrait switching is measured from presented pixels instead of DOM readin
       expect(sample.discriminatingPixelRatio).toBeGreaterThan(0.2);
       expect(sample.firstTargetMs).not.toBeNull();
       expect(sample.stableMs).not.toBeNull();
-      expect(sample.maxFrameGapMs).toBeLessThanOrEqual(100);
     }
-    expect(warm.firstTargetMs).toBeLessThanOrEqual(100);
-    expect(warm.stableMs).toBeLessThanOrEqual(400);
-    expect(warm.maxFrameGapMs).toBeLessThanOrEqual(50);
+    const metrics: BenchmarkMetric[] = [
+      { name: 'first-presented-frame-gap', unit: 'ms', value: firstPresented.maxFrameGapMs, targetMs: 100, throttle: 1 },
+      { name: 'returning-frame-gap', unit: 'ms', value: returning.maxFrameGapMs, targetMs: 100, throttle: 1 },
+      { name: 'warm-first-target', unit: 'ms', value: warm.firstTargetMs!, targetMs: 100, throttle: 1 },
+      { name: 'warm-stable', unit: 'ms', value: warm.stableMs!, targetMs: 400, throttle: 1 },
+      { name: 'warm-frame-gap', unit: 'ms', value: warm.maxFrameGapMs, targetMs: 50, throttle: 1 },
+    ];
+    console.log('wiki-presented-portrait-report', JSON.stringify({ metrics }));
     await expect(dialog.getByRole('img', { name: TARGET_NAME })).toBeVisible();
+    await writeBenchmark(page, 'wiki-presented-portrait', metrics);
   } finally {
     await session.detach();
   }

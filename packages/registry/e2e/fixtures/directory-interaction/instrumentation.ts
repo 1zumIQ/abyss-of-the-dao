@@ -1,11 +1,9 @@
-export type SampleFrame = Readonly<{
+type SampleFrame = Readonly<{
   /** Milliseconds since the sample started. */
   time: number;
   scrollY: number;
   /** WAAPI animations on masonry wrappers: reorder FLIP and entry fade-in. */
   itemAnimations: number;
-  /** CSS reveal animations on card roots. */
-  cardAnimations: number;
   /** Position of every mounted card, keyed by its view-transition name. */
   cards: readonly Readonly<{ key: string; x: number; y: number; width: number; height: number }>[];
 }>;
@@ -22,6 +20,7 @@ export type SampleReport = Readonly<{
 declare global {
   interface Window {
     __directorySample: SampleReport | null;
+    releaseDownloadCounts: () => void;
   }
 }
 
@@ -34,18 +33,15 @@ export function recordDirectoryCommit(actualDuration: number): void {
   directoryCommitMax = Math.max(directoryCommitMax, actualDuration);
 }
 
-const SAMPLE_DURATION_MS = 1_500;
-
 function indexOfPackage(packageId: string): number {
   return Number(packageId.split('_').at(-1) ?? 0);
 }
 
 /**
- * Answers the directory's download-count endpoint locally with a configurable
- * round trip, so the fixture exercises the real hook (fetch → decode → SWR)
- * without a registry.
+ * Keep the response pending until the test has inspected the real loading
+ * state. The hook still runs its ordinary fetch, decode and SWR path.
  */
-export function installDownloadCountsStub(rttMs: number): void {
+export function installDownloadCountsStub(pending?: Promise<void>): void {
   const originalFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -61,7 +57,7 @@ export function installDownloadCountsStub(rttMs: number): void {
         })),
       },
     };
-    if (rttMs > 0) await new Promise((resolve) => { setTimeout(resolve, rttMs); });
+    await pending;
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { 'content-type': 'application/json' },
@@ -93,41 +89,40 @@ export function beginSample(label: string): void {
   directoryCommitTotal = 0;
   directoryCommitMax = 0;
 
-  const longTaskObserver = typeof PerformanceObserver === 'undefined'
-    ? null
-    : new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        longTasks.push({ start: entry.startTime - start, duration: entry.duration });
-      }
-    });
+  const benchmark = new URLSearchParams(location.search).has('benchmark');
+  const recordTasks = (entries: PerformanceEntry[]) => {
+    for (const entry of entries) longTasks.push({ start: entry.startTime - start, duration: entry.duration });
+  };
+  const longTaskObserver = benchmark ? new PerformanceObserver((list) => recordTasks(list.getEntries())) : null;
   longTaskObserver?.observe({ entryTypes: ['longtask'] });
 
   window.__directorySample = null;
+  let animated = false;
   const sample = () => {
     const time = performance.now() - start;
-    const animations = document.getAnimations();
-    const targetOf = (animation: Animation) => (
-      animation.effect instanceof KeyframeEffect ? animation.effect.target : null
-    );
+    const itemAnimations = document.getAnimations().filter((animation) => (
+      animation.effect instanceof KeyframeEffect && animation.effect.target instanceof Element
+      && animation.effect.target.classList.contains('c-directory-masonry__item')
+    )).length;
+    if (itemAnimations) animated = true;
+    // Keep the original observation window for comparable timing samples.
+    // Ordinary checks wait only for the reorder to finish.
+    const done = animated && !itemAnimations && (!benchmark || time >= 1_500);
     frames.push({
       time,
       scrollY: window.scrollY,
-      itemAnimations: animations.filter((animation) => {
-        const target = targetOf(animation);
-        return target instanceof Element && target.classList.contains('c-directory-masonry__item');
-      }).length,
-      cardAnimations: animations.filter((animation) => (
-        targetOf(animation) instanceof HTMLElement
-        && (targetOf(animation) as HTMLElement).tagName === 'ARTICLE'
-        && 'animationName' in animation
-      )).length,
-      cards: readCards(),
+      itemAnimations,
+      // Avoid forcing layout on each measured frame.
+      cards: !benchmark || done ? readCards() : [],
     });
-    if (time < SAMPLE_DURATION_MS) {
+    if (!done) {
       requestAnimationFrame(sample);
       return;
     }
-    longTaskObserver?.disconnect();
+    if (longTaskObserver) {
+      recordTasks(longTaskObserver.takeRecords());
+      longTaskObserver.disconnect();
+    }
     window.__directorySample = {
       label,
       frames,

@@ -61,7 +61,7 @@ const actions: ConsumerRegistryActions = {
   isPackageUpdatable: () => false,
 };
 
-installDownloadCountsStub(0);
+installDownloadCountsStub();
 createRoot(document.getElementById('root')!).render(
   <LocaleProvider initialLocale="en">
     <AppRouterContext.Provider value={createFixtureAppRouter('directory-head-fixture')}>
