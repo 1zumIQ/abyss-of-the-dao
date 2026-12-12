@@ -6,17 +6,27 @@ import {
 } from './e2e/fixtures/catalog-asset-origin-address';
 import { onlySelectsStandaloneFixtures } from './e2e/fixtures/standalone-selection';
 
-const ownServers = process.env.DAOYUAN_E2E_OWN_SERVERS === 'true';
+const builtWiki = process.env.DAOYUAN_E2E_BUILT_WIKI === 'true';
+const ownServers = builtWiki || process.env.DAOYUAN_E2E_OWN_SERVERS === 'true';
 const reuseExistingServer = !ownServers && !process.env.CI;
 const externalBaseUrl = ownServers ? undefined : process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
-const wikiProvider = ownServers ? undefined : process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
-const localWorkshop = ownServers && process.env.DAOYUAN_E2E_LOCAL_WORKSHOP === 'true';
+const wikiProvider = builtWiki ? 'cloudflare' : ownServers ? undefined : process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
+const localWorkshop = ownServers && !builtWiki && process.env.DAOYUAN_E2E_LOCAL_WORKSHOP === 'true';
+// Measure the optimized browser bundle. Keep assets and Worker bindings local.
+const builtWikiCommand = [
+  'pnpm --filter @daoyuan/wiki seed:wiki-datasets &&',
+  'pnpm --filter @daoyuan/wiki exec wrangler dev --config dist/server/wrangler.json',
+  '--local --persist-to .wrangler/state --ip 127.0.0.1 --port 3000 --env-file /dev/null',
+  '--var DAOYUAN_ENVIRONMENT:development',
+  `--var DAOYUAN_ASSET_ORIGIN:${catalogAssetOrigin}`,
+  '--var NEXT_PUBLIC_SITE_URL:http://127.0.0.1:3000 --var DAOYUAN_AUTH_ORIGIN:http://127.0.0.1:3000',
+].join(' ');
 // By default every zone, from the development launcher `pnpm dev` runs. The
 // suite starts it directly, so its Turbo task keys on the zones and the
 // launcher, not on the operations CLI around it.
 const webServerCommand = wikiProvider === 'cloudflare'
-  ? 'pnpm --filter @daoyuan/wiki dev:cloudflare'
+  ? (builtWiki ? builtWikiCommand : 'pnpm --filter @daoyuan/wiki dev:cloudflare')
   : 'node --import tsx tooling/dev/run-development.ts'
     + (localWorkshop ? ' --zone=wiki --zone=scripts --zone=check-ip --zone=notifications' : '');
 
