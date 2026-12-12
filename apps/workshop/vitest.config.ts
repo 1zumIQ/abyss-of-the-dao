@@ -50,5 +50,8 @@ export default defineDaoyuanVitestConfig({
   },
 }, {
   heavy: true,
-  probes: ['src/platform/validation/finalization-memory.test.ts'],
+  probes: [
+    'src/platform/validation/finalization-memory.test.ts',
+    'tooling/environment/cloud-worker-proxy.test.ts',
+  ],
 });
