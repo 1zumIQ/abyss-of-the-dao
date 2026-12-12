@@ -79,14 +79,18 @@ describe('browser failure channel', () => {
     expect(reporter.reports).toEqual([]);
   });
 
-  it('keeps an unanswered delivery unconfirmed instead of failed', async () => {
+  it.each([
+    [true, 'sent'],
+    ['accepted', 'sent'],
+    [false, 'failed'],
+    ['rejected', 'failed'],
+    ['unconfirmed', 'unconfirmed'],
+  ] as const)('maps delivery evidence %s to %s', async (evidence, expected) => {
     const channel = createBrowserFailureChannel<Failure>();
-    const reporter = createFakeBrowserFailureReporter<Failure>('unconfirmed');
-    channel.setReporter(reporter);
-    const error = new Error('slow destination');
-    await expect(channel.send(error, failureOf('slow'))).resolves.toBe('unconfirmed');
-    await expect(channel.capture(error, failureOf('slow'))).resolves.toBe(false);
-    expect(reporter.reports).toHaveLength(1);
+    channel.setReporter(() => Promise.resolve(evidence));
+    const error = new Error('render failed');
+    await expect(channel.send(error, failureOf('first'))).resolves.toBe(expected);
+    await expect(channel.capture(error, failureOf('second'))).resolves.toBe(expected === 'sent');
   });
 
   it('leaves failures recorded elsewhere to their owner', async () => {
@@ -117,6 +121,7 @@ describe('browser failure channel', () => {
     });
     channel.setReporter(() => { throw new Error('reporter failed'); });
     expect(channel.capture(new Error('first'), failureOf('first'))).toBeUndefined();
+    await expect(channel.send(new Error('first'), failureOf('first'))).resolves.toBe('failed');
     await expect(channel.send(new Error('second'), () => { throw new Error('record failed'); }))
       .resolves.toBe('failed');
 

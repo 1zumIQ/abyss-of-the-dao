@@ -67,7 +67,7 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   failure ID. Each app's Worker test enumerates `cloudflare-worker.ts` and fails
   on an export that bypassed its wrapper.
 - **Effect failures keep their structure.** Server Effect code leaves Effect through
-  `@daoyuan/monitoring/effect` (`runServerEffect`, `runInvocationEffect`), which
+  `runServerEffect` from `@daoyuan/monitoring/effect`, which
   keeps the failure as raised, records whether it was declared (`failureKind:
   failure`) or a defect (`defect`), and attaches the run's other failures, which
   the record's `exception.related` lists. When the owner names no stage, the
@@ -76,10 +76,11 @@ producer follows the [failure reporting contract](../decisions/2026-12-08-failur
   Workshop route handlers run their cores through `respondWorkshopRoute` or
   `runWorkshopRoute` (`src/app/workshop/api/_lib/http-effect.ts`): a failure the
   area's projection answers with a client status, or an upstream outage or
-  timeout behind its 503, is a declared `WorkshopRouteFailure` reported under
-  its original error with `failureKind: failure`; anything else is a defect.
-  Both keep the area's response and `X-DaoYuan-Failure-Id`, and the core's
-  `<owner>.<operation>` span names the stage when the owner recorded none.
+  timeout behind its 503, is reported under its original error with
+  `failureKind: failure`. Other errors are defects. Each route step keeps the
+  area's response and `X-DaoYuan-Failure-Id` even when requests share a rejected
+  Promise. The core's `<owner>.<operation>` span names the stage when the owner
+  recorded none.
   A span stage is the Workshop record's `stage` field and `daoyuan.stage`
   only: an owner-recorded phase alone enters `errorProjection.phase` and the
   Sentry fingerprint, so migrating code under a span regroups no issue.
@@ -190,11 +191,8 @@ Before merging code that can show a user a failure or fail a background run:
 9. Operations are `Effect.fn('<owner>.<operation>')`, and a stage that must
    appear in traces and failure phases is `withFailurePhase('<stage>')`, which
    records the phase and its duration on the Effect clock.
-10. The code leaves Effect through `runServerEffect` (a caller that awaits) or
-    `runInvocationEffect` (a Worker invocation: background work goes through
-    `WorkerBackground`, which ties it to `ctx.waitUntil` and reports its
-    failures). A declared failure is mapped by `onFailure`, never treated as a
-    defect; interruption is never reported.
+10. The code leaves Effect through `runServerEffect`. The caller maps declared
+    failures and reports defects. Interruption is never reported.
 11. A new Worker export goes through its app's entry wrapper; the export test
     names its kind. After `pnpm build:cloudflare`,
     `pnpm --filter @daoyuan/workshop test:worker-entries` boots both built
