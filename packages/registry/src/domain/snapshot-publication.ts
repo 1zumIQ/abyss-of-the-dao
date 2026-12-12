@@ -370,7 +370,6 @@ const registrySnapshotPublicationSourceDataSchemaV2Base = z.discriminatedUnion('
   registryPackageWithdrawnMutationSchemaV2, registryPackageRestoredMutationSchemaV2,
   registryPublisherProfileChangedMutationSchemaV1, registrySnapshotRenewalMutationSchemaV1,
 ]);
-const registrySnapshotPublicationSourceDataSchemaV2 = z.unknown().superRefine(addRegistrySnapshotPublicationSourceBudgetIssue).pipe(registrySnapshotPublicationSourceDataSchemaV2Base);
 const registrySnapshotPublicationSourceEnvelopeSchemaV2 = createEnvelopeSchema(2, registrySnapshotPublicationSourceDataSchemaV2Base);
 export const registryReleasePublishedPackageSchemaV2 = z.discriminatedUnion('type', [
   registryReleasePublishedDlcPackageSchemaV1,
@@ -473,26 +472,15 @@ function migrateRegistrySnapshotPublicationSourceV3(
   return source;
 }
 
-const sourceEnvelopes = [
-  registrySnapshotPublicationSourceEnvelopeSchemaV5, registrySnapshotPublicationSourcePersistedSchemaV1,
-  registrySnapshotPublicationSourceEnvelopeSchemaV2, registrySnapshotPublicationSourceEnvelopeSchemaV3,
-  registrySnapshotPublicationSourceEnvelopeSchemaV4,
-] as const;
-const sourceBudget = z.unknown().superRefine(addRegistrySnapshotPublicationSourceBudgetIssue);
-const taggedSource = sourceBudget.pipe(z.discriminatedUnion('schemaVersion', sourceEnvelopes));
-const sourceDiagnostics = z.union([
-  sourceBudget.pipe(sourceEnvelopes[0]), sourceBudget.pipe(sourceEnvelopes[1]),
-  sourceBudget.pipe(createEnvelopeSchema(2, registrySnapshotPublicationSourceDataSchemaV2)),
-  sourceBudget.pipe(sourceEnvelopes[3]), sourceBudget.pipe(sourceEnvelopes[4]),
-]);
-const publicationSourceWireSchema = z.unknown().transform((input, context) => {
-  const parsed = taggedSource.safeParse(input);
-  if (parsed.success) return parsed.data;
-  const diagnostic = sourceDiagnostics.safeParse(input);
-  if (diagnostic.success) return diagnostic.data;
-  for (const issue of diagnostic.error.issues) context.addIssue({ ...issue, path: issue.path });
-  return z.NEVER;
-});
+const publicationSourceWireSchema = z.unknown()
+  .superRefine(addRegistrySnapshotPublicationSourceBudgetIssue)
+  .pipe(z.discriminatedUnion('schemaVersion', [
+    registrySnapshotPublicationSourcePersistedSchemaV1,
+    registrySnapshotPublicationSourceEnvelopeSchemaV2,
+    registrySnapshotPublicationSourceEnvelopeSchemaV3,
+    registrySnapshotPublicationSourceEnvelopeSchemaV4,
+    registrySnapshotPublicationSourceEnvelopeSchemaV5,
+  ]));
 
 export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCodec({
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
@@ -514,7 +502,7 @@ export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCod
   },
 });
 export type RegistryPackageWithdrawnMutationV2 = z.infer<typeof registryPackageWithdrawnMutationSchemaV2>;
-export type RegistrySnapshotPublicationSourceDataV2 = z.infer<typeof registrySnapshotPublicationSourceDataSchemaV2>;
+export type RegistrySnapshotPublicationSourceDataV2 = z.infer<typeof registrySnapshotPublicationSourceDataSchemaV2Base>;
 export type RegistryReleaseYankedMutationV1 = z.infer<
   typeof registryReleaseYankedMutationSchemaV1
 >;

@@ -9,12 +9,10 @@ import {
 } from '@daoyuan/domain/mod-content/draft';
 import {
   applyAuthoringDraftSlices,
-  AuthoringDraftSliceSchemaVersion,
   authoringDraftSliceAddressSchemaV2,
   authoringDraftSliceCodec,
   authoringDraftSliceData,
   parseAuthoringDraftSlice,
-  parseVerifiedCurrentDraftSlice,
   readAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV2,
   type AuthoringDraftSliceDataV1,
@@ -107,7 +105,7 @@ export function encodeSliceFromValidatedDraft(address: AuthoringDraftSliceAddres
 }
 
 function encodeSliceData(data: AuthoringDraftSliceDataV1): EncodedAuthoringDraftSlice {
-  const envelope = { schemaVersion: AuthoringDraftSliceSchemaVersion, data };
+  const envelope = authoringDraftSliceCodec.encode(data);
   const { sha256, payloadBytes } = canonicalJsonIdentity(envelope);
   return Object.freeze({
     envelope,
@@ -140,8 +138,6 @@ function decodeVersionedSlice(
   if (identity.payloadBytes !== expected.payloadBytes) {
     throw new AuthoringDraftSliceIntegrityError('SLICE_PAYLOAD_BYTES_MISMATCH');
   }
-  const current = parseVerifiedCurrentDraftSlice(address, value);
-  if (current) return { schemaVersion: AuthoringDraftSliceSchemaVersion, slice: current };
   const wire = authoringDraftSliceCodec.persistedSchema.parse(value);
   if (wire.schemaVersion === 1 && address.kind === 'opening_presets') {
     throw new AuthoringDraftSliceIntegrityError('SLICE_VERSION_INVALID');
