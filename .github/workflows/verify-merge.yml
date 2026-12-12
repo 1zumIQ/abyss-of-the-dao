@@ -56,22 +56,30 @@ jobs:
           - name: Workshop runtime
             command: pnpm test:e2e:workshop-runtime
             browsers: chromium webkit
+          # The browser plus local zones exhausted 8 GB on a 2-core runner.
           # --no-deps prevents each shard from repeating the whole mobile project.
           - name: Wiki apps (1/4)
             command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep-invert @performance-budget --shard=1/4
             browsers: chromium
+            runner: jog-4vcpu
           - name: Wiki apps (2/4)
             command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep-invert @performance-budget --shard=2/4
             browsers: chromium
+            runner: jog-4vcpu
           - name: Wiki apps (3/4)
             command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep-invert @performance-budget --shard=3/4
             browsers: chromium
+            runner: jog-4vcpu
           - name: Wiki apps (4/4)
             command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep-invert @performance-budget --shard=4/4
             browsers: chromium
+            runner: jog-4vcpu
           # Trace screenshots compete with the screencast and long-task probes.
           - name: Wiki performance
-            command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep @performance-budget --trace off
+            command: >-
+              pnpm exec turbo run test:wiki-apps --filter=@daoyuan/e2e
+              --cache=local:w --output-logs=new-only --
+              --no-deps --workers=1 --grep @performance-budget --trace off
             browsers: chromium
             runner: jog-4vcpu
           - name: Tavern transport

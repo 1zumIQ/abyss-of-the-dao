@@ -83,18 +83,10 @@ async function measurePortraitPaintResponse(
     const observer = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) longTasks.push(entry.duration);
     });
-    try {
-      observer.observe({ type: 'longtask', buffered: false });
-    } catch {
-      // Frame timing remains the user-visible contract in WebViews that do not
-      // expose the long-task entry type.
-    }
-
-    const startedAt = performance.now();
-    let previousFrame = startedAt;
+    let startedAt: number;
+    let previousFrame: number;
     let firstVisibleFrame: number | null = null;
     let longestFrame = 0;
-    button.click();
 
     const sample = (now: number) => {
       longestFrame = Math.max(longestFrame, now - previousFrame);
@@ -118,7 +110,17 @@ async function measurePortraitPaintResponse(
         longestTask: Math.max(0, ...longTasks),
       });
     };
-    requestAnimationFrame(sample);
+    // Long-task entries cover the entire task, including any Playwright
+    // locator work before the click. Start the interaction in a fresh frame.
+    requestAnimationFrame(() => {
+      if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+        observer.observe({ type: 'longtask', buffered: false });
+      }
+      startedAt = performance.now();
+      previousFrame = startedAt;
+      button.click();
+      requestAnimationFrame(sample);
+    });
   }));
 }
 
@@ -330,10 +332,14 @@ test('mobile portrait selection paints promptly under constrained CPU', { tag: '
   const firstVisibleFrames = samples
     .map((sample) => sample.firstVisibleFrame)
     .filter((value): value is number => value !== null);
-  expect(firstVisibleFrames).toHaveLength(samples.length);
-  expect(median(firstVisibleFrames)).toBeLessThanOrEqual(75);
-  expect(median(samples.map((sample) => sample.longestFrame))).toBeLessThanOrEqual(60);
-  expect(median(samples.map((sample) => sample.longestTask))).toBeLessThanOrEqual(50);
+  const timings = samples.map(({ firstVisibleFrame, longestFrame, longestTask }) => (
+    `${firstVisibleFrame?.toFixed(1) ?? 'missing'}/${longestFrame.toFixed(1)}/${longestTask.toFixed(1)}`
+  ));
+  const diagnostic = `Portrait first frame / longest frame / longest task (ms): ${timings.join(', ')}`;
+  expect(firstVisibleFrames, diagnostic).toHaveLength(samples.length);
+  expect(median(firstVisibleFrames), diagnostic).toBeLessThanOrEqual(75);
+  expect(median(samples.map((sample) => sample.longestFrame)), diagnostic).toBeLessThanOrEqual(60);
+  expect(median(samples.map((sample) => sample.longestTask)), diagnostic).toBeLessThanOrEqual(50);
   await expect(dialog.getByRole('img', { name: TARGET_NAME })).toBeVisible();
 });
 
