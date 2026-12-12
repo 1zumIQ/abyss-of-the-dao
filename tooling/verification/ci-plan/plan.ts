@@ -40,10 +40,15 @@ export type PlanLimits = Readonly<{
 }>;
 
 /**
- * Weights estimate task seconds. Reserve time for the plan and both installs.
+ * Weights estimate task seconds. Reserve time for planning and setup.
  * Cap fanout even when a branch starts without remote entries.
  */
 export const checkPlanLimits: PlanLimits = { targetWeight: 300, maxShards: 6 };
+
+// The rebaseline check archives migrations from a pinned historical commit.
+export function shardDepth(shard: Shard): 0 | 1 {
+  return shard.test.includes('@daoyuan/database#db:verify-rebaseline') ? 0 : 1;
+}
 
 const scriptless = '<NONEXISTENT>';
 

@@ -23,8 +23,10 @@ change leaves active checks alone. An edit that retargets the PR to `dev-cf`
 must run verification. Different PRs can run concurrently.
 
 [Repository audits](../../.github/workflows/audit-nightly.yml) reports dependency,
-duplication and unused-code results in the PR summary. The daily 08:23 UTC
-and manual runs fail on command errors. Subscribe to GitHub Actions failure
+duplication and unused-code results in the PR summary. It also reports the
+change surface on code and base updates, using the event base and the full
+commit range. Ready and label changes do not repeat the report. The daily
+08:23 UTC and manual runs fail on command errors. Subscribe to GitHub Actions failure
 notifications. Duplicate counts follow the repository's advisory jscpd policy.
 Reproduce with `pnpm audit:prod`, `pnpm audit:duplicates` and `pnpm validate:unused`.
 
@@ -44,7 +46,10 @@ repository access and size limits. JOG-101 or JOG-102 requires account credit.
 Confirm execution with the job API's `runner_name` beginning with `jog-`.
 
 The planning job asks Turbo for misses before allocating runners or installing
-browsers. Small changes run on that job unless doing so would block Full.
+browsers. PR plans fetch the proposed merge and both parents so the Draft
+filter and integrity checks can compare against the event base. Small changes
+run on the planner unless Full jobs are waiting or the shard needs the pinned
+pre-rebaseline migration tree. Only that Fast shard fetches full history.
 Larger changes use up to six four-core Fast shards. Refresh the
 [weights](../../tooling/verification/ci-plan/weights.json) with
 `pnpm check:ci weights` after a representative run. Each shard divides its
@@ -55,9 +60,16 @@ The generated WASM comparison against Git accompanies the solver on one runner
 and still runs when the artifact is restored.
 
 The [Full workloads](../../tooling/verification/ci-plan/full.ts) run at most
-six jobs concurrently. Only builds and tests that depend on dataset history
-fetch the full Git history in this matrix. Two four-core Wiki shards use three
-workers each, leaving capacity for the local zones and signed Workshop fixture. Those zones and
+six jobs concurrently. When all six slots are occupied, Tavern transport can
+share Workshop runtime's runner and Native lint smoke can share Character
+Creator's. Each pair runs serially with independent Turbo hashes. A failed
+task leaves unrelated tasks runnable and fails the job. An isolated smoke
+test never installs a browser.
+
+Check installs Chromium's headless shell and the requested WebKit builds
+with their system libraries. Builds and tests that use dataset history keep
+full checkouts. Two four-core Wiki shards use three workers each, leaving
+capacity for the local zones and signed Workshop fixture. Those zones and
 Chromium previously exhausted 8 GB on a two-core runner. Each shard's arguments
 are part of its Turbo hash. Capabilities runs two browser suites concurrently.
 The focused Navigation cases already run in Capabilities and Workshop composition.
@@ -101,7 +113,19 @@ desktop Chromium or set a new gate from one runner.
 
 The [cache Worker](../../tooling/turbo-cache/README.md) serves signed Turbo
 artifacts from the existing private R2 bucket for seven days. The pnpm store
-and Cargo use separate Actions caches.
+and Cargo use separate Actions caches. With [Jog Cache](https://usejog.com/docs/runners/#cache)
+enabled, Jog serves the existing `actions/cache` steps. Keep the default
+branch scopes and restore the selected store before `pnpm/setup` so the
+pinned Node runtime can be reused too. A store hit still requires archive
+extraction and dependency linking on each fresh VM.
+
+Plan first checks for the exact workspace store key without downloading it.
+On a miss it primes the full store before fanout. On a hit,
+`bootstrap.sh --ci-plan` installs the root tools from a separate `pnpm-plan-` cache
+and validates the frozen lockfile. The planner saves that small store before
+restoring the workspace store into the same path for any inline Fast tasks.
+A Turbo hit for every task still requires the selected WASM comparison with
+Git, which only needs root tools. Execution jobs use the usual `--ci` install.
 
 Turbo owns all task hashes, successful results and build outputs. The planner
 uses `--dry=json` for both tiers. Its summary lists scheduled tasks and Full
