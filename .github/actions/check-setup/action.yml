@@ -29,16 +29,16 @@ runs:
           echo '::warning::PR cache unavailable. Continuing with read-only Turbo access.'
         fi
 
-    # Versions come from packageManager and devEngines.runtime in package.json.
-    - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3.0.0
-      with:
-        install: false
-
-    - uses: ./.github/actions/check-install
+    # pnpm/setup provisions the pinned Node through this same store.
+    # Restore it first so the runtime can be reused on a fresh Jog VM.
+    - name: Restore the pnpm store
       if: inputs.plan-only != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/pnpm-store
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
 
-    # Save the small store before any inline checks add the rest of the
-    # workspace. Keeping one store path lets pnpm reuse the root links.
     - name: Restore the planner store
       if: inputs.plan-only == 'true'
       id: planner
@@ -48,11 +48,15 @@ runs:
         key: pnpm-plan-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
         restore-keys: pnpm-plan-${{ runner.os }}-
 
-    - name: Install planner tools
-      if: inputs.plan-only == 'true'
-      shell: bash
-      run: bash tooling/agent-environment/bootstrap.sh --ci-plan
+    - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3.0.0
+      with:
+        install: false
 
+    - name: Install dependencies
+      shell: bash
+      run: bash tooling/agent-environment/bootstrap.sh ${{ inputs.plan-only == 'true' && '--ci-plan' || '--ci' }}
+
+    # Save before any inline checks add the rest of the workspace.
     - name: Save the planner store
       if: inputs.plan-only == 'true' && steps.planner.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
