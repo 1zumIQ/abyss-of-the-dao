@@ -13,6 +13,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "CLOUDFLARE_ENV",
         "DAOYUAN_ENVIRONMENT",
         "DAOYUAN_SENTRY_SOURCE_MAPS",
@@ -84,6 +85,8 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -107,7 +110,7 @@
     },
     "test:worker-entries": {
       "dependsOn": ["build", "@daoyuan/wiki#build"],
-      "env": ["CI", "NODE_ENV"],
+      "env": ["CI", "DAOYUAN_CI_TOOLCHAIN", "NODE_ENV"],
       "inputs": ["package.json", "tsconfig.json", "tooling/testing/worker-entries/**"],
       "outputs": []
     },
@@ -142,6 +145,8 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [

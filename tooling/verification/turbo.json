@@ -25,7 +25,7 @@
         "@daoyuan/wiki#transit",
         "@daoyuan/workshop#transit"
       ],
-      "env": ["CI", "NODE_ENV"],
+      "env": ["CI", "DAOYUAN_CI_TOOLCHAIN", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/.claude/**",

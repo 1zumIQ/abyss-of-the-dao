@@ -46,8 +46,10 @@ repository access and size limits. JOG-101 or JOG-102 requires account credit.
 Confirm execution with the job API's `runner_name` beginning with `jog-`.
 
 The planning job asks Turbo for misses before allocating runners or installing
-browsers. PR plans fetch the proposed merge and both parents so the Draft
-filter and integrity checks can compare against the event base. Small changes
+browsers. On a PR it checks the proposed merge and both parents against the
+event SHA, base and head. The aggregates require the same revision. An ignored
+metadata event publishes no check with the name of the planner or either
+aggregate. Small changes
 run on the planner unless Full jobs are waiting or the shard needs the pinned
 pre-rebaseline migration tree. Only that Fast shard fetches full history.
 Larger changes use up to six four-core Fast shards. Refresh the
@@ -127,12 +129,33 @@ restoring the workspace store into the same path for any inline Fast tasks.
 A Turbo hit for every task still requires the selected WASM comparison with
 Git, which only needs root tools. Execution jobs use the usual `--ci` install.
 
-Turbo owns all task hashes, successful results and build outputs. The planner
-uses `--dry=json` for both tiers. Its summary lists scheduled tasks and Full
-workloads. A job starts if any requested task misses, including either Auth
-flow. Turbo restores required files on that runner. Failed tasks cannot
-publish success and earlier successful siblings can be reused. A pnpm store
-hit only avoids dependency downloads.
+Turbo owns task hashes and build outputs. Both tiers use `--dry=json` to
+select current tasks. Full and integrity tasks hash the runner distribution,
+architecture, Node and pnpm versions through `DAOYUAN_CI_TOOLCHAIN`. Suites
+that honor the retry setting hash it too. Each Wiki shard passes its own
+arguments to planning and execution. A partial hit schedules only missing
+targets, such as one Auth flow. Turbo still restores or rebuilds dependencies
+on the consuming runner. The WASM Git comparison and dependency audit run
+whenever selected, regardless of prior results.
+
+A remote metadata hit alone cannot skip a task. On a PR, the planner first
+looks for an exact [signed result](../../tooling/turbo-cache/README.md#wire-lineages)
+from an earlier successful aggregate. The Actions cache key includes the
+platform, PR, run and attempt. Each tag binds the key, merge ref, toolchain,
+task ID and Turbo hash. Only the final requested aggregate saves the index
+after every required job passes. Trusted and manual events never restore it.
+The index contains no commands, logs or build files. A changed hash, expired
+Turbo entry or forced run cannot reuse a tag.
+
+For hits without a matching tag, the planner streams the compressed artifact
+and verifies [Turbo's signature](https://github.com/vercel/turborepo/blob/v2.11.14/crates/turborepo-cache/src/signature_authentication.rs#L75-L100)
+without extracting files. This also recovers successful tasks from a partially
+failed run. The first lookup on a PR and trusted runs can download build
+archives. Missing, corrupt or unavailable artifacts and reads exceeding the
+shared 30-second budget schedule the task. The summary identifies the
+certifying PR run and attempt or the uploader-reported SHA. That SHA is
+unsigned diagnostic metadata. The Worker does not report which team supplied
+a download. A pnpm store hit only avoids dependency downloads.
 
 Roll out the [Worker authorization patch](../../tooling/turbo-cache/README.md#pull-requests)
 and its Worker-only `TURBO_PR_SIGNING_KEY` before switching workflows.
@@ -141,7 +164,7 @@ for a short-lived token on each runner. The Worker checks the shared team
 first and restricts private writes and fallback reads to the signed PR ref.
 No other PR, trusted job or Workers Build reads those results. A failed
 exchange warns and falls back to shared reads. Without secrets, jobs use
-local Turbo only. No PR result index is saved in Actions.
+local Turbo only.
 
 | Client | Access to `daoyuan-ci` |
 | --- | --- |
@@ -202,6 +225,25 @@ on merge `35dca39b4` both launched 17 Full workloads. The latter took 552 s
 to the aggregate result and used 4,444 runner seconds. At the
 [Jog standard rates](https://usejog.com/docs/pricing/) the Full estimate is
 $0.12964 before credits. This is one transition, not a typical PR baseline.
+
+### Hosted reuse observations
+
+These samples predate the signed planner index. Times run from creation to
+the last required result. Jobs exclude skipped placeholders and separate audits.
+
+| Check run | Proposed merge | Fast hits | Full groups reused | Jobs started | Elapsed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [#1069 docs only](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48935566698) | `35dca39b4` | 199/200 | — | 2 | 83 s |
+| [#1073 labelled draft, Wiki 1/2 failed](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48948013542) | `5b0e45e65` | 200/204 | 0/12 | 16 | 705 s |
+| [#1073 Wiki, CI and docs update](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48949405377) | `fe9f7bce0` | 195/204 | 8/12 | 8 | 610 s |
+| [#1073 Ready with label](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48950324032) | `fe9f7bce0` | 204/204 | 12/12 | 3 | 125 s |
+| [#1074 Ready after Fast only](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48953415716) | `44dba261b` | 201/204 | 0/12 | 14 | 621 s |
+
+The docs run used the former Fast-only index. The Wiki update started both
+Wiki shards, Wiki performance and Native lint smoke. Ready started no Fast
+shards or Full matrix jobs. The next PR ran the same Wiki hashes again.
+The historical logs do not identify the source of each Turbo hit. The
+mixed update cannot isolate the impact of a single fixture edit.
 
 For [the 50% goals](https://github.com/1zumIQ/abyss-of-the-dao/issues/1072),
 compare the same workloads and cache states. Record creation to the final

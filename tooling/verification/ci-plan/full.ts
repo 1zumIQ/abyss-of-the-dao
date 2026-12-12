@@ -76,13 +76,20 @@ export function turboArgs(job: Workload): string[] {
     ...(job.args ? ['--', ...job.args] : [])];
 }
 
-// A successful consumer needs no restored output on the planner. On a
-// partial miss Turbo must still materialize dependencies on the runner.
-export function workloadMisses(job: Workload, tasks: readonly PlanDryRunTask[]): string[] {
+// Resolve bare task names against the current graph, including requested
+// builds that are also dependencies of another target in the same batch.
+export function requestedTasks<T extends PlanDryRunTask>(targets: readonly string[], tasks: readonly T[]): T[] {
   const executable = tasks.filter((task) => task.command !== '<NONEXISTENT>');
-  return job.tasks.flatMap((target) => {
+  return targets.flatMap((target) => {
     const selected = executable.filter(({ taskId }) => taskId === target || taskId.endsWith(`#${target}`));
     if (!selected.length) throw new Error(`No executable Turbo task for ${target}`);
-    return selected.filter((task) => task.cache.status !== 'HIT').map((task) => task.taskId);
+    return selected;
   });
+}
+
+// Only send misses to the runner. If a consumer needs a cached build,
+// Turbo still restores it through the dependency graph.
+export function remainingWork(job: Workload, tasks: readonly PlanDryRunTask[]): Workload | undefined {
+  const misses = tasks.filter((task) => task.cache.status !== 'HIT').map((task) => task.taskId);
+  return misses.length ? { ...job, tasks: misses } : undefined;
 }

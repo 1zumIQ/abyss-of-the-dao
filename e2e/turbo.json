@@ -28,6 +28,8 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -52,6 +54,8 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -67,6 +71,8 @@
         "fixtures/cookie-auth-server.ts",
         "fixtures/dpop-browser-acceptance.ts",
         "fixtures/dpop-auth-repositories.ts",
+        "fixtures/host-document.ts",
+        "fixtures/weekly-rankings.ts",
         "$TURBO_ROOT$/apps/workshop/tooling/testing/browser-fixtures/auth/**",
         "$TURBO_ROOT$/tsconfig.json"
       ],
@@ -80,6 +86,8 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -102,7 +110,7 @@
     },
     "test:wiki-interactions": {
       "dependsOn": ["@daoyuan/wiki#build:cloudflare:compile"],
-      "env": ["CI", "NODE_ENV"],
+      "env": ["CI", "DAOYUAN_CI_TOOLCHAIN", "NODE_ENV"],
       "inputs": [
         "package.json",
         "tsconfig.json",
@@ -111,6 +119,7 @@
         "android/modal-display-analysis.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/tsconfig.json"
       ],
@@ -134,6 +143,8 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "DAOYUAN_E2E_LOCAL_WORKSHOP",
         "NODE_ENV"
       ],

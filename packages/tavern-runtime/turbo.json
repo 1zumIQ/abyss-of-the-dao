@@ -4,7 +4,7 @@
   "tasks": {
     "test:e2e:transport": {
       "dependsOn": ["transit", "@daoyuan/workshop-observability#transit"],
-      "env": ["CI", "NODE_ENV"],
+      "env": ["CI", "DAOYUAN_CI_TOOLCHAIN", "NODE_ENV"],
       "inputs": [
         "package.json",
         "tsconfig.json",
