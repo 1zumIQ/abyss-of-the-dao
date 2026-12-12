@@ -52,10 +52,10 @@ file (both paths of a rename). When the file is one of that workspace's
 transit inputs, the change also reruns them in every workspace that depends
 on it, directly or transitively, through any package.json dependency kind.
 The inputs are those of the transit task in the graph's turbo.json files: the
-root's, or the workspace's own, where $TURBO_EXTENDS$ stands for the root's;
-$TURBO_DEFAULT$ is every file Git tracks in the workspace, ! patterns remove
-paths, and * and ** match as in Turbo, dotfiles included; any other syntax,
-such as a $TURBO_ROOT$ input, is an error. Other files, such as tests, rerun
+root's, or the workspace's own, where $TURBO_EXTENDS$ stands for the root's.
+$TURBO_DEFAULT$ includes tracked files. Workspace globs include dotfiles and
+brace alternatives. A leading ! excludes matches. Cross-workspace $TURBO_ROOT$
+transit inputs are unsupported. Other files, such as tests, rerun
 only their owner. A workspace's test weight is its *.test.* and *.spec.*
 files, at least 1. Files outside every workspace are not counted, nor are
 $TURBO_ROOT$ inputs of other tasks, such as packages/config/testing in every
