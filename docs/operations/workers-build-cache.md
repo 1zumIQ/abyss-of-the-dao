@@ -8,13 +8,13 @@ output cache does not support this Vinext project.
 ## Admission and ownership
 
 Wiki and Workshop Workers Builds use the same cache service. The `dev-cf`
-Preview builds share a namespace and signature key. Production uses its own
-namespace. [CI cache access](./ci.md#remote-cache) uses the same service. No artifact promotion service or branch-specific cache is needed.
+Preview builds share a namespace and signature key with trusted CI. Production
+uses its own namespace and credentials. [CI cache access](./ci.md#remote-cache) uses the same service. No artifact promotion service or branch-specific cache is needed.
 
 | Build path | Namespace | Access |
 | --- | --- | --- |
-| Wiki/Workshop `dev-cf` | `daoyuan-workers-preview` | Read/write, shared signature key |
-| Wiki/Workshop `main-cf` | `daoyuan-workers-production` | Read/write, same signature key |
+| Wiki/Workshop `dev-cf` | `daoyuan-ci` | Read/write, CI team signing key |
+| Wiki/Workshop `main-cf` | `daoyuan-workers-production` | Read/write, Production signing key |
 | GitHub Actions | `daoyuan-ci` | Write on trusted pushes and merge groups, read on pull requests |
 | Local and cloud agent Turbo tasks | `daoyuan-ci` | Read only with explicit configuration |
 | Check IP and Notification Worker | None | No remote-cache credentials provisioned |
@@ -22,7 +22,7 @@ namespace. [CI cache access](./ci.md#remote-cache) uses the same service. No art
 All existing Wiki/Workshop build triggers receive `TURBO_API`, `TURBO_TEAM`,
 `WORKERS_BUILD_CACHE_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`. The endpoint
 is `https://turbo-cache.example.com`. The Worker retains its original `TURBO_TOKEN`
-for existing builds. The [authorization patch](../../tooling/turbo-cache/README.md)
+for Production. Preview triggers keep the writer and signing key in encrypted build variables. The [authorization patch](../../tooling/turbo-cache/README.md)
 adds two dedicated CI secrets and limits them to the shared CI team.
 
 The shared `@daoyuan/workers-builds/cache` entrypoint enables remote access only

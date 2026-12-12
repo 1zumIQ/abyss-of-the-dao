@@ -14,13 +14,12 @@ The planning job alone can succeed while a shard fails.
 | Merge group | Check and full verification, including unconditional DB, WASM and production dependency audit. |
 | Manual | Dispatch Check for the fast path or Verify Merge for full verification. Manual runs use read-only cache access. |
 
-The current personal private repository cannot enforce
-[GitHub Merge Queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue).
-Ready PRs therefore test GitHub's proposed merge. Review both results against
-the latest base before merging. An administrator can still merge directly.
-If the repository becomes eligible, require the two aggregate checks and the
-queue on `dev-cf`, verify a real merge group and only then retire the ready-PR
-fallback. Keep the queue branch policy aligned with cache write access.
+Draft and Ready are the two verification tiers for this personal private
+repository. Marking a PR ready tests GitHub's proposed merge. New commits
+rerun both tiers until the PR returns to draft. Before merging, check that
+both aggregate jobs passed on the latest proposed merge. This review policy
+replaces a native queue and cannot prevent a direct merge. The workflows
+also accept `merge_group` for compatibility.
 
 [Repository audits](../../.github/workflows/audit-nightly.yml) reports dependency,
 duplication and unused-code results in the PR summary. The daily 08:23 UTC
@@ -47,7 +46,10 @@ The existing `pnpm check` job asks Turbo for uncached tasks and runs one
 shard itself or assigns up to twelve `pnpm check (shard N)` jobs. Update
 the [weights](../../tooling/verification/ci-plan/weights.json) with
 `pnpm check:ci weights` after a representative run. Wiki tests use a local
-signed Workshop fixture in CI and three explicit Playwright shards. Run
+signed Workshop fixture in CI. Four shards cover ordinary mobile tests.
+A separate `jog-4vcpu` job runs the performance project with one browser
+worker and tracing disabled to avoid competing with the frame capture.
+The frame and long-task budgets are the same as local acceptance. Run
 `DAOYUAN_E2E_LOCAL_WORKSHOP=true pnpm test:e2e:wiki-apps` to reproduce it.
 Use `pnpm verify:local` for the complete local release gate.
 
@@ -61,6 +63,7 @@ requires task execution. Do not ignore failed task exits.
 | Client | Access to `daoyuan-ci` |
 | --- | --- |
 | Trusted `dev-cf` pushes and merge groups | `TURBO_RW_TOKEN` in the `turbo-cache-write` GitHub environment, restricted to `dev-cf` and `gh-readonly-queue/dev-cf/*` |
+| Wiki and Workshop Preview Builds | Read/write with the CI team signing key and the writer in encrypted trigger variables |
 | PR and manual jobs | Repository `TURBO_RO_TOKEN` only |
 | Workstations and Claude/Codex Cloud | Read-only token from the platform's private runtime configuration |
 
@@ -95,15 +98,16 @@ Measure hooks separately from Git transport and queue wait separately from
 job execution. Compare cold and warm runs of the same SHA. Use the last
 required job completion for wall time, not the sum of shard durations.
 
-| Measurement | Target | Observed before hosted rollout |
+| Measurement | Target | First measurements |
 | --- | --- | --- |
 | Staged checks | 5 s | 0.54–1.60 s for two TypeScript files |
 | Pre-push | 15 s | No blocking hook |
 | Core cloud setup | 30 s | 12.64 s with a warm pnpm store |
 | Unchanged Claude startup | 5 s | 0.67 s |
-| Fast verification | 5 min | Measure on Jog |
-| Full verification | 10 min | Measure on Jog |
+| Fast verification | 5 min | 8m50s on the first cold PR |
+| Full verification | 10 min | 10m59s on the first labelled draft, failed |
 
+The [rollout record](https://github.com/1zumIQ/abyss-of-the-dao/issues/1068) tracks later measurements.
 Hook and setup timings used isolated local macOS checkouts. Repeat
 `time pnpm bootstrap:cloud` and the [session smoke test](./cloud-development.md#minimal-smoke-test-and-acceptance)
 on published cloud images. Older GitHub runner samples include a
