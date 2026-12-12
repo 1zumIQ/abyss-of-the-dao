@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig, devices, type Project } from '@playwright/test';
 import {
   CATALOG_ASSET_ORIGIN_READY_PATH,
@@ -5,17 +6,29 @@ import {
 } from './e2e/fixtures/catalog-asset-origin-address';
 import { onlySelectsStandaloneFixtures } from './e2e/fixtures/standalone-selection';
 
-const ownServers = process.env.DAOYUAN_E2E_OWN_SERVERS === 'true';
+const builtWiki = process.env.DAOYUAN_E2E_BUILT_WIKI === 'true';
+const ownServers = builtWiki || process.env.DAOYUAN_E2E_OWN_SERVERS === 'true';
 const reuseExistingServer = !ownServers && !process.env.CI;
 const externalBaseUrl = ownServers ? undefined : process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
-const wikiProvider = ownServers ? undefined : process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
+const wikiProvider = builtWiki ? 'cloudflare' : ownServers ? undefined : process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
+const localWorkshop = ownServers && !builtWiki && process.env.DAOYUAN_E2E_LOCAL_WORKSHOP === 'true';
+// Measure the optimized browser bundle. Keep assets and Worker bindings local.
+const builtWikiCommand = [
+  'pnpm --filter @daoyuan/wiki seed:wiki-datasets &&',
+  'pnpm --filter @daoyuan/wiki exec wrangler dev --config dist/server/wrangler.json',
+  '--local --persist-to .wrangler/state --ip 127.0.0.1 --port 3000 --env-file /dev/null',
+  '--var DAOYUAN_ENVIRONMENT:development',
+  `--var DAOYUAN_ASSET_ORIGIN:${catalogAssetOrigin}`,
+  '--var NEXT_PUBLIC_SITE_URL:http://127.0.0.1:3000 --var DAOYUAN_AUTH_ORIGIN:http://127.0.0.1:3000',
+].join(' ');
 // By default every zone, from the development launcher `pnpm dev` runs. The
 // suite starts it directly, so its Turbo task keys on the zones and the
 // launcher, not on the operations CLI around it.
 const webServerCommand = wikiProvider === 'cloudflare'
-  ? 'pnpm --filter @daoyuan/wiki dev:cloudflare'
-  : 'node --import tsx tooling/dev/run-development.ts';
+  ? (builtWiki ? builtWikiCommand : 'pnpm --filter @daoyuan/wiki dev:cloudflare')
+  : 'node --import tsx tooling/dev/run-development.ts'
+    + (localWorkshop ? ' --zone=wiki --zone=scripts --zone=check-ip --zone=notifications' : '');
 
 /**
  * Suites whose evidence the development servers cannot give. Each runs only in
@@ -63,7 +76,7 @@ const environmentTags = new RegExp(environmentSuites.map(({ tag }) => tag).join(
 const performanceBudget = /@performance-budget/u;
 
 export default defineConfig({
-  // The pre-push gate retries a failed test once and reports it as flaky.
+  // Full CI retries a failed test once and reports it as flaky.
   retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
   testDir: './e2e',
   testIgnore: [
@@ -88,6 +101,11 @@ export default defineConfig({
   webServer: !startsServers
     ? undefined
     : [
+        ...(localWorkshop ? [{
+          command: 'pnpm --filter @daoyuan/workshop exec tsx tooling/testing/browser-fixtures/cloudflare-preview/run-preview.ts --wiki',
+          wait: { stdout: /Wiki registry index (?<wiki_index_url>https:\/\/\S+) (?<wiki_index_path>[^\r\n]+)\r?\n/u },
+          timeout: 300_000,
+        }] : []),
         {
           // Catalog images come from this fixture, never the production CDN,
           // so no test waits on the network. Starts before the Wiki projects
@@ -103,10 +121,15 @@ export default defineConfig({
           command: webServerCommand,
           env: {
             DAOYUAN_ASSET_ORIGIN: catalogAssetOrigin,
+            // The real anonymous session and cookie-probe routes require a
+            // 32-byte key. Generate one just for this isolated test server.
+            ...(localWorkshop ? { DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64') } : {}),
           },
           url: 'http://127.0.0.1:3000/v51',
           reuseExistingServer,
-          timeout: 120_000,
+          // A cold CI start includes catalog seeding and Vite compilation.
+          // This bounds server readiness only, before any test or timing sample.
+          timeout: process.env.CI ? 300_000 : 120_000,
           // Let the dev launcher forward shutdown to Turbo's zone processes.
           gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
         },

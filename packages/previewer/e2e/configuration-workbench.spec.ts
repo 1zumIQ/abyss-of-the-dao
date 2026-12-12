@@ -290,7 +290,12 @@ test('the Tavern task steps through the command bar, each busy step in its place
     await page.goto(`${fixture.origin}/?page=1&mode=tavern&step=${step}`);
     const task = commandBarTask(page);
     await expect(task).toBeVisible();
-    widths.set(step, (await bounds(task.getByRole('button').first())).width);
+    // Wider fallback fonts can make the idle label exceed the button's minimum width.
+    const read = task.getByRole('button').first();
+    if (step === 'read' || step === 'reading') {
+      await read.evaluate((button) => { button.style.letterSpacing = '0.12em'; });
+    }
+    widths.set(step, (await bounds(read)).width);
     if (step === 'confirm') {
       await expect(task.getByRole('button', { name: tavern('cancel_apply') })).toBeVisible();
       await expect(task.getByRole('button', { name: tavern('confirm_apply_to_sillytavern') })).toBeEnabled();

@@ -618,8 +618,12 @@ for (const locale of ['en', 'zh'] as const) {
     // The short and tall phone-sized heights at the narrowest wide width, and a tall desktop.
     for (const viewportSize of [{ width: 1220, height: 640 }, { width: 1440, height: 900 }, { width: 1440, height: 640 }]) {
       await page.setViewportSize(viewportSize);
+      const screen = await viewport(page);
       for (const section of [risk, checks]) {
-        await expect(section).toBeInViewport({ ratio: 1 });
+        // Fractional card edges can round the intersection ratio below one.
+        // Measure each edge in CSS pixels and keep the content checks below exact.
+        await expect(section).toBeInViewport({ ratio: 0.999 });
+        await expectContained(section, screen);
         await expectNoOverflow(section);
       }
       await expectNoOverflow(risk.getByRole('group'));

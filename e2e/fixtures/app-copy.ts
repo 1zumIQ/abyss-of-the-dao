@@ -84,6 +84,11 @@ export const workshopShell = catalog({
   'workshoptavernconnectionlabel.connected': 'Connected',
 });
 
+/** packages/previewer/src/workshop/panel/tavern-snapshot-messages.ts */
+export const tavernSnapshot = catalog({
+  read_again: 'Read again',
+});
+
 /** packages/workshop-client/src/access-gate/messages.ts */
 export const workshopAccess = catalog({
   entrySignInTitle: 'Sign in to view entries',

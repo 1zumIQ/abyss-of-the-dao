@@ -213,46 +213,6 @@ async function seedUploadDraft(input: Readonly<{
   });
 }
 
-function delayUploadIntentUpdateUntil(
-  transaction: WorkshopDatabaseTransaction,
-  notBefore: Date,
-): WorkshopDatabaseTransaction {
-  let delayed = false;
-  const wrapBuilder = (builder: object): object => new Proxy(builder, {
-    get(target, property) {
-      const value = Reflect.get(target, property, target) as unknown;
-      if (property === 'then' && typeof value === 'function') {
-        return async (...args: readonly unknown[]) => {
-          if (!delayed) {
-            delayed = true;
-            await new Promise<void>((resolve) => {
-              setTimeout(resolve, Math.max(0, notBefore.getTime() - Date.now()));
-            });
-          }
-          return Reflect.apply(value, target, args);
-        };
-      }
-      if (typeof value !== 'function') return value;
-      return (...args: readonly unknown[]) => {
-        const next = Reflect.apply(value, target, args) as unknown;
-        return typeof next === 'object' && next !== null ? wrapBuilder(next) : next;
-      };
-    },
-  });
-  return new Proxy(transaction, {
-    get(target, property) {
-      const value = Reflect.get(target, property, target) as unknown;
-      if (property !== 'update' || typeof value !== 'function') {
-        return typeof value === 'function' ? value.bind(target) : value;
-      }
-      return (table: unknown) => {
-        const builder = Reflect.apply(value, target, [table]) as object;
-        return table === workshopImageUploadIntents ? wrapBuilder(builder) : builder;
-      };
-    },
-  }) as WorkshopDatabaseTransaction;
-}
-
 type AssetTestOperationsOptions = Readonly<{
   blobPlatform: WorkshopBlobPlatformPort;
   generateId: () => string;
@@ -1199,10 +1159,27 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       const staleUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37136';
       const stalePrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37137';
       const staleClientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37139';
-      const crossingDeadline = new Date(Date.now() + 3_000);
-      const crossingStartedAt = new Date(
-        crossingDeadline.getTime() - WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
+      // This test owns a fresh PGlite instance. Keep transaction time frozen
+      // while the object's real activation advances only clock_timestamp().
+      // The activation guard must pass, then the ready write must roll back.
+      await database.exec(`
+        create schema fixture_clock;
+        create function fixture_clock.now() returns timestamptz language sql stable as $$
+          select current_setting('fixture_clock.started_at')::timestamptz
+        $$;
+        create function fixture_clock.clock_timestamp() returns timestamptz language sql volatile as $$
+          select coalesce((
+            select i.upload_deadline_at from workshop_image_upload_intents i
+            join workshop_private_image_objects o on o.source_upload_intent_id = i.upload_intent_id
+            where i.upload_intent_id = '${staleUploadIntentId}' and o.state = 'active'
+          ), fixture_clock.now())
+        $$;
+        set search_path = fixture_clock, pg_catalog, public;
+      `);
+      const setDatabaseTime = (time: Date) => database.query(
+        "select set_config('fixture_clock.started_at', $1, false)", [time.toISOString()],
       );
+      await setDatabaseTime(uploadDeadlineAt);
       const staleIds = [
         staleUploadIntentId,
         stalePrivateObjectId,
@@ -1211,7 +1188,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
       const staleService = createAssetTestOperations({
         blobPlatform: blob.platform,
         generateId: () => staleIds.next().value!,
-        now: () => new Date(crossingStartedAt),
+        now: () => new Date(uploadDeadlineAt),
       });
       await staleService.beginUpload(actor, {
         schemaVersion: 1,
@@ -1222,7 +1199,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
           declaredMediaType: 'image/png',
         },
       });
-      const staleClaimedAt = new Date();
+      const staleClaimedAt = uploadDeadlineAt;
       const staleClaim = await inTransaction(async (transaction) => (
         unwrapImagePersistenceResult(
           await staleService.normalizationPersistence.claimNormalization(transaction, {
@@ -1276,22 +1253,13 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         })
       ))).resolves.toEqual({ ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' });
       const finalizationError = await inTransaction((transaction) => (
-        staleService.normalizationPersistence.finalizeNormalization(
-          delayUploadIntentUpdateUntil(
-            transaction,
-            new Date(crossingDeadline.getTime() + 10),
-          ),
-          {
-            ...finalization,
-            claim: staleClaim,
-            pathname: stalePathname,
-            completedAt: new Date(crossingDeadline.getTime() - 1),
-          },
-        )
-      )).then(
-        () => null,
-        (error: unknown) => error,
-      );
+        staleService.normalizationPersistence.finalizeNormalization(transaction, {
+          ...finalization,
+          claim: staleClaim,
+          pathname: stalePathname,
+          completedAt: staleClaimedAt,
+        })
+      )).then(() => null, (error: unknown) => error);
       expect(isAuthenticWorkshopImageError(finalizationError)).toBe(true);
       expect(finalizationError).toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
       expect(isExpectedRejection(finalizationError)).toBe(true);
@@ -1318,9 +1286,11 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         '019b1022-8a8e-7a86-96e8-3d458ac37144',
         '019b1022-8a8e-7a86-96e8-3d458ac37145',
       ][Symbol.iterator]();
+      await setDatabaseTime(staleClaim.uploadDeadlineAt);
       const nextService = createAssetTestOperations({
         blobPlatform: blob.platform,
         generateId: () => nextIds.next().value!,
+        now: () => new Date(staleClaim.uploadDeadlineAt),
       });
       await nextService.beginUpload(actor, {
         schemaVersion: 1,

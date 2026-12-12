@@ -3,11 +3,9 @@ import { releasePresentationMessages } from '@daoyuan/release-presentation/messa
 import { registryMessages } from '../src/messages/index';
 import { expect, test, type Page } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
+import { writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import { tokenLength } from '@daoyuan/config/testing/browser-geometry';
-import type {
-  SampleFrame,
-  SampleReport,
-} from './fixtures/directory-interaction/instrumentation';
+import type { SampleReport } from './fixtures/directory-interaction/instrumentation';
 import { expectNoOverlap, stubDirectoryCardImages } from './fixtures/directory-cards';
 
 const publicContent = translate(registryMessages, 'en', 'public_content');
@@ -33,16 +31,15 @@ async function openDirectory(page: Page, query = '') {
   await expect(region).toBeAttached();
   await expect(region.getByRole('article').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  // The reveal window animates the same cards: its entry animation must be over
-  // before the reorder measurements mean anything.
-  await expect.poll(() => page.evaluate(() => (
-    Array.from(document.querySelectorAll('.c-directory-masonry__item article'))
-      .every((card) => getComputedStyle(card).transform === 'none')
-  ))).toBe(true);
   return region;
 }
 
 async function sampleClick(page: Page, name: string): Promise<SampleReport> {
+  // A newly revealed ranking owns the cards' animation until its entrance ends.
+  await expect.poll(() => page.evaluate(() => {
+    const cards = document.querySelectorAll('.c-directory-masonry__item article');
+    return cards.length > 0 && Array.from(cards).every((card) => card.getAnimations().length === 0);
+  })).toBe(true);
   const button = page.getByRole('button', { name, exact: true });
   // Point at the control a frame before pressing it, as a reader does. Otherwise
   // the synthetic move, hover handling and click share one task and the move's
@@ -69,81 +66,79 @@ test('the thumbnail shows the package type before its single visible version', a
   await expect(version).toHaveAttribute('title', 'v1.0.0');
 });
 
-/** At 4x slowdown the first 200 ms budget was set against a development-React
- * peak of about 80 ms on a fast workstation; on a 4-core cloud VM the same commit
- * peaked at 255–488 ms. With production React, peaks there were 96–249 ms. The
- * 300 ms guard prevents long blocking tasks; it is not a comparative benchmark. */
-const LONG_TASK_BUDGET_MS = 300;
+const controls = ['sort-latest', 'sort-random', 'filter-toggle'] as const;
 
-function slowestFrameGap(frames: readonly SampleFrame[]): number {
-  return frames.reduce((value, frame, index) => (
-    index === 0 ? value : Math.max(value, frame.time - frames[index - 1].time)
-  ), 0);
+async function reorder(page: Page, control: string) {
+  const cards = page.getByRole('region', { name: publicContent }).getByRole('article');
+  const before = await cards.allTextContents();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  const sample = await sampleClick(page, control);
+  expect(sample.frames.some((frame) => frame.itemAnimations > 0), control).toBe(true);
+  const final = sample.frames.at(-1)!;
+  expect(final.itemAnimations).toBe(0);
+  expectNoOverlap(final.cards);
+  expect(sample.frames.every((frame) => Math.abs(frame.scrollY - scrollY) < 1)).toBe(true);
+  expect(await cards.allTextContents(), control).not.toEqual(before);
+  return sample;
 }
 
-/**
- * At a mobile viewport and 4x CPU slowdown, sort/filter changes animate into
- * stable nonoverlapping masonry positions without moving the scroll position
- * or causing long blocking tasks. Shared frame capture must not impair scrolling.
- */
-test('directory reorder animates the cards and stays within the interaction budget', { tag: '@performance-budget' }, async ({ page }) => {
-  await openDirectory(page);
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-
-  const report: Record<string, unknown> = {};
-  // Keep the grid mounted while switching sort order and filtering the random order.
-  for (const control of ['sort-latest', 'sort-random', 'filter-toggle']) {
-    const sample = await sampleClick(page, control);
-    const frames = sample.frames;
-    const restFrames = frames.filter((frame) => frame.time > 900);
-    const animatedFrames = frames.filter((frame) => frame.itemAnimations > 0).length;
-    const restAnimations = Math.max(0, ...restFrames.map((frame) => frame.itemAnimations));
-    const maxLongTask = Math.round(Math.max(0, ...sample.longTasks.map((task) => task.duration)));
-    report[control] = {
-      animatedFrames,
-      restAnimations,
-      maxLongTask,
-      maxFrameGap: Math.round(slowestFrameGap(frames) * 10) / 10,
-      commitTotal: sample.commitTotal,
-      commitMax: sample.commitMax,
+/** Sample through the last wheel input even if input dispatch itself is slow. */
+async function scrollDirectory(page: Page) {
+  const recording = await page.evaluateHandle(() => {
+    const frames: number[] = [];
+    const sample = (time: number) => {
+      frames.push(time);
+      next = requestAnimationFrame(sample);
     };
-    // Click after reveal settles so sampled animation comes only from this reorder.
-    expect(animatedFrames, `${control} did not animate the reorder`).toBeGreaterThan(0);
-    expect(restAnimations, `${control} left animations running`).toBe(0);
-    expectNoOverlap(frames.at(-1)!.cards);
-    expect(frames.every((frame) => Math.abs(frame.scrollY - frames[0].scrollY) < 1)).toBe(true);
-    expect(maxLongTask, `${control} blocked the main thread`).toBeLessThan(LONG_TASK_BUDGET_MS);
-  }
-
-  // Shared frame capture must not worsen scroll frame intervals.
-  await page.evaluate(() => {
-    window.__directorySample = null;
-    const frames: SampleFrame[] = [];
-    const start = performance.now();
-    const sample = () => {
-      const time = performance.now() - start;
-      frames.push({ time, scrollY: window.scrollY, itemAnimations: 0, cardAnimations: 0, cards: [] });
-      if (time < 900) requestAnimationFrame(sample);
-      else {
-        window.__directorySample = {
-          label: 'scroll', frames, longTasks: [], commitTotal: 0, commitMax: 0,
-        };
-      }
+    let next = requestAnimationFrame(sample);
+    return () => {
+      cancelAnimationFrame(next);
+      return frames;
     };
-    sample();
   });
+  const start = await page.evaluate(() => window.scrollY);
   for (let step = 0; step < 8; step += 1) {
     await page.mouse.wheel(0, 200);
-    // Let the scroll paint before the next notch, as a reader's wheel does.
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   }
-  await expect.poll(() => page.evaluate(() => window.__directorySample?.label ?? null)).toBe('scroll');
-  const scroll = await page.evaluate(() => window.__directorySample);
-  const scrollGap = Math.round(slowestFrameGap(scroll?.frames ?? []) * 10) / 10;
-  expect(scrollGap, 'Scrolling regressed with the reorder frame capture').toBeLessThan(250);
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-  console.log('directory-reorder-report', JSON.stringify({ controls: report, scrollGap }, null, 2));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(start);
+  const frames = await recording.evaluate((stop) => stop());
+  expect(frames.length).toBeGreaterThan(1);
+  return frames.slice(1).map((time, index) => time - frames[index]);
+}
+
+test('directory sort and filter animate into a stable grid without blocking scrolling', async ({ page }) => {
+  await openDirectory(page);
+  for (const control of controls) await reorder(page, control);
+  await scrollDirectory(page);
+});
+
+// The same commit measured 80 ms locally and 255–488 ms on a cloud VM under
+// 4× slowdown. Keep absolute timings for comparison on the same host.
+test('directory reorder and scroll timing', { tag: '@performance-budget' }, async ({ page }) => {
+  await openDirectory(page, '/?benchmark');
+  expect(await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('longtask'))).toBe(true);
+  const cdp = await page.context().newCDPSession(page);
+  const throttle = 4;
+  const metrics: BenchmarkMetric[] = [];
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+  try {
+    for (const control of controls) {
+      const sample = await reorder(page, control);
+      // A supported observer can legitimately record no task longer than 50 ms.
+      const durations = sample.longTasks.map((task) => task.duration);
+      for (const value of durations.length ? durations : [0]) {
+        metrics.push({ name: `${control}-long-task`, unit: 'ms', value, targetMs: 300, throttle });
+      }
+      console.log(control, { longTasks: sample.longTasks, commitTotal: sample.commitTotal, commitMax: sample.commitMax });
+    }
+    for (const value of await scrollDirectory(page)) {
+      metrics.push({ name: 'scroll-frame-gap', unit: 'ms', value, targetMs: 250, throttle });
+    }
+  } finally {
+    await cdp.detach();
+  }
+  await writeBenchmark(page, 'registry-directory', metrics);
 });
 
 test('mobile icon segments use the shared control height', async ({ page }) => {
@@ -156,7 +151,10 @@ test('mobile icon segments use the shared control height', async ({ page }) => {
 
 test('filtering a download ranking reuses known counts without hiding the grid', async ({ page }) => {
   const region = await openDirectory(page);
-  await sampleClick(page, 'sort-downloads');
+  await page.getByRole('button', { name: 'sort-downloads', exact: true }).click();
+  await expect(page.getByRole('status')).toBeVisible();
+  await page.evaluate(() => window.releaseDownloadCounts());
+  await expect(region).toBeVisible();
 
   const sample = await sampleClick(page, 'filter-toggle');
   await expect(region).toBeVisible();
@@ -168,7 +166,7 @@ test('filtering a download ranking reuses known counts without hiding the grid',
 /** Real first-screen coverage must survive a resize while counts are pending. */
 test('the skeleton covers the viewport after a resize while download counts are pending', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const region = await openDirectory(page, '/?holdCounts');
+  const region = await openDirectory(page);
   await page.getByRole('button', { name: 'sort-downloads', exact: true }).click();
   await expect(page.getByRole('status')).toBeVisible();
   await expect(region).not.toBeVisible();
@@ -178,13 +176,14 @@ test('the skeleton covers the viewport after a resize while download counts are 
     (status) => status.getBoundingClientRect().bottom,
   )).toBeGreaterThanOrEqual(3750);
 
+  await page.evaluate(() => window.releaseDownloadCounts());
   await expect(region).toBeVisible();
   await expect(page.getByRole('status')).toHaveCount(0);
 });
 
 test('a small directory does not grow a full screen of placeholders while waiting', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 2400 });
-  const region = await openDirectory(page, '/?holdCounts&small');
+  const region = await openDirectory(page, '/?small');
   await expect(region.getByRole('article')).toHaveCount(4);
   const readyHeight = await region.evaluate((element) => element.getBoundingClientRect().height);
 
@@ -197,6 +196,7 @@ test('a small directory does not grow a full screen of placeholders while waitin
   expect(waitingHeight).toBeLessThan(readyHeight * 2);
   expect(waitingHeight).toBeLessThan(2400 / 2);
 
+  await page.evaluate(() => window.releaseDownloadCounts());
   await expect(region).toBeVisible();
   await expect(region.getByRole('article')).toHaveCount(4);
   await expect(status).toHaveCount(0);

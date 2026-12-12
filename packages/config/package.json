@@ -19,6 +19,7 @@
     "./testing/vitest-setup": "./testing/vitest-setup.ts",
     "./tsconfig/base.json": "./tsconfig/base.json",
     "./tsconfig/next.json": "./tsconfig/next.json",
+    "./testing/benchmark": "./testing/benchmark.ts",
     "./testing/browser-fixture": "./testing/browser-fixture.ts",
     "./testing/browser-geometry": "./testing/browser-geometry.ts",
     "./testing/fixture-app-router": "./testing/fixture-app-router.ts",

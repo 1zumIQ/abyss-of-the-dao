@@ -7,18 +7,32 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 cloud=false
 ci=false
-case "${1:-}" in
-  '') ;;
-  --cloud) cloud=true ;;
-  --ci) ci=true ;;
-  *) agent_fail "unknown bootstrap option: $1" ;;
-esac
+rust=false
+browsers=false
+fixtures=false
+if (( $# == 0 )); then
+  # Preserve full setup for an ordinary local checkout.
+  set -- --with-rust --with-browsers --with-fixtures
+fi
+for option in "$@"; do
+  case "$option" in
+    --cloud) cloud=true ;;
+    --ci) ci=true ;;
+    --with-rust) rust=true ;;
+    --with-browsers) browsers=true ;;
+    --with-fixtures) fixtures=true ;;
+    *) agent_fail "unknown bootstrap option: $option" ;;
+  esac
+done
+if [[ "$ci" == true && "$cloud" == true ]]; then
+  agent_fail 'choose either --ci or --cloud'
+fi
 
 if [[ "$cloud" == 'true' ]]; then
   export CI=true
   export HUSKY=0
   export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-  bash "$AGENT_ENV_ROOT/tooling/agent-environment/system.sh"
+  core_key="$(agent_core_key)"
 fi
 
 install_arguments=(--frozen-lockfile --config.confirmModulesPurge=false --prefer-offline)
@@ -26,8 +40,12 @@ if [[ "$ci" == 'true' ]]; then
   install_arguments+=(--no-runtime)
 fi
 
-agent_log "installing workspace dependencies with pnpm $(agent_pnpm --version)"
-agent_pnpm install "${install_arguments[@]}"
+if [[ "$cloud" == true ]] && agent_core_current "$core_key"; then
+  agent_log 'the installed workspace matches the cloud snapshot'
+else
+  agent_log 'installing workspace dependencies'
+  agent_pnpm install "${install_arguments[@]}"
+fi
 
 if [[ "$ci" != 'true' && "$cloud" != 'true' && "${HUSKY:-}" != '0' ]]; then
   agent_log 'initializing Husky worktree shims'
@@ -37,7 +55,7 @@ fi
 
 agent_pnpm verify:runtime
 
-if [[ "$ci" != 'true' ]]; then
+if [[ "$rust" == true ]]; then
   agent_install_rustup
   rust_key="$(agent_stage_key rust-v1 \
     "$AGENT_ENV_ROOT/tooling/agent-environment/bootstrap.sh" \
@@ -50,23 +68,30 @@ if [[ "$ci" != 'true' ]]; then
     )
     agent_write_marker "rust-$rust_key" "$rust_key"
   fi
+fi
 
+if [[ "$browsers" == true ]]; then
   browser_key="$(agent_stage_key browsers-v1 \
     "$AGENT_ENV_ROOT/tooling/agent-environment/bootstrap.sh" \
     "$AGENT_ENV_ROOT/pnpm-lock.yaml")"
   if [[ ! -f "$AGENT_ENV_STATE_DIR/browsers-$browser_key" ]]; then
     agent_log 'ensuring Playwright Chromium and WebKit'
-    agent_pnpm exec playwright install chromium webkit
+    if [[ "$(uname -s)" == Linux && "$EUID" == 0 ]]; then
+      DEBIAN_FRONTEND=noninteractive agent_pnpm exec playwright install --with-deps chromium webkit
+    else
+      agent_pnpm exec playwright install chromium webkit
+    fi
     agent_write_marker "browsers-$browser_key" "$browser_key"
   fi
+fi
 
+if [[ "$fixtures" == true ]]; then
   bash "$AGENT_ENV_ROOT/tooling/agent-environment/third-party.sh" --test-fixtures
 fi
 
 if [[ "$cloud" == 'true' ]] \
   && [[ "$(git -C "$AGENT_ENV_ROOT" rev-parse --is-shallow-repository 2>/dev/null)" == 'true' ]]; then
-  # Cloud platforms may clone only recent history, but Wiki development and the
-  # pre-push gate read the commit that last changed each dataset input.
+  # Wiki development and verification use the last commit of each dataset input.
   agent_log 'fetching the full history of the shallow checkout'
   git -C "$AGENT_ENV_ROOT" fetch --unshallow --quiet \
     || agent_log 'warning: could not fetch the full history; Wiki development and verify:local need it'
@@ -76,7 +101,8 @@ if [[ "$cloud" == 'true' ]]; then
   # Development reads a missing file's values from the environment too; the
   # files keep a cloud checkout working like a workstation's on any platform.
   agent_log 'writing missing local env files from the environment'
-  (cd "$AGENT_ENV_ROOT" && agent_pnpm exec tsx tooling/dev/write-local-environment.ts)
+  agent_pnpm exec tsx tooling/dev/write-local-environment.ts
+  agent_write_marker .daoyuan-core "$core_key" node_modules
 fi
 
 agent_log 'bootstrap complete'

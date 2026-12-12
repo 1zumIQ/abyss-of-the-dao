@@ -209,6 +209,23 @@
         "!tooling/testing/browser-tests/**",
         "!tooling/testing/e2e/**"
       ]
+    },
+    "test:probes": {
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@daoyuan/character-creator#transit",
+        "@daoyuan/character-creator#stylesheets"
+      ],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/scripts/package.json",
+        "$TURBO_ROOT$/apps/scripts/tsconfig.json",
+        "$TURBO_ROOT$/apps/scripts/src/entrypoints/character-creator.ts",
+        "$TURBO_ROOT$/apps/scripts/tooling/build/build-character-creator.ts",
+        "!tooling/testing/browser-fixtures/**",
+        "!tooling/testing/browser-tests/**",
+        "!tooling/testing/e2e/**"
+      ]
     }
   }
 }

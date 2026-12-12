@@ -1,9 +1,22 @@
+import { z } from 'zod';
+
 /**
  * The Check workflow's plan: which `pnpm check` tasks miss the Turbo cache,
- * and how to split them over GitHub-hosted jobs of two cores each. A job
+ * and how to split them over Jog jobs of two cores each. A job
  * runs the tasks it is given, so the split decides only how long the check
  * takes, never what it checks: every missed task is in exactly one shard.
  */
+
+/** Ready PRs verify generated outputs when their sources or build inputs change. */
+export function integrityChecks(paths: readonly string[]): { database: boolean; wasm: boolean } {
+  const shared = paths.some((file) => ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json'].includes(file)
+    || file.startsWith('.github/') || file.startsWith('patches/'));
+  return {
+    database: shared || paths.some((file) => file.startsWith('packages/database/')
+      || file.startsWith('packages/config/') || file.startsWith('apps/workshop/drizzle.')),
+    wasm: shared || paths.some((file) => /^packages\/previewer\/(solver\/|generated\/resolver|package\.json$|turbo\.json$)/u.test(file)),
+  };
+}
 
 /** The two `pnpm check` stages, which run with different concurrency. */
 export const planStages = ['static', 'test'] as const;
@@ -12,11 +25,12 @@ export type PlanStage = typeof planStages[number];
 /** One task of `turbo run --dry=json`, with the cache state of the checkout it ran in. */
 export type PlanDryRunTask = Readonly<{
   taskId: string;
-  hash: string;
   command: string;
   dependencies: readonly string[];
   dependents: readonly string[];
   cache: Readonly<{ status: string }>;
+  hash?: string;
+  resolvedTaskDefinition?: { cache: boolean; outputs: readonly string[] };
 }>;
 
 export type MissedTask = Readonly<{ taskId: string; stage: PlanStage; weight: number }>;
@@ -31,15 +45,39 @@ export type PlanLimits = Readonly<{
 }>;
 
 /**
- * Weights are the seconds a task last took on a hosted runner, so a shard at
- * the target runs about four minutes after a minute and a half of setup.
- * The first hosted run of every task took about 3,400 s in all: twelve jobs
- * keep a fully uncached check under eight minutes. `.github/actions/check-setup`
- * restores one cache entry per possible shard.
+ * Weights estimate task seconds. Reserve time for the plan and both installs.
+ * Cap fanout even when a branch starts without remote entries.
  */
-export const checkPlanLimits: PlanLimits = { targetWeight: 240, maxShards: 12 };
+export const checkPlanLimits: PlanLimits = { targetWeight: 150, maxShards: 12 };
 
 const scriptless = '<NONEXISTENT>';
+
+const taskHash = z.string().regex(/^[0-9a-f]{16}$/u);
+const prResults = z.strictObject({
+  ref: z.string().regex(/^refs\/pull\/\d+\/merge$/u),
+  passed: z.record(z.string(), taskHash),
+});
+
+/** The result job may publish this candidate only after every selected shard passed. */
+export function planPrReuse(tasks: readonly PlanDryRunTask[], ref: string | undefined, previous: unknown) {
+  const reused = new Set<string>();
+  if (!ref || !prResults.shape.ref.safeParse(ref).success) return { reused, candidate: '' };
+  const saved = prResults.safeParse(previous);
+  const passed: Record<string, string> = {};
+  for (const task of tasks) {
+    // A hash certifies a successful check only. Never substitute it for files
+    // consumed by a downstream task, or certify a Turbo HEAD lookup as a run.
+    if (task.dependents.length || task.command === scriptless || task.cache.status === 'HIT'
+      || !task.resolvedTaskDefinition?.cache || task.resolvedTaskDefinition.outputs?.length !== 0
+      || !task.hash || !taskHash.safeParse(task.hash).success) continue;
+    passed[task.taskId] = task.hash;
+    if (saved.success && saved.data.ref === ref && saved.data.passed[task.taskId] === task.hash) {
+      reused.add(task.taskId);
+    }
+  }
+  const candidate = Object.keys(passed).length > reused.size ? JSON.stringify({ ref, passed }) : '';
+  return { reused, candidate };
+}
 
 /** The weight of a task no measurement names: the median of those measured. */
 export function defaultWeight(weights: Readonly<Record<string, number>>): number {
@@ -106,26 +144,4 @@ export function planShards(missed: readonly MissedTask[], limits: PlanLimits): S
     .map(({ taskId }) => taskId)
     .sort();
   return bins.map((bin) => ({ static: ids(bin, 'static'), test: ids(bin, 'test') }));
-}
-
-/** The task hash a Turbo cache file belongs to: `<hash>.tar.zst`, `<hash>-meta.json` or `<hash>-manifest.json`. */
-export function cacheEntryHash(fileName: string): string | null {
-  return /^([0-9a-f]{16})(?:\.tar\.zst|-meta\.json|-manifest\.json)$/u.exec(fileName)?.[1] ?? null;
-}
-
-/**
- * The cache files to delete before a job saves its cache. `current` keeps the
- * entries of this checkout's tasks, so a saved cache never grows with tasks
- * the tree no longer has; `added` keeps only what this job wrote since
- * `before`, the part a later run has to merge with the rest.
- */
-export function cacheFilesToDrop(
-  files: readonly string[],
-  keep: Readonly<{ kind: 'current'; hashes: ReadonlySet<string> } | { kind: 'added'; before: ReadonlySet<string> }>,
-): string[] {
-  return files.filter((file) => {
-    if (keep.kind === 'added') return keep.before.has(file);
-    const hash = cacheEntryHash(file);
-    return hash === null || !keep.hashes.has(hash);
-  });
 }

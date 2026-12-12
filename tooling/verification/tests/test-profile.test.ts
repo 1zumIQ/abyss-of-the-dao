@@ -1,9 +1,46 @@
 import { describe, expect, it } from 'vitest';
+import { ZodError } from 'zod';
 import type { VitestProfile } from '@daoyuan/config/testing/vitest-profile-reporter';
 
+import { benchmarkRound, benchmarkSummary } from '../test-profile/benchmark-report.ts';
 import { summarize, type RunEvidence } from '../test-profile/summary.ts';
 
 const resources = { exitCode: 0, peakRssMiB: 512, peakProcesses: 6, peakNodeProcesses: 4, playwright: undefined, turbo: undefined };
+
+describe('browser benchmark evidence', () => {
+  const report = (suite: string, names: string[]) => ({
+    suite, browserVersion: '148.0.1',
+    metrics: names.map((name) => ({ name, value: 0, targetMs: 50, unit: 'ms', throttle: 4 })),
+  });
+  const reports = [
+    report('wiki-portrait-layout', Array.from({ length: 4 }, () => ['first-layout-frame', 'longest-frame', 'longest-task']).flat()),
+    report('wiki-presented-portrait', ['first-presented-frame-gap', 'returning-frame-gap', 'warm-first-target', 'warm-stable', 'warm-frame-gap']),
+    report('wiki-gallery-reorder', ['sort-long-task', 'filter-long-task', 'scroll-frame-gap']),
+    report('registry-directory', ['sort-latest-long-task', 'sort-random-long-task', 'filter-toggle-long-task', 'scroll-frame-gap']),
+  ];
+
+  it('rejects a missing suite, a lost click and invalid timing data', () => {
+    expect(() => benchmarkRound(reports.slice(1))).toThrow(RangeError);
+    const [layout, ...rest] = reports;
+    expect(() => benchmarkRound([{ ...layout, metrics: layout!.metrics.slice(1) }, ...rest])).toThrow(RangeError);
+    expect(() => benchmarkRound([{ ...layout, metrics: layout!.metrics.map((metric) => ({ ...metric, value: null })) }, ...rest])).toThrow(ZodError);
+  });
+
+  it('keeps outliers, excludes warmups and compares round medians without making the target a gate', () => {
+    const rounds = (revision: 'base' | 'candidate', values: number[]) => values.map((value, round) => {
+      const data = structuredClone(reports);
+      data[2]!.metrics.push({ ...data[2]!.metrics[0]!, value });
+      return { revision, round, ...benchmarkRound(data) };
+    });
+    const candidate = rounds('candidate', [700, 60, 10, 150]);
+    const base = rounds('base', [200, 50, 25, 80]);
+    const results = benchmarkSummary([...base, ...candidate]);
+    const sort = results.find(({ suite, name }) => suite === 'wiki-gallery-reorder' && name === 'sort-long-task')!;
+    expect(sort.candidate).toEqual({ median: 60, min: 10, max: 150, aboveTarget: 2 });
+    expect(sort.deltaPercent).toBe(20);
+    expect(benchmarkSummary(candidate).every((metric) => metric.deltaPercent === null)).toBe(true);
+  });
+});
 
 function vitestRun(collect: number, tests: number): VitestProfile {
   return {
