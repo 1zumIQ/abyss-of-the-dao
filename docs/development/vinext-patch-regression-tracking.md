@@ -61,7 +61,7 @@ so the Wiki and Workshop head assertions are too.
 | Production audit | `pnpm audit --prod --audit-level high` exited 0 with five moderate advisories and one ignored high advisory. |
 | Focused suites | All 219 tests in the 18 files under `apps/wiki/tooling/build/vinext`, including the Response Store purge and concurrency cases, passed. 1.4.8 removed `renderMetadataToHtml`'s pathname parameter, because it resolves each URL against `metadataBase` when it resolves the metadata; the Workshop metadata test dropped the argument and its canonical and `hreflang` assertions pass unchanged. |
 | Repository checks and Cloudflare build | `pnpm check` passed 130 static tasks and 72 test tasks, and all six `pnpm build:cloudflare` tasks passed. The build emitted the same diagnostic classes as on 1.4.7. |
-| Built-Worker browser selections | Not run here; the pre-push `pnpm verify:local` gate runs the [reproduction entrypoints](#reproduction-entrypoints). |
+| Built-Worker browser selections | Not run here; the local `pnpm verify:local` gate runs the [reproduction entrypoints](#reproduction-entrypoints). |
 
 ### Vinext 1.4.7 upgrade
 
