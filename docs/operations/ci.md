@@ -48,7 +48,9 @@ the [weights](../../tooling/verification/ci-plan/weights.json) with
 `pnpm check:ci weights` after a representative run. Wiki tests use a local
 signed Workshop fixture in CI. Four `jog-4vcpu` shards cover ordinary mobile tests.
 The local zones and Chromium exhausted 8 GB on a two-core runner.
-A separate four-core job starts only Wiki and its local image fixture. Run
+A separate four-core job measures the optimized Wiki browser bundle.
+It builds the Preview artifact and serves it with local Wrangler bindings and
+the catalog image fixture. No application is deployed. Run
 `pnpm test:perf:wiki` on an idle machine to reproduce the same three
 performance tests. This calls Playwright directly on one browser worker
 without tracing, retries or Turbo result replay. The frame and long-task
