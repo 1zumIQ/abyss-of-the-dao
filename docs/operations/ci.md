@@ -317,3 +317,26 @@ times its runner rate, including superseded attempts. Compare per-update
 and per-merged-change totals including trusted warmups, and verify actual
 charges separately. Separate cold starts, Ready transitions, targeted and
 documentation updates. Do not compare a cold Full run with a warm docs edit.
+
+### Wiki suite split
+
+[#1082](https://github.com/1zumIQ/abyss-of-the-dao/pull/1082) replaced the two
+Wiki apps shards with three suites. Its
+[cold run](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48989848708)
+missed every Full target and took 480 s to the aggregate result:
+
+| Job | Runner | Tests | Route warmup | Job seconds |
+| --- | --- | ---: | ---: | ---: |
+| Wiki pages | `jog-4vcpu` | 87 | 12 routes, 16.5 s | 361 |
+| Wiki cross-zone | `jog-4vcpu` | 35 | 16 routes, 23.2 s | 243 |
+| Wiki fixtures | `jog` | 59 | none | 170 |
+
+The three jobs used 774 runner seconds ($0.02756). The two shards used 866
+seconds ($0.03464) in [#1080](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48981464402)
+and 628 seconds ($0.02512) in an [#1078 update](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48978060005),
+so a cold run costs about the same. The saving comes from partial changes. A
+Workshop or Scripts change reruns only cross-zone, a spec reruns only its
+suite, and Check-IP or notification changes rerun none. Replaying the changed
+paths of the 40 dev-cf merges before #1082 changed the old task's hash on 33.
+The new hashes changed on 26 (fixtures), 27 (pages) and 33 (cross-zone),
+mostly through the Wiki's own dependency graph.
