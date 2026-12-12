@@ -27,8 +27,8 @@ const conditionalSettings = Symbol('revision-bearing settings save');
 type SaveTarget = string | typeof allBooks | typeof conditionalSettings | null; // null denotes unversioned settings.
 type NativeSaveObservation = Readonly<{
   assertWorldbookIdle(name: string): void;
-  /** A promise drains in-flight work. Only a dispatched save with an
-   * indeterminate response leaves a durable claim after it settles. */
+  /** A promise drains observed work. Null keeps an unconfirmed claim when
+   * the debounce has yet to dispatch or the response was indeterminate. */
   beginBindingSave(): () => Promise<void> | null | undefined;
   checkSettingsWrites(): Promise<(revisionAware: boolean) => void>;
 }>;
@@ -161,7 +161,9 @@ export function observeNativeSaves(
     assertWorldbookIdle: assertIdle,
     beginBindingSave() {
       const receipts = new Set<Promise<void>>();
+      let dispatched = false;
       const track = (receipt: Promise<void>) => {
+        dispatched = true;
         receipts.add(receipt);
         void receipt.then(() => receipts.delete(receipt));
       };
@@ -169,13 +171,15 @@ export function observeNativeSaves(
       return () => {
         if (!receipts.size && !compressions.size) {
           bindingSaves.delete(track);
-          return uncertain.has(null) || uncertain.has(conditionalSettings) ? null : undefined;
+          // Tavern may reschedule the debounce beyond our confirmation deadline.
+          return !dispatched || uncertain.has(null) || uncertain.has(conditionalSettings) ? null : undefined;
         }
         return (async () => {
           try {
             // A captured compression may dispatch after the caller's deadline.
             // Keep tracking arrivals until the last observed request settles.
             while (receipts.size || compressions.size) await Promise.all([...receipts, ...compressions.keys()]);
+            if (!dispatched) throw new WorkshopTavernHostError('readback-mismatch', 'The native settings POST was not observed');
             assertIdle(null);
             assertIdle(conditionalSettings);
           } finally { bindingSaves.delete(track); }
