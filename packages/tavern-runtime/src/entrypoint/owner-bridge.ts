@@ -1,4 +1,5 @@
 import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import type { WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
@@ -774,10 +775,6 @@ function canonicalJsonFingerprint(value: unknown): string | undefined {
   }
 }
 
-function worldbookCacheBaseline(raw: unknown): unknown {
-  return typeof raw === 'string' ? JSON.parse(raw) : raw ?? { entries: {} };
-}
-
 function snapshotWorldbookRevision(value: unknown): WorldbookRevisionSnapshot | undefined {
   const canonical = canonicalJsonFingerprint(value);
   if (canonical !== undefined) return { json: canonical, canonical };
@@ -812,43 +809,19 @@ function createCachedWorldbookChecker(
   expectedRaw: unknown,
   precomputedExpected?: string | null,
 ): (cached: unknown) => WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
-  let hasBaseline = false;
-  let baseline: unknown;
-  let expected: string | null | undefined = precomputedExpected;
-  let parsedWrite: AcknowledgedWorldbookWrite | undefined;
-  let supersededBaseline: unknown;
-  return (cached) => {
-    if (!hasBaseline) {
-      baseline = worldbookCacheBaseline(expectedRaw);
-      hasBaseline = true;
-    }
-    const result = compareWorldbookWorkingCopy(cached, baseline);
-    if (result === null) return null;
-
-    // A late native read can cache the revision this page's last acknowledged write replaced.
+  const baseline = expectedRaw ?? { entries: {} };
+  // A late native read can cache the revision this page's last acknowledged write replaced.
+  const readSuperseded = (persistedJson: string) => {
     const previous = acknowledgedWorldbookWrites.get(ownerWindow)?.get(name);
-    if (previous === undefined || !isRecord(baseline)) return result.evidence;
-    if (previous.written.canonical !== null) {
-      if (expected === undefined) expected = canonicalJsonFingerprint(baseline) ?? null;
-      if (previous.written.canonical !== expected) return result.evidence;
-    } else if (!samePersistedHostValue(baseline, JSON.parse(previous.written.json))) {
-      return result.evidence;
-    }
-    if (parsedWrite !== previous) {
-      supersededBaseline = JSON.parse(previous.replaced.json);
-      parsedWrite = previous;
-    }
-    const superseded = compareWorldbookWorkingCopy(cached, supersededBaseline);
-    if (superseded === null) return null;
-
-    let persistedTotal = result.totalDifferences;
-    let supersededTotal = superseded.totalDifferences;
-    if (result.evidence.truncated && superseded.evidence.truncated) {
-      persistedTotal = compareWorldbookWorkingCopy(cached, baseline, { countAll: true })!.totalDifferences;
-      supersededTotal = compareWorldbookWorkingCopy(cached, supersededBaseline, { countAll: true })!.totalDifferences;
-    }
-    return supersededTotal < persistedTotal ? { ...superseded.evidence, baseline: 'superseded' } : result.evidence;
+    if (previous === undefined) return undefined;
+    const { written, replaced } = previous;
+    if (written.json === persistedJson) return replaced.json;
+    const matches = written.canonical === null
+      ? sameHostValue(JSON.parse(persistedJson), JSON.parse(written.json))
+      : written.canonical === (precomputedExpected ?? canonicalJsonFingerprint(persistedJson));
+    return matches ? replaced.json : undefined;
   };
+  return (cached) => compareWorldbookWorkingCopy(cached, baseline, readSuperseded);
 }
 
 /**
@@ -1117,7 +1090,7 @@ async function deleteWorkshopWorldbook(
           // only after checking the disk revision and the actual data it would flush.
           saves.assertWorldbookIdle(worldbookName);
           const before = await readExpected();
-          native.check(cached => compareWorldbookWorkingCopy(cached, before)?.evidence);
+          native.check(cached => compareWorldbookWorkingCopy(cached, before));
           await readForWrite(write, 'flushWorldInfoSaves', native.flush, worldbookName);
         }
         const raw = await readExpected();
@@ -1767,6 +1740,15 @@ function distinctBindings(bindings: unknown): unknown {
     : bindings;
 }
 
+// Use the same target and untouched rows as the normal readback. Keep the
+// Worldbook names out of the cross-tab reservation.
+function bindingDigest(rows: readonly unknown[], characterId: string, target = additionalBindingsFromRows(rows, characterId)) {
+  return digestSha256Hex(new TextEncoder().encode(requireCanonicalJson({
+    additional: distinctWorldbookNames(target),
+    otherRows: otherCharacterRows(rows, characterId),
+  })));
+}
+
 /**
  * Changes only the current character's additional bindings and persists them
  * with one settings save. Tavern Helper's setCurrentCharLorebooks (4.9-4.11)
@@ -1816,8 +1798,15 @@ async function rebindWorkshopCharacterWorldbooks(
   let finish: ReturnType<typeof saves.beginBindingSave> | undefined;
   try {
     await runOwnerWrite('character binding write', (write) => withMutationSubmission(assertCanSubmit, async (submitted) => {
-      const factory = frame.ownerWindow.indexedDB;
-      if (factory) slot = await prepareBindingWrite(factory);
+      // Stock needs the generation from before the GET. Only the GET tells
+      // us whether the host already implements conditional writes.
+      let storageError: unknown;
+      try {
+        const factory = frame.ownerWindow.indexedDB;
+        if (factory) slot = await prepareBindingWrite(factory);
+      } catch (error) {
+        storageError = error;
+      }
       await reloadUnlistedWorldbookNames(write, frame, targetBindings.additional);
       assertCanSubmit?.();
       const checkWrites = await readForWrite(write, 'checkSettingsWrites', saves.checkSettingsWrites);
@@ -1825,7 +1814,10 @@ async function rebindWorkshopCharacterWorldbooks(
       const settings = await readForWrite(write, 'readPersistedSettings', signal => readPersistedTavernSettings(frame, signal));
       // This top-level revision is supplied by the Tauri settings endpoint, outside the user settings JSON.
       const revisionAware = isRecord(settings) && settings.tauritavern_settings_revision != null;
-      if (!slot && !revisionAware) throwMutationConflict('Exclusive access to Tavern settings is unavailable');
+      if (!revisionAware && !slot) {
+        if (storageError !== undefined) throw new Error('Binding storage is unavailable', { cause: storageError });
+        throwMutationConflict('Exclusive access to Tavern settings is unavailable');
+      }
       const rows = decodePersistedCharLore(settings);
       const additional = additionalBindingsFromRows(rows, expectedCharacterId);
       if (!sameHostValue(distinctWorldbookNames(additional), expectedBindings.additional)) {
@@ -1847,7 +1839,9 @@ async function rebindWorkshopCharacterWorldbooks(
         if (claimed) finish = saves.beginBindingSave();
       };
       if (slot && !revisionAware) {
-        await slot.claim();
+        const readback = slot.pending ? await bindingDigest(rows, slot.pending.characterId) : undefined;
+        const digest = await bindingDigest(rows, expectedCharacterId, targetBindings.additional);
+        await slot.claim({ characterId: expectedCharacterId, digest }, readback);
         claimed = true;
       }
       const deadline = write.timers.now() + HOST_READ_TIMEOUT_MS;
@@ -1869,7 +1863,7 @@ async function rebindWorkshopCharacterWorldbooks(
   } finally {
     if (finish) drain = finish();
     if (slot) {
-      if (!claimed || drain === null) slot.close();
+      if (!claimed || (drain === null && !confirmed)) slot.close();
       else if (!confirmed && drain) {
         // An unknown outcome retains the durable claim. A positive late
         // receipt releases it without delaying the caller.

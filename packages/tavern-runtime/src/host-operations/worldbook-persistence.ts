@@ -27,8 +27,8 @@ const conditionalSettings = Symbol('revision-bearing settings save');
 type SaveTarget = string | typeof allBooks | typeof conditionalSettings | null; // null denotes unversioned settings.
 type NativeSaveObservation = Readonly<{
   assertWorldbookIdle(name: string): void;
-  /** Stop collecting at confirmation. A promise drains known writes, undefined
-   * means they settled, and null leaves an unobserved submission indeterminate. */
+  /** A promise drains in-flight work. Only a dispatched save with an
+   * indeterminate response leaves a durable claim after it settles. */
   beginBindingSave(): () => Promise<void> | null | undefined;
   checkSettingsWrites(): Promise<(revisionAware: boolean) => void>;
 }>;
@@ -130,15 +130,15 @@ export function observeNativeSaves(
     if (target === conditionalSettings) conditionalRevision++;
     const write = {};
     pending.set(write, target);
-    let acknowledge: (() => void) | undefined;
+    let settleReceipt: (() => void) | undefined;
     if ((target === null || target === conditionalSettings) && bindingSaves.size) {
-      const receipt = new Promise<void>(resolve => { acknowledge = resolve; });
+      const receipt = new Promise<void>(resolve => { settleReceipt = resolve; });
       for (const track of bindingSaves) track(receipt);
     }
     const settle = (response?: Response) => {
       // A transport failure or proxy error may precede delivery to the native writer.
       if (!(response?.ok || (response && response.status >= 400 && response.status < 500))) uncertain.add(target);
-      else acknowledge?.();
+      settleReceipt?.();
       if (target === conditionalSettings) conditionalRevision++;
       pending.delete(write);
     };
@@ -161,9 +161,7 @@ export function observeNativeSaves(
     assertWorldbookIdle: assertIdle,
     beginBindingSave() {
       const receipts = new Set<Promise<void>>();
-      let seen = false;
       const track = (receipt: Promise<void>) => {
-        seen = true;
         receipts.add(receipt);
         void receipt.then(() => receipts.delete(receipt));
       };
@@ -171,15 +169,15 @@ export function observeNativeSaves(
       return () => {
         if (!receipts.size && !compressions.size) {
           bindingSaves.delete(track);
-          // An unrelated later POST cannot prove settlement of an unseen save.
-          return seen ? undefined : null;
+          return uncertain.has(null) || uncertain.has(conditionalSettings) ? null : undefined;
         }
         return (async () => {
           try {
             // A captured compression may dispatch after the caller's deadline.
             // Keep tracking arrivals until the last observed request settles.
             while (receipts.size || compressions.size) await Promise.all([...receipts, ...compressions.keys()]);
-            if (!seen) throw new WorkshopTavernHostError('readback-mismatch', 'The native settings POST was not observed');
+            assertIdle(null);
+            assertIdle(conditionalSettings);
           } finally { bindingSaves.delete(track); }
         })();
       };
