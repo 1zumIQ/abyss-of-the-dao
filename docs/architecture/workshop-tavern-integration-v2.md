@@ -94,25 +94,24 @@ array before activation and refuses a JSON roundtrip that changes its values.
 It never writes a filtered list of successful observations. Existing host failure
 diagnostics report native write refusal without new error fields.
 
-After activation, the script owner refreshes the character form before a later
-Worldbook binding can save it. Native character selection can resolve without
-refreshing while chat saving is busy. Only stale editor JSON permits another
-refresh; the owner never resubmits the script write or reactivates Helper.
-Each refresh rechecks character identity, loaded scripts and Helper scripts,
-ignoring their runtime state. A missing editor or changed identity/scripts fails
-immediately. Failures identify the predicate
-through the existing content-free `hostOperation`/`hostPhase` evidence.
+A later Worldbook binding saves the character form, whose hidden
+`#character_json_data` card JSON is the base SillyTavern stores. In the same task
+as the activation check, the script owner puts the confirmed collection into that
+JSON's `tavern_helper.scripts`, as SillyTavern's `writeExtensionField` does;
+Helper's variables, other extensions and the form's drafts stay. A form that
+already holds the collection, formatting aside, stays as it is. Immediately
+before submission the owner checks that the form can take the collection: a
+missing editor, unreadable JSON or an entry-list Helper field refuses the write
+before any request. It never reselects the character, so a busy chat save cannot
+stall it. Failures identify the predicate through the existing content-free
+`hostOperation`/`hostPhase` evidence.
 
-The local 30-second synchronization budget starts after activation and is checked
-before each refresh and after it returns. Expiry prevents further attempts and
-rejects late completion; it does not race or abort a pending native refresh.
-The owner therefore may settle after those 30 seconds. Its budget error reports
-the configured duration (`deadlineMs`) and actual elapsed time, without timer lag.
-The separate 60-second whole-write deadline starts before persistence. It bounds
-the caller's wait, reports an unknown outcome and stops the remaining apply;
-`pendingWrite` keeps the mutation latch until the owner settles. That deadline
-does not end the owner scope: the local budget controls its remaining refresh
-attempts. A late owner completion cannot replace the reported failure with success.
+The 60-second whole-write deadline starts before persistence. It bounds the
+caller's wait, reports an unknown outcome and stops the remaining apply;
+`pendingWrite` keeps the mutation latch until the owner settles. A submission
+that would start after the deadline elapsed on the clock is refused as not
+submitted, even before the deadline's timer callback runs. A late owner
+completion cannot replace the reported failure with success.
 
 ## Concurrency and terminal recovery
 

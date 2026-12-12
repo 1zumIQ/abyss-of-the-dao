@@ -358,36 +358,29 @@ describe('Workshop Tavern controller character scripts', () => {
     },
   );
 
-  it.each(['during editor refresh', 'after the host write'] as const)(
-    'accepts script startup changes to data and buttons %s', async (phase) => {
-      const { adapter, host, harness } = scriptHarness();
-      const initial = await capture(harness);
-      const id = managedScriptIds[0];
-      let release: (() => void) | null = null;
-      const startScript = () => {
-        // The new iframe starts, rewrites its own state and Helper's save is still in flight.
-        release = host.helper.holdSaves();
-        host.helper.replaceScriptData(id, { started: true });
-        host.helper.replaceScriptButtons(id, [{ name: 'Started', visible: false }]);
-      };
-      if (phase === 'during editor refresh') {
-        host.context.selectCharacterById.mockImplementation(async () => { startScript(); });
-      } else {
-        adapter.afterScriptMutation = startScript;
-      }
+  it('accepts script startup changes to data and buttons after the host write', async () => {
+    const { adapter, host, harness } = scriptHarness();
+    const initial = await capture(harness);
+    const id = managedScriptIds[0];
+    let release: (() => void) | null = null;
+    adapter.afterScriptMutation = () => {
+      // The new iframe starts, rewrites its own state and Helper's save is still in flight.
+      release = host.helper.holdSaves();
+      host.helper.replaceScriptData(id, { started: true });
+      host.helper.replaceScriptButtons(id, [{ name: 'Started', visible: false }]);
+    };
 
-      const result = await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_startup_01');
-      release!();
-      await host.helper.settle();
+    const result = await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_startup_01');
+    release!();
+    await host.helper.settle();
 
-      expect(result).toMatchObject({ type: 'result', partial: false });
-      expect(storedScripts(host)).toEqual([{
-        ...signedNativeScript(0, '1.0.0', id),
-        button: { enabled: true, buttons: [{ name: 'Started', visible: false }] },
-        data: { started: true },
-      }]);
-    },
-  );
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    expect(storedScripts(host)).toEqual([{
+      ...signedNativeScript(0, '1.0.0', id),
+      button: { enabled: true, buttons: [{ name: 'Started', visible: false }] },
+      data: { started: true },
+    }]);
+  });
 
   /**
    * Makes a change in Helper and waits until its settings watcher has put the

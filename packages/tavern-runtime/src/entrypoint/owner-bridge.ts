@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
 import { collectTavernHelperScriptIdsV1, inspectTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 
-import { runScopedHostRead, withHostReadDeadline } from '../host-operations/deadline';
+import { withHostReadDeadline } from '../host-operations/deadline';
 import {
   HOST_READ_TIMEOUT_MS,
   isMutationConflict,
@@ -80,8 +80,6 @@ import {
 } from './owner-host';
 
 const CHARACTER_EDITOR_JSON_SELECTOR = '#character_json_data';
-const CHARACTER_EDITOR_SYNC_BUDGET_MS = 30_000;
-const CHARACTER_EDITOR_SYNC_INTERVAL_MS = 100;
 
 const worldbookWriteOptionsSchema = z.strictObject({
   render: z.enum(['debounced', 'immediate']).optional(),
@@ -106,7 +104,6 @@ const requiredOwnerFunctions: readonly TavernFrameCapability[] = [
 
 const requiredOwnerContextFunctions: readonly TavernFrameCapability[] = [
   'getRequestHeaders',
-  'selectCharacterById',
   'reloadCurrentChat',
   'saveSettingsDebounced',
 ];
@@ -462,7 +459,7 @@ async function mutateWorkshopCharacterScripts(
       throw new WorkshopTavernHostError('target-scripts-not-writable',
         'Tavern Helper cannot activate the target without rejecting a stored script item');
     }
-    assertCharacterEditorRefreshAvailable(frame);
+    updateCharacterEditorExtension(frame, 'tavern_helper.scripts', target, false);
     await frame.mergeCharacterAttributes(
       mutation.target.avatar,
       { extensions: { tavern_helper: { scripts: target } } },
@@ -504,7 +501,8 @@ async function mutateWorkshopCharacterScripts(
         'Tavern Helper did not load the confirmed character scripts',
       );
     }
-    await synchronizeCharacterScriptEditor(write, frame, mutation.target, target);
+    // Still the task of the identity check above, so the form belongs to this card.
+    updateCharacterEditorExtension(frame, 'tavern_helper.scripts', target, true);
   });
 }
 
@@ -515,75 +513,79 @@ function characterEditorSynchronizationError(hostPhase: string): WorkshopTavernH
   ), { hostOperation: 'refreshCharacterEditor', hostPhase });
 }
 
-/** Waits on the write's clock; the wait and its timer end when the write does. */
-function pauseWrite(write: HostOperationScope, delayMs: number): Promise<void> {
-  return runScopedHostRead(write, { hostOperation: 'refreshCharacterEditor' }, (pause) => new Promise<void>((resolve) => {
-    const timer = write.timers.setTimeout(resolve, delayMs);
-    pause.defer(() => { write.timers.clearTimeout(timer); });
-  }));
+/**
+ * The character form's hidden card JSON. SillyTavern's native character save
+ * sends it as the base of the stored card, extensions included, so a later
+ * form save writes back whatever this field holds.
+ */
+function findCharacterEditorField(sourceWindow: Window): { value: string } {
+  const visited = new Set<Window>();
+  let candidate: Window | undefined = sourceWindow;
+  while (candidate !== undefined && !visited.has(candidate)) {
+    visited.add(candidate);
+    try {
+      const document = (candidate as Window & Record<string, unknown>).document;
+      if (isRecord(document) && typeof document.querySelector === 'function') {
+        const field: unknown = document.querySelector.call(document, CHARACTER_EDITOR_JSON_SELECTOR);
+        if (isRecord(field) && typeof field.value === 'string') return field as { value: string };
+      }
+      const parentWindow: Window | undefined = (candidate as Window & { parent?: Window }).parent;
+      candidate = parentWindow === candidate ? undefined : parentWindow;
+    } catch {
+      candidate = undefined;
+    }
+  }
+  throw characterEditorSynchronizationError('editor-unavailable');
 }
 
+/** The extension a character write replaces: scoped Regexes, or Tavern Helper's scripts. */
+type CharacterEditorExtension = 'regex_scripts' | 'tavern_helper.scripts';
+
 /**
- * Binding a Worldbook saves this form, so it must not retain the old scripts.
- * The local budget admits refresh attempts and their results; it does not
- * interrupt a native call. Await that call even after the budget expires.
- * The apply writer owns the separate whole-write deadline and keeps its
- * mutation latch until this owner promise settles. The attempts belong to
- * `write`: once it ends, no further attempt or wait starts, and a pending
- * wait rejects with its ending.
+ * Puts a confirmed extension value into the form's hidden card JSON, as
+ * SillyTavern's own `writeExtensionField` does, so a later native form save
+ * cannot restore the value it replaced. Only that value changes: visible
+ * fields and their drafts, Helper's variables and other extensions keep what
+ * the form holds. A form that already holds the value stays as it is. An
+ * empty form rebuilds the card without extensions, which only an empty value
+ * survives. Without `commit` the form is only checked, immediately before
+ * submission, so a form that cannot take the value stops the write first.
  */
-async function synchronizeCharacterScriptEditor(
-  write: HostOperationScope,
+function updateCharacterEditorExtension(
   frame: TavernFrame,
-  target: CharacterRegexTarget,
-  expected: readonly unknown[],
-): Promise<void> {
-  const currentCharacter = () => {
-    const current = getCurrentCharacterRegexState(frame);
-    if (!Object.is(current.characterId, target.sessionIndex) || current.avatar !== target.avatar) {
-      throw characterEditorSynchronizationError('character-identity');
-    }
-    return current.character;
-  };
-  const { timers } = write;
-  const syncStartedAt = timers.now();
-  const syncBudgetEndsAt = syncStartedAt + CHARACTER_EDITOR_SYNC_BUDGET_MS;
-  let hostPhase = 'editor-json';
-  while (timers.now() < syncBudgetEndsAt) {
-    write.throwIfEnded();
-    // Do not reselect a character the user has left while waiting.
-    currentCharacter();
-    // Native selection can return without refreshing while a chat save is busy.
-    await frame.selectCharacter(target.sessionIndex);
-    write.throwIfEnded();
-    if (timers.now() >= syncBudgetEndsAt) {
-      hostPhase = 'editor-refresh';
-      break;
-    }
-    const character = currentCharacter();
-    // Helper may save its parsed copy and script startup state during refresh.
-    if (!sameCharacterScriptsIgnoringRuntimeState(readCharacterScriptTrees(character), expected)) {
-      throw characterEditorSynchronizationError('character-scripts');
-    }
-    const active: unknown = frame.readScriptTrees('character');
-    if (!Array.isArray(active) || !sameCharacterScriptsIgnoringRuntimeState(active, expected)) {
-      throw characterEditorSynchronizationError('helper-scripts');
-    }
-    if (typeof character.json_data !== 'string'
-      || readCurrentCharacterEditorJsonData(frame.window) === character.json_data) return;
-    // Only a stale form is retryable; persistence and Helper activation stay outside this loop.
-    await pauseWrite(write, CHARACTER_EDITOR_SYNC_INTERVAL_MS);
+  extension: CharacterEditorExtension,
+  value: readonly unknown[],
+  commit: boolean,
+): void {
+  const field = findCharacterEditorField(frame.window);
+  if (field.value === '') {
+    if (value.length === 0) return;
+    throw characterEditorSynchronizationError('editor-json');
   }
-  // This elapsed-time check has no timeout timer whose lateness we could report.
-  throw Object.assign(new WorkshopTavernHostError(
-    'host-operation-timeout',
-    'SillyTavern character editor synchronization budget exhausted',
-  ), {
-    hostOperation: 'refreshCharacterEditor',
-    hostPhase,
-    deadlineMs: CHARACTER_EDITOR_SYNC_BUDGET_MS,
-    elapsedMs: Math.round(timers.now() - syncStartedAt),
-  });
+  let card: unknown;
+  try {
+    card = JSON.parse(field.value);
+  } catch {
+    // The parser's message can quote the card, so it is not kept as the cause.
+    throw characterEditorSynchronizationError('editor-json');
+  }
+  const data = isRecord(card) ? card.data : undefined;
+  const extensions: unknown = isRecord(data) ? data.extensions ?? {} : undefined;
+  if (!isRecord(card) || !isRecord(data) || !isRecord(extensions)) {
+    throw characterEditorSynchronizationError('editor-json');
+  }
+  let next: Record<string, unknown>;
+  if (extension === 'regex_scripts') {
+    if (sameHostValue(extensions.regex_scripts, value)) return;
+    next = { ...extensions, regex_scripts: value };
+  } else {
+    const settings: unknown = extensions.tavern_helper ?? {};
+    // An entry-list field would lose Helper's variables; the writer refuses it too.
+    if (!isRecord(settings)) throw characterEditorSynchronizationError('editor-json');
+    if (sameHostValue(settings.scripts, value)) return;
+    next = { ...extensions, tavern_helper: { ...settings, scripts: value } };
+  }
+  if (commit) field.value = JSON.stringify({ ...card, data: { ...data, extensions: next } });
 }
 
 /**
@@ -1185,23 +1187,81 @@ async function readPersistedCharacterForWrite(
   );
 }
 
-/** The stored character, once it holds the expected Regex collection. */
-async function confirmCharacterRegexPersistence(
-  write: HostOperationScope,
-  frame: TavernFrame,
-  avatar: string,
-  expected: readonly unknown[],
-): Promise<unknown> {
-  const persisted = await readPersistedCharacterForWrite(write, frame, avatar);
-  const regexes = readCharacterRegexesFromPayload(persisted);
-  const persistedExpected = toPersistedJsonValue(
-    expected,
-    'SillyTavern character persistence was not confirmed',
-  );
-  if (!sameHostValue(regexes, persistedExpected)) {
-    throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
+/**
+ * The stored Regex collection with a mutation applied, or a conflict when an
+ * addressed item is missing, duplicated or no longer the expected value. One
+ * pass indexes the collection; order and items without an ID stay as stored.
+ */
+function applyCharacterRegexMutation(
+  stored: readonly unknown[],
+  mutation: CharacterRegexMutation,
+): readonly unknown[] {
+  const incompatible = (): never => throwMutationConflict('Workshop character Regex mutation is incompatible');
+  const positions = new Map<unknown, number[]>();
+  stored.forEach((raw, index) => {
+    if (!isRecord(raw)) return;
+    const found = positions.get(raw.id);
+    if (found === undefined) positions.set(raw.id, [index]);
+    else found.push(index);
+  });
+  // An ID held twice is ambiguous, so no change may address it.
+  const positionOf = (id: string): number | undefined => {
+    const found = positions.get(id);
+    return found === undefined ? undefined : found.length === 1 ? found[0] : incompatible();
+  };
+  const next: unknown[] = [...stored];
+  const removed = new Set<number>();
+  for (const removal of mutation.removals) {
+    const index = positionOf(removal.id);
+    const existing = index === undefined ? undefined : stored[index] as Record<string, unknown>;
+    if (
+      existing === undefined
+      || existing.scriptName !== removal.scriptName
+      || !samePersistedHostValue(existing, removal.expected)
+    ) {
+      incompatible();
+    }
+    removed.add(index!);
   }
-  return persisted;
+  const appended: unknown[] = [];
+  for (const update of mutation.updates) {
+    const index = positionOf(update.id);
+    const existing = index === undefined ? undefined : stored[index] as Record<string, unknown>;
+    if (update.expected === null) {
+      if (existing !== undefined) {
+        throwMutationConflict('Workshop character Regex mutation is incompatible', 'target-exists');
+      }
+    } else if (
+      existing === undefined
+      || existing.scriptName !== update.expectedScriptName
+      || !samePersistedHostValue(existing, update.expected)
+    ) {
+      incompatible();
+    }
+    if (update.mode === 'merge' && existing === undefined) incompatible();
+    const replacement = {
+      ...(update.mode === 'merge' ? existing : undefined),
+      ...update.fields,
+      id: update.id,
+      scriptName: update.scriptName,
+    };
+    if (index === undefined) appended.push(replacement);
+    else next[index] = replacement;
+  }
+  const result = [...next.filter((_, index) => !removed.has(index)), ...appended];
+
+  const ordered = new Set<unknown>(mutation.managedOrderIds);
+  const byId = new Map<unknown, unknown>();
+  for (const raw of result) {
+    if (isRecord(raw) && ordered.has(raw.id)) byId.set(raw.id, raw);
+  }
+  if (byId.size !== ordered.size) incompatible();
+  let orderIndex = 0;
+  return result.map((raw) => {
+    if (!isRecord(raw) || !ordered.has(raw.id)) return raw;
+    const id = mutation.managedOrderIds[orderIndex++];
+    return id === undefined ? incompatible() : byId.get(id);
+  });
 }
 
 /**
@@ -1240,175 +1300,18 @@ function admitCharacterWriteAgainstHelperSaves(
   };
 }
 
-function assertCurrentCharacterEditorCanMutate(
-  character: Readonly<Record<string, unknown>>,
-): void {
-  const raw = character.json_data;
-  if (typeof raw === 'string') {
-    let decoded: unknown;
-    try {
-      decoded = JSON.parse(raw);
-    } catch (cause) {
-      throw new WorkshopTavernHostError(
-        'character-response-invalid',
-        'SillyTavern character editor state is unavailable',
-        { cause },
-      );
-    }
-    if (!isRecord(decoded)) {
-      throw new WorkshopTavernHostError(
-        'character-response-invalid',
-        'SillyTavern character editor state is unavailable',
-      );
-    }
-    return;
-  }
-  if (!isRecord(character.data)) {
-    throw new WorkshopTavernHostError(
-      'character-response-invalid',
-      'SillyTavern character editor state is unavailable',
-    );
-  }
-}
-
-function readCurrentCharacterEditorJsonData(sourceWindow: Window): string {
-  const visited = new Set<Window>();
-  let candidate: Window | undefined = sourceWindow;
-  while (candidate !== undefined && !visited.has(candidate)) {
-    visited.add(candidate);
-    try {
-      const document = (candidate as Window & Record<string, unknown>).document;
-      if (isRecord(document) && typeof document.querySelector === 'function') {
-        const field: unknown = document.querySelector.call(
-          document,
-          CHARACTER_EDITOR_JSON_SELECTOR,
-        );
-        if (isRecord(field) && typeof field.value === 'string') {
-          return field.value;
-        }
-      }
-      const parentWindow: Window | undefined = (
-        candidate as Window & { parent?: Window }
-      ).parent;
-      candidate = parentWindow === candidate ? undefined : parentWindow;
-    } catch {
-      candidate = undefined;
-    }
-  }
-  throw characterEditorSynchronizationError('editor-unavailable');
-}
-
-// Owner character writes bypass the editor form, so every write re-selects the
-// character before a native form save can restore the old card JSON.
-function assertCharacterEditorRefreshAvailable(frame: TavernFrame): void {
-  if (!frame.has('selectCharacterById')) {
-    throw new WorkshopTavernHostError(
-      'host-capability-unavailable',
-      'SillyTavern character refresh is unavailable',
-    );
-  }
-}
-
-function characterDataRegexScripts(data: unknown): unknown {
-  const extensions = isRecord(data) ? data.extensions : undefined;
-  return isRecord(extensions)
-    && Object.prototype.hasOwnProperty.call(extensions, 'regex_scripts')
-    ? extensions.regex_scripts
-    : [];
-}
-
-// Upstream SillyTavern exposes the full raw card text as characters[i].json_data
-// (a server-side non-standard extension); stripped or lazy-loaded records only
-// carry the parsed v2 card in data. Both views answer the same admission proofs.
-function readCharacterCardView(
-  character: Readonly<Record<string, unknown>>,
-): string | Record<string, unknown> | undefined {
-  const raw = character.json_data;
-  if (typeof raw === 'string') return raw;
-  const data = character.data;
-  return isRecord(data) ? data : undefined;
-}
-
-function parseCharacterJsonDataRegexScripts(raw: string): unknown {
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(raw);
-  } catch (cause) {
-    throw new WorkshopTavernHostError(
-      'character-response-invalid',
-      'SillyTavern character editor state was not synchronized',
-      { cause },
-    );
-  }
-  return isRecord(decoded) ? characterDataRegexScripts(decoded.data) : undefined;
-}
-
-function confirmCurrentCharacterRegexState(
-  frame: TavernFrame,
-  target: CharacterRegexTarget,
-  expected: readonly unknown[],
-): void {
-  const persistedExpected = toPersistedJsonValue(
-    expected,
-    'SillyTavern character Regex state was not synchronized',
-  );
-  const refreshed = getCurrentCharacterRegexState(frame);
-  if (
-    refreshed.characterId !== target.sessionIndex
-    || refreshed.avatar !== target.avatar
-    || !sameHostValue(withoutHostAssignedRegexIds(refreshed.regexes, persistedExpected), persistedExpected)
-  ) {
-    throw new WorkshopTavernHostError(
-      'character-response-invalid',
-      'SillyTavern character Regex state was not synchronized',
-    );
-  }
-
-  const refreshedCard = readCharacterCardView(refreshed.character);
-  const matchesPersistedRegexes = (regexes: unknown) => Array.isArray(regexes) && sameHostValue(regexes, persistedExpected);
-  // The live reader above treats a malformed collection as empty. Check its raw shape on stripped cards.
-  const cardMatches = typeof refreshedCard === 'string'
-    ? matchesPersistedRegexes(parseCharacterJsonDataRegexScripts(refreshedCard))
-    : refreshedCard !== undefined && Array.isArray(characterDataRegexScripts(refreshedCard));
-  if (!cardMatches) {
-    throw new WorkshopTavernHostError(
-      'character-response-invalid',
-      'SillyTavern character editor state was not synchronized',
-    );
-  }
-  const editorJsonData = readCurrentCharacterEditorJsonData(frame.window);
-  // A native edit rebuilds the card without scoped Regexes when the form has no JSON.
-  const editorMatches = typeof refreshedCard === 'string'
-    ? editorJsonData === refreshedCard
-    : matchesPersistedRegexes(editorJsonData === '' ? [] : parseCharacterJsonDataRegexScripts(editorJsonData));
-  if (!editorMatches) {
-    throw new WorkshopTavernHostError(
-      'character-response-invalid',
-      'SillyTavern character editor state was not synchronized',
-    );
-  }
-  const finalState = getCurrentCharacterRegexState(frame);
-  const finalEditorJsonData = readCurrentCharacterEditorJsonData(frame.window);
-  if (
-    finalState.characterId !== target.sessionIndex
-    || finalState.avatar !== target.avatar
-    || !sameHostValue(readCharacterCardView(finalState.character), refreshedCard)
-    || (typeof refreshedCard === 'string' && finalEditorJsonData !== refreshedCard)
-    || finalEditorJsonData !== editorJsonData
-    || !sameHostValue(withoutHostAssignedRegexIds(finalState.regexes, persistedExpected), persistedExpected)
-  ) {
-    throw new WorkshopTavernHostError(
-      'character-response-invalid',
-      'SillyTavern character editor state was not synchronized',
-    );
-  }
-}
-
 function otherCharacterRows(rows: readonly unknown[], characterId: string): readonly unknown[] {
   const name = workshopTavernCharacterLinkKey(characterId);
   return rows.filter(row => !isRecord(row) || row.name !== name);
 }
 
+/**
+ * The only writer of the current character's scoped Regexes. The collection
+ * is persisted, read back, loaded into SillyTavern's character memory and put
+ * into the editor form, so a later native form save keeps it. Re-rendering
+ * the chat with the new Regexes is the controller's, once the whole apply is
+ * verified.
+ */
 async function mutateWorkshopCharacterRegexes(
   write: HostOperationScope,
   frame: TavernFrame,
@@ -1418,196 +1321,60 @@ async function mutateWorkshopCharacterRegexes(
 ): Promise<void> {
   return withMutationSubmission(assertCanSubmit, async (onSubmissionStarted) => {
     const mutation = parseCharacterRegexMutation(input);
-    const initialState = getCurrentCharacterRegexState(frame);
-    const {
-      characterId,
-      avatar,
-      character,
-    } = initialState;
-    const regexes = withoutHostAssignedRegexIds(initialState.regexes, mutation.expectedRawRegexes);
-    if (
-      !Object.is(characterId, mutation.target.sessionIndex)
-      || avatar !== mutation.target.avatar
-      || !samePersistedHostValue(regexes, mutation.expectedRawRegexes)
-    ) {
-      throwMutationConflict('Workshop character Regex mutation is incompatible');
-    }
-    // An item without an ID cannot be a target, so it is only kept as stored.
-    const unaddressable = new Map<object, unknown>();
-    const currentRaw = (cloneHostValue(frame.window, regexes) as readonly unknown[]).map((raw) => {
-      if (isRecord(raw)) return raw as Record<string, unknown>;
-      const holder: Record<string, unknown> = {};
-      unaddressable.set(holder, raw);
-      return holder;
-    });
-
-    const removedIds = new Set<unknown>(mutation.removals.map(({ id }) => id));
-    for (const removal of mutation.removals) {
-      const matches = currentRaw.filter((raw) => (
-        raw.id === removal.id
-      ));
-      if (
-        matches.length !== 1
-        || matches[0]!.id !== removal.id
-        || matches[0]!.scriptName !== removal.scriptName
-        || !samePersistedHostValue(matches[0], removal.expected)
-      ) {
-        throwMutationConflict('Workshop character Regex mutation is incompatible');
-      }
-    }
-    const retainedRaw = currentRaw.filter((raw) => (
-      !removedIds.has(raw.id)
-    ));
-    for (const update of mutation.updates) {
-      const indexes = retainedRaw.flatMap((raw, index) => (
-        raw.id === update.id
-          ? [index]
-          : []
-      ));
-      if (indexes.length > 1) {
-        throwMutationConflict('Workshop character Regex mutation is incompatible');
-      }
-      const index = indexes[0] ?? -1;
-      const fields = cloneHostValue(frame.window, update.fields);
-      const existing = retainedRaw[index];
-      if (update.expected === null) {
-        if (
-          existing !== undefined
-        ) {
-          throwMutationConflict('Workshop character Regex mutation is incompatible', 'target-exists');
-        }
-      } else if (
-        existing === undefined
-        || existing.id !== update.id
-        || existing.scriptName !== update.expectedScriptName
-        || !samePersistedHostValue(existing, update.expected)
-      ) {
-        throwMutationConflict('Workshop character Regex mutation is incompatible');
-      }
-      if (update.mode === 'merge') {
-        if (existing === undefined) {
-          throwMutationConflict('Workshop character Regex mutation is incompatible');
-        }
-        retainedRaw[index] = {
-          ...existing,
-          ...fields,
-          id: update.id,
-          scriptName: update.scriptName,
-        };
-        continue;
-      }
-      const replacement = {
-        ...fields,
-        id: update.id,
-        scriptName: update.scriptName,
-      };
-      if (index < 0) {
-        retainedRaw.push(replacement);
-      } else {
-        retainedRaw[index] = replacement;
-      }
-    }
-
-    const orderedIds = new Set<unknown>(mutation.managedOrderIds);
-    const orderedRegexes = new Map(retainedRaw.flatMap((raw) => (
-      orderedIds.has(raw.id) ? [[raw.id, raw] as const] : []
-    )));
-    if (orderedRegexes.size !== orderedIds.size) {
-      throwMutationConflict('Workshop character Regex mutation is incompatible');
-    }
-    let orderIndex = 0;
-    const orderedRaw = retainedRaw.map((raw) => {
-      if (unaddressable.has(raw)) return unaddressable.get(raw);
-      if (!orderedIds.has(raw.id)) return raw;
-      const id = mutation.managedOrderIds[orderIndex++];
-      const ordered = id === undefined ? undefined : orderedRegexes.get(id);
-      if (ordered === undefined) {
-        throwMutationConflict('Workshop character Regex mutation is incompatible');
-      }
-      return ordered;
-    });
-    const persistedOrderedRaw = toPersistedJsonValue(
-      orderedRaw,
-      'SillyTavern character Regex data is incompatible',
-    );
-    if (!Array.isArray(persistedOrderedRaw)) {
-      throw new WorkshopTavernHostError(
-        'schema-invalid',
-        'SillyTavern character Regex data is incompatible',
-      );
-    }
-
-    assertCurrentCharacterEditorCanMutate(character);
-
-    const persistedCharacterBefore = await readPersistedCharacterForWrite(
-      write,
-      frame,
-      mutation.target.avatar,
-    );
-    const persistedBefore = readCharacterRegexesFromPayload(persistedCharacterBefore);
-    const expectedBefore = toPersistedJsonValue(
-      mutation.expectedRawRegexes,
-      'SillyTavern character persistence was not confirmed',
-    );
-    if (!sameHostValue(persistedBefore, expectedBefore)) {
-      throwMutationConflict('Workshop character Regex target changed');
-    }
-
-    const writeState = getCurrentCharacterRegexState(frame);
-    if (
-      !Object.is(writeState.characterId, mutation.target.sessionIndex)
-      || writeState.avatar !== mutation.target.avatar
-      || !samePersistedHostValue(
-        withoutHostAssignedRegexIds(writeState.regexes, mutation.expectedRawRegexes),
+    const sessionMatches = (state: ReturnType<typeof getCurrentCharacterRegexState>) => (
+      Object.is(state.characterId, mutation.target.sessionIndex)
+      && state.avatar === mutation.target.avatar
+      && samePersistedHostValue(
+        withoutHostAssignedRegexIds(state.regexes, mutation.expectedRawRegexes),
         mutation.expectedRawRegexes,
       )
-    ) {
+    );
+    if (!sessionMatches(getCurrentCharacterRegexState(frame))) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    assertCharacterEditorRefreshAvailable(frame);
-    if (!frame.has('reloadCurrentChat')) {
-      throw new WorkshopTavernHostError(
-        'host-capability-unavailable',
-        'SillyTavern character refresh is unavailable',
-      );
+    const expected = toPersistedJsonValue(
+      mutation.expectedRawRegexes,
+      'SillyTavern character Regex data is incompatible',
+    ) as readonly unknown[];
+    const target = toPersistedJsonValue(
+      applyCharacterRegexMutation(expected, mutation),
+      'SillyTavern character Regex data is incompatible',
+    ) as readonly unknown[];
+
+    const persistedBefore = await readPersistedCharacterForWrite(write, frame, mutation.target.avatar);
+    if (!sameHostValue(readCharacterRegexesFromPayload(persistedBefore), expected)) {
+      throwMutationConflict('Workshop character Regex target changed');
     }
-    assertCurrentCharacterEditorCanMutate(writeState.character);
-    const assertNoHelperSaveSince = admitCharacterWriteAgainstHelperSaves(
-      frame,
-      writeState,
-      persistedCharacterBefore,
-    );
+    const writeState = getCurrentCharacterRegexState(frame);
+    if (!sessionMatches(writeState)) {
+      throwMutationConflict('Workshop character Regex mutation is incompatible');
+    }
+    updateCharacterEditorExtension(frame, 'regex_scripts', target, false);
+    const assertNoHelperSaveSince = admitCharacterWriteAgainstHelperSaves(frame, writeState, persistedBefore);
     await frame.mergeCharacterAttributes(
       mutation.target.avatar,
-      { extensions: { regex_scripts: persistedOrderedRaw } },
+      { extensions: { regex_scripts: target } },
       { onSubmissionStarted },
     );
-    const persistedAfter = await confirmCharacterRegexPersistence(
-      write,
-      frame,
-      mutation.target.avatar,
-      persistedOrderedRaw,
-    );
+    const persistedAfter = await readPersistedCharacterForWrite(write, frame, mutation.target.avatar);
+    if (!sameHostValue(readCharacterRegexesFromPayload(persistedAfter), target)) {
+      throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
+    }
     await getOneCharacter(mutation.target.avatar);
     assertNoHelperSaveSince(persistedAfter);
-    const refreshedState = getCurrentCharacterRegexState(frame);
+    const loaded = getCurrentCharacterRegexState(frame);
     if (
-      !Object.is(refreshedState.characterId, mutation.target.sessionIndex)
-      || refreshedState.avatar !== mutation.target.avatar
-      || !sameHostValue(withoutHostAssignedRegexIds(refreshedState.regexes, persistedOrderedRaw), persistedOrderedRaw)
+      !Object.is(loaded.characterId, mutation.target.sessionIndex)
+      || loaded.avatar !== mutation.target.avatar
+      || !sameHostValue(withoutHostAssignedRegexIds(loaded.regexes, target), target)
     ) {
       throw new WorkshopTavernHostError(
         'character-response-invalid',
         'SillyTavern character Regex state was not synchronized',
       );
     }
-    await frame.selectCharacter(mutation.target.sessionIndex);
-    await frame.reloadChat();
-    confirmCurrentCharacterRegexState(
-      frame,
-      mutation.target,
-      persistedOrderedRaw,
-    );
+    // Still the task of the identity check above, so the form belongs to this card.
+    updateCharacterEditorExtension(frame, 'regex_scripts', target, true);
   });
 }
 
@@ -1978,16 +1745,37 @@ export function createWorkshopTavernOwnerBridge(
     ),
     rebindWorkshopCharacterWorldbooks: rebind,
   });
+  // The chat this bridge is re-rendering. Its change event is no chat change,
+  // so listeners would only read again what the verified apply just captured.
+  let ownReload: Readonly<{ characterId: unknown; chatId: unknown }> | null = null;
+  const readChat = () => ({
+    characterId: frame.readCurrentCharacterId(),
+    chatId: frame.has('getCurrentChatId') ? frame.readCurrentChatId() : undefined,
+  });
+  const isOwnReload = (): boolean => {
+    if (ownReload === null) return false;
+    const current = readChat();
+    return current.characterId === ownReload.characterId && current.chatId === ownReload.chatId;
+  };
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop chat listener must be a function');
     }
-    return subscribeTavernEvent(
-      timers,
-      events,
-      'chat_id_changed',
-      listener as (...args: unknown[]) => void,
-    );
+    return subscribeTavernEvent(timers, events, 'chat_id_changed', (...args: unknown[]) => {
+      if (!isOwnReload()) (listener as (...args: unknown[]) => void)(...args);
+    });
+  };
+  // Additive live ABI: once an apply that changed scoped Regexes is verified,
+  // its controller re-renders the chat so shown messages use them.
+  bridge.reloadWorkshopChat = async (expectedCharacterId: unknown): Promise<void> => {
+    const reload = Object.freeze(readChat());
+    if (reload.characterId == null || reload.characterId !== expectedCharacterId) return;
+    ownReload = reload;
+    try {
+      await frame.reloadChat();
+    } finally {
+      if (ownReload === reload) ownReload = null;
+    }
   };
   bridge.readCurrentBindingIdentity = () => {
     const character = frame.readCurrentCharacterId();
