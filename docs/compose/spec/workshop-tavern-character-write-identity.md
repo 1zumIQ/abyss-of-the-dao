@@ -12,7 +12,9 @@ Immediately before writing, reread context and require equal index type/value, e
 
 Post JSON to `/api/characters/merge-attributes`, targeting the captured avatar and changing only `data.extensions.regex_scripts`; require successful HTTP completion. Do not derive filenames from display names or fall back to iframe `writeExtensionField`.
 
-Read `/api/characters/get` using that same avatar as `avatar_url`. Normalize expected values using JSON persistence semantics and compare the entire stored Regex collection exactly. Only after confirmed write and readback may `reloadCurrentChat` synchronize memory. Non-2xx, invalid data or mismatch retains failure/partial-outcome semantics.
+Read `/api/characters/get` using that same avatar as `avatar_url`. Normalize expected values using JSON persistence semantics and compare the entire stored Regex collection exactly. Non-2xx, invalid data or mismatch retains failure/partial-outcome semantics.
+
+Only after confirmed write and readback does `getOneCharacter` load the card into memory, and the writer then puts the confirmed collection into the editor form's hidden `#character_json_data` card JSON, as SillyTavern's own `writeExtensionField` does, so a later native form save cannot restore the replaced collection. Only `regex_scripts` changes; the form's other fields and drafts stay. Immediately before submission the writer checks that the form can take the collection: an unreadable form, or an empty one for a non-empty collection, refuses the write before any request. The writer neither reselects the character nor reloads the chat. Once the whole apply is verified, the controller asks the owner's `reloadWorkshopChat` to re-render the current chat once, only if this apply wrote the Regex collection and the captured card is still current; a reload failure leaves the verified result as it is.
 
 ## Compatibility and verification
 

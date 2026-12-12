@@ -61,13 +61,13 @@ const noop = () => undefined;
 describe('Tavern frame capabilities', () => {
   it('probes fetch, context members and Helper functions by kind', () => {
     const { window } = tavernFrame(
-      { selectCharacterById: noop, extensionPrompts: {}, loadWorldInfo: 'not a function' },
+      { getRequestHeaders: noop, extensionPrompts: {}, loadWorldInfo: 'not a function' },
       { fetch: noop, eventOn: noop, getScriptTrees: {} },
     );
     const frame = connectTavernFrame(window);
 
     expect(frame.has('fetch')).toBe(true);
-    expect(frame.has('selectCharacterById')).toBe(true);
+    expect(frame.has('getRequestHeaders')).toBe(true);
     expect(frame.has('extensionPrompts')).toBe(true);
     expect(frame.has('loadWorldInfo')).toBe(false);
     expect(frame.has('reloadCurrentChat')).toBe(false);
@@ -141,14 +141,13 @@ describe('Tavern frame SillyTavern memory', () => {
     const context: HostRecord = {};
     const answers: HostRecord = { getCurrentChatId: 'chat-one', loadWorldInfo: { entries: {} } };
     for (const name of [
-      'getCurrentChatId', 'setExtensionPrompt', 'selectCharacterById', 'reloadCurrentChat',
+      'getCurrentChatId', 'setExtensionPrompt', 'reloadCurrentChat',
       'saveSettingsDebounced', 'loadWorldInfo',
     ]) context[name] = log.fn(name, () => answers[name]);
     const frame = connectTavernFrame(tavernFrame(context).window);
 
     expect(frame.readCurrentChatId()).toBe('chat-one');
     frame.writeExtensionPrompt('key', 'text', -1, 0, true);
-    await frame.selectCharacter('3');
     await frame.reloadChat();
     frame.scheduleSettingsSave();
     await expect(frame.loadWorldbook('book')).resolves.toEqual({ entries: {} });
@@ -156,7 +155,6 @@ describe('Tavern frame SillyTavern memory', () => {
     expect(log.calls.map(({ name, receiver, args }) => [name, receiver, ...args])).toEqual([
       ['getCurrentChatId', context],
       ['setExtensionPrompt', context, 'key', 'text', -1, 0, true],
-      ['selectCharacterById', context, '3', { switchMenu: false }],
       ['reloadCurrentChat', context],
       ['saveSettingsDebounced', context],
       ['loadWorldInfo', context, 'book'],
