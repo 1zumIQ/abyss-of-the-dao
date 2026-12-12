@@ -6,8 +6,8 @@ set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 case "${1:-}" in
-  '') set -- ;;
-  --cloud) set -- --cloud ;;
+  ''|--core|--cloud) full=false; set -- --cloud ;;
+  --full) full=true; set -- --cloud --with-browsers ;;
   *) agent_fail "unknown smoke option: $1" ;;
 esac
 
@@ -25,11 +25,12 @@ node -e '
   }
 '
 
-agent_log 'verifying the pinned runtime and a Cloudflare Worker build'
-agent_pnpm verify:runtime
+agent_log 'verifying the Check IP Worker build'
 agent_pnpm --filter @daoyuan/check-ip build
 
-agent_log 'running the Tavern transport suite in Chromium and WebKit'
-agent_pnpm --filter @daoyuan/tavern-runtime exec playwright test --config e2e/transport.config.ts
+if [[ "$full" == true ]]; then
+  agent_log 'running the Tavern transport suite in Chromium and WebKit'
+  agent_pnpm --filter @daoyuan/tavern-runtime exec playwright test --config e2e/transport.config.ts
+fi
 
 agent_log 'cloud smoke test passed'

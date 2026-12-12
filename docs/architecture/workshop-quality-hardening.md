@@ -20,7 +20,7 @@ Bounded browser JSON/RSC aggregate, draft/image/quota/archive/Index/closure/snap
 
 ## Verification
 
-Narrow observable behavior/security/data-integrity tests precede full check. Full `pnpm check` covers typecheck/lint/unit/Resolver/Workers/complete graph. Database schema/current-lineage/rebaseline verification runs explicitly and nondestructively; migrated SQL/baseline remains immutable. The default `build:cloudflare` validates emitted static client dependency closures and Worker constraints; Cloudflare production fixtures cover HTTP and browser behavior. `verify:local` additionally runs audit, drift and browser navigation, and is enforced by pre-push with full final exit status.
+Narrow observable behavior/security/data-integrity tests precede full check. Full `pnpm check` covers typecheck/lint/unit/Resolver/Workers/complete graph. Database schema/current-lineage/rebaseline verification runs explicitly and nondestructively; migrated SQL/baseline remains immutable. The default `build:cloudflare` validates emitted static client dependency closures and Worker constraints; Cloudflare production fixtures cover HTTP and browser behavior. `verify:local` additionally runs audit, drift and browser navigation. [CI](../operations/ci.md) runs the corresponding checks on separate runners.
 
 Browser acceptance covers Cookie/OAuth on real main origin, exact framework history/RSC, mobile focus/keyboard/layout, private upload/download, reviewed publication/retry/cache/Queue, and real Tavern install/partial recovery. Fixture/unit/build success is not actual provider/device/deployment evidence. Store only safe finite failure identifiers; expected errors remain local and user-consented raw-error reporting has a final privacy gate.
 

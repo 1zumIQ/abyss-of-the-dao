@@ -20,6 +20,7 @@ import {
 import {
   decodePublicRouteRegistryFixture,
 } from '../../http/public-route-registry-fixture-file';
+import { createSignedPublicRouteRegistryFixture } from '../../http/public-route-registry-fixture';
 import {
   verifyAuthoringDocuments,
   verifyDisabledWorkshopResponse,
@@ -34,7 +35,11 @@ import {
 } from './fixture-contract';
 
 const HOST = '127.0.0.1';
-const PORT = Number(new URL(CLOUDFLARE_PREVIEW_ORIGIN).port);
+// Wiki's proxy and cross-zone tests use the local Workshop port. Give them
+// the same isolated Worker as the browser fixture, without a Preview account.
+const forWiki = process.argv.includes('--wiki');
+const previewOrigin = forWiki ? 'http://127.0.0.1:3001' : CLOUDFLARE_PREVIEW_ORIGIN;
+const PORT = Number(new URL(previewOrigin).port);
 const BUILD_PUBLIC_SITE_ORIGIN = 'https://workshop-preview-e2e.invalid';
 const projectRoot = resolve(import.meta.dirname, '../../../..');
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -132,7 +137,7 @@ async function writeLocalWranglerConfig(
       bucket_name: 'daoyuan-workshop-e2e-private',
     }],
     vars: {
-      DAOYUAN_AUTH_ORIGIN: CLOUDFLARE_PREVIEW_ORIGIN,
+      DAOYUAN_AUTH_ORIGIN: previewOrigin,
       DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(32, 0x41).toString('base64'),
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: fixture.trustedPublicKeyRegistry,
@@ -141,7 +146,7 @@ async function writeLocalWranglerConfig(
       DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID: 'fixture-access-key-id',
       DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY: 'fixture-secret-access-key',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-      PUBLIC_SITE_ORIGIN: CLOUDFLARE_PREVIEW_ORIGIN,
+      PUBLIC_SITE_ORIGIN: previewOrigin,
     },
   };
   await writeFile(
@@ -155,8 +160,9 @@ async function writeLocalWranglerConfig(
 // Miniflare uses the generated Wrangler configuration and real production modules.
 // Its outbound service supplies signed immutable objects to server fetches as well
 // as browser tests, without contacting a remote Registry or adding runtime hooks.
-const fixturePath = requiredFixturePath();
-const fixture = decodePublicRouteRegistryFixture(await readFile(fixturePath, 'utf8'));
+const fixture = forWiki
+  ? await createSignedPublicRouteRegistryFixture({ directoryPackageCount: 13 })
+  : decodePublicRouteRegistryFixture(await readFile(requiredFixturePath(), 'utf8'));
 const localConfigDirectory = await mkdtemp(join(tmpdir(), 'daoyuan-cloudflare-runtime-'));
 const localConfigPath = resolve(localConfigDirectory, 'wrangler.json');
 let enabled: Miniflare | undefined;
@@ -238,6 +244,13 @@ try {
   await verifyAuthoringDocuments(origin);
   if (indexReads === 0 || unexpectedRequests.length > 0) {
     throw new Error(`Registry fixture reads failed: index=${indexReads}, unexpected=${unexpectedRequests.join(', ')}`);
+  }
+  if (forWiki) {
+    // The browser fetches the signed index separately from Miniflare. Share
+    // only those public bytes for the lifetime of this isolated server.
+    const indexPath = join(localConfigDirectory, 'index.json');
+    await writeFile(indexPath, fixture.indexBytes);
+    process.stdout.write(`Wiki registry index ${new URL(fixture.indexPathname, fixture.contentBaseUrl)} ${indexPath}\n`);
   }
   process.stdout.write('Cloudflare public HTTP semantics verified (enabled, disabled, signed Registry, shared cache, public page ISR, documents).\n');
   await new Promise<void>((resolvePromise) => {

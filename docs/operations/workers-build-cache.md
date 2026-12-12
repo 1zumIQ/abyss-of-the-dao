@@ -8,32 +8,34 @@ output cache does not support this Vinext project.
 ## Admission and ownership
 
 Wiki and Workshop Workers Builds use the same cache service. The `dev-cf`
-Preview builds share a namespace and signature key; Production uses its own
-namespace. No artifact promotion service or branch-specific cache is needed.
+Preview builds share a namespace and signature key with trusted CI. Production
+uses its own namespace and credentials. [CI cache access](./ci.md#remote-cache) uses the same service. No artifact promotion service or branch-specific cache is needed.
 
 | Build path | Namespace | Access |
 | --- | --- | --- |
-| Wiki/Workshop `dev-cf` | `daoyuan-workers-preview` | Read/write, shared signature key |
-| Wiki/Workshop `main-cf` | `daoyuan-workers-production` | Read/write, same signature key |
-| Local development/builds and GitHub CI | None | Existing local cache only |
+| Wiki/Workshop `dev-cf` | `daoyuan-ci` | Read/write, CI team signing key |
+| Wiki/Workshop `main-cf` | `daoyuan-workers-production` | Read/write, Production signing key |
+| GitHub Actions | `daoyuan-ci` | Write on trusted pushes and merge groups, read on pull requests |
+| Local and cloud agent Turbo tasks | `daoyuan-ci` | Read only with explicit configuration |
 | Check IP and Notification Worker | None | No remote-cache credentials provisioned |
 
 All existing Wiki/Workshop build triggers receive `TURBO_API`, `TURBO_TEAM`,
 `WORKERS_BUILD_CACHE_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`. The endpoint
-is `https://turbo-cache.example.com`. These are plain build
-variables. The cache Worker also receives its `TURBO_TOKEN` as a plain variable.
+is `https://turbo-cache.example.com`. The Worker retains its original `TURBO_TOKEN`
+for Production. Preview triggers keep the writer and signing key in encrypted build variables. The [authorization patch](../../tooling/turbo-cache/README.md)
+adds two dedicated CI secrets and limits them to the shared CI team.
 
 The shared `@daoyuan/workers-builds/cache` entrypoint enables remote access only
 with `WORKERS_CI=1` and all four cache variables. Each App's build entrypoint
 already validates the explicit `preview|production` target. The helper maps
 `WORKERS_BUILD_CACHE_TOKEN` to `TURBO_TOKEN` for Turbo only.
 Other invocations use the existing local cache and remove remote credentials.
-Turbo verifies artifact signatures on download. Do not put cache credentials in
-local env files, GitHub Actions, application bindings or client configuration.
+Turbo verifies artifact signatures on download. Keep Production build credentials out of
+local files, GitHub Actions, application bindings and client configuration.
 
 The Platform/deployment tooling owner maintains the Worker, bucket, retention
 and build variables. Application delivery remains owned by the existing App
-build entrypoints. GitHub CI and local builds keep their existing disk caches.
+build entrypoints. Root Turbo commands can use the shared cache independently of this wrapper.
 
 ## Cached work and invalidation
 
@@ -49,9 +51,9 @@ client/server JavaScript, assets, manifests, `BUILD_ID`, Wrangler configuration
 and the source maps needed by the later Sentry preparation. Vinext does not
 provide a persistent incremental compiler cache here; reuse is of a complete
 compilation result. Its generated build ID stays with those exact bytes.
-Locally, the pre-push `pnpm test:e2e:wiki-built-cache` runs the same Wiki task
-with `CLOUDFLARE_ENV=preview` before its built-cache suite, with the local
-cache only.
+The local `pnpm test:e2e:wiki-built-cache` runs the same Wiki task
+with `CLOUDFLARE_ENV=preview` before its built-cache suite. Local commands
+use disk caching by default and can opt into remote reads.
 
 The task hashes application production sources/configuration, the workspace
 dependency source closure through `transit` and its stylesheets through
@@ -94,8 +96,8 @@ The deployed upstream revision is
 [`fdbf76b8eedb1575aea7abd56e74b6568218212b`](https://github.com/AdiRishi/turborepo-remote-cache-cloudflare/tree/fdbf76b8eedb1575aea7abd56e74b6568218212b)
 (API 5.1.0). The repository records the deployment overrides in
 [`tooling/turbo-cache/wrangler.jsonc`](../../tooling/turbo-cache/wrangler.jsonc).
-Use that file as the upstream `apps/api/wrangler.jsonc`, install its frozen
-lockfile, build, then run its API deployment command. The upstream generates
+Follow the [patched build instructions](../../tooling/turbo-cache/README.md#rebuild-and-verify)
+to preserve CI authorization and existing variables during deployment. The upstream generates
 the final Worker entrypoint, asset bindings and daily cleanup cron. No D1
 dashboard-statistics database is provisioned.
 
@@ -109,9 +111,8 @@ caches; that local size limit is not an R2 bucket quota.
 The bucket has no public domain. Requests to the artifact API require the
 bearer secret; the upstream static dashboard shell is public but no statistics
 database is bound. Keep the service independent of application deployments.
-For token rotation, replace the Worker's `TURBO_TOKEN` variable and every existing
-Wiki/Workshop trigger's `WORKERS_BUILD_CACHE_TOKEN` together. Keep the shared
-signature key in step across those triggers; rotating it makes older signatures
+Rotate each Worker credential with just its authorized consumers. Keep the
+signature key in step within each team. Rotating it makes older signatures
 miss and rebuild.
 To disable the integration, remove the four variables from the affected triggers.
 Existing builds continue correctly without the service.

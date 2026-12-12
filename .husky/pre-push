@@ -1,5 +1,0 @@
-unset GIT_DIR
-# Browser tests retry a failure once here and report it as flaky; a real
-# regression fails both attempts. Other runs keep failing at once.
-export DAOYUAN_BROWSER_RETRIES=1
-pnpm verify:local

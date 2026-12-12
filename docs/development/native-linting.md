@@ -215,12 +215,12 @@ visitors and diagnostic events still run; only the unused clone and printed
 Babel output are skipped. See [Babel's options](https://babeljs.io/docs/options#cloneinputast).
 Remove this patch when the upstream lint path skips these same unused steps.
 
-## Push smoke verification
+## Full smoke verification
 
-`tooling/verification/tests/native-lint.smoke.test.ts` retains the 12 native,
+`tooling/verification/tests/native-lint.smoke.test.ts` covers native,
 residual and compiler integration contracts. The regular verification unit
-suite excludes it, so `pnpm check` does not run it in CI. `pnpm verify:local`,
-called by the pre-push hook, runs `pnpm test:smoke:native-lint` as its final
+suite excludes it, so `pnpm check` does not run it in CI. `pnpm verify:local`
+runs `pnpm test:smoke:native-lint` as its final
 step, serially after the other verification completes. The smoke command also
 runs directly from the repository root through Turbo, with one task at a time.
 Its cache inputs include the verification workspace, lint and compiler

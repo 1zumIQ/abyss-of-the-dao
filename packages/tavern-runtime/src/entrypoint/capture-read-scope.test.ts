@@ -934,6 +934,8 @@ describe('Workshop Tavern capture read scope', () => {
     const names = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth']
       .map((name) => `DaoYuan Workshop · ${name}`);
     const pending = new Map<string, () => void>();
+    let announceFirstBatch!: () => void;
+    const firstBatch = new Promise<void>((resolve) => { announceFirstBatch = resolve; });
     const completed: string[] = [];
     let active = 0;
     let maximumActive = 0;
@@ -943,7 +945,10 @@ describe('Workshop Tavern capture read scope', () => {
       const name = String(body.name);
       active += 1;
       maximumActive = Math.max(maximumActive, active);
-      if (!released) await new Promise<void>((resolve) => { pending.set(name, resolve); });
+      if (!released) await new Promise<void>((resolve) => {
+        pending.set(name, resolve);
+        if (pending.size === 4) announceFirstBatch();
+      });
       active -= 1;
       completed.push(name);
     } });
@@ -954,8 +959,8 @@ describe('Workshop Tavern capture read scope', () => {
     }
     const scan = tavern.adapter.createReadScope().scanOwnership();
     try {
-      await vi.waitFor(() => expect(pending.size).toBe(4), { timeout: 500 });
-      expect(maximumActive).toBeLessThanOrEqual(4);
+      await Promise.race([firstBatch, scan]);
+      expect([...pending.keys()]).toEqual(names.slice(0, 4));
     } finally {
       released = true;
       for (const release of [...pending.values()].reverse()) release();
@@ -964,8 +969,7 @@ describe('Workshop Tavern capture read scope', () => {
     expect((await scan).ownershipWorldbooks.map(({ name }) => name)).toEqual(names);
     expect(completed.slice(0, 4)).toEqual(names.slice(0, 4).reverse());
     expect(new Set(completed)).toEqual(new Set(names));
-    expect(maximumActive).toBeGreaterThan(1);
-    expect(maximumActive).toBeLessThanOrEqual(4);
+    expect(maximumActive).toBe(4);
     expect(tavern.writes).toEqual([]);
   });
 
