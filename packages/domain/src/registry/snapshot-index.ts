@@ -1,8 +1,6 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import {
-  WORKSHOP_DLC_PACKAGE_ID_PATTERN,
-  WORKSHOP_MOD_PACKAGE_ID_PATTERN,
   isWorkshopPackageIdOfPublisher,
   workshopPublisherIdOf,
 } from '@daoyuan/content/workshop-identity';
@@ -19,7 +17,7 @@ import {
   cardManifestDataSchemaV1,
   type CardManifestDataV1,
 } from '@daoyuan/domain/card-manifest';
-import { assertStrictJson, canonicalJsonByteLength } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import {
   lowerDownlevelExactly,
   lowestRepresentableDownlevel,
@@ -72,7 +70,6 @@ import {
 } from './snapshot-common';
 import { REGISTRY_INDEX_MAX_CANONICAL_BYTES, registrySha256Schema } from './authority';
 import {
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   REGISTRY_INDEX_MAX_CARD_MANIFESTS,
   REGISTRY_INDEX_MAX_PACKAGES,
   REGISTRY_INDEX_MAX_RELATION_EDGES,
@@ -378,7 +375,6 @@ export const registryIndexWireSchemaV3 = createRegistryLosslessCanonicalWireSche
 );
 export type RegistryAvailablePackageV3 = z.infer<typeof registryAvailablePackageSchemaV3>;
 export type RegistryPackageV3 = z.infer<typeof registryPackageSchemaV3>;
-type RegistryIndexWireV3 = z.infer<typeof registryIndexWireSchemaV3>;
 
 /**
  * Current release counts: one `<kind>Entries` count per current kind, and the
@@ -489,7 +485,6 @@ export const registryIndexWireSchemaV2 = createRegistryLosslessCanonicalWireSche
 export type RegistryAvailablePackageReleaseV2 = z.infer<typeof registryAvailablePackageReleaseSchemaV2>;
 export type RegistryAvailablePackageV2 = z.infer<typeof registryAvailablePackageSchemaV2>;
 type RegistryPackageV2 = z.infer<typeof registryPackageSchemaV2>;
-type RegistryIndexWireV2 = z.infer<typeof registryIndexWireSchemaV2>;
 export function normalizeRegistryPackageV1(pkg: RegistryPackageV1): RegistryPackageV2 {
   return pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map(release => ({ ...release, counts: {...release.counts, openingPresets: 0} })) };
 }
@@ -1108,7 +1103,6 @@ export type RegistryAvailablePackageV1 = z.infer<
   typeof registryAvailablePackageSchemaV1
 >;
 export type RegistryPackageV1 = z.infer<typeof registryPackageSchemaV1>;
-type RegistryIndexWireV1 = z.infer<typeof registryIndexWireSchemaV1>;
 export type RegistryIndexWireSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6;
 export type RegistryIndex = Omit<RegistryIndexCurrentObject, 'openingDirectory'> & { openingDirectory: RegistryIndexCurrentObject['openingDirectory'] | null };
 type DecodedRegistryIndex = Readonly<{
@@ -1153,145 +1147,12 @@ function requireRegistryIndexSchemaVersion(input: unknown): number {
   return probe.schemaVersion;
 }
 
-function decodeRegistryIndexPersistedWire(input: unknown): RegistryIndexWireV1 | RegistryIndexWireV2 | RegistryIndexWireV3 | RegistryIndexWireV4 | RegistryIndexWireV5 | RegistryIndexWireV6 {
-  const parsed = registryIndexPersistedWireSchema.safeParse(input);
-  if (parsed.success) return parsed.data;
-
-  const schemaVersion = requireRegistryIndexSchemaVersion(input);
-  if (
-    schemaVersion !== 1 && schemaVersion !== 2 && schemaVersion !== 3 && schemaVersion !== 4
-    && schemaVersion !== 5 && schemaVersion !== RegistryIndexSchemaVersion
-  ) {
-    throw new UnsupportedRegistryWireSchemaVersionError(
-      'registry-index',
-      schemaVersion,
-    );
-  }
-  return registryIndexPersistedWireSchema.parse(input);
-}
-
-// Only call on strict JSON (or a parsed, authenticated wire). Each compact
-// record must account for every own member before it can bypass the wire schema.
-function wireRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-const compactReleaseFields = new Set(Object.keys(registryReleaseCompactSchemaV6.shape));
-const compactPackageFields = new Set(Object.keys(registryPackageSchemaV4.options[1].shape));
-const countKeysByVersion = new Map<number, Set<string>>(WORKSHOP_ENTRY_CONTENT_VERSIONS.map(version =>
-  [version, new Set(workshopEntryKindsAt(version).map(kind => `${kind}Entries`))]));
-
-function compactIdentity(value: unknown, maxBytes = Number.MAX_SAFE_INTEGER) {
-  if (!wireRecord(value) || Object.keys(value).length !== 2
-    || !Object.hasOwn(value, 'sha256') || !Object.hasOwn(value, 'byteLength')
-    || typeof value.sha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(value.sha256)
-    || typeof value.byteLength !== 'number' || !Number.isSafeInteger(value.byteLength)
-    || value.byteLength < 1 || value.byteLength > maxBytes) return;
-  return { sha256: value.sha256, byteLength: value.byteLength };
-}
-
-function checkedText(schema: z.ZodType<string>) {
-  const checked = new Set<string>();
-  return (value: unknown): value is string => {
-    if (typeof value !== 'string') return false;
-    if (checked.has(value)) return true;
-    if (!/^[\p{ASCII}]*$/u.test(value) || !schema.safeParse(value).success) return false;
-    checked.add(value);
-    return true;
-  };
-}
-
-function createReleaseDecoder(version: 4 | 5 | 6) {
-  const validVersion = checkedText(packageVersionSchema);
-  const validTitle = checkedText(packageTitleSchema);
-  const validSummary = checkedText(packageSummarySchema);
-  const validDate = checkedText(registryReleasePresentationShapeV1.publishedAt);
-  const validRange = checkedText(registryRelationMapSchemaV1.valueType);
-  const targets = new Set<string>();
-  function relations(value: unknown, packageId: string): Record<string, string> | undefined {
-    if (value === undefined) return {};
-    if (!wireRecord(value)) return;
-    const result: Record<string, string> = {};
-    for (const key of Object.keys(value)) {
-      const range = value[key];
-      if (key === packageId || !validRange(range)) return;
-      if (!targets.has(key)) {
-        // The owning map also checks the target namespace. Zod may strip a
-        // reserved record key, so require the singleton to survive parsing.
-        const parsed = registryRelationMapSchemaV1.safeParse({ [key]: range });
-        if (!parsed.success || !Object.hasOwn(parsed.data, key)) return;
-        targets.add(key);
-      }
-      result[key] = range;
-    }
-    return result;
-  }
-
-  return (raw: unknown, packageId: string, recordId: string): RegistryAvailablePackageReleaseV6 | undefined => {
-    if (!wireRecord(raw) || !Object.keys(raw).every(key => compactReleaseFields.has(key))
-      || !validVersion(raw.version) || !validTitle(raw.displayName) || !validSummary(raw.summary)
-      || !validDate(raw.publishedAt) || !wireRecord(raw.counts)) return;
-    const availability = raw.availability ?? 'available';
-    if (raw.availability === null || (availability !== 'available' && availability !== 'yanked')) return;
-    const contentVersion = raw.contentVersion === undefined ? 1 : raw.contentVersion;
-    if (typeof contentVersion !== 'number' || (raw.contentVersion !== undefined && (version === 4
-      || !Number.isSafeInteger(contentVersion) || contentVersion < 2))) return;
-
-    const counts = { ...emptyEntryCounts, styles: 0, assets: 0, openingPresets: 0, dependencies: 0, conflicts: 0 };
-    let entries = 0;
-    for (const key of Object.keys(raw.counts)) {
-      const n = raw.counts[key];
-      if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < (version === 4 ? 0 : 1)) return;
-      if (key === 'openingPresets') {
-        if (n > OPENING_PRESETS_PER_PACKAGE) return;
-      } else if (key !== 'styles' && key !== 'assets') {
-        if (!registryEntryCountKeyPattern.test(key)) return;
-        const kinds = countKeysByVersion.get(contentVersion);
-        if (kinds && !kinds.has(key)) return;
-        entries += n;
-      }
-      (counts as Record<string, number>)[key] = n;
-    }
-    if (!entries && !counts.openingPresets) return;
-    const dependencies = relations(raw.dependencies, packageId);
-    const conflicts = relations(raw.conflicts, packageId);
-    if (!dependencies || !conflicts) return;
-    counts.dependencies = Object.keys(dependencies).length;
-    const conflictKeys = Object.keys(conflicts);
-    counts.conflicts = conflictKeys.length;
-    if ((entries > 0 && counts.dependencies === 0) || conflictKeys.some(key => Object.hasOwn(dependencies, key))) return;
-    const artifact = compactIdentity(raw.artifact);
-    const document = compactIdentity(raw.releaseDocument, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES);
-    if (!artifact || !document) return;
-    const tags = raw.tags === undefined ? [] : workshopPackageTagsSchema.safeParse(raw.tags).data;
-    if (!tags) return;
-    const directory = `packages/${recordId}/releases/${raw.version}`;
-    // Both path segments are validated by their owning wire schemas above.
-    let thumbnail: RegistryAvailablePackageReleaseV6['thumbnail'] = null;
-    if (raw.thumbnail !== undefined && raw.thumbnail !== null) {
-      const parsed = (version === 6 ? registryThumbnailCompactSchemaV6 : registryThumbnailSchemaV4).safeParse(raw.thumbnail);
-      if (!parsed.success) return;
-      const { sha256, byteLength, width, height, blurDataURL } = parsed.data;
-      const pathname = 'pathnameVersion' in parsed.data && parsed.data.pathnameVersion === 2
-        ? buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId: recordId, sha256 })
-        : `${directory}/assets/${sha256}.webp`;
-      thumbnail = { sha256, byteLength, width, height, blurDataURL, pathname, mediaType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE };
-    }
-    return {
-      version: raw.version, displayName: raw.displayName, summary: raw.summary, availability, publishedAt: raw.publishedAt,
-      tags, dependencies, conflicts, contentVersion, counts,
-      artifact: { ...artifact, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
-      releaseDocument: { ...document, mediaType: 'application/json', pathname: `${directory}/release-document.json` },
-      thumbnail,
-    };
-  };
-}
-
-const cardSequence = z.custom<RegistryIndexCurrentObject['cardManifests']>().superRefine((cardManifests, context) => {
-  addRegistryIndexIssues({ cardManifests, packages: [] }, context);
-});
-
-const compactIndexShape = z.discriminatedUnion('schemaVersion', [
+// On read, expand compact packages once and check their catalog semantics
+// on the result. The compact schemas have already validated their fields.
+const indexReadShape = z.discriminatedUnion('schemaVersion', [
+  registryIndexObjectSchemaV1,
+  registryIndexObjectSchemaV2,
+  registryIndexObjectSchemaV3,
   registryIndexCompactSchemaV4.extend({
     packages: z.array(z.union([registryPackageSchemaV4.options[1], registryPackageSchemaV4.options[0], registryPackageSchemaV4.options[2]])).max(REGISTRY_INDEX_MAX_PACKAGES),
   }),
@@ -1320,103 +1181,9 @@ const compactCatalogSemantics = z.custom<RegistryIndexCurrentObject>().superRefi
   addRegistryIndexIssues(index, context);
 });
 
-function tryDecodeCompactIndex(input: unknown, canonicalBytesVerified: boolean): DecodedRegistryIndex | undefined {
-  if (!wireRecord(input)) return;
-  const version: unknown = Object.getOwnPropertyDescriptor(input, 'schemaVersion')?.value;
-  if (version !== 4 && version !== 5 && version !== 6) return;
-  if (!canonicalBytesVerified) {
-    try {
-      if (canonicalJsonByteLength(input) > REGISTRY_INDEX_MAX_CANONICAL_BYTES) return;
-    } catch { return; }
-  }
-  return decodeAdmittedCompact(input, version) ?? decodeCompactWithSchema(input, version);
-}
-
-// The existing compact schema path handles Unicode and other non-specialized
-// shapes. Full historical parsing remains the authority for failures.
-function decodeCompactWithSchema(input: unknown, version: 4 | 5 | 6): DecodedRegistryIndex | undefined {
-  const compact = compactIndexShape.safeParse(input);
-  if (!compact.success || !sameParsedJson(input, compact.data)) return;
-  const current = expandRegistryIndexV6(compact.data);
-  if (version === 4 && current.cardManifests.some(card => !registryCardManifestSchemaV1.safeParse(card).success)) return;
-  if (!compactCatalogSemantics.safeParse(current).success) return;
-  return Object.freeze({ sourceSchemaVersion: version, current });
-}
-
-function decodeAdmittedCompact(input: Record<string, unknown>, version: 4 | 5 | 6): DecodedRegistryIndex | undefined {
-  if (Object.keys(input).length !== 4 || !Array.isArray(input.packages)
-    || input.packages.length > REGISTRY_INDEX_MAX_PACKAGES) return;
-  const compactSchema = version === 4 ? registryIndexCompactSchemaV4 : registryIndexCompactSchemaV6;
-  const cards = compactSchema.shape.cardManifests.safeParse(input.cardManifests);
-  const directory = compactSchema.shape.openingDirectory.safeParse(input.openingDirectory);
-  if (!cards.success || !directory.success || !sameParsedJson(input.cardManifests, cards.data)
-    || !sameParsedJson(input.openingDirectory, directory.data)) return;
-  const cardManifests = cards.data.map(expandRegistryCardManifest);
-  if (cardManifests.some(card => !(version === 4 ? registryCardManifestSchemaV1 : cardManifestDataSchemaV1).safeParse(card).success)) return;
-
-  if (!cardSequence.safeParse(cardManifests).success) return;
-  const decodeRelease = createReleaseDecoder(version);
-  const publishers = new Map<string, { currentDisplayName: string; currentAvatarUrl: string | null }>();
-  let releaseCount = 0;
-  let relationCount = 0;
-  let previousId = '';
-  const packages: RegistryPackageV6[] = [];
-  for (const raw of input.packages as unknown[]) {
-    if (!wireRecord(raw) || typeof raw.packageId !== 'string' || !Array.isArray(raw.releases)
-      || !raw.releases.length || raw.releases.length > REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE) return;
-    // Package ID schemas admit ASCII only, so this is also their UTF-8 byte order.
-    if (raw.packageId <= previousId) return;
-    previousId = raw.packageId;
-    releaseCount += raw.releases.length;
-    if (releaseCount > REGISTRY_INDEX_MAX_RELEASES) return;
-    if (raw.availability === 'withdrawn') {
-      const compact = registryPackageSchemaV4.options[2].safeParse(raw);
-      if (!compact.success || !sameParsedJson(raw, compact.data)) return;
-      const tombstone = { ...compact.data, releases: compact.data.releases.map(release => ({
-        ...release, dependencies: release.dependencies ?? {}, conflicts: release.conflicts ?? {},
-      })) };
-      if (!registryWithdrawnPackageSchemaV2.safeParse(tombstone).success) return;
-      for (const release of tombstone.releases) {
-        relationCount += Object.keys(release.dependencies).length + Object.keys(release.conflicts).length;
-      }
-      if (relationCount > REGISTRY_INDEX_MAX_RELATION_EDGES) return;
-      packages.push(tombstone);
-      continue;
-    }
-    if (!Object.keys(raw).every(key => compactPackageFields.has(key))
-      || (raw.availability !== undefined && raw.availability !== 'available')
-      || typeof raw.packageRecordId !== 'string'
-      || !workshopDymodReleaseAssetIdentitySchemaV1.shape.packageRecordId.safeParse(raw.packageRecordId).success) return;
-    const releases: RegistryAvailablePackageReleaseV6[] = [];
-    for (const item of raw.releases as unknown[]) {
-      const release = decodeRelease(item, raw.packageId, raw.packageRecordId);
-      if (!release || (releases.length && semver.compare(releases[releases.length - 1]!.version, release.version) <= 0)) return;
-      relationCount += release.counts.dependencies + release.counts.conflicts;
-      if (relationCount > REGISTRY_INDEX_MAX_RELATION_EDGES) return;
-      releases.push(release);
-    }
-    if (raw.publisher === undefined) {
-      if (!WORKSHOP_DLC_PACKAGE_ID_PATTERN.test(raw.packageId)) return;
-      packages.push({ availability: 'available', type: 'dlc', packageId: raw.packageId, releases, publisher: null });
-    } else {
-      if (!WORKSHOP_MOD_PACKAGE_ID_PATTERN.test(raw.packageId)) return;
-      const parsed = registryPackageSchemaV4.options[1].shape.publisher.safeParse(raw.publisher);
-      if (!parsed.success) return;
-      const publisher = { publisherId: workshopPublisherIdOf(raw.packageId), currentDisplayName: parsed.data.currentDisplayName,
-        currentAvatarUrl: parsed.data.currentAvatarUrl ?? null };
-      const previous = publishers.get(publisher.publisherId);
-      if (previous && (previous.currentDisplayName !== publisher.currentDisplayName || previous.currentAvatarUrl !== publisher.currentAvatarUrl)) return;
-      if (!previous) publishers.set(publisher.publisherId, publisher);
-      packages.push({ availability: 'available', type: 'mod', packageId: raw.packageId, releases, publisher });
-    }
-  }
-  const current = {
-    schemaVersion: RegistryIndexSchemaVersion,
-    openingDirectory: { ...directory.data, pathname: registryOpeningDirectoryPathnameV1(directory.data.sha256) },
-    cardManifests, packages,
-  };
-  return Object.freeze({ sourceSchemaVersion: version, current });
-}
+const indexReadSchema = createRegistryLosslessCanonicalWireSchema(
+  indexReadShape, { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+);
 
 // Both operands have passed strict JSON admission; Zod has detached the right
 // side. Compare their members without repeating descriptor/Unicode validation.
@@ -1431,30 +1198,41 @@ function sameParsedJson(left: unknown, right: unknown): boolean {
 export function authenticateRegistryIndexCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{ byteLength: number; sha256: string }>) {
   return authenticateRegistryVersionedCanonicalWireBytes({
     lineage: 'registry-index', bytes, expectedIdentity, maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    decode: input => tryDecodeCompactIndex(input, true) ?? decodeHistoricalOrInvalidIndex(input),
+    decode: input => decodeRegistryIndex(input, true),
   });
 }
 
 export function decodeRegistryIndexVersionedWire(
   input: unknown,
 ): DecodedRegistryIndex {
-  return tryDecodeCompactIndex(input, false) ?? decodeHistoricalOrInvalidIndex(input);
+  return decodeRegistryIndex(input, false);
 }
 
-function decodeHistoricalOrInvalidIndex(input: unknown): DecodedRegistryIndex {
-  const persisted = decodeRegistryIndexPersistedWire(input);
-  if (persisted.schemaVersion === RegistryIndexSchemaVersion) {
-    return Object.freeze({ sourceSchemaVersion: persisted.schemaVersion, current: expandRegistryIndexV6(persisted) });
+function decodeRegistryIndex(input: unknown, canonicalBytesVerified: boolean): DecodedRegistryIndex {
+  const parsed = (canonicalBytesVerified ? indexReadShape : indexReadSchema).safeParse(input);
+  if (!parsed.success) {
+    const version = requireRegistryIndexSchemaVersion(input);
+    if (version > RegistryIndexSchemaVersion) {
+      throw new UnsupportedRegistryWireSchemaVersionError('registry-index', version);
+    }
+    throw parsed.error;
   }
-  if (persisted.schemaVersion === 5) {
-    return Object.freeze({
-      sourceSchemaVersion: persisted.schemaVersion,
-      current: { ...expandRegistryIndexV5(persisted), schemaVersion: RegistryIndexSchemaVersion },
-    });
+  const persisted = parsed.data;
+  if (canonicalBytesVerified && !sameParsedJson(input, persisted)) {
+    throw new z.ZodError([{ code: 'custom', path: [], message: 'Registry wire decoding must preserve every JSON member' }]);
   }
-  const historical = persisted.schemaVersion === 4 ? expandRegistryIndexV4(persisted)
-    : persisted.schemaVersion === 1 ? { ...persisted, schemaVersion: 3 as const, packages: persisted.packages.map(normalizeRegistryPackageV1), openingDirectory: null }
-      : { ...persisted, schemaVersion: 3 as const };
+  if (persisted.schemaVersion === 4 || persisted.schemaVersion === 5 || persisted.schemaVersion === 6) {
+    const current = expandRegistryIndexV6(persisted);
+    // Only v4 predates the compact CardManifest's expanded-form validation.
+    if (persisted.schemaVersion === 4) {
+      for (const card of current.cardManifests) registryCardManifestSchemaV1.parse(card);
+    }
+    compactCatalogSemantics.parse(current);
+    return Object.freeze({ sourceSchemaVersion: persisted.schemaVersion, current });
+  }
+  const historical = persisted.schemaVersion === 1
+    ? { ...persisted, packages: persisted.packages.map(normalizeRegistryPackageV1), openingDirectory: null }
+    : persisted;
   return Object.freeze({
     sourceSchemaVersion: persisted.schemaVersion,
     current: {

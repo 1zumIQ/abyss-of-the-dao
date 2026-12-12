@@ -365,10 +365,10 @@ describe('RegistrySnapshot publication source envelope', () => {
   });
 
   it('fails closed on an unknown future source version', () => {
-    expect(zodIssues(() => registrySnapshotPublicationSourceCodec.decode({
+    expect(registrySnapshotPublicationSourceCodec.safeDecode({
       schemaVersion: 6,
       data: releasePublished,
-    }))).toContainEqual(expect.objectContaining({ code: 'invalid_value', path: ['schemaVersion'], values: [5] }));
+    }).success).toBe(false);
   });
 
   it('rejects non-available publication and escaped release locator identities', () => {

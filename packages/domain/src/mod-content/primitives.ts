@@ -2,7 +2,7 @@ import { workshopNormalizedLabelSchema as labelSchema } from '@daoyuan/domain/dy
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
-import { WORKSHOP_DLC_PACKAGE_ID_PATTERN, WORKSHOP_MOD_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_DLC_PACKAGE_ID_PATTERN, WORKSHOP_MOD_PACKAGE_ID_PATTERN, WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 
 /**
  * Display text crosses authoring, release, Registry, and configuration
@@ -59,14 +59,7 @@ export const dlcPackageIdSchemaV1 = z.string().regex(WORKSHOP_DLC_PACKAGE_ID_PAT
 export const modPackageIdSchemaV1 = z.string().regex(WORKSHOP_MOD_PACKAGE_ID_PATTERN);
 
 /** The package ID every versioned schema accepts: a DLC or a MOD ID. */
-const packageIdDiagnostics = z.union([dlcPackageIdSchemaV1, modPackageIdSchemaV1]);
-export const packageIdSchemaV1 = z.unknown().transform((input, context): string => {
-  if (typeof input === 'string' && WORKSHOP_MOD_PACKAGE_ID_PATTERN.test(input)) return input;
-  const result = packageIdDiagnostics.safeParse(input);
-  if (result.success) return result.data;
-  for (const issue of result.error.issues) context.addIssue({ ...issue, path: issue.path });
-  return z.NEVER;
-});
+export const packageIdSchemaV1 = z.string().regex(WORKSHOP_PACKAGE_ID_PATTERN);
 
 export type BlobId = z.infer<typeof blobIdSchema>;
 export type AssetId = z.infer<typeof assetIdSchema>;
