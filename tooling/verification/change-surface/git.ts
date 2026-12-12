@@ -23,6 +23,19 @@ function gitText(repository: GitRepository, args: readonly string[]): string {
   return git(repository, args).toString('utf8').trim();
 }
 
+/** A PR's merge tree can include base changes newer than the event's base SHA. */
+export function verificationCheckout(repository: GitRepository, env: NodeJS.ProcessEnv) {
+  const [revision, base, head] = gitText(repository, ['rev-list', '--parents', '-1', 'HEAD']).split(' ');
+  if (env.GITHUB_SHA && revision !== env.GITHUB_SHA) {
+    throw new Error(`Checked out ${revision}, expected workflow revision ${env.GITHUB_SHA}.`);
+  }
+  if (env.GITHUB_EVENT_NAME !== 'pull_request') return { revision, base: env.PR_BASE };
+  if (!head || head !== env.PR_HEAD) {
+    throw new Error(`Merge ${revision} has second parent ${head ?? 'missing'}, expected PR head ${env.PR_HEAD}.`);
+  }
+  return { revision, base };
+}
+
 function revisionExists(repository: GitRepository, revision: string): boolean {
   try {
     git(repository, ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`]);

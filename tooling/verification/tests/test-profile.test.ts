@@ -26,19 +26,31 @@ describe('browser benchmark evidence', () => {
     expect(() => benchmarkRound([{ ...layout, metrics: layout!.metrics.map((metric) => ({ ...metric, value: null })) }, ...rest])).toThrow(ZodError);
   });
 
-  it('keeps outliers, excludes warmups and compares round medians without making the target a gate', () => {
-    const rounds = (revision: 'base' | 'candidate', values: number[]) => values.map((value, round) => {
+  it('compares medians without warmups and counts overruns against each revision’s own target', () => {
+    const rounds = (revision: 'base' | 'candidate', targetMs: number, values: number[]) => values.map((value, round) => {
       const data = structuredClone(reports);
+      data[2]!.metrics[0]!.targetMs = targetMs;
       data[2]!.metrics.push({ ...data[2]!.metrics[0]!, value });
       return { revision, round, ...benchmarkRound(data) };
     });
-    const candidate = rounds('candidate', [700, 60, 10, 150]);
-    const base = rounds('base', [200, 50, 25, 80]);
+    const candidate = rounds('candidate', 50, [700, 60, 10, 150]);
+    const base = rounds('base', 100, [200, 50, 25, 80]);
     const results = benchmarkSummary([...base, ...candidate]);
     const sort = results.find(({ suite, name }) => suite === 'wiki-gallery-reorder' && name === 'sort-long-task')!;
+    expect(sort.targetMs).toBe(50);
+    expect(sort.base?.aboveTarget).toBe(0);
     expect(sort.candidate).toEqual({ median: 60, min: 10, max: 150, aboveTarget: 2 });
     expect(sort.deltaPercent).toBe(20);
     expect(benchmarkSummary(candidate).every((metric) => metric.deltaPercent === null)).toBe(true);
+  });
+
+  it('rejects target drift within a revision and CPU throttle changes across revisions', () => {
+    const candidate = { revision: 'candidate' as const, round: 1, ...benchmarkRound(reports) };
+    const next = { ...candidate, round: 2, ...benchmarkRound(reports) };
+    next.metrics[0]!.targetMs += 1;
+    expect(() => benchmarkSummary([candidate, next])).toThrow(Error);
+    next.metrics[0]!.throttle += 1;
+    expect(() => benchmarkSummary([candidate, { ...next, revision: 'base' }])).toThrow(Error);
   });
 });
 

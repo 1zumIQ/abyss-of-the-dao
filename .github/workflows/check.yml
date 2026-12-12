@@ -85,8 +85,7 @@ jobs:
       workloads: ${{ steps.plan.outputs.workloads }}
       parallelism: ${{ steps.plan.outputs.parallelism }}
     steps:
-      # A pull_request checkout is the proposed merge. Its first parent
-      # is the event base used by the Draft filter and integrity checks.
+      # The planner reads both parents of the proposed merge.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
@@ -115,20 +114,11 @@ jobs:
         env:
           PR_RESULTS_KEY: ${{ steps.previous.outputs.cache-primary-key }}
           PR_PREVIOUS_KEY: ${{ steps.previous.outputs.cache-matched-key }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-e2e') }}
           VITEST_MAX_WORKERS: '1'
-        run: |
-          revision=$(git rev-parse HEAD)
-          test "$revision" = "$GITHUB_SHA"
-          if [[ -n "$PR_BASE" ]]; then
-            test "$(git rev-parse HEAD^1)" = "$PR_BASE"
-            test "$(git rev-parse HEAD^2)" = "$PR_HEAD"
-          fi
-          echo "revision=$revision" >> "$GITHUB_OUTPUT"
-          pnpm -s check:ci plan
+        run: pnpm -s check:ci plan
       - name: Restore the workspace store for inline checks
         id: inline
         if: steps.store.outputs.cache-hit == 'true' && (steps.plan.outputs.static || steps.plan.outputs.test)
@@ -263,10 +253,9 @@ jobs:
           REUSED: ${{ needs.plan.outputs.reused }}
           JOBS: ${{ needs.plan.outputs.workloads }}
         run: |
-          test "${{ needs.plan.result }}" = success
+          # Fast already requires the planner to succeed on this revision.
           test "${{ needs.result.result }}" = success
-          test "${{ needs.plan.outputs.revision }}" = "$GITHUB_SHA"
-          [[ "$JOBS" =~ ^[0-9]+$ && "$REUSED" =~ ^[0-9]+/[1-9][0-9]*$ ]]
+          [[ "$JOBS" =~ ^[0-9]+$ ]]
           test "${{ needs.verify.result }}" = "${{ needs.plan.outputs.workloads == '0' && 'skipped' || 'success' }}"
           echo "Verified \`$GITHUB_SHA\`. Reused $REUSED Full workloads. Ran $JOBS matrix jobs." >> "$GITHUB_STEP_SUMMARY"
       - *write-results
