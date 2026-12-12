@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { changedPathsSince, trunkBase, type GitRepository } from './change-surface/git.ts';
+import { lintSources } from './commit-message/check-staged.ts';
 
 /**
  * The gates on the workspaces changed since the trunk merge base, their
@@ -15,9 +16,9 @@ import { changedPathsSince, trunkBase, type GitRepository } from './change-surfa
  * touches.
  *
  * - `pnpm check:affected` runs both `pnpm check` stages on those workspaces.
- * - `pnpm check:related`, the pre-commit gate, runs the static stage the same
+ * - `pnpm check:related` runs the static stage the same
  *   way and narrows the suites to the test files that import a changed file.
- *   The pre-push gate and CI run the suites whole.
+ * - `pnpm check:quick` skips the dry runs and suites for fast feedback.
  */
 const stages = ['check:static', 'check:test'] as const;
 type Stage = typeof stages[number];
@@ -129,7 +130,7 @@ export type RelatedPlan = Readonly<{
     environment: Readonly<Record<string, string>>;
     arguments: readonly string[];
   }>[];
-  /** Tasks left to the pre-push gate and CI. */
+  /** Tasks left to the full gate and CI. */
   deferred: readonly string[];
 }>;
 
@@ -139,7 +140,7 @@ export function isRelatableFile(file: string): boolean {
 }
 
 /**
- * How the pre-commit gate runs each selected test task. A Vitest suite runs
+ * How check:related runs each selected test task. A Vitest suite runs
  * only the test files that import a changed file, unless something the
  * import graph cannot see changed: a file of its own workspace that no
  * module imports, such as a fixture, a migration or its configuration, or a
@@ -148,7 +149,7 @@ export function isRelatableFile(file: string): boolean {
  * run still needs what its task depends on, such as built data, so Turbo
  * runs those dependencies first. Verification's suites read the whole
  * repository rather than import it; they run whole when Verification itself
- * changed and are otherwise left to the pre-push gate, except the
+ * changed and are otherwise left to the full gate, except the
  * documentation suite, which also runs when a Markdown file changed.
  */
 export function relatedPlan(changedFiles: readonly string[], selected: readonly DryRunTask[]): RelatedPlan {
@@ -206,7 +207,7 @@ async function gateDryRuns(repository: GitRepository, filters: readonly string[]
   return { 'check:static': staticRun, 'check:test': testRun };
 }
 
-function runStage(repository: GitRepository, stage: Stage, filters: readonly string[]): number {
+function runStage(repository: GitRepository, stage: Stage | 'typecheck', filters: readonly string[]): number {
   const result = spawnSync('pnpm', [stage, ...filters], { cwd: repository.root, stdio: 'inherit' });
   if (result.error) throw result.error;
   return result.status ?? 1;
@@ -267,10 +268,15 @@ async function runRelated(repository: GitRepository, plan: RelatedPlan, changedF
   return status;
 }
 
-async function runGate(repository: GitRepository, gate: 'affected' | 'related'): Promise<number> {
+async function runGate(repository: GitRepository, gate: 'affected' | 'related' | 'quick'): Promise<number> {
   const base = affectedBase(repository);
   const filters = affectedFilters(base);
   const changedFiles = changedPathsSince(repository, base);
+  if (gate === 'quick') {
+    const lint = lintSources(changedFiles.filter((file) => existsSync(file)));
+    if (lint !== 0) return lint;
+    return runStage(repository, 'typecheck', everyTaskInput(changedFiles, []) ? [] : filters);
+  }
   const [every, selected] = await Promise.all([gateDryRuns(repository, []), gateDryRuns(repository, filters)]);
   const globalFiles = stages.flatMap((stage) => Object.keys(every[stage].globalCacheInputs.files));
   const reason = everyTaskInput(changedFiles, globalFiles) ?? skippedInput(
@@ -288,13 +294,13 @@ async function runGate(repository: GitRepository, gate: 'affected' | 'related'):
   if (gate === 'affected' || reason !== null) return runStage(repository, 'check:test', scope);
   const plan = relatedPlan(changedFiles, selected['check:test'].tasks);
   process.stdout.write(`check:related: ${plan.whole.length} tasks whole, ${plan.related.length} suites narrowed to `
-    + `the tests that import a changed file, ${plan.deferred.length} left to the pre-push gate\n`);
+    + `the tests that import a changed file, ${plan.deferred.length} left to the full gate\n`);
   return runRelated(repository, plan, changedFiles);
 }
 
 // pnpm runs the script from the repository root.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const gate = process.argv.includes('--related') ? 'related' : 'affected';
+  const gate = process.argv.includes('--quick') ? 'quick' : process.argv.includes('--related') ? 'related' : 'affected';
   runGate({ root: process.cwd() }, gate).then((status) => {
     process.exitCode = status;
   }, (error: unknown) => {
