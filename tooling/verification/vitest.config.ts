@@ -55,7 +55,7 @@ const projects: Readonly<Record<string, readonly string[]>> = {
   ],
   // Markdown everywhere, the sources that name a document, every manifest's scripts and the agent hook.
   'repo-docs': ['agent-hooks', 'documentation'],
-  // The native lint toolchain smoke runs last and alone in the push gate.
+  // The native lint toolchain smoke runs last and alone in the full local gate.
   'smoke:native-lint': ['native-lint.smoke'],
 };
 

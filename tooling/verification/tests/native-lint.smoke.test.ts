@@ -1,5 +1,5 @@
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
@@ -45,6 +45,28 @@ function nativeLint(target: string) {
 }
 
 describe('compiler, native and residual lint ownership', () => {
+  it('applies path-specific rules to the staged version without touching later edits', () => {
+    withFixtures({ 'partial change.ts': 'setTimeout(() => 1, 1);\n' }, (directory) => {
+      const file = join(directory, 'partial change.ts');
+      const git = mkdtempSync(join(tmpdir(), 'daoyuan-hook-'));
+      const env = { ...process.env, GIT_DIR: git, GIT_INDEX_FILE: join(git, 'index'), GIT_WORK_TREE: root };
+      try {
+        execFileSync('git', ['init', '--quiet'], { env });
+        execFileSync('git', ['add', '--', file], { env });
+        const edit = 'export const value = 42;\n';
+        writeFileSync(file, edit);
+        const check = spawnSync(process.execPath, ['tooling/verification/commit-message/check-staged.ts'], {
+          encoding: 'utf8', env,
+        });
+        expect(check.status, check.stderr).toBe(1);
+        expect(check.stdout).toContain('no-raw-timers');
+        expect(readFileSync(file, 'utf8')).toBe(edit);
+      } finally {
+        rmSync(git, { recursive: true, force: true });
+      }
+    }, 'apps/wiki/src');
+  }, lintChildTimeout);
+
   it('propagates errors from either lint engine and checks gitignored inputs', () => {
     withFixtures({
       '.gitignore': 'native.test.ts\n',
