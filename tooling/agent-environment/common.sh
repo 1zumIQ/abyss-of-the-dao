@@ -61,9 +61,26 @@ agent_stage_key() {
 agent_write_marker() {
   local name="$1"
   local key="$2"
-  local temporary="$AGENT_ENV_STATE_DIR/$name.tmp.$$"
+  local directory="${3:-$AGENT_ENV_STATE_DIR}"
+  local temporary="$directory/$name.tmp.$$"
   printf '%s\n' "$key" >"$temporary"
-  mv "$temporary" "$AGENT_ENV_STATE_DIR/$name"
+  mv "$temporary" "$directory/$name"
+}
+
+# Store the key with the installed tree so a restored snapshot can validate
+# itself even when its Git directory has been replaced.
+agent_core_key() (
+  shopt -s nullglob
+  agent_stage_key core-v1 pnpm-lock.yaml pnpm-workspace.yaml package.json \
+    e2e/package.json apps/*/package.json packages/*/package.json tooling/*/package.json \
+    patches/*.patch tooling/agent-environment/{common,bootstrap}.sh
+)
+
+agent_core_current() {
+  [[ -x node_modules/.bin/tsx && -x node_modules/.bin/node \
+    && -f node_modules/.modules.yaml && -f node_modules/.daoyuan-core \
+    && ! node_modules/.modules.yaml -nt node_modules/.daoyuan-core \
+    && "$(<node_modules/.daoyuan-core)" == "$1" ]]
 }
 
 agent_playwright_version() {

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { serveEmptyWeeklyRankings } from '../fixtures/weekly-rankings';
 import {
   boundDpopAttemptCodec,
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -63,6 +64,9 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
   await page.route(`**${TERM_BUNDLE_PATH}`, async (route) => {
     await route.fulfill({ body: termBundle, contentType: 'text/javascript; charset=utf-8' });
   });
+  // A missing rankings store starts a write cooldown before the embedded
+  // character can request sign-in. Keep the real cookie round trip below.
+  await serveEmptyWeeklyRankings(page);
   await page.route('**/api/auth/session', async (route) => {
     await route.fulfill({
       contentType: 'application/json',

@@ -12,9 +12,14 @@ also follow the [cloud runbook](../../../docs/operations/cloud-development.md).
 1. Synchronize the checkout after a repository refresh or dependency change:
 
    ```bash
-   pnpm bootstrap:cloud  # Cloud task
+   pnpm bootstrap:cloud  # Cloud Core snapshot
    pnpm bootstrap        # Local checkout
    ```
+
+   For solver work add `--with-rust` to cloud bootstrap. For browser tests add
+   `--with-browsers`, and for Tavern host fixtures add `--with-fixtures`.
+   The flags combine. Local checkouts can also use `pnpm setup:solver` or
+   `pnpm setup:e2e`. See [Core and optional toolchains](../../../docs/operations/cloud-development.md#core-and-optional-toolchains).
 
 2. Start the existing launcher and wait for readiness:
 

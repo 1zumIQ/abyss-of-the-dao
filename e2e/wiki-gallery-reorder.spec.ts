@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import {
   CARD_SELECTOR,
   expectNoOverlap,
@@ -23,6 +24,7 @@ type SampleReport = {
   label: string;
   frames: SampleFrame[];
   longTasks: number[];
+  longTaskSupported: boolean;
 };
 
 declare global {
@@ -31,12 +33,8 @@ declare global {
   }
 }
 
-const SAMPLE_MS = 1_800;
-/** The tail of the sample that must be at rest: an interaction under 4× CPU
- * throttling can commit a beat late, and that is not "left animating". */
-const SETTLE_WINDOW_MS = 600;
 /** At 4x slowdown, sort peaks were 207–279 ms and filter peaks 294–326 ms.
- * The 450 ms guard prevents long blocking tasks; it is not a comparative benchmark. */
+ * Report the historical 450 ms target independently of the animation checks. */
 const LONG_TASK_BUDGET_MS = 450;
 /** At 4x slowdown, peaks were 93–266 ms under local dev load versus a 519 ms baseline. */
 const SCROLL_FRAME_GAP_BUDGET_MS = 400;
@@ -62,10 +60,11 @@ async function sampleInteraction(
   label: string,
   act: () => Promise<void>,
 ): Promise<SampleReport> {
-  await page.evaluate(({ cardSelector, label, sampleMs }) => {
+  await page.evaluate(({ cardSelector, label }) => {
     const frames: SampleFrame[] = [];
     const longTasks: number[] = [];
-    const observer = !globalThis.PerformanceObserver?.supportedEntryTypes.includes('longtask')
+    const longTaskSupported = globalThis.PerformanceObserver?.supportedEntryTypes.includes('longtask') ?? false;
+    const observer = !longTaskSupported
       ? null
       : new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) longTasks.push(entry.duration);
@@ -73,6 +72,8 @@ async function sampleInteraction(
     observer?.observe({ entryTypes: ['longtask'] });
     const start = performance.now();
     window.wikiGallerySample = null;
+    let animated = false;
+    let settledFrames = 0;
 
     const sample = () => {
       const time = performance.now() - start;
@@ -95,15 +96,24 @@ async function sampleInteraction(
         else fades += 1;
       }
       frames.push({ time, scrollY: window.scrollY, cardAnimations, flips, fades });
-      if (time < sampleMs) {
+      if (cardAnimations > 0) {
+        animated = true;
+        settledFrames = 0;
+      } else if (animated) {
+        settledFrames += 1;
+      }
+      if (!animated || settledFrames < 2) {
         requestAnimationFrame(sample);
         return;
       }
-      observer?.disconnect();
-      window.wikiGallerySample = { label, frames, longTasks };
+      if (observer) {
+        for (const entry of observer.takeRecords()) longTasks.push(entry.duration);
+        observer.disconnect();
+      }
+      window.wikiGallerySample = { label, frames, longTasks, longTaskSupported };
     };
     requestAnimationFrame(sample);
-  }, { cardSelector: CARD_SELECTOR, label, sampleMs: SAMPLE_MS });
+  }, { cardSelector: CARD_SELECTOR, label });
 
   await act();
   await expect.poll(
@@ -116,9 +126,11 @@ async function sampleInteraction(
 }
 
 function slowestFrameGap(frames: readonly SampleFrame[]): number {
-  return frames.reduce((value, frame, index) => (
-    index === 0 ? value : Math.max(value, frame.time - frames[index - 1].time)
-  ), 0);
+  return Math.max(0, ...frameGaps(frames));
+}
+
+function frameGaps(frames: readonly SampleFrame[]): number[] {
+  return frames.slice(1).map((frame, index) => frame.time - frames[index]!.time);
 }
 
 function summarize(sample: SampleReport) {
@@ -132,19 +144,64 @@ function summarize(sample: SampleReport) {
   };
 }
 
-function assertInteractionBudget(report: SampleReport, cards: readonly WikiCardFrame[]): void {
-  const quiet = report.frames.filter((frame) => frame.time > SAMPLE_MS - SETTLE_WINDOW_MS);
-  expect(
-    Math.max(0, ...quiet.map((frame) => frame.cardAnimations)),
-    `${report.label} left animations running`,
-  ).toBe(0);
+function assertInteractionBehavior(report: SampleReport, cards: readonly WikiCardFrame[]): void {
+  expect(report.frames.at(-1)?.cardAnimations, `${report.label} left animations running`).toBe(0);
   expect(
     report.frames.every((frame) => Math.abs(frame.scrollY - report.frames[0].scrollY) < 1),
     `${report.label} moved the reader`,
   ).toBe(true);
   expectNoOverlap(cards);
-  const maxLongTask = Math.max(0, ...report.longTasks);
-  expect(maxLongTask, `${report.label} blocked the main thread`).toBeLessThan(LONG_TASK_BUDGET_MS);
+}
+
+/** Records only for the duration of the wheel input instead of a fixed quiet window. */
+async function sampleScroll(page: Page): Promise<readonly SampleFrame[]> {
+  const recording = await page.evaluateHandle((cardSelector) => {
+    const startedAt = performance.now();
+    const frames: SampleFrame[] = [];
+    const sample = (time: number) => {
+      let cardAnimations = 0;
+      for (const animation of document.getAnimations()) {
+        if ('transitionProperty' in animation || 'animationName' in animation) continue;
+        const effect = animation.effect;
+        if (!(effect instanceof KeyframeEffect)) continue;
+        const target = effect.target;
+        if (target instanceof Element && target.matches(cardSelector)) cardAnimations += 1;
+      }
+      frames.push({
+        time: time - startedAt,
+        scrollY: window.scrollY,
+        cardAnimations,
+        flips: 0,
+        fades: 0,
+      });
+      nextFrame = requestAnimationFrame(sample);
+    };
+    let nextFrame = requestAnimationFrame(sample);
+    return () => {
+      cancelAnimationFrame(nextFrame);
+      return frames;
+    };
+  }, CARD_SELECTOR);
+  const start = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(1240, 520);
+  for (let step = 0; step < 8; step += 1) {
+    await page.mouse.wheel(0, 240);
+    await nextFrames(page);
+  }
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(start);
+  await nextFrames(page, 2);
+  return recording.evaluate((stop) => stop());
+}
+
+function longTaskMetrics(sample: SampleReport): BenchmarkMetric[] {
+  expect(sample.longTaskSupported, 'Chromium must expose Long Tasks for this benchmark').toBe(true);
+  return (sample.longTasks.length > 0 ? sample.longTasks : [0]).map((value) => ({
+    name: `${sample.label}-long-task`,
+    unit: 'ms',
+    value,
+    targetMs: LONG_TASK_BUDGET_MS,
+    throttle: 4,
+  }));
 }
 
 /** FLIP owns sort/filter reflow without jumping cards, shifting the reading
@@ -190,7 +247,7 @@ test('a reorder tweens the cards instead of teleporting them', { tag: '@performa
     sortSample.frames.filter((frame) => frame.cardAnimations > 0).length,
     'the sort switch did not animate the reorder',
   ).toBeGreaterThan(0);
-  assertInteractionBudget(sortSample, sortCards);
+  assertInteractionBehavior(sortSample, sortCards);
 
   // Filtering retains surviving cards, which must show a real position transition.
   const filterSample = await sampleInteraction(page, 'filter', async () => {
@@ -202,26 +259,29 @@ test('a reorder tweens the cards instead of teleporting them', { tag: '@performa
     filterSample.frames.filter((frame) => frame.flips > 0).length,
     'the filter switch did not tween the surviving cards',
   ).toBeGreaterThan(0);
-  assertInteractionBudget(filterSample, filterCards);
+  assertInteractionBehavior(filterSample, filterCards);
 
   // Scrolling moves the mounted window without reordering or card transitions.
   // Frame capture must not worsen its frame interval.
-  const scrollSample = await sampleInteraction(page, 'scroll', async () => {
-    // The wheel has to act on the reading area: the filter panel is its own
-    // scroll container and would swallow the burst.
-    await page.mouse.move(1240, 520);
-    for (let step = 0; step < 8; step += 1) {
-      await page.mouse.wheel(0, 240);
-      // One wheel step per painted frame, like a continuous gesture.
-      await nextFrames(page);
-    }
-  });
-  record(scrollSample);
+  // The wheel has to act on the reading area: the filter panel is its own
+  // scroll container and would swallow the burst.
+  const scrollFrames = await sampleScroll(page);
   expect(
-    scrollSample.frames.filter((frame) => frame.cardAnimations > 0).length,
+    scrollFrames.filter((frame) => frame.cardAnimations > 0).length,
     'scrolling was mistaken for a reorder',
   ).toBe(0);
-  expect(slowestFrameGap(scrollSample.frames), 'Scrolling regressed with the reorder frame capture')
-    .toBeLessThan(SCROLL_FRAME_GAP_BUDGET_MS);
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect(scrollFrames.length, 'scrolling must produce frame samples').toBeGreaterThan(1);
+  const metrics: BenchmarkMetric[] = [
+    ...longTaskMetrics(sortSample),
+    ...longTaskMetrics(filterSample),
+    ...frameGaps(scrollFrames).map((value) => ({
+      name: 'scroll-frame-gap',
+      unit: 'ms' as const,
+      value,
+      targetMs: SCROLL_FRAME_GAP_BUDGET_MS,
+      throttle: 4,
+    })),
+  ];
+  console.log('wiki-gallery-reorder-benchmark', JSON.stringify({ metrics }));
+  await writeBenchmark(page, 'wiki-gallery-reorder', metrics);
 });

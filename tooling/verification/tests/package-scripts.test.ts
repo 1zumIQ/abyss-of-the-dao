@@ -10,7 +10,6 @@ import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { vitestProbeMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
-import { checkPlanLimits } from '../ci-plan/plan.ts';
 
 type PackageJson = Readonly<{
   devDependencies?: Readonly<Record<string, string>>;
@@ -654,7 +653,7 @@ describe('monorepo operational safety', () => {
       }));
 
       // Each entry is its own pnpm run; they start together.
-      const scripts = ['check', 'check:test', 'check:affected', 'check:related', 'check:ci', 'test', 'verify:local', 'build'];
+      const scripts = ['check', 'check:test', 'check:affected', 'check:related', 'check:quick', 'check:ci', 'test', 'verify:local', 'build'];
       const results = await Promise.all(scripts.map((script) => runProcess('pnpm', ['-s', 'run', script], fixture)));
       for (const [index, result] of results.entries()) {
         const script = scripts[index]!;
@@ -696,14 +695,6 @@ describe('monorepo operational safety', () => {
       rootPackage.scripts?.['check:static'],
       rootPackage.scripts?.['check:test'],
     ].join(' ');
-    const preCommitHook = readFileSync(
-      resolve(root, '.husky/pre-commit'),
-      'utf8',
-    );
-
-    // Pre-commit narrows the suites to the tests that import a changed file;
-    // pre-push and CI run them whole through `pnpm check`.
-    expect(preCommitHook).toContain('pnpm check:related');
     // The message hook runs the checker directly, so a commit made before the install finished still reads it.
     expect(readFileSync(resolve(root, '.husky/commit-msg'), 'utf8'))
       .toBe('node tooling/verification/commit-message/check.mjs "$1"\n');
@@ -722,6 +713,7 @@ describe('monorepo operational safety', () => {
     const agentConfiguration = ['!**/.claude/**', '!**/AGENTS.md', '!**/CLAUDE.md'];
     expect(turbo.tasks?.transit).toEqual({
       dependsOn: ['^transit'],
+      env: ['!NEXT_PUBLIC_*'],
       inputs: expect.arrayContaining([
         '$TURBO_DEFAULT$',
         ...agentConfiguration,
@@ -754,7 +746,7 @@ describe('monorepo operational safety', () => {
     // Each workspace registers its boundaries in module-boundaries.ts. Lint
     // reads its own registry and, through ^boundaries, those of its direct
     // workspace dependencies; other tasks never hash a registry.
-    expect(turbo.tasks?.boundaries).toEqual({ inputs: ['module-boundaries.ts', 'package.json'] });
+    expect(turbo.tasks?.boundaries).toEqual({ inputs: ['module-boundaries.ts', 'package.json'], env: ['!NEXT_PUBLIC_*'] });
     for (const task of ['build', 'build:data', 'transit', 'typecheck', 'test:unit']) {
       expect(turbo.tasks?.[task]?.inputs, task).toContain('!module-boundaries.ts');
     }
@@ -907,7 +899,10 @@ describe('monorepo operational safety', () => {
   });
 
   it('runs workerd and heap-capped probes as their own task on the probe budget', () => {
-    const probeOwners = ['packages/agent-runtime', 'packages/notifications', 'packages/publication', 'packages/registry'];
+    const probeOwners = [
+      'apps/wiki', 'apps/workshop',
+      'packages/agent-runtime', 'packages/notifications', 'packages/publication', 'packages/registry',
+    ];
     const workspaces = ['apps', 'packages', 'tooling'].flatMap((parent) => readdirSync(resolve(root, parent))
       .map((name) => `${parent}/${name}`)
       .filter((directory) => existsSync(resolve(root, directory, 'package.json')))).sort();
@@ -916,8 +911,8 @@ describe('monorepo operational safety', () => {
     expect(turbo.tasks?.['test:probes']).toEqual(turbo.tasks?.['test:unit']);
     for (const owner of probeOwners) {
       const scripts = readJson<PackageJson>(`${owner}/package.json`).scripts;
-      // The two projects split the suites the configuration includes, so each runs in exactly one task.
-      expect(scripts?.['test:unit'], owner).toBe('vitest run --config vitest.config.ts --project unit');
+      const unitProjects = owner === 'apps/wiki' ? '--project node --project browser' : '--project unit';
+      expect(scripts?.['test:unit'], owner).toBe(`vitest run --config vitest.config.ts ${unitProjects}`);
       // VITEST_MAX_WORKERS overrides a configured maxWorkers, so the script assigns the probe budget.
       expect(scripts?.['test:probes'], owner)
         .toBe(`VITEST_MAX_WORKERS=${vitestProbeMaxWorkers} vitest run --config vitest.config.ts --project probes`);
@@ -927,16 +922,31 @@ describe('monorepo operational safety', () => {
       }
       // A suite that starts workerd or caps a subprocess heap is a probe.
       const configuration = readFileSync(resolve(root, owner, 'vitest.config.ts'), 'utf8');
-      const suites = readdirSync(resolve(root, owner, 'src'), { recursive: true, encoding: 'utf8' })
-        .filter((file) => /\.test\.tsx?$/u.test(file))
-        .map((file) => `src/${file}`);
+      // Workshop's *.workers.test.ts run in the separate Cloudflare workflow suite.
+      const suites = ['src', 'tooling'].filter((dir) => existsSync(resolve(root, owner, dir)))
+        .flatMap((dir) => readdirSync(resolve(root, owner, dir), { recursive: true, encoding: 'utf8' })
+          .filter((file) => /\.test\.tsx?$/u.test(file)
+            && !(owner === 'apps/workshop' && file.endsWith('.workers.test.ts')))
+          .map((file) => `${dir}/${file}`));
       const probes = suites.filter((file) => /new Miniflare\(|WorkerHarness\.start\(|--max-old-space-size/u
         .test(readFileSync(resolve(root, owner, file), 'utf8')));
       expect(probes.length, owner).toBeGreaterThan(0);
       for (const probe of probes) expect(configuration, `${owner}: ${probe}`).toContain(`'${probe}'`);
       // A listed probe that moved would leave the probe task without it.
-      for (const [, listed] of configuration.matchAll(/'(src\/[^'*]+\.test\.tsx?)'/gu)) {
+      for (const [, listed] of configuration.matchAll(/'((?:src|tooling)\/[^'*]+\.test\.tsx?)'/gu)) {
         expect(suites, `${owner}: ${listed}`).toContain(listed);
+      }
+      // Wiki has two hand-written unit projects. Inspect Vitest's discovery so
+      // forgetting to exclude a probe from either project cannot run it twice.
+      if (owner === 'apps/wiki') {
+        const cwd = resolve(root, owner);
+        const files = JSON.parse(execFileSync(resolve(cwd, 'node_modules/.bin/vitest'),
+          ['list', '--filesOnly', '--json'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+        )) as { file: string; projectName: string }[];
+        for (const probe of probes) {
+          expect(files.filter(({ file }) => file === resolve(cwd, probe)).map(({ projectName }) => projectName), probe)
+            .toEqual(['probes']);
+        }
       }
     }
   });
@@ -996,6 +1006,28 @@ describe('monorepo operational safety', () => {
     expect(generated?.env).not.toContain(fixturePath);
   });
 
+  it('shares static checks between developer and hosted environments without sharing environment-sensitive suites', () => {
+    const hashes = (environment: NodeJS.ProcessEnv) => {
+      const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+        'run', 'lint', 'typecheck', 'test:unit', '--filter=@daoyuan/wiki', '--cache=local:r', '--dry=json',
+      ], {
+        cwd: root,
+        env: { ...process.env, ...environment },
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+      })) as { tasks: { taskId: string; hash: string }[] };
+      return new Map(tasks.map(({ taskId, hash }) => [taskId, hash]));
+    };
+    // Turbo infers public Next.js variables even on scriptless transit and boundary nodes.
+    const local = hashes({ CI: undefined, NODE_ENV: undefined, NEXT_PUBLIC_SITE_URL: undefined });
+    const hosted = hashes({ CI: 'true', NODE_ENV: 'production', NEXT_PUBLIC_SITE_URL: 'https://preview.example' });
+    for (const id of ['@daoyuan/wiki#lint', '@daoyuan/wiki#typecheck']) {
+      expect(local.get(id), id).toBeDefined();
+      expect(hosted.get(id), id).toBe(local.get(id));
+    }
+    expect(hosted.get('@daoyuan/wiki#test:unit')).not.toBe(local.get('@daoyuan/wiki#test:unit'));
+  });
+
   it('replays the Wiki built-cache suite from its Cloudflare compilation', () => {
     // One Turbo run, after clearing the output directory: a cache hit restores
     // files without removing others, and `pnpm build` writes the default-target
@@ -1043,7 +1075,7 @@ describe('monorepo operational safety', () => {
   });
 
   it('replays the Wiki browser suite unless the stack it starts changes', () => {
-    // A Turbo task, so an unchanged branch replays it on pre-push; arguments still reach Playwright.
+    // A Turbo task, so an unchanged branch replays it during full verification; arguments still reach Playwright.
     expect(rootPackage.scripts?.['test:e2e:wiki-apps'])
       .toBe('turbo run test:wiki-apps --filter=@daoyuan/e2e --output-logs=new-only --');
     expect(rootPackage.scripts?.['verify:local']?.split(' && ')).toContain('pnpm test:e2e:wiki-apps');
@@ -1064,6 +1096,7 @@ describe('monorepo operational safety', () => {
       'tooling/dev/run-development.ts',
       'e2e/fixtures/catalog-asset-origin.ts',
       'e2e/locale-routing.spec.ts',
+      'e2e/android/modal-display-analysis.ts',
       'playwright.config.ts',
     ].map((file) => resolve(root, file))));
     // Never unit tests, other suites' entries or the operations CLI, which the suite does not start.
@@ -1160,20 +1193,6 @@ describe('monorepo operational safety', () => {
     expect(audit).toContain('--audit-level high');
     expect(verify).not.toMatch(/publish|release:script|db:migrate/u);
     expect(verify).not.toContain('pnpm build:vercel');
-    const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
-    expect(prePushHook).toContain('pnpm verify:local');
-  });
-
-  it('restores a cache entry for every shard the Check plan can start', () => {
-    // A matrix job saves what it added under its shard's key, and the setup
-    // action merges the previous run's shards back. A shard without a restore
-    // step would rerun its tasks in every later run.
-    const setup = readFileSync(resolve(root, '.github/actions/check-setup/action.yml'), 'utf8');
-    const workflow = readFileSync(resolve(root, '.github/workflows/check.yml'), 'utf8');
-    const restored = [...setup.matchAll(/^\s*restore-keys: turbo-v1-shard-(\d+)-$/gmu)].map(([, shard]) => Number(shard));
-    expect(restored).toEqual(Array.from({ length: checkPlanLimits.maxShards }, (_, index) => index + 1));
-    expect(workflow).toContain('key: turbo-v1-shard-${{ matrix.shard }}-');
-    expect(rootPackage.scripts?.['check:ci']).toBe('tsx tooling/verification/ci-plan/cli.ts');
   });
 
   it('keeps one slow test under load from failing the whole gate', () => {
@@ -1204,10 +1223,6 @@ describe('monorepo operational safety', () => {
     expect(gateVitestMaxWorkers({ VITEST_MAX_WORKERS: '1' }, 18)).toBe('1');
     expect(turbo.globalPassThroughEnv).toEqual(expect.arrayContaining(['VITEST_MAX_WORKERS', 'DAOYUAN_BROWSER_RETRIES']));
 
-    // Only the pre-push gate retries a browser test, once, and Playwright reports it as flaky.
-    const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
-    expect(prePushHook.indexOf('export DAOYUAN_BROWSER_RETRIES=1'))
-      .toBeLessThan(prePushHook.indexOf('pnpm verify:local'));
     const configs = execFileSync('git', ['ls-files', '*playwright*.config.ts'], { cwd: root, encoding: 'utf8' })
       .split('\n').filter(Boolean);
     expect(configs.length).toBeGreaterThan(10);

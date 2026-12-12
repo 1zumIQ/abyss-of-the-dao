@@ -8,6 +8,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
@@ -16,6 +17,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
@@ -116,6 +118,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_E2E_LOCAL_WORKSHOP",
         "NODE_ENV"
       ],
       "passThroughEnv": [
@@ -150,7 +153,7 @@
         "!lint-baseline.json",
         "!module-boundaries.ts",
         "!turbo.json",
-        "!android/**",
+        "!android/modal-display-runner.ts",
         "!**/*.acceptance.ts",
         "!**/*.playwright.config.ts",
         "$TURBO_ROOT$/apps/*/.env",
@@ -160,7 +163,11 @@
         "$TURBO_ROOT$/apps/*/.env.cloudflare.preview",
         "$TURBO_ROOT$/apps/workshop/.env.cloudflare.development",
         "$TURBO_ROOT$/apps/*/.dev.vars*",
+        "$TURBO_ROOT$/apps/workshop/tooling/testing/browser-fixtures/cloudflare-preview/{run-preview,fixture-contract}.ts",
+        "$TURBO_ROOT$/apps/workshop/tooling/testing/http/**",
+        "!$TURBO_ROOT$/apps/workshop/tooling/testing/http/**/*.test.*",
         "$TURBO_ROOT$/patches/**",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",

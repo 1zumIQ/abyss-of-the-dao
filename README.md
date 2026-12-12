@@ -268,7 +268,7 @@ command hook). Each task's inputs name exactly those files, so an edit to a
 package's source or tests reruns only the tasks that read it. `pnpm check`,
 `pnpm test` and `pnpm check:affected` run all five.
 
-`pnpm verify` is the complete local acceptance gate; pre-push invokes it as
+`pnpm verify` runs the complete local acceptance gate, also available as
 `pnpm verify:local`. `pnpm test:smoke:native-lint` checks the installed lint and
 compiler tools. It runs serially at the end of that gate, after
 the other checks and tests have finished. `pnpm check` and the CI unit suites
@@ -290,7 +290,7 @@ It is one Turbo run: Wiki's `test:built-cache` depends on
 `CLOUDFLARE_ENV`, so an unchanged Worker and suite replay from cache. It first
 clears `apps/wiki/dist`, because a cache hit restores files without removing
 others and `pnpm build` writes the default-target Worker there.
-The pre-push gate runs this without an opt-in flag.
+The full gate runs this without an opt-in flag.
 `pnpm test:e2e:wiki-apps` runs the Wiki suite in `e2e/`, Playwright's
 `chromium-mobile` project and then its `@performance-budget` tests in
 `chromium-mobile-performance` on one worker, as E2E's cached `test:wiki-apps`
@@ -299,7 +299,13 @@ zones' sources and stylesheets, the launcher, `e2e/` and `playwright.config.ts`,
 so an unchanged branch replays it from cache. Arguments after the command reach Playwright.
 The task always starts its own servers; to test another server, run
 `pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
-The local suite includes development environment files in its cache key. Its Wiki
+The local suite includes development environment files in its cache key.
+These projects check behavior, geometry, visible pixels and valid sampling.
+Elapsed milliseconds do not decide correctness. To measure speed, use
+`pnpm benchmark` through the verification slot on an idle machine. It measures
+both Wiki and Registry independently of Turbo and the local release gate.
+See [browser benchmarks](./docs/operations/ci.md#browser-benchmarks) for comparisons and reports.
+CI starts an isolated Workshop Worker for this suite without provider credentials. Its Wiki
 generates and serves the fixture's modal manifest from the ignored `apps/wiki/.tmp/` directory.
 Root `pnpm test:e2e` runs the capability and Workshop composition suites, then
 App acceptance and cross-zone flows;
@@ -307,7 +313,7 @@ App acceptance and cross-zone flows;
 Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run.
 `pnpm test:e2e:character-creator` builds the creator into a temporary
 directory and runs its HTTP and visual suites as Scripts' cached
-`test:character-creator-artifact` task; the pre-push gate runs it.
+`test:character-creator-artifact` task. The full gate runs it.
 Character Creator's native opening suite and Tavern Runtime's install
 suites keep their explicit Tavern fixture setup.
 
@@ -338,8 +344,10 @@ skips generated output, tests and immutable published manifests.
 ### Checks by change
 
 Run the narrowest row that matches, then let the hooks run: `commit-msg` checks
-the subject format, pre-commit runs `pnpm check:related` and pre-push runs
-`pnpm verify:local`. Run repository-wide
+the subject format and pre-commit checks staged files. Run `pnpm check:quick`
+for affected typechecks and changed-file Oxlint. Push starts no local gate.
+See [continuous integration](./docs/operations/ci.md) for automatic checks.
+Run repository-wide
 commands through the worktree slot when one is configured (below).
 
 Before a focused package command, run `pnpm verify:runtime` once.
@@ -358,7 +366,7 @@ Before a focused package command, run `pnpm verify:runtime` once.
 | Wiki pages, modals or cross-zone routing | Add `pnpm test:e2e:wiki-apps` (starts every zone; free ports 3000–3004 first) |
 | Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
 | Game version data | The [game version maintenance guide](./docs/operations/maintenance.md) |
-| Markdown only (`docs/`, any `README.md` or `AGENTS.md`, skills) | Nothing by hand; the pre-commit hook runs `test:repo-docs`, which takes about two seconds. Every other task's inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
+| Markdown only (`docs/`, any `README.md` or `AGENTS.md`, skills) | `pnpm --filter @daoyuan/verification test:repo-docs`. Every other task's inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
 
 Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,
@@ -369,8 +377,7 @@ E2E and database tasks through it:
 `"$(git rev-parse --git-common-dir)/daoyuan-slot" run <name> -- <command>`.
 For `daoyuan verify suite`, set `DAOYUAN_SLOT` to the slot script instead of
 wrapping the suite: it acquires the slot only for its test step.
-Husky `commit-msg` owns the subject format, pre-commit owns `pnpm check:related`
-and pre-push owns `pnpm verify:local`.
+Use `pnpm setup:solver` or `pnpm setup:e2e` to add optional cloud toolchains.
 `check:affected` runs both `pnpm check` stages on the workspaces changed since
 the newest trunk commit the branch contains, uncommitted changes included, and
 their dependents. That commit is the merge base with the local `dev-cf` or with
@@ -388,22 +395,12 @@ nothing. A deleted file counts when a task's declared
 inputs outside its workspace match it, such as `apps/wiki/daoyuan.config.ts`
 for the CLI's unit tests. Unaffected tasks still replay from cache.
 `check:related` runs the same static stage, then only the test files whose
-imports reach a changed file (`vitest related`), so a commit waits seconds
-rather than for whole suites. It runs a suite whole when the change includes a
+imports reach a changed file (`vitest related`). It runs a suite whole when the change includes a
 file of that workspace the import graph cannot follow (a fixture, a migration,
 a snapshot, its configuration) and falls back to all of `check:affected` when
-the change widens the gate to every workspace. Verification's repository suites run in the
-hook only when `tooling/verification` changed. Pre-push and GitHub run every
-affected suite whole; run `pnpm check:affected` yourself for that result
-before pushing.
-GitHub runs `pnpm check` for pull requests to `dev-cf` and for `dev-cf` itself
-on hosted runners. `pnpm check:ci plan` splits the tasks that miss the restored
-cache over up to twelve jobs, and a run whose tasks are cached is one job; see
-the [decision](./docs/decisions/2026-12-08-hosted-check-and-related-pre-commit.md).
-The default gate runs full checks, database/schema verification, Cloudflare
-builds and artifact constraints, the capability browser suites, the Tavern
-transport regression, and Cloudflare HTTP and production browser
-regressions. Wait for final hook exit status; truncated output is not success.
+the change widens the gate to every workspace. Use `pnpm check:affected` to run whole suites locally.
+The complete `pnpm verify:local` command includes database verification,
+Cloudflare builds, artifact constraints, browser suites and native lint smoke.
 The gate is built to fail only on real faults. `check:static` defaults to
 `DAOYUAN_CHECK_STATIC_CONCURRENCY=100%`; `test` and `check:test` default to
 `DAOYUAN_CHECK_TEST_CONCURRENCY=8`. Set these to smaller values on constrained
@@ -413,10 +410,11 @@ of its parallel Vitest runs at a third of the cores and at least two
 oversubscribed the machine until 30 s tests timed out. `check:affected` and
 `check:related` use the same cap. To measure a suite's time, see
 [profiling test time](./docs/development/writing-tests.md#profiling-test-time).
-The pre-push hook sets `DAOYUAN_BROWSER_RETRIES=1`, so a browser test retries
-once and Playwright reports it as flaky; other runs fail at once. A test that fails both attempts, or a unit test that fails,
-is a fault to fix: run it alone through the slot to confirm, not the whole push.
-Its database, resolver and local browser stages are Turbo tasks keyed on the
+Full CI sets `DAOYUAN_BROWSER_RETRIES=1` for ordinary browser tests. Playwright
+reports a test that passes on retry as flaky. The isolated Wiki interaction
+job and benchmarks run once per sample without retries. Reproduce failures
+individually through the slot.
+The database, resolver and local browser stages are Turbo tasks keyed on the
 sources they exercise, so a stage replays from the shared worktree cache when
 those sources already passed. Shared verification transit keys exclude upstream
 tests and stylesheets; builds and browser suites hash upstream stylesheets

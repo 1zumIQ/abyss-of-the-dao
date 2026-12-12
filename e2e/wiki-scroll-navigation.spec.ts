@@ -7,6 +7,11 @@ const defaultGalleryPath = `/${DEFAULT_VERSION_KEY}`;
 
 test.use({ isMobile: false, hasTouch: false });
 
+// Ranking notices also have the dialog role, but leave the page interactive.
+function routeModal(page: Page) {
+  return page.getByRole('dialog').and(page.locator('[aria-modal="true"]'));
+}
+
 async function openMainNavigation(page: Page) {
   await page.mouse.wheel(0, -120);
   const trigger = page.getByRole('button')
@@ -176,7 +181,7 @@ test('reopening the same route modal reuses its RSC payload', async ({ page }) =
   await characterLink.evaluate((link) => {
     (link as HTMLAnchorElement).click();
   });
-  const dialog = page.getByRole('dialog').and(page.locator('[aria-modal="true"]'));
+  const dialog = routeModal(page);
   await expect(page).toHaveURL(characterPath);
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toHaveAttribute('aria-busy', 'true');
@@ -244,12 +249,12 @@ test('closing a Gallery route modal preserves the visible character position', a
     anchor.click();
   }, anchorHref);
 
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByRole('dialog')).not.toHaveAttribute('aria-busy', 'true');
+  await expect(routeModal(page)).toBeVisible();
+  await expect(routeModal(page)).not.toHaveAttribute('aria-busy', 'true');
 
   const closing = await page.evaluate(async (href) => {
     const capture = (): GalleryBackgroundGeometry => ({
-      dialog: document.querySelector('[role="dialog"]') !== null,
+      dialog: document.querySelector('[role="dialog"][aria-modal="true"]') !== null,
       scrollY: window.scrollY,
       anchorTop: Array.from(document.querySelectorAll('article a[href]'))
         .find((link) => link.getAttribute('href') === href)?.closest('article')?.getBoundingClientRect().top ?? null,
@@ -333,14 +338,14 @@ test('first Gallery modal load uses one stable optimistic surface', async ({ pag
     // The held response keeps the optimistic surface; nothing else may replace it meanwhile.
     await waitForSettledPage(page);
     await expect(page.locator('.l-modal-backdrop')).toHaveCount(1);
-    await expect(page.getByRole('dialog')).toHaveCount(1);
-    await expect(page.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
+    await expect(routeModal(page)).toHaveCount(1);
+    await expect(routeModal(page)).toHaveAttribute('aria-busy', 'true');
   } finally {
     releaseTargetResponse();
   }
 
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByRole('dialog')).not.toHaveAttribute('aria-busy', 'true');
+  await expect(routeModal(page)).toBeVisible();
+  await expect(routeModal(page)).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.locator('.l-modal-backdrop')).toHaveCount(1);
 });
 
@@ -375,7 +380,7 @@ test('route modal preserves changelog background geometry and sticky chrome', as
         return bounds ? { x: bounds.x, y: bounds.y, width: bounds.width } : null;
       };
       return {
-        dialog: document.querySelector('[role="dialog"]') !== null,
+        dialog: document.querySelector('[role="dialog"][aria-modal="true"]') !== null,
         scrollX: window.scrollX,
         scrollY: window.scrollY,
         header: rect('.c-header'),
@@ -405,7 +410,7 @@ test('route modal preserves changelog background geometry and sticky chrome', as
   expect(maximumBackgroundScrollDelta(opening.frames, opening.baseline)).toBe(0);
   expect(maximumBackgroundGeometryDelta(opening.frames, opening.baseline)).toBeLessThanOrEqual(0.5);
 
-  await expect(page.getByRole('dialog')).not.toHaveAttribute('aria-busy', 'true');
+  await expect(routeModal(page)).not.toHaveAttribute('aria-busy', 'true');
   const closingFrames = await page.evaluate(async () => {
     const capture = (): ModalBackgroundGeometry => {
       const rect = (selector: string): BackgroundRect | null => {
@@ -413,7 +418,7 @@ test('route modal preserves changelog background geometry and sticky chrome', as
         return bounds ? { x: bounds.x, y: bounds.y, width: bounds.width } : null;
       };
       return {
-        dialog: document.querySelector('[role="dialog"]') !== null,
+        dialog: document.querySelector('[role="dialog"][aria-modal="true"]') !== null,
         scrollX: window.scrollX,
         scrollY: window.scrollY,
         header: rect('.c-header'),
@@ -468,12 +473,12 @@ test('opening and closing a route modal does not leak the gallery scroll into ch
     if (!anchor) throw new Error('No rendered virtual Gallery row found in viewport');
     anchor.click();
   });
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByRole('dialog')).not.toHaveAttribute('aria-busy', 'true');
+  await expect(routeModal(page)).toBeVisible();
+  await expect(routeModal(page)).not.toHaveAttribute('aria-busy', 'true');
 
   // Closing the modal restores the background history entry and its scroll position.
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(routeModal(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/v53$/u);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1_000);
 

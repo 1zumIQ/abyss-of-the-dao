@@ -116,7 +116,7 @@ for (const { device, viewport } of [
 
   await page.goto(`/v51?q=${encodeURIComponent(targetName)}`);
 
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog').and(page.locator('[aria-modal="true"]'));
   let loadingMetrics: ModalMetrics;
   try {
     await page.getByRole('link').and(page.locator(`[href="${targetPath}"]`)).click();

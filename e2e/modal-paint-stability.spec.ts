@@ -4,6 +4,7 @@ import {
   classifyGalleryExposure,
   classifyStableSurfaceHole,
   colorDistance,
+  eligiblePixelCount,
   evaluateDetectionCoverage,
   galleryCandidateIndexes,
   stableSurfaceCandidateIndexes,
@@ -18,6 +19,8 @@ import {
   type Route,
   type TestInfo,
 } from '@playwright/test';
+import { writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
+import { serveEmptyWeeklyRankings } from './fixtures/weekly-rankings';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
@@ -314,7 +317,7 @@ async function captureTimedPaintSequence(
   }) => {
     frames.push({
       data: Buffer.from(event.data, 'base64'),
-      timestamp: event.metadata?.timestamp ?? performance.now() / 1_000,
+      timestamp: event.metadata?.timestamp ?? Number.NaN,
     });
     void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
     if (frames.length === 1) resolveStarted();
@@ -327,10 +330,25 @@ async function captureTimedPaintSequence(
   });
   try {
     await started;
-    const actionTimestamp = frames.at(-1)!.timestamp;
+    // CDP timestamps use epoch seconds. Anchor to the actual input, excluding
+    // Playwright's pre-click locator and actionability checks.
+    await page.evaluate(() => {
+      performance.clearMarks('portrait-input');
+      document.addEventListener('pointerdown', (event) => {
+        performance.mark('portrait-input', { startTime: event.timeStamp });
+      }, { once: true, capture: true });
+    });
     await action();
     await waitForSettledPage(page);
-    return { actionTimestamp, frames };
+    const actionTimestamp = await page.evaluate(() => {
+      const [input] = performance.getEntriesByName('portrait-input', 'mark');
+      if (!input) throw new Error('Missing portrait input timestamp');
+      return (performance.timeOrigin + input.startTime) / 1_000;
+    });
+    if (frames.some((frame) => !Number.isFinite(frame.timestamp))) {
+      throw new Error('Missing screencast frame timestamp');
+    }
+    return { actionTimestamp, frames: frames.filter((frame) => frame.timestamp >= actionTimestamp) };
   } finally {
     await session.send('Page.stopScreencast');
     session.off('Page.screencastFrame', onFrame);
@@ -685,10 +703,8 @@ async function measurePresentedPortraitSwitch(
   const stableMs = stableIndex < 0
     ? null
     : (timestamps[stableIndex]! - recording.actionTimestamp) * 1_000;
-  const activeTimestamps = timestamps.filter((timestamp) => (
-    timestamp >= recording.actionTimestamp
-    && (stableMs === null || timestamp <= recording.actionTimestamp + stableMs / 1_000)
-  ));
+  // Include the input-to-first-frame gap even when only one frame was presented.
+  const activeTimestamps = [recording.actionTimestamp, ...timestamps.slice(0, stableIndex < 0 ? undefined : stableIndex + 1)];
   const frameGaps = activeTimestamps
     .slice(1)
     .map((timestamp, index) => (timestamp - activeTimestamps[index]!) * 1_000);
@@ -767,6 +783,8 @@ test('initial route media handoff has no selection animation', async ({ page }) 
 test('route modal keeps the Gallery stable through RSC, static assets, and final handoff', async ({
   page,
 }, testInfo) => {
+  // Keep an unrelated rankings failure toast out of the measured backdrop.
+  await serveEmptyWeeklyRankings(page);
   await configureGalleryDocument(page);
   let releaseRouteResponse!: () => void;
   const routeResponseGate = new Promise<void>((resolve) => {
@@ -1266,12 +1284,17 @@ test('portrait switching is measured from presented pixels instead of DOM readin
       expect(sample.discriminatingPixelRatio).toBeGreaterThan(0.2);
       expect(sample.firstTargetMs).not.toBeNull();
       expect(sample.stableMs).not.toBeNull();
-      expect(sample.maxFrameGapMs).toBeLessThanOrEqual(100);
     }
-    expect(warm.firstTargetMs).toBeLessThanOrEqual(100);
-    expect(warm.stableMs).toBeLessThanOrEqual(400);
-    expect(warm.maxFrameGapMs).toBeLessThanOrEqual(50);
+    const metrics: BenchmarkMetric[] = [
+      { name: 'first-presented-frame-gap', unit: 'ms', value: firstPresented.maxFrameGapMs, targetMs: 100, throttle: 1 },
+      { name: 'returning-frame-gap', unit: 'ms', value: returning.maxFrameGapMs, targetMs: 100, throttle: 1 },
+      { name: 'warm-first-target', unit: 'ms', value: warm.firstTargetMs!, targetMs: 100, throttle: 1 },
+      { name: 'warm-stable', unit: 'ms', value: warm.stableMs!, targetMs: 400, throttle: 1 },
+      { name: 'warm-frame-gap', unit: 'ms', value: warm.maxFrameGapMs, targetMs: 50, throttle: 1 },
+    ];
+    console.log('wiki-presented-portrait-report', JSON.stringify({ metrics }));
     await expect(dialog.getByRole('img', { name: TARGET_NAME })).toBeVisible();
+    await writeBenchmark(page, 'wiki-presented-portrait', metrics);
   } finally {
     await session.detach();
   }
@@ -1349,7 +1372,9 @@ test('portrait paint never restores a Gallery tile inside the dialog', async ({
     const excludedBounds = [initialImageBounds, finalImageBounds].map((bounds) => (
       mapCssBoxToFrame(gallery!, bounds, viewport)
     ));
-    const interior = interiorPixelIndexes(gallery!, analysisBounds);
+    // Both detectors exclude the changing portrait. Measure their coverage
+    // against the same inset and exclusions used to select candidate pixels.
+    const analysisPixelCount = eligiblePixelCount({ frame: gallery!, bounds: analysisBounds, excludedBounds });
     const galleryCandidates = galleryCandidateIndexes({
       galleryReference: gallery!,
       oldReference: initial!,
@@ -1386,12 +1411,12 @@ test('portrait paint never restores a Gallery tile inside the dialog', async ({
     const galleryCoverage = evaluateDetectionCoverage({
       candidateBlockCount: galleryClassifications[0]?.candidateBlockCount ?? 0,
       candidatePixelCount: galleryCandidates.length,
-      eligiblePixelCount: interior.length,
+      eligiblePixelCount: analysisPixelCount,
     });
     const stableSurfaceCoverage = evaluateDetectionCoverage({
       candidateBlockCount: surfaceHoleClassifications[0]?.candidateBlockCount ?? 0,
       candidatePixelCount: stableSurfaceCandidates.length,
-      eligiblePixelCount: interior.length,
+      eligiblePixelCount: analysisPixelCount,
     });
 
     await attachWorstFrame(testInfo, 'portrait-switch', frames, galleryMatchRatios);

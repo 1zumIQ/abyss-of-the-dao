@@ -1,15 +1,16 @@
 import { execFile, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
+import { changedPathsSince } from '../change-surface/git.ts';
 import {
-  cacheEntryHash,
-  cacheFilesToDrop,
   checkPlanLimits,
+  integrityChecks,
   missedTasks,
+  planPrReuse,
   planShards,
   planStages,
   type PlanDryRunTask,
@@ -20,29 +21,17 @@ import {
 /**
  * `pnpm check:ci <command>`, the Check workflow's steps:
  *
- * - `plan` asks Turbo which `pnpm check` tasks miss the restored cache and
+ * - `plan` asks Turbo which `pnpm check` tasks miss the cache and
  *   splits them over jobs. The planning job runs a single shard itself;
  *   several become the workflow's matrix.
  * - `run` runs one shard, given as `CHECK_STATIC` and `CHECK_TEST`.
- * - `snapshot` and `seal` bracket a job's cache use, so a job saves only
- *   entries worth keeping, and only when it has new ones. `seal` also
- *   records how long the cached tasks took on the runner, beside the
- *   entries, and the next plan weighs tasks by that.
  * - `weights` records how long each task took in this checkout's cache, the
  *   checked-in weights of tasks no runner has measured yet.
  */
 const stageScripts: Readonly<Record<PlanStage, string>> = { static: 'check:static', test: 'check:test' };
 const weightsFile = fileURLToPath(new URL('./weights.json', import.meta.url));
 const solverTask = '#test:resolver-wasm';
-/** `measured-base.json` from the planning job, `measured-shard-<n>.json` from a matrix job. */
-const measuredFile = /^measured-(?:base|shard-\d+)\.json$/u;
-
 const root = process.cwd();
-const stateDir = process.env.RUNNER_TEMP ?? path.join(tmpdir(), 'daoyuan-check-ci');
-const planFile = path.join(stateDir, 'check-plan.json');
-const snapshotFile = path.join(stateDir, 'turbo-cache-before.json');
-
-type StoredPlan = Readonly<{ hashes: readonly string[]; shards: readonly Shard[] }>;
 
 function output(values: Readonly<Record<string, string>>): void {
   const lines = Object.entries(values).map(([name, value]) => `${name}=${value}\n`).join('');
@@ -53,22 +42,19 @@ function output(values: Readonly<Record<string, string>>): void {
 type TimedDryRunTask = PlanDryRunTask & { cache: { status: string; timeSaved?: number } };
 
 async function dryRun(stage: PlanStage): Promise<TimedDryRunTask[]> {
-  const { stdout } = await promisify(execFile)('pnpm', ['-s', stageScripts[stage], '--dry=json'], {
+  const { PR_BASE, PR_DRAFT } = process.env;
+  const filters = PR_BASE && PR_DRAFT === 'true' && stage === 'test'
+    ? [`--filter=...[${PR_BASE}]`, '--filter=@daoyuan/verification']
+    : [];
+  const { stdout } = await promisify(execFile)('pnpm', ['-s', stageScripts[stage], '--dry=json', ...filters], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
   });
-  return (JSON.parse(stdout) as { tasks: TimedDryRunTask[] }).tasks;
-}
-
-function cacheDir(): string {
-  const dir = process.env.TURBO_CACHE_DIR;
-  if (!dir) throw new Error('Set TURBO_CACHE_DIR to the Turbo cache directory this job restores and saves.');
-  return dir;
-}
-
-function cacheFiles(): string[] {
-  return existsSync(cacheDir()) ? readdirSync(cacheDir()).sort() : [];
+  const { tasks } = JSON.parse(stdout) as { tasks: TimedDryRunTask[] };
+  // Nightly and PR reports own Knip. Keep the complete local gate unchanged.
+  return tasks.filter(({ taskId }) => taskId !== '@daoyuan/verification#validate:unused'
+    && !(PR_BASE && PR_DRAFT === 'true' && taskId.endsWith(solverTask)));
 }
 
 /** Seconds each cached task took where it ran: Turbo stores that with the entry. */
@@ -78,45 +64,39 @@ function timings(tasks: readonly TimedDryRunTask[]): Record<string, number> {
     .map((task) => [task.taskId, Math.max(1, Math.round(task.cache.timeSaved! / 1000))]));
 }
 
-/** The timings jobs recorded beside the cache entries; a later file's task wins. */
-function readMeasured(): Record<string, number> {
-  if (!process.env.TURBO_CACHE_DIR) return {};
-  return cacheFiles()
-    .filter((file) => measuredFile.test(file))
-    .map((file) => JSON.parse(readFileSync(path.join(cacheDir(), file), 'utf8')) as Record<string, number>)
-    .reduce<Record<string, number>>((merged, measured) => ({ ...merged, ...measured }), {});
-}
-
-/**
- * A task weighs what a runner last measured for it. The checked-in weights
- * cover tasks no restored cache has timed; they come from a faster machine,
- * so they only matter until a run on dev-cf has measured the task.
- */
-function readWeights(): Record<string, number> {
-  return { ...JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>, ...readMeasured() };
-}
-
 const needsSolver = (shard: Shard | undefined) => shard?.test.some((taskId) => taskId.endsWith(solverTask)) ?? false;
 
+function previousPrResults(): unknown {
+  if (!process.env.PR_RESULTS_FILE) return undefined;
+  try {
+    return JSON.parse(readFileSync(process.env.PR_RESULTS_FILE, 'utf8'));
+  } catch {
+    process.stderr.write('PR results unavailable. Planning without them.\n');
+    return undefined;
+  }
+}
+
 async function plan(): Promise<number> {
-  const weights = readWeights();
+  const { PR_BASE, PR_DRAFT } = process.env;
+  const checks = integrityChecks(PR_BASE && PR_DRAFT === 'false' ? changedPathsSince({ root }, PR_BASE) : []);
+  const weights = JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>;
+  const previous = previousPrResults();
   const runs = await Promise.all(planStages.map(async (stage) => ({ stage, tasks: await dryRun(stage) })));
-  const missed = runs.flatMap(({ stage, tasks }) => missedTasks(stage, tasks, weights));
+  const { reused, candidate } = planPrReuse(runs.flatMap(({ tasks }) => tasks), process.env.PR_RESULTS_REF, previous);
+  const missed = runs.flatMap(({ stage, tasks }) => missedTasks(stage, tasks, weights))
+    .filter(({ taskId }) => !reused.has(taskId));
   const shards = planShards(missed, checkPlanLimits);
-  const stored: StoredPlan = {
-    hashes: [...new Set(runs.flatMap(({ tasks }) => tasks.map(({ hash }) => hash)))].sort(),
-    shards,
-  };
-  mkdirSync(stateDir, { recursive: true });
-  writeFileSync(planFile, JSON.stringify(stored));
   // One shard runs in the planning job, which is already set up. More start
   // as their own jobs as soon as this one ends, so it runs none of them.
   const fanout = shards.length > 1;
   const own = fanout ? undefined : shards[0];
   output({
+    candidate,
     static: own?.static.join(' ') ?? '',
     test: own?.test.join(' ') ?? '',
     solver: String(needsSolver(own)),
+    database: String(checks.database),
+    wasm: String(checks.wasm),
     fanout: String(fanout),
     matrix: JSON.stringify({
       include: (fanout ? shards : []).map((shard, index) => ({
@@ -130,10 +110,12 @@ async function plan(): Promise<number> {
   const asked = runs.reduce((sum, { tasks }) => sum
     + tasks.filter((task) => task.command !== '<NONEXISTENT>' && task.dependents.length === 0).length, 0);
   const weightOf = new Map(missed.map((task) => [task.taskId, task.weight]));
+  const counts = `Selected ${asked} checks. Turbo hits ${asked - missed.length - reused.size}. PR hits ${reused.size}. Scheduled ${missed.length} across ${shards.length} shard(s).`;
   const summary = [
     '### Check plan',
     '',
-    `${missed.length} of ${asked} tasks miss the cache${shards.length === 0 ? '.' : `; ${fanout ? `${shards.length} jobs run` : 'this job runs'} them.`}`,
+    counts,
+    'Counts exclude dependencies, shard-level Turbo hits and pnpm store restores.',
     '',
     ...(fanout ? [
       '| Job | Static tasks | Test tasks | Weight |',
@@ -145,8 +127,8 @@ async function plan(): Promise<number> {
       '',
     ] : []),
   ].join('\n');
+  process.stderr.write(`${counts}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-  else process.stderr.write(summary);
   return 0;
 }
 
@@ -182,40 +164,6 @@ function run(): number {
   return status;
 }
 
-function snapshot(): number {
-  mkdirSync(stateDir, { recursive: true });
-  writeFileSync(snapshotFile, JSON.stringify(cacheFiles()));
-  return 0;
-}
-
-async function seal(keep: string | undefined): Promise<number> {
-  const before = new Set(JSON.parse(readFileSync(snapshotFile, 'utf8')) as string[]);
-  let drop: string[];
-  let measuredName: string;
-  // The planning job folds every job's timings into its own file; a matrix job adds its own.
-  const measured = { ...readMeasured(), ...timings((await Promise.all(planStages.map(dryRun))).flat()) };
-  if (keep === 'added') {
-    measuredName = `measured-shard-${process.env.CHECK_SHARD ?? '0'}.json`;
-    drop = cacheFilesToDrop(cacheFiles(), { kind: 'added', before });
-  } else if (keep === 'current') {
-    measuredName = 'measured-base.json';
-    const { hashes } = JSON.parse(readFileSync(planFile, 'utf8')) as StoredPlan;
-    drop = cacheFilesToDrop(cacheFiles(), { kind: 'current', hashes: new Set(hashes) });
-  } else {
-    throw new Error('Usage: check:ci seal --keep <current|added>');
-  }
-  mkdirSync(cacheDir(), { recursive: true });
-  writeFileSync(path.join(cacheDir(), measuredName), JSON.stringify(measured));
-  drop = drop.filter((file) => file !== measuredName);
-  const files = cacheFiles();
-  for (const file of drop) rmSync(path.join(cacheDir(), file), { force: true });
-  const dropped = new Set(drop);
-  const kept = files.filter((file) => !dropped.has(file));
-  // Saving a cache that holds nothing its source lacked would only add a copy.
-  output({ save: String(kept.some((file) => cacheEntryHash(file) !== null && !before.has(file))) });
-  return 0;
-}
-
 async function weights(): Promise<number> {
   const measured = {
     ...JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>,
@@ -227,14 +175,12 @@ async function weights(): Promise<number> {
 }
 
 async function main(): Promise<number> {
-  const [command, ...args] = process.argv.slice(2);
+  const [command] = process.argv.slice(2);
   switch (command) {
     case 'plan': return plan();
     case 'run': return run();
-    case 'snapshot': return snapshot();
-    case 'seal': return seal(args[0] === '--keep' ? args[1] : undefined);
     case 'weights': return weights();
-    default: throw new Error('Usage: check:ci <plan|run|snapshot|seal|weights>');
+    default: throw new Error('Usage: check:ci <plan|run|weights>');
   }
 }
 

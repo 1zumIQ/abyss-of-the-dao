@@ -30,41 +30,42 @@ change. In particular, current Codex Cloud preserves dependency caches during a
 repository refresh but does not rerun installation or startup commands. The
 Start Skill below performs this synchronization.
 
-The existing `.github/actions/check-setup` action uses `bootstrap.sh --ci` and
-keeps the established pnpm store, Turbo and Cargo caches and CI sharding. CI
-provisions Node.js separately and does not install browsers or third-party
-fixtures on every static/test shard.
+### Core and optional toolchains
 
-| Script | Responsibility |
-| --- | --- |
-| `common.sh` | Repository/tool discovery, pnpm selection and content-keyed stage markers |
-| `system.sh` | Root-only Linux browser/system dependencies, locked browser binaries, Rust and optional pnpm-store prefetch |
-| `bootstrap.sh` | Frozen-lockfile install, pinned runtime, local Husky, Rust, both Playwright browsers and public test fixtures; `--cloud` and `--ci` select their respective modes, and `--cloud` writes missing local env files from the environment |
-| `third-party.sh` | Required public test fixtures or the explicit complete third-party inventory |
-| `claude-session-start.sh` | Claude remote/linked-worktree detection, concurrent-session locking and bootstrap logging |
-| `services.sh` | Background startup, readiness, status, logs and ownership-checked shutdown using the existing zone launcher |
-| `smoke.sh` | Repeat bootstrap, configuration links, a Worker build and real Chromium/WebKit tests |
+Core runs a frozen, prefer-offline install and checks the pinned Node runtime.
+It writes missing local environment files as described under
+[full five-zone development](#full-five-zone-development). A shallow cloud
+checkout also needs full history for the Catalog Data build. Bootstrap tries
+to fetch it once per invocation while the checkout is shallow.
 
-The scripts are non-interactive and idempotent, and fail with a nonzero status.
-pnpm reconciles `node_modules` on every bootstrap. Content keys cover the
-lockfile, toolchain files, script versions and OS/architecture for more expensive
-stages. A branch switch or dependency update therefore invalidates only the
-affected stages; an unchanged restored cache is reused. A failed stage writes
-no success marker.
+Prepare only what your task uses. The flags combine in one invocation:
 
-Local Linux users without root access must install Playwright's system
-libraries through their normal system-administration path. Cloud `system.sh`
-requires root; ordinary local `pnpm bootstrap` does not escalate privileges.
+```bash
+pnpm bootstrap:cloud --with-rust                      # Resolver and WASM checks
+pnpm bootstrap:cloud --with-browsers                 # Chromium and WebKit
+pnpm bootstrap:cloud --with-fixtures                 # Public Tavern fixtures
+pnpm bootstrap:cloud --with-rust --with-browsers --with-fixtures  # Full local verification
+```
 
-Bootstrap prepares only the public Tavern test fixtures. See
-[third-party repositories](../development/third-party.md) for the optional
-source-inspection and private-SDK inventory. It never pulls provider
-environments, starts services or uses Production data; `--cloud` copies only
-the environment variables a session already has into the ignored local files
-described under [full five-zone development](#full-five-zone-development). It
-also fetches the full history of a shallow cloud checkout: Wiki development and
-the pre-push gate read the commit that last changed each dataset input. Committed generated artifacts stay in their owning packages; workspace
-type generation remains in the existing typecheck/build tasks.
+`pnpm setup:solver` and `pnpm setup:e2e` also work in a local checkout. The
+latter installs both browsers and the public fixtures. On Linux, browser setup
+includes system libraries when run as root. Otherwise ask the image maintainer
+to provision them with `pnpm exec playwright install-deps chromium webkit`.
+After a fresh Rust installation, put `$HOME/.cargo/bin` on the task's PATH
+before running Cargo outside bootstrap.
+
+`pnpm bootstrap` keeps the full local setup, including Husky.
+`bootstrap.sh --ci` uses the Node runtime provisioned by Actions and leaves
+optional toolchains to their jobs. See the [CI guide](./ci.md) for the
+verification tiers. See [third-party repositories](../development/third-party.md)
+for the optional source-inspection and private SDK inventory.
+
+The cloud install marker lives under `node_modules`. It covers the lockfile,
+workspace manifests, patches, bootstrap scripts, OS and architecture. A
+restored snapshot with matching inputs, installation metadata and runnable
+Node and tsx links skips installation. Runtime verification and missing-file
+setup still run. If a partial restore left broken dependencies, delete
+`node_modules/.daoyuan-core` and retry `pnpm bootstrap:cloud`.
 
 Start and inspect services using the README or the shared
 [`daoyuan-start` Skill](../../.agents/skills/daoyuan-start/SKILL.md). Shared
@@ -80,23 +81,22 @@ Create a dedicated environment for this repository. Select **Limited** network
 access with **Allow package managers** enabled, and use this Setup Script:
 
 ```bash
-bash tooling/agent-environment/system.sh --prefetch
+bash tooling/agent-environment/system.sh --prefetch --minimal
 ```
 
 The setup phase runs before the environment's variables are available. It must
 use only public downloads and set its own non-interactive package-manager
-behavior. The script installs the locked Playwright browsers and their Linux
-dependencies, the pinned Rust toolchain, and a pnpm-store prefetch. Independent
-downloads run concurrently. Keep setup near the platform's five-minute snapshot
-guideline; a snapshot preserves files, not running processes.
+behavior. Minimal setup runs `pnpm fetch` for the locked runtime and
+dependencies. Defer Rust, Playwright, system libraries and Tavern fixtures
+until a task needs them. A snapshot preserves files, not running processes.
 
-The committed `.claude/settings.json` SessionStart matcher is `startup|resume`.
-Its hook runs project bootstrap in remote sessions and linked local worktrees,
-coalesces concurrent setup, and logs to the worktree Git directory. It skips the
-primary local checkout. This separates system provisioning in the snapshot from
-current-project dependency synchronization after branch switches and cache
-restoration. Do not run a second concurrent installation when the hook is
-already running; inspect the log named in its status output if it fails.
+The committed `.claude/settings.json` runs SessionStart on startup or resume
+with a 180-second timeout. A remote session runs Core and a linked local
+worktree runs local bootstrap. The primary local checkout is skipped.
+SessionStart and SubagentStart share one worktree lock. Wait for the active
+installation and inspect its log under the worktree Git directory on failure.
+A warm remote startup should take at most five seconds. Time it in a remote
+session with `time bash tooling/agent-environment/claude-session-start.sh </dev/null`.
 
 Repository hooks do not run in Claude project cloud threads or multi-repository
 sessions. On those surfaces, use the Setup Script and then explicitly run
@@ -115,7 +115,7 @@ BASH_MAX_TIMEOUT_MS=1800000
 
 On a four-core VM, also set `DAOYUAN_CHECK_TEST_CONCURRENCY=2` and
 `DAOYUAN_CHECK_STATIC_CONCURRENCY=2`: at the defaults, unrelated unit tests
-timed out under load in the pre-push gate. They change only how many tasks run
+timed out under load during full verification. They change only how many tasks run
 at once, never which checks run.
 
 Do not set `NODE_ENV` globally. Setup-script requests do not receive Claude
@@ -182,6 +182,15 @@ credentials. Unit and integration tests use existing in-memory fakes and
 isolated PGlite databases; native PostgreSQL verification retains its isolated
 Docker fixture. Do not configure Production variables for routine checks.
 
+### Read-only Turbo cache
+
+Use the [remote cache instructions](./ci.md#remote-cache) for the approved
+`TURBO_API` and `TURBO_TEAM`. Set `TURBO_TOKEN` to a dedicated read-only
+credential in the task environment. Supply the team signing key through
+`TURBO_REMOTE_CACHE_SIGNATURE_KEY` and set `TURBO_CACHE=local:rw,remote:r`.
+Allow the cache endpoint over HTTPS. Keep CI write credentials out of agent
+environments, snapshots and logs. Without credentials, use local caching.
+
 ### Full five-zone development
 
 Wiki uses the development values in its `.env.example`, with isolated
@@ -230,7 +239,7 @@ origins. A template value of `true` or `false` is only a switch's default: an
 explicit environment value replaces it, so `DAOYUAN_WIKI_SENTRY_ENABLED`,
 `DAOYUAN_WORKSHOP_SENTRY_ENABLED` and their `NEXT_PUBLIC_` variants reach
 development without a hand-written file. Turbo passes the input names to
-`dev:cloudflare` and to the pre-push gate's `test:e2e:wiki-apps` stage, which
+`dev:cloudflare` and to the `test:e2e:wiki-apps` stage, which
 starts every zone. A workstation keeps its own files; with a file in place,
 same-named shell variables do not replace Workshop's inputs.
 
@@ -311,11 +320,15 @@ Run the same test in either cloud platform after setup/publication:
 pnpm smoke:cloud
 ```
 
-It repeats bootstrap, validates JSON settings and shared Skill links, verifies
-the pinned Node runtime, builds Check IP for Cloudflare, and runs Tavern
-transport tests in Chromium and WebKit. `verify:local:cloud` remains a
-compatibility alias for the full `verify:local` gate; it does not skip WebKit or
-reduce test coverage.
+Core smoke runs the default cloud bootstrap, checks JSON settings and shared
+Skill links, and builds Check IP for Cloudflare. Measure provisioning separately
+with `time pnpm bootstrap:cloud` after restoring the snapshot. The target for
+routine work is 30 seconds or less.
+
+Run `pnpm smoke:cloud:full` to add the Tavern transport suite in Chromium and
+WebKit. The suite uses in-repository host fixtures and needs only the browser stage.
+`verify:local:cloud` remains an alias for the complete `verify:local` gate.
+Prepare the full toolchain before invoking it.
 
 For service acceptance without provider credentials, use a credential-free zone:
 
