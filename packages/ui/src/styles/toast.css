@@ -184,6 +184,10 @@
   margin-block-start: 0.5rem;
 }
 
+.c-toaster__actions > .c-diagnostics-upload {
+  flex-basis: 100%;
+}
+
 .c-toaster__actions [data-slot='button'] {
   max-inline-size: 100%;
   height: auto;

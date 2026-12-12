@@ -19,6 +19,9 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from 'react';
+import * as Effect from 'effect/Effect';
+
+import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
@@ -61,6 +64,7 @@ import {
   reorderByIdentity,
 } from '@daoyuan/editor/ui/components/sortable-list';
 import {
+  settleBackgroundSave,
   useAutosave,
   useDraftCoordinator,
   useDraftSection,
@@ -108,6 +112,7 @@ interface StyleEditorProps {
 function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, textPosition }: StyleEditorProps) {
   const translateCopy = useTranslations(messages);
   const coordinator = useDraftCoordinator();
+  const runner = useEffectRunner();
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getStyle(draftId, initial.path);
@@ -233,7 +238,8 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
         confirmLabel={translateCopy("assetcardcontent.delete")}
         destructive
         busy={deleting}
-        onConfirm={() => void removeStyle().catch(() => undefined)}
+        // A failed deletion stays in the open dialog and the save status shows it with its recovery.
+        onConfirm={() => settleBackgroundSave(removeStyle(), runner)}
       />
     </section>
   );
@@ -365,30 +371,31 @@ export function AssetStylesWorkspace({
   }, [styleListController.snapshot.state, styleItems]);
 
   // Apply order locally, debounce autosave into one PUT, and restore the last saved order on failure.
-  useEffect(() => {
-    if (styleListController.snapshot.state !== 'dirty') return undefined;
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        try {
-          await styleListController.flush();
-        } catch {
-          const byPath = new Map(styleItems.map((style) => [style.path, style]));
-          const savedOrder = savedStyleOrderRef.current;
-          const currentPaths = styleItems.map((style) => style.path);
-          const differs = currentPaths.length !== savedOrder.length
-            || currentPaths.some((stylePath, index) => stylePath !== savedOrder[index]);
-          const restored = savedOrder
-            .map((stylePath) => byPath.get(stylePath))
-            .filter((style): style is StyleListItem => Boolean(style));
-          if (differs && restored.length === byPath.size) {
-            styleListController.update(restored);
-          }
-          setWorkspaceMessage({ messageKey: "assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved" });
+  // Each move restarts the wait.
+  const styleOrderPending = styleListController.snapshot.state === 'dirty';
+  useScopedEffect(() => {
+    if (!styleOrderPending) return Effect.void;
+    return Effect.sleep(WORKSHOP_AUTOSAVE_DEBOUNCE_MS).pipe(Effect.andThen(Effect.sync(() => {
+      // The save outlives this wait: the saving state it publishes must not cancel it.
+      void styleListController.flush().catch(() => {
+        // The failure is handled here: the list returns to the order the server
+        // keeps and the workspace says so. The coordinator has already shown the
+        // failed save in the save status.
+        const byPath = new Map(styleItems.map((style) => [style.path, style]));
+        const savedOrder = savedStyleOrderRef.current;
+        const currentPaths = styleItems.map((style) => style.path);
+        const differs = currentPaths.length !== savedOrder.length
+          || currentPaths.some((stylePath, index) => stylePath !== savedOrder[index]);
+        const restored = savedOrder
+          .map((stylePath) => byPath.get(stylePath))
+          .filter((style): style is StyleListItem => Boolean(style));
+        if (differs && restored.length === byPath.size) {
+          styleListController.update(restored);
         }
-      })();
-    }, WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [styleListController, styleListController.snapshot.state, styleListController.snapshot.generation, styleItems, translateCopy]);
+        setWorkspaceMessage({ messageKey: "assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved" });
+      });
+    })));
+  }, [styleListController, styleListController.snapshot.generation, styleOrderPending, styleItems]);
 
   async function flushLoadedStyle() {
     if (!loadedStyle) return;

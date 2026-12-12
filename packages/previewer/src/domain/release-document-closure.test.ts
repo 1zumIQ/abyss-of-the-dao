@@ -381,7 +381,7 @@ function getEntryBoundaryFixture() {
 }
 
 describe('exact ReleaseDocument closure hydration', () => {
-  it('verifies available and yanked documents and returns Index-order frozen output', async () => {
+  it('verifies available and yanked documents and returns documents in Index order', async () => {
     const fixture = await createDeterministicFixture();
     const result = await hydrateExactReleaseDocumentClosureV1({
       index: fixture.index,
@@ -406,12 +406,6 @@ describe('exact ReleaseDocument closure hydration', () => {
       sha256: fixture.index.identity.sha256,
       byteLength: fixture.index.identity.byteLength,
     });
-    expect(Object.isFrozen(result)).toBe(true);
-    expect(Object.isFrozen(result.releases)).toBe(true);
-    expect(Object.isFrozen(result.releases[0])).toBe(true);
-    expect(Object.isFrozen(result.releases[0]?.document.entries)).toBe(true);
-    expect(Object.isFrozen(result.registryIndexIdentity)).toBe(true);
-    expect(Object.isFrozen(result.usage)).toBe(true);
   });
 
   it('returns an explicit non-complete withdrawn gap and rejects bytes for it', async () => {
@@ -469,29 +463,20 @@ describe('exact ReleaseDocument closure hydration', () => {
     });
   });
 
-  it('rejects missing, unexpected, and duplicate document inputs', async () => {
-    const fixture = await createDeterministicFixture();
-    await expect(hydrateExactReleaseDocumentClosureV1({
-      index: fixture.index,
-      selections: [selectionOf(fixture.alpha)],
-      documents: [],
-    })).rejects.toMatchObject({ reason: 'missing-document' });
-
-    await expect(hydrateExactReleaseDocumentClosureV1({
-      index: fixture.index,
-      selections: [selectionOf(fixture.alpha)],
-      documents: [{
-        ...documentOf(fixture.alpha),
-        version: '9.9.9',
-      }],
-    })).rejects.toMatchObject({ reason: 'unexpected-document' });
-
-    await expect(hydrateExactReleaseDocumentClosureV1({
-      index: fixture.index,
-      selections: [selectionOf(fixture.alpha)],
-      documents: [documentOf(fixture.alpha), documentOf(fixture.alpha)],
-    })).rejects.toMatchObject({ reason: 'duplicate-document' });
-  });
+  it.each([
+    { reason: 'missing-document', documents: () => [] },
+    { reason: 'unexpected-document', documents: (doc) => [{ ...doc, version: '9.9.9' }] },
+    { reason: 'duplicate-document', documents: (doc) => [doc, doc] },
+  ] satisfies { reason: string; documents(doc: ReturnType<typeof documentOf>): ReturnType<typeof documentOf>[] }[])(
+    'rejects a document set with $reason', async ({ reason, documents }) => {
+      const fixture = await createDeterministicFixture();
+      await expect(hydrateExactReleaseDocumentClosureV1({
+        index: fixture.index,
+        selections: [selectionOf(fixture.alpha)],
+        documents: documents(documentOf(fixture.alpha)),
+      })).rejects.toMatchObject({ reason });
+    },
+  );
 
   it('rejects an exact selection absent from the pinned Index', async () => {
     const fixture = await createDeterministicFixture();

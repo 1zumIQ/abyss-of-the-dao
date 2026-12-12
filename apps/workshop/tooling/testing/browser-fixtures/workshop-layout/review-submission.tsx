@@ -11,8 +11,8 @@ import type {
 } from '@daoyuan/review/domain';
 import { messages } from '@daoyuan/review/ui/data/messages';
 import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
-import { ReleaseImageGallery } from '@daoyuan/registry/ui/client/ReleaseImageGallery';
-import { SafeReadme } from '@daoyuan/registry/ui/SafeReadme';
+import { ReleaseImageGallery } from '@daoyuan/release-presentation/ui/client/ReleaseImageGallery';
+import { SafeReadme } from '@daoyuan/release-presentation/ui/SafeReadme';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { ReviewDecisionForm } from '@daoyuan/review/ui/client/decision-form';
 import { ReviewWorkspace } from '@daoyuan/review/ui/client/review-workspace';

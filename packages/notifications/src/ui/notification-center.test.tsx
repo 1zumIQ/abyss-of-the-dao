@@ -1,19 +1,26 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as renderTree, screen, waitFor, within, type RenderOptions } from '@testing-library/react';
+import * as Clock from 'effect/Clock';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { Bell } from 'lucide-react';
 
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
+import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
+import type { TestRunner } from '@daoyuan/effect-kit/testing';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { formatFailureReport } from '@daoyuan/monitoring/failure-report';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
 import type { NotificationDetailResponse } from '@daoyuan/notifications/contracts';
 import {
-  FakeNotificationServer,
+  createNotificationNetwork,
+  type FakeNotificationServer,
   fakeReply,
   firstNotificationOptionId as optionA,
   notificationDetailsFixture as details,
@@ -24,7 +31,7 @@ import {
   themeVoteNotificationFixture as themeVote,
 } from '../../testing/fixtures';
 
-import { NotificationBell, NotificationProvider, useNotificationMenuItem } from './index';
+import { NotificationBell, NotificationProvider, useNotificationMenuItem, type NotificationFailureReporting } from './index';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { notificationMessages } from './messages';
 import { uiMessages } from '@daoyuan/ui/messages';
@@ -39,19 +46,36 @@ type NotificationAuth = ComponentProps<typeof NotificationProvider>['auth'];
 
 const pollTwo = '55555555-5555-4555-8555-555555555555';
 const CONNECT_DELAY_MS = 3_000;
+const ARRIVAL_FLUSH_MS = 200;
 
 const auth: NotificationAuth = { loading: false, scope: 'login-a', onRequireLogin: vi.fn(), onSessionExpired: vi.fn() };
 
+let test: TestRunner;
 let server: FakeNotificationServer;
+
+/** The local clock in whole milliseconds, as fixtures carry times. */
+const localNow = () => Math.floor(test.runner.runSync(Clock.currentTimeMillis));
+
+/** Every tree runs its timers on the test's virtual clock. */
+function render(ui: ReactElement, options: Omit<RenderOptions, 'wrapper'> = {}) {
+  return renderTree(ui, {
+    ...options,
+    wrapper: ({ children }: { children: ReactNode }) => <EffectRunnerProvider runner={test.runner}>{children}</EffectRunnerProvider>,
+  });
+}
 
 function plainNotice(overrides: Partial<NotificationDetailResponse> = {}) {
   return details({ polls: [], closesAt: null, ...overrides });
 }
 
-function Center({ identity = auth, double = false }: { identity?: NotificationAuth; double?: boolean }) {
+function Center({ identity = auth, double = false, reporting }: {
+  identity?: NotificationAuth;
+  double?: boolean;
+  reporting?: NotificationFailureReporting;
+}) {
   return (
     <ToastProvider>
-      <NotificationProvider auth={identity}>
+      <NotificationProvider auth={identity} reporting={reporting}>
         <NotificationBell />
         {double ? <NotificationBell /> : null}
       </NotificationProvider>
@@ -100,7 +124,19 @@ function selectMobileMenuItem(name: string) {
 }
 
 async function advance(ms: number) {
-  await act(() => vi.advanceTimersByTimeAsync(ms));
+  await act(() => test.advance(ms));
+}
+
+/** Lets published frames land, then the store's arrival batch go out as toasts. */
+async function deliverArrivals() {
+  await act(() => server.flush());
+  await advance(ARRIVAL_FLUSH_MS);
+}
+
+/** Switches locale once no frame is in flight, so none lands while `act` is closing. */
+async function switchLocale(locale: 'en' | 'zh') {
+  await act(() => server.flush());
+  await act(() => setClientLocale(locale));
 }
 
 /** Lets the sockets a closed center delays open, and their hellos land. */
@@ -123,29 +159,70 @@ beforeAll(async () => {
   await import('./notification-surface');
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear();
-  server = new FakeNotificationServer().install();
+  // Frames deliver themselves; only the store's timers wait for `advance`.
+  ({ test, server } = await createNotificationNetwork('live'));
   // Socket frames reach the store on their own turn, as they do in a browser,
   // so React renders them on its normal schedule instead of inside `act`.
   previousActEnvironment = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
   actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
-  // Time keeps its real pace so `find*` queries work; tests jump over delays and deadlines.
-  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   // Base UI completes mount/exit transitions synchronously without real CSS animations.
   (globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean }).BASE_UI_ANIMATIONS_DISABLED = true;
   installSynchronousAnimationFrame();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await test.dispose();
   setClientLocale('en');
   delete (globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean }).BASE_UI_ANIMATIONS_DISABLED;
   actEnvironment.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
-  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+/**
+ * An app's browser reporting in memory: each shown failure gets one browser
+ * diagnostic ID, and a send records the ID it carried.
+ */
+function createFakeReporting(browserIds: readonly string[]) {
+  const sent: string[] = [];
+  const handles = new Map<object, ReturnType<NotificationFailureReporting['handle']>>();
+  const reporting: NotificationFailureReporting = {
+    report: () => null,
+    handle: (error) => {
+      const known = handles.get(error);
+      if (known) return known;
+      const failureId = browserIds[handles.size] ?? null;
+      const handle = {
+        failureId,
+        occurredAt: Date.UTC(2026, 11, 8, 9, 30),
+        upload: async () => { if (failureId !== null) sent.push(failureId); return 'sent' as const; },
+      };
+      handles.set(error, handle);
+      return handle;
+    },
+    format: (input) => formatFailureReport({ ...input, app: 'test-app', runtime: 'browser' }),
+  };
+  return { reporting, sent };
+}
+
+/** The lines of the report a copy button put on the clipboard. */
+async function copyReport(region: HTMLElement): Promise<string[]> {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  fireEvent.click(within(region).getByRole('button', { name: t('copyDiagnostics') }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+  return String(writeText.mock.calls[0]?.[0]).split('\n');
+}
+
+/** Lets every sign-in path to the sockets fail, so the list cannot load. */
+function failConnections() {
+  server.handshakes.feed = 'fail';
+  server.handshakes.user = 'fail';
+  server.ticketReply = 'network-error';
+}
 
 describe('Notification center', () => {
   it('dismisses an unread row immediately, moves focus to its neighbor and restores it as read with Undo', async () => {
@@ -205,17 +282,17 @@ describe('Notification center', () => {
     fireEvent.click(await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
     fireEvent.click(await screen.findByRole('button', { name: t('dismiss', { title: 'Authored notification' }) }));
     await screen.findByText(t('dismissed'));
-    await act(() => setClientLocale('zh'));
+    await switchLocale('zh');
     expect(screen.getByText('已隐藏通知。')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '撤销' }));
     await waitFor(() => expect(restore.request).toBeDefined());
     expect(screen.getByText('恢复中…')).toBeTruthy();
-    await act(() => setClientLocale('en'));
+    await switchLocale('en');
     expect(screen.getByText(t('restoring'))).toBeTruthy();
     restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
     // A server error does not prove the Undo was not saved; the list decides.
     expect(await screen.findByText(failed ? 'Couldn’t confirm restoring. The list shows the actual state.' : 'Restored.')).toBeTruthy();
-    await act(() => setClientLocale('zh'));
+    await switchLocale('zh');
     expect(screen.getByText(failed ? '未能确认是否已恢复，列表显示实际状态。' : '已恢复通知。')).toBeTruthy();
     expect(screen.queryByText(t('restoring'))).toBeNull();
   });
@@ -243,7 +320,7 @@ describe('Notification center', () => {
   });
 
   it('keeps open voting notifications visible until their deadline permits dismissing them', async () => {
-    server.seed(details({ closesAt: Date.now() + 60_000 }));
+    server.seed(details({ closesAt: localNow() + 60_000 }));
     render(<Center />);
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     const dismiss = await screen.findByRole('button', { name: /^Dismiss notification:/ });
@@ -454,7 +531,7 @@ describe('Notification center', () => {
   });
 
   it('retains a read item in loaded history and returns focus to it, then the topbar trigger', async () => {
-    const now = Date.now();
+    const now = localNow();
     const item = plainNotice({ title: 'Older unread notice' });
     server.windowSize = 20;
     for (let index = 0; index < 19; index += 1) {
@@ -493,7 +570,7 @@ describe('Notification center', () => {
   });
 
   it('shows history rows as read, without a dismiss control or a share of the badge', async () => {
-    const now = Date.now();
+    const now = localNow();
     server.windowSize = 1;
     server.seed(plainNotice({ id: notificationIdFixture(1), title: 'Newest notice' }), { publishedAt: now - 1_000 });
     server.seed(plainNotice({ id: notificationIdFixture(2), title: 'Older notice' }), { publishedAt: now - 2_000 });
@@ -517,6 +594,7 @@ describe('Notification center', () => {
     await advance(500);
     expect(screen.queryByText('Weekly vote')).toBeNull();
     server.publish(fresh);
+    await deliverArrivals();
     await screen.findByText('Fresh announcement');
     expect(screen.getByText(`${t('global')} · ${t('active')}`)).toBeTruthy();
     await act(() => setClientLocale('zh'));
@@ -539,6 +617,7 @@ describe('Notification center', () => {
     await connectInBackground();
     await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     for (const arrival of arrivals) server.publish(arrival);
+    await deliverArrivals();
     await screen.findByText('Arrival 2');
     expect(screen.getAllByRole('dialog')).toHaveLength(3);
     expect(screen.getAllByRole('button', { name: t('view') })).toHaveLength(2);
@@ -550,12 +629,13 @@ describe('Notification center', () => {
   });
 
   it('toasts each reminder stage once after an earlier stage has been read', async () => {
-    const item = details({ closesAt: Date.now() + CONNECT_DELAY_MS + 2_000 });
+    const item = details({ closesAt: localNow() + CONNECT_DELAY_MS + 2_000 });
     render(<Center />);
     await connectInBackground();
     await screen.findByRole('button', { name: t('notifications') });
 
     server.publish(item);
+    await deliverArrivals();
     await screen.findByText(item.title);
     await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
 
@@ -563,6 +643,7 @@ describe('Notification center', () => {
     server.writeMark(item.id, 1);
     await screen.findByRole('button', { name: t('notifications') });
     await advance(2_000);
+    await advance(ARRIVAL_FLUSH_MS);
     await waitFor(() => expect(screen.getAllByText(item.title)).toHaveLength(2));
     await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
 
@@ -824,7 +905,7 @@ describe('Notification center', () => {
   });
 
   it('keeps option images visible and enlargeable when voting has ended', async () => {
-    server.seed(themeVote({ closesAt: Date.now() - 60_000 }));
+    server.seed(themeVote({ closesAt: localNow() - 60_000 }));
     render(<Center />);
     await openDetail(/Next illustration theme/);
     const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
@@ -836,8 +917,7 @@ describe('Notification center', () => {
   });
 
   it('shows voting progress for read and unread open polls, and omits it once closed', async () => {
-    const now = 10_000_000;
-    vi.setSystemTime(now);
+    const now = localNow();
     const hour = 3_600_000;
     server
       .seed(details({ id: notificationIdFixture(1), title: 'Read vote', closesAt: now + hour }), { publishedAt: now - hour, readStage: 1 })
@@ -853,7 +933,7 @@ describe('Notification center', () => {
   });
 
   it('loads the next page when the list end scrolls into view and marks an exhausted list', async () => {
-    const now = Date.now();
+    const now = localNow();
     server.windowSize = 1;
     server
       .seed(plainNotice({ id: notificationIdFixture(1), title: 'Newest notice' }), { publishedAt: now - 1_000 })
@@ -918,5 +998,104 @@ describe('Notification center', () => {
     fireEvent.click(retry);
     await screen.findByRole('button', { name: /^Weekly vote/ });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('Notification failure diagnostics', () => {
+  const browserId = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
+  const serverId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+
+  afterEach(() => {
+    // Unmount first: the switch follows the stored preference.
+    cleanup();
+    writeErrorReportingPreference(false);
+  });
+
+  it('copies a failed list read under the app’s diagnostic ID', async () => {
+    // One failing socket is enough for a failed list, and gives it one failure to show.
+    server.handshakes.feed = 'fail';
+    server.ticketReply = 'network-error';
+    const { reporting } = createFakeReporting([browserId]);
+    render(<Center reporting={reporting} />);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+
+    const lines = await copyReport(await screen.findByRole('alert'));
+
+    expect(lines).toEqual(expect.arrayContaining([
+      `Diagnostic ID: ${browserId}`,
+      'App: test-app',
+      'Time (UTC): 2026-12-08T09:30:00Z',
+      'Operation: notifications.read_list',
+      'Stage: transport',
+      'Code: UNAVAILABLE',
+    ]));
+  });
+
+  /** Opens the center on a notice whose detail read fails with `code`, under the server's `failureId` if given. */
+  async function failedDetail(code: 'UNAVAILABLE' | 'NOT_FOUND', reporting: NotificationFailureReporting, failureId?: string) {
+    server.seed(plainNotice({ title: 'Maintenance notice' }));
+    server.onRequest('detail', () => fakeReply.error(code, failureId));
+    render(<DiagnosticsUploadAvailability available><Center reporting={reporting} /></DiagnosticsUploadAvailability>);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Maintenance notice/ }));
+    return screen.findByRole('alert');
+  }
+
+  it('sends an unexpected failure under the diagnostic ID its report shows once diagnostics are on', async () => {
+    const { reporting, sent } = createFakeReporting([browserId]);
+    const alert = await failedDetail('UNAVAILABLE', reporting);
+
+    fireEvent.click(within(alert).getByRole('switch'));
+
+    await waitFor(() => expect(sent).toEqual([browserId]));
+    expect(await copyReport(alert)).toContain(`Diagnostic ID: ${browserId}`);
+  });
+
+  it.each([
+    { failure: 'an expected rejection', code: 'NOT_FOUND', status: 404 },
+    { failure: 'a failure the server recorded', code: 'UNAVAILABLE', status: 503 },
+  ] as const)('keeps $failure copy-only, even with diagnostics already on', async ({ code, status }) => {
+    writeErrorReportingPreference(true);
+    const { reporting, sent } = createFakeReporting([browserId]);
+    const alert = await failedDetail(code, reporting, serverId);
+
+    expect(within(alert).queryByRole('switch')).toBeNull();
+    expect(await copyReport(alert)).toContain(`HTTP status: ${status}`);
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    { reason: 'the deployment cannot send diagnostics', available: false, withReporting: true },
+    { reason: 'the app passes no reporting', available: true, withReporting: false },
+  ])('offers only the copy when $reason', async ({ available, withReporting }) => {
+    failConnections();
+    const { reporting } = createFakeReporting([browserId]);
+    render(<DiagnosticsUploadAvailability available={available}>
+      <Center reporting={withReporting ? reporting : undefined} />
+    </DiagnosticsUploadAvailability>);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    const alert = await screen.findByRole('alert');
+
+    expect(within(alert).queryByRole('switch')).toBeNull();
+    expect(within(alert).getByRole('button', { name: t('copyDiagnostics') })).toBeTruthy();
+  });
+
+  it('lists the notification server’s failure ID beside a different browser reference', async () => {
+    server.seed(plainNotice({ title: 'Maintenance notice' }));
+    server.onRequest('detail', () => fakeReply.error('NOT_FOUND', serverId));
+    const { reporting } = createFakeReporting([browserId]);
+    render(<Center reporting={reporting} />);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Maintenance notice/ }));
+
+    const lines = await copyReport(await screen.findByRole('alert'));
+
+    expect(lines).toEqual(expect.arrayContaining([
+      `Diagnostic ID: ${browserId}`,
+      `Server diagnostic ID: ${serverId}`,
+      'Operation: notifications.read_detail',
+      'Stage: rejected',
+      'HTTP status: 404',
+    ]));
   });
 });

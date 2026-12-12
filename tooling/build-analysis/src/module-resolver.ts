@@ -58,62 +58,75 @@ export function createProjectModuleResolver(
     compilerOptions,
   );
 
+  const paths = createResolverPaths(absoluteRoot);
+  const resolvedModules = new Map<string, string | null>();
+
+  function resolveWithTypeScript(containingFile: string, specifier: string) {
+    const file = ts.resolveModuleName(specifier, containingFile, compilerOptions, ts.sys, resolutionCache)
+      .resolvedModule?.resolvedFileName;
+    return file ? paths.normalizeLocalPath(file) : null;
+  }
+
+  function resolve(containingFile: string, specifier: string): string | null {
+    const bare = parsePackageSpecifier(specifier);
+    if (bare && !specifier.startsWith('@/') && !workspacePackages.has(bare.packageName)) {
+      // TypeScript can still resolve a bare name via paths, baseUrl or a local
+      // symlink. No workspace export or file-candidate fallback applies to it.
+      return resolveWithTypeScript(containingFile, specifier);
+    }
+    if (specifier.startsWith('@/')) {
+      const aliasRoot = workspaceAliasRoot(absoluteRoot, containingFile);
+      if (aliasRoot) {
+        const resolvedAlias = paths.resolveFileCandidate(path.join(aliasRoot, specifier.slice(2)));
+        if (resolvedAlias) return paths.normalizeLocalPath(resolvedAlias);
+      }
+    }
+    if (specifier.startsWith('#')) {
+      const packageRoot = paths.nearestPackageRoot(path.dirname(containingFile));
+      const packageImports = packageImportsCache.get(packageRoot)
+        ?? readPackageImports(packageRoot);
+      packageImportsCache.set(packageRoot, packageImports);
+      const packageImport = resolvePackageImport(paths, packageRoot, packageImports, specifier);
+      if (packageImport !== undefined) return packageImport;
+    }
+    // Resolve the actual SFC before TypeScript can substitute a declaration shim.
+    if (specifier.endsWith('.vue')) {
+      const component = fallbackResolve(paths, absoluteRoot, containingFile, specifier)
+        ?? resolveWorkspacePackage(paths, workspacePackages, specifier);
+      if (component) return component;
+    }
+    const localResolved = resolveWithTypeScript(containingFile, specifier);
+    // A workspace export of generated JavaScript resolves to its runtime file,
+    // not the declaration TypeScript reads beside it.
+    if (localResolved?.endsWith('.d.ts')) {
+      const runtime = resolveWorkspacePackage(paths, workspacePackages, specifier);
+      if (runtime && !runtime.endsWith('.d.ts')) return runtime;
+    }
+    if (localResolved) {
+      if (localResolved.endsWith('.d.vue.ts') || localResolved.endsWith('.vue.d.ts')) {
+        const component = resolveWorkspacePackage(paths, workspacePackages, specifier);
+        if (component?.endsWith('.vue')) return component;
+      }
+      return localResolved;
+    }
+
+    const workspaceResolved = resolveWorkspacePackage(
+      paths,
+      workspacePackages,
+      specifier,
+    );
+    if (workspaceResolved) return workspaceResolved;
+
+    return fallbackResolve(paths, absoluteRoot, containingFile, specifier);
+  }
+
   return {
     compilerOptions,
     resolveLocalModule(containingFile, rawSpecifier) {
       const specifier = stripResourceQuery(rawSpecifier);
-      if (specifier.startsWith('@/')) {
-        const aliasRoot = workspaceAliasRoot(absoluteRoot, containingFile);
-        if (aliasRoot) {
-          const resolvedAlias = resolveFileCandidate(path.join(aliasRoot, specifier.slice(2)));
-          if (resolvedAlias) return normalizeLocalPath(absoluteRoot, resolvedAlias);
-        }
-      }
-      if (specifier.startsWith('#')) {
-        const packageRoot = nearestPackageRoot(absoluteRoot, containingFile);
-        const packageImports = packageImportsCache.get(packageRoot)
-          ?? readPackageImports(packageRoot);
-        packageImportsCache.set(packageRoot, packageImports);
-        const packageImport = resolvePackageImport(packageRoot, packageImports, specifier);
-        if (packageImport !== undefined) return packageImport;
-      }
-      // Resolve the actual SFC before TypeScript can substitute a declaration shim.
-      if (specifier.endsWith('.vue')) {
-        const component = fallbackResolve(absoluteRoot, containingFile, specifier)
-          ?? resolveWorkspacePackage(absoluteRoot, workspacePackages, specifier);
-        if (component) return component;
-      }
-      const resolved = ts.resolveModuleName(
-        specifier,
-        containingFile,
-        compilerOptions,
-        ts.sys,
-        resolutionCache,
-      ).resolvedModule?.resolvedFileName;
-
-      const localResolved = resolved && normalizeLocalPath(absoluteRoot, resolved);
-      // A workspace export of generated JavaScript resolves to its runtime file,
-      // not the declaration TypeScript reads beside it.
-      if (localResolved?.endsWith('.d.ts')) {
-        const runtime = resolveWorkspacePackage(absoluteRoot, workspacePackages, specifier);
-        if (runtime && !runtime.endsWith('.d.ts')) return runtime;
-      }
-      if (localResolved) {
-        if (localResolved.endsWith('.d.vue.ts') || localResolved.endsWith('.vue.d.ts')) {
-          const component = resolveWorkspacePackage(absoluteRoot, workspacePackages, specifier);
-          if (component?.endsWith('.vue')) return component;
-        }
-        return localResolved;
-      }
-
-      const workspaceResolved = resolveWorkspacePackage(
-        absoluteRoot,
-        workspacePackages,
-        specifier,
-      );
-      if (workspaceResolved) return workspaceResolved;
-
-      return fallbackResolve(absoluteRoot, containingFile, specifier);
+      const key = path.dirname(containingFile) + '\0' + specifier;
+      if (!resolvedModules.has(key)) resolvedModules.set(key, resolve(containingFile, specifier));
+      return resolvedModules.get(key) ?? null;
     },
   };
 }
@@ -183,7 +196,7 @@ function readPackageImports(projectRoot: string): PackageImports {
 }
 
 function resolveWorkspacePackage(
-  projectRoot: string,
+  paths: ResolverPaths,
   workspacePackages: WorkspacePackages,
   specifier: string,
 ): string | null {
@@ -196,11 +209,11 @@ function resolveWorkspacePackage(
   const exportedTargets = resolvePackageTargets(workspacePackage.exports, exportKey);
   for (const target of exportedTargets) {
     if (!target.startsWith('./')) continue;
-    const exportedFile = resolveFileCandidate(path.resolve(
+    const exportedFile = paths.resolveFileCandidate(path.resolve(
       workspacePackage.root,
       target,
     ));
-    if (exportedFile) return normalizeLocalPath(projectRoot, exportedFile);
+    if (exportedFile) return paths.normalizeLocalPath(exportedFile);
   }
 
   if (!parsed.subpath) return null;
@@ -209,8 +222,8 @@ function resolveWorkspacePackage(
     path.join(workspacePackage.root, 'src', parsed.subpath),
   ];
   for (const candidate of deepImportCandidates) {
-    const resolved = resolveFileCandidate(candidate);
-    if (resolved) return normalizeLocalPath(projectRoot, resolved);
+    const resolved = paths.resolveFileCandidate(candidate);
+    if (resolved) return paths.normalizeLocalPath(resolved);
   }
   return null;
 }
@@ -231,6 +244,7 @@ function parsePackageSpecifier(
 }
 
 function resolvePackageImport(
+  paths: ResolverPaths,
   projectRoot: string,
   imports: PackageImports,
   specifier: string,
@@ -240,8 +254,8 @@ function resolvePackageImport(
   for (const target of targets) {
     if (!target.startsWith('./')) continue;
     const absoluteTarget = path.resolve(projectRoot, target);
-    if (!fs.existsSync(absoluteTarget) || !fs.statSync(absoluteTarget).isFile()) return null;
-    return normalizeLocalPath(projectRoot, absoluteTarget);
+    if (paths.fileKind(absoluteTarget) !== 'file') return null;
+    return paths.normalizeLocalPath(absoluteTarget, projectRoot);
   }
   return null;
 }
@@ -284,6 +298,7 @@ export function resolvePackageImportsTargets(
 }
 
 function fallbackResolve(
+  paths: ResolverPaths,
   projectRoot: string,
   containingFile: string,
   specifier: string,
@@ -297,17 +312,8 @@ function fallbackResolve(
   }
 
   if (!unresolvedBase) return null;
-  const match = resolveFileCandidate(unresolvedBase);
-  return match ? normalizeLocalPath(projectRoot, match) : null;
-}
-
-function resolveFileCandidate(unresolvedBase: string): string | null {
-  const candidates = [
-    unresolvedBase,
-    ...fallbackExtensions.map((extension) => `${unresolvedBase}${extension}`),
-    ...fallbackExtensions.map((extension) => path.join(unresolvedBase, `index${extension}`)),
-  ];
-  return candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile()) ?? null;
+  const match = paths.resolveFileCandidate(unresolvedBase);
+  return match ? paths.normalizeLocalPath(match) : null;
 }
 
 function workspaceAliasRoot(projectRoot: string, containingFile: string): string | null {
@@ -316,31 +322,71 @@ function workspaceAliasRoot(projectRoot: string, containingFile: string): string
   return path.join(projectRoot, 'apps', relative[1], 'src');
 }
 
-function nearestPackageRoot(projectRoot: string, containingFile: string): string {
-  let current = path.dirname(containingFile);
-  while (current !== projectRoot) {
-    if (fs.existsSync(path.join(current, 'package.json'))) return current;
-    const parent = path.dirname(current);
-    if (parent === current || !normalizeLocalPath(projectRoot, parent)) break;
-    current = parent;
-  }
-  return projectRoot;
-}
+type ResolverPaths = ReturnType<typeof createResolverPaths>;
 
-function normalizeLocalPath(projectRoot: string, resolvedFile: string): string | null {
-  const absoluteRoot = path.resolve(projectRoot);
-  const realRoot = fs.existsSync(absoluteRoot)
-    ? fs.realpathSync.native(absoluteRoot)
-    : absoluteRoot;
-  const absoluteFile = path.resolve(resolvedFile);
-  const realFile = fs.existsSync(absoluteFile)
-    ? fs.realpathSync.native(absoluteFile)
-    : absoluteFile;
-  const relative = path.relative(realRoot, realFile);
-  if (relative.startsWith('..') || path.isAbsolute(relative) || relative.includes('node_modules')) {
+function createResolverPaths(absoluteRoot: string) {
+  const realpaths = new Map<string, string>();
+  const kinds = new Map<string, 'file' | 'dir' | 'none'>();
+  const packageRoots = new Map<string, string>();
+
+  function fileKind(file: string) {
+    let kind = kinds.get(file);
+    if (!kind) {
+      const stat = fs.statSync(file, { throwIfNoEntry: false });
+      kind = stat?.isFile() ? 'file' : stat?.isDirectory() ? 'dir' : 'none';
+      kinds.set(file, kind);
+    }
+    return kind;
+  }
+
+  function normalizeRealpath(file: string) {
+    let real = realpaths.get(file);
+    if (!real) {
+      real = fs.existsSync(file) ? fs.realpathSync.native(file) : file;
+      realpaths.set(file, real);
+    }
+    return real;
+  }
+
+  const canonicalRoot = normalizeRealpath(absoluteRoot);
+  function normalizeLocalPath(file: string, root = absoluteRoot): string | null {
+    const relative = path.relative(
+      root === absoluteRoot ? canonicalRoot : normalizeRealpath(root),
+      normalizeRealpath(path.resolve(file)),
+    );
+    if (relative.startsWith('..') || path.isAbsolute(relative) || relative.includes('node_modules')) {
+      return null;
+    }
+    return path.resolve(root, relative);
+  }
+
+  function nearestPackageRoot(dir: string): string {
+    const cached = packageRoots.get(dir);
+    if (cached) return cached;
+    let root = dir;
+    if (dir !== absoluteRoot && fileKind(path.join(dir, 'package.json')) === 'none') {
+      const parent = path.dirname(dir);
+      root = parent !== dir && normalizeLocalPath(parent) ? nearestPackageRoot(parent) : absoluteRoot;
+    }
+    packageRoots.set(dir, root);
+    return root;
+  }
+
+  function resolveFileCandidate(base: string): string | null {
+    if (fileKind(base) === 'file') return base;
+    for (const extension of fallbackExtensions) {
+      if (fileKind(base + extension) === 'file') return base + extension;
+    }
+    if (fileKind(base) === 'dir') {
+      for (const extension of fallbackExtensions) {
+        const index = path.join(base, 'index' + extension);
+        if (fileKind(index) === 'file') return index;
+      }
+    }
     return null;
   }
-  return path.resolve(absoluteRoot, relative);
+
+  return { fileKind, normalizeLocalPath, nearestPackageRoot, resolveFileCandidate };
 }
 
 function stripResourceQuery(specifier: string): string {

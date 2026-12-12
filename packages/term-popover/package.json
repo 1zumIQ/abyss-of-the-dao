@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@daoyuan/content": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
@@ -39,6 +40,7 @@
     "react-dom": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "fast-check": "catalog:"
   }
 }

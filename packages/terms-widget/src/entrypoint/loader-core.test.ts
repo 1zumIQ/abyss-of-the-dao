@@ -1,6 +1,7 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { WindowModuleLoadError } from '@daoyuan/embed/host/window-module';
 import type { TavernBridge } from '../adapters/silly-tavern/tavern-window-bridge';
 import {
@@ -48,9 +49,34 @@ function dependencies(
   };
 }
 
-afterEach(() => {
-  vi.useRealTimers();
+let clock: VirtualTimers;
+beforeEach(() => {
+  clock = createVirtualTimers();
 });
+
+/**
+ * A Tavern parent that counts the loader's looks for the runtime API. Each look
+ * is a poll the loader made; it arms the next poll in the same step.
+ */
+function runtimeTarget() {
+  let api: Window['DaoYuanTermWidget'];
+  let looks = 0;
+  let seen = 0;
+  const window = windowTarget();
+  Object.defineProperty(window, 'DaoYuanTermWidget', {
+    configurable: true,
+    get: () => { looks += 1; return api; },
+    set: (value: Window['DaoYuanTermWidget']) => { api = value; },
+  });
+  return {
+    window,
+    /** Waits until the loader looks for the runtime again. */
+    async nextLook(): Promise<void> {
+      await vi.waitFor(() => expect(looks).toBeGreaterThan(seen));
+      seen = looks;
+    },
+  };
+}
 
 /** Overrides that inject into a Tavern parent and keep the real runtime wait. */
 function parentInjection(parentWindow: Window): Partial<TermWidgetLoaderDependencies> {
@@ -222,6 +248,8 @@ describe('loadTermWidget', () => {
   });
 
   it('propagates installation failures to the loader caller', async () => {
+    // Each failure prints its traced report line.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const failure = new Error('install failed');
 
     await expect(loadTermWidget({
@@ -239,42 +267,53 @@ describe('loadTermWidget', () => {
   });
 
   it('stops waiting for the injected runtime when the source window ends', async () => {
-    vi.useFakeTimers();
     const sourceWindow = windowTarget();
+    const parent = runtimeTarget();
     const loading = loadTermWidget({
       sourceWindow,
       runtimeUrl,
-      dependencies: parentInjection(windowTarget()),
+      dependencies: parentInjection(parent.window),
+      timers: clock.port,
     });
     const rejection = expect(loading).rejects.toMatchObject({ ending: 'disposed' });
 
-    await vi.advanceTimersByTimeAsync(1_000);
+    await parent.nextLook();
+    clock.advance(1_000);
     sourceWindow.dispatchEvent(new Event('pagehide'));
 
     await rejection;
-    expect(vi.getTimerCount()).toBe(0);
+    expect(clock.pending()).toBe(0);
   });
 
   it.each([
     ['evaluates without registering its API', async () => undefined],
     ['never reports evaluation', () => new Promise<void>(() => undefined)],
   ])('fails when the injected runtime %s in time', async (_case, injectRuntime) => {
-    vi.useFakeTimers();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const parent = runtimeTarget();
     const loading = loadTermWidget({
       sourceWindow: windowTarget(),
       runtimeUrl,
-      dependencies: { ...parentInjection(windowTarget()), injectRuntime },
+      dependencies: { ...parentInjection(parent.window), injectRuntime },
+      timers: clock.port,
     });
     const rejection = expect(loading).rejects.toMatchObject({ cause: expect.objectContaining({ reason: 'host-operation-timeout' }) });
 
-    await vi.advanceTimersByTimeAsync(20_000);
+    await parent.nextLook();
+    clock.advance(19_999);
+    // The poll that fell due just before the deadline looks again first.
+    await parent.nextLook();
+    clock.advance(1);
 
     await rejection;
-    expect(vi.getTimerCount()).toBe(0);
+    expect(clock.pending()).toBe(0);
+    // Production loaders print the failure ID the controller's report carries.
+    expect(errors).toHaveBeenCalledWith(expect.stringMatching(/term widget loader failed \[trace=[0-9a-f]{32}\]/u), expect.anything());
   });
 
   it('fails at once with the load error when the injected runtime cannot load', async () => {
-    vi.useFakeTimers();
+    // Each failure prints its traced report line.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const failure = new WindowModuleLoadError(runtimeUrl);
     const events: TermWidgetLoaderEvent[] = [];
 
@@ -284,27 +323,32 @@ describe('loadTermWidget', () => {
       runtimeUrl,
       observer: (event) => events.push(event),
       dependencies: { ...parentInjection(windowTarget()), injectRuntime: () => Promise.reject(failure) },
+      timers: clock.port,
     })).rejects.toBe(failure);
     expect(events.map((event) => event.type)).not.toContain('runtime-ready');
-    expect(vi.getTimerCount()).toBe(0);
+    expect(clock.pending()).toBe(0);
   });
 
   it('reports the runtime ready only once its API registers after evaluation', async () => {
-    vi.useFakeTimers();
     const instance = widgetInstance('late-registration');
-    const parentWindow = windowTarget();
+    const parent = runtimeTarget();
     const events: TermWidgetLoaderEvent[] = [];
     const loading = loadTermWidget({
       sourceWindow: windowTarget(),
       runtimeUrl,
       observer: (event) => events.push(event),
-      dependencies: parentInjection(parentWindow),
+      dependencies: parentInjection(parent.window),
+      timers: clock.port,
     });
 
-    await vi.advanceTimersByTimeAsync(200);
+    for (let poll = 0; poll < 4; poll += 1) {
+      await parent.nextLook();
+      clock.advance(50);
+    }
+    await parent.nextLook();
     expect(events.map((event) => event.type)).not.toContain('runtime-ready');
-    parentWindow.DaoYuanTermWidget = widgetApi(instance);
-    await vi.advanceTimersByTimeAsync(100);
+    parent.window.DaoYuanTermWidget = widgetApi(instance);
+    clock.advance(50);
 
     await expect(loading).resolves.toMatchObject({ runtimeMode: 'parent-injection', instance });
   });

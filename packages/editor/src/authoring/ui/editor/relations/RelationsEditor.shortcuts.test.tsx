@@ -1,6 +1,5 @@
 /** @vitest-environment jsdom */
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
@@ -11,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RegistryTargetV1 } from '@daoyuan/registry/domain/contracts';
 
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { DraftEditorProvider } from '../../state';
 import { WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from '../../state/use-autosave';
 import { messages } from './messages';
@@ -47,22 +47,29 @@ function component(targetId: string, version = '5.3.0'): RegistryTargetV1 {
   };
 }
 
+const clock = installEffectTestClock();
+
+/** The directory search waits this long after the last keystroke before it asks. */
+const SEARCH_DEBOUNCE_MS = 280;
+
 function renderEditor(
   value: RelationsValue = { dependencies: {}, conflicts: {} },
   editable = true,
   focusPointer: string | null = null,
 ) {
   return render(
-    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
-      <DraftEditorProvider draftId={draftId} revision={1}>
-        <RelationsEditor
-          editable={editable}
-          focusPointer={focusPointer}
-          initial={{ draftId, revision: 1, ...value }}
-          packageId="mod:publisher.example"
-        />
-      </DraftEditorProvider>
-    </SWRConfig>,
+    <clock.Provider>
+      <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
+        <DraftEditorProvider draftId={draftId} revision={1}>
+          <RelationsEditor
+            editable={editable}
+            focusPointer={focusPointer}
+            initial={{ draftId, revision: 1, ...value }}
+            packageId="mod:publisher.example"
+          />
+        </DraftEditorProvider>
+      </SWRConfig>
+    </clock.Provider>,
   );
 }
 
@@ -79,13 +86,20 @@ function dependencyList() {
   return screen.getByRole('region', { name: t('commonrelationshortcuts.dependency') });
 }
 
-/** Opens the dependency add form and searches the directory for a query. */
-function searchDependency(query: string) {
+/** Opens the dependency add form and types a query into the directory search. */
+function typeDependencySearch(query: string) {
   const list = dependencyList();
   fireEvent.click(within(list).getByRole('button', { name: t('relationseditor.addDependency'), expanded: false }));
   const search = within(list).getByRole('combobox', { name: t('relationseditor.searchPublicDirectory') });
   fireEvent.change(search, { target: { value: query } });
   return { list, search };
+}
+
+/** Searches the directory for a query once typing has settled. */
+async function searchDependency(query: string) {
+  const typed = typeDependencySearch(query);
+  await clock.advance(SEARCH_DEBOUNCE_MS);
+  return typed;
 }
 
 /** The add form's submit action, as opposed to the list's add-form toggle. */
@@ -108,9 +122,8 @@ beforeEach(() => {
   api.saveRelationsSection.mockImplementation(async (_id, revision) => ({ revision: revision + 1, changed: true }));
 });
 afterEach(async () => {
-  vi.useRealTimers();
-  // Shortcut version lookups resolve after synchronous assertions; settle them before unmounting.
-  await flushPendingUpdates();
+  // Shortcut version lookups answer after synchronous assertions; let them reach the screen before unmounting.
+  await waitFor(() => expect(screen.queryAllByText(t('commonrelationshortcut.loadingVersions'))).toEqual([]));
 });
 
 describe('common relation shortcuts', () => {
@@ -147,9 +160,8 @@ describe('common relation shortcuts', () => {
     renderEditor();
     const shortcuts = [shortcut(coreName), shortcut(characterName), shortcut(statusbarName)];
     for (const item of shortcuts) await waitFor(() => expect(item).toBeEnabled());
-    vi.useFakeTimers();
     for (const item of shortcuts) fireEvent.click(item);
-    await act(() => vi.advanceTimersByTimeAsync(WORKSHOP_AUTOSAVE_DEBOUNCE_MS));
+    await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
 
     expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
       dependencies: { 'daoyuan.core': '*', [characterId]: '*' }, conflicts: { [statusbarId]: '*' },
@@ -234,9 +246,10 @@ describe('manual relation input', () => {
       query === 'missing.target' ? [] : [component(query)]
     ));
     renderEditor();
-    const { list } = searchDependency('missing.target');
+    const { list } = typeDependencySearch('missing.target');
 
     expect(searchStatus(list)).toHaveTextContent(t('relationseditor.searching'));
+    await clock.advance(SEARCH_DEBOUNCE_MS);
     await waitFor(() => {
       expect(searchStatus(list)).toHaveTextContent(t('relationseditor.noMatchingPublishedWorkOrComponentTryAnotherName'));
     });
@@ -248,7 +261,7 @@ describe('manual relation input', () => {
     { mode: 'custom', expected: '>=5.2.0 <7.0.0' },
   ])('keeps the $mode version workflow available', async ({ mode, expected }) => {
     renderEditor();
-    const { list } = searchDependency('daoyuan.extra');
+    const { list } = await searchDependency('daoyuan.extra');
     fireEvent.click(await within(list).findByRole('option', { name: /daoyuan.extra/u }));
     fireEvent.change(within(list).getByRole('combobox', { name: t('relationseditor.versionSelectionMethod') }), { target: { value: mode } });
     if (mode === 'custom') {
@@ -266,13 +279,12 @@ describe('manual relation input', () => {
       conflicts: { [statusbarId]: '*' },
     });
     const range = rangeFor(coreName);
-    vi.useFakeTimers();
     fireEvent.change(range, { target: { value: '^' } });
     fireEvent.blur(range);
     expect(range).toBeInvalid();
     expect(range).toHaveAccessibleDescription(t('relationseditor.theVersionRangeCannotBeParsedTheDraftKeeps'));
 
-    await act(() => vi.advanceTimersByTimeAsync(WORKSHOP_AUTOSAVE_DEBOUNCE_MS));
+    await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
 
     expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
       dependencies: { 'daoyuan.core': '^', 'daoyuan.extra': '^1.0.0' },
@@ -294,6 +306,7 @@ describe('manual relation input', () => {
     await user.click(within(list).getByRole('button', { name: t('relationseditor.addDependency'), expanded: false }));
     const search = within(list).getByRole('combobox', { name: t('relationseditor.searchPublicDirectory') });
     fireEvent.change(search, { target: { value: 'retry.target' } });
+    await clock.advance(SEARCH_DEBOUNCE_MS);
     await user.click(await screen.findByRole('button', viewError));
     expect(search).toHaveAccessibleDescription();
     failed = false;
@@ -305,7 +318,7 @@ describe('manual relation input', () => {
 
   async function chooseDeclaredCoreWithCustomRange(customRange: string) {
     renderEditor({ dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: {} });
-    const { list } = searchDependency('daoyuan.core');
+    const { list } = await searchDependency('daoyuan.core');
     fireEvent.click(await within(list).findByRole('option', { name: /daoyuan.core/u }));
     fireEvent.change(within(list).getByRole('combobox', { name: t('relationseditor.versionSelectionMethod') }), { target: { value: 'custom' } });
     const range = within(list).getByRole('textbox', { name: t('relationseditor.applicableVersionRange') });

@@ -8,10 +8,12 @@ import {
 } from '@logtape/logtape';
 import { getSentrySink, type SentryNamespace } from '@logtape/sentry';
 import { serializeFailure, serializeFailureOrigin } from '@daoyuan/monitoring/failure-phase';
+import { readInvocationFacts } from '@daoyuan/monitoring/invocation';
 
 import {
   createSanitizedWorkshopFailure,
   markWorkshopErrorReported,
+  rememberWorkshopFailureId,
 } from '@daoyuan/workshop-observability/failure';
 import {
   sanitizedWorkshopFailureSchema,
@@ -51,10 +53,10 @@ function writeInternalFailure(
         boundary: context.boundary, subsystem: context.subsystem, operation: context.operation,
       }),
       ...(exception === undefined ? {} : { exception: serializeFailure(exception) }),
+      invocation: readInvocationFacts(),
     }));
-  } catch {
-    // Internal failure reporting is deliberately terminal and non-recursive.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- This is the last-resort write for a failure inside reporting; a console that throws here has no channel left, and recursing would loop.
+  } catch {}
 }
 
 function writeJson(
@@ -64,9 +66,12 @@ function writeJson(
   exception: unknown,
 ): void {
   try {
-    const serialized = JSON.stringify(exception === undefined
-      ? failure
-      : { ...failure, exception: serializeFailure(exception) });
+    // The invocation joins a record to its isolate's other work, which a termination leaves unnamed.
+    const serialized = JSON.stringify({
+      ...failure,
+      ...(exception === undefined ? {} : { exception: serializeFailure(exception) }),
+      invocation: readInvocationFacts(),
+    });
     if (level === 'warning') output.warn(serialized);
     else output.error(serialized);
   } catch {
@@ -74,7 +79,7 @@ function writeJson(
   }
 }
 
-/** Writes the validated failure with the original exception that produced it. */
+/** Writes the validated failure with the original exception that produced it and its invocation. */
 export function createWorkshopConsoleSink(
   output: FailureConsole = console,
 ): Sink {
@@ -173,6 +178,41 @@ export function configureWorkshopServerObservability(options: Readonly<{
   }
 }
 
+/**
+ * Reports a failure in an isolate whose Workshop reporter was never installed,
+ * such as an entry point that bypassed its wrapper. The failure still gets a
+ * record and an ID, so a response that carries the ID resolves to it; the
+ * record is an error-level line with `reporter: "unregistered"`, whatever
+ * the failure's own level, so the missing installation is visible.
+ */
+export function reportUnregisteredWorkshopFailure(
+  error: unknown,
+  context: WorkshopFailureContext,
+): SanitizedWorkshopFailure | null {
+  try {
+    const enriched = enrichWorkshopFailureContext(error, context);
+    const failure = createSanitizedWorkshopFailure(error, 'cloudflare-worker', enriched)
+      // An invalid owner projection must not cost the failure its record.
+      ?? createSanitizedWorkshopFailure(error, 'cloudflare-worker', { ...enriched, errorProjection: { kind: 'UnknownFailure' } });
+    if (failure === null) {
+      writeInternalFailure(console, error, context);
+      return null;
+    }
+    if (markWorkshopErrorReported(error, failure.level)) return null;
+    rememberWorkshopFailureId(error, failure.failureId);
+    console.error(JSON.stringify({
+      ...failure,
+      reporter: 'unregistered',
+      ...(error === undefined ? {} : { exception: serializeFailure(error) }),
+      invocation: readInvocationFacts(),
+    }));
+    return failure;
+  } catch {
+    writeInternalFailure(console, error, context);
+    return null;
+  }
+}
+
 export function reportWorkshopServerFailure(
   error: unknown,
   runtime: WorkshopFailureRuntime,
@@ -192,6 +232,7 @@ export function reportWorkshopServerFailure(
       return null;
     }
     if (markWorkshopErrorReported(error, failure.level)) return null;
+    rememberWorkshopFailureId(error, failure.failureId);
     const logger = getLogger([...FAILURE_CATEGORY, failure.subsystem]);
     // Sentry captures only error/fatal Error objects; the console keeps every exception.
     const properties = { failure, ...(error === undefined ? {} : { exception: error }) };

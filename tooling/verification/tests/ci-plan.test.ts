@@ -1,0 +1,253 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import { planCache, type TurboTask } from '../ci-plan/cache.ts';
+import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from '../ci-plan/full.ts';
+import {
+  defaultWeight,
+  integrityChecks,
+  missedTasks,
+  planShards,
+  planStages,
+  requiresCompletePlan,
+  shardDepth,
+  type MissedTask,
+  type PlanDryRunTask,
+} from '../ci-plan/plan.ts';
+
+const stage = fc.constantFrom(...planStages);
+const missedArb = fc.uniqueArray(
+  fc.record({ taskId: fc.stringMatching(/^@daoyuan\/[a-z]{1,6}#[a-z:]{1,8}$/u), stage, weight: fc.integer({ min: 0, max: 400 }) }),
+  { selector: ({ taskId }) => taskId, maxLength: 60 },
+);
+const limitsArb = fc.record({ targetWeight: fc.integer({ min: 1, max: 500 }), maxShards: fc.integer({ min: 1, max: 12 }) });
+const loadOf = (shard: Readonly<Record<string, readonly string[]>>, weights: ReadonlyMap<string, number>) => (
+  [...shard.static, ...shard.test].reduce((sum, taskId) => sum + weights.get(taskId)!, 0)
+);
+
+function dryRunTask(taskId: string, overrides: Partial<PlanDryRunTask> = {}): PlanDryRunTask {
+  return { taskId, command: 'run', dependencies: [], dependents: [], cache: { status: 'MISS' }, ...overrides };
+}
+
+describe('Check workflow plan', () => {
+  it('keeps a documentation change out of the browser matrix even on a cold cache', () => {
+    expect(requiresCompletePlan(['docs/operations/ci.md'], {})).toBe(false);
+    expect(selectedWorkloads(new Set(['@daoyuan/verification#test:repo-docs']))).toEqual([]);
+  });
+
+  it('limits shared jobs to affected targets and preserves both Wiki shards and the Preview build', () => {
+    const affected = new Set([
+      '@daoyuan/ui#test:e2e', '@daoyuan/e2e#test:wiki-apps', '@daoyuan/wiki#test:built-cache',
+    ]);
+    const jobs = fullRunners(selectedWorkloads(affected));
+    expect(jobs.flatMap((job) => job.tasks).sort()).toEqual([
+      '@daoyuan/ui#test:e2e', 'test:built-cache', 'test:wiki-apps', 'test:wiki-apps',
+    ]);
+    expect(jobs.find((job) => job.preview)?.tasks).toEqual(['test:built-cache']);
+  });
+
+  it('resolves a bare build target per package before checking the cache', () => {
+    const builds = [dryRunTask('wiki#build'), dryRunTask('workshop#build')];
+    expect(requestedTasks(['build'], builds, new Set(['workshop#build']))).toEqual([builds[1]]);
+  });
+
+  it('expands coverage for an explicit full run or a change to the planner itself', () => {
+    expect(requiresCompletePlan([], { FULL_LABEL: 'true' })).toBe(true);
+    expect(requiresCompletePlan([], { TURBO_FORCE: 'true' })).toBe(true);
+    expect(requiresCompletePlan(['tooling/verification/ci-plan/full.ts'], {})).toBe(true);
+  });
+
+  it('schedules remote hits without a valid signature over the exact task and artifact', async () => {
+    // A signed PUT from Turbo 2.11.14 with a team slug and a fixture key.
+    const artifact = Buffer.from(
+      'KLUv/QBYdQMAMgUTGoC3OsBmf4UvNCBEhBkAmgtJB98VltBcUC4FNivNCawEGKvp6SbHEg4+hK+wBxI3IlIoyeL7zTH12479d2b71W2spkOhBiTYAbIoKQwA6A78zwAKwOYA2G4DlAOQHGAAra6gAIazOIQiFCM=',
+      'base64',
+    );
+    const headers = { 'x-artifact-tag': 'WSDCf9xQgyLjvUnCt1GyqNMdpMVOpCXqwcA92J5HKgQ=', 'content-length': String(artifact.length) };
+    const env = {
+      TURBO_API: 'https://cache.example', TURBO_TEAM: 'daoyuan-ci', TURBO_TOKEN: 'reader',
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY: '0123456789abcdef0123456789abcdef',
+    };
+    const task: TurboTask = {
+      ...dryRunTask('e2e#test:wiki-apps'), hash: '7e80fc666fd1a47e',
+      resolvedTaskDefinition: { cache: true }, cache: { status: 'HIT', source: 'REMOTE' },
+    };
+    const misses = async (response: Response, target = task) => missedTasks(
+      'test', await planCache(env, '', async () => response).verifyHits([target]), {},
+    );
+    expect(await misses(new Response(artifact, { headers }))).toEqual([]);
+    const scheduled = [{ taskId: task.taskId, stage: 'test', weight: 1 }];
+    expect(await misses(new Response(artifact, { headers }), { ...task, hash: '7e80fc666fd1a47f' })).toEqual(scheduled);
+    expect(await misses(new Response(artifact.map(byte => byte ^ 1), { headers }))).toEqual(scheduled);
+    expect(await misses(new Response(artifact))).toEqual(scheduled);
+    expect(await misses(new Response(null, { status: 404 }))).toEqual(scheduled);
+  });
+
+  it('reuses only matching tasks from a successful plan on the same PR, attempt key and toolchain', async () => {
+    const env = {
+      GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/42/merge', DAOYUAN_CI_TOOLCHAIN: 'linux-x64',
+      PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-120-1', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(32),
+    };
+    const wiki: TurboTask = {
+      ...dryRunTask('e2e#test:wiki-apps'), hash: '7e80fc666fd1a47e', resolvedTaskDefinition: { cache: true },
+    };
+    const draft = planCache(env);
+    await draft.verifyHits([wiki]);
+    const ready = { ...env, PR_PREVIOUS_KEY: env.PR_RESULTS_KEY, PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-121-1' };
+    const hit = { ...wiki, cache: { status: 'HIT', source: 'REMOTE' } };
+    const next = async (changes = {}, saved = draft.candidate()) => {
+      const tasks = await planCache({ ...ready, ...changes }, saved).verifyHits([hit, { ...hit, hash: '7e80fc666fd1a47f' }]);
+      return tasks.filter(task => task.cache.status === 'HIT').map(task => task.hash);
+    };
+    expect(await next()).toEqual([wiki.hash]);
+    expect(await next({}, draft.candidate().slice(1))).toEqual([]);
+    for (const change of [
+      { GITHUB_REF: 'refs/pull/43/merge' }, { GITHUB_EVENT_NAME: 'push' }, { DAOYUAN_CI_TOOLCHAIN: 'linux-arm64' },
+      { PR_PREVIOUS_KEY: 'pr-checks-v2-Linux-X64-42-120-2' }, { TURBO_FORCE: 'true' },
+    ]) expect(await next(change)).toEqual([]);
+  });
+
+  it('requires both Auth flows and ignores misses outside the workload', () => {
+    const auth = fullWorkloads.find((job) => job.tasks.includes('test:auth-cookie-flow'))!;
+    const cookie = dryRunTask('e2e#test:auth-cookie-flow', { cache: { status: 'HIT' } });
+    const dpop = dryRunTask('e2e#test:auth-dpop-flow');
+    const plan = (graph: PlanDryRunTask[]) => remainingWork(auth, requestedTasks(auth.tasks, graph));
+    expect(plan([cookie, dpop])?.tasks).toEqual([dpop.taskId]);
+    expect(plan([cookie, { ...dpop, cache: cookie.cache }, dryRunTask('wiki#build')])).toBeUndefined();
+    expect(() => plan([cookie])).toThrow();
+  });
+
+  it('shares setup in large matrices without dropping a task or skipping a sibling on failure', () => {
+    const tasks = fullWorkloads.flatMap((job) => job.tasks);
+    const runners = fullRunners(fullWorkloads);
+    expect(runners.flatMap((runner) => runner.tasks).sort()).toEqual(tasks.sort());
+    const runtime = runners.find((runner) => runner.tasks.includes('test:workshop-runtime'))!;
+    expect(runtime.browsers).toBe('chromium webkit');
+    expect(turboArgs(runtime)).toEqual(expect.arrayContaining([
+      'test:e2e:transport', '--concurrency=1', '--continue=dependencies-successful',
+    ]));
+    const creator = runners.find((runner) => runner.tasks.includes('test:character-creator-artifact'))!;
+    expect(creator.tasks).toContain('test:smoke:native-lint');
+  });
+
+  it('keeps short suites independent when other workloads hit the cache', () => {
+    const selected = fullWorkloads.filter((job) => job.tasks.some((task) => [
+      'test:workshop-runtime', 'test:e2e:transport', 'test:smoke:native-lint',
+    ].includes(task)));
+    expect(fullRunners(selected)).toEqual(selected);
+  });
+
+  it('fetches the pinned migration tree only for a shard that archives it', () => {
+    const test = ['@daoyuan/database#db:verify-current-lineage'];
+    expect(shardDepth({ static: [], test })).toBe(1);
+    expect(shardDepth({ static: [], test: [...test, '@daoyuan/database#db:verify-rebaseline'] })).toBe(0);
+  });
+
+  it('passes one complete set of distinct ordinary Wiki shards to Playwright', () => {
+    const shards = fullWorkloads.filter((job) => job.tasks.includes('test:wiki-apps'));
+    expect(shards.length).toBeGreaterThan(0);
+    const selections = shards.map((job) => {
+      const args = turboArgs(job);
+      const passthrough = args.slice(args.indexOf('--'));
+      expect(passthrough[0]).toBe('--');
+      expect(passthrough).toEqual(expect.arrayContaining(['--no-deps', '--grep-invert', '@performance-budget']));
+      return passthrough.find((arg) => arg.startsWith('--shard='));
+    });
+    expect(selections.sort()).toEqual(shards.map((_, index) => `--shard=${index + 1}/${shards.length}`).sort());
+  });
+
+  it.each([
+    ['packages/database/migrations/workshop/change.sql', true, false],
+    ['packages/config/tsconfig/base.json', true, false],
+    ['packages/config/testing/playwright.ts', false, false],
+    ['.github/workflows/audit-nightly.yml', false, false],
+    ['.github/actions/solver-toolchain/action.yml', false, true],
+    ['packages/previewer/solver/src/lib.rs', false, true],
+    ['packages/previewer/generated/resolver-profile/solver.wasm', false, true],
+    ['packages/previewer/src/panel.tsx', false, false],
+    ['pnpm-lock.yaml', true, true],
+  ] as const)('selects integrity checks for %s', (file, database, wasm) => {
+    expect(integrityChecks(['README.md', file])).toEqual({ database, wasm });
+  });
+
+  it('puts every missed task in exactly one shard, under its own stage', () => {
+    fc.assert(fc.property(missedArb, limitsArb, (missed, limits) => {
+      const shards = planShards(missed, limits);
+      for (const planStage of planStages) {
+        expect(shards.flatMap((shard) => shard[planStage]).sort())
+          .toEqual(missed.filter((task) => task.stage === planStage).map(({ taskId }) => taskId).sort());
+      }
+    }), { numRuns: 300, seed: 20261208 });
+  });
+
+  it('uses the fewest jobs the target weight allows, never more than the limit, and leaves none empty', () => {
+    fc.assert(fc.property(missedArb, limitsArb, (missed, limits) => {
+      const shards = planShards(missed, limits);
+      const total = missed.reduce((sum, task) => sum + task.weight, 0);
+      expect(shards).toHaveLength(missed.length === 0
+        ? 0
+        : Math.max(1, Math.min(limits.maxShards, missed.length, Math.ceil(total / limits.targetWeight))));
+      for (const shard of shards) expect(shard.static.length + shard.test.length).toBeGreaterThan(0);
+    }), { numRuns: 300, seed: 20261208 });
+  });
+
+  it('keeps every job within the heaviest task of an even split', () => {
+    fc.assert(fc.property(missedArb, limitsArb, (missed, limits) => {
+      const weights = new Map(missed.map((task) => [task.taskId, task.weight]));
+      const shards = planShards(missed, limits);
+      const total = missed.reduce((sum, task) => sum + task.weight, 0);
+      const heaviest = Math.max(0, ...missed.map((task) => task.weight));
+      for (const shard of shards) expect(loadOf(shard, weights)).toBeLessThanOrEqual(total / shards.length + heaviest);
+    }), { numRuns: 300, seed: 20261208 });
+  });
+
+  it('plans the same shards whatever order Turbo lists the tasks in', () => {
+    fc.assert(fc.property(
+      missedArb.chain((missed) => fc.tuple(fc.constant(missed), fc.shuffledSubarray(missed, { minLength: missed.length }))),
+      limitsArb,
+      ([missed, shuffled], limits) => {
+        expect(planShards(shuffled, limits)).toEqual(planShards(missed, limits));
+      },
+    ), { numRuns: 200, seed: 20261208 });
+  });
+
+  it('plans the tasks the stage asked for that miss the cache, and only those', () => {
+    const graph = fc.uniqueArray(fc.record({
+      name: fc.stringMatching(/^[a-z]{1,5}$/u),
+      hit: fc.boolean(),
+      scriptless: fc.boolean(),
+      build: fc.constantFrom('none', 'hit', 'miss'),
+    }), { selector: ({ name }) => name, maxLength: 20 });
+    fc.assert(fc.property(graph, (packages) => {
+      const tasks = packages.flatMap(({ name, hit, scriptless, build }) => {
+        const root = dryRunTask(`${name}#test:unit`, {
+          command: scriptless ? '<NONEXISTENT>' : 'vitest run',
+          cache: { status: hit ? 'HIT' : 'MISS' },
+          dependencies: build === 'none' ? [] : [`${name}#build`],
+        });
+        return build === 'none' ? [root] : [root, dryRunTask(`${name}#build`, {
+          cache: { status: build === 'hit' ? 'HIT' : 'MISS' },
+          dependents: [root.taskId],
+        })];
+      });
+      const weights = Object.fromEntries(tasks.map(({ taskId }) => [taskId, 10]));
+      const planned = missedTasks('test', tasks, weights);
+      expect(planned.map(({ taskId }) => taskId).sort()).toEqual(packages
+        .filter(({ hit, scriptless }) => !hit && !scriptless)
+        .map(({ name }) => `${name}#test:unit`)
+        .sort());
+      // A missed build runs with the suite that needs it, so the suite carries its weight.
+      for (const { taskId, weight } of planned) {
+        const { build } = packages.find(({ name }) => taskId.startsWith(`${name}#`))!;
+        expect(weight).toBe(build === 'miss' ? 20 : 10);
+      }
+    }), { numRuns: 200, seed: 20261208 });
+  });
+
+  it('weighs an unmeasured task as the median measured one', () => {
+    expect(defaultWeight({ a: 1, b: 40, c: 7 })).toBe(7);
+    expect(defaultWeight({})).toBe(1);
+    expect(missedTasks('static', [dryRunTask('new#lint')], { a: 1, b: 40, c: 7 }))
+      .toEqual([{ taskId: 'new#lint', stage: 'static', weight: 7 }] satisfies MissedTask[]);
+  });
+});

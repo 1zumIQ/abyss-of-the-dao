@@ -42,6 +42,8 @@ export type WorkshopRequestAdmission = (
 
 export type WorkshopIdentityClock = () => Date;
 
+const systemClock: WorkshopIdentityClock = () => new Date();
+
 export type { WorkshopReadOnlyActorOutcome } from './profile-persistence';
 
 export type WorkshopReadOnlyIdentityService<Transaction> = Readonly<{
@@ -76,9 +78,11 @@ const sessionReads = new WeakMap<Request, {
   fallback?: SessionRead;
 }>();
 
+/** Verifies the request's session cookie at the clock's time; the first read of a request is the one every later read shares. */
 function readWorkshopVerifiedSession(
   request: Request,
   environment: WorkshopEnvironment,
+  now: WorkshopIdentityClock,
   primaryOnly = false,
 ): SessionRead {
   let reads = sessionReads.get(request);
@@ -89,12 +93,13 @@ function readWorkshopVerifiedSession(
   if (primaryOnly) {
     return reads.primary ??= reads.fallback
       ? reads.fallback.then(verified => verified?.source === 'primary' ? verified : null)
-      : readVerifiedAuthSessionContext(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY });
+      : readVerifiedAuthSessionContext(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY, now: now() });
   }
   const primary = reads.primary;
   return reads.fallback ??= primary
-    ? primary.then(verified => verified ?? readVerifiedAuthSessionContext(request, environment, { sources: ['embed'] }))
-    : readVerifiedAuthSessionContext(request, environment, { sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK });
+    ? primary.then(verified => verified
+      ?? readVerifiedAuthSessionContext(request, environment, { sources: ['embed'], now: now() }))
+    : readVerifiedAuthSessionContext(request, environment, { sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK, now: now() });
 }
 
 export function readWorkshopIdentityCompositionConfig(
@@ -177,6 +182,7 @@ export async function resolveWorkshopRequestIdentity<Operators>(
   environment: WorkshopEnvironment,
   operators: Operators | undefined,
   admit?: WorkshopRequestAdmission,
+  now: WorkshopIdentityClock = systemClock,
 ) {
   const operator = readWorkshopOperatorRequest(request, environment, operators);
   if (operator) {
@@ -184,7 +190,7 @@ export async function resolveWorkshopRequestIdentity<Operators>(
     return { kind: 'operator', ...operator } as const;
   }
   const verified = await runFailurePhase(
-    'identity_session', () => readWorkshopVerifiedSession(request, environment),
+    'identity_session', () => readWorkshopVerifiedSession(request, environment, now),
   );
   if (!verified) return null;
   const { session } = verified;
@@ -202,10 +208,11 @@ export function createWorkshopReadOnlyRequestIdentity<Transaction>(
   identity: WorkshopReadOnlyIdentityService<Transaction>,
   operators?: WorkshopOperatorReadOnlyActors<Transaction>,
   admit?: WorkshopRequestAdmission,
+  now: WorkshopIdentityClock = systemClock,
 ): WorkshopReadOnlyRequestIdentity<Transaction> {
   return Object.freeze({
     async readActor(request, environment = process.env) {
-      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit);
+      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit, now);
       if (!actor) return null;
       return actor.kind === 'operator'
         ? actor.operators.readActor(actor.profileId)
@@ -213,7 +220,7 @@ export function createWorkshopReadOnlyRequestIdentity<Transaction>(
     },
 
     async withReadOnlyActor(request, callback, environment = process.env) {
-      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit);
+      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit, now);
       if (!actor) return null;
       return actor.kind === 'operator'
         ? actor.operators.withReadOnlyActor(actor.profileId, callback)
@@ -226,23 +233,26 @@ export function createWorkshopReadOnlyRequestIdentity<Transaction>(
 export async function hasWorkshopPrimarySession(
   request: Request,
   environment: WorkshopEnvironment = process.env,
+  now: WorkshopIdentityClock = systemClock,
 ): Promise<boolean> {
-  return Boolean(await readWorkshopVerifiedSession(request, environment, true));
+  return Boolean(await readWorkshopVerifiedSession(request, environment, now, true));
 }
 
 /** Uses the fixed primary-then-embed Workshop session source order. */
 export async function hasWorkshopSession(
   request: Request,
   environment: WorkshopEnvironment = process.env,
+  now: WorkshopIdentityClock = systemClock,
 ): Promise<boolean> {
-  return Boolean(await readWorkshopVerifiedSession(request, environment));
+  return Boolean(await readWorkshopVerifiedSession(request, environment, now));
 }
 
 /** Returns the browser-visible authority key used to scope private RSC seeds. */
 export async function readWorkshopSessionKey(
   request: Request,
   environment: WorkshopEnvironment = process.env,
+  now: WorkshopIdentityClock = systemClock,
 ): Promise<string | null> {
-  const verified = await readWorkshopVerifiedSession(request, environment);
+  const verified = await readWorkshopVerifiedSession(request, environment, now);
   return verified?.sessionKey ?? null;
 }

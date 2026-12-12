@@ -1,3 +1,5 @@
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 import {
@@ -75,6 +77,11 @@ export type WorkshopRegistrySnapshotClientOptions = Readonly<{
   fetch?: WorkshopRegistryFetch;
   cacheStorage?: WorkshopRegistryCacheStorage | null;
   now?: () => number;
+  /**
+   * Runs the network deadline. This client stays Effect-free because the
+   * preview Worker loads its byte acceptor; tests pass virtual timers.
+   */
+  timers?: TimerPort;
 }>;
 
 export type WorkshopRegistrySnapshotBytesAcceptanceInput = Readonly<{
@@ -102,8 +109,8 @@ function validateCurrentUrl(value: string): string {
   let url: URL;
   try {
     url = new URL(value);
-  } catch {
-    throw new TypeError('Workshop Registry current URL is invalid');
+  } catch (error) {
+    throw new TypeError('Workshop Registry current URL is invalid', { cause: error });
   }
   if (
     (url.protocol !== 'https:' && url.protocol !== 'http:')
@@ -141,17 +148,6 @@ function classifySnapshotFailure(
   return asWorkshopRegistrySnapshotUnavailableError(error, fallback);
 }
 
-function deepFreeze<Output>(value: Output): Output {
-  const visited = new WeakSet<object>();
-  const freeze = (input: unknown): void => {
-    if (typeof input !== 'object' || input === null || visited.has(input)) return;
-    visited.add(input);
-    for (const child of Object.values(input)) freeze(child);
-    Object.freeze(input);
-  };
-  freeze(value);
-  return value;
-}
 
 function createSnapshotHandle(
   descriptor: RegistrySnapshotDescriptor,
@@ -279,7 +275,7 @@ async function verifyCompleteSnapshotBytes(
   } catch (error) {
     throw asWorkshopRegistrySnapshotUnavailableError(error, 'INDEX_INTEGRITY_INVALID');
   }
-  const index = deepFreeze(verifiedIndex.current);
+  const index = verifiedIndex.current;
   return Object.freeze({
     handle: createSnapshotHandle(
       verifiedDescriptor.descriptor,
@@ -388,9 +384,9 @@ async function tryReadVerifiedLkg(
       return null;
     }
     return Object.freeze({ snapshot, pointer: stored.pointer });
-  } catch {
+  } catch (error) {
     if (signal.aborted) {
-      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
+      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED', { cause: error });
     }
     return null;
   }
@@ -403,16 +399,15 @@ async function fetchCurrentSnapshot(
   observedAt: number,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
   lifetimeSignal: AbortSignal,
+  timers: TimerPort,
 ): Promise<Readonly<{
   snapshot: VerifiedSnapshotBytes;
   /** The current descriptor is byte-identical to the verified LKG pointer. */
   reusedFromLkg: boolean;
 }>> {
   const abortController = new AbortController();
-  const deadline = setTimeout(
-    () => abortController.abort(),
-    NETWORK_DEADLINE_MS,
-  );
+  // One deadline covers both fetches and both bodies.
+  const deadline = timers.setTimeout(() => abortController.abort(), NETWORK_DEADLINE_MS);
   const abortForLifetime = () => abortController.abort(lifetimeSignal.reason);
   if (lifetimeSignal.aborted) abortForLifetime();
   else {
@@ -560,7 +555,7 @@ async function fetchCurrentSnapshot(
     };
     throw failure;
   } finally {
-    clearTimeout(deadline);
+    timers.clearTimeout(deadline);
     lifetimeSignal.removeEventListener('abort', abortForLifetime);
   }
 }
@@ -591,9 +586,8 @@ async function persistVerifiedSnapshotBestEffort(
         indexBytes: snapshot.indexBytes,
       },
     );
-  } catch {
-    // LKG persistence never changes the already accepted in-memory snapshot.
-  }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- LKG persistence is a best-effort cache and never changes the already accepted in-memory snapshot
+  } catch {}
 }
 
 function resolveFetch(fetchOption: WorkshopRegistryFetch | undefined): WorkshopRegistryFetch {
@@ -658,6 +652,7 @@ export function createWorkshopRegistrySnapshotClient(
   }
   const fetchRegistry = resolveFetch(options.fetch);
   const now = options.now ?? Date.now;
+  const timers = options.timers ?? systemTimers;
   const storage = options.cacheStorage === undefined
     ? getBrowserWorkshopRegistryCacheStorage()
     : options.cacheStorage;
@@ -684,6 +679,7 @@ export function createWorkshopRegistrySnapshotClient(
         observedAt,
         trustRoot,
         lifetimeSignal,
+        timers,
       );
       if (lifetimeSignal.aborted) {
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
@@ -704,9 +700,8 @@ export function createWorkshopRegistrySnapshotClient(
             handle: cached.snapshot.handle,
             source: 'last-known-good',
           });
-        } catch {
-          // A network check must not extend an LKG beyond its signed expiry.
-        }
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an expired LKG is not served; the network failure below is thrown instead
+        } catch {}
       }
       throw classifySnapshotFailure(error);
     }

@@ -252,10 +252,19 @@ function indexGraph(graph: ConfigurationGraphInput): GraphIndex {
   const requirementsOf = new Map<string, string[]>();
   const dependentsOf = new Map<string, string[]>();
   const conflictsOf = new Map<string, string[]>();
+  const pushed = new Map<Map<string, string[]>, Set<string>>();
   const push = (map: Map<string, string[]>, key: string, value: string) => {
-    const list = map.get(key) ?? [];
-    if (!list.includes(value)) list.push(value);
-    map.set(key, list);
+    let seen = pushed.get(map);
+    if (seen === undefined) {
+      seen = new Set();
+      pushed.set(map, seen);
+    }
+    const pair = `${key}\u0000${value}`;
+    if (seen.has(pair)) return;
+    seen.add(pair);
+    const list = map.get(key);
+    if (list === undefined) map.set(key, [value]);
+    else list.push(value);
   };
   for (const edge of graph.edges) {
     if (!nodesById.has(edge.sourceNodeId) || !nodesById.has(edge.targetNodeId)) continue;
@@ -316,8 +325,8 @@ export function foldConfigurationGraph(
     }
     const closeOverRequirements = (seeds: Iterable<string>) => {
       const queue = [...seeds];
-      while (queue.length > 0) {
-        const nodeId = queue.shift()!;
+      for (let next = 0; next < queue.length; next += 1) {
+        const nodeId = queue[next]!;
         for (const conflict of index.conflictsOf.get(nodeId) ?? []) {
           if (reasons.has(conflict)) continue;
           reasons.set(conflict, 'conflict');
@@ -398,6 +407,7 @@ export function foldConfigurationGraph(
     .map(([id, draft]): ConfigurationOverviewGroupNodeV1 => {
       const counts = emptyCounts();
       const publishers = new Set<string>();
+      const anchors = new Set(draft.anchors);
       let direct = true;
       for (const memberId of draft.members) {
         representativeByNodeId.set(memberId, id);
@@ -412,7 +422,7 @@ export function foldConfigurationGraph(
         const publisher = configurationPublisherKey(member);
         if (publisher !== null) publishers.add(publisher);
         const requirements = index.requirementsOf.get(memberId) ?? [];
-        if (requirements.some((requirement) => !draft.anchors.includes(requirement))) direct = false;
+        if (requirements.some((requirement) => !anchors.has(requirement))) direct = false;
       }
       return {
         kind: 'group',
@@ -626,7 +636,9 @@ export function configurationCategories(
   for (const node of nodes) {
     const key = configurationPublisherKey(node);
     if (key === null) continue;
-    publishers.set(key, [...(publishers.get(key) ?? []), node.nodeId]);
+    const nodeIds = publishers.get(key);
+    if (nodeIds === undefined) publishers.set(key, [node.nodeId]);
+    else nodeIds.push(node.nodeId);
   }
   const groups = overview.nodes.filter((node) => node.kind === 'group');
   return {
@@ -677,9 +689,11 @@ export function configurationEntryTitlesFromDiff(
   for (const group of diff.groups) {
     for (const item of group.items) {
       const entries = byNode.get(item.nodeId) ?? [];
+      const entryIds = new Set(entries.map(({ entryId }) => entryId));
       for (const entryGroup of item.entryGroups) {
         for (const entry of entryGroup.items) {
-          if (entries.some(({ entryId }) => entryId === entry.entryId)) continue;
+          if (entryIds.has(entry.entryId)) continue;
+          entryIds.add(entry.entryId);
           entries.push({
             entryId: entry.entryId,
             kind: entry.kind,

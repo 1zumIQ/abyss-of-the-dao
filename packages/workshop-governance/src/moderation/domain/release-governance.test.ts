@@ -96,38 +96,19 @@ describe('Workshop package release governance read model', () => {
     })).toMatchObject({ packageType: 'dlc', publisher: null });
   });
 
-  it('counts the Wiki entries as a non-negative integer', () => {
-    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
-      ...governancePackage,
-      wikiEntryCount: -1,
-    }).success).toBe(false);
-    const { wikiEntryCount: _omitted, ...withoutCount } = governancePackage;
-    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse(withoutCount).success)
-      .toBe(false);
-  });
+  const { wikiEntryCount: _omitted, ...packageWithoutWikiCount } = governancePackage;
 
-  it('requires package type, identity, ownership, and availability parity to agree', () => {
-    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
-      ...governancePackage,
-      publisher: null,
-    }).success).toBe(false);
-    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
-      ...governancePackage,
-      packageType: 'dlc',
-    }).success).toBe(false);
-    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
-      ...governancePackage,
-      availabilityRevision: 3,
-    }).success).toBe(false);
-    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
-      ...governancePackage,
-      unlistedBy: operator,
-    }).success).toBe(false);
-    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse({
-      ...governancePackage,
-      availability: 'withdrawn',
-      availabilityRevision: 3,
-    }).success).toBe(false);
+  it.each([
+    ['a negative Wiki entry count', { ...governancePackage, wikiEntryCount: -1 }],
+    ['a missing Wiki entry count', packageWithoutWikiCount],
+    ['a mod without its publisher', { ...governancePackage, publisher: null }],
+    ['a DLC type on a mod package identity', { ...governancePackage, packageType: 'dlc' }],
+    ['an odd revision on an available package', { ...governancePackage, availabilityRevision: 3 }],
+    ['an operator on an available package', { ...governancePackage, unlistedBy: operator }],
+    ['a withdrawn package without its operator',
+      { ...governancePackage, availability: 'withdrawn', availabilityRevision: 3 }],
+  ])('rejects %s', (_case, value) => {
+    expect(workshopPackageReleaseGovernancePackageSchemaV1.safeParse(value).success).toBe(false);
   });
 
   it('accepts available and yanked releases with exact availability lineage', () => {

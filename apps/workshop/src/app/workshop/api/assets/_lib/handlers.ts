@@ -5,17 +5,9 @@ import {
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   attachNormalizedImageBodySchemaV1,
-  attachNormalizedImageCommandSchemaV1,
-  attachedNormalizedImageSchemaV1,
   beginImageUploadCommandCodec,
-  begunImageUploadSchemaV1,
   cancelImageUploadBodySchemaV1,
-  cancelImageUploadCommandSchemaV1,
-  cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
-  getPrivateImagePreviewCommandSchemaV1,
-  normalizeImageUploadCommandSchemaV1,
-  normalizedImageUploadSchemaV1,
   workshopImageUploadIntentIdSchema,
   workshopPrivateImageObjectIdSchema,
   workshopSourceImageMediaTypeSchema,
@@ -42,18 +34,13 @@ import type {
 } from '@daoyuan/assets/server/entry-content-operations';
 import {
   attachEntryContentBodySchemaV1,
-  attachEntryContentCommandSchemaV1,
-  attachedEntryContentSchemaV1,
   beginEntryContentUploadCommandCodec,
-  begunEntryContentUploadSchemaV1,
-  uploadEntryContentCommandSchemaV1,
-  uploadedEntryContentSchemaV1,
 } from '@daoyuan/domain/assets/entry-content';
 import {
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
   WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
 } from '@daoyuan/domain/entry-content/resource';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
@@ -63,7 +50,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import type { WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
-import { reportWorkshopHttpFailure } from '@daoyuan/workshop-observability/failure';
+import { WorkshopHttpRejection } from '@daoyuan/workshop-observability/failure';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
@@ -72,6 +59,7 @@ import {
   projectWorkshopAssetError,
   workshopAssetError,
 } from './http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 /** The provider's token becomes a response header, so it is checked here. */
 const privatePreviewEtagSchema = z.string().min(1).max(1_024).refine(
@@ -112,6 +100,7 @@ async function privatePreviewResponse(
 ): Promise<Response> {
   const etag = privatePreviewEtagSchema.safeParse(preview.metadata.etag);
   if (!etag.success) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The unsafe ETag is the failure thrown below; a failed cleanup cancel has nothing to add.
     await preview.stream.cancel().catch(() => undefined);
     throw etag.error;
   }
@@ -144,20 +133,20 @@ function lazyOperations<Operations>(
   );
 }
 
-function reportAssetFailure(
+/** Runs an asset route core; its failures are declared by the asset projection and reported to the area's reporter. */
+function respondAssetRoute<Result extends Response | null>(
   dependencies: WorkshopAssetHandlerDependencies<unknown>,
   request: Request,
-  error: unknown,
   operation: string,
-): Response {
-  return reportWorkshopHttpFailure(
-    dependencies.reportFailure ?? (() => undefined),
-    error,
-    'assets',
-    operation,
-    projectWorkshopAssetError(error),
+  read: () => Promise<Result>,
+): Promise<Result | Response> {
+  return respondWorkshopRoute('assets', read, {
     request,
-  );
+    subsystem: 'assets',
+    operation,
+    project: projectWorkshopAssetError,
+    reporter: dependencies.reportFailure ?? (() => undefined),
+  });
 }
 
 function isWorkshopEnabled(
@@ -180,15 +169,12 @@ async function readCommand<Command>(
   return { ok: true, command: body.value };
 }
 
-function assembleCommand<Command>(
-  schema: z.ZodType<Command>,
-  body: Readonly<{ schemaVersion: 1; data: object }>,
-  locator: object,
-): Command {
-  return schema.parse({
-    schemaVersion: body.schemaVersion,
-    data: { ...body.data, ...locator },
-  });
+/** Joins a decoded body with its decoded route locator; both were validated. */
+function assembleCommand<Data extends object, Locator extends object>(
+  body: Readonly<{ schemaVersion: 1; data: Data }>,
+  locator: Locator,
+) {
+  return { schemaVersion: body.schemaVersion, data: { ...body.data, ...locator } };
 }
 
 function disabled(dependencies: WorkshopAssetHandlerDependencies<unknown>): Response | null {
@@ -261,6 +247,7 @@ async function readExactBody(
       offset += chunk.value.byteLength;
     }
   } catch (error) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The read already failed; a cancel that also fails has nothing to add to the rethrown error.
     await reader.cancel(error).catch(() => undefined);
     throw error;
   } finally {
@@ -276,9 +263,11 @@ async function readExactBody(
 }
 
 /** An unusable binary request frame, answered with its fixed asset error. */
-class WorkshopAssetFramingRejection extends Error {
-  constructor(readonly response: Response, options?: ErrorOptions) {
-    super('The Workshop asset request frame was rejected', options);
+/** A request frame rejected before any byte is read: answered with its response, never reported. */
+class WorkshopAssetFramingRejection extends WorkshopHttpRejection {
+  constructor(response: Response, options?: ErrorOptions) {
+    super(response, options);
+    this.message = 'The Workshop asset request frame was rejected';
   }
 }
 
@@ -321,19 +310,17 @@ export function createWorkshopAssetUploadHttpHandlers(
     if (denied) return denied;
     const parsed = await readCommand(request, beginImageUploadCommandCodec.decodedSchema);
     if (!parsed.ok) return parsed.response;
-    try {
+    return respondAssetRoute(dependencies, request, 'begin_upload', async () => {
       const result = await operations().beginUpload(
         request,
         parsed.command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(begunImageUploadSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         status: 201,
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
-    } catch (error) {
-      return reportAssetFailure(dependencies, request, error, 'begin_upload');
-    }
+    });
   }
   return Object.freeze({ beginUpload });
 }
@@ -358,24 +345,21 @@ export function createWorkshopAssetNormalizationHttpHandler(
     if (!hasNoQueryParameters(request)) {
       return workshopAssetError('INVALID_REQUEST', 400);
     }
-    const command = normalizeImageUploadCommandSchemaV1.parse({
-      schemaVersion: 1,
+    const command = {
+      schemaVersion: 1 as const,
       data: { uploadIntentId: parameters.uploadIntentId },
-    });
-    try {
+    };
+    return respondAssetRoute(dependencies, request, 'normalize_upload', async () => {
       const result = await operations().normalizeUpload(
         request,
         command,
         () => openRequestImageSource(request),
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(normalizedImageUploadSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
-    } catch (error) {
-      if (error instanceof WorkshopAssetFramingRejection) return error.response;
-      return reportAssetFailure(dependencies, request, error, 'normalize_upload');
-    }
+    });
   };
 }
 
@@ -403,22 +387,19 @@ export function createWorkshopAssetAttachmentHttpHandlers(
     );
     if (!parsed.ok) return parsed.response;
     const command = assembleCommand(
-      attachNormalizedImageCommandSchemaV1,
       parsed.command,
       { uploadIntentId },
     );
-    try {
+    return respondAssetRoute(dependencies, request, 'attach_image', async () => {
       const result = await operations().attachImage(
         request,
         command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(attachedNormalizedImageSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
-    } catch (error) {
-      return reportAssetFailure(dependencies, request, error, 'attach_image');
-    }
+    });
   }
 
   async function cancelUpload(
@@ -434,22 +415,19 @@ export function createWorkshopAssetAttachmentHttpHandlers(
     const parsed = await readCommand(request, cancelImageUploadBodySchemaV1);
     if (!parsed.ok) return parsed.response;
     const command = assembleCommand(
-      cancelImageUploadCommandSchemaV1,
       parsed.command,
       parameters,
     );
-    try {
+    return respondAssetRoute(dependencies, request, 'cancel_upload', async () => {
       const result = await operations().cancelUpload(
         request,
         command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(cancelledImageUploadSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
-    } catch (error) {
-      return reportAssetFailure(dependencies, request, error, 'cancel_upload');
-    }
+    });
   }
 
   return Object.freeze({ attachImage, cancelUpload });
@@ -474,20 +452,18 @@ export function createWorkshopAssetPreviewHttpHandlers(
     );
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
     const { privateObjectId } = parameters;
-    const command = getPrivateImagePreviewCommandSchemaV1.parse({
-      schemaVersion: 1,
+    const command = {
+      schemaVersion: 1 as const,
       data: { privateObjectId },
-    });
-    try {
+    };
+    return respondAssetRoute(dependencies, request, 'get_private_preview', async () => {
       const preview = await operations().getPrivatePreview(
         request,
         command,
         dependencies.environment,
       );
       return await privatePreviewResponse(preview);
-    } catch (error) {
-      return reportAssetFailure(dependencies, request, error, 'get_private_preview');
-    }
+    });
   }
 
   async function getDraftAssetPreview(
@@ -505,20 +481,18 @@ export function createWorkshopAssetPreviewHttpHandlers(
     }
     const parameters = await readWorkshopRouteParameters(params, draftAssetParametersSchema);
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    const command = getDraftAssetPreviewCommandSchemaV1.parse({
-      schemaVersion: 1,
+    const command = {
+      schemaVersion: 1 as const,
       data: parameters,
-    });
-    try {
+    };
+    return respondAssetRoute(dependencies, request, 'get_draft_asset_preview', async () => {
       const preview = await operations().getDraftAssetPreview(
         request,
         command,
         dependencies.environment,
       );
       return await privatePreviewResponse(preview);
-    } catch (error) {
-      return reportAssetFailure(dependencies, request, error, 'get_draft_asset_preview');
-    }
+    });
   }
 
   return Object.freeze({ getDraftAssetPreview, getPrivatePreview });
@@ -560,15 +534,13 @@ export function createWorkshopEntryContentHttpHandlers(
     if (denied) return denied;
     const parsed = await readCommand(request, beginEntryContentUploadCommandCodec.decodedSchema);
     if (!parsed.ok) return parsed.response;
-    try {
+    return respondAssetRoute(dependencies, request, 'begin_entry_content_upload', async () => {
       const result = await operations().beginUpload(request, parsed.command, dependencies.environment);
-      return workshopBrowserJsonResponse(begunEntryContentUploadSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         status: 201,
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
-    } catch (error) {
-      return reportAssetFailure(dependencies, request, error, 'begin_entry_content_upload');
-    }
+    });
   }
 
   async function uploadContent(
@@ -582,24 +554,21 @@ export function createWorkshopEntryContentHttpHandlers(
     const parameters = await readWorkshopRouteParameters(params, uploadIntentParametersSchema);
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) return workshopAssetError('INVALID_REQUEST', 400);
-    const command = uploadEntryContentCommandSchemaV1.parse({
-      schemaVersion: 1,
+    const command = {
+      schemaVersion: 1 as const,
       data: { uploadIntentId: parameters.uploadIntentId },
-    });
-    try {
+    };
+    return respondAssetRoute(dependencies, request, 'upload_entry_content', async () => {
       const result = await operations().uploadContent(
         request,
         command,
         () => openRequestEntryContent(request),
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(uploadedEntryContentSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
-    } catch (error) {
-      if (error instanceof WorkshopAssetFramingRejection) return error.response;
-      return reportAssetFailure(dependencies, request, error, 'upload_entry_content');
-    }
+    });
   }
 
   async function attachContent(
@@ -614,15 +583,13 @@ export function createWorkshopEntryContentHttpHandlers(
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
     const parsed = await readCommand(request, attachEntryContentBodySchemaV1);
     if (!parsed.ok) return parsed.response;
-    const command = assembleCommand(attachEntryContentCommandSchemaV1, parsed.command, parameters);
-    try {
+    const command = assembleCommand(parsed.command, parameters);
+    return respondAssetRoute(dependencies, request, 'attach_entry_content', async () => {
       const result = await operations().attachContent(request, command, dependencies.environment);
-      return workshopBrowserJsonResponse(attachedEntryContentSchemaV1, result, {
+      return workshopValidatedBrowserJsonResponse(result, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
-    } catch (error) {
-      return reportAssetFailure(dependencies, request, error, 'attach_entry_content');
-    }
+    });
   }
 
   return Object.freeze({ attachContent, beginUpload, uploadContent });

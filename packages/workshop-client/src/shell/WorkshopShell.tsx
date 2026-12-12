@@ -6,6 +6,7 @@ import { messages } from './messages';
 
 import { useState, type ReactNode } from 'react';
 import { cn } from '@daoyuan/ui/cn';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import { InPageAnchor } from '@daoyuan/ui/in-page-anchor';
 import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog';
 import type { MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
@@ -57,6 +58,7 @@ export function WorkshopShell({
     onToggle: () => setSidebarOpen((open) => !open),
   } : null);
   return (
+    <DiagnosticsUploadAvailability available={reportingAvailable}>
     <HeaderLeadingContext.Provider value={leadingTarget}>
     <HeaderSidebarContext.Provider value={setPageSidebar}>
     <div className={cn('c-workshop-shell',
@@ -83,5 +85,6 @@ export function WorkshopShell({
     </div>
     </HeaderSidebarContext.Provider>
     </HeaderLeadingContext.Provider>
+    </DiagnosticsUploadAvailability>
   );
 }

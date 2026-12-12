@@ -173,6 +173,18 @@ export async function restoreOramaSnapshot({
   });
 }
 
+/** Each restored index's titles normalized as queries are, once per document list rather than per query. */
+const normalizedTitlesOfDocuments = new WeakMap<readonly OramaSearchDocument<string>[], readonly string[]>();
+
+function normalizedTitles(documents: readonly OramaSearchDocument<string>[]): readonly string[] {
+  let titles = normalizedTitlesOfDocuments.get(documents);
+  if (!titles) {
+    titles = documents.map((document) => normalizeSearchQuery(document.title));
+    normalizedTitlesOfDocuments.set(documents, titles);
+  }
+  return titles;
+}
+
 type OramaTierQuery = Readonly<{
   term: string;
   properties: readonly string[];
@@ -201,14 +213,19 @@ export function createOramaSearchProvider<
   ): readonly Pick<SearchHit<TKey, TProvider>, 'key' | 'matchTier'>[];
 }>): SearchProvider<TKey, TProvider> {
   let loadPromise: Promise<RestoredOramaSearchIndex<TKey>> | null = null;
+  // A failed load is forgotten, so the next preload or search loads the index again.
   const ensureLoaded = () => {
-    loadPromise ??= loadIndex();
+    loadPromise ??= loadIndex().catch((error: unknown) => {
+      loadPromise = null;
+      throw error;
+    });
     return loadPromise;
   };
   type Candidate = SearchHit<TKey, TProvider>;
 
   return Object.freeze({
     preload(): void {
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the index; a failed load is forgotten, so the search that needs it loads again and returns its failure as an outcome.
       void ensureLoaded().catch(() => undefined);
     },
 
@@ -261,16 +278,17 @@ export function createOramaSearchProvider<
 
         // Title matches are a catalog contract, not a tokenizer heuristic.
         // Resolve them directly so compound names and punctuation stay searchable.
-        for (const document of index.documents) {
-          const title = normalizeSearchQuery(document.title);
-          if (!raw || !title.includes(raw)) continue;
+        const titles = normalizedTitles(index.documents);
+        index.documents.forEach((document, documentIndex) => {
+          const title = titles[documentIndex];
+          if (!raw || !title.includes(raw)) return;
           keepBestHit({
             key: document.key,
             matchTier: title === raw ? tiers.titleExact : tiers.important,
             score: Number.MAX_SAFE_INTEGER,
             provider,
           });
-        }
+        });
 
         for (const tierQuery of queries) {
           throwIfSearchAborted(signal);

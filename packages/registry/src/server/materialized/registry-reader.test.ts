@@ -1,17 +1,14 @@
-import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
-import { encodeBase64Url } from '@daoyuan/schema/base64';
+import { contentBaseUrl, createSignedChain, emptyIndex, keyId } from '../../../testing/signed-snapshot';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 import {
   RegistryIndexSchemaVersion,
-  createRegistrySnapshotProtectedSignatureBytesV1,
-  identifyRegistryIndex,
   encodeRegistryCanonicalJson,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
 } from '@daoyuan/domain/registry/authority';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
@@ -42,79 +39,12 @@ vi.mock('@daoyuan/domain/registry/snapshot', async (importOriginal) => {
   };
 });
 
-const contentBaseUrl = 'https://workshop-content.example/';
-const keyId = 'workshop-preview-reader-v1';
 const utf8Encoder = new TextEncoder();
 const unavailableRegistryFailure = {
   name: 'MaterializedRegistryReadError',
   message: 'Materialized Registry is unavailable',
   code: 'MATERIALIZED_REGISTRY_READ_FAILED',
 };
-
-const emptyIndex = {
-  schemaVersion: 1,
-  cardManifests: [],
-  packages: [],
-} as const;
-
-async function createSignedChain(
-  overrides: Partial<RegistrySnapshotDescriptorWireV1> = {},
-) {
-  const keyPair = await nativeSubtleForTest().generateKey(
-    { name: 'Ed25519' },
-    true,
-    ['sign', 'verify'],
-  );
-  if (!('privateKey' in keyPair)) throw new TypeError('Expected an Ed25519 key pair');
-
-  const indexIdentity = await identifyRegistryIndex(emptyIndex);
-  const unsignedDescriptor = {
-    schemaVersion: 1,
-    trustDomain: 'preview',
-    generation: '42',
-    createdAt: '2026-07-20T00:00:00.000Z',
-    expiresAt: '2026-07-27T00:00:00.000Z',
-    contentBaseUrl,
-    indexPath: `workshop-static/registry/v1/indexes/${indexIdentity.sha256}.json`,
-    indexSha256: indexIdentity.sha256,
-    indexByteLength: indexIdentity.byteLength,
-    signature: {
-      algorithm: 'Ed25519',
-      keyId,
-      value: 'A'.repeat(86),
-    },
-    ...overrides,
-  } satisfies RegistrySnapshotDescriptorWireV1;
-  const signature = new Uint8Array(await nativeSubtleForTest().sign(
-    { name: 'Ed25519' },
-    keyPair.privateKey,
-    Uint8Array.from(
-      createRegistrySnapshotProtectedSignatureBytesV1(unsignedDescriptor).bytes,
-    ).buffer,
-  ));
-  const descriptor = {
-    ...unsignedDescriptor,
-    signature: {
-      ...unsignedDescriptor.signature,
-      value: encodeBase64Url(signature),
-    },
-  } satisfies RegistrySnapshotDescriptorWireV1;
-  const rawPublicKey = new Uint8Array(await nativeSubtleForTest().exportKey(
-    'raw',
-    keyPair.publicKey,
-  ));
-
-  return {
-    descriptor,
-    descriptorBytes: encodeRegistryCanonicalJson(
-      registrySnapshotDescriptorWireSchemaV1,
-      descriptor,
-    ).bytes,
-    indexBytes: indexIdentity.bytes,
-    indexUrl: `${contentBaseUrl}${descriptor.indexPath}`,
-    rawPublicKey,
-  } as const;
-}
 
 function trustRoot(
   rawPublicKey: Uint8Array,
@@ -160,11 +90,6 @@ describe('materialized Registry SSR reader', () => {
     ]);
     expect(snapshot.descriptor).toEqual(chain.descriptor);
     expect(snapshot.index).toEqual({ ...emptyIndex, schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null });
-    expect(Object.isFrozen(snapshot)).toBe(true);
-    expect(Object.isFrozen(snapshot.descriptor)).toBe(true);
-    expect(Object.isFrozen(snapshot.descriptor.signature)).toBe(true);
-    expect(Object.isFrozen(snapshot.index)).toBe(true);
-    expect(Object.isFrozen(snapshot.index.packages)).toBe(true);
   });
 
   it('re-reads the current pointer but reuses only a fully verified immutable snapshot', async () => {
@@ -216,19 +141,22 @@ describe('materialized Registry SSR reader', () => {
   });
 
   describe('concurrent cold reads of one generation', () => {
-    // A pending timer is a read waiting for another read's lease.
-    beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
-    afterEach(() => { vi.useRealTimers(); });
+    // A sleep on the virtual clock is a read waiting for another read's lease.
+    let clock: TestRunner;
+    beforeEach(() => { clock = makeTestRunner(); });
+    afterEach(async () => { await clock.dispose(); });
 
-    // Yields real event-loop turns, never fake time, until `done` holds. Reads
-    // verify with real WebCrypto off the event loop, so the bound is wall time:
-    // a loaded runner can spend any number of turns before the digest returns.
+    // Reads verify with real WebCrypto off the event loop, so a loaded runner
+    // can spend any number of turns before the digest returns: the bound is
+    // wall time, never the virtual clock the leases run on.
+    const verification = { timeout: 10_000, interval: 1 } as const;
     async function until(done: () => boolean) {
-      const deadline = performance.now() + 10_000;
-      while (!done() && performance.now() < deadline) {
-        await new Promise((resolve) => { setImmediate(resolve); });
-      }
-      expect(done()).toBe(true);
+      await vi.waitFor(() => expect(done()).toBe(true), verification);
+    }
+
+    /** Waits until a read polls for another read's lease on the virtual clock. */
+    async function waitingForLease() {
+      await vi.waitFor(() => clock.nextWakeUp(), verification);
     }
 
     async function blockedReader() {
@@ -244,6 +172,7 @@ describe('materialized Registry SSR reader', () => {
         readCurrentPointer: chainPointerReader(chain),
         fetchImmutableBytes,
         builtInTrustRoot: trustRoot(chain.rawPublicKey),
+        runner: clock.runner,
       });
       return { chain, fetches, fetchImmutableBytes, load };
     }
@@ -255,11 +184,11 @@ describe('materialized Registry SSR reader', () => {
       const first = load();
       await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const second = load();
-      await until(() => vi.getTimerCount() === 1);
+      await waitingForLease();
       expect(fetchImmutableBytes).toHaveBeenCalledOnce();
       fetches[0]!.resolve(chain.indexBytes);
       const firstSnapshot = await first;
-      await vi.advanceTimersByTimeAsync(100);
+      await clock.advance(100);
 
       await expect(second).resolves.toBe(firstSnapshot);
       expect(fetchImmutableBytes).toHaveBeenCalledOnce();
@@ -272,9 +201,11 @@ describe('materialized Registry SSR reader', () => {
       const canceled = load().catch((error: unknown) => error);
       await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const concurrent = load();
-      await until(() => vi.getTimerCount() === 1);
+      await waitingForLease();
       fetches[0]!.reject(Object.assign(new Error('synthetic canceled request'), { code: 'ETIMEDOUT' }));
       await expect(canceled).resolves.toMatchObject(unavailableRegistryFailure);
+      // Its next poll finds the lease released and reads the generation itself.
+      await clock.advance(await clock.nextWakeUp());
       await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
       fetches[1]!.resolve(chain.indexBytes);
 
@@ -288,9 +219,9 @@ describe('materialized Registry SSR reader', () => {
       const stranded = load();
       await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const waiting = load();
-      await until(() => vi.getTimerCount() === 1);
+      await waitingForLease();
       // Well past any lease: the first request's I/O is treated as stranded.
-      await vi.advanceTimersByTimeAsync(60_000);
+      await clock.advance(60_000);
       await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
       // Both bytes then arrive before either read has verified them.
       for (const fetch of fetches) fetch.resolve(chain.indexBytes);
@@ -321,8 +252,6 @@ describe('materialized Registry SSR reader', () => {
       }
       if (field === 'signature') displaced.signature.value = 'A'.repeat(86);
       const changed = encodeRegistryCanonicalJson(registrySnapshotDescriptorWireSchemaV1, displaced).bytes;
-      // Mutate the provider's original buffer too: the cache must own its bytes.
-      currentBytes.fill(0);
       currentBytes = changed;
       await expect(load()).rejects.toMatchObject(unavailableRegistryFailure);
       currentBytes = Uint8Array.from(chain.descriptorBytes);

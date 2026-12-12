@@ -91,7 +91,7 @@ owner's start-empty decision, recorded here as `CONTRIBUTING.md` requires:
   from the Worker's catch-all, which they treat as an ordinary rejection, and never a
   401 that would end their sessions. Their socket retries stop after three attempts.
 - **Independent deployments:** Workshop's administration wire contract is unchanged.
-  Only its binding moves, following the [deployment order](../architecture/site-notifications-and-polls.md#retirement-of-the-earlier-system).
+  Only its binding moves, as described in [retirement of the earlier system](../architecture/site-notifications-and-polls.md#retirement-of-the-earlier-system).
 - **Failure behavior:** a rollback before a tombstone restores the old system with its
   data intact, and loses anything written to the new Worker. After a tombstone, only
   forward recovery exists.

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import {
@@ -33,14 +33,12 @@ import {
   workshopUnpublishedQuotaAllocations,
   workshopValidationRuns,
 } from '@daoyuan/database/workshop/schema';
-import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import {
   expectValidationSnapshotEnvelopesAreProjected,
   inLoggedTransaction,
   type QueryLogEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
@@ -66,7 +64,19 @@ import {
 import { runValidationRuleset } from '@daoyuan/validation/server/runner';
 import { packageLocator } from '@daoyuan/rules/submission/findings';
 import { unwrapValidationPersistenceResult } from '@daoyuan/validation/server/persistence-result';
-import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
+import {
+  seedWorkshopValidationRun,
+  seedWorkshopValidationSnapshot,
+} from '@daoyuan/database/testing/workshop/fixtures';
+
+import {
+  encodeWorkshopDraft,
+  seedReadyPrivateImage,
+  seedWorkshopAccounts,
+  seedWorkshopModDraft,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../tooling/testing/workshop-persistence-fixture';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -95,7 +105,8 @@ const otherActor: WorkshopActor = {
   roles: [],
 };
 
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
+const { inTransaction } = testDatabase;
 let persistence: ReturnType<typeof createDrizzleWorkshopValidationPersistence>;
 type PrepareRunInput = Omit<
   Parameters<typeof persistence.prepareRun>[1],
@@ -107,12 +118,6 @@ const releaseAuthoringSnapshotDecoder = Object.freeze({
     return packageReleaseAuthoringSnapshotCodec.decode(persisted).data;
   },
 });
-
-function inTransaction<Result>(
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  return testDatabase.execute((database) => database.transaction(operation));
-}
 
 function catalogPort() {
   return createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(
@@ -333,6 +338,43 @@ async function expireRunDeadline(): Promise<void> {
   }
 }
 
+const ownerSnapshotEnvelope = encodeValidationSnapshot(createValidStoredValidationSnapshot()).envelope;
+
+/** A one-byte snapshot of the owner's Draft lineage holding the valid snapshot envelope. */
+async function seedOwnerSnapshot(seed: Readonly<{
+  snapshotId: string;
+  revision: number;
+  snapshotHash: string;
+  daysOld?: number;
+}>): Promise<void> {
+  await seedWorkshopValidationSnapshot(testDatabase, {
+    snapshotId: seed.snapshotId,
+    packageRecordId: validationTestIds.packageRecordId,
+    workItemId: validationTestIds.workItemId,
+    draftId: validationTestIds.draftId,
+    revision: seed.revision,
+    sourceDraftHash: ownerSnapshotEnvelope.data.sourceDraftHash,
+    snapshotHash: seed.snapshotHash,
+    contentEnvelope: ownerSnapshotEnvelope,
+    payloadBytes: 1,
+    createdByProfileId: profileId,
+    ...(seed.daysOld === undefined
+      ? {}
+      : { createdAt: sql`statement_timestamp() - make_interval(days => ${seed.daysOld})` }),
+  });
+}
+
+/** A queued run of the active ruleset for one owner snapshot. */
+async function seedQueuedOwnerRun(validationRunId: string, snapshotId: string): Promise<void> {
+  await seedWorkshopValidationRun(testDatabase, {
+    validationRunId,
+    snapshotId,
+    status: 'queued',
+    rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+    createdByProfileId: profileId,
+  });
+}
+
 function validationReconciler() {
   return createWorkshopValidationReconciler({ runDatabaseOperation: testDatabase.execute });
 }
@@ -344,121 +386,47 @@ async function installActivePrivateAsset(input: Readonly<{
   clientRequestId: string;
   sha256: string;
 }>): Promise<void> {
-  const blobId = `sha256:${input.sha256}`;
-  await testDatabase.database.exec(`
-    begin;
-    update workshop_profile_usage
-    set private_blob_reserved_bytes = private_blob_reserved_bytes + 8392704
-    where profile_id = '${profileId}';
-    insert into workshop_image_upload_intents (
-      upload_intent_id, client_request_id, owner_profile_id, package_record_id,
-      draft_id, environment, state, declared_byte_length, declared_media_type,
-      reserved_bytes, private_object_id, upload_deadline_at
-    ) values (
-      '${input.uploadIntentId}', '${input.clientRequestId}', '${profileId}',
-      '${validationTestIds.packageRecordId}', '${validationTestIds.draftId}',
-      'preview', 'reserved', 4096, 'image/png', 8392704,
-      '${input.privateObjectId}', statement_timestamp() + interval '3 minutes'
-    );
-    update workshop_image_upload_intents
-    set state = 'processing', reserved_bytes = 8388608,
-        updated_at = statement_timestamp()
-    where upload_intent_id = '${input.uploadIntentId}';
-    update workshop_profile_usage
-    set private_blob_reserved_bytes = private_blob_reserved_bytes - 4096
-    where profile_id = '${profileId}';
-    insert into workshop_private_image_objects (
-      private_object_id, source_upload_intent_id, owner_profile_id,
-      package_record_id, environment, pathname, blob_id, sha256, mime_type,
-      normalizer_version, width, height, byte_length, blur_data_url
-    ) values (
-      '${input.privateObjectId}', '${input.uploadIntentId}', '${profileId}',
-      '${validationTestIds.packageRecordId}', 'preview',
-      'packages/${validationTestIds.packageRecordId}/drafts/${validationTestIds.draftId}/assets/${input.privateObjectId}/${input.sha256}.webp',
-      '${blobId}', '${input.sha256}', 'image/webp', 'static-lossless-webp-v3',
-      64, 64, 4096, 'data:image/webp;base64,AAAA'
-    );
-    update workshop_profile_usage
-    set private_blob_reserved_bytes = private_blob_reserved_bytes - 8388608,
-        unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
-    where profile_id = '${profileId}';
-    update workshop_image_upload_intents
-    set reserved_bytes = 0, quota_released_at = statement_timestamp(),
-        updated_at = statement_timestamp()
-    where upload_intent_id = '${input.uploadIntentId}';
-    update workshop_private_image_objects
-    set state = 'active', blob_url = 'https://private.example/${input.privateObjectId}',
-        etag = 'etag-${input.assetId}', unreferenced_at = statement_timestamp(),
-        updated_at = statement_timestamp()
-    where private_object_id = '${input.privateObjectId}';
-    update workshop_image_upload_intents
-    set state = 'ready', ready_at = statement_timestamp(),
-        updated_at = statement_timestamp()
-    where upload_intent_id = '${input.uploadIntentId}';
-    commit;
+  await seedReadyPrivateImage(testDatabase.database, {
+    ownerProfileId: profileId,
+    packageRecordId: validationTestIds.packageRecordId,
+    draftId: validationTestIds.draftId,
+    uploadIntentId: input.uploadIntentId,
+    clientRequestId: input.clientRequestId,
+    privateObjectId: input.privateObjectId,
+    sha256: input.sha256,
+    sourceBytes: 4096,
+    normalizedBytes: 4096,
+    etag: `etag-${input.assetId}`,
+  });
+  await testDatabase.database.query(`
     insert into workshop_package_asset_identities (asset_id, package_record_id)
-    values ('${input.assetId}', '${validationTestIds.packageRecordId}');
-  `);
+    values ($1, $2)
+  `, [input.assetId, validationTestIds.packageRecordId]);
 }
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
   persistence = createDrizzleWorkshopValidationPersistence({
     blobEnvironment: 'preview',
-    readMaterializedDraft: readMaterializedAuthoringDraft,
+    drafts: drizzleDraftAdmission,
     releaseAuthoringSnapshotDecoder,
   });
-  const draftEnvelope = authoringDraftCodec.encode(createValidStoredValidationSnapshot().draft.data);
-  const encodedDraft = sha256CanonicalJson(draftEnvelope);
-  const payloadBytes = new TextEncoder().encode(encodedDraft.canonicalJson).byteLength;
-  await testDatabase.database.exec(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values (
-      '${profileId}', 'dsk_v1_${'b'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
-    );
-    insert into workshop_profile_usage (profile_id)
-    values ('${profileId}');
-  `);
-  await inTransaction(async (transaction) => {
-    await transaction.insert(workshopPackages).values({
-      packageRecordId: validationTestIds.packageRecordId,
-      type: 'mod',
-      slug: 'snow',
-      ownerProfileId: profileId,
-      publisherId,
-      createdByProfileId: profileId,
-    });
-    await transaction.insert(workshopPackageVersionWorkflows).values({
-      workItemId: validationTestIds.workItemId,
-      packageRecordId: validationTestIds.packageRecordId,
-      status: 'draft',
-      createdByProfileId: profileId,
-    });
-    await transaction.insert(workshopAuthoringDrafts).values({
-      draftId: validationTestIds.draftId,
-      workItemId: validationTestIds.workItemId,
-      revision: 7,
-      contentEnvelope: draftEnvelope,
-      contentHash: encodedDraft.sha256,
-      payloadBytes,
-      baseContentHash: encodedDraft.sha256,
-      basePayloadBytes: payloadBytes,
-      createdByProfileId: profileId,
-      updatedByProfileId: profileId,
-    });
-    await transaction.insert(workshopUnpublishedQuotaAllocations).values({
-      packageRecordId: validationTestIds.packageRecordId,
-      workItemId: validationTestIds.workItemId,
-      contentOwnerProfileId: profileId,
-      contentBytes: payloadBytes,
-    });
-  });
-});
-
-afterEach(async () => {
-  await testDatabase.close();
+  await seedWorkshopAccounts(testDatabase, [{
+    profileId,
+    publisherId,
+    discordSubjectKey: `dsk_v1_${'b'.repeat(64)}`,
+    lastKnownUsername: 'snow',
+    lastKnownDisplayName: 'Snow',
+  }]);
+  await inTransaction((transaction) => seedWorkshopModDraft(transaction, {
+    packageRecordId: validationTestIds.packageRecordId,
+    workItemId: validationTestIds.workItemId,
+    draftId: validationTestIds.draftId,
+    slug: 'snow',
+    ownerProfileId: profileId,
+    publisherId,
+    revision: 7,
+    draft: encodeWorkshopDraft(createValidStoredValidationSnapshot().draft.data),
+  }));
 });
 
 describe('Drizzle Workshop validation persistence', () => {
@@ -666,29 +634,15 @@ describe('Drizzle Workshop validation persistence', () => {
   });
 
   it('cleans one fixed retention batch for a large history and then retries', async () => {
-    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
     for (let index = 0; index < 100; index += 1) {
-      await testDatabase.database.query(`
-        insert into workshop_validation_snapshots (
-          snapshot_id, package_record_id, work_item_id, draft_id, revision,
-          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-          created_by_profile_id, created_at
-        ) values (
-          $1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8,
-          statement_timestamp() - interval '8 days'
-        )
-      `, [
-        `01890d57-02d8-7cc1-98a1-${(0x3000 + index)
+      await seedOwnerSnapshot({
+        snapshotId: `01890d57-02d8-7cc1-98a1-${(0x3000 + index)
           .toString(16)
           .padStart(12, '0')}`,
-        validationTestIds.packageRecordId,
-        validationTestIds.workItemId,
-        validationTestIds.draftId,
-        encoded.envelope.data.sourceDraftHash,
-        index.toString(16).padStart(64, '0'),
-        JSON.stringify(encoded.envelope),
-        profileId,
-      ]);
+        revision: 7,
+        snapshotHash: index.toString(16).padStart(64, '0'),
+        daysOld: 8,
+      });
     }
 
     await expect(inTransaction((transaction) => (
@@ -708,39 +662,16 @@ describe('Drizzle Workshop validation persistence', () => {
   });
 
   it('prunes an expired snapshot only while no run still needs it', async () => {
-    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
     const snapshotIds = ['01890d57-02d8-7cc1-98a1-000000005000', '01890d57-02d8-7cc1-98a1-000000005001'];
     for (const [index, snapshotId] of snapshotIds.entries()) {
-      await testDatabase.database.query(`
-        insert into workshop_validation_snapshots (
-          snapshot_id, package_record_id, work_item_id, draft_id, revision,
-          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-          created_by_profile_id, created_at
-        ) values (
-          $1, $2, $3, $4, 6, $5, $6, $7::jsonb, 1, $8,
-          statement_timestamp() - interval '8 days'
-        )
-      `, [
+      await seedOwnerSnapshot({
         snapshotId,
-        validationTestIds.packageRecordId,
-        validationTestIds.workItemId,
-        validationTestIds.draftId,
-        encoded.envelope.data.sourceDraftHash,
-        index.toString(16).padStart(64, '0'),
-        JSON.stringify(encoded.envelope),
-        profileId,
-      ]);
+        revision: 6,
+        snapshotHash: index.toString(16).padStart(64, '0'),
+        daysOld: 8,
+      });
     }
-    await testDatabase.database.query(`
-      insert into workshop_validation_runs (
-        validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
-      ) values ($1, $2, $3, $4)
-    `, [
-      '01890d57-02d8-7cc1-98a1-000000005100',
-      snapshotIds[0],
-      activeWorkshopValidationRuleset.rulesetVersion,
-      profileId,
-    ]);
+    await seedQueuedOwnerRun('01890d57-02d8-7cc1-98a1-000000005100', snapshotIds[0]!);
 
     await inTransaction((transaction) => admitOwnerPreparation(transaction));
     const retained = await testDatabase.database.query<{ snapshot_id: string }>(
@@ -789,30 +720,11 @@ describe('Drizzle Workshop validation persistence', () => {
       snapshotHash: index.toString(16).padStart(64, '0'),
       revision: 8 + index,
     }));
-    const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
     await testDatabase.database.exec(`
       alter table workshop_validation_snapshots disable trigger user;
     `);
     try {
-      for (const seeded of seededSnapshots) {
-        await testDatabase.database.query(`
-          insert into workshop_validation_snapshots (
-            snapshot_id, package_record_id, work_item_id, draft_id, revision,
-            source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-            created_by_profile_id
-          ) values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, 1, $9)
-        `, [
-          seeded.snapshotId,
-          validationTestIds.packageRecordId,
-          validationTestIds.workItemId,
-          validationTestIds.draftId,
-          seeded.revision,
-          encoded.envelope.data.sourceDraftHash,
-          seeded.snapshotHash,
-          JSON.stringify(encoded.envelope),
-          profileId,
-        ]);
-      }
+      for (const seeded of seededSnapshots) await seedOwnerSnapshot(seeded);
     } finally {
       await testDatabase.database.exec(`
         alter table workshop_validation_snapshots enable trigger user;
@@ -823,16 +735,7 @@ describe('Drizzle Workshop validation persistence', () => {
       alter table workshop_validation_runs disable trigger user;
     `);
     try {
-      await testDatabase.database.query(`
-        insert into workshop_validation_runs (
-          validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
-        ) values ($1, $2, $3, $4)
-      `, [
-        '01890d57-02d8-7cc1-98a1-123456789b20',
-        activeSnapshot.snapshotId,
-        activeWorkshopValidationRuleset.rulesetVersion,
-        profileId,
-      ]);
+      await seedQueuedOwnerRun('01890d57-02d8-7cc1-98a1-123456789b20', activeSnapshot.snapshotId);
     } finally {
       await testDatabase.database.exec(`
         alter table workshop_validation_runs enable trigger user;
@@ -1367,38 +1270,13 @@ describe('Drizzle Workshop validation persistence', () => {
       // A second snapshot of the same lineage and catalog, with a queued run
       // created after the completed one.
       const newerSnapshotId = '01890d57-02d8-7cc1-98a1-123456789b32';
-      const encoded = encodeValidationSnapshot(createValidStoredValidationSnapshot());
       await testDatabase.database.exec(`
         alter table workshop_validation_snapshots disable trigger user;
         alter table workshop_validation_runs disable trigger user;
       `);
       try {
-        await testDatabase.database.query(`
-          insert into workshop_validation_snapshots (
-            snapshot_id, package_record_id, work_item_id, draft_id, revision,
-            source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-            created_by_profile_id
-          ) values ($1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8)
-        `, [
-          newerSnapshotId,
-          validationTestIds.packageRecordId,
-          validationTestIds.workItemId,
-          validationTestIds.draftId,
-          encoded.envelope.data.sourceDraftHash,
-          'e'.repeat(64),
-          JSON.stringify(encoded.envelope),
-          profileId,
-        ]);
-        await testDatabase.database.query(`
-          insert into workshop_validation_runs (
-            validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
-          ) values ($1, $2, $3, $4)
-        `, [
-          '01890d57-02d8-7cc1-98a1-123456789b33',
-          newerSnapshotId,
-          activeWorkshopValidationRuleset.rulesetVersion,
-          profileId,
-        ]);
+        await seedOwnerSnapshot({ snapshotId: newerSnapshotId, revision: 7, snapshotHash: 'e'.repeat(64) });
+        await seedQueuedOwnerRun('01890d57-02d8-7cc1-98a1-123456789b33', newerSnapshotId);
       } finally {
         await testDatabase.database.exec(`
           alter table workshop_validation_snapshots enable trigger user;
@@ -1581,354 +1459,437 @@ describe('Drizzle Workshop validation persistence', () => {
     ]));
   });
 
-  it('continues a running execution and rejects a mismatched report and persisted candidate tampering', async () => {
+  async function beginPassingOwnerExecution() {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const started = await beginOwnerExecution();
     if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
     const execution = started.value.value;
-    const { report, candidate } = await executePassingExecution(execution);
-    // A retried step of the run's own Workflow instance resumes the running execution.
+    return { execution, ...await executePassingExecution(execution) };
+  }
+
+  it('resumes the running execution for a retried step of its own Workflow', async () => {
+    const { execution } = await beginPassingOwnerExecution();
+
     await expect(beginOwnerExecution()).resolves.toMatchObject({
       ok: true,
       value: { kind: 'active', value: { validationRunId: execution.validationRunId } },
     });
+  });
+
+  it('refuses a report whose snapshot hash differs and keeps the run open for its own report', async () => {
+    const { execution, report } = await beginPassingOwnerExecution();
     const mismatchedReport = validationExecutionReportDataSchemaV1.parse({
       ...report,
       snapshotHash: '0'.repeat(64),
     });
-    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      execution,
-      report: mismatchedReport,
-    }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
-    const driftedEnvelope = submissionContentCodec.encode({
-      ...candidate.data,
-      readme: candidate.data.readme === null
-        ? 'Unvalidated content'
-        : `${candidate.data.readme}\nUnvalidated content`,
-    });
-    const driftedIdentity = sha256CanonicalJson(driftedEnvelope);
-    const driftedContent = {
-      envelope: driftedEnvelope,
-      contentHash: driftedIdentity.sha256,
-      payloadBytes: new TextEncoder().encode(driftedIdentity.canonicalJson).byteLength,
-      assetIds: candidate.assetIds,
-    };
-    const invalidEnvelope = { ...candidate.envelope, unexpected: true };
-    const invalidEnvelopeIdentity = sha256CanonicalJson(invalidEnvelope);
+    const finalize = (finalReport: typeof report) => inTransaction((transaction) => (
+      persistence.finalizeRun(transaction, { execution, report: finalReport })
+    ));
+
+    await expect(finalize(mismatchedReport))
+      .resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+    await expect(finalize(report))
+      .resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
+  });
+
+  type PassingCandidate = Awaited<ReturnType<typeof executePassingExecution>>['candidate'];
+
+  it.each<[string, (candidate: PassingCandidate) => Parameters<typeof seedFrozenCandidate>[0]]>([
+    ['content drifted from the validated content', (candidate) => {
+      const driftedEnvelope = submissionContentCodec.encode({
+        ...candidate.data,
+        readme: candidate.data.readme === null
+          ? 'Unvalidated content'
+          : `${candidate.data.readme}\nUnvalidated content`,
+      });
+      const driftedIdentity = sha256CanonicalJson(driftedEnvelope);
+      return {
+        envelope: driftedEnvelope,
+        contentHash: driftedIdentity.sha256,
+        payloadBytes: new TextEncoder().encode(driftedIdentity.canonicalJson).byteLength,
+      };
+    }],
+    ['an envelope outside its schema', (candidate) => {
+      const invalidEnvelope = { ...candidate.envelope, unexpected: true };
+      const invalidEnvelopeIdentity = sha256CanonicalJson(invalidEnvelope);
+      return {
+        envelope: invalidEnvelope,
+        contentHash: invalidEnvelopeIdentity.sha256,
+        payloadBytes: Buffer.byteLength(invalidEnvelopeIdentity.canonicalJson, 'utf8'),
+      };
+    }],
+    ['a content hash that does not match its envelope', (candidate) => ({
+      ...candidate, contentHash: '0'.repeat(64),
+    })],
+    ['a payload size that does not match its envelope', (candidate) => ({
+      ...candidate, payloadBytes: candidate.payloadBytes + 1,
+    })],
+  ])('refuses a frozen submission candidate with %s', async (_case, tamper) => {
+    const { execution, report, candidate } = await beginPassingOwnerExecution();
     await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
       execution,
       report,
     }))).resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
+    await seedFrozenCandidate(tamper(candidate));
 
-    for (const invalidContent of [
-      driftedContent,
-      {
-        ...candidate,
-        envelope: invalidEnvelope,
-        contentHash: invalidEnvelopeIdentity.sha256,
-        payloadBytes: Buffer.byteLength(invalidEnvelopeIdentity.canonicalJson, 'utf8'),
-      },
-      { ...candidate, contentHash: '0'.repeat(64) },
-      { ...candidate, payloadBytes: candidate.payloadBytes + 1 },
-    ]) {
-      await seedFrozenCandidate(invalidContent);
-      const loaded = await inTransaction(async (transaction) => {
-        const begun = await persistence.beginSubmission(transaction, {
-          actor,
-          draftId: validationTestIds.draftId,
-          expectedRevision: 7,
-        });
-        if (!begun.ok || begun.value.kind !== 'locked') return begun;
-        return persistence.loadSubmissionCandidate(transaction, {
-          target: begun.value.target,
-          catalogHash: (await catalogPort().readCurrent(transaction)).catalogHash,
-          registry: activeWorkshopValidationRuleset,
-        });
+    const loaded = await inTransaction(async (transaction) => {
+      const begun = await persistence.beginSubmission(transaction, {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
       });
-      expect(loaded).toEqual({
-        ok: false,
-        code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+      if (!begun.ok || begun.value.kind !== 'locked') return begun;
+      return persistence.loadSubmissionCandidate(transaction, {
+        target: begun.value.target,
+        catalogHash: (await catalogPort().readCurrent(transaction)).catalogHash,
+        registry: activeWorkshopValidationRuleset,
       });
-    }
+    });
+
+    expect(loaded).toEqual({
+      ok: false,
+      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+    });
   });
 
-  it('keeps used private assets charged through submission and preserves author previews', async () => {
-    await installActivePrivateAsset({
-      assetId: usedAssetId,
-      privateObjectId: usedObjectId,
-      uploadIntentId: usedIntentId,
-      clientRequestId: usedClientRequestId,
-      sha256: 'f'.repeat(64),
-    });
-    await installActivePrivateAsset({
-      assetId: unusedAssetId,
-      privateObjectId: unusedObjectId,
-      uploadIntentId: unusedIntentId,
-      clientRequestId: unusedClientRequestId,
-      sha256: 'e'.repeat(64),
-    });
+  describe('draft-private assets through submission', () => {
     const usedAssetKey = `asset_${usedAssetId}`;
     const unusedAssetKey = `asset_${unusedAssetId}`;
-    const draft = authoringDraftDataSchema.parse({
-      ...createValidValidationDraft(),
-      readme: '![Snow](assets/snow.webp)',
-      assets: {
-        [usedAssetKey]: {
-          label: 'Snow',
-          path: 'assets/snow.webp',
-          blobId: `sha256:${'f'.repeat(64)}`,
-          source: {
-            kind: 'draft_private',
-            privateObjectId: usedObjectId,
-            blobId: `sha256:${'f'.repeat(64)}`,
-          },
-        },
-        [unusedAssetKey]: {
-          label: 'Unused',
-          path: 'assets/unused.webp',
-          blobId: `sha256:${'e'.repeat(64)}`,
-          source: {
-            kind: 'draft_private',
-            privateObjectId: unusedObjectId,
-            blobId: `sha256:${'e'.repeat(64)}`,
-          },
-        },
-      },
-    });
-    const draftEnvelope = authoringDraftCodec.encode(draft);
-    const encodedDraft = sha256CanonicalJson(draftEnvelope);
-    const payloadBytes = new TextEncoder().encode(encodedDraft.canonicalJson).byteLength;
-    await testDatabase.database.exec(`
-      alter table workshop_authoring_drafts disable trigger user;
-    `);
-    try {
-      await inTransaction(async (transaction) => {
-        await transaction.update(workshopAuthoringDrafts).set({
-          revision: 8,
-          contentEnvelope: draftEnvelope,
-          contentHash: encodedDraft.sha256,
-          payloadBytes,
-          baseContentHash: encodedDraft.sha256,
-          basePayloadBytes: payloadBytes,
-          updatedAt: new Date(),
-        }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId));
-        await transaction.update(workshopUnpublishedQuotaAllocations).set({
-          contentBytes: payloadBytes,
-          updatedAt: new Date(),
-        }).where(eq(
-          workshopUnpublishedQuotaAllocations.packageRecordId,
-          validationTestIds.packageRecordId,
-        ));
-        await transaction.insert(workshopDraftPrivateImageReferences).values([
-          {
-            draftId: validationTestIds.draftId,
-            assetId: usedAssetId,
-            privateObjectId: usedObjectId,
-            packageRecordId: validationTestIds.packageRecordId,
-          },
-          {
-            draftId: validationTestIds.draftId,
-            assetId: unusedAssetId,
-            privateObjectId: unusedObjectId,
-            packageRecordId: validationTestIds.packageRecordId,
-          },
-        ]);
-        const attachedAt = new Date();
-        for (const [uploadIntentId, assetId, fingerprint] of [
-          [usedIntentId, usedAssetId, 'a'.repeat(64)],
-          [unusedIntentId, unusedAssetId, 'b'.repeat(64)],
-        ] as const) {
-          await transaction.update(workshopImageUploadIntents).set({
-            state: 'attached',
-            attachmentFingerprint: fingerprint,
-            attachedAssetId: assetId,
-            attachedDraftRevision: 8,
-            attachedAt,
-            updatedAt: attachedAt,
-          }).where(eq(
-            workshopImageUploadIntents.uploadIntentId,
-            uploadIntentId,
-          ));
-        }
+
+    /**
+     * Revision 8 of the Draft references two ready private images, of which
+     * only the README uses `usedAssetKey`. Triggers stay off while the
+     * fixture installs the attached state directly.
+     */
+    async function seedDraftWithPrivateAssets() {
+      await installActivePrivateAsset({
+        assetId: usedAssetId,
+        privateObjectId: usedObjectId,
+        uploadIntentId: usedIntentId,
+        clientRequestId: usedClientRequestId,
+        sha256: 'f'.repeat(64),
       });
-    } finally {
+      await installActivePrivateAsset({
+        assetId: unusedAssetId,
+        privateObjectId: unusedObjectId,
+        uploadIntentId: unusedIntentId,
+        clientRequestId: unusedClientRequestId,
+        sha256: 'e'.repeat(64),
+      });
+      const draft = authoringDraftDataSchema.parse({
+        ...createValidValidationDraft(),
+        readme: '![Snow](assets/snow.webp)',
+        assets: {
+          [usedAssetKey]: {
+            label: 'Snow',
+            path: 'assets/snow.webp',
+            blobId: `sha256:${'f'.repeat(64)}`,
+            source: {
+              kind: 'draft_private',
+              privateObjectId: usedObjectId,
+              blobId: `sha256:${'f'.repeat(64)}`,
+            },
+          },
+          [unusedAssetKey]: {
+            label: 'Unused',
+            path: 'assets/unused.webp',
+            blobId: `sha256:${'e'.repeat(64)}`,
+            source: {
+              kind: 'draft_private',
+              privateObjectId: unusedObjectId,
+              blobId: `sha256:${'e'.repeat(64)}`,
+            },
+          },
+        },
+      });
+      const encodedDraft = encodeWorkshopDraft(draft);
       await testDatabase.database.exec(`
-        alter table workshop_authoring_drafts enable trigger user;
+        alter table workshop_authoring_drafts disable trigger user;
       `);
+      try {
+        await inTransaction(async (transaction) => {
+          await transaction.update(workshopAuthoringDrafts).set({
+            revision: 8,
+            contentEnvelope: encodedDraft.envelope,
+            contentHash: encodedDraft.contentHash,
+            payloadBytes: encodedDraft.payloadBytes,
+            baseContentHash: encodedDraft.contentHash,
+            basePayloadBytes: encodedDraft.payloadBytes,
+            updatedAt: new Date(),
+          }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId));
+          await transaction.update(workshopUnpublishedQuotaAllocations).set({
+            contentBytes: encodedDraft.payloadBytes,
+            updatedAt: new Date(),
+          }).where(eq(
+            workshopUnpublishedQuotaAllocations.packageRecordId,
+            validationTestIds.packageRecordId,
+          ));
+          await transaction.insert(workshopDraftPrivateImageReferences).values([
+            {
+              draftId: validationTestIds.draftId,
+              assetId: usedAssetId,
+              privateObjectId: usedObjectId,
+              packageRecordId: validationTestIds.packageRecordId,
+            },
+            {
+              draftId: validationTestIds.draftId,
+              assetId: unusedAssetId,
+              privateObjectId: unusedObjectId,
+              packageRecordId: validationTestIds.packageRecordId,
+            },
+          ]);
+          const attachedAt = new Date();
+          for (const [uploadIntentId, assetId, fingerprint] of [
+            [usedIntentId, usedAssetId, 'a'.repeat(64)],
+            [unusedIntentId, unusedAssetId, 'b'.repeat(64)],
+          ] as const) {
+            await transaction.update(workshopImageUploadIntents).set({
+              state: 'attached',
+              attachmentFingerprint: fingerprint,
+              attachedAssetId: assetId,
+              attachedDraftRevision: 8,
+              attachedAt,
+              updatedAt: attachedAt,
+            }).where(eq(
+              workshopImageUploadIntents.uploadIntentId,
+              uploadIntentId,
+            ));
+          }
+        });
+      } finally {
+        await testDatabase.database.exec(`
+          alter table workshop_authoring_drafts enable trigger user;
+        `);
+      }
+      return { draftPayloadBytes: encodedDraft.payloadBytes };
     }
 
-    const productionPersistence = createDrizzleWorkshopValidationPersistence({
-      blobEnvironment: 'production',
-      readMaterializedDraft: readMaterializedAuthoringDraft,
-      releaseAuthoringSnapshotDecoder,
-    });
-    await expect(prepareOwnerRun(8, productionPersistence)).resolves.toEqual({
-      ok: false,
-      code: 'SOURCE_BINDING_INVALID',
-    });
-    await expect(prepareOwnerRun(8)).resolves.toMatchObject({ ok: true });
-    const started = await beginOwnerExecution();
-    if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
-    const execution = started.value.value;
-    const { report, candidate } = await executePassingExecution(execution);
-    expect(candidate.assetIds).toEqual([usedAssetKey]);
-    await inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      execution,
-      report,
-    }));
-    const promotionGrowthBytes = candidate.payloadBytes - payloadBytes;
-    expect(promotionGrowthBytes).toBeGreaterThan(0);
-    const quotaFiller = encodeQuotaFillerDraft(
-      WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES - candidate.payloadBytes + 1,
-    );
-    await inTransaction(async (transaction) => {
-      await transaction.insert(workshopPackages).values({
+    /** Validates revision 8 in Preview and records its passing candidate. */
+    async function finalizePrivateAssetRun() {
+      const { draftPayloadBytes } = await seedDraftWithPrivateAssets();
+      const prepared = await prepareOwnerRun(8);
+      if (!prepared.ok) throw new Error(`Expected a prepared run, got ${prepared.code}`);
+      const started = await beginOwnerExecution();
+      if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+      const execution = started.value.value;
+      const { report, candidate } = await executePassingExecution(execution);
+      await inTransaction((transaction) => persistence.finalizeRun(transaction, {
+        execution,
+        report,
+      }));
+      return { draftPayloadBytes, candidate };
+    }
+
+    /** Leaves exactly one byte too few of the unpublished-content quota for promotion. */
+    async function seedQuotaFillerPackage(candidatePayloadBytes: number): Promise<void> {
+      await inTransaction((transaction) => seedWorkshopModDraft(transaction, {
         packageRecordId: quotaFillerPackageRecordId,
-        type: 'mod',
+        workItemId: quotaFillerWorkItemId,
+        draftId: quotaFillerDraftId,
         slug: 'quota_filler',
         ownerProfileId: profileId,
         publisherId,
-        createdByProfileId: profileId,
-      });
-      await transaction.insert(workshopPackageVersionWorkflows).values({
-        workItemId: quotaFillerWorkItemId,
-        packageRecordId: quotaFillerPackageRecordId,
-        status: 'draft',
-        createdByProfileId: profileId,
-      });
-      await transaction.insert(workshopAuthoringDrafts).values({
-        draftId: quotaFillerDraftId,
-        workItemId: quotaFillerWorkItemId,
-        contentEnvelope: quotaFiller.envelope,
-        contentHash: quotaFiller.contentHash,
-        payloadBytes: quotaFiller.payloadBytes,
-        baseContentHash: quotaFiller.contentHash,
-        basePayloadBytes: quotaFiller.payloadBytes,
-        createdByProfileId: profileId,
-        updatedByProfileId: profileId,
-      });
-      await transaction.insert(workshopUnpublishedQuotaAllocations).values({
-        packageRecordId: quotaFillerPackageRecordId,
-        workItemId: quotaFillerWorkItemId,
-        contentOwnerProfileId: profileId,
-        contentBytes: quotaFiller.payloadBytes,
-      });
-    });
+        draft: encodeQuotaFillerDraft(
+          WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES - candidatePayloadBytes + 1,
+        ),
+      }));
+    }
 
-    await expect(promoteOwnerRun(8)).resolves.toEqual({
-      ok: false,
-      code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
-    });
-    await expect(inTransaction(async (transaction) => ({
-      draft: (await transaction.select({
-        frozenAt: workshopAuthoringDrafts.frozenAt,
-      }).from(workshopAuthoringDrafts).where(eq(
-        workshopAuthoringDrafts.draftId,
-        validationTestIds.draftId,
-      )))[0],
-      submissions: await transaction.select().from(workshopSubmissions),
-    }))).resolves.toEqual({
-      draft: { frozenAt: null },
-      submissions: [],
-    });
-    await inTransaction(async (transaction) => {
-      await transaction.delete(workshopPackages).where(eq(
-        workshopPackages.packageRecordId,
-        quotaFillerPackageRecordId,
+    /** A promotion refused over quota, after which the filler package is deleted. */
+    async function refusePromotionOverQuotaThenFreeQuota() {
+      const run = await finalizePrivateAssetRun();
+      await seedQuotaFillerPackage(run.candidate.payloadBytes);
+      const refused = await promoteOwnerRun(8);
+      if (refused.ok) throw new Error('Expected the over-quota promotion to be refused');
+      await inTransaction(async (transaction) => {
+        await transaction.delete(workshopPackages).where(eq(
+          workshopPackages.packageRecordId,
+          quotaFillerPackageRecordId,
+        ));
+      });
+      return run;
+    }
+
+    async function promotePrivateAssetRun() {
+      const run = await refusePromotionOverQuotaThenFreeQuota();
+      const submitted = await promoteOwnerRun(8);
+      if (!submitted.ok) throw new Error(`Expected promotion, got ${submitted.code}`);
+      return run;
+    }
+
+    function readPrivateImageState() {
+      return inTransaction(async (transaction) => ({
+        draftReferences: await transaction.select().from(
+          workshopDraftPrivateImageReferences,
+        ),
+        submissionReferences: await transaction.select().from(
+          workshopSubmissionPrivateImageReferences,
+        ),
+        cleanupOutbox: await transaction.select({
+          topic: workshopCleanupOutbox.topic,
+          aggregateId: workshopCleanupOutbox.aggregateId,
+        }).from(workshopCleanupOutbox),
+        objects: await transaction.select({
+          privateObjectId: workshopPrivateImageObjects.privateObjectId,
+          state: workshopPrivateImageObjects.state,
+          referenceCount: workshopPrivateImageObjects.referenceCount,
+          mutableReferenceCount: workshopPrivateImageObjects.mutableReferenceCount,
+          quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
+          unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
+        }).from(workshopPrivateImageObjects).orderBy(
+          asc(workshopPrivateImageObjects.privateObjectId),
+        ),
+        usage: (await transaction.select().from(workshopProfileUsage).where(eq(
+          workshopProfileUsage.profileId,
+          profileId,
+        )))[0]!,
+      }));
+    }
+
+    function readDraftAssetPreview(previewActor: WorkshopActor) {
+      return inTransaction((transaction) => (
+        createDrizzleWorkshopImagePreviewPersistence().getDraftAssetPreviewDescriptor(transaction, {
+          actor: previewActor,
+          environment: 'preview',
+          draftId: validationTestIds.draftId,
+          assetId: usedAssetKey,
+        })
       ));
+    }
+
+    it('refuses to bind a Preview private asset to a Production validation run', async () => {
+      await seedDraftWithPrivateAssets();
+      const productionPersistence = createDrizzleWorkshopValidationPersistence({
+        blobEnvironment: 'production',
+        drafts: drizzleDraftAdmission,
+        releaseAuthoringSnapshotDecoder,
+      });
+
+      await expect(prepareOwnerRun(8, productionPersistence)).resolves.toEqual({
+        ok: false,
+        code: 'SOURCE_BINDING_INVALID',
+      });
     });
 
-    const submitted = await promoteOwnerRun(8);
-    expect(submitted).toMatchObject({
-      ok: true,
-      value: {
-        submission: { changed: true },
-        cleanupOutboxIds: [expect.any(String)],
-      },
+    it('carries only the asset the content uses into the submission candidate', async () => {
+      await seedDraftWithPrivateAssets();
+      await expect(prepareOwnerRun(8)).resolves.toMatchObject({ ok: true });
+      const started = await beginOwnerExecution();
+      if (!started.ok || started.value.kind !== 'active') throw new Error('Expected active execution');
+
+      const { candidate } = await executePassingExecution(started.value.value);
+
+      expect(candidate.assetIds).toEqual([usedAssetKey]);
     });
 
-    const state = await inTransaction(async (transaction) => ({
-      draftReferences: await transaction.select().from(
-        workshopDraftPrivateImageReferences,
-      ),
-      submissionReferences: await transaction.select().from(
-        workshopSubmissionPrivateImageReferences,
-      ),
-      cleanupOutbox: await transaction.select({
-        topic: workshopCleanupOutbox.topic,
-        aggregateId: workshopCleanupOutbox.aggregateId,
-      }).from(workshopCleanupOutbox),
-      objects: await transaction.select({
-        privateObjectId: workshopPrivateImageObjects.privateObjectId,
-        state: workshopPrivateImageObjects.state,
-        referenceCount: workshopPrivateImageObjects.referenceCount,
-        mutableReferenceCount: workshopPrivateImageObjects.mutableReferenceCount,
-        quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
-        unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
-      }).from(workshopPrivateImageObjects).orderBy(
-        asc(workshopPrivateImageObjects.privateObjectId),
-      ),
-      usage: (await transaction.select().from(workshopProfileUsage).where(eq(
-        workshopProfileUsage.profileId,
-        profileId,
-      )))[0]!,
-    }));
-    expect(state.draftReferences).toHaveLength(0);
-    expect(state.submissionReferences).toHaveLength(1);
-    expect(state.submissionReferences[0]?.assetId).toBe(usedAssetId);
-    expect(state.cleanupOutbox).toEqual([{
-      topic: 'asset_gc',
-      aggregateId: unusedObjectId,
-    }]);
-    expect(state.objects).toEqual([
-      expect.objectContaining({
+    it('refuses a promotion that would exceed the unpublished-content quota without freezing the Draft', async () => {
+      const { draftPayloadBytes, candidate } = await finalizePrivateAssetRun();
+      // Promotion grows the charged content, so the filler leaves too little room.
+      expect(candidate.payloadBytes - draftPayloadBytes).toBeGreaterThan(0);
+      await seedQuotaFillerPackage(candidate.payloadBytes);
+
+      await expect(promoteOwnerRun(8)).resolves.toEqual({
+        ok: false,
+        code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
+      });
+      await expect(inTransaction(async (transaction) => ({
+        draft: (await transaction.select({
+          frozenAt: workshopAuthoringDrafts.frozenAt,
+        }).from(workshopAuthoringDrafts).where(eq(
+          workshopAuthoringDrafts.draftId,
+          validationTestIds.draftId,
+        )))[0],
+        submissions: await transaction.select().from(workshopSubmissions),
+      }))).resolves.toEqual({
+        draft: { frozenAt: null },
+        submissions: [],
+      });
+    });
+
+    it('promotes the candidate once quota frees after a refused promotion', async () => {
+      await refusePromotionOverQuotaThenFreeQuota();
+
+      await expect(promoteOwnerRun(8)).resolves.toMatchObject({
+        ok: true,
+        value: {
+          submission: { changed: true },
+          cleanupOutboxIds: [expect.any(String)],
+        },
+      });
+    });
+
+    it('moves only the used asset reference from the Draft to the submission', async () => {
+      await promotePrivateAssetRun();
+
+      const state = await readPrivateImageState();
+
+      expect(state.draftReferences).toHaveLength(0);
+      expect(state.submissionReferences).toHaveLength(1);
+      expect(state.submissionReferences[0]?.assetId).toBe(usedAssetId);
+    });
+
+    it('keeps the submitted private image active and charged to its author', async () => {
+      const { candidate } = await promotePrivateAssetRun();
+
+      const state = await readPrivateImageState();
+
+      expect(state.objects[0]).toMatchObject({
         privateObjectId: usedObjectId,
         state: 'active',
         referenceCount: 1,
         mutableReferenceCount: 0,
         quotaReleasedAt: null,
         unreferencedAt: null,
-      }),
-      expect.objectContaining({
+      });
+      expect(state.usage.unpublishedContentBytes).toBe(candidate.payloadBytes);
+      expect(state.usage.unpublishedPrivateBlobBytes).toBe(8192);
+    });
+
+    it('queues the unused private image for asset GC', async () => {
+      await promotePrivateAssetRun();
+
+      const state = await readPrivateImageState();
+
+      expect(state.cleanupOutbox).toEqual([{
+        topic: 'asset_gc',
+        aggregateId: unusedObjectId,
+      }]);
+      expect(state.objects).toHaveLength(2);
+      expect(state.objects[1]).toMatchObject({
         privateObjectId: unusedObjectId,
         state: 'pending_delete',
         referenceCount: 0,
         mutableReferenceCount: 0,
         quotaReleasedAt: null,
         unreferencedAt: expect.any(Date),
-      }),
-    ]);
-    expect(state.usage.unpublishedContentBytes).toBe(candidate.payloadBytes);
-    expect(state.usage.unpublishedPrivateBlobBytes).toBe(8192);
-
-    const imagePersistence = createDrizzleWorkshopImagePreviewPersistence();
-    await expect(inTransaction((transaction) => (
-      imagePersistence.getDraftAssetPreviewDescriptor(transaction, {
-        actor,
-        environment: 'preview',
-        draftId: validationTestIds.draftId,
-        assetId: usedAssetKey,
-      })
-    ))).resolves.toMatchObject({
-      ok: true,
-      value: {
-        store: 'private',
-        blobId: `sha256:${'f'.repeat(64)}`,
-        sha256: 'f'.repeat(64),
-        mimeType: 'image/webp',
-        width: 64,
-        height: 64,
-        byteLength: 4096,
-        etag: `etag-${usedAssetId}`,
-      },
+      });
     });
-    await expect(inTransaction((transaction) => (
-      imagePersistence.getDraftAssetPreviewDescriptor(transaction, {
-        actor: otherActor,
-        environment: 'preview',
-        draftId: validationTestIds.draftId,
-        assetId: usedAssetKey,
-      })
-    ))).resolves.toEqual({ ok: false, code: 'ASSET_NOT_FOUND' });
+
+    it('keeps the submitted private image previewable by its author', async () => {
+      await promotePrivateAssetRun();
+
+      await expect(readDraftAssetPreview(actor)).resolves.toMatchObject({
+        ok: true,
+        value: {
+          store: 'private',
+          blobId: `sha256:${'f'.repeat(64)}`,
+          sha256: 'f'.repeat(64),
+          mimeType: 'image/webp',
+          width: 64,
+          height: 64,
+          byteLength: 4096,
+          etag: `etag-${usedAssetId}`,
+        },
+      });
+    });
+
+    it('hides the submitted private image preview from another publisher', async () => {
+      await promotePrivateAssetRun();
+
+      await expect(readDraftAssetPreview(otherActor)).resolves.toEqual({
+        ok: false,
+        code: 'ASSET_NOT_FOUND',
+      });
+    });
   });
 });

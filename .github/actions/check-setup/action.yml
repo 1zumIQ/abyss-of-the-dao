@@ -1,0 +1,70 @@
+name: Check setup
+description: Install pinned Node.js, pnpm and dependencies using the cached pnpm store.
+inputs:
+  plan-only:
+    description: Install just the root tools for Turbo dry runs.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Sample runner counters
+      shell: bash
+      continue-on-error: true
+      run: bash "$GITHUB_ACTION_PATH/resources.sh" start
+
+    # The Worker restricts uploads to the PR in GitHub's signed merge ref.
+    # An unavailable exchange leaves the read-only Turbo configuration intact.
+    - name: Authorize PR-scoped Turbo uploads
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && env.TURBO_TOKEN && env.TURBO_REMOTE_CACHE_SIGNATURE_KEY
+      shell: bash
+      run: |
+        if oidc=$(curl -fsS --max-time 10 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=daoyuan-turbo-cache" | jq -er '.value') &&
+           token=$(curl -fsS --max-time 10 -X POST -H "Authorization: Bearer $oidc" \
+              -H "X-Turbo-Reader: $TURBO_TOKEN" "${TURBO_API%/}/v8/ci/pr-token" | jq -er '.token | select(type == "string" and test("^[A-Za-z0-9._-]+$"))'); then
+          echo "::add-mask::$token"
+          echo "TURBO_TOKEN=$token" >> "$GITHUB_ENV"
+          echo 'TURBO_CACHE=local:rw,remote:rw' >> "$GITHUB_ENV"
+        else
+          echo '::warning::PR cache unavailable. Continuing with read-only Turbo access.'
+        fi
+
+    # pnpm/setup provisions the pinned Node through this same store.
+    # Restore it first so the runtime can be reused on a fresh Jog VM.
+    - name: Restore the pnpm store
+      if: inputs.plan-only != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/pnpm-store
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+
+    - name: Restore the planner store
+      if: inputs.plan-only == 'true'
+      id: planner
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/pnpm-store
+        key: pnpm-plan-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-plan-${{ runner.os }}-
+
+    - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3.0.0
+      with:
+        install: false
+
+    - name: Install dependencies
+      shell: bash
+      run: |
+        bash tooling/agent-environment/bootstrap.sh ${{ inputs.plan-only == 'true' && '--ci-plan' || '--ci' }}
+        # Planning and execution must use the same platform-specific Turbo keys.
+        distro=$(grep '^PRETTY_NAME=' /etc/os-release)
+        toolchain="${distro#*=}/$RUNNER_ARCH/$(node --version)/$(pnpm --version)"
+        echo "DAOYUAN_CI_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+    # Save before any inline checks add the rest of the workspace.
+    - name: Save the planner store
+      if: inputs.plan-only == 'true' && steps.planner.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/pnpm-store
+        key: ${{ steps.planner.outputs.cache-primary-key }}

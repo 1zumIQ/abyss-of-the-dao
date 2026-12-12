@@ -4,7 +4,13 @@
  * character and Worldbook readers, and their projections. It holds no state;
  * each caller owns its requests, freshness and confirmation.
  */
-import { workshopTavernWorldbookEntrySchemaV2 } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT,
+  workshopTavernCacheConflictFieldNameSchemaV1,
+  workshopTavernWorldbookEntrySchemaV2,
+  type WorkshopTavernCacheConflictDifferenceV1,
+  type WorkshopTavernRecordedCacheConflictEvidenceV1,
+} from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
   collectTavernHelperScriptIdsV1,
@@ -173,6 +179,62 @@ export function getCurrentCharacterRegexState(frame: TavernFrame): Readonly<{
   };
 }
 
+/**
+ * Whether the installed Tavern Helper identifies the current character by
+ * avatar, as it has since 4.11.0, rather than by display name
+ * (`src/store/scripts.ts`, `src/store/settings/character.ts`,
+ * JS-Slash-Runner bf19f07d). Undefined when Helper states no version.
+ */
+function readTavernHelperKeysByAvatar(frame: TavernFrame): boolean | undefined {
+  const version: unknown = frame.has('getTavernHelperVersion')
+    ? frame.readTavernHelperVersion()
+    : undefined;
+  const release = typeof version === 'string' ? /^(\d+)\.(\d+)\.\d+/u.exec(version) : null;
+  if (release === null) return undefined;
+  const major = Number(release[1]);
+  return major > 4 || (major === 4 && Number(release[2]) >= 11);
+}
+
+/**
+ * Whether the installed Tavern Helper saves the loaded card into the card's
+ * own file. Before 4.11.0 Helper posts its saves to `<name>.png`
+ * (`writeExtensionField`, `src/util/tavern.ts` at 4.10.0), so a card stored
+ * under another file name never receives them. Undefined when the version
+ * is unknown.
+ */
+export function helperSavesCurrentCard(
+  frame: TavernFrame,
+  character: Readonly<Record<string, unknown>>,
+  avatar: string,
+): boolean | undefined {
+  let byAvatar: boolean | undefined;
+  try {
+    byAvatar = readTavernHelperKeysByAvatar(frame);
+  } catch { return undefined; }
+  if (byAvatar !== false) return byAvatar;
+  return typeof character.name === 'string' && `${character.name}.png` === avatar;
+}
+
+/**
+ * How the running Tavern Helper release identifies the current character. A
+ * name-keyed release keeps the previous card's store when the user switches
+ * between cards sharing a display name, so such a card has no identity: null.
+ */
+export function readHelperCharacterKey(
+  frame: TavernFrame,
+  { characters, character, avatar }: ReturnType<typeof getCurrentCharacterRegexState>,
+): Readonly<{ byAvatar: boolean; key: string }> | null {
+  const byAvatar = readTavernHelperKeysByAvatar(frame);
+  if (byAvatar === undefined) throw new TypeError('Tavern Helper version is unavailable');
+  if (byAvatar) return Object.freeze({ byAvatar: true, key: avatar });
+  const { name } = character;
+  if (typeof name !== 'string') return null;
+  const namesakes = Object.values(characters as object).filter((card: unknown) => (
+    isRecord(card) && card.name === name
+  ));
+  return namesakes.length === 1 ? Object.freeze({ byAvatar: false, key: name }) : null;
+}
+
 export function sameHostValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   if (Array.isArray(left) || Array.isArray(right)) {
@@ -191,28 +253,28 @@ export function sameHostValue(left: unknown, right: unknown): boolean {
     ));
 }
 
-/**
- * Whether two host values are equal once SillyTavern persists them as JSON,
- * which stores a non-finite number as null and drops a key whose value is
- * undefined. In-memory character data can hold such values: the Regex editor
- * keeps an empty depth field as `parseInt('')`, NaN, while the saved card
- * holds null.
- */
+/** Compare what Tavern saves, including native toJSON hooks and NaN depths saved as null. */
 export function samePersistedHostValue(left: unknown, right: unknown): boolean {
-  let persisted: readonly [unknown, unknown];
   try {
-    persisted = [JSON.parse(JSON.stringify(left)) as unknown, JSON.parse(JSON.stringify(right)) as unknown];
+    const a = JSON.stringify(left);
+    const b = JSON.stringify(right);
+    return a !== undefined && b !== undefined && (a === b || sameHostValue(JSON.parse(a), JSON.parse(b)));
   } catch {
     return false;
   }
-  return sameHostValue(persisted[0], persisted[1]);
 }
 
 const AT_DEPTH_POSITION = WORLD_BOOK_POSITION_TYPES.indexOf('at_depth');
+const EDITOR_GROUP_WEIGHT_MIN = 1;
+const EDITOR_GROUP_WEIGHT_MAX = 10_000;
+const EDITOR_TRIGGER_ORDER = ['normal', 'continue', 'impersonate', 'swipe', 'regenerate', 'quiet'] as const;
+const CANONICAL_UINT = /^(?:0|[1-9][0-9]*)$/u;
 /** SillyTavern skips a timed effect whose value is falsy. */
 const isNoTimedEffect = (value: unknown) => value === undefined || value === null || value === 0;
+const isDisabledRecursionDelay = (value: unknown) => isNoTimedEffect(value) || value === false;
+const isFirstRecursionDelayLevel = (value: unknown) => value === true || value === 1;
 /** SillyTavern filters by an inclusive filter only once it names a character or tag. */
-const isNoCharacterFilter = (value: unknown) => value === undefined || (
+const isEmptyInclusiveFilter = (value: unknown) => (
   isRecord(value)
   && !value.isExclude
   && Array.isArray(value.names) && value.names.length === 0
@@ -220,60 +282,402 @@ const isNoCharacterFilter = (value: unknown) => value === undefined || (
 );
 
 /**
- * Values SillyTavern's World Info editor writes into the entries it displays
- * without saving them: `getWorldEntry` fires each control's `input` event with
- * `noSave` (SillyTavern 1.18–1.19, TauriTavern 2.x). Each accepted value is
- * the persisted value's host-equivalent form or what a hidden control always
- * holds, so no edit a person makes differs from the stored entry only here.
+ * SillyTavern checks generation triggers with `includes`, and its multi-select
+ * initializes selected options once each in DOM option order with `noSave`.
  */
-const unsavedEditorValues: ReadonlyMap<string, (
-  value: unknown,
-  persisted: Readonly<Record<string, unknown>>,
-) => boolean> = new Map([
-  ['sticky', (value, persisted) => isNoTimedEffect(value) && isNoTimedEffect(persisted.sticky)],
-  ['cooldown', (value, persisted) => isNoTimedEffect(value) && isNoTimedEffect(persisted.cooldown)],
-  ['delay', (value, persisted) => isNoTimedEffect(value) && isNoTimedEffect(persisted.delay)],
-  // The position control keeps a role only at depth, where none means system.
-  ['role', (value, persisted) => value === (
-    persisted.position === AT_DEPTH_POSITION ? persisted.role ?? 0 : null
-  )],
-  ['selective', (value) => value === true],
-  ['addMemo', (value) => value === true],
-  ['useProbability', (value) => value === true],
-  ['characterFilter', (value, persisted) => isNoCharacterFilter(value) && isNoCharacterFilter(persisted.characterFilter)],
+function sameTriggerSet(value: unknown, persisted: unknown): boolean {
+  if (persisted === undefined || persisted === null) return Array.isArray(value) && value.length === 0;
+  if (!Array.isArray(value) || !Array.isArray(persisted)) return false;
+  if (
+    !value.every((item): item is string => typeof item === 'string')
+    || !persisted.every((item): item is string => typeof item === 'string')
+  ) return false;
+  const actual = new Set(value);
+  const stored = new Set(persisted);
+  return actual.size === value.length
+    && actual.size === stored.size
+    && [...stored].every((trigger) => actual.has(trigger));
+}
+
+function isEditorTriggerSequence(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  let previous = -1;
+  for (const item of value) {
+    if (typeof item !== 'string') return false;
+    const index = EDITOR_TRIGGER_ORDER.indexOf(item as (typeof EDITOR_TRIGGER_ORDER)[number]);
+    if (index <= previous) return false;
+    previous = index;
+  }
+  return true;
+}
+
+type HostRecord = Record<string, unknown>;
+
+interface UnsavedEditorFieldRule {
+  tolerates(cached: unknown, persisted: unknown, persistedEntry: HostRecord): boolean;
+  originalDataPath?: readonly string[];
+  /** Defaults to tolerates. Backfills and drawer handlers can produce different values. */
+  mirrors?(cached: unknown, persisted: unknown): boolean;
+}
+
+function singleLineTextInput(originalDataPath: readonly string[]): UnsavedEditorFieldRule {
+  return {
+    tolerates: (cached, persisted) => typeof persisted === 'string'
+      ? cached === persisted.replace(/[\r\n]+/gu, '')
+      : (persisted === undefined || persisted === null) && cached === '',
+    originalDataPath,
+  };
+}
+
+const timedEffect = {
+  tolerates: (cached: unknown, persisted: unknown) => isNoTimedEffect(cached) && isNoTimedEffect(persisted),
+  mirrors: (cached: unknown) => typeof cached === 'number',
+};
+const isBoolean = (value: unknown) => typeof value === 'boolean';
+const isNullableBoolean = (value: unknown) => value === null || typeof value === 'boolean';
+const isTextareaString = (value: unknown) => typeof value === 'string' && !value.includes('\r');
+const isNumber = (value: unknown) => typeof value === 'number';
+const isProbabilityNumber = (value: unknown) => typeof value === 'number' && value >= 0 && value <= 100;
+const isScanDepthValue = (value: unknown) => value === null
+  || (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1000);
+const isSelectiveLogicValue = (value: unknown) => typeof value === 'number'
+  && Number.isInteger(value) && value >= 0 && value < WORLD_BOOK_SECONDARY_LOGIC.length;
+
+/** Native noSave inputs and the paths their handlers pass to setWIOriginalDataValue. */
+const unsavedEditorFieldRules = new Map<string, UnsavedEditorFieldRule>([
+  ['sticky', { ...timedEffect, originalDataPath: ['extensions', 'sticky'] }],
+  ['cooldown', { ...timedEffect, originalDataPath: ['extensions', 'cooldown'] }],
+  ['delay', { ...timedEffect, originalDataPath: ['extensions', 'delay'] }],
+  ['role', {
+    tolerates: (cached, persisted, entry) => entry.position === AT_DEPTH_POSITION
+      ? typeof cached === 'number' && cached === (persisted ?? 0)
+      : cached === null,
+  }],
+  ['selective', {
+    tolerates: (cached, persisted, entry) => cached === true && (
+      persisted === true || Boolean(entry.constant) || !Array.isArray(entry.keysecondary) || entry.keysecondary.length === 0
+    ),
+    originalDataPath: ['selective'],
+  }],
+  ['addMemo', { tolerates: (cached, persisted) => cached === true || (persisted === undefined && cached === false) }],
+  ['useProbability', {
+    tolerates: (cached, persisted, entry) => cached === true && (Boolean(persisted) || entry.probability === 100),
+  }],
+  ['characterFilter', {
+    tolerates: (cached, persisted) => cached === undefined
+      ? persisted === null || isEmptyInclusiveFilter(persisted)
+      : (persisted === undefined || persisted === null) && sameHostValue(cached, { isExclude: false, names: [], tags: [] }),
+    originalDataPath: ['character_filter'],
+    mirrors: (cached, persisted) => cached === undefined
+      || (isRecord(cached) && sameHostValue(cached, persisted) && !isEmptyInclusiveFilter(cached)),
+  }],
+  ['group', {
+    tolerates: (cached, persisted) => typeof persisted === 'string'
+      ? cached === persisted.replace(/[\r\n]+/gu, '').trim()
+      : (persisted === undefined || persisted === null) && cached === '',
+    originalDataPath: ['extensions', 'group'],
+  }],
+  ['outletName', singleLineTextInput(['extensions', 'outlet_name'])],
+  ['automationId', singleLineTextInput(['extensions', 'automation_id'])],
+  ['groupWeight', {
+    tolerates: (cached, persisted) => {
+      if (persisted === undefined) return cached === 100;
+      if (persisted === null) return cached === EDITOR_GROUP_WEIGHT_MIN;
+      return typeof persisted === 'number'
+        && cached === Math.min(EDITOR_GROUP_WEIGHT_MAX, Math.max(EDITOR_GROUP_WEIGHT_MIN, persisted));
+    },
+    originalDataPath: ['extensions', 'group_weight'],
+  }],
+  ['triggers', {
+    tolerates: sameTriggerSet,
+    originalDataPath: ['extensions', 'triggers'],
+    mirrors: isEditorTriggerSequence,
+  }],
+  ['delayUntilRecursion', {
+    tolerates: (cached, persisted) => ((cached === false || cached === 0) && isDisabledRecursionDelay(persisted))
+      || (isFirstRecursionDelayLevel(cached) && isFirstRecursionDelayLevel(persisted)),
+    originalDataPath: ['extensions', 'delay_until_recursion'],
+    mirrors: (cached) => typeof cached === 'boolean' || (typeof cached === 'number' && cached > 0),
+  }],
 ]);
 
-/**
- * Whether a page's working copy of a Worldbook still holds the persisted
- * book. A cold SillyTavern load caches the very document it returns, so the
- * editor's display initialization changes the cached copy without an edit or
- * a save. Those values are tolerated; any other difference is an edit.
- */
-export function sameWorldbookWorkingCopy(working: unknown, persisted: unknown): boolean {
+/** Native noSave controls that mirror an unchanged entry field into originalData. */
+const unchangedOriginalDataMirrors: readonly (readonly [string, readonly string[], (value: unknown) => boolean])[] = [
+  ['comment', ['comment'], isTextareaString],
+  ['content', ['content'], isTextareaString],
+  ['order', ['insertion_order'], isNumber],
+  ['probability', ['extensions', 'probability'], isProbabilityNumber],
+  ['depth', ['extensions', 'depth'], isNumber],
+  ['selectiveLogic', ['selectiveLogic'], isSelectiveLogicValue],
+  ['scanDepth', ['extensions', 'scan_depth'], isScanDepthValue],
+  ['groupOverride', ['extensions', 'group_override'], isBoolean],
+  ['excludeRecursion', ['extensions', 'exclude_recursion'], isBoolean],
+  ['preventRecursion', ['extensions', 'prevent_recursion'], isBoolean],
+  ['caseSensitive', ['extensions', 'case_sensitive'], isNullableBoolean],
+  ['matchWholeWords', ['extensions', 'match_whole_words'], isNullableBoolean],
+  ['useGroupScoring', ['extensions', 'use_group_scoring'], isNullableBoolean],
+  ['matchPersonaDescription', ['extensions', 'match_persona_description'], isBoolean],
+  ['matchCharacterDescription', ['extensions', 'match_character_description'], isBoolean],
+  ['matchCharacterPersonality', ['extensions', 'match_character_personality'], isBoolean],
+  ['matchCharacterDepthPrompt', ['extensions', 'match_character_depth_prompt'], isBoolean],
+  ['matchScenario', ['extensions', 'match_scenario'], isBoolean],
+  ['matchCreatorNotes', ['extensions', 'match_creator_notes'], isBoolean],
+  ['ignoreBudget', ['extensions', 'ignore_budget'], isBoolean],
+];
+
+function safeCacheConflictField(field: string): string | null {
+  return workshopTavernCacheConflictFieldNameSchemaV1.safeParse(field).success ? field : null;
+}
+
+function fieldChange(cached: HostRecord, expected: HostRecord, field: string) {
+  const hasCached = Object.hasOwn(cached, field);
+  if (hasCached !== Object.hasOwn(expected, field)) return hasCached ? 'cached-only' : 'expected-only';
+  return hasCached && !sameHostValue(cached[field], expected[field]) ? 'changed' : null;
+}
+
+function entryFieldChange(cached: HostRecord, expected: HostRecord, field: string) {
+  const change = fieldChange(cached, expected, field);
+  if (change !== null && unsavedEditorFieldRules.get(field)?.tolerates(
+    cached[field], expected[field], expected,
+  )) return 'editor-initialized';
+  return change;
+}
+
+/** Apply a native mirror to the private JSON comparison copy only if the cached mirror holds that exact value. */
+function applyEditorMirror(cached: HostRecord, expected: HostRecord, path: readonly string[], value: unknown): boolean {
+  const key = path[0]!;
+  if (path.length === 1) {
+    if (!sameHostValue(cached[key], value)) return false;
+    if (value === undefined) delete expected[key];
+    else expected[key] = value;
+    return true;
+  }
+  const child = cached[key];
+  const stored = Object.hasOwn(expected, key) ? expected[key] : {};
+  if (!isRecord(child) || !isRecord(stored) || !applyEditorMirror(child, stored, path.slice(1), value)) return false;
+  expected[key] = stored;
+  return true;
+}
+
+/** The native setter updates only the first imported entry with the same UID. */
+function matchesOriginalData(
+  cached: unknown, expected: unknown, copyEntries: HostRecord, bookEntries: HostRecord,
+): boolean {
+  if (!isRecord(cached) || !isRecord(expected) || !Array.isArray(cached.entries)
+    || !Array.isArray(expected.entries) || cached.entries.length !== expected.entries.length) return false;
+  const seen = new Set<unknown>();
+  for (const [index, original] of expected.entries.entries()) {
+    if (!isRecord(original) || seen.has(original.uid)) continue;
+    const uid = original.uid;
+    seen.add(uid);
+    const mirror: unknown = cached.entries[index];
+    if ((typeof uid !== 'number' && typeof uid !== 'string') || !isRecord(mirror)
+      || mirror.uid !== uid || sameHostValue(mirror, original)) continue;
+    const entry = copyEntries[uid];
+    const stored = bookEntries[uid];
+    if (!isRecord(entry) || !isRecord(stored) || entry.uid !== uid || stored.uid !== uid) continue;
+    for (const [field, rule] of unsavedEditorFieldRules) {
+      if (!rule.originalDataPath) continue;
+      const value = entry[field];
+      const storedValue = stored[field];
+      const initialized = rule.tolerates(value, storedValue, stored);
+      if (!(rule.mirrors?.(value, storedValue) ?? initialized)) continue;
+      if (initialized || sameHostValue(value, storedValue)) {
+        applyEditorMirror(mirror, original, rule.originalDataPath, value);
+      }
+    }
+    for (const [field, path, isHandlerValue] of unchangedOriginalDataMirrors) {
+      const value = entry[field];
+      if (isHandlerValue(value) && sameHostValue(value, stored[field])) {
+        applyEditorMirror(mirror, original, path, value);
+      }
+    }
+    // SillyTavern's positionInput handler writes position, extensions.position and extensions.role together.
+    if (
+      typeof entry.position === 'number'
+      && Number.isInteger(entry.position)
+      && entry.position >= 0 && entry.position < WORLD_BOOK_POSITION_TYPES.length
+      && sameHostValue(entry.position, stored.position)
+      && (entry.position === AT_DEPTH_POSITION
+        ? typeof entry.role === 'number' && Number.isInteger(entry.role)
+          && entry.role >= 0 && entry.role < WORLD_BOOK_ROLES.length
+          && entry.role === (stored.role ?? 0)
+        : entry.role === null)
+    ) {
+      const mirroredPosition = entry.position === 0 ? 'before_char' : 'after_char';
+      if (
+        mirror.position === mirroredPosition
+        && isRecord(mirror.extensions)
+        && mirror.extensions.position === entry.position
+        && sameHostValue(mirror.extensions.role, entry.role)
+      ) {
+        applyEditorMirror(mirror, original, ['position'], mirroredPosition);
+        applyEditorMirror(mirror, original, ['extensions', 'position'], entry.position);
+        applyEditorMirror(mirror, original, ['extensions', 'role'], entry.role);
+      }
+    }
+    // SillyTavern's entryStateSelector writes constant and extensions.vectorized together.
+    if (
+      typeof entry.constant === 'boolean' && typeof entry.vectorized === 'boolean'
+      && !(entry.constant && entry.vectorized)
+      && sameHostValue(entry.constant, stored.constant)
+      && sameHostValue(entry.vectorized, stored.vectorized)
+      && mirror.constant === entry.constant
+      && isRecord(mirror.extensions)
+      && mirror.extensions.vectorized === entry.vectorized
+    ) {
+      applyEditorMirror(mirror, original, ['constant'], entry.constant);
+      applyEditorMirror(mirror, original, ['extensions', 'vectorized'], entry.vectorized);
+    }
+  }
+  return sameHostValue(cached, expected);
+}
+
+function entryUid(key: string, entry: unknown): number | null {
+  if (isRecord(entry) && typeof entry.uid === 'number' && Number.isSafeInteger(entry.uid) && entry.uid >= 0) {
+    return entry.uid;
+  }
+  if (CANONICAL_UINT.test(key)) {
+    const parsed = Number(key);
+    if (Number.isSafeInteger(parsed)) return parsed;
+  }
+  return null;
+}
+
+function compareEntryKeys(left: string, right: string): number {
+  const leftNumeric = CANONICAL_UINT.test(left);
+  const rightNumeric = CANONICAL_UINT.test(right);
+  if (leftNumeric && rightNumeric) {
+    const delta = Number(left) - Number(right);
+    if (delta !== 0) return delta;
+  }
+  if (leftNumeric !== rightNumeric) return leftNumeric ? -1 : 1;
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+type WorldbookComparison = Readonly<{
+  evidence: WorkshopTavernRecordedCacheConflictEvidenceV1;
+  remaining?: Generator<WorkshopTavernCacheConflictDifferenceV1>;
+}>;
+
+function singleCacheConflict(difference: WorkshopTavernCacheConflictDifferenceV1): WorldbookComparison {
+  return { evidence: { status: 'recorded', differences: [difference], truncated: false } };
+}
+
+function allKeys(cached: HostRecord, expected: HostRecord): string[] {
+  return [...new Set([...Object.keys(cached), ...Object.keys(expected)])];
+}
+
+function* worldbookDifferences(
+  copy: HostRecord, book: HostRecord, copyEntries: HostRecord, bookEntries: HostRecord,
+): Generator<WorkshopTavernCacheConflictDifferenceV1> {
+  for (const key of allKeys(copy, book).sort()) {
+    if (key === 'entries') continue;
+    const change = fieldChange(copy, book, key);
+    if (change === null) continue;
+    if (key === 'originalData' && change === 'changed'
+      && matchesOriginalData(copy[key], book[key], copyEntries, bookEntries)) continue;
+    yield { scope: 'book', change, field: safeCacheConflictField(key) };
+  }
+
+  // Report added or removed UIDs before differences such as shifted display indexes.
+  const entryKeys = allKeys(copyEntries, bookEntries).sort(compareEntryKeys);
+  for (const key of entryKeys) {
+    if (!Object.hasOwn(bookEntries, key)) {
+      yield { scope: 'entry', change: 'cached-only', uid: entryUid(key, copyEntries[key]) };
+    } else if (!Object.hasOwn(copyEntries, key)) {
+      yield { scope: 'entry', change: 'expected-only', uid: entryUid(key, bookEntries[key]) };
+    }
+  }
+  for (const key of entryKeys) {
+    if (!Object.hasOwn(copyEntries, key) || !Object.hasOwn(bookEntries, key)) continue;
+    const entry = copyEntries[key];
+    const stored = bookEntries[key];
+    const uid = entryUid(key, stored) ?? entryUid(key, entry);
+    if (!isRecord(entry) || !isRecord(stored)) {
+      if (!sameHostValue(entry, stored)) yield { scope: 'entry', uid, change: 'shape-mismatch' };
+      continue;
+    }
+    for (const field of allKeys(entry, stored).sort()) {
+      const change = entryFieldChange(entry, stored, field);
+      if (change !== null && change !== 'editor-initialized') {
+        yield { scope: 'entry', uid, change, field: safeCacheConflictField(field) };
+      }
+    }
+  }
+}
+
+function compareRevision(copy: unknown, book: unknown): WorldbookComparison | null {
+  if (!isRecord(copy) || !isRecord(book)) return singleCacheConflict({ scope: 'book', change: 'shape-mismatch' });
+  if (!isRecord(copy.entries) || !isRecord(book.entries)) {
+    const change = fieldChange(copy, book, 'entries');
+    return singleCacheConflict(change === null
+      ? { scope: 'book', change: 'shape-mismatch' }
+      : { scope: 'book', change, field: 'entries' });
+  }
+
+  const changes = worldbookDifferences(copy, book, copy.entries, book.entries);
+  const differences: WorkshopTavernCacheConflictDifferenceV1[] = [];
+  while (differences.length < WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT) {
+    const next = changes.next();
+    if (next.done) break;
+    differences.push(next.value);
+  }
+  if (!differences.length) return null;
+  const truncated = !changes.next().done;
+  return {
+    evidence: {
+      status: 'recorded',
+      entryCounts: { cached: Object.keys(copy.entries).length, expected: Object.keys(book.entries).length },
+      differences,
+      truncated,
+    },
+    remaining: truncated ? changes : undefined,
+  };
+}
+
+/** Only two truncated reports need more work. Advance both until the shorter one ends. */
+function hasFewerDifferences(candidate: WorldbookComparison, current: WorldbookComparison): boolean {
+  if (!current.remaining) {
+    return candidate.evidence.differences.length < current.evidence.differences.length;
+  }
+  if (!candidate.remaining) return true;
+  while (!current.remaining.next().done) {
+    if (candidate.remaining.next().done) return true;
+  }
+  return false;
+}
+
+/** Compare one snapshot of the live cache with the durable book and, only on conflict, its predecessor. */
+export function compareWorldbookWorkingCopy(
+  working: unknown,
+  persisted: unknown,
+  readSuperseded?: (persistedJson: string) => string | undefined,
+): WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
   let copy: unknown;
   let book: unknown;
+  let rawBook: string | undefined;
   try {
-    copy = JSON.parse(JSON.stringify(working)) as unknown;
-    book = JSON.parse(JSON.stringify(persisted)) as unknown;
+    const rawCopy = JSON.stringify(working);
+    rawBook = typeof persisted === 'string' ? persisted : JSON.stringify(persisted);
+    if (rawCopy === undefined || rawBook === undefined) {
+      return singleCacheConflict({ scope: 'book', change: 'shape-mismatch' }).evidence;
+    }
+    copy = JSON.parse(rawCopy);
+    if (rawCopy === rawBook && isRecord(copy) && isRecord(copy.entries)) return null;
+    book = JSON.parse(rawBook);
   } catch {
-    return false;
+    return singleCacheConflict({ scope: 'book', change: 'uncomparable' }).evidence;
   }
-  if (!isRecord(copy) || !isRecord(book) || !isRecord(copy.entries) || !isRecord(book.entries)) return false;
-  const { entries: copyEntries, ...copyFields } = copy;
-  const { entries: bookEntries, ...bookFields } = book;
-  const keys = Object.keys(bookEntries);
-  return sameHostValue(copyFields, bookFields)
-    && Object.keys(copyEntries).length === keys.length
-    && keys.every((key) => {
-      if (!Object.hasOwn(copyEntries, key)) return false;
-      const entry = copyEntries[key];
-      const stored = bookEntries[key];
-      if (!isRecord(entry) || !isRecord(stored)) return sameHostValue(entry, stored);
-      return [...new Set([...Object.keys(entry), ...Object.keys(stored)])].every((field) => (
-        sameHostValue(entry[field], stored[field])
-        || unsavedEditorValues.get(field)?.(entry[field], stored) === true
-      ));
-    });
+  const current = compareRevision(copy, book);
+  if (!current) return null;
+  const previous = isRecord(book) ? readSuperseded?.(rawBook) : undefined;
+  if (previous === undefined) return current.evidence;
+  const superseded = compareRevision(copy, JSON.parse(previous));
+  if (!superseded) return null;
+  return hasFewerDifferences(superseded, current)
+    ? { ...superseded.evidence, baseline: 'superseded' }
+    : current.evidence;
 }
 
 export function parseCharacterWorldbookBindings(
@@ -455,7 +859,7 @@ export function materializeManagedWorldbookRaw(
       comment: name,
       disable: !enabled,
       constant: strategy.type === 'constant',
-      selective: strategy.type === 'selective',
+      selective: strategy.type !== 'constant',
       vectorized: strategy.type === 'vectorized',
       key: strategy.keys,
       keysecondary: strategy.keys_secondary.keys,
@@ -514,8 +918,8 @@ export function projectPersistedWorldbookEntries(
 }
 
 /**
- * SillyTavern's Regex panel gives a stored item without an ID a random one, in
- * memory only. That is not a change to the item, so memory compares as stored.
+ * SillyTavern's Regex panel assigns a UUIDv4 in memory when the stored ID is
+ * falsy. Restore the stored representation for comparison and unrelated writes.
  */
 export function withoutHostAssignedRegexIds(current: unknown, persisted: unknown): unknown {
   if (!Array.isArray(current) || !Array.isArray(persisted) || current.length !== persisted.length) {
@@ -523,9 +927,11 @@ export function withoutHostAssignedRegexIds(current: unknown, persisted: unknown
   }
   return current.map((item: unknown, index) => {
     const stored: unknown = persisted[index];
-    if (!isRecord(item) || !isRecord(stored) || Object.hasOwn(stored, 'id')) return item;
+    if (!isRecord(item) || !isRecord(stored) || stored.id
+      || typeof item.id !== 'string' || !z.regexes.uuid4.test(item.id)) return item;
     const asStored: Record<string, unknown> = { ...item };
-    delete asStored.id;
+    if (Object.hasOwn(stored, 'id') && stored.id !== undefined) asStored.id = stored.id;
+    else delete asStored.id;
     return asStored;
   });
 }
@@ -560,6 +966,27 @@ function characterScriptSettings(input: unknown): unknown {
   return characterExtensions(input)?.[TAVERN_HELPER_CHARACTER_FIELD];
 }
 
+/**
+ * Whether SillyTavern's loaded card holds the Tavern Helper settings stored
+ * in `persisted`. Helper saves a character by setting this field on the
+ * loaded card and then posting the loaded card's complete extensions, Regex
+ * included, to `/api/characters/edit` (`writeExtensionField`,
+ * JS-Slash-Runner `src/util/tavern.ts` at 472b5b92). A loaded field that
+ * differs from the stored one is therefore a save still in flight, and when
+ * it lands it restores every extension it serialized. Helper loads a lazily
+ * loaded card fully before it changes it, so such a card shows no save.
+ */
+export function loadedHelperSettingsMatch(
+  character: Readonly<Record<string, unknown>>,
+  persisted: unknown,
+): boolean {
+  if (character.shallow === true) return true;
+  const loaded = characterScriptSettings(character);
+  const stored = characterScriptSettings(persisted);
+  if (loaded === undefined || stored === undefined) return loaded === stored;
+  return samePersistedHostValue(loaded, stored);
+}
+
 /** The raw script collection Helper loads for a character, or a schema failure. */
 export function readCharacterScriptTrees(input: unknown): readonly unknown[] {
   const scripts = readTavernHelperCharacterScriptCollectionV1(characterExtensions(input));
@@ -572,15 +999,22 @@ export function readCharacterScriptTrees(input: unknown): readonly unknown[] {
 /**
  * `/api/characters/merge-attributes` deep-merges objects and replaces arrays,
  * so a `{ scripts }` write keeps Helper's other character settings only when
- * the stored field is absent or an object. An entry-list field would be
- * replaced, so it is refused before any request.
+ * the stored field is absent or an object. An entry-list field, which Helper
+ * also reads, would be replaced together with its character variables.
+ */
+export function characterScriptTreesWritable(input: unknown): boolean {
+  const settings = characterScriptSettings(input);
+  return settings === undefined
+    || (isRecord(settings) && (settings.scripts === undefined || Array.isArray(settings.scripts)));
+}
+
+/**
+ * Refuses an unwritable settings field before any request. Capture reports
+ * the same condition so a plan is refused before its first write; this check
+ * covers a field whose shape changed after that capture.
  */
 export function assertCharacterScriptTreesWritable(input: unknown): void {
-  const settings = characterScriptSettings(input);
-  if (
-    settings !== undefined
-    && (!isRecord(settings) || (settings.scripts !== undefined && !Array.isArray(settings.scripts)))
-  ) {
+  if (!characterScriptTreesWritable(input)) {
     throw new WorkshopTavernHostError('target-scripts-not-writable', 'Tavern Helper character scripts cannot be written exactly');
   }
 }
@@ -829,7 +1263,7 @@ export async function readPersistedTavernSettings(
   return frame.fetchSettings({ signal, onResponse });
 }
 
-function decodePersistedCharLore(input: unknown): readonly unknown[] {
+export function decodePersistedCharLore(input: unknown): readonly unknown[] {
   if (!isRecord(input) || typeof input.settings !== 'string') {
     throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
   }
@@ -850,7 +1284,10 @@ export function projectPersistedAdditionalBindings(
   input: unknown,
   characterId: string,
 ): readonly string[] {
-  const charLore = decodePersistedCharLore(input);
+  return additionalBindingsFromRows(decodePersistedCharLore(input), characterId);
+}
+
+export function additionalBindingsFromRows(charLore: readonly unknown[], characterId: string): readonly string[] {
   const characterName = workshopTavernCharacterLinkKey(characterId);
   const matches = charLore.filter((entry) => isRecord(entry) && entry.name === characterName);
   if (matches.length > 1) {

@@ -20,6 +20,7 @@
     "@daoyuan/card-data": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/embed": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
@@ -44,6 +45,7 @@
     "typescript": "catalog:",
     "vitest": "catalog:",
     "vue-tsc": "catalog:",
-    "@playwright/test": "catalog:"
+    "@playwright/test": "catalog:",
+    "fast-check": "catalog:"
   }
 }

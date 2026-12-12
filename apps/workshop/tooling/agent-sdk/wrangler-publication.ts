@@ -19,7 +19,7 @@ type Target = 'preview' | 'production';
 
 /** One SDK repository as its publication reads it. */
 export type AgentSdkCheckout = Readonly<{
-  /** The checkout `tooling/codex/setup-worktree.sh` clones, relative to the repository's `third-party/`. */
+  /** The checkout `tooling/agent-environment/third-party.sh` clones, relative to the repository's `third-party/`. */
   directory: string;
   /** What the Agent's workspace receives: the tracked files under these paths. */
   trustedPaths: readonly string[];
@@ -86,8 +86,8 @@ async function createWranglerDependencies(
     async resolveCommit(commit) {
       await git('-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'fetch', 'origin', 'main');
       const revision = (await git('rev-parse', '--verify', `${commit}^{commit}`)).trim();
-      await git('merge-base', '--is-ancestor', revision, 'FETCH_HEAD').catch(() => {
-        throw new Error(`Commit ${revision} is not on the SDK repository's main branch`);
+      await git('merge-base', '--is-ancestor', revision, 'FETCH_HEAD').catch((error: unknown) => {
+        throw new Error(`Commit ${revision} is not on the SDK repository's main branch`, { cause: error });
       });
       return revision;
     },

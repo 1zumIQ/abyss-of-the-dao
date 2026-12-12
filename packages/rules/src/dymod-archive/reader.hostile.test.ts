@@ -1,7 +1,6 @@
 import 'server-only';
 
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
+import { createHash } from 'node:crypto';
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -562,14 +561,10 @@ describe('historical V1 archive reachability', () => {
       return [entryId, entry];
     }));
     const input = { schemaVersion: 1 as const, payload: { ...payload, entries, ordering: oldOrdering } };
-    const pair = generateKeyPairSync('ed25519');
-    const keyId = 'historical-v1';
-    const signature = sign(null, createDymodProtectedSignatureBytesV1(input, keyId), pair.privateKey).toString('base64url');
-    const manifest = { ...input, signature: { algorithm: 'Ed25519' as const, keyId, value: signature } };
+    const manifest = await fixture.options.manifestSigner.sign(input);
     const manifestBytes = encoder.encode(requireCanonicalJson(manifest));
     const archiveBytes = await writeRawZip([{ path: 'manifest.json', bytes: manifestBytes }, ...built.files.map(({ path, bytes }) => ({ path, bytes }))]);
-    const signatureVerifier = createEd25519DymodManifestVerifier({ trustDomain: 'preview', keyIds: [keyId], getPublicKey: () => pair.publicKey });
-    const verified = await readDymodArchive(archiveBytes, { ...fixture.options, expectedSigningKeyId: keyId, signatureVerifier });
+    const verified = await readDymodArchive(archiveBytes, fixture.options);
     expect(verified.manifest.schemaVersion).toBe(1);
     expect(encoder.encode(requireCanonicalJson(verified.manifest))).toEqual(manifestBytes);
     expect(verified.files.map(({ path }) => path)).toEqual(built.files.map(({ path }) => path));

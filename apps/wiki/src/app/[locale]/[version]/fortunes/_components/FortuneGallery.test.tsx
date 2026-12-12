@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { fortuneDescriptionsCodec, type FortuneDescriptionsData } from '@/features/fortune/contracts';
 import { WIKI_CATALOG_PROJECTION_REVISION_HEADER } from '@/shared/catalog/projection-contracts';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import type { FortuneSummaryData } from '@/features/fortune/contracts';
 import { FortuneDirectory } from "./FortuneDirectory";
@@ -299,13 +298,15 @@ describe('FortuneGallery', () => {
     fireEvent.click(within(directory).getByRole('button', { name: /Female-oriented\s*1/u }));
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
 
-    fireEvent.click(within(directory).getByRole('button', { name: /All\s*3/u }));
+    // Showing every category remounts the grids; each queues its virtualizer
+    // enable one microtask after mount, which the async act lets commit.
+    await act(async () => {
+      fireEvent.click(within(directory).getByRole('button', { name: /All\s*3/u }));
+    });
 
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
-
-    await flushPendingUpdates();
   });
 
   it('shows fortune details in the bottom panel when an item is clicked', async () => {
@@ -518,13 +519,15 @@ describe('FortuneGallery', () => {
       { button: 0, ctrlKey: false },
     );
     const filterActions = await screen.findByRole('group', { name: "Filter actions" });
-    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Reset filters" }));
+    // Resetting remounts the grids; each queues its virtualizer enable one
+    // microtask after mount, which the async act lets commit.
+    await act(async () => {
+      fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Reset filters" }));
+    });
 
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
     expect(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0]).toHaveValue('');
-
-    await flushPendingUpdates();
   });
 });

@@ -1,3 +1,9 @@
+import { systemTimers } from '@daoyuan/effect-kit/timer-port';
+
+/**
+ * The Worker's timer seam. The Worker runtime stays Effect-free, so its
+ * default runs on the kit's `systemTimers`; tests pass their own.
+ */
 export type WorkshopPreviewWorkerTimer = Readonly<{
   set(callback: () => void, delayMilliseconds: number): unknown;
   clear(handle: unknown): void;
@@ -5,13 +11,8 @@ export type WorkshopPreviewWorkerTimer = Readonly<{
 
 const MAX_TIMER_DELAY = 2_147_483_647;
 const defaultTimer: WorkshopPreviewWorkerTimer = Object.freeze({
-  set: (callback, delayMilliseconds) => globalThis.setTimeout(
-    callback,
-    delayMilliseconds,
-  ),
-  clear: (handle) => globalThis.clearTimeout(
-    handle as ReturnType<typeof setTimeout>,
-  ),
+  set: (callback, delayMilliseconds) => systemTimers.setTimeout(callback, delayMilliseconds),
+  clear: (handle) => { systemTimers.clearTimeout(handle); },
 });
 
 /**

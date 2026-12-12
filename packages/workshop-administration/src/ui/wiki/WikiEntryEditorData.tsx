@@ -298,6 +298,7 @@ function WikiEntryEditor({
         if (isConflict(error)) {
           setFeedback(notice('error', 'notice.conflict'));
           // A failed reload leaves the conflict notice; the form still holds the text.
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the entry read reports its own failure as request_data and its view shows it; the conflict is what this action tells the author
           await reload().catch(() => undefined);
         } else {
           setFeedback(notice('error', 'notice.failed', error));

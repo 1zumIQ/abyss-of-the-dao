@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import type { TimerHandle, TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import {
   createApplauseEmbedReadyMessage,
   createApplauseEmbedMessage,
@@ -34,11 +36,36 @@ import {
   type DaoyuanApplauseElementPort,
 } from '../runtime';
 
+/**
+ * The page window holds one surface runtime for the whole suite, so its timers
+ * go through this port to a fresh virtual clock per test: a timer one test
+ * leaves behind never fires in the next, and time still never runs backwards.
+ */
+let clock: VirtualTimers = createVirtualTimers();
+type SuiteTimer = Readonly<{ clock: VirtualTimers; handle: TimerHandle }>;
+const suiteTimers: TimerPort = {
+  now: () => clock.port.now(),
+  setTimeout: (callback, delayMs): SuiteTimer => ({ clock, handle: clock.port.setTimeout(callback, delayMs) }),
+  clearTimeout: (timer) => {
+    const { clock: owner, handle } = timer as SuiteTimer;
+    owner.port.clearTimeout(handle);
+  },
+};
+
 configureDaoyuanApplauseVersionPolicy({
   defaultVersion: DEFAULT_VERSION_KEY,
   normalizeVersion: normalizeVersionKey,
 });
-registerDaoyuanApplauseElement();
+registerDaoyuanApplauseElement(window, suiteTimers);
+
+/**
+ * Joins the shared regional probe, or reads its cached result. The runtime
+ * subscribed to the probe before the test did, so once this settles the
+ * runtime has acted on the outcome.
+ */
+async function settleRegionalProbe(): Promise<void> {
+  await probeRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN);
+}
 
 const originalShowPopover = HTMLElement.prototype.showPopover;
 const originalHidePopover = HTMLElement.prototype.hidePopover;
@@ -62,6 +89,7 @@ function markerResponse(state: 'available' | 'restricted'): Response {
 }
 
 beforeEach(() => {
+  clock = createVirtualTimers(clock.port.now());
   recordRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN, 'available');
   vi.stubGlobal('fetch', vi.fn(async () => markerResponse('available')));
 });
@@ -71,7 +99,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
   Reflect.deleteProperty(window, '__TAURITAVERN__');
-  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -161,14 +188,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('keeps the primary pointer as gesture owner when another touch starts', async () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
-    const element = getElement();
-    const iframe = await getRuntimeFrame();
-    const channelId = getChannelId(iframe);
-    const postMessage = installFrameWindow(iframe).postMessage;
-    const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
-    if (!surface) throw new Error('Expected native applause surface.');
-    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+    const { postMessage, surface } = await mountReadyApplause();
 
     surface.dispatchEvent(pointerEvent('pointerdown', {
       isPrimary: true,
@@ -196,14 +216,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('accepts touch pointerdown events that report button -1', async () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
-    const element = getElement();
-    const iframe = await getRuntimeFrame();
-    const channelId = getChannelId(iframe);
-    const postMessage = installFrameWindow(iframe).postMessage;
-    const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
-    if (!surface) throw new Error('Expected native applause surface.');
-    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+    const { postMessage, surface } = await mountReadyApplause();
 
     surface.dispatchEvent(pointerEvent('pointerdown', {
       button: -1,
@@ -403,12 +416,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('ignores messages for stale revisions after configuration changes', async () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
-    const element = getElement();
-    const iframe = await getRuntimeFrame();
-    const channelId = getChannelId(iframe);
-    const postMessage = installFrameWindow(iframe).postMessage;
-    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+    const { element, iframe, postMessage } = await mountReadyApplause();
     element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
     const gesture = lastPostedHostGesture(postMessage);
 
@@ -425,12 +433,7 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('rejects a delayed auth close after a new applause interaction starts', async () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
-    const element = getElement();
-    const iframe = await getRuntimeFrame();
-    const channelId = getChannelId(iframe);
-    const postMessage = installFrameWindow(iframe).postMessage;
-    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+    const { element, iframe, postMessage } = await mountReadyApplause();
     const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
     if (!surface) throw new Error('Expected native applause surface.');
 
@@ -466,7 +469,6 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('reports a retryable shared ready timeout and rebuilds on retry', async () => {
-    vi.useFakeTimers();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
@@ -478,7 +480,7 @@ describe('daoyuan applause V2 web component', () => {
 
       expect(HTMLElement.prototype.showPopover).not.toHaveBeenCalled();
 
-      vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
+      clock.advance(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
 
       expect(warn).toHaveBeenCalledExactlyOnceWith(
         '[daoyuan-applause] The applause frame connection timed out.',
@@ -493,7 +495,6 @@ describe('daoyuan applause V2 web component', () => {
       expect(HTMLElement.prototype.showPopover).not.toHaveBeenCalled();
 
       (element as HTMLElement & { retry(): void }).retry();
-      await vi.advanceTimersByTimeAsync(0);
       const nextFrame = await getRuntimeFrame();
       expect(nextFrame).not.toBe(firstFrame);
       installFrameWindow(nextFrame);
@@ -505,7 +506,6 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('keeps runtime failure evidence on the error event and in the local console', async () => {
-    vi.useFakeTimers();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
@@ -517,7 +517,7 @@ describe('daoyuan applause V2 web component', () => {
 
       element.dispatchEvent(pointerEvent('pointerdown'));
       (await getRuntimeFrame()).dispatchEvent(new Event('load'));
-      vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
+      clock.advance(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
       expect(errors.at(-1)).toMatchObject({
         scope: 'runtime',
         code: 'ready-timeout',
@@ -530,7 +530,6 @@ describe('daoyuan applause V2 web component', () => {
       );
 
       (element as HTMLElement & { retry(): void }).retry();
-      await vi.advanceTimersByTimeAsync(0);
       const newerFrame = await getRuntimeFrame();
       installFrameWindow(newerFrame);
       window.dispatchEvent(new MessageEvent('message', {
@@ -547,7 +546,6 @@ describe('daoyuan applause V2 web component', () => {
       });
 
       (element as HTMLElement & { retry(): void }).retry();
-      await vi.advanceTimersByTimeAsync(0);
       const nextFrame = await getRuntimeFrame();
       installFrameWindow(nextFrame);
       dispatchFrameMessage(nextFrame, createApplauseEmbedReadyMessage(getChannelId(nextFrame)));
@@ -769,7 +767,6 @@ describe('regional applause prewarm', () => {
   });
 
   it.each(['disabled', 'removed'])('rechecks eligibility when the healthy probe outlives a %s button', async (reason) => {
-    vi.useFakeTimers();
     invalidateRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN);
     let finishMarker!: (response: Response) => void;
     vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => { finishMarker = resolve; }));
@@ -777,56 +774,61 @@ describe('regional applause prewarm', () => {
     if (reason === 'removed') button.remove();
     else button.setAttribute('disabled', '');
     finishMarker(markerResponse('available'));
-    await vi.advanceTimersByTimeAsync(0);
+    await settleRegionalProbe();
     expect(document.querySelector(runtimeSelector)).toBeNull();
   });
 
   it.each(['pending', 'unknown'])('bounds a deliberate press with a %s marker and a blackholed frame', async (marker) => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     invalidateRegionalAvailability(window, DEFAULT_APPLAUSE_APP_ORIGIN);
-    const fetch = vi.fn(() => new Promise<Response>(() => {}));
+    const fetch = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetch);
     const button = mountButton();
     const errors = vi.fn();
     button.addEventListener('daoyuan-applause-error', errors);
-    if (marker === 'unknown') await vi.advanceTimersByTimeAsync(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+    const markerRequestAborted = () => fetch.mock.calls[0]?.[1].signal?.aborted;
+    if (marker === 'unknown') {
+      clock.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+      expect(markerRequestAborted()).toBe(true);
+      await settleRegionalProbe();
+    }
     expect(document.querySelector(runtimeSelector)).toBeNull();
     expect(errors).not.toHaveBeenCalled();
 
     button.dispatchEvent(pointerEvent('pointerdown'));
     expect(button.dataset.holdState).toBe('arming');
     expect(button.dataset.state).toBe('loading');
-    const pressTime = performance.now();
+    const pressTime = clock.port.now();
     if (marker === 'pending') {
       expect(document.querySelector(runtimeSelector)).toBeNull();
-      await vi.advanceTimersByTimeAsync(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+      expect(markerRequestAborted()).toBe(false);
+      clock.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+      expect(markerRequestAborted()).toBe(true);
     }
     const frame = await getRuntimeFrame();
     const { postMessage } = installFrameWindow(frame);
-    vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS - (performance.now() - pressTime));
+    clock.advance(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS - (clock.port.now() - pressTime));
     expect(errors).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.objectContaining({ code: 'ready-timeout' }) }));
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(postedHostMessages(postMessage)).toEqual([]);
   });
 
   it('retains a quiet passive failure across replacement of the last button until cooldown expires', async () => {
-    vi.useFakeTimers();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const button = mountButton();
     const frame = await getRuntimeFrame();
     const errors = vi.fn();
     button.addEventListener('daoyuan-applause-error', errors);
-    vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
+    clock.advance(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
     button.remove();
     const replacement = mountButton();
-    await vi.advanceTimersByTimeAsync(0);
+    await settleRegionalProbe();
     expect(frame.isConnected).toBe(false);
     expect(document.querySelector(runtimeSelector)).toBeNull();
     expect(errors).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
     replacement.remove();
-    vi.advanceTimersByTime(15_001);
+    clock.advance(15_001);
     mountButton();
     expect((await getRuntimeFrame()).isConnected).toBe(true);
   });
@@ -845,23 +847,21 @@ describe('regional applause prewarm', () => {
   });
 
   it('gives a late press the entire ready budget on the original passive frame', async () => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const button = mountButton();
     const frame = await getRuntimeFrame();
-    vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS - 240);
+    clock.advance(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS - 240);
     button.dispatchEvent(pointerEvent('pointerdown'));
-    vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS - 1);
+    clock.advance(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS - 1);
     expect(frame.isConnected).toBe(true);
     expect(document.querySelectorAll(runtimeSelector)).toHaveLength(1);
     expect(button.dataset.state).toBe('loading');
-    vi.advanceTimersByTime(1);
+    clock.advance(1);
     expect(frame.isConnected).toBe(false);
     expect(button.dataset.errorCode).toBe('ready-timeout');
   });
 
   it.each(['passive', 'active'])('honors only a matching pre-ready denial during %s loading and retries cleanly', async (mode) => {
-    vi.useFakeTimers();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const button = mountButton();
     const otherButton = mountButton();
@@ -896,7 +896,6 @@ describe('regional applause prewarm', () => {
     }
     if (mode === 'active') window.dispatchEvent(new Event('online'));
     button.retry();
-    await vi.advanceTimersByTimeAsync(0);
     const fresh = await getRuntimeFrame();
     const freshWindow = installFrameWindow(fresh);
     dispatchFrameMessage(fresh, createApplauseEmbedReadyMessage(getChannelId(fresh)));
@@ -945,6 +944,19 @@ function fakeRuntimeElement(
       return enabled;
     },
   } as unknown as DaoyuanApplauseElementPort;
+}
+
+/** Mounts one applause button whose shared runtime frame has reported ready. */
+async function mountReadyApplause() {
+  document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
+  const element = getElement();
+  const iframe = await getRuntimeFrame();
+  const channelId = getChannelId(iframe);
+  const { postMessage } = installFrameWindow(iframe);
+  const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
+  if (!surface) throw new Error('Expected native applause surface.');
+  dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
+  return { element, iframe, channelId, postMessage, surface };
 }
 
 function getElement(): HTMLElement {

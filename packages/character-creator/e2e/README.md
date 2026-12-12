@@ -10,7 +10,7 @@ Native installation, restoration and CAS belong to
 
 `pnpm test:e2e:character-creator` (from the repository root) builds the
 artifact into a temporary directory and runs the HTTP and visual suites;
-the pre-push gate runs it. The manual steps below run one suite against a
+the full gate runs it. The manual steps below run one suite against a
 build you keep.
 
 Build the HTTP/visual artifact once through the existing Scripts command from
@@ -68,7 +68,7 @@ seeded with the complete selected Regex artifact, including activation metadata.
 scenario used by the model service, avoiding duplicated authored fixture data.
 
 The fixture and matrix both use `OPENING_CORE_VERSIONS`; every supported version
-gets fixed and generated opening cases (currently v5.2, v5.3, v5.4 and v5.4.2). Each case uses the
+gets fixed and generated opening cases. Each case uses the
 actual compiled Regex and visible editor controls, independently reads
 `/api/chats/get` and `/api/worldinfo/get`, verifies setup message 0, native assistant reply 1, the reference book through
 the versioned completion marker, unchanged chat binding, source-book and control-chat

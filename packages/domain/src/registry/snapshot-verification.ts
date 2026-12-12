@@ -7,7 +7,6 @@ import {
   parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RegistrySnapshotDescriptorSchemaVersion,
   registrySnapshotDescriptorWireSchemaV1,
@@ -15,7 +14,6 @@ import {
 } from './authority';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
-  authenticateRegistryVersionedCanonicalWireBytes,
   verifyRegistryCanonicalWireBytes,
   verifyRegistryVersionedCanonicalWireBytes,
   type AuthenticatedRegistryWireBytes,
@@ -25,7 +23,7 @@ import {
 import { decodeRegistrySnapshotDescriptorWire } from './snapshot-descriptor';
 import {
   decodeRegistryAvailablePackage,
-  decodeRegistryIndexVersionedWire,
+  authenticateRegistryIndexCanonicalBytes,
   type RegistryAvailablePackageReleaseV6,
   type RegistryAvailablePackageV6,
   type RegistryIndex,
@@ -85,15 +83,8 @@ export async function authenticateRegistryIndexBytesAgainstDescriptorV1(
   bytes: Uint8Array,
 ): Promise<AuthenticatedRegistryWireBytes<VerifiedRegistryIndex>> {
   const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
-  return authenticateRegistryVersionedCanonicalWireBytes({
-    lineage: 'registry-index',
-    decode: decodeRegistryIndexVersionedWire,
-    bytes,
-    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    expectedIdentity: {
-      byteLength: descriptor.indexByteLength,
-      sha256: descriptor.indexSha256,
-    },
+  return authenticateRegistryIndexCanonicalBytes(bytes, {
+    byteLength: descriptor.indexByteLength, sha256: descriptor.indexSha256,
   });
 }
 
@@ -111,13 +102,7 @@ export async function verifyRegistryIndexCanonicalBytes(
     sha256: string;
   }>,
 ): Promise<VerifiedRegistryIndex> {
-  return verifyRegistryVersionedCanonicalWireBytes({
-    lineage: 'registry-index',
-    decode: decodeRegistryIndexVersionedWire,
-    bytes,
-    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    expectedIdentity,
-  });
+  return (await authenticateRegistryIndexCanonicalBytes(bytes, expectedIdentity)).decode();
 }
 
 function fail(reason: RegistrySnapshotLinkageFailure): never {

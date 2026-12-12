@@ -22,7 +22,11 @@ import {
   HEAD as QUOTA_HEAD,
   POST as QUOTA_POST,
 } from './quota/route';
-import { resetApplauseRuntimeForTests, tryResolveWikiRankingsBoard } from '@/platform/applause';
+import {
+  createWikiApplauseHandlers,
+  resetApplauseRuntimeForTests,
+  tryResolveWikiRankingsBoard,
+} from '@/platform/applause';
 
 const { hmget } = vi.hoisted(() => ({ hmget: vi.fn() }));
 
@@ -45,7 +49,6 @@ describe('applause route integration', () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     consoleErrorSpy.mockRestore();
     vi.unstubAllEnvs();
   });
@@ -74,8 +77,9 @@ describe('applause route integration', () => {
 
   it('serves public rankings and boards from Redis without an identity secret or Lua', async () => {
     const now = new Date('2026-07-10T12:00:00.000Z');
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(now);
+    // The route modules bind the Wiki handlers to the wall clock; the same Wiki
+    // composition built here reads this fixed time instead.
+    const { rankingsGet, weeklyGet } = createWikiApplauseHandlers({ now: () => now });
     vi.stubEnv('DAOYUAN_ENVIRONMENT', 'development');
     vi.stubEnv('KV_REST_API_URL', 'https://example.upstash.io');
     vi.stubEnv('KV_REST_API_TOKEN', 'fixture-token');
@@ -86,8 +90,8 @@ describe('applause route integration', () => {
     ));
 
     const url = 'https://example.test/api/v1/characters/applause';
-    const full = await RANKINGS_GET(new Request(`${url}/rankings`));
-    const weekly = await WEEKLY_GET(new Request(`${url}/rankings/weekly`));
+    const full = await rankingsGet(new Request(`${url}/rankings`));
+    const weekly = await weeklyGet(new Request(`${url}/rankings/weekly`));
     expect(full.status).toBe(200);
     expect(weekly.status).toBe(200);
     expect(parseApplauseRankingResponse(await full.json())?.characters[0]).toMatchObject({
@@ -101,7 +105,7 @@ describe('applause route integration', () => {
       ['monthly', periods.month],
       ['yearly', periods.year],
     ] as const) {
-      const board = await tryResolveWikiRankingsBoard(kind, id);
+      const board = await tryResolveWikiRankingsBoard(kind, id, () => now);
       expect(board?.entries[0]).toMatchObject({ characterId, count: 7 });
     }
 

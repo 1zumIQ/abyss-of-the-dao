@@ -3,6 +3,10 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE } from '@daoyuan/domain/normalized-image';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -226,7 +230,10 @@ function blobPlatform(
     etag: fixture.etag,
     size: payload.byteLength,
   });
-  const head = vi.fn(async () => exists ? fixtureMetadata() : null);
+  const head = vi.fn(async (
+    _pathname?: string,
+    _options?: Readonly<{ signal?: AbortSignal }>,
+  ): Promise<WorkshopBlobMetadata<'public'> | null> => exists ? fixtureMetadata() : null);
   const get = vi.fn(async () => exists ? {
     stream: new ReadableStream<Uint8Array>({
       start(controller) {
@@ -257,6 +264,15 @@ function blobPlatform(
       },
     } as unknown as WorkshopBlobPlatformPort,
   };
+}
+
+/** A public store holding the handed-off Registry ReleaseDocument. */
+function releaseDocumentBlobPlatform() {
+  return blobPlatform(true, releaseDocumentUrl, releaseDocumentBytes, {
+    pathname: releaseDocumentPathname,
+    contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+    etag: releaseDocumentDestination.etag,
+  });
 }
 
 function privateBlobPlatform() {
@@ -323,6 +339,7 @@ function service(
   blobs: WorkshopBlobPlatformPort,
   readStatus: (runId: string) => Promise<PublicationCleanupWorkflowStatus> = async () => 'running',
   currentTime: () => Date = () => new Date('2026-07-19T01:01:00.000Z'),
+  runner?: EffectRunner,
 ) {
   const cleanupService = createWorkshopPublicationCleanupService({
     persistence: port,
@@ -330,6 +347,7 @@ function service(
     blobPlatform: blobs,
     workflow: { readStatus },
     now: currentTime,
+    ...(runner === undefined ? {} : { runner }),
   });
   return Object.freeze({
     runCleanup(
@@ -400,33 +418,75 @@ describe('Workshop publication cleanup service', () => {
     );
   });
 
-  it('continues immediately after a terminal Workflow page', async () => {
-    const port = persistence([{
-      kind: 'waiting',
-      workflowRunIds: ['completed-run'],
-    }]);
-    const blobs = blobPlatform(false);
+  it.each([
+    ['continues immediately after a terminal Workflow page', 'completed', 'continue', ['solo-run']],
+    ['keeps waiting while a Workflow run status is unknown', 'unknown', 'workflow_wait', null],
+  ] as const)('%s', async (_name, runStatus, status, forgotten) => {
+    const port = persistence([{ kind: 'waiting', workflowRunIds: ['solo-run'] }]);
 
-    await expect(service(
-      port,
-      blobs.platform,
-      async () => 'completed',
-    ).runCleanup()).resolves.toEqual({ status: 'continue' });
+    await expect(service(port, blobPlatform(false).platform, async () => runStatus).runCleanup())
+      .resolves.toEqual({ status });
+    if (forgotten === null) expect(port.forgetTerminalWorkflowRuns).not.toHaveBeenCalled();
+    else {
+      expect(port.forgetTerminalWorkflowRuns).toHaveBeenCalledWith(
+        transaction,
+        expect.objectContaining({ workflowRunIds: forgotten }),
+      );
+    }
   });
 
-  it('keeps waiting while a Workflow run status is unknown', async () => {
-    const port = persistence([{
-      kind: 'waiting',
-      workflowRunIds: ['unknown-run'],
-    }]);
-    const blobs = blobPlatform(false);
+  it('stops waiting for Workflow statuses at the poll deadline', async () => {
+    const test = makeTestRunner();
+    try {
+      const port = persistence([{ kind: 'waiting', workflowRunIds: ['stalled-run'] }]);
+      const outcome = service(
+        port,
+        blobPlatform(false).platform,
+        () => new Promise<never>(() => undefined),
+        undefined,
+        test.runner,
+      ).runCleanup().catch((error: unknown) => error);
 
-    await expect(service(
-      port,
-      blobs.platform,
-      async () => 'unknown',
-    ).runCleanup()).resolves.toEqual({ status: 'workflow_wait' });
-    expect(port.forgetTerminalWorkflowRuns).not.toHaveBeenCalled();
+      await test.advance(await test.nextWakeUp());
+
+      const failure = await outcome;
+      expect(failure).toMatchObject({ name: 'PublicationCleanupDeadlineError' });
+      // As with the platform deadline, the cause is a TimeoutError.
+      expect(readRuntimeFailureFacts((failure as Error).cause).errorType).toBe('TimeoutError');
+      expect(port.forgetTerminalWorkflowRuns).not.toHaveBeenCalled();
+    } finally {
+      await test.dispose();
+    }
+  });
+
+  it('settles an item whose storage outlasts its deadline as a retryable failure', async () => {
+    const test = makeTestRunner();
+    try {
+      const port = persistence([cleanupClaim([pendingItem()])]);
+      const blobs = blobPlatform(true);
+      blobs.head.mockImplementation((_pathname, options) => (
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
+        })
+      ));
+      const reported: unknown[] = [];
+      installWorkshopFailureReporter((error) => { reported.push(error); });
+      const outcome = service(port, blobs.platform, undefined, undefined, test.runner).runCleanup();
+
+      await test.advance(await test.nextWakeUp());
+
+      await expect(outcome).resolves.toEqual({ status: 'retryable', retryAfterMs: undefined });
+      // The record classifies the item deadline as the platform's timeout was.
+      expect(readRuntimeFailureFacts(reported[0]).errorType).toBe('TimeoutError');
+      expect(readWorkshopFailurePhase(reported[0]).classification).toBe('network_timeout');
+      expect(port.recordBatchFailure).toHaveBeenCalledWith(transaction, expect.objectContaining({
+        cleanupItemId: ids.item,
+        failure: expect.objectContaining({ retryable: true }),
+      }));
+      expect(port.freezeItemDestination).not.toHaveBeenCalled();
+    } finally {
+      await test.dispose();
+    }
   });
 
   it('keeps Workflow runs active when getRun status lookup fails', async () => {
@@ -498,16 +558,7 @@ describe('Workshop publication cleanup service', () => {
   it('deletes a handed-off Registry ReleaseDocument with its JSON identity', async () => {
     const item = pendingReleaseDocumentItem();
     const port = persistence([cleanupClaim([item])]);
-    const blobs = blobPlatform(
-      true,
-      releaseDocumentUrl,
-      releaseDocumentBytes,
-      {
-        pathname: releaseDocumentPathname,
-        contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
-        etag: releaseDocumentDestination.etag,
-      },
-    );
+    const blobs = releaseDocumentBlobPlatform();
 
     await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
       status: 'completed',
@@ -538,16 +589,7 @@ describe('Workshop publication cleanup service', () => {
   it('recovers and deletes a Registry ReleaseDocument written before its ledger update', async () => {
     const item = pendingReleaseDocumentItem(null);
     const port = persistence([cleanupClaim([item])]);
-    const blobs = blobPlatform(
-      true,
-      releaseDocumentUrl,
-      releaseDocumentBytes,
-      {
-        pathname: releaseDocumentPathname,
-        contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
-        etag: releaseDocumentDestination.etag,
-      },
-    );
+    const blobs = releaseDocumentBlobPlatform();
 
     await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
       status: 'completed',

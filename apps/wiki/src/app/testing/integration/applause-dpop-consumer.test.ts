@@ -219,9 +219,10 @@ describe('DPoP protected applause resource verifier', () => {
 });
 
 describe('Applause authentication diagnostics through runtime composition', () => {
+  // The runtime checks DPoP tokens and proofs, minted at NOW, against this clock.
+  const runtimeServices = () => getApplauseRuntimeServices({ now: () => NOW });
+
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW);
     vi.stubEnv('VERCEL_ENV', 'development');
     vi.stubEnv('DAOYUAN_DEPLOYMENT_ENV', 'development');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', CONFIG.sessionSecret.toString('base64'));
@@ -234,14 +235,13 @@ describe('Applause authentication diagnostics through runtime composition', () =
     resetApplauseRuntimeForTests();
   });
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     resetApplauseRuntimeForTests();
   });
 
   it('shares the verified Cookie subject with DPoP across quota and writes', async () => {
-    const runtime = getApplauseRuntimeServices();
+    const runtime = runtimeServices();
     const readQuota = vi.spyOn(runtime.repository, 'readQuota').mockResolvedValue({
       appliedDelta: 27, characters: [], redisNowMs: NOW.getTime(),
       resetAtMs: Date.parse('2026-07-23T16:00:00.000Z'),
@@ -250,6 +250,7 @@ describe('Applause authentication diagnostics through runtime composition', () =
     admit.mockResolvedValueOnce({ allowed: true }).mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 17 });
     const handler = createApplauseHandlers({
       getRuntimeServices: () => runtime,
+      now: () => NOW,
       isAttestedBrowserWrite: () => true,
       // Pin the 1% RATE_LIMITED log sampling off; this test asserts the
       // response contract, not logging.
@@ -289,11 +290,12 @@ describe('Applause authentication diagnostics through runtime composition', () =
       stack: 'TimeoutError: Security store timed out\n    at /private/tmp/security-store.ts:1:1',
     });
     fail.mockRejectedValue(failure);
-    const runtime = getApplauseRuntimeServices();
+    const runtime = runtimeServices();
     const readQuota = vi.spyOn(runtime.repository, 'readQuota');
     const logs: ApplauseFailureLog[] = [];
     const handler = createApplauseHandlers({
       getRuntimeServices: () => runtime,
+      now: () => NOW,
       logFailure: (record) => logs.push(record),
     });
     const value = await credential();

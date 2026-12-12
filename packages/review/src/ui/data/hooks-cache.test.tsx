@@ -119,7 +119,23 @@ function createWrapper(cache: Cache) {
   };
 }
 
-const settle = () => new Promise((resolve) => { setTimeout(resolve, 5); });
+type Wrapper = ReturnType<typeof createWrapper>;
+
+/** Mounts a section read and waits until it shows that section. */
+async function showSection(
+  wrapper: Wrapper,
+  query: NonNullable<Parameters<typeof useReviewSubmissionSection>[1]>,
+) {
+  const view = renderHook(() => useReviewSubmissionSection(submissionId, query), { wrapper });
+  await waitFor(() => expect(view.result.current.data?.kind).toBe(query.kind));
+  return view;
+}
+
+async function showSubmission(wrapper: Wrapper) {
+  const view = renderHook(() => useReviewSubmission(submissionId), { wrapper });
+  await waitFor(() => expect(view.result.current.data).toBeDefined());
+  return view;
+}
 
 beforeEach(() => {
   // Section pages are recorded per history entry; every test starts on a fresh one.
@@ -134,42 +150,28 @@ describe('useReviewSubmissionSection', () => {
   it('reuses frozen section snapshots when returning to an earlier section', async () => {
     const api = createReviewApi(detail());
     const wrapper = createWrapper(new Map());
-    const packageView = renderHook(
-      () => useReviewSubmissionSection(submissionId, { kind: 'package' }),
-      { wrapper },
-    );
-    await waitFor(() => expect(packageView.result.current.data?.kind).toBe('package'));
-    packageView.unmount();
-    await settle();
-    const relationsView = renderHook(
-      () => useReviewSubmissionSection(submissionId, { kind: 'relations', offset: 0 }),
-      { wrapper },
-    );
-    await waitFor(() => expect(relationsView.result.current.data?.kind).toBe('relations'));
-    relationsView.unmount();
-    await settle();
+    (await showSection(wrapper, { kind: 'package' })).unmount();
+    (await showSection(wrapper, { kind: 'relations', offset: 0 })).unmount();
 
-    const revisit = renderHook(
-      () => useReviewSubmissionSection(submissionId, { kind: 'package' }),
-      { wrapper },
-    );
-    await waitFor(() => expect(revisit.result.current.data?.kind).toBe('package'));
+    await showSection(wrapper, { kind: 'package' });
     act(() => {
       window.dispatchEvent(new Event('focus'));
       window.dispatchEvent(new Event('online'));
     });
-    await settle();
+    // A later read shows that the return and the events have been answered: a section that
+    // revalidated would be read again before it.
+    await showSection(wrapper, { kind: 'readme' });
 
-    expect(api.sectionReads()).toEqual([`${sectionPath}?section=package`, `${sectionPath}?section=relations`]);
+    expect(api.sectionReads()).toEqual([
+      `${sectionPath}?section=package`,
+      `${sectionPath}?section=relations`,
+      `${sectionPath}?section=readme`,
+    ]);
   });
 
   it('reads a frozen section again only on an explicit reload', async () => {
     const api = createReviewApi(detail());
-    const view = renderHook(
-      () => useReviewSubmissionSection(submissionId, { kind: 'package' }),
-      { wrapper: createWrapper(new Map()) },
-    );
-    await waitFor(() => expect(view.result.current.data?.kind).toBe('package'));
+    const view = await showSection(createWrapper(new Map()), { kind: 'package' });
 
     await act(async () => { await view.result.current.mutate(); });
 
@@ -182,8 +184,7 @@ describe('review initial section loading', () => {
     const section = entriesPage(41, 40);
     const api = createReviewApi(detail([section]), detail());
     const wrapper = createWrapper(new Map());
-    const submission = renderHook(() => useReviewSubmission(submissionId), { wrapper });
-    await waitFor(() => expect(submission.result.current.data).toBeDefined());
+    await showSubmission(wrapper);
 
     const entries = renderHook(() => useReviewSectionPage(submissionId, 'entries'), { wrapper });
 
@@ -196,8 +197,7 @@ describe('review initial section loading', () => {
     const section = entriesPage(41, 40);
     const api = createReviewApi(detail([section]), detail());
     const wrapper = createWrapper(new Map());
-    const submission = renderHook(() => useReviewSubmission(submissionId), { wrapper });
-    await waitFor(() => expect(submission.result.current.data).toBeDefined());
+    const submission = await showSubmission(wrapper);
     const entries = renderHook(() => useReviewSectionPage(submissionId, 'entries'), { wrapper });
     await waitFor(() => expect(entries.result.current.page).toEqual(section));
 
@@ -236,12 +236,10 @@ describe('review initial section loading', () => {
   it('reads sections when the detail has no initial bundle', async () => {
     const api = createReviewApi(detail());
     const wrapper = createWrapper(new Map());
-    const submission = renderHook(() => useReviewSubmission(submissionId), { wrapper });
-    await waitFor(() => expect(submission.result.current.data).toBeDefined());
+    await showSubmission(wrapper);
 
-    const readme = renderHook(() => useReviewSubmissionSection(submissionId, { kind: 'readme' }), { wrapper });
+    await showSection(wrapper, { kind: 'readme' });
 
-    await waitFor(() => expect(readme.result.current.data?.kind).toBe('readme'));
     expect(api.sectionReads()).toEqual([`${sectionPath}?section=readme`]);
   });
 });

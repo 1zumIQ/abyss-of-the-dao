@@ -13,7 +13,6 @@ import {
 } from '@daoyuan/domain/mod-content/primitives';
 import {
   authoringDraftSliceAddressSchemaV2,
-  readAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV2,
 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
@@ -22,7 +21,7 @@ import {
   type ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content/draft';
 import {
-  encodeAuthoringDraftSliceForStorage,
+  encodeSliceFromValidatedDraft,
   type AuthoringDraftSliceWrite,
   type MaterializedAuthoringDraftStorage,
 } from '@daoyuan/editor/drafts/draft-slice-storage';
@@ -279,10 +278,7 @@ function encodeChangedSlices(
 ): readonly AuthoringDraftSliceWrite[] {
   return Object.freeze(changedSlices.map((address) => Object.freeze({
     address,
-    encoded: encodeAuthoringDraftSliceForStorage(
-      address,
-      readAuthoringDraftSlice(proposedDraft, address),
-    ),
+    encoded: encodeSliceFromValidatedDraft(address, proposedDraft),
   })));
 }
 

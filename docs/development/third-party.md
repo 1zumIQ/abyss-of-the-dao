@@ -8,10 +8,10 @@ committed with this monorepo.
 
 ## Repository inventory
 
-The `daoyuan_third_party` array in
-[`setup-worktree.sh`](../../tooling/codex/setup-worktree.sh) owns the directory,
-clone URL and initial branch for each checkout below;
-[Script Review's SDK](#script-reviews-sdk) has its own entry there.
+The repository arrays in
+[`third-party.sh`](../../tooling/agent-environment/third-party.sh) own the
+clone URL and initial branch for each checkout below. Public Tavern fixtures,
+source-inspection references and private SDKs are separate groups.
 
 | Directory under `third-party/` | Upstream | Initial branch | Purpose |
 | --- | --- | --- | --- |
@@ -21,10 +21,9 @@ clone URL and initial branch for each checkout below;
 | `ST-Prompt-Template` | [zonde306/ST-Prompt-Template](https://github.com/zonde306/ST-Prompt-Template) | `main` | SillyTavern EJS template extension for dynamic prompts, character cards and World Info; reference for template processing and extension interactions. |
 | `TauriTavern` | [Darkatse/TauriTavern](https://github.com/Darkatse/TauriTavern) | `main` | Native desktop/mobile Tavern host for inspecting platform behavior and reproducing integrations locally. |
 
-The Daoyuan clone uses `git@github-new:YttriumCarbide/Daoyuan.git`; the local
-`github-new` SSH host alias must provide GitHub access. The other entries use
-HTTPS. Initial branches must exist upstream: local branches in another checkout
-are not copied into a new worktree.
+Every entry uses HTTPS; no machine-specific SSH alias is required. Initial
+branches must exist upstream: local branches in another checkout are not copied
+into a new worktree.
 
 These are moving upstream branches, not pinned commits. Existing checkouts may
 use a different branch or contain local changes. Record the actual commit and
@@ -32,42 +31,36 @@ host/extension versions when reporting a reproduction.
 
 ## Worktree initialization
 
-Run the shared setup from the monorepo root:
+The [standard bootstrap](../../README.md#local-development) clones the public
+SillyTavern and JS-Slash-Runner test fixtures. In a cloud session, run
+`pnpm bootstrap:cloud --with-fixtures` when you need them. To prepare every source-inspection
+checkout and attempt the optional private SDKs, run:
 
 ```bash
-bash tooling/codex/setup-worktree.sh
+bash tooling/agent-environment/third-party.sh --all
 ```
 
-The [Codex environment](../../.codex/environments/daoyuan.toml) runs this script
-for new worktrees. Claude's
-[`SessionStart` hook](../../tooling/codex/claude-session-start.sh), configured in
-[`.claude/settings.json`](../../.claude/settings.json), runs the same script once
-per fresh linked worktree. It skips the primary checkout and records successful
-initialization in the worktree's Git directory. Existing initialized worktrees
-need a manual rerun when the repository inventory changes.
+The command clones missing entries on their configured branches. It reuses
+existing checkouts without fetching, switching branches, resetting or
+overwriting local changes. Fix an existing checkout's missing or invalid Git
+metadata before retrying. It does not install dependencies inside third-party
+repositories or start their hosts.
 
-Setup clones missing entries with `git clone --single-branch --branch <branch>`.
-It reuses existing checkouts without fetching, switching branches, resetting or
-overwriting local changes. A directory that exists without the expected `.git`
-directory causes setup to fail; inspect or move that directory before retrying.
-The [`.worktreeinclude`](../../.worktreeinclude) file copies local configuration,
-while setup creates the third-party checkouts independently in each worktree.
+Claude Code runs the bootstrap in a new linked worktree from its
+`SessionStart` hook and, for Agent-tool subagents started with
+`isolation: "worktree"`, from its `SubagentStart` hook, whose `cwd` names the
+subagent's own worktree. Both go through
+`tooling/agent-environment/claude-session-start.sh`, which skips the primary
+checkout and shares one lock and success marker per worktree under
+`<git-dir>/daoyuan-agent-environment/`. A subagent start returns at once when
+that local worktree already has `session-start.success`. A remote subagent also
+checks the [cloud install marker](../operations/cloud-development.md#core-and-optional-toolchains).
+If setup is pending it waits for bootstrap before running. Other tools that create worktrees run
+`pnpm bootstrap` themselves.
 
-The command also installs the locked monorepo dependencies, initializes Husky,
-restores missing local runtime files from the primary checkout, uses Vercel
-link/environment-pull fallbacks when required local files are absent, ensures
-the configured Rust/WASM toolchain, and installs Playwright Chromium. It does
-not install dependencies inside these third-party repositories or start hosts.
-
-To add only the new extension checkout to an otherwise prepared worktree, run
-this while `third-party/ST-Prompt-Template` is absent:
-
-```bash
-mkdir -p third-party
-git clone --single-branch --branch main \
-  https://github.com/zonde306/ST-Prompt-Template.git \
-  third-party/ST-Prompt-Template
-```
+Platform worktree support may copy the explicit
+[`.worktreeinclude`](../../.worktreeinclude) entries; bootstrap never copies
+local environment files or pulls provider environments.
 
 Cloning ST-Prompt-Template does not install or enable it in a Tavern host. Follow
 its [upstream installation instructions](https://github.com/zonde306/ST-Prompt-Template#installation)
@@ -91,8 +84,8 @@ on its configured upstream branch, `git -C third-party/ST-Prompt-Template pull
 --ff-only` advances it without creating a merge commit. Preserve local work and
 follow the upstream repository's own setup/build instructions when running it.
 
-When adding another repository, update the setup array and this inventory
-together. Keep the documentation outside `third-party/` so the monorepo tracks
+When adding another repository, update the appropriate setup array and this
+inventory together. Keep the documentation outside `third-party/` so the monorepo tracks
 it, and keep generated DaoYuan data in its existing owning packages; see the
 [maintenance guide](../operations/maintenance.md).
 
@@ -104,9 +97,9 @@ tools live in the private
 repository, so changing them needs no Workshop deployment. Its
 [README](https://github.com/kyriwebblight/daoyuan-review-sdk#readme) covers its
 layout, its contract with Workshop and how to refresh its copies of these
-checkouts. Setup clones it to `third-party/daoyuan-review-sdk` with the GitHub
-CLI's credentials and logs a skip on a machine without access, because only
-publishing needs it. The copies stay private: JS-Slash-Runner is PolyForm
+checkouts. `third-party.sh --all` attempts to clone it with the GitHub CLI's
+credentials and logs a skip on a machine without access, because only publishing
+needs it. The copies stay private: JS-Slash-Runner is PolyForm
 Noncommercial 1.0.0, and the other three runtimes are AGPL-3.0.
 
 To release a change, publish its commit, which must be on the repository's `main`,
@@ -128,8 +121,8 @@ evaluation bar and builtin reference files live in the private
 [`kyriwebblight/daoyuan-wiki-sdk`](https://github.com/kyriwebblight/daoyuan-wiki-sdk)
 repository, released by commit like the review SDK. Its
 [README](https://github.com/kyriwebblight/daoyuan-wiki-sdk#readme) covers its
-layout and its contract with Workshop. Setup clones it to
-`third-party/daoyuan-wiki-sdk` under the same access rule. It stays private
+layout and its contract with Workshop. The optional command attempts to clone
+it to `third-party/daoyuan-wiki-sdk` under the same access rule. It stays private
 because `references/builtin/` carries the game's own content.
 
 `daoyuan wiki export-references` regenerates the reference tree in that

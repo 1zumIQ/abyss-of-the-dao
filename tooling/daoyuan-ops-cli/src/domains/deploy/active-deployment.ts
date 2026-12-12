@@ -2,6 +2,7 @@ import { blocked, failed } from '@daoyuan/cli/operation';
 import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
+import { fetchWithin, type Waiting } from '../../kernel/waiting';
 import type { WatchPaths } from './watch-paths';
 
 /**
@@ -80,7 +81,14 @@ export type DeploymentObservation = Readonly<{
 
 export type CloudflareFetch = typeof fetch;
 
-type Request = Readonly<{ credentials: CloudflareAccountCredentials; buildsApiToken: string; signal: AbortSignal; fetch?: CloudflareFetch }>;
+type Request = Readonly<{
+  credentials: CloudflareAccountCredentials;
+  buildsApiToken: string;
+  signal: AbortSignal;
+  fetch?: CloudflareFetch;
+  /** Runs the request deadline; tests pass a test clock. */
+  runner?: Waiting['runner'];
+}>;
 
 class CloudflareRequestError extends Error {
   constructor(message: string, readonly httpStatus: number, options?: ErrorOptions) {
@@ -93,16 +101,26 @@ async function get(path: string, request: Request): Promise<unknown> {
   // Builds uses its own user-scoped token, including version associations and build logs.
   const apiToken = path.startsWith('/builds/') ? request.buildsApiToken : request.credentials.apiToken;
   let response: Response;
+  let json: unknown;
   try {
-    response = await (request.fetch ?? fetch)(url, {
-      headers: { Authorization: `Bearer ${apiToken}`, Accept: 'application/json' },
-      redirect: 'error',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
-    });
+    // The deadline covers reading the body: a response whose body stalls is cut off with it.
+    ({ response, json } = await fetchWithin(async (signal) => {
+      const answer = await (request.fetch ?? fetch)(url, {
+        headers: { Authorization: `Bearer ${apiToken}`, Accept: 'application/json' },
+        redirect: 'error',
+        signal,
+      });
+      const read: unknown = await answer.json().catch((error: unknown) => {
+        // A body that is not JSON is judged by its status below; a read cut off by the deadline or the network is not.
+        if (error instanceof SyntaxError) return null;
+        throw error;
+      });
+      return { response: answer, json: read };
+    }, { signal: request.signal, timeoutMs: REQUEST_TIMEOUT_MS, waitedFor: `Cloudflare API ${path}`, runner: request.runner }));
   } catch (error) {
     throw failed(`Could not reach the Cloudflare API for ${path}`, { cause: error });
   }
-  const body = responseSchema.safeParse(await response.json().catch(() => null));
+  const body = responseSchema.safeParse(json);
   if (!response.ok || !body.success || !body.data.success) {
     const message = body.success ? body.data.errors?.map((error) => error.message).join('; ') : undefined;
     throw new CloudflareRequestError(`Cloudflare answered HTTP ${response.status} for ${path}${message ? `: ${message}` : ''}`, response.status);

@@ -6,7 +6,7 @@ import {
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import { prepareWorkshopDymodTavernProjection } from '@daoyuan/rules/tavern-projection';
 
-import type { AuthoringEntryFinding, RulesEntryKind } from './behavior';
+import { signedDocumentFacts, type AuthoringEntryFinding, type RulesEntryKind } from './behavior';
 
 export const ENTRY_RECURSION_ACTIVATION_FINDING_CODE = 'entry_recursion_activation_enabled';
 
@@ -28,17 +28,17 @@ export function entityRulesKind(
       }] : [];
     },
     signedDocument: {
-      parse(document, version) {
-        const parsed = workshopEntryContentSchemaAt(version, 'published', kind).safeParse(document);
-        if (!parsed.success) return { success: false, issues: parsed.error.issues };
-        const entry = { type: kind, content: parsed.data };
-        return {
-          success: true,
-          defaultEnabled: workshopEntryDefaultEnabled(entry),
-          localId: workshopEntryLocalId(entry),
-          imageUrls: parsed.data.images.map((image) => image.url),
-        };
-      },
+      ...signedDocumentFacts(
+        (version) => workshopEntryContentSchemaAt(version, 'published', kind),
+        (document) => {
+          const entry = { type: kind, content: document };
+          return {
+            defaultEnabled: workshopEntryDefaultEnabled(entry),
+            localId: workshopEntryLocalId(entry),
+            imageUrls: document.images.map((image) => image.url),
+          };
+        },
+      ),
       localIdIssue: {
         path: ['worldbook', 'id'],
         message: 'Worldbook numeric IDs must be unique across Worldbook and Character entries',

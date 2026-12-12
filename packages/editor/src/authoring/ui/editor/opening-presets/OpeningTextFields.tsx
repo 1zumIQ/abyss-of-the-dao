@@ -12,7 +12,7 @@ import {
   type ProtagonistFields,
 } from '@daoyuan/domain/opening/contracts';
 import type { ChangeEvent } from 'react';
-import { getCompanionFields, getProtagonistFields } from '@daoyuan/registry/domain/opening-preset-fields';
+import { getCompanionFields, getProtagonistFields } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 
 export function OpeningTextField({
   disabled, id, label, maxLength, onChange, optional = false, paragraph = false, value,

@@ -2,18 +2,19 @@
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
-import { openingValueLabel } from '@daoyuan/registry/domain/opening-preset-fields';
+import { openingValueLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import { uiMessages } from '@daoyuan/ui/messages';
 
 import { openingPresetContentSchema, type OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { getOpeningPresets } from '../../api/opening-presets';
 import { messages as authoringMessages } from '../../messages';
-import { DraftEditorProvider } from '../../state';
+import { DraftEditorProvider, WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from '../../state';
 import { AutosaveStatus } from '../AutosaveStatus';
 import { OpeningPresetsWorkspace } from './OpeningPresetsWorkspace';
 import { messages } from './messages';
@@ -43,18 +44,26 @@ let persisted: WorkshopAuthoringOpeningPresetsReadModelV1;
 let writes: Array<{ schemaVersion: number; data: { expectedRevision: number; openingPresets: Record<string, OpeningPresetContent>; openingPresetOrder: string[] } }>;
 let rejectSave = false;
 
+const clock = installEffectTestClock();
+
 function renderWorkspace(initial = empty, editable = true) {
   return render(
-    <DraftEditorProvider draftId={draftId} revision={initial.revision}>
-      <AutosaveStatus />
-      <OpeningPresetsWorkspace initial={initial} editable={editable} source={source} />
-    </DraftEditorProvider>,
+    <clock.Provider>
+      <DraftEditorProvider draftId={draftId} revision={initial.revision}>
+        <AutosaveStatus />
+        <OpeningPresetsWorkspace initial={initial} editable={editable} source={source} />
+      </DraftEditorProvider>
+    </clock.Provider>,
   );
+}
+
+async function waitForSaved() {
+  await waitFor(() => expect(screen.getByText(t('compactStateCopy.saved'))).toBeInTheDocument());
 }
 
 async function save() {
   fireEvent.click(screen.getByRole('button', { name: t('autosavestatus.saveChangesNow') }));
-  await waitFor(() => expect(screen.getByText(t('compactStateCopy.saved'))).toBeInTheDocument());
+  await waitForSaved();
 }
 
 function expand(key: keyof typeof messages.en) {
@@ -95,14 +104,16 @@ describe('OpeningPresetsWorkspace', () => {
     }));
   });
 
-  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it('switches between English and Chinese without changing user content', () => {
     render(<LocaleProvider>
       <LocaleControls />
-      <DraftEditorProvider draftId={draftId} revision={empty.revision}>
-        <OpeningPresetsWorkspace initial={empty} editable source={source} />
-      </DraftEditorProvider>
+      <clock.Provider>
+        <DraftEditorProvider draftId={draftId} revision={empty.revision}>
+          <OpeningPresetsWorkspace initial={empty} editable source={source} />
+        </DraftEditorProvider>
+      </clock.Provider>
     </LocaleProvider>);
     newCompleteOpening();
     fireEvent.change(textbox(t('presetName')), { target: { value: '青丘故事' } });
@@ -120,13 +131,12 @@ describe('OpeningPresetsWorkspace', () => {
 
   describe('a new complete opening', () => {
     async function createAndAutosave() {
-      vi.useFakeTimers();
       const mounted = renderWorkspace();
       newCompleteOpening();
       fireEvent.change(textbox(t('presetName')), { target: { value: '山门初遇' } });
       fireEvent.change(textbox(field('name')), { target: { value: '林青' } });
-      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-      vi.useRealTimers();
+      await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+      await waitForSaved();
       return mounted;
     }
 

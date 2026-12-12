@@ -1,3 +1,8 @@
+/**
+ * The injected timer pair that consumer sessions accepted before they took an
+ * Effect runner. It survives only as the type of their deprecated
+ * `scheduleTimeout` and `cancelTimeout` options; new callers pass a runner.
+ */
 export type TimeoutScheduler = (
   callback: () => void,
   delayMilliseconds: number,
@@ -6,12 +11,3 @@ export type TimeoutScheduler = (
 export type TimeoutCanceller = (
   handle: ReturnType<typeof setTimeout>,
 ) => void;
-
-export const scheduleGlobalTimeout: TimeoutScheduler = (
-  callback,
-  delayMilliseconds,
-) => globalThis.setTimeout(callback, delayMilliseconds);
-
-export const cancelGlobalTimeout: TimeoutCanceller = (handle) => {
-  globalThis.clearTimeout(handle);
-};

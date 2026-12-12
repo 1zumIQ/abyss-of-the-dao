@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import {
@@ -13,6 +14,7 @@ import {
   serializeFailure,
   transferFailurePhase,
 } from '@daoyuan/monitoring/failure-phase';
+import { runInvocation } from '@daoyuan/monitoring/invocation';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 afterEach(() => vi.restoreAllMocks());
@@ -31,12 +33,11 @@ describe('shared failure-phase diagnostics', () => {
 
   it('keeps the deepest synchronous phase and original error inside an async operation', async () => {
     const error = Object.freeze(new Error('private input'));
-    vi.spyOn(performance, 'now')
-      .mockReturnValueOnce(100).mockReturnValueOnce(103)
-      .mockReturnValueOnce(120).mockReturnValueOnce(140);
+    const readings = [100, 103, 120, 140];
+    const now = () => readings.shift()!;
     await expect(runFailurePhase('read', () => (
-      runFailurePhaseSync('decode', () => { throw error; })
-    ))).rejects.toBe(error);
+      runFailurePhaseSync('decode', () => { throw error; }, now)
+    ), now)).rejects.toBe(error);
     expect(readFailurePhase(error)).toEqual({ phase: 'decode', durationMs: 17 });
   });
 
@@ -109,6 +110,7 @@ describe('shared failure-phase diagnostics', () => {
           },
         },
       },
+      invocation: expect.any(Object),
     });
     expect(readRuntimeFailureFacts(new DOMException('aborted', 'AbortError'))).toMatchObject({
       errorType: 'AbortError', exception: { name: 'AbortError', message: 'aborted' },
@@ -116,7 +118,20 @@ describe('shared failure-phase diagnostics', () => {
     expect(readRuntimeFailureFacts(Object.assign(new Error('x'), { name: 'ProviderError' })).errorType)
       .toBe('ProviderError');
     expect(readRuntimeFailureFacts('timeout')).toEqual({
-      errorType: 'non_error', exception: { name: 'string', message: 'timeout' },
+      errorType: 'non_error', exception: { name: 'string', message: 'timeout' }, invocation: expect.any(Object),
+    });
+  });
+
+  it('names the invocation and the isolate a failure happened in', async () => {
+    const facts = await runInvocation(
+      { trigger: 'queue', operation: 'registry_metadata_delivery', workItemId: 'message-1' },
+      async () => readRuntimeFailureFacts(new Error('failed')),
+    );
+    expect(facts.invocation).toMatchObject({
+      isolateId: expect.stringMatching(/^[0-9a-f]{16}$/u),
+      trigger: 'queue',
+      operation: 'registry_metadata_delivery',
+      workItemId: 'message-1',
     });
   });
 
@@ -190,6 +205,31 @@ describe('shared failure-phase diagnostics', () => {
       name: 'Error', message, stack: error.stack,
       properties: { query: 'lookup', params: ['diagnostic context'] },
     });
+  });
+
+  it('records a Zod error by its issues once, without Zod internals or the parsed input', () => {
+    const parsed = z.strictObject({ runId: z.uuid(), attempt: z.string() })
+      .safeParse({ runId: 'private-input-value', attempt: 7, extra: true }, { reportInput: true });
+    const error = new Error('Workflow input is invalid', { cause: parsed.error });
+
+    const serialized = serializeFailure(error);
+
+    expect(serialized.cause).toEqual({
+      name: 'ZodError',
+      message: '3 issues',
+      stack: expect.stringMatching(/^ZodError: 3 issues\n/u),
+      properties: {
+        issues: [
+          { path: ['runId'], code: 'invalid_format', message: expect.any(String) },
+          { path: ['attempt'], code: 'invalid_type', expected: 'string', message: expect.any(String) },
+          { path: [], code: 'unrecognized_keys', message: expect.any(String) },
+        ],
+      },
+    });
+    const logged = JSON.stringify(serialized);
+    expect(logged.split('invalid_format')).toHaveLength(2);
+    expect(logged).not.toContain('_zod');
+    expect(logged).not.toContain('private-input-value');
   });
 
   it('bounds circular causes and serializes primitive throws', () => {

@@ -1,5 +1,6 @@
-import { rm, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { formatCloudflareDevelopmentVariables } from './cloudflare-environment';
 
@@ -13,45 +14,22 @@ function preserveCleanupOnTermination(): () => void {
   };
 }
 
-export async function withCloudflareDevelopmentVariables<T>(
-  projectRoot: string,
-  environment: Readonly<Record<string, string | undefined>>,
-  action: () => Promise<T>,
-): Promise<T> {
-  return withCloudflareDevelopmentVariablesFile(
-    resolve(projectRoot, '.dev.vars'),
-    environment,
-    action,
-  );
-}
+export const WORKSHOP_DEVELOPMENT_CONFIG_PATH_VARIABLE = 'DAOYUAN_WORKSHOP_DEVELOPMENT_CONFIG_PATH';
 
-export async function withCloudflareDevelopmentVariablesFile<T>(
-  devVarsPath: string,
+export async function withCloudflareDevelopmentVariables<T>(
   environment: Readonly<Record<string, string | undefined>>,
-  action: () => Promise<T>,
+  action: (configPath: string) => Promise<T>,
 ): Promise<T> {
+  const directory = await mkdtemp(join(tmpdir(), 'daoyuan-workshop-runtime-'));
   const restoreSignalHandling = preserveCleanupOnTermination();
   try {
     await writeFile(
-      devVarsPath,
+      join(directory, '.dev.vars'),
       formatCloudflareDevelopmentVariables(environment),
-      { encoding: 'utf8', flag: 'wx', mode: 0o600 },
+      { encoding: 'utf8', mode: 0o600 },
     );
-  } catch (error) {
-    restoreSignalHandling();
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new Error(
-        'Workshop Cloudflare development refuses to overwrite an existing .dev.vars',
-        { cause: error },
-      );
-    }
-    throw error;
-  }
-
-  try {
-    return await action();
+    return await action(join(directory, 'wrangler.json'));
   } finally {
-    await rm(devVarsPath, { force: true });
-    restoreSignalHandling();
+    await rm(directory, { recursive: true, force: true }).finally(restoreSignalHandling);
   }
 }

@@ -1,3 +1,5 @@
+import { manifestComponent } from '../../testing/card';
+import { tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -189,25 +191,12 @@ function workerRegex(
   index: number,
   replaceString: string,
 ): WorkshopTavernRegexV1 {
-  return {
+  return tavernRegex({
     id: `01890d57-02d8-4cc1-98a1-${String(index + 1).padStart(12, '0')}`,
     scriptName: `Worker pool ${index + 1}`,
-    enabled: true,
     findRegex: `WORKER_POOL_${index + 1}`,
     replaceString,
-    trimStrings: [],
-    source: {
-      userInput: true,
-      aiOutput: false,
-      slashCommand: false,
-      worldInfo: false,
-      reasoning: false,
-    },
-    destination: { display: false, prompt: true },
-    runOnEdit: false,
-    minDepth: null,
-    maxDepth: null,
-  };
+  });
 }
 
 async function tavernRegexObservableHash(
@@ -286,39 +275,28 @@ async function customRegexCardFixture(): Promise<Readonly<{
       aliases: [],
       contentHash: `sha256:${'f'.repeat(64)}`,
     },
-    components: [{
+    components: [manifestComponent({
       id: 'daoyuan.core',
       displayName: '道源核心',
-      description: '',
       required: true,
-      memberEntryIds: [],
-      dependencies: {},
-      conflicts: {},
-    }, {
+    }), manifestComponent({
       id: reviewed.componentIds.legacy,
       displayName: 'Source pools',
-      description: '',
-      required: false,
       memberEntryIds: sourceEntries.map(({ entryId }) => entryId),
       dependencies: { 'daoyuan.core': '^5.2.0' },
       conflicts: { [reviewed.componentIds.workshop]: '^5.2.0' },
-    }, {
+    }), manifestComponent({
       id: reviewed.componentIds.workshop,
       displayName: 'Workshop pools',
-      description: '',
-      required: false,
       memberEntryIds: generatedEntries.map(({ entryId }) => entryId),
       dependencies: { 'daoyuan.core': '^5.2.0' },
       conflicts: { [reviewed.componentIds.legacy]: '^5.2.0' },
-    }, {
+    }), manifestComponent({
       id: unrelatedComponentId,
       displayName: 'Unrelated Regex',
-      description: '',
-      required: false,
       memberEntryIds: [unrelatedEntryId],
       dependencies: { 'daoyuan.core': '^5.2.0' },
-      conflicts: {},
-    }],
+    })],
     entries: [...sourceEntries, ...generatedEntries, unrelatedEntry],
   };
   return {
@@ -338,42 +316,19 @@ async function customRegexCardFixture(): Promise<Readonly<{
 function customRegexSnapshotBytes(
   card: Awaited<ReturnType<typeof customRegexCardFixture>>,
   snapshotId: string,
+  modifiedEntryEnabled?: boolean,
 ): Uint8Array {
   return encodeWorkshopTavernSnapshotBytesV1({
+    ...emptyTavernSnapshot(),
     snapshotId,
     cardName: card.manifest.source.formalName,
-    installation: null,
-    componentSelection: null,
-    worldbookEntries: [],
     regexes: card.regexes.map((regex, index) => ({
       sourceId: `worker-regex-source-${index + 1}`,
       managed: null,
-      regex,
+      regex: modifiedEntryEnabled !== undefined && regex.id === card.modifiedEntryId
+        ? { ...regex, enabled: modifiedEntryEnabled }
+        : regex,
     })),
-    externalRegexes: [],
-    coverage: {
-      primaryWorldbook: true,
-      managedWorldbooks: true,
-      characterRegexes: true,
-      globalRegexes: true,
-      presetRegexes: true,
-      runtime: true,
-      extensions: true,
-      regexExecution: true,
-    },
-    environment: {
-      runtime: {
-        sillyTavernVersion: '1.18.0',
-        tavernHelperVersion: '4.8.19',
-      },
-      regexExecution: {
-        extensionEnabled: true,
-        characterAllowed: true,
-        activePreset: null,
-      },
-      extensions: [],
-    },
-    diagnostics: [],
   });
 }
 
@@ -507,7 +462,7 @@ async function installedPackageTavernSnapshotBytes(
                 regexId,
                 packageEnabled,
               )
-            : {
+            : tavernRegex({
                 id: regexId,
                 scriptName: marker,
                 enabled: packageEnabled,
@@ -517,48 +472,27 @@ async function installedPackageTavernSnapshotBytes(
                 replaceString: packageIndex === 0
                   ? 'LOCALLY_MODIFIED_PACKAGE_REGEX_BODY'
                   : `LOCALLY_MODIFIED_PACKAGE_REGEX_BODY_${packageIndex + 1}`,
-                trimStrings: [],
-                source: {
-                  userInput: true,
-                  aiOutput: false,
-                  slashCommand: false,
-                  worldInfo: false,
-                  reasoning: false,
-                },
                 destination: { display: false, prompt: false },
-                runOnEdit: false,
-                minDepth: null,
-                maxDepth: null,
-              },
+              }),
         }, ...(hasUnrecognizedLedgerEntry
           ? [{
               sourceId: `worker-unrecognized-package-regex-${packageIndex + 1}`,
               managed: null,
-              regex: {
+              regex: tavernRegex({
                 id: unrecognizedRegexId,
                 scriptName: 'Workshop marker removed by user',
                 enabled: packageEnabled,
                 findRegex: `unrecognized-fixture-${packageIndex + 1}`,
                 replaceString: `UNRECOGNIZED_PACKAGE_REGEX_BODY_${packageIndex + 1}`,
-                trimStrings: [],
-                source: {
-                  userInput: true,
-                  aiOutput: false,
-                  slashCommand: false,
-                  worldInfo: false,
-                  reasoning: false,
-                },
                 destination: { display: false, prompt: false },
-                runOnEdit: false,
-                minDepth: null,
-                maxDepth: null,
-              },
+              }),
             }]
           : [])],
       });
     },
   ));
   return encodeWorkshopTavernSnapshotBytesV1({
+    ...emptyTavernSnapshot(),
     snapshotId,
     cardName,
     installation: ledgerBound
@@ -585,7 +519,6 @@ async function installedPackageTavernSnapshotBytes(
       cardManifestHash: `sha256:${'a'.repeat(64)}`,
       selectedComponentIds: [card.unrelatedComponentId],
     },
-    worldbookEntries: [],
     regexes: [...card.regexes.map((regex, index) => ({
       sourceId: `worker-regex-source-${index + 1}`,
       managed: null,
@@ -593,29 +526,6 @@ async function installedPackageTavernSnapshotBytes(
     })), ...fixturePackages
       .filter(({ packageIndex }) => physicalPackageIndexes.has(packageIndex))
       .flatMap(({ contents }) => contents)],
-    externalRegexes: [],
-    coverage: {
-      primaryWorldbook: true,
-      managedWorldbooks: true,
-      characterRegexes: true,
-      globalRegexes: true,
-      presetRegexes: true,
-      runtime: true,
-      extensions: true,
-      regexExecution: true,
-    },
-    environment: {
-      runtime: {
-        sillyTavernVersion: '1.18.0',
-        tavernHelperVersion: '4.8.19',
-      },
-      regexExecution: {
-        extensionEnabled: true,
-        characterAllowed: true,
-        activePreset: null,
-      },
-      extensions: [],
-    },
     diagnostics: (
       options.unrecognizedLedgerEntryPackageIndex !== undefined
       || options.physicalRelease !== undefined
@@ -843,15 +753,12 @@ async function createSignedFixture(
         aliases: [],
         contentHash: `sha256:${'f'.repeat(64)}`,
       },
-      components: [{
+      components: [manifestComponent({
         id: 'daoyuan.core',
         displayName: '道源核心',
-        description: '',
         required: true,
         memberEntryIds: ['daoyuan.worldbook.core_lore'],
-        dependencies: {},
-        conflicts: {},
-      }],
+      })],
       entries: [{
         entryId: 'daoyuan.worldbook.core_lore',
         kind: 'worldbook',
@@ -1227,6 +1134,14 @@ async function commitProposalReleaseDocuments(
     documents: documentsFor(plan),
   });
   return { plan, responses: completion, state: finalState(completion) } as const;
+}
+
+async function bootRegexWorker(packageCount = 1) {
+  const card = await customRegexCardFixture();
+  const fixture = await createSignedFixture(packageCount, '', false, card.manifest);
+  const harness = createHarness({ fixture, resolverKernel });
+  await harness.bootstrap();
+  return { card, fixture, harness };
 }
 
 async function prepareInstalledPackageUpdate(
@@ -2453,10 +2368,7 @@ describe('Workshop preview Worker runtime', () => {
   });
 
   it('creates a ledger-bound removal plan for an unsupported Tavern card', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(1, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
+    const { card, fixture, harness } = await bootRegexWorker();
     const snapshotId = 'snapshot_unsupported_package_removal';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -2559,10 +2471,7 @@ describe('Workshop preview Worker runtime', () => {
   });
 
   it('rejects unsupported removal while a retained package is changing', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(2, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
+    const { card, fixture, harness } = await bootRegexWorker(2);
     const snapshotId = 'snapshot_unsupported_mixed_package_change';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -2669,10 +2578,7 @@ describe('Workshop preview Worker runtime', () => {
   });
 
   it('cancels an uninstall without changing the captured package switch', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(1, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
+    const { card, fixture, harness } = await bootRegexWorker();
     const snapshotId = 'snapshot_cancel_package_removal';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -2980,13 +2886,9 @@ describe('Workshop preview Worker runtime', () => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
     const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      ...emptyTavernSnapshot(),
       snapshotId: 'snapshot_0123456789',
       cardName: 'Character',
-      installation: null,
-      componentSelection: null,
-      worldbookEntries: [],
-      regexes: [],
-      externalRegexes: [],
       coverage: {
         primaryWorldbook: true,
         managedWorldbooks: true,
@@ -3011,7 +2913,6 @@ describe('Workshop preview Worker runtime', () => {
           : null,
         extensions: [],
       },
-      diagnostics: [],
     });
 
     const imported = await harness.send({
@@ -3032,23 +2933,9 @@ describe('Workshop preview Worker runtime', () => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
     const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      ...emptyTavernSnapshot(),
       snapshotId: 'snapshot_inner_0123456789',
       cardName: 'Character',
-      installation: null,
-      componentSelection: null,
-      worldbookEntries: [],
-      regexes: [],
-      externalRegexes: [],
-      coverage: {
-        primaryWorldbook: true,
-        managedWorldbooks: true,
-        characterRegexes: true,
-        globalRegexes: true,
-        presetRegexes: true,
-        runtime: true,
-        extensions: true,
-        regexExecution: true,
-      },
       environment: {
         runtime: null,
         regexExecution: {
@@ -3058,7 +2945,6 @@ describe('Workshop preview Worker runtime', () => {
         },
         extensions: [],
       },
-      diagnostics: [],
     });
 
     const rejected = await harness.send({
@@ -3074,10 +2960,7 @@ describe('Workshop preview Worker runtime', () => {
   });
 
   it('resolves ordinary component membership while keeping entry switches direct', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(1, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
+    const { card, harness } = await bootRegexWorker();
     const snapshotId = 'snapshot_component_membership';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -3148,55 +3031,20 @@ describe('Workshop preview Worker runtime', () => {
     expect(finalState(switched).undoDepth).toBe(1);
   });
 
-  it('imports one locally modified reviewed Regex without blocking unrelated checks', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(1, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
+  async function importModifiedRegexCard() {
+    const { card, harness } = await bootRegexWorker();
     const snapshotId = 'snapshot_custom_regex';
-    const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
-      snapshotId,
-      cardName: card.manifest.source.formalName,
-      installation: null,
-      componentSelection: null,
-      worldbookEntries: [],
-      regexes: card.regexes.map((regex, index) => ({
-        sourceId: `worker-regex-source-${index + 1}`,
-        managed: null,
-        regex,
-      })),
-      externalRegexes: [],
-      coverage: {
-        primaryWorldbook: true,
-        managedWorldbooks: true,
-        characterRegexes: true,
-        globalRegexes: true,
-        presetRegexes: true,
-        runtime: true,
-        extensions: true,
-        regexExecution: true,
-      },
-      environment: {
-        runtime: {
-          sillyTavernVersion: '1.18.0',
-          tavernHelperVersion: '4.8.19',
-        },
-        regexExecution: {
-          extensionEnabled: true,
-          characterAllowed: true,
-          activePreset: null,
-        },
-        extensions: [],
-      },
-      diagnostics: [],
-    });
-
     const imported = await harness.send({
       kind: 'import-tavern-snapshot',
       snapshotId,
-      snapshotBytes,
+      snapshotBytes: customRegexSnapshotBytes(card, snapshotId),
     });
 
+    return { harness, card, imported };
+  }
+
+  it('imports a modified reviewed Regex as editable with a warning', async () => {
+    const { harness, card, imported } = await importModifiedRegexCard();
     expect(imported).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'error' }),
     ]));
@@ -3234,7 +3082,10 @@ describe('Workshop preview Worker runtime', () => {
         }),
       }),
     );
+  });
 
+  async function disableModifiedRegex() {
+    const { harness, card } = await importModifiedRegexCard();
     const checking = await harness.send({
       kind: 'apply-direct-switch',
       action: {
@@ -3244,7 +3095,11 @@ describe('Workshop preview Worker runtime', () => {
         enabled: false,
       },
     });
-    const locallyEdited = finalState(checking);
+    return { harness, card, locallyEdited: finalState(checking) };
+  }
+
+  it('checks a local Regex edit and retains unrelated dependency edges', async () => {
+    const { harness, card, locallyEdited } = await disableModifiedRegex();
     expect(locallyEdited.projection.graph.verdict).toMatchObject({
       status: 'no-verdict',
       diagnosticCodes: expect.arrayContaining([
@@ -3299,50 +3154,16 @@ describe('Workshop preview Worker runtime', () => {
       sourceNodeId: unrelated?.nodeId,
       targetNodeId: core?.nodeId,
     }));
+  });
 
+  it('resets a modified Regex switch against a freshly imported applied baseline', async () => {
+    const { harness, card } = await disableModifiedRegex();
+    await commitProposalReleaseDocuments(harness, await harness.send({ kind: 'repair' }));
     const appliedSnapshotId = 'snapshot_custom_regex_applied';
-    const appliedSnapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
-      snapshotId: appliedSnapshotId,
-      cardName: card.manifest.source.formalName,
-      installation: null,
-      componentSelection: null,
-      worldbookEntries: [],
-      regexes: card.regexes.map((regex, index) => ({
-        sourceId: `worker-regex-source-${index + 1}`,
-        managed: null,
-        regex: regex.id === card.modifiedEntryId
-          ? { ...regex, enabled: false }
-          : regex,
-      })),
-      externalRegexes: [],
-      coverage: {
-        primaryWorldbook: true,
-        managedWorldbooks: true,
-        characterRegexes: true,
-        globalRegexes: true,
-        presetRegexes: true,
-        runtime: true,
-        extensions: true,
-        regexExecution: true,
-      },
-      environment: {
-        runtime: {
-          sillyTavernVersion: '1.18.0',
-          tavernHelperVersion: '4.8.19',
-        },
-        regexExecution: {
-          extensionEnabled: true,
-          characterAllowed: true,
-          activePreset: null,
-        },
-        extensions: [],
-      },
-      diagnostics: [],
-    });
     const appliedBaseline = await harness.send({
       kind: 'import-tavern-snapshot',
       snapshotId: appliedSnapshotId,
-      snapshotBytes: appliedSnapshotBytes,
+      snapshotBytes: customRegexSnapshotBytes(card, appliedSnapshotId, false),
     });
     expect(appliedBaseline).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'error' }),
@@ -3351,15 +3172,7 @@ describe('Workshop preview Worker runtime', () => {
     const appliedActualPlanning = await harness.send({
       kind: 'prepare-actual-release-documents',
     });
-    const appliedActualPlan = appliedActualPlanning.find(
-      ({ kind }) => kind === 'release-document-fetch-plan',
-    );
-    if (
-      !appliedActualPlan
-      || appliedActualPlan.kind !== 'release-document-fetch-plan'
-    ) {
-      throw new TypeError('Expected the applied snapshot hydration plan');
-    }
+    const appliedActualPlan = releaseDocumentFetchPlan(appliedActualPlanning);
     expect(appliedActualPlan.resources).toEqual([]);
     await harness.send({
       kind: 'complete-actual-release-documents',
@@ -3568,10 +3381,7 @@ describe('Workshop preview Worker runtime', () => {
   });
 
   it('carries Worker-owned package body provenance into Tavern planning', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(1, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
+    const { card, fixture, harness } = await bootRegexWorker();
     const snapshotId = 'snapshot_installed_package_body';
     const imported = await harness.send({
       kind: 'import-tavern-snapshot',
@@ -3655,133 +3465,60 @@ describe('Workshop preview Worker runtime', () => {
     expect(restored.releaseDocuments).toHaveLength(1);
   });
 
-  it('blocks checks passed when the apply plan rejects the Ledger release', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(1, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
-    const snapshotId = 'snapshot_ledger_release_document_mismatch';
+  it.each([
+    {
+      reason: 'release-identity-conflict',
+      snapshotId: 'snapshot_ledger_release_document_mismatch',
+      ledger: { ledgerReleaseDocumentSha256: 'f'.repeat(64) },
+      diagnostic: 'TAVERN_APPLY_PLAN_INVALID',
+      details: [{
+        kind: 'tavern-apply-rejection', reason: 'release-identity-conflict',
+        code: 'WORKSHOP_TAVERN_APPLY_PLAN_RELEASE_IDENTITY_CONFLICT', packageId, entryId: null,
+      }],
+    },
+    {
+      reason: 'unrecorded-regex-not-signed',
+      snapshotId: 'snapshot_unrecorded_regex_edited',
+      ledger: { ledgerRegexId: '00000000-0000-4000-8000-000000000098' },
+      diagnostic: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
+      details: [{
+        kind: 'tavern-apply-rejection', reason: 'unrecorded-regex-not-signed',
+        code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNRECORDED_REGEX_NOT_SIGNED', packageId, entryId,
+      }, {
+        kind: 'tavern-apply-evidence', fact: expect.objectContaining({ type: 'ledger-regex' }),
+      }, {
+        kind: 'tavern-apply-evidence', fact: expect.objectContaining({ type: 'observed-regex' }),
+      }],
+    },
+  ] as const)('blocks Tavern apply with $reason', async ({ reason, snapshotId, ledger, diagnostic, details }) => {
+    const { card, fixture, harness } = await bootRegexWorker();
     await harness.send({
-      kind: 'import-tavern-snapshot',
-      snapshotId,
+      kind: 'import-tavern-snapshot', snapshotId,
       snapshotBytes: await installedPackageTavernSnapshotBytes(
-        card,
-        fixture,
-        snapshotId,
-        card.manifest.source.formalName,
-        true,
-        [0],
-        { ledgerReleaseDocumentSha256: 'f'.repeat(64) },
+        card, fixture, snapshotId, card.manifest.source.formalName, true, [0], ledger,
       ),
     });
-    const actualPlan = releaseDocumentFetchPlan(await harness.send({
-      kind: 'prepare-actual-release-documents',
-    }));
+    const actualPlan = releaseDocumentFetchPlan(await harness.send({ kind: 'prepare-actual-release-documents' }));
     await harness.send({
-      kind: 'complete-actual-release-documents',
-      requestId: actualPlan.requestId,
+      kind: 'complete-actual-release-documents', requestId: actualPlan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
-    await harness.send({
-      kind: 'apply-direct-switch',
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'package', id: packageId },
-        entryId,
-        enabled: false,
-      },
-    });
-    const { plan: checkPlan, state: checked } = await commitProposalReleaseDocuments(
-      harness,
-      await harness.send({ kind: 'repair' }),
-    );
-    expect(checkPlan).toBeNull();
-
+    if (reason === 'release-identity-conflict') {
+      await harness.send({
+        kind: 'apply-direct-switch',
+        action: { kind: 'set-entry-enabled', owner: { kind: 'package', id: packageId }, entryId, enabled: false },
+      });
+    }
+    const { plan, state: checked } = await commitProposalReleaseDocuments(harness, await harness.send({ kind: 'repair' }));
+    expect(plan).toBeNull();
     expect(checked.projection.graph.verdict).toMatchObject({
-      status: 'verdict',
-      verdict: 'invalid',
-      diagnosticCodes: expect.arrayContaining(['TAVERN_APPLY_PLAN_INVALID']),
+      status: 'verdict', verdict: 'invalid', diagnosticCodes: expect.arrayContaining([diagnostic]),
     });
-    expect(checked.projection.graph.verdict.diagnosticCodes)
-      .not.toContain('TAVERN_APPLY_SOURCE_UNVERIFIED');
+    if (reason === 'release-identity-conflict') {
+      expect(checked.projection.graph.verdict.diagnosticCodes).not.toContain('TAVERN_APPLY_SOURCE_UNVERIFIED');
+    }
     expect(checked.projection.overlay).toMatchObject({
-      state: 'blocked',
-      items: expect.arrayContaining([expect.objectContaining({
-        code: 'TAVERN_APPLY_PLAN_INVALID',
-        severity: 'blocked',
-        details: [{
-          kind: 'tavern-apply-rejection',
-          reason: 'release-identity-conflict',
-          code: 'WORKSHOP_TAVERN_APPLY_PLAN_RELEASE_IDENTITY_CONFLICT',
-          packageId,
-          entryId: null,
-        }],
-      })]),
-    });
-    expect(checked.projection.capabilities.tavernApply).toBeNull();
-    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
-      expect.objectContaining({ type: 'error', code: 'not-valid' }),
-    );
-  });
-
-  it('blocks checks passed when an unrecorded Regex body is not signed', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(1, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
-    const snapshotId = 'snapshot_unrecorded_regex_edited';
-    await harness.send({
-      kind: 'import-tavern-snapshot',
-      snapshotId,
-      snapshotBytes: await installedPackageTavernSnapshotBytes(
-        card,
-        fixture,
-        snapshotId,
-        card.manifest.source.formalName,
-        true,
-        [0],
-        { ledgerRegexId: '00000000-0000-4000-8000-000000000098' },
-      ),
-    });
-    const actualPlan = releaseDocumentFetchPlan(await harness.send({
-      kind: 'prepare-actual-release-documents',
-    }));
-    await harness.send({
-      kind: 'complete-actual-release-documents',
-      requestId: actualPlan.requestId,
-      documents: [{ bytes: fixture.releaseDocumentBytes }],
-    });
-    const { plan: checkPlan, state: checked } = await commitProposalReleaseDocuments(
-      harness,
-      await harness.send({ kind: 'repair' }),
-    );
-    expect(checkPlan).toBeNull();
-
-    expect(checked.projection.graph.verdict).toMatchObject({
-      status: 'verdict',
-      verdict: 'invalid',
-      diagnosticCodes: expect.arrayContaining(['TAVERN_APPLY_SOURCE_UNVERIFIED']),
-    });
-    expect(checked.projection.overlay).toMatchObject({
-      state: 'blocked',
-      items: expect.arrayContaining([expect.objectContaining({
-        code: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
-        severity: 'blocked',
-        details: [{
-          kind: 'tavern-apply-rejection',
-          reason: 'unrecorded-regex-not-signed',
-          code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNRECORDED_REGEX_NOT_SIGNED',
-          packageId,
-          entryId,
-        }, {
-          // The overlay shows the compared IDs beside the reason.
-          kind: 'tavern-apply-evidence',
-          fact: expect.objectContaining({ type: 'ledger-regex' }),
-        }, {
-          kind: 'tavern-apply-evidence',
-          fact: expect.objectContaining({ type: 'observed-regex' }),
-        }],
-      })]),
+      state: 'blocked', items: expect.arrayContaining([expect.objectContaining({ code: diagnostic, severity: 'blocked', details })]),
     });
     expect(checked.projection.capabilities.tavernApply).toBeNull();
     expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
@@ -3917,10 +3654,7 @@ describe('Workshop preview Worker runtime', () => {
   });
 
   it('hydrates an unrecorded physical source in the actual batch and shows its cleanup', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(3, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
+    const { card, fixture, harness } = await bootRegexWorker(3);
     const snapshotId = 'snapshot_partial_source_evidence';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -4070,10 +3804,7 @@ describe('Workshop preview Worker runtime', () => {
   );
 
   it('reuses an unrecorded physical release across install and removal intents', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(2, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
+    const { card, fixture, harness } = await bootRegexWorker(2);
     const snapshotId = 'snapshot_interrupted_second_install';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -4148,10 +3879,7 @@ describe('Workshop preview Worker runtime', () => {
   });
 
   it('retains actual ReleaseDocuments while an unmanaged package is removed from the proposal', async () => {
-    const card = await customRegexCardFixture();
-    const fixture = await createSignedFixture(1, '', false, card.manifest);
-    const harness = createHarness({ fixture, resolverKernel });
-    await harness.bootstrap();
+    const { card, fixture, harness } = await bootRegexWorker();
     const snapshotId = 'snapshot_unmanaged_package_removal';
     await harness.send({
       kind: 'import-tavern-snapshot',

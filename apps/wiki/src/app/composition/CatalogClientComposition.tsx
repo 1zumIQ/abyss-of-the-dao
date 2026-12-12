@@ -5,7 +5,9 @@ import { ApplauseProvider } from '@daoyuan/applause/client/provider';
 import type { ApplauseActionButtonComponent } from '@daoyuan/applause/client/ui-dependencies';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { CharacterActionButton } from '@/features/preferences/CharacterActionButton';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import { useToast } from '@daoyuan/ui/toast';
+import { isWikiBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import { WikiImageAdapterProvider } from '@/platform/image/client';
 import { AuthClientComposition } from './AuthClientComposition';
 import { SharingClientComposition } from './SharingClientComposition';
@@ -19,6 +21,8 @@ export function CatalogClientComposition({ children }: { children: ReactNode }) 
   }, [showToast]);
 
   return (
+    // Failure surfaces below offer the per-failure send only where this deployment reports.
+    <DiagnosticsUploadAvailability available={isWikiBrowserReportingAvailable()}>
     <WikiImageAdapterProvider>
       <WikiCatalogDataProvider>
         <ApplauseProvider
@@ -33,5 +37,6 @@ export function CatalogClientComposition({ children }: { children: ReactNode }) 
         </ApplauseProvider>
       </WikiCatalogDataProvider>
     </WikiImageAdapterProvider>
+    </DiagnosticsUploadAvailability>
   );
 }

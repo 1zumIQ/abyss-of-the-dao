@@ -9,27 +9,24 @@ const manifestPath = resolve(
 );
 
 const vinextPatchManifestSchema = z.object({
-  schemaVersion: z.literal(21),
-  data: z.object({
-    package: z.literal('vinext'),
-    packageVersion: z.literal('1.4.7'),
-    capabilities: z.tuple([
-      z.literal('mounted-slot-prefetch-compatibility'),
-      z.literal('prefetch-interception-context'),
-      z.literal('route-group-interception-ownership'),
-      z.literal('active-request-scope-exit'),
-      z.literal('explicit-route-provider-cache-policy'),
-      z.literal('request-interception-cache-identity'),
-      z.literal('encoded-route-handler-cache-identity'),
-      z.literal('locale-independent-client-state'),
-      z.literal('optimistic-loading-route-identity'),
-      z.literal('empty-slot-cache-context'),
-      z.literal('external-history-restore-url-state'),
-      z.literal('contextual-loading-shell-cache-bypass'),
-      z.literal('request-owned-module-loads'),
-      z.literal('navigation-signal-tracing'),
-    ]),
-  }),
+  package: z.literal('vinext'),
+  packageVersion: z.literal('1.4.8'),
+  capabilities: z.tuple([
+    z.literal('mounted-slot-prefetch-compatibility'),
+    z.literal('prefetch-interception-context'),
+    z.literal('route-group-interception-ownership'),
+    z.literal('active-request-scope-exit'),
+    z.literal('explicit-route-provider-cache-policy'),
+    z.literal('request-interception-cache-identity'),
+    z.literal('encoded-route-handler-cache-identity'),
+    z.literal('locale-independent-client-state'),
+    z.literal('optimistic-loading-route-identity'),
+    z.literal('empty-slot-cache-context'),
+    z.literal('external-history-restore-url-state'),
+    z.literal('contextual-loading-shell-cache-bypass'),
+    z.literal('request-owned-module-loads'),
+    z.literal('navigation-signal-tracing'),
+  ]),
 });
 
 function patchContractError(reason: string, cause?: unknown) {
@@ -63,7 +60,7 @@ export async function verifyVinextPatches(
   if (!result.success) {
     throw patchContractError('the capability manifest is incompatible', result.error);
   }
-  return result.data.data;
+  return result.data;
 }
 
 if (

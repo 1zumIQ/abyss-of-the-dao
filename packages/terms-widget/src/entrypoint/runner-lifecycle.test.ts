@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostEventListener } from '@daoyuan/tavern-runtime/host-operations';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { loadTermWidget } from './loader-core';
 import type { TavernBridge } from './runtime';
 
@@ -29,13 +31,13 @@ function events() {
   };
 }
 
-function runner(scriptId: string, bridge?: TavernBridge) {
+function runner(scriptId: string, bridge?: TavernBridge, timers?: TimerPort) {
   const frame = document.createElement('iframe');
   frame.name = scriptId;
   document.body.append(frame);
   const sourceWindow = frame.contentWindow!;
   Object.assign(sourceWindow, bridge);
-  const installed = loadTermWidget({ sourceWindow, runtimeUrl });
+  const installed = loadTermWidget({ sourceWindow, runtimeUrl, timers });
   return {
     installed,
     hide(persisted = false) {
@@ -56,7 +58,6 @@ describe('default Wiki widget runner ownership', () => {
     window.DaoYuanTermWidget.uninstall();
     document.body.replaceChildren();
     vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 
   it('gives an older runtime its runner bridge if it replaces the current window API', async () => {
@@ -132,15 +133,16 @@ describe('default Wiki widget runner ownership', () => {
   });
 
   it('aborts the index read and releases the deadline when the last waiter leaves', async () => {
-    vi.useFakeTimers();
+    const clock = createVirtualTimers();
     const fetchIndex = vi.fn((_url: unknown, _options: RequestInit) => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchIndex);
-    const only = runner('global');
-    await Promise.resolve();
+    const only = runner('global', undefined, clock.port);
+    await vi.waitFor(() => expect(fetchIndex).toHaveBeenCalledOnce());
+    expect(clock.pending()).toBe(1);
     only.hide();
     expect(fetchIndex.mock.calls[0][1].signal?.aborted).toBe(true);
     expect((await only.installed).instance).toBeUndefined();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(clock.pending()).toBe(0);
   });
 
   it('detaches the exact Helper 4.12 callback and reads subsequent edits through the surviving runner', async () => {

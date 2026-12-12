@@ -2,7 +2,6 @@ import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifa
 import 'server-only';
 
 import { z } from 'zod';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   hasNoQueryParameters,
@@ -43,6 +42,7 @@ import {
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   encodeWorkshopBrowserJson,
+  encodeValidatedWorkshopBrowserJson,
   workshopEncodedBrowserJsonResponse,
   type EncodedWorkshopBrowserJson,
 } from '@daoyuan/workshop-client/server/browser-json';
@@ -59,6 +59,7 @@ import {
   parseWorkshopRegistryPublisherPackageListQuery,
   parseWorkshopRegistryTargetsQuery,
 } from './query';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
@@ -99,6 +100,8 @@ export type WorkshopRegistryRouteService = Readonly<{
 type Dependencies = Readonly<{
   environment: WorkshopEnvironment;
   getRequestService: () => WorkshopRegistryRouteService;
+  /** The materialized reader validates each projection at its owning schema. */
+  validatedProjections?: true;
 }>;
 
 function exactReleaseMatchesRequest(
@@ -190,11 +193,12 @@ export function createWorkshopRegistryHttpHandlers(
     operation: string,
     read: () => Promise<Response>,
   ): Promise<Response> {
-    try {
-      return await read();
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', operation, projectWorkshopRegistryHttpError, request);
-    }
+    return respondWorkshopRoute('registry', read, {
+      request,
+      subsystem: 'registry',
+      operation,
+      project: projectWorkshopRegistryHttpError,
+    });
   }
 
   function json<Data>(
@@ -213,7 +217,9 @@ export function createWorkshopRegistryHttpHandlers(
     data: Data,
     scope?: Readonly<{ matches: (data: Data) => boolean; mismatch: string }>,
   ): EncodedWorkshopBrowserJson<Readonly<{ schemaVersion: Version; data: Data }>> {
-    const encoded = encodeWorkshopBrowserJson(schema, { schemaVersion, data });
+    const value = { schemaVersion, data };
+    const encoded = dependencies.validatedProjections
+      ? encodeValidatedWorkshopBrowserJson(value) : encodeWorkshopBrowserJson(schema, value);
     if (scope && !scope.matches(encoded.value.data)) throw new TypeError(scope.mismatch);
     return encoded;
   }

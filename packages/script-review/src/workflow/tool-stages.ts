@@ -222,7 +222,7 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
         }
         return { outcome: 'succeeded', output: { derivedViews } } as const;
       }).catch(async (error: unknown) => {
-        // The thrown error is what the core retries and records, not a failed clear.
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the thrown stage error is what the core retries and records, and a retry clears the views again before it writes any
         await options.derivedViews.clear().catch(() => undefined);
         throw error;
       });

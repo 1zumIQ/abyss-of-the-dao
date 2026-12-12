@@ -21,13 +21,38 @@ const locationMessages = defineMessages({
 
 function normalizeIp(value: string | null | undefined): string | undefined {
   const candidate = value?.trim();
-  if (!candidate || !ipaddr.isValid(candidate)) return undefined;
+  if (!candidate) return undefined;
 
-  const address = ipaddr.parse(candidate);
-  if (address instanceof ipaddr.IPv6 && address.isIPv4MappedAddress()) {
-    return address.toIPv4Address().toString();
+  // `parse` throws exactly when `isValid` is false, after the same validation.
+  let address: ipaddr.IPv4 | ipaddr.IPv6;
+  try {
+    address = ipaddr.parse(candidate);
+  } catch {
+    return undefined;
+  }
+  if (address instanceof ipaddr.IPv6) {
+    return address.isIPv4MappedAddress() ? address.toIPv4Address().toString() : formatIpv6(address);
   }
   return address.toString();
+}
+
+/**
+ * RFC 5952 text: lowercase hex, and `::` for the first of the longest runs of
+ * two or more zero groups. ipaddr.js shortens the last of equally long runs.
+ */
+function formatIpv6(address: ipaddr.IPv6): string {
+  const { parts } = address;
+  let best = { start: -1, length: 1 };
+  for (let start = 0; start < parts.length; start += 1) {
+    let length = 0;
+    while (parts[start + length] === 0) length += 1;
+    if (length > best.length) best = { start, length };
+  }
+  const hex = (groups: readonly number[]) => groups.map((group) => group.toString(16)).join(':');
+  const text = best.start < 0
+    ? hex(parts)
+    : `${hex(parts.slice(0, best.start))}::${hex(parts.slice(best.start + best.length))}`;
+  return address.zoneId === undefined ? text : `${text}%${address.zoneId}`;
 }
 
 function normalizeCountryCode(value: string | null | undefined): string | undefined {

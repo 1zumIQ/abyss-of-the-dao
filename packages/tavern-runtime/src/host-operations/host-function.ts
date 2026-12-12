@@ -27,7 +27,9 @@ export function callWindowFunction(sourceWindow: Window, name: string, ...args: 
 /** Refreshes an open Worldbook editor; never throws or rejects. */
 export function requestWorldbookEditorReload(sourceWindow: Window, name: string): void {
   try {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The save already persisted; an open editor that cannot reload only shows the previous copy until the user reopens it.
     void Promise.resolve(callContextFunction(sourceWindow, 'reloadWorldInfoEditor', name)).catch(() => undefined);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Same refresh, failing synchronously or absent on hosts without reloadWorldInfoEditor.
   } catch {
     // An editor refresh never fails a persisted save.
   }
@@ -36,7 +38,7 @@ export function requestWorldbookEditorReload(sourceWindow: Window, name: string)
 /** Shows a toast through the window's `toastr` at `level`. */
 export function showTavernToast(
   sourceWindow: Window,
-  level: 'error' | 'warning',
+  level: 'error' | 'warning' | 'success',
   message: string,
   title: string,
   options: Readonly<Record<string, unknown>>,

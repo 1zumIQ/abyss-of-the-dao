@@ -123,10 +123,17 @@ function publishedResourceOf(key: string | undefined): string {
  * Answers the 503 and writes its `wiki_dataset_unavailable` record. Every
  * such response is built here, so these records count the 503s: their rate
  * over the Worker's requests is the signal, and `resource` tells a namespace
- * without a published catalog (the pointer) from one missing value. The
- * failure itself was reported where it was caught, under the same failure ID.
+ * without a published catalog (the pointer) from one missing value.
+ * `elapsedMs` is how long the reader took to give up, the time a visitor
+ * waited for the retryable answer. The failure itself was reported where it
+ * was caught, under the same failure ID.
  */
-function answerUnavailable(request: Request, unavailable: CatalogRequestUnavailability): Response {
+function answerUnavailable(
+  request: Request,
+  unavailable: CatalogRequestUnavailability,
+  startedAt: number,
+  now: () => number,
+): Response {
   logWikiServerWarning({
     event: 'wiki_dataset_unavailable',
     ...(unavailable.failureId === undefined ? {} : { failureId: unavailable.failureId }),
@@ -134,6 +141,7 @@ function answerUnavailable(request: Request, unavailable: CatalogRequestUnavaila
     path: new URL(request.url).pathname,
     resource: publishedResourceOf(unavailable.key),
     ...(unavailable.key === undefined ? {} : { key: unavailable.key }),
+    elapsedMs: now() - startedAt,
   });
   return wikiDatasetUnavailableResponse(request, unavailable.failureId);
 }
@@ -148,7 +156,10 @@ function answerUnavailable(request: Request, unavailable: CatalogRequestUnavaila
 export function serveCatalogRequest(
   request: Request,
   handle: () => Response | Promise<Response>,
+  /** The wall clock the 503's `elapsedMs` is measured on; tests pass their own. */
+  now: () => number = Date.now,
 ): Promise<Response> {
+  const startedAt = now();
   return runWithCatalogRequestScope(async () => {
     let response: Response;
     try {
@@ -167,11 +178,12 @@ export function serveCatalogRequest(
           ...escaped,
         });
       }
-      return answerUnavailable(request, { ...escaped, ...catalogRequestUnavailability() });
+      return answerUnavailable(request, { ...escaped, ...catalogRequestUnavailability() }, startedAt, now);
     }
     const unavailable = catalogRequestUnavailability();
     if (unavailable === null || response.status < 500) return response;
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The failed render body is replaced by the unavailable answer, whose failure is already logged; a body that refuses to cancel is cleanup only.
     await response.body?.cancel().catch(() => undefined);
-    return answerUnavailable(request, unavailable);
+    return answerUnavailable(request, unavailable, startedAt, now);
   });
 }

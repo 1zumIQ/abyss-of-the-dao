@@ -6,7 +6,7 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
+import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import {
   runReleasePublicationWorkflow,
@@ -21,10 +21,7 @@ import {
 } from '@daoyuan/publication/domain';
 import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
 import { publishWorkshopRegistryMetadataQueueMessage } from '@/platform/registry/metadata-queue-publisher';
-import {
-  registerWorkshopObservability,
-  workshopCloudflareWorkflowSentryOptions,
-} from '@/platform/providers/cloudflare/observability-server';
+import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 import {
   decodePublicationStepResult,
   reportPublicationWorkflowFailure as reportFailure,
@@ -42,7 +39,7 @@ function runStep(
   operation: PublicationWorkflowOperationName,
   dispatch: PublicationStepDispatch,
 ) {
-  return step.do(name, { retries: RETRIES }, async (context) => {
+  return step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
     const finalAttempt = context.attempt > RETRIES.limit;
     let result: ReturnType<typeof decodePublicationStepResult>;
     try {
@@ -64,7 +61,7 @@ function runStep(
     // The step attempt reported its own terminal failure.
     if ('error' in result) throw result.error;
     return result.output;
-  });
+  }));
 }
 
 class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
@@ -75,7 +72,6 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
     event: Readonly<WorkflowEvent<unknown>>,
     step: WorkflowStep,
   ) {
-    registerWorkshopObservability();
     const decodedInput = publicationWorkflowInputCodec.safeDecode(event.payload);
     const workItemId = decodedInput.success ? decodedInput.data.data.releasePublicationId : undefined;
     const identity: WorkflowFailureIdentity = {
@@ -108,7 +104,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
         fatal: fail,
         run: (name, operation, input) => runStep(step, name, input, identity, operation, dispatch),
         handoffToRegistryQueue: async (name, requestId) => {
-          await step.do(name, { retries: RETRIES }, async (context) => {
+          await step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
             try {
               await publishWorkshopRegistryMetadataQueueMessage({ kind: 'request_committed', requestId });
             } catch (error) {
@@ -116,7 +112,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
               throw error;
             }
             return null;
-          });
+          }));
         },
       });
     } catch (error) {
@@ -127,11 +123,13 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
   }
 }
 
-const InstrumentedWorkshopReleasePublicationWorkflow =
-  instrumentWorkflowWithSentry(
-    workshopCloudflareWorkflowSentryOptions,
-    WorkshopReleasePublicationWorkflowBase,
-  );
-
-export class WorkshopReleasePublicationWorkflow
-  extends InstrumentedWorkshopReleasePublicationWorkflow {}
+/** Each replay of the run is an announced invocation of its own, which a runtime termination may end. */
+export const WorkshopReleasePublicationWorkflow = workshopWorkflow(WorkshopReleasePublicationWorkflowBase, {
+  operation: 'run_publication_workflow',
+  subsystem: 'publication',
+  identify: (event) => {
+    const decoded = publicationWorkflowInputCodec.safeDecode(event.payload);
+    return decoded.success ? { workItemId: decoded.data.data.releasePublicationId } : {};
+  },
+});
+export type WorkshopReleasePublicationWorkflow = WorkshopReleasePublicationWorkflowBase;

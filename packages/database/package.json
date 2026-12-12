@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./testing/workshop/file-database": "./testing/workshop/file-database.ts",
+    "./testing/workshop/fixtures": "./testing/workshop/fixtures.ts",
     "./testing/workshop/pglite": "./testing/workshop/pglite.ts",
     "./testing/workshop/query-log": "./testing/workshop/query-log.ts",
     "./tooling/workshop/catalog-runtime-provenance": "./tooling/workshop/catalog-runtime-provenance.ts",
@@ -57,6 +59,7 @@
     "tsrs": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "fast-check": "catalog:"
   }
 }

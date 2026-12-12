@@ -127,6 +127,7 @@ describe('PortraitVariantToggle', () => {
   );
 
   describe('touch drag', () => {
+    /** The time the next touch event carries; the drag reads gesture time from events. */
     let now = 0;
 
     const flushAnimationFrame = async () => {
@@ -144,6 +145,7 @@ describe('PortraitVariantToggle', () => {
       Object.assign(event, {
         touches: type === 'touchend' || type === 'touchcancel' ? [] : [{ clientX, clientY: 0 }],
       });
+      Object.defineProperty(event, 'timeStamp', { value: now });
       fireEvent(element, event);
     };
 
@@ -151,7 +153,6 @@ describe('PortraitVariantToggle', () => {
       now = 0;
       // jsdom reports zero layout; give the two-segment pill an 88px track (44px pitch).
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 88 } as DOMRect);
-      vi.spyOn(performance, 'now').mockImplementation(() => now);
     });
 
     afterEach(() => {

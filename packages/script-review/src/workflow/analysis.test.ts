@@ -88,6 +88,13 @@ function comment(source: ScriptReviewComment['source'], view: ScriptReviewCommen
   };
 }
 
+/** An Agent review that cites only the original source, as it must without derived views. */
+function agentCitingOriginal(overallReview: string): ScriptReviewStages['reviewWithAgent'] {
+  return async () => ({
+    outcome: 'succeeded',
+    output: { overallReview, comments: [comment('agent', { kind: 'original' })] },
+  });
+}
 
 /** Every stage succeeds; the classifier reports the given strongest risk for each script. */
 function succeedingStages(risk = 0): ScriptReviewStages {
@@ -238,8 +245,15 @@ function memoryAttempt(attempt: ScriptReviewAttempt, options: Readonly<{
   return { persistence, row };
 }
 
+/**
+ * The analysis core over stages that succeed (classifying each script at
+ * `risk`, 0 unless given) except where `stages` replaces one, or over the
+ * unconfigured stage runtimes.
+ */
 function harness(options: Readonly<{
   stages?: Partial<ScriptReviewStages>;
+  risk?: number;
+  unconfigured?: true;
   scripts?: readonly string[];
   threshold?: number;
   bypassed?: readonly ScriptReviewToolStage[];
@@ -289,7 +303,10 @@ function harness(options: Readonly<{
       return bucket.store.put(input);
     },
   };
-  const stageRuntime = recordingStages({ ...createUnconfiguredScriptReviewStages(), ...options.stages });
+  const stageRuntime = recordingStages({
+    ...(options.unconfigured ? createUnconfiguredScriptReviewStages() : succeedingStages(options.risk ?? 0)),
+    ...options.stages,
+  });
   const agent = { releases: 0 };
   const steps: string[] = [];
   const prompts: { name: string; timeout: string }[] = [];
@@ -362,7 +379,7 @@ function harness(options: Readonly<{
 
 describe('Script Review analysis core', () => {
   it('records every stage and settles failed while the stage runtimes are unconfigured', async () => {
-    const analysis = harness();
+    const analysis = harness({ unconfigured: true });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
 
     expect(analysis.attempt.starts).toBe(1);
@@ -407,7 +424,7 @@ describe('Script Review analysis core', () => {
   });
 
   it('runs every stage and the Agent at threshold 1, even for a score of 1', async () => {
-    const analysis = harness({ stages: succeedingStages(0) });
+    const analysis = harness();
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
 
     expect(analysis.report()).toMatchObject({
@@ -434,7 +451,7 @@ describe('Script Review analysis core', () => {
   it('runs the Agent and settles complete when classification is left to it, even at threshold 0', async () => {
     const delegated = `Script ${scriptB} needs a request over the risk classifier's 828,000-byte budget`;
     const analysis = harness({
-      stages: { ...succeedingStages(0), classify: async () => ({ outcome: 'not_applicable', detail: delegated }) },
+      stages: { classify: async () => ({ outcome: 'not_applicable', detail: delegated }) },
       threshold: 0,
     });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
@@ -454,27 +471,14 @@ describe('Script Review analysis core', () => {
     });
   });
 
-  it('fails classification when it skips without a detail', async () => {
-    // A skip without a valid detail breaks the stage's output contract.
-    const analysis = harness({
-      stages: { ...succeedingStages(0), classify: async () => ({ outcome: 'not_applicable', detail: '' }) },
-    });
-    await analysis.run();
-    expect(analysis.settlement()).toMatchObject({
-      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_OUTPUT_INVALID', stage: 'classification', retryable: false },
-    });
-  });
-
   it('skips tool stages an administrator bypassed and settles the attempt failed', async () => {
-    const stages = {
-      ...succeedingStages(0.75),
+    const analysis = harness({
       // Without derived views, the Agent cites the original source only.
-      reviewWithAgent: async () => ({
-        outcome: 'succeeded' as const,
-        output: { overallReview: 'The script evaluates input.', comments: [comment('agent', { kind: 'original' })] },
-      }),
-    };
-    const analysis = harness({ stages, threshold: 0.2, bypassed: ['deobfuscation'] });
+      stages: { reviewWithAgent: agentCitingOriginal('The script evaluates input.') },
+      risk: 0.75,
+      threshold: 0.2,
+      bypassed: ['deobfuscation'],
+    });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
 
     expect(analysis.ran('deobfuscate')).toBe(false);
@@ -506,7 +510,7 @@ describe('Script Review analysis core', () => {
   });
 
   it('records a bypassed derived scan as not attempted', async () => {
-    const analysis = harness({ stages: succeedingStages(0), bypassed: ['derived_scan'] });
+    const analysis = harness({ bypassed: ['derived_scan'] });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
     expect(analysis.ran('derivedScan')).toBe(false);
     expect(analysis.report().stages.derived_scan).toEqual({
@@ -523,7 +527,7 @@ describe('Script Review analysis core', () => {
     });
 
     it('is a succeeded original scan\'s finding keys, which the report leaves out', async () => {
-      const analysis = harness({ stages: { ...succeedingStages(0), originalScan: keyedOriginalScan } });
+      const analysis = harness({ stages: { originalScan: keyedOriginalScan } });
       await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
       expect(analysis.input('derivedScan')).toMatchObject({ originalFindingKeys: findingKeys });
       // The baseline stays in the step output; the report records only comments.
@@ -531,10 +535,9 @@ describe('Script Review analysis core', () => {
     });
 
     it.each([
-      ['a bypassed original scan', { stages: { ...succeedingStages(0), originalScan: keyedOriginalScan }, bypassed: ['original_scan'] as const }],
+      ['a bypassed original scan', { stages: { originalScan: keyedOriginalScan }, bypassed: ['original_scan'] as const }],
       ['a failed original scan', {
         stages: {
-          ...succeedingStages(0),
           originalScan: async () => ({
             outcome: 'failed' as const,
             failure: { code: 'SCRIPT_REVIEW_JS_X_RAY_FAILED', retryable: false, safeMessage: 'JS-X-Ray failed' },
@@ -543,7 +546,6 @@ describe('Script Review analysis core', () => {
       }],
       // An original scan recorded before it carried keys leaves the derived scan to rescan.
       ['an original scan recorded before it carried keys', {
-        stages: succeedingStages(0),
         recorded: { 'scan original source': { outcome: 'succeeded', output: { comments: [] } } },
       }],
     ])('is absent after %s', async (_label, options) => {
@@ -555,7 +557,7 @@ describe('Script Review analysis core', () => {
   });
 
   it('runs every tool stage for a plain retry', async () => {
-    const analysis = harness({ stages: succeedingStages(0), bypassed: [] });
+    const analysis = harness({ bypassed: [] });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
     expect(analysis.report().stages).toMatchObject({
       original_scan: { outcome: 'succeeded' },
@@ -572,7 +574,7 @@ describe('Script Review analysis core', () => {
       "snapshotHash":"${'b'.repeat(64)}","reason":"retry","status":"running",
       "reviewConfigurationId":"script-review-v1","agentBypassThreshold":1,"report":null,"failure":null,
       "createdAt":"2026-10-29T00:00:00.000Z","startedAt":"2026-10-29T00:00:01.000Z","settledAt":null}}`) as unknown;
-    const analysis = harness({ stages: succeedingStages(0), recorded: { 'start analysis': recordedStart } });
+    const analysis = harness({ recorded: { 'start analysis': recordedStart } });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
 
     expect(analysis.attempt.starts).toBe(0);
@@ -584,12 +586,14 @@ describe('Script Review analysis core', () => {
   });
 
   it('records a bypass instead of the Agent only above a lowered threshold', async () => {
-    const analysis = harness({ stages: succeedingStages(0.75), threshold: 0.2 });
+    const analysis = harness({ risk: 0.75, threshold: 0.2 });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
 
     expect(analysis.ran('reviewWithAgent')).toBe(false);
     expect(analysis.report()).toMatchObject({
       stages: { agent_review: { outcome: 'not_applicable' } },
+      // A threshold bypass records no Agent model.
+      configuration: { models: [], references: [] },
       agent: { kind: 'bypassed', bypassScore: 0.25, threshold: 0.2 },
       overallReview: null,
     });
@@ -604,7 +608,6 @@ describe('Script Review analysis core', () => {
   it('keeps analysing after a failed stage, which also prevents a bypass', async () => {
     const analysis = harness({
       stages: {
-        ...succeedingStages(0),
         originalScan: async () => {
           throw new Error('Sandbox unavailable');
         },
@@ -643,15 +646,8 @@ describe('Script Review analysis core', () => {
   it('completes without a derived scan when webcrack is not useful', async () => {
     const analysis = harness({
       stages: {
-        ...succeedingStages(0),
         deobfuscate: async () => ({ outcome: 'not_applicable' }),
-        reviewWithAgent: async () => ({
-          outcome: 'succeeded',
-          output: {
-            overallReview: 'The script only formats chat output.',
-            comments: [comment('agent', { kind: 'original' })],
-          },
-        }),
+        reviewWithAgent: agentCitingOriginal('The script only formats chat output.'),
       },
     });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
@@ -663,21 +659,28 @@ describe('Script Review analysis core', () => {
     expect(analysis.report().comments.map(({ view }) => view.kind)).not.toContain('derived');
   });
 
-  it('fails the Agent stage when it cites a view no stage produced', async () => {
-    const analysis = harness({
-      stages: { ...succeedingStages(0), deobfuscate: async () => ({ outcome: 'not_applicable' }) },
-    });
+  it.each<[string, Partial<ScriptReviewStages>, Record<string, unknown>]>([
+    // A skip without a valid detail breaks the stage's output contract.
+    ['classification skips without a detail', { classify: async () => ({ outcome: 'not_applicable', detail: '' }) }, {
+      code: 'SCRIPT_REVIEW_CLASSIFICATION_OUTPUT_INVALID', stage: 'classification', retryable: false,
+    }],
+    ['the Agent cites a view no stage produced', { deobfuscate: async () => ({ outcome: 'not_applicable' }) }, {
+      code: 'SCRIPT_REVIEW_AGENT_REVIEW_OUTPUT_INVALID', stage: 'agent_review', retryable: false,
+    }],
+    ['a classification step exhausts the stage retries', {
+      classify: async (_input, step) => step.do('0', async () => {
+        throw new Error('The risk classifier response is malformed');
+      }),
+    }, { code: 'SCRIPT_REVIEW_CLASSIFICATION_FAILED', stage: 'classification' }],
+  ])('settles failed when %s', async (_case, stages, failure) => {
+    const analysis = harness({ stages });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
-
-    expect(analysis.settlement()).toMatchObject({
-      failure: { code: 'SCRIPT_REVIEW_AGENT_REVIEW_OUTPUT_INVALID', stage: 'agent_review', retryable: false },
-    });
+    expect(analysis.settlement()).toMatchObject({ failure });
   });
 
   it('settles even when a stage breaks its output contract', async () => {
     const analysis = harness({
       stages: {
-        ...succeedingStages(0),
         originalScan: async () => ({ outcome: 'succeeded', output: {} }) as never,
         deobfuscate: async () => ({
           outcome: 'failed',
@@ -721,7 +724,7 @@ describe('Script Review analysis core', () => {
   });
 
   it('attempts no later stage after a failed precheck', async () => {
-    const analysis = harness({ stages: succeedingStages(0), scripts: [] });
+    const analysis = harness({ scripts: [] });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
 
     expect(analysis.requests()).toEqual([]);
@@ -742,7 +745,6 @@ describe('Script Review analysis core', () => {
   it('fails a stage whose output does not cover the analysed scripts', async () => {
     const analysis = harness({
       stages: {
-        ...succeedingStages(0),
         classify: async () => ({
           outcome: 'succeeded',
           output: {
@@ -761,7 +763,7 @@ describe('Script Review analysis core', () => {
   });
 
   it('neither analyses nor settles an attempt it could not start', async () => {
-    const analysis = harness({ stages: succeedingStages(0), start: 'state_conflict' });
+    const analysis = harness({ start: 'state_conflict' });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'rejected' });
 
     expect(analysis.requests()).toEqual([]);
@@ -770,7 +772,7 @@ describe('Script Review analysis core', () => {
   });
 
   it('settles failed without a report when the report cannot be saved', async () => {
-    const analysis = harness({ stages: succeedingStages(0), reportBucket: 'unwritable' });
+    const analysis = harness({ reportBucket: 'unwritable' });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
 
     // The report write is retried under its step policy before the attempt settles without it.
@@ -789,15 +791,18 @@ describe('Script Review analysis core', () => {
     });
   });
 
-  it('refuses a malformed durable input', async () => {
+  it('refuses a malformed durable input under its own tag and reason', async () => {
     const analysis = harness();
-    await expect(analysis.run({ schemaVersion: 1, data: {} }))
-      .rejects.toThrow('Script Review analysis Workflow input is invalid');
+    await expect(analysis.run({ schemaVersion: 1, data: {} })).rejects.toMatchObject({
+      _tag: 'ScriptReviewWorkflowInputError',
+      reason: 'input_invalid',
+      cause: { issues: [expect.objectContaining({ path: ['data', 'attemptId'] })] },
+    });
     expect(analysis.steps).toEqual([]);
   });
 
   it('reviews with the Agent settings it snapshotted and records their model and references', async () => {
-    const analysis = harness({ stages: succeedingStages(0), agent: 'releases' });
+    const analysis = harness({ agent: 'releases' });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
 
     expect(analysis.runs('configureAgent')).toBe(1);
@@ -836,7 +841,7 @@ describe('Script Review analysis core', () => {
       safeMessage: 'The review Agent has no settings',
     };
     const analysis = harness({
-      stages: { ...succeedingStages(0), configureAgent: async () => ({ kind: 'unavailable', failure: unconfigured }) },
+      stages: { configureAgent: async () => ({ kind: 'unavailable', failure: unconfigured }) },
     });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
 
@@ -854,7 +859,6 @@ describe('Script Review analysis core', () => {
     // A settings snapshot that keeps failing is an Agent stage failure, never a skipped stage.
     const analysis = harness({
       stages: {
-        ...succeedingStages(0),
         configureAgent: async () => {
           throw new Error('settings unreachable');
         },
@@ -903,7 +907,6 @@ describe('Script Review analysis core', () => {
 
     it('is read back on a replay instead of snapshotted again', async () => {
       const analysis = harness({
-        stages: succeedingStages(0),
         recorded: { 'snapshot agent settings': configuredAgent },
       });
       await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
@@ -912,7 +915,7 @@ describe('Script Review analysis core', () => {
     });
 
     it('still finishes for a bypassed Agent before the report is saved', async () => {
-      const analysis = harness({ stages: succeedingStages(0), threshold: 0 });
+      const analysis = harness({ threshold: 0 });
       await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
       expect(analysis.runs('configureAgent')).toBe(1);
       expect(analysis.ran('reviewWithAgent')).toBe(false);
@@ -925,7 +928,6 @@ describe('Script Review analysis core', () => {
     // findings stay, and the failed classification still fails the attempt.
     const analysis = harness({
       stages: {
-        ...succeedingStages(0),
         classify: async () => ({
           outcome: 'failed',
           failure: { code: 'SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE', retryable: true, safeMessage: 'The risk classifier is not available' },
@@ -947,12 +949,6 @@ describe('Script Review analysis core', () => {
       status: 'failed',
       failure: { code: 'SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE', stage: 'classification' },
     });
-  });
-
-  it('records no Agent model for a threshold bypass', async () => {
-    const analysis = harness({ stages: succeedingStages(0.75), threshold: 0.2 });
-    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
-    expect(analysis.report().configuration).toMatchObject({ models: [], references: [] });
   });
 
   it('retries a classification step that throws, under the stage policy', async () => {
@@ -978,27 +974,10 @@ describe('Script Review analysis core', () => {
     expect(analysis.report().stages.classification.outcome).toBe('succeeded');
   });
 
-  it('fails the classification stage when its step exhausts the stage retries', async () => {
-    const analysis = harness({
-      stages: {
-        ...succeedingStages(0),
-        classify: async (_input, step) => step.do('0', async () => {
-          throw new Error('The risk classifier response is malformed');
-        }),
-      },
-    });
-
-    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
-    expect(analysis.settlement()).toMatchObject({
-      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_FAILED', stage: 'classification' },
-    });
-  });
-
   it('caps the prompt timeout the Agent stage asks for', async () => {
     const asked: number[] = [45, 1, 10];
     const analysis = harness({
       stages: {
-        ...succeedingStages(0),
         reviewWithAgent: async (_input, step) => {
           for (const timeoutMinutes of asked) {
             await step.prompt('review', { prompt: 'Review', output: z.object({}), timeoutMinutes });
@@ -1018,7 +997,7 @@ describe('Script Review analysis core', () => {
   });
 
   it('keeps the settled outcome when the Agent cannot be released', async () => {
-    const analysis = harness({ stages: succeedingStages(0), agent: 'unreachable' });
+    const analysis = harness({ agent: 'unreachable' });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
 
     expect(analysis.attempt.status).toBe('completed');
@@ -1032,14 +1011,14 @@ describe('Script Review analysis core', () => {
   });
 
   it('leaves another run\'s Agent and report alone when its attempt was settled elsewhere', async () => {
-    const analysis = harness({ stages: succeedingStages(0), agent: 'releases', settle: 'state_conflict' });
+    const analysis = harness({ agent: 'releases', settle: 'state_conflict' });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'rejected' });
     expect(analysis.agent.releases).toBe(0);
     expect(analysis.stored()).not.toBeNull();
   });
 
   it('discards its report and releases its Agent when the attempt left with its package', async () => {
-    const analysis = harness({ stages: succeedingStages(0), agent: 'releases', settle: 'not_found' });
+    const analysis = harness({ agent: 'releases', settle: 'not_found' });
 
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'rejected' });
 
@@ -1055,7 +1034,6 @@ describe('Script Review analysis core', () => {
 
   it('reports an orphaned report it could not discard and still releases its Agent', async () => {
     const analysis = harness({
-      stages: succeedingStages(0),
       agent: 'releases',
       settle: 'not_found',
       reportBucket: 'undeletable',
@@ -1075,7 +1053,7 @@ describe('Script Review analysis core', () => {
   });
 
   it('opens one span per executed step, named by stage and correlated by identities', async () => {
-    const analysis = harness({ stages: succeedingStages(0), agent: 'releases' });
+    const analysis = harness({ agent: 'releases' });
     await analysis.run();
 
     expect(observed.spans[0]).toEqual({

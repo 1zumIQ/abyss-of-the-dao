@@ -1,12 +1,13 @@
 import 'server-only';
 
-import { tool, type PrepareStepResult, type ToolSet } from 'ai';
+import { tool } from 'ai';
 import { z } from 'zod';
 
 import {
   Think,
   type ChatErrorClassification,
   type PrepareStepContext,
+  type StepConfig,
   type StepContext,
   type ToolCallContext,
   type ToolCallDecision,
@@ -90,13 +91,6 @@ const ANSWER_RESERVE = 0.2;
 /** Think's reserved final-answer tool, through which a Workflow prompt's turn answers (Think's `docs/workflows.md`). */
 const FINAL_ANSWER_TOOL = 'think_final_answer';
 
-/**
- * What `beforeStep` may override, as the AI SDK defines it. Think's
- * `StepConfig` omits `model` from the AI SDK 7 result, which includes
- * `undefined`, and so keeps no other field.
- */
-type StepOverride = NonNullable<PrepareStepResult<ToolSet>>;
-
 /** What one task fixes for every attempt Agent of its class. */
 export type AttemptAgentTask = Readonly<{
   /** The prefix of the Agent's own storage keys, which a deployed attempt keeps reading. */
@@ -175,6 +169,11 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   /** The running turn's step budget and when it must answer, fixed by `beforeTurn`. */
   private turnBudget: Readonly<{ maxSteps: number; answerDueAt: number }> | undefined;
 
+  /** The host's clock in milliseconds, against which a turn's answer falls due; a test's Agent fixes it. */
+  protected now(): number {
+    return Date.now();
+  }
+
   /** Whether a turn offers and may run a tool. */
   protected abstract toolOffered(name: string): boolean;
 
@@ -184,9 +183,16 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   /** Why a call to a tool the turn was not offered never runs. */
   protected abstract toolRefusal(toolName: string): string;
 
-  /** A reply lost mid-stream continues the turn here, since the AI SDK retries only a request with no reply yet. */
-  override classifyChatError(error: unknown): ChatErrorClassification | void {
-    if (agentReplyLost(error)) return 'transient';
+  /**
+   * A reply lost mid-stream continues the turn here, since the AI SDK retries
+   * only a request with no reply yet. Every other failure ends the turn and
+   * goes to the Workflow, which restarts the conversation once: `'unknown'`
+   * keeps Think from classifying it itself, since Think would otherwise retry
+   * a rate limit or server error the AI SDK has already retried, on the
+   * conversation's step budget.
+   */
+  override classifyChatError(error: unknown): ChatErrorClassification {
+    return agentReplyLost(error) ? 'transient' : 'unknown';
   }
 
   /** Starts the attempt's Workflow under its stable run ID; a redelivered start finds the run an earlier one created. */
@@ -354,7 +360,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
         : Math.max(1, Math.min(settings.maxSteps, conversation.modelSteps - conversation.spentSteps));
     this.turnBudget = {
       maxSteps,
-      answerDueAt: (submission?.createdAt ?? Date.now()) + waitMs * (1 - ANSWER_RESERVE),
+      answerDueAt: (submission?.createdAt ?? this.now()) + waitMs * (1 - ANSWER_RESERVE),
     };
     return {
       model,
@@ -387,7 +393,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
    * Preview's `magpie` group answered such a step without calling it, and the
    * AI SDK failed the turn. Every structured step already requires a call.
    */
-  override beforeStep(step: PrepareStepContext): StepOverride | undefined {
+  override beforeStep(step: PrepareStepContext): StepConfig | undefined {
     const conversation = this.conversationBudget();
     this.countStartedRequest();
     // This request is the last the budget holds when one more of its size would not fit after it.
@@ -398,7 +404,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     }) !== null;
     const budget = this.turnBudget;
     if (!lastRequest && (budget === undefined
-      || (step.stepNumber < budget.maxSteps - 1 && Date.now() < budget.answerDueAt))) return undefined;
+      || (step.stepNumber < budget.maxSteps - 1 && this.now() < budget.answerDueAt))) return undefined;
     return {
       activeTools: [FINAL_ANSWER_TOOL],
       toolChoice: 'required',

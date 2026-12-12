@@ -20,7 +20,11 @@ import { useFortunePage, useFortuneSearchInput } from "./FortunePageProvider";
 import { FortuneDirectoryList } from "./FortuneDirectory";
 import { VirtualizedFortuneGrid } from "./VirtualizedFortuneGrid";
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
-import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
+import { createCatalogSearchRanker } from '@daoyuan/search/ranking';
+
+function fortuneSearchKey(fortune: { id: number }): string {
+  return `fortune:${fortune.id}`;
+}
 
 /**
  * The mobile chrome's search field shows the typed query: it alone re-renders
@@ -100,13 +104,13 @@ export function FortuneGallery() {
       ? t('updatingFortuneResults')
       : undefined;
   const searchHits = search.status === 'ready' ? search.hits : undefined;
+  const rankFortunes = useMemo(
+    () => createCatalogSearchRanker(data.fortunes, fortuneSearchKey),
+    [data.fortunes],
+  );
   const filtered = useMemo(() => {
     const searchedFortunes = searchHits
-      ? rankCatalogSearchItems(
-        data.fortunes,
-        searchHits,
-        (fortune) => `fortune:${fortune.id}`,
-      )
+      ? rankFortunes(searchHits)
       : data.fortunes;
     return selectedCategory === 'all'
       ? searchedFortunes
@@ -115,6 +119,7 @@ export function FortuneGallery() {
       );
   }, [
     data.fortunes,
+    rankFortunes,
     searchHits,
     selectedCategory,
   ]);

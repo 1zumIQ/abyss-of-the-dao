@@ -12,6 +12,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",
         "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
         "NEXT_PUBLIC_CANONICAL_ORIGIN",
@@ -37,6 +38,7 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "!e2e/**",
         "!tooling/testing/**",
@@ -74,6 +76,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -90,6 +93,12 @@
         "$TURBO_ROOT$/packages/character-creator/e2e/scenario.json"
       ],
       "outputs": []
+    },
+    "typecheck": {
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/playwright.ts"]
+    },
+    "lint": {
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/playwright.ts"]
     },
     "test:unit": {
       "inputs": [

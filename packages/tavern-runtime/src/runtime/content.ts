@@ -21,6 +21,7 @@ import {
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 const RUNTIME_CACHE_LIMIT = 128;
+const utf8Encoder = new TextEncoder();
 
 export type RuntimeCharacterSeed = Readonly<{
   coreVersion: string;
@@ -230,8 +231,12 @@ function builtinKeysByDisplayName(
   const add = (displayName: string, entryKeys: readonly string[]): void => {
     const name = imageNameSchema.safeParse(displayName);
     if (!name.success) return;
-    const known = keys.get(name.data) ?? [];
-    keys.set(name.data, [...known, ...activatingKey(name.data, entryKeys)]);
+    let known = keys.get(name.data);
+    if (known === undefined) {
+      known = [];
+      keys.set(name.data, known);
+    }
+    known.push(...activatingKey(name.data, entryKeys));
   };
   for (const uid of enabledBuiltinEntryUids) {
     const character = getApplauseCharacterById(uid);
@@ -242,7 +247,7 @@ function builtinKeysByDisplayName(
 
 async function digest(value: string): Promise<Uint8Array> {
   return new Uint8Array(await digestSha256(
-    new TextEncoder().encode(value),
+    utf8Encoder.encode(value),
   ));
 }
 
@@ -259,10 +264,13 @@ function orderedCandidates(
   candidates: readonly string[],
   seed: number,
 ): readonly string[] {
-  return [...candidates].sort((left, right) => (
-    stableCandidateRank(seed, left) - stableCandidateRank(seed, right)
-    || (left < right ? -1 : left > right ? 1 : 0)
-  ));
+  return candidates
+    .map((value) => ({ value, rank: stableCandidateRank(seed, value) }))
+    .sort((left, right) => (
+      left.rank - right.rank
+      || (left.value < right.value ? -1 : left.value > right.value ? 1 : 0)
+    ))
+    .map(({ value }) => value);
 }
 
 function uniqueLegacySelection(
@@ -389,7 +397,11 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   let installed: readonly WorkshopRuntimeEntity[] = [];
   let enabledBuiltins: ReadonlySet<string> = new Set();
   let builtinScanKeys: ReadonlyMap<string, readonly string[]> = new Map();
-  const slotsByCore = new Map<string, readonly (readonly string[])[]>();
+  // Each core's candidate slots with their JSON text, which every seed signature embeds.
+  const slotsByCore = new Map<string, Readonly<{
+    slots: readonly (readonly string[])[];
+    json: string;
+  }>>();
   let entryRevision = 0;
   let entryCache: Readonly<{
     signature: string;
@@ -408,12 +420,13 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     slots: readonly (readonly string[])[];
     signature: string;
   }> | null => {
-    let slots = slotsByCore.get(seed.coreVersion);
-    if (!slots) {
+    let core = slotsByCore.get(seed.coreVersion);
+    if (!core) {
       const pools = getWorkshopLegacyCharacterPools(seed.coreVersion);
       if (!pools) return null;
-      slots = candidateSlots(pools, installed, enabledBuiltins);
-      slotsByCore.set(seed.coreVersion, slots);
+      const slots = candidateSlots(pools, installed, enabledBuiltins);
+      core = Object.freeze({ slots, json: JSON.stringify(slots) });
+      slotsByCore.set(seed.coreVersion, core);
     }
     const canonicalSeed = {
       coreVersion: seed.coreVersion,
@@ -421,8 +434,9 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
       turn: seed.turn,
     };
     return {
-      slots,
-      signature: JSON.stringify({ seed: canonicalSeed, slots }),
+      slots: core.slots,
+      // The text of JSON.stringify({ seed: canonicalSeed, slots }).
+      signature: `{"seed":${JSON.stringify(canonicalSeed)},"slots":${core.json}}`,
     };
   };
 

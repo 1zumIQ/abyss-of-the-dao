@@ -1,5 +1,6 @@
 'use client';
 
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type { Locale } from '@daoyuan/i18n/core';
 import { markdownMessages } from './messages';
@@ -427,7 +428,10 @@ export function MarkdownSection({
             return <a {...anchorProps} href={href}>{children}</a>;
           }
 
-          const resolution = resolveTermCandidates(parsed.term, markdownTermCandidates);
+          // Unique ids keep the matcher's merged candidates identical to a scan of the list.
+          const resolution = markdownTermMatcher && markdownTermCandidateById.size === markdownTermCandidates.length
+            ? markdownTermMatcher.resolveTerm(parsed.term)
+            : resolveTermCandidates(parsed.term, markdownTermCandidates);
           const className = termLinkClassName(candidate);
           const intentHandlers = intentPrefetchHandlers(
             anchorProps,
@@ -606,6 +610,7 @@ export function MarkdownSection({
       loreLinkByTerm,
       markdownTermCandidateById,
       markdownTermCandidates,
+      markdownTermMatcher,
       onIntentPrefetchCharacter,
       onIntentPrefetchCharacterLink,
       onIntentPrefetchLoreLink,
@@ -619,6 +624,7 @@ export function MarkdownSection({
     ],
   );
 
+  const selectionRead = useTimerSlot();
   const updateFragmentSelection = useCallback(() => {
     if (!value) return;
     if (!onFragmentSelectionChange) return;
@@ -653,7 +659,7 @@ export function MarkdownSection({
     if (isFragmentShareOpen) return;
 
     const handleSelectionChange = () => {
-      window.setTimeout(updateFragmentSelection, 0);
+      selectionRead.arm(0, updateFragmentSelection);
     };
 
     document.addEventListener('selectionchange', handleSelectionChange);
@@ -661,7 +667,7 @@ export function MarkdownSection({
     return () => {
       document.removeEventListener('selectionchange', handleSelectionChange);
     };
-  }, [isFragmentShareOpen, onFragmentSelectionChange, updateFragmentSelection, value]);
+  }, [isFragmentShareOpen, onFragmentSelectionChange, selectionRead, updateFragmentSelection, value]);
 
   if (!value) return null;
 
@@ -670,7 +676,7 @@ export function MarkdownSection({
       ref={sectionRef}
       className="c-character-modal__markdown-section"
       onCopy={handleCopy}
-      onMouseUp={() => window.setTimeout(updateFragmentSelection, 0)}
+      onMouseUp={() => selectionRead.arm(0, updateFragmentSelection)}
       onKeyUp={updateFragmentSelection}
     >
       <TemplateMarkdown

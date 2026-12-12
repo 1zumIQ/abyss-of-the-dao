@@ -7,13 +7,24 @@
     "typecheck": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts"
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
       ]
     },
     "lint": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts"
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
+      ]
+    },
+    "test:e2e": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
       ]
     },
     "test:unit": {
@@ -23,13 +34,11 @@
         "!playwright*.config.*"
       ]
     },
-    "test:e2e:navigation": {
+    "test:probes": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "playwright.config.ts",
-        "e2e/lightbox.spec.ts",
-        "e2e/fixtures/lightbox/**",
-        "e2e/styles.css"
+        "!e2e/**",
+        "!playwright*.config.*"
       ]
     }
   }

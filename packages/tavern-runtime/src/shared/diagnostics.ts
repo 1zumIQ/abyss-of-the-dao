@@ -1,5 +1,5 @@
 import {
-  workshopTavernFailureDiagnosticSchemaV5,
+  workshopTavernFailureDiagnosticSchemaV6,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
 import { z } from 'zod';
@@ -15,8 +15,8 @@ export const workshopTavernMutationNotSubmittedSchema = z.object({
   code: z.literal(MUTATION_NOT_SUBMITTED_CODE),
   owner: z.literal(HOST_FAILURE_OWNER),
 });
-const failureReasonSchema = workshopTavernFailureDiagnosticSchemaV5.shape.reason.unwrap();
-const providerStatusSchema = workshopTavernFailureDiagnosticSchemaV5.shape.providerStatus;
+const failureReasonSchema = workshopTavernFailureDiagnosticSchemaV6.shape.reason.unwrap();
+const providerStatusSchema = workshopTavernFailureDiagnosticSchemaV6.shape.providerStatus;
 
 /**
  * The wire diagnostic for one failure: the reason it states, limited to the
@@ -39,6 +39,7 @@ export function diagnoseTavernHostFailure(error: unknown): Pick<
           : {}),
       };
     }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Only a foreign error's getter throws here; the original failure is still delivered, classified as unexpected-error.
   } catch {
     // A foreign error getter must not prevent delivery of the original failure.
   }

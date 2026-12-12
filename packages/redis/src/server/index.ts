@@ -6,6 +6,7 @@ export type {
   RedisScriptRunner,
 } from './contracts/redis-script-runner';
 export type { RedisStringStore } from './contracts/redis-string-store';
+export { RedisOperationTimedOut } from './operation-deadline';
 export type { RedisStore } from './redis-store';
 export {
   createUpstashRedisStore,

@@ -1,23 +1,209 @@
 import { withHostReadDeadline } from './deadline';
-import { throwMutationConflict, WorkshopTavernHostError } from './errors';
+import { readAbortReason, throwMutationConflict, WorkshopTavernHostError } from './errors';
 import { hostCapabilityUnavailable, requireHostFunction } from './host-function';
 import { postTavernJson } from './http';
 import type { HostOperationScope } from './scope';
 import { isHostRecord } from './values';
 
-export type WorldInfoModuleLoader = (owner: Window) => Promise<unknown>;
+export type WorldInfoModuleLoader = (owner: Window, module?: 'world-info' | 'world-info-persistence') => Promise<unknown>;
+/** A nullish result admits the working copy. Any other value is the owner's refusal evidence. */
+export type WorldbookCacheChecker = (raw: unknown) => unknown;
 export type WorldbookSaveOptions = Readonly<{
   onSubmissionStarted: () => void;
-  /** Whether the current working copy holds the preflight document without an unsaved local edit. */
-  matchesCached: (raw: unknown) => boolean;
+  /** Checks whether the current working copy holds the preflight document. */
+  checkCached: WorldbookCacheChecker;
   /** Bounds pre-submission host flush work so an unrelated listener cannot deadlock admission. */
   scope?: HostOperationScope;
 }>;
 
 /** The bridge runs in the Tavern page, which already evaluated this module. */
-export const loadWorldInfoModule: WorldInfoModuleLoader = (owner) => (
-  import(/* @vite-ignore */ new URL('scripts/world-info.js', owner.document.baseURI).href)
+export const loadWorldInfoModule: WorldInfoModuleLoader = (owner, module = 'world-info') => (
+  import(/* @vite-ignore */ new URL(`scripts/${module}.js`, owner.document.baseURI).href)
 );
+
+const nativeSaves = Symbol.for('@daoyuan/workshop/tavern/native-saves');
+const allBooks = Symbol('unknown Worldbook');
+const conditionalSettings = Symbol('revision-bearing settings save');
+type SaveTarget = string | typeof allBooks | typeof conditionalSettings | null; // null denotes unversioned settings.
+type NativeSaveObservation = Readonly<{
+  assertWorldbookIdle(name: string): void;
+  /** A promise drains observed work. Null keeps an unconfirmed claim when
+   * the debounce has yet to dispatch or the response was indeterminate. */
+  beginBindingSave(): () => Promise<void> | null | undefined;
+  checkSettingsWrites(): Promise<(revisionAware: boolean) => void>;
+}>;
+
+function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: RequestInit): SaveTarget | undefined {
+  const request = typeof input === 'object' && 'url' in input ? input : undefined;
+  if ((init?.method ?? request?.method)?.toUpperCase() !== 'POST') return;
+  const href = typeof input === 'string' ? input : request?.url ?? (input as URL).href;
+  // The two native writers use root-relative paths. Accept equivalent same-origin URLs.
+  let path = href;
+  if (path !== '/api/settings/save' && path !== '/api/worldinfo/edit') {
+    const base = owner.document?.baseURI;
+    if (!base) return;
+    const url = new URL(href, base);
+    if (url.origin !== new URL(owner.location?.href ?? base).origin) return;
+    path = url.pathname;
+  }
+  if (path === '/api/settings/save') {
+    // The revision-aware route rejects malformed and null revision headers.
+    return new Headers(init?.headers ?? request?.headers).has('X-TauriTavern-Settings-Revision') ? conditionalSettings : null;
+  }
+  if (path !== '/api/worldinfo/edit') return;
+  if (typeof init?.body === 'string') {
+    try {
+      const body: unknown = JSON.parse(init.body);
+      if (isHostRecord(body) && typeof body.name === 'string') return body.name;
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A host request body that is not JSON names no book; the save is then tracked as touching every book.
+    } catch { /* Do not consume or change the host request. */ }
+  }
+  return allBooks;
+}
+
+/** Stock starts its one-shot gzip worker in the same synchronous call that
+ * captures accountStorage. A JSON serialization alone creates no work here. */
+function observeSettingsCompression(owner: Window, context: Record<string, unknown>) {
+  const page = owner as Window & typeof globalThis;
+  const storage = context.accountStorage;
+  const jobs = new Map<Promise<void>, 'compressing' | 'dispatching'>();
+  if (!isHostRecord(storage) || typeof storage.getState !== 'function' || typeof page.Worker !== 'function') return jobs;
+
+  const getState = storage.getState;
+  let armed = false;
+  storage.getState = function (this: unknown, ...args: unknown[]) {
+    const snapshot: unknown = getState.apply(this, args);
+    if (armed) return snapshot;
+    armed = true;
+    const prototype = page.Worker.prototype;
+    const post = prototype.postMessage;
+    const scoped = function (this: Worker, ...args: Parameters<Worker['postMessage']>) {
+      // fflate posts [inputBytes, options]. Only a real one-shot gzip job
+      // containing the stock settings envelope needs a pre-fetch fence.
+      const bytes: unknown = Array.isArray(args[0]) ? args[0][0] : undefined;
+      const prefix = ArrayBuffer.isView(bytes)
+        ? new TextDecoder().decode(new Uint8Array(bytes.buffer, bytes.byteOffset, Math.min(bytes.byteLength, 36))) : '';
+      if (!/^\{"firstRun":(?:true|false),"accountStorage":/u.test(prefix)) return post.apply(this, args);
+      let done!: () => void;
+      const settled = new Promise<void>(resolve => { done = resolve; });
+      jobs.set(settled, 'compressing');
+      const terminate = this.terminate;
+      const finish = () => {
+        this.terminate = terminate;
+        jobs.set(settled, 'dispatching');
+        // On success, failure or timeout, fflate terminates the worker. The
+        // next task follows compressRequest's continuation into the observed fetch.
+        (owner.document.defaultView ?? owner).setTimeout(() => { jobs.delete(settled); done(); }, 0);
+      };
+      this.terminate = function () { try { terminate.call(this); } finally { finish(); } };
+      try { return post.apply(this, args); } catch (error) { finish(); throw error; }
+    } as Worker['postMessage'];
+    prototype.postMessage = scoped;
+    queueMicrotask(() => {
+      if (prototype.postMessage === scoped) prototype.postMessage = post;
+      armed = false;
+    });
+    return snapshot;
+  };
+  return jobs;
+}
+
+/** Observe actual HTTP completion on the Tavern page, across runner/owner recreation. */
+export function observeNativeSaves(
+  owner: Window, context: Record<string, unknown>,
+): NativeSaveObservation {
+  const page = owner as Window & { [nativeSaves]?: NativeSaveObservation };
+  if (page[nativeSaves]) return page[nativeSaves];
+  const compressions = observeSettingsCompression(owner, context);
+  const pending = new Map<object, SaveTarget>();
+  const bindingSaves = new Set<(receipt: Promise<void>) => void>();
+  const uncertain = new Set<SaveTarget>();
+  let settingsRevision = 0;
+  let conditionalRevision = 0;
+  const original = owner.fetch;
+  owner.fetch = function (this: Window, ...args: Parameters<typeof fetch>) {
+    let target: SaveTarget | undefined;
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Arguments no save target can be read from are not a Tavern save; the host's own fetch receives them unchanged and rejects them to its caller.
+    try { target = nativeSaveTarget(owner, ...args); } catch { /* Delegate invalid fetch arguments unchanged. */ }
+    if (target === undefined) return original.apply(this, args);
+    if (target === null) settingsRevision++;
+    if (target === conditionalSettings) conditionalRevision++;
+    const write = {};
+    pending.set(write, target);
+    let settleReceipt: (() => void) | undefined;
+    if ((target === null || target === conditionalSettings) && bindingSaves.size) {
+      const receipt = new Promise<void>(resolve => { settleReceipt = resolve; });
+      for (const track of bindingSaves) track(receipt);
+    }
+    const settle = (response?: Response) => {
+      // A transport failure or proxy error may precede delivery to the native writer.
+      if (!(response?.ok || (response && response.status >= 400 && response.status < 500))) uncertain.add(target);
+      settleReceipt?.();
+      if (target === conditionalSettings) conditionalRevision++;
+      pending.delete(write);
+    };
+    try {
+      const response = original.apply(this, args);
+      void response.then(settle, () => settle());
+      return response;
+    } catch (error) {
+      settle();
+      throw error;
+    }
+  };
+  const assertIdle = (name: string | null | typeof conditionalSettings) => {
+    const blocks = (target: SaveTarget) => target === name || (typeof name === 'string' && target === allBooks);
+    if ([...uncertain, ...pending.values()].some(blocks)) {
+      throwMutationConflict('An earlier Tavern save is unconfirmed');
+    }
+  };
+  return page[nativeSaves] = {
+    assertWorldbookIdle: assertIdle,
+    beginBindingSave() {
+      const receipts = new Set<Promise<void>>();
+      let dispatched = false;
+      const track = (receipt: Promise<void>) => {
+        dispatched = true;
+        receipts.add(receipt);
+        void receipt.then(() => receipts.delete(receipt));
+      };
+      bindingSaves.add(track);
+      return () => {
+        if (!receipts.size && !compressions.size) {
+          bindingSaves.delete(track);
+          // Tavern may reschedule the debounce beyond our confirmation deadline.
+          return !dispatched || uncertain.has(null) || uncertain.has(conditionalSettings) ? null : undefined;
+        }
+        return (async () => {
+          try {
+            // A captured compression may dispatch after the caller's deadline.
+            // Keep tracking arrivals until the last observed request settles.
+            while (receipts.size || compressions.size) await Promise.all([...receipts, ...compressions.keys()]);
+            if (!dispatched) throw new WorkshopTavernHostError('readback-mismatch', 'The native settings POST was not observed');
+            assertIdle(null);
+            assertIdle(conditionalSettings);
+          } finally { bindingSaves.delete(track); }
+        })();
+      };
+    },
+    async checkSettingsWrites() {
+      await Promise.all([...compressions].filter(([, phase]) => phase === 'dispatching').map(([done]) => done));
+      assertIdle(null);
+      const before = settingsRevision;
+      const conditionalBefore = conditionalRevision;
+      return (revisionAware) => {
+        assertIdle(null);
+        if (!revisionAware) {
+          assertIdle(conditionalSettings);
+          if (compressions.size) throwMutationConflict('A native Tavern settings request is being compressed');
+        }
+        if (before !== settingsRevision || (!revisionAware && conditionalBefore !== conditionalRevision)) {
+          throwMutationConflict('Tavern settings changed during binding admission');
+        }
+      };
+    },
+  };
+}
 
 const updated = 'worldinfo_updated';
 
@@ -147,44 +333,177 @@ function handOverWorkingCopy(
   };
 }
 
+export async function loadActiveWorldInfoModule(
+  owner: Window,
+  context: Record<string, unknown>,
+  load: WorldInfoModuleLoader,
+  identity: 'loadWorldInfo' | 'updateWorldInfoList' = 'loadWorldInfo',
+) {
+  const read = requireHostFunction(context, identity);
+  const module = await load(owner);
+  if (!isHostRecord(module) || module[identity] !== read) {
+    throw hostCapabilityUnavailable('active World Info module');
+  }
+  return module;
+}
+
+async function loadActiveWorldInfoCache(
+  owner: Window,
+  context: Record<string, unknown>,
+  load: WorldInfoModuleLoader,
+) {
+  const module = await loadActiveWorldInfoModule(owner, context, load);
+  return activeCache(module);
+}
+
+function activeCache(module: Record<string, unknown>) {
+  const cache = module.worldInfoCache;
+  if (!isHostRecord(cache)) throw hostCapabilityUnavailable('World Info cache');
+  const has = requireHostFunction(cache, 'has');
+  const get = requireHostFunction(cache, 'get');
+  const set = requireHostFunction(cache, 'set');
+  return { module, cache, has, get, set };
+}
+
+function assertActiveCacheMatches(
+  { cache, has, get }: Awaited<ReturnType<typeof loadActiveWorldInfoCache>>,
+  name: string,
+  checkCached: WorldbookCacheChecker,
+): boolean {
+  if (has.call(cache, name) !== true) return false;
+  const conflict = checkCached(get.call(cache, name));
+  if (conflict != null) {
+    throwMutationConflict('Workshop Worldbook cache differs from persisted book', 'cache-diverged', conflict);
+  }
+  return true;
+}
+
+/**
+ * Read-only preflight check of SillyTavern's active `worldInfoCache` against
+ * the durable preflight document. Leaves the cache and pending saves untouched;
+ * throws a `cache-diverged` conflict carrying bounded differences on mismatch.
+ */
+export async function checkWorldbookCache(
+  owner: Window,
+  context: Record<string, unknown>,
+  load: WorldInfoModuleLoader,
+  name: string,
+  checkCached: WorldbookCacheChecker,
+  signal?: AbortSignal,
+): Promise<void> {
+  const active = await loadActiveWorldInfoCache(owner, context, load);
+  if (signal?.aborted === true) throw readAbortReason(signal);
+  assertActiveCacheMatches(active, name, checkCached);
+}
+
+/**
+ * What a retired working copy serializes as: no document. SillyTavern's edit
+ * route requires `entries` and TauriTavern's an object, so both refuse it
+ * with 400 before they write.
+ */
+function retiredWorldbookBody(): null {
+  return null;
+}
+
+/** Whether the cache also stores `value` under a name other than `name`, as a stock duplicate leaves it. */
+function isSharedWorkingCopy(cache: Record<string, unknown>, name: string, value: unknown): boolean {
+  try {
+    for (const [key, stored] of Map.prototype.entries.call(cache) as Iterable<[unknown, unknown]>) {
+      if (key !== name && stored === value) return true;
+    }
+    return false;
+  } catch {
+    // A cache that cannot be enumerated may share the object; leave it unretired.
+    return true;
+  }
+}
+
+/**
+ * Stock SillyTavern queues a debounced save with the very object it caches
+ * and serializes that object only when the shared timer fires. Its deletion
+ * drops the cache entry but not the queued call, and its edit route writes a
+ * file that no longer exists, so the queued save would recreate the book.
+ *
+ * From submission, the object the page caches for the book serializes as no
+ * document, which the edit route refuses before it writes. The submission
+ * check proved that object holds the persisted document, so a refused save of
+ * it loses nothing. Its fields stay intact for native code that still reads
+ * them, and the structured clones the cache answers reads with do not copy
+ * the marker. An object the cache also stores under another name stays as it
+ * is. `restore` removes the marker, for a deletion SillyTavern did not
+ * acknowledge.
+ */
+function retireCachedWorkingCopy(cache: Record<string, unknown>, name: string): { restore(): void } | undefined {
+  const retained = storedWorkingCopy(cache, name);
+  if (
+    !isHostRecord(retained) || !Object.isExtensible(retained) || Object.hasOwn(retained, 'toJSON')
+    || isSharedWorkingCopy(cache, name, retained)
+  ) return undefined;
+  try {
+    Object.defineProperty(retained, 'toJSON', { value: retiredWorldbookBody, configurable: true });
+  } catch {
+    // An object that refuses the marker keeps stock behaviour.
+    return undefined;
+  }
+  return {
+    restore() {
+      if (Object.getOwnPropertyDescriptor(retained, 'toJSON')?.value === retiredWorldbookBody) {
+        Reflect.deleteProperty(retained, 'toJSON');
+      }
+    },
+  };
+}
+
+/** Native deletion uses the same verified module and cache at the Helper boundary. */
+export async function loadWorldbookDeletion(
+  owner: Window, context: Record<string, unknown>, load: WorldInfoModuleLoader, name: string,
+) {
+  const identity = typeof context.loadWorldInfo === 'function' ? 'loadWorldInfo' : 'updateWorldInfoList';
+  if (typeof context[identity] !== 'function') throwMutationConflict('The native Worldbook save state is unavailable');
+  const active = activeCache(await loadActiveWorldInfoModule(owner, context, load, identity));
+  const flush = active.module.flushWorldInfoSaves;
+  const check = (checkCached: WorldbookCacheChecker) => assertActiveCacheMatches(active, name, checkCached);
+  if (typeof flush !== 'function') {
+    return { check, flush: null, serialized: false, retire: () => retireCachedWorkingCopy(active.cache, name) };
+  }
+  // The separate module owns serialized deletion on newer Tauri hosts. Probe
+  // that exact queue; v2.3 implements its flush directly inside world-info.js.
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Feature probe: a host without the separate persistence module fails this import, which means its deletion is not serialized.
+  const queue = await load(owner, 'world-info-persistence').catch(() => undefined);
+  const serialized = isHostRecord(queue) && typeof queue.loadWorldInfo === 'function'
+    && queue.loadWorldInfo === active.module.loadWorldInfo
+    && queue.flushWorldInfoSaves === flush && queue.worldInfoCache === active.cache
+    && typeof queue.deleteWorldInfoDocument === 'function';
+  // Tauri drains or serializes its own queued edits, so it needs no retirement.
+  return {
+    check, serialized, retire: null,
+    flush: serialized ? null : async () => { await flush.call(active.module, 'workshop', [name]); },
+  };
+}
+
 export async function persistWorldbook(
   owner: Window,
   context: Record<string, unknown>,
   load: WorldInfoModuleLoader,
   name: string,
   data: unknown,
-  { matchesCached, onSubmissionStarted, scope }: WorldbookSaveOptions,
+  { checkCached, onSubmissionStarted, scope }: WorldbookSaveOptions,
 ): Promise<void> {
-  const read = requireHostFunction(context, 'loadWorldInfo');
-  const module = await load(owner);
-  if (!isHostRecord(module) || module.loadWorldInfo !== read) {
-    throw hostCapabilityUnavailable('active World Info module');
-  }
-  const cache = module.worldInfoCache;
-  if (!isHostRecord(cache)) throw hostCapabilityUnavailable('World Info cache');
-  const has = requireHostFunction(cache, 'has');
-  const get = requireHostFunction(cache, 'get');
-  const set = requireHostFunction(cache, 'set');
+  const active = await loadActiveWorldInfoCache(owner, context, load);
+  const { module, cache, has, get, set } = active;
   const source = context.eventSource;
   if (!isHostRecord(source)) throw hostCapabilityUnavailable('World Info events');
   const emit = requireHostFunction(source, 'emit');
 
-  const hasWorkingCopy = () => has.call(cache, name) === true;
-  const matchesPreflight = () => matchesCached(get.call(cache, name));
-  const assertCacheMatches = () => {
-    const cached = hasWorkingCopy();
-    if (cached && !matchesPreflight()) throwMutationConflict('Workshop Worldbook has a different local edit', 'cache-diverged');
-    return cached;
-  };
-  let wasCached = assertCacheMatches();
+  let wasCached = assertActiveCacheMatches(active, name, checkCached);
   const flush = module.flushWorldInfoSaves;
   // TauriTavern 2.3–2.5 can drain their pending native edits, so they need no handover.
   const retainsQueuedSaves = typeof flush !== 'function';
   if (!retainsQueuedSaves) {
     // Drain TauriTavern's pending native edits without staging our revision for a later retry.
-    const drain = async (): Promise<void> => { await flush.call(module, 'workshop'); };
+    const drain = async (): Promise<void> => { await flush.call(module, 'workshop', [name]); };
     await (scope ? withHostReadDeadline(scope, { hostOperation: 'flushWorldInfoSaves' }, drain) : drain());
-    wasCached = assertCacheMatches();
+    wasCached = assertActiveCacheMatches(active, name, checkCached);
   }
   const handover = wasCached && retainsQueuedSaves ? handOverWorkingCopy(cache, set, name, data) : undefined;
   // While the edit was in flight a read may have populated the old document
@@ -195,8 +514,8 @@ export async function persistWorldbook(
   // caller's document.
   const keepWorkshopDocument = (acknowledged: boolean): void => {
     if (handover?.reattach() === true) return;
-    const cached = hasWorkingCopy();
-    if (cached ? !matchesPreflight() : wasCached || !acknowledged) return;
+    const cached = has.call(cache, name) === true;
+    if (cached ? checkCached(get.call(cache, name)) != null : wasCached || !acknowledged) return;
     const stored = storedWorkingCopy(cache, name);
     const copy = copiedDocument(data);
     if (copy === undefined) set.call(cache, name, data);
@@ -220,6 +539,7 @@ export async function persistWorldbook(
       // it; the caller reports its outcome as unknown.
       if (isRefusal(error)) handover?.restore();
       else if (submitted && retainsQueuedSaves) keepWorkshopDocument(false);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The edit's own failure is rethrown below and reported by its caller; a failed cache restore must not replace it.
     } catch {
       // The failure that reached here is the one to report.
     }
@@ -227,13 +547,16 @@ export async function persistWorldbook(
   }
   try {
     keepWorkshopDocument(true);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The edit already committed and this call returns it; the controller's durable comparison, not this cache handover, decides whether it persisted.
   } catch {
     // The host may no longer be able to clone its working copy. The edit already committed.
   }
   // Native listeners run in order. Their postprocessing is independent of
   // this completed edit; the controller owns the final durable comparison.
   try {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Native Worldbook update listeners belong to the host and its extensions; their asynchronous failures do not change the committed edit.
     void Promise.resolve(emit.call(source, updated, name, data)).catch(() => undefined);
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A host emitter that throws synchronously after the committed edit does not change it either.
   } catch {
     // A custom emitter can also fail synchronously after persistence.
   }

@@ -1,5 +1,8 @@
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
+import { ERROR_ONLY_SENTRY_OPTIONS } from '@daoyuan/monitoring/sentry-collection';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   type WorkshopTavernFailureDiagnostic,
@@ -10,7 +13,13 @@ import type * as SentryBrowser from '@sentry/browser';
 import { readTavernVersions } from '../host-operations/tavern-frame';
 import { createHostFailureReport, type HostFailureReport } from '../host-operations/report';
 import { createHostTraceId } from '../host-operations/scope';
-import { WORKSHOP_TAVERN_RUNTIME_KEY, type WorkshopTavernRuntimeRegistration } from './contracts';
+import {
+  WORKSHOP_FAILURE_REPORTER_KEY,
+  forwardToWorkshopFailureReporter,
+  readForwardedFailureId,
+  type WorkshopFailureReporterBridge,
+} from '../host-operations/failure-channel';
+import type { WorkshopTavernRuntimeRegistration } from './contracts';
 import { z } from 'zod';
 
 import { readTavernWorkload, type TavernWorkloadFocus } from './host-workload';
@@ -31,7 +40,7 @@ let loading: Promise<void> | null = null;
 const sanitizedEvents = new WeakMap<object, number>();
 
 const consentEpochTag = 'daoyuan.internal_consent_epoch';
-const bridgeKey = Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1');
+const bridgeKey = WORKSHOP_FAILURE_REPORTER_KEY;
 export type WorkshopTavernFailureDiagnostics = Readonly<Record<string, unknown>> & Readonly<{
   diagnostic?: WorkshopTavernFailureDiagnostic;
   partial?: boolean;
@@ -58,8 +67,7 @@ function workloadFocus(diagnostics: unknown): TavernWorkloadFocus | undefined {
   const entry = packageId !== undefined && entryId !== undefined ? { packageId, entryId } : null;
   return regexIds.length === 0 && entry === null ? undefined : { regexIds, entry };
 }
-type ReporterBridge = (operation: string, error: unknown, actionId?: string, diagnostics?: WorkshopTavernFailureDiagnostics) => void;
-let ownedBridge: ReporterBridge | null = null;
+let ownedBridge: WorkshopFailureReporterBridge | null = null;
 
 function removeOwnedBridge(): void {
   if (ownedBridge === null) return;
@@ -67,6 +75,7 @@ function removeOwnedBridge(): void {
     if (Reflect.get(globalThis, bridgeKey) === ownedBridge) {
       Reflect.deleteProperty(globalThis, bridgeKey);
     }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A global the host made unreadable or undeletable belongs to another owner, which is not ours to remove.
   } catch {
     // A foreign replacement is not ours to remove.
   }
@@ -94,11 +103,13 @@ export function configureWorkshopTavernSentryReporter(
   configuredEnvironment = environment;
   configuredRelease = registration.releaseId;
   if (nextDsn !== null) {
-    const bridge: ReporterBridge = (operation, error, actionId, diagnostics) => {
+    const bridge: WorkshopFailureReporterBridge = (operation, error, actionId, diagnostics) => {
       if (!consentEnabled) return;
       reportWorkshopTavernErrorToSentry(createHostFailureReport({
         operation,
-        traceId: actionId ?? createHostTraceId(),
+        // A surface without an action forwards the ID it printed, so its copied
+        // report and this event share `daoyuan.failure_id`.
+        traceId: actionId ?? readForwardedFailureId(diagnostics) ?? createHostTraceId(),
         ...(actionId === undefined ? {} : { actionId }),
         error,
         ...(diagnostics === undefined ? {} : { diagnostics }),
@@ -109,6 +120,7 @@ export function configureWorkshopTavernSentryReporter(
         && Reflect.get(globalThis, bridgeKey) === bridge) {
         ownedBridge = bridge;
       }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A host page that refuses the global keeps the bootstrap's failures in its own Console, as without a controller.
     } catch {
       // Failure to share with the bootstrap bundle keeps its errors local.
     }
@@ -209,42 +221,33 @@ async function loadSentry(dsn: string): Promise<void> {
       ],
       normalizeDepth: REPORTED_FAILURE_LIMITS.depth,
       maxValueLength: REPORTED_FAILURE_LIMITS.textLength,
-      sendDefaultPii: false,
-      sendClientReports: false,
-      enableLogs: false,
+      ...ERROR_ONLY_SENTRY_OPTIONS,
       maxBreadcrumbs: 30,
-      tracePropagationTargets: [],
       beforeSend: sanitizeTavernEvent,
-      beforeSendTransaction: () => null,
     });
     initialized.init();
     sdk = imported;
     client = initialized;
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The reporter cannot report its own SDK; the Console reporter already logged the failure, and the next report loads the SDK again.
   } catch {
     // Remote diagnostics must never change the already-handled Tavern failure.
   }
 }
 
 /**
- * The bootstrap bundle has no SDK. It forwards to the installed controller
- * through this shipped v1 call shape, which an older or newer controller reads.
+ * The bootstrap bundle has no SDK. It runs in a script frame and forwards to
+ * the controller installed on its Tavern page through the shipped v1 bridge,
+ * with the trace its Console line and notice print.
  */
 function forwardToControllerBridge(report: HostFailureReport): void {
   if (!mayUseControllerBridge) return;
-  try {
-    if (Reflect.get(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY) === undefined) return;
-    const bridge: unknown = Reflect.get(globalThis, bridgeKey);
-    if (typeof bridge === 'function') {
-      (bridge as ReporterBridge)(
-        report.operation,
-        report.error,
-        report.actionId,
-        report.diagnostics as WorkshopTavernFailureDiagnostics | undefined,
-      );
-    }
-  } catch {
-    // An old controller or malformed bridge leaves diagnostics local.
-  }
+  forwardToWorkshopFailureReporter(window, {
+    operation: report.operation,
+    error: report.error,
+    failureId: report.traceId,
+    ...(report.actionId === undefined ? {} : { actionId: report.actionId }),
+    ...(report.diagnostics === undefined ? {} : { diagnostics: report.diagnostics }),
+  });
 }
 
 /**
@@ -286,7 +289,20 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
         if (field !== undefined) scope.setTag('workshop.field', field);
       }
       if (diagnostics?.partial !== undefined) scope.setTag('workshop.partial', diagnostics.partial);
+      // The shared tags: an action's reports join the Workshop page's by action
+      // ID; a report without one is identified by the trace its Console line
+      // and the copied Character Creator report print.
+      scope.setTags(daoyuanFailureTags({
+        failureId: report.actionId === undefined ? report.traceId : undefined,
+        actionId: report.actionId,
+        // Tavern operations are spaced phrases; the shared tag uses snake_case like other apps.
+        operation: report.operation.trim().replace(/\s+/gu, '_'),
+        // A failure without a diagnostic still names the Effect operation it left, innermost first.
+        stage: diagnostics?.diagnostic?.stage ?? readFailureSpans(report.error)[0],
+        reason: report.reason,
+      }));
       scope.captureException(report.error);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The SDK is the only remote channel, so its own failure has nowhere to go; the Console reporter already logged the failure with its trace.
     } catch {
       // Reporting cannot replace the original business result or local Console.
     }
@@ -299,5 +315,6 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
   loading ??= loadSentry(dsn).finally(() => {
     loading = null;
   });
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- loadSentry settles its own failures, so this handler only keeps a rejection from reaching the host page as unhandled.
   void loading.then(capture, () => undefined);
 }

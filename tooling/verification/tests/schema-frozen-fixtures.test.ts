@@ -20,7 +20,10 @@ const VERSIONED_CODEC_FACTORIES = new Set([
 ]);
 
 function declaresVersionedCodec(file: string): boolean {
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const text = readFileSync(file, 'utf8');
+  // Escaped module specifiers are decoded by the TypeScript parser.
+  if (!text.includes('@daoyuan/schema/versioned-envelope') && !text.includes('\\')) return false;
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const factories = new Set<string>();
   const namespaces = new Set<string>();
   for (const statement of source.statements) {

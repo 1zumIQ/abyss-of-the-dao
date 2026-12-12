@@ -1,8 +1,5 @@
 import 'server-only';
 
-import type {
-  ContentDiffBaselinePort,
-} from '@daoyuan/review/content-diff';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ReviewFeedbackV1 } from '@daoyuan/review/domain/feedback';
 import type {
@@ -158,7 +155,13 @@ export type ReviewSubmissionAssetRead = Readonly<{
   assetId: string;
   source: ReviewAssetStorageSource;
 }>;
-export type ReviewBaselinePort<Transaction> = ContentDiffBaselinePort<Transaction>;
+export type ReviewBaselinePort<Transaction> = Readonly<{
+  /** Returns decoded content after persisted snapshot hash and lineage checks. */
+  readBaseline: (
+    transaction: Transaction,
+    address: Readonly<{ packageRecordId: string; baseReleaseId: string }>,
+  ) => Promise<StoredSubmissionContentData | null>;
+}>;
 
 type ReviewAssetPreviewStream = Readonly<{
   stream: ReadableStream<Uint8Array>;

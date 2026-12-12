@@ -21,6 +21,7 @@ import type {
 } from '../adapters';
 import { workshopTavernCharacterBindingsSchema } from '../adapters';
 import { admitWorkshopTavernSnapshotSize } from './snapshot-admission';
+import { assertWorldbookSourceCoverage } from './plan-materialization';
 import {
   createWorkshopTavernControlEntry,
   WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
@@ -710,6 +711,18 @@ function buildScriptMutation(
     )]),
   });
   if (scriptMutationChangesState(mutation)) {
+    // Saving the scripts again would not help: Helper's next save could still
+    // reach the other card, so this refusal comes first.
+    if (scriptCapture.helperIdentifiesCharacter === false) {
+      targetMaterializationFailure('character-scripts', 'character-scripts-namesake',
+        'Tavern Helper keys character scripts by display name, which another character shares');
+    }
+    // The writer refuses this field too, but only after the character Regex
+    // write that precedes it; capture already saw the shape, so refuse here.
+    if (scriptCapture.containerWritable === false) {
+      targetMaterializationFailure('character-scripts', 'target-scripts-not-writable',
+        'Tavern Helper character settings are stored as an entry list that a script write would replace');
+    }
     if (!scriptCapture.synchronized) {
       const synchronization = scriptCapture.synchronization;
       targetMaterializationFailure('character-scripts', 'character-scripts-unsynchronized',
@@ -765,6 +778,7 @@ export function preflightMatches(
     if (!canonicalJsonEquals(normalizeApplyState(preflight, prepared.scope), prepared.sourceState)) {
       return false;
     }
+    assertWorldbookSourceCoverage(preflight, prepared.plan.target.packages, prepared.source.worldbookEntries);
     // An unreadable twin still occupies its physical locator. Optional
     // observations outside the write set do not make a plan stale.
     const regexIds = new Set([

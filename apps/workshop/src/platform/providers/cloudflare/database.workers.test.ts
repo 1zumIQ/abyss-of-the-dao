@@ -114,6 +114,8 @@ describe('Cloudflare Workshop database sessions', () => {
     ['the connection handshake', 0, Error],
     ['a statement after BEGIN', 2, DrizzleQueryError],
   ] as const)('fails an operation whose Hyperdrive socket stops answering %s', async (_name, answered, failure) => {
+    // The deadlines are node-postgres's own `connectionTimeoutMillis` and
+    // `query_timeout` timers, which take no clock: only patched timers move them.
     vi.useFakeTimers();
     try {
       const withDatabase = createWorkshopDatabaseExecutor(createCloudflareWorkshopDatabaseSessionFactory(

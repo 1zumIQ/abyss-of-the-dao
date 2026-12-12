@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  createWorkshopPGliteTestDatabase,
-  withReplicaFixtureWrites,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import {
   saveWikiEntryRevision,
@@ -21,7 +20,7 @@ import {
 
 import { generateWikiFixture, wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
 
-type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
+type WikiTestDatabase = WorkshopPGliteTestDatabase;
 
 const MODEL = 'anthropic:direct/writer@default';
 
@@ -59,8 +58,10 @@ function list(overrides: Partial<WikiQueueFilter> = {}, limit = 50, cursor: Para
   return testDatabase.execute((database) => listWikiQueue(database, { ...filter(overrides), cursor, limit }));
 }
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   fixtures = wikiSourceFixtures(testDatabase);
   await withReplicaFixtureWrites(testDatabase.database, async () => {
     editor = await fixtures.insertProfile();
@@ -87,10 +88,6 @@ beforeEach(async () => {
   await testDatabase.execute((database) => setWikiEntryVisibility(database, {
     operationId: randomUUID(), entryId: hidden, base: hiddenHead, actorProfileId: editor, visibility: 'hidden',
   }));
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('the Wiki queues', () => {

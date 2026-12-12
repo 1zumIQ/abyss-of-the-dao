@@ -1,3 +1,4 @@
+import { completeTavernCoverage as COMPLETE_COVERAGE } from '../../testing/tavern-snapshot';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
@@ -39,18 +40,6 @@ const PACKAGE_ID = 'dlc:daoyuan.preview_fixture';
 const DEPENDENCY_PACKAGE_ID = 'dlc:daoyuan.preview_dependency';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const HASH = 'a'.repeat(64);
-const COMPLETE_COVERAGE = Object.freeze({
-  primaryWorldbook: true,
-  managedWorldbooks: true,
-  characterRegexes: true,
-  globalRegexes: true,
-  presetRegexes: true,
-  runtime: true,
-  extensions: true,
-  regexExecution: true,
-  characterScripts: true,
-  scriptExecution: true,
-});
 function snapshot(): LocalSnapshotV1 {
   return Object.freeze({
     format: 'sillytavern-character-card-json',
@@ -899,14 +888,15 @@ describe('local preview actual state', () => {
     expect(localPreviewRuntimeStatusV1(core?.entries ?? [])).toBe('unknown');
   });
 
-  it('keeps recognized Regex identity separate from runtime participation', () => {
+  const sourceComponentId = 'daoyuan.regex.legacy_character_injection';
+  const generatedComponentId = 'daoyuan.regex.workshop_character_injection';
+  const sourceEntryId = 'daoyuan.regex.character_pool';
+  const generatedEntryId = `${sourceEntryId}.workshop`;
+
+  function reviewedBinding() {
     const baseline = exactBinding();
     if (baseline.status !== 'exact') throw new TypeError('Expected exact fixture binding');
-    const sourceComponentId = 'daoyuan.regex.legacy_character_injection';
-    const generatedComponentId = 'daoyuan.regex.workshop_character_injection';
-    const sourceEntryId = 'daoyuan.regex.character_pool';
-    const generatedEntryId = `${sourceEntryId}.workshop`;
-    const binding = Object.freeze({
+    return Object.freeze({
       ...baseline,
       manifest: Object.freeze({
         ...baseline.manifest,
@@ -981,8 +971,10 @@ describe('local preview actual state', () => {
         members: Object.freeze([]),
       })]),
     }) as unknown as LocalCardManifestBindingV1;
+  }
 
-    const actual = createLocalPreviewActualStateV1({
+  function regexActual(binding: LocalCardManifestBindingV1) {
+    return createLocalPreviewActualStateV1({
       snapshot: snapshot(),
       binding,
       recognition: { markerCount: 0, releases: [] },
@@ -994,6 +986,10 @@ describe('local preview actual state', () => {
         usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
       },
     });
+  }
+
+  it('offers both reviewed implementations and selects the observed one', () => {
+    const actual = regexActual(reviewedBinding());
 
     expect(actual.components.find(({ id }) => id === sourceComponentId))
       .toMatchObject({
@@ -1014,24 +1010,17 @@ describe('local preview actual state', () => {
       .filter(({ implementation }) => implementation != null)
       .map(({ id }) => id))
       .toEqual([sourceComponentId]);
+  });
 
-    const allDisabled = createLocalPreviewActualStateV1({
-      snapshot: snapshot(),
-      binding: {
-        ...binding,
-        entries: binding.entries.map((entry) => entry.implementation == null
-          ? entry
-          : { ...entry, enabled: false }),
-      } as LocalCardManifestBindingV1,
-      recognition: { markerCount: 0, releases: [] },
-      closure: {
-        status: 'complete',
-        registryIndexIdentity: { sha256: HASH, byteLength: 1 },
-        releases: [],
-        withdrawn: [],
-        usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
-      },
-    });
+  it('retains the selected implementation when all its entries are disabled', () => {
+    const binding = reviewedBinding();
+    const allDisabled = regexActual({
+      ...binding,
+      entries: binding.entries.map((entry) => entry.implementation == null
+        ? entry
+        : { ...entry, enabled: false }),
+    } as LocalCardManifestBindingV1);
+
     const selectedImplementation = allDisabled.components.filter(
       ({ implementation }) => implementation != null,
     );
@@ -1043,39 +1032,32 @@ describe('local preview actual state', () => {
     ]);
     expect(localPreviewRuntimeStatusV1(selectedImplementation[0]?.entries ?? []))
       .toBe('disabled');
+  });
 
-    const custom = createLocalPreviewActualStateV1({
-      snapshot: snapshot(),
-      binding: {
-        ...binding,
-        entries: binding.entries.map((entry) => (
-          entry.implementation == null || entry.sourceIndex == null
-          ? entry
-          : {
-              ...entry,
-              status: 'modified' as const,
-              diagnostics: Object.freeze([Object.freeze({
-                code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const,
-              })]),
-            }
-        )),
-        regexImplementationGroups: [Object.freeze({
-          ...binding.regexImplementationGroups[0]!,
-          observation: Object.freeze({
-            kind: 'custom' as const,
-            componentId: sourceComponentId,
-          }),
-        })],
-      },
-      recognition: { markerCount: 0, releases: [] },
-      closure: {
-        status: 'complete',
-        registryIndexIdentity: { sha256: HASH, byteLength: 1 },
-        releases: [],
-        withdrawn: [],
-        usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
-      },
+  it('warns about a modified source Regex and keeps both choices available', () => {
+    const binding = reviewedBinding();
+    const custom = regexActual({
+      ...binding,
+      entries: binding.entries.map((entry) => (
+        entry.implementation == null || entry.sourceIndex == null
+        ? entry
+        : {
+            ...entry,
+            status: 'modified' as const,
+            diagnostics: Object.freeze([Object.freeze({
+              code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const,
+            })]),
+          }
+      )),
+      regexImplementationGroups: [Object.freeze({
+        ...binding.regexImplementationGroups[0]!,
+        observation: Object.freeze({
+          kind: 'custom' as const,
+          componentId: sourceComponentId,
+        }),
+      })],
     });
+
     expect(custom.components.filter(({ implementation }) => implementation != null))
       .toEqual([expect.objectContaining({
         id: sourceComponentId,
@@ -1093,45 +1075,38 @@ describe('local preview actual state', () => {
     expect(custom.availableComponents.filter(
       ({ id }) => id === sourceComponentId || id === generatedComponentId,
     ).map(({ id }) => id)).toEqual([sourceComponentId, generatedComponentId]);
+  });
 
-    const customWorkshop = createLocalPreviewActualStateV1({
-      snapshot: snapshot(),
-      binding: {
-        ...binding,
-        entries: binding.entries.map((entry) => entry.entryId !== sourceEntryId
-          || entry.sourceIndex === null
-          || entry.implementation === undefined
-          ? entry
-          : {
-              ...entry,
-              entryId: generatedEntryId,
-              status: 'modified' as const,
-              implementation: {
-                ...entry.implementation,
-                role: 'generated' as const,
-                peerEntryId: sourceEntryId,
-              },
-              diagnostics: [{
-                code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const,
-              }],
-            }),
-        regexImplementationGroups: [Object.freeze({
-          ...binding.regexImplementationGroups[0]!,
-          observation: Object.freeze({
-            kind: 'custom' as const,
-            componentId: generatedComponentId,
+  it('recognizes a modified generated Regex as the selected implementation', () => {
+    const binding = reviewedBinding();
+    const customWorkshop = regexActual({
+      ...binding,
+      entries: binding.entries.map((entry) => entry.entryId !== sourceEntryId
+        || entry.sourceIndex === null
+        || entry.implementation === undefined
+        ? entry
+        : {
+            ...entry,
+            entryId: generatedEntryId,
+            status: 'modified' as const,
+            implementation: {
+              ...entry.implementation,
+              role: 'generated' as const,
+              peerEntryId: sourceEntryId,
+            },
+            diagnostics: [{
+              code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const,
+            }],
           }),
-        })],
-      },
-      recognition: { markerCount: 0, releases: [] },
-      closure: {
-        status: 'complete',
-        registryIndexIdentity: { sha256: HASH, byteLength: 1 },
-        releases: [],
-        withdrawn: [],
-        usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
-      },
+      regexImplementationGroups: [Object.freeze({
+        ...binding.regexImplementationGroups[0]!,
+        observation: Object.freeze({
+          kind: 'custom' as const,
+          componentId: generatedComponentId,
+        }),
+      })],
     });
+
     expect(customWorkshop.components.filter(
       ({ implementation }) => implementation != null,
     )).toEqual([expect.objectContaining({
@@ -1209,70 +1184,19 @@ describe('local preview actual state', () => {
     expect(actual.components.map(({ id }) => id)).not.toContain('daoyuan.optional');
   });
 
-  it('turns controller ownership findings into blocking actual diagnostics', () => {
-    const capturedSnapshot = Object.freeze({
-      ...snapshot(),
-      format: 'workshop-tavern-snapshot' as const,
-      coverage: COMPLETE_COVERAGE,
-      tavern: Object.freeze({
-        snapshotId: 'snapshot_0123456789',
-        installation: null,
-        componentSelection: null,
-        diagnostics: Object.freeze([Object.freeze({
-          code: 'ownership-ambiguous' as const,
-        })]),
-        worldbookSources: Object.freeze([]),
-        regexSources: Object.freeze([]),
-        scriptSources: Object.freeze([]),
-        unusableItems: Object.freeze([]),
-      }),
-    }) as LocalSnapshotV1;
-
+  it.each([
+    { diagnostic: { code: 'ownership-ambiguous' }, expected: {} },
+    {
+      diagnostic: { code: 'ownership-ambiguous', ownership: { candidates: [], omittedCandidateCount: 3 } },
+      expected: { subjects: [{ kind: 'ownership', candidates: [], omittedCandidateCount: 3 }] },
+    },
+  ])('projects a blocking ownership diagnostic with its available evidence %#', ({ diagnostic, expected }) => {
+    const base = tavernSnapshot(null);
     const actual = createLocalPreviewActualStateV1({
-      snapshot: capturedSnapshot,
-      binding: exactBinding(),
-      recognition: recognition(),
-      closure: closure(),
+      snapshot: { ...base, tavern: { ...base.tavern!, diagnostics: [diagnostic] } },
+      binding: exactBinding(), recognition: recognition(), closure: closure(),
     });
-
-    expect(actual.diagnostics).toContainEqual({
-      code: 'TAVERN_OWNERSHIP_AMBIGUOUS',
-      effect: 'blocking',
-    });
-  });
-
-  it('turns controller ownership evidence into blocking diagnostic subjects', () => {
-    const capturedSnapshot = Object.freeze({
-      ...snapshot(),
-      format: 'workshop-tavern-snapshot' as const,
-      coverage: COMPLETE_COVERAGE,
-      tavern: Object.freeze({
-        snapshotId: 'snapshot_0123456789',
-        installation: null,
-        componentSelection: null,
-        diagnostics: Object.freeze([Object.freeze({
-          code: 'ownership-ambiguous' as const,
-          ownership: { candidates: [], omittedCandidateCount: 3 },
-        })]),
-        worldbookSources: Object.freeze([]),
-        regexSources: Object.freeze([]),
-        scriptSources: Object.freeze([]),
-        unusableItems: Object.freeze([]),
-      }),
-    }) as LocalSnapshotV1;
-
-    const actual = createLocalPreviewActualStateV1({
-      snapshot: capturedSnapshot,
-      binding: exactBinding(),
-      recognition: recognition(),
-      closure: closure(),
-    });
-
-    expect(actual.diagnostics).toContainEqual({
-      code: 'TAVERN_OWNERSHIP_AMBIGUOUS',
-      effect: 'blocking',
-      subjects: [{ kind: 'ownership', candidates: [], omittedCandidateCount: 3 }],
-    });
+    expect(actual.diagnostics).toContainEqual({ code: 'TAVERN_OWNERSHIP_AMBIGUOUS', effect: 'blocking', ...expected });
   });
 
   it.each([

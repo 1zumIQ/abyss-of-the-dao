@@ -56,13 +56,46 @@ export function createSubstringSearchProvider<
   });
 }
 
-
-
 export function buildSearchText(parts: readonly (string | null | undefined)[]): string {
   return parts
     .filter((part): part is string => Boolean(part))
     .join('\n')
     .toLocaleLowerCase('zh-CN');
+}
+
+type SearchableDocument = Readonly<{
+  title: string;
+  aliases: readonly string[];
+  keywords: readonly string[];
+}>;
+
+/** A document's searched texts, lowercased as every query compares them. */
+type NormalizedDocumentText = Readonly<{
+  /** The title lowercased for substring priority. */
+  lowerTitle: string;
+  /** Aliases then keywords, as `buildSearchText` joins them. */
+  lowerImportant: string;
+}>;
+
+const normalizedTexts = new WeakMap<readonly SearchableDocument[], readonly NormalizedDocumentText[]>();
+
+/**
+ * The normalized texts of each document, by index. A provider searches the
+ * same immutable document list on every keystroke, so each list is normalized
+ * once instead of per query.
+ */
+function normalizedDocumentTexts(
+  documents: readonly SearchableDocument[],
+): readonly NormalizedDocumentText[] {
+  let texts = normalizedTexts.get(documents);
+  if (!texts) {
+    texts = documents.map((document) => ({
+      lowerTitle: document.title.toLocaleLowerCase('zh-CN'),
+      lowerImportant: buildSearchText([...document.aliases, ...document.keywords]),
+    }));
+    normalizedTexts.set(documents, texts);
+  }
+  return texts;
 }
 
 export function matchesSearchText(searchText: string, normalizedQuery: string): boolean {
@@ -83,13 +116,24 @@ export function searchMatchPriority(
 ): number {
   if (!normalizedQuery) return 0;
 
-  const normalizedPrimary = primaryText.toLocaleLowerCase('zh-CN');
+  return normalizedTextPriority(
+    normalizedQuery,
+    primaryText.toLocaleLowerCase('zh-CN'),
+    () => buildSearchText(importantParts),
+    fullText,
+  );
+}
+
+/** `searchMatchPriority` for a non-empty query over already lowercased texts. */
+function normalizedTextPriority(
+  normalizedQuery: string,
+  normalizedPrimary: string,
+  importantText: () => string,
+  fullText: string | undefined,
+): number {
   if (normalizedPrimary === normalizedQuery) return 1;
   if (normalizedPrimary.includes(normalizedQuery)) return 2;
-
-  const importantText = buildSearchText(importantParts);
-  if (importantText.includes(normalizedQuery)) return 3;
-
+  if (importantText().includes(normalizedQuery)) return 3;
   if (fullText && matchesSearchText(fullText, normalizedQuery)) return 4;
   return 5;
 }
@@ -109,12 +153,17 @@ export function matchCatalogSearchDocumentsSubstring(
   if (!normalizedQuery) return [];
 
   const matches: SubstringSearchMatch<string>[] = [];
-  for (const document of documents) {
-    const priority = searchMatchPriority(normalizedQuery, {
-      primaryText: document.title,
-      importantParts: [...document.aliases, ...document.keywords],
-      fullText: options?.includeContent === false ? undefined : document.content,
-    });
+  const texts = normalizedDocumentTexts(documents);
+  const includeContent = options?.includeContent !== false;
+  documents.forEach((document, index) => {
+    // The document's texts are normalized once per list, not per query.
+    const { lowerTitle, lowerImportant } = texts[index];
+    const priority = normalizedTextPriority(
+      normalizedQuery,
+      lowerTitle,
+      () => lowerImportant,
+      includeContent ? document.content : undefined,
+    );
     switch (priority) {
       case 1:
         matches.push({ key: document.key, matchTier: 0, score: 0 });
@@ -131,6 +180,6 @@ export function matchCatalogSearchDocumentsSubstring(
       default:
         break;
     }
-  }
+  });
   return matches;
 }

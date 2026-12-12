@@ -27,9 +27,9 @@ export const workshopPrelaunchCatalogReference = {
     ]
   },
   runtime: {
-    pglite: '0.5.4',
-    drizzleOrm: '0.45.2',
-    embeddedPostgres: '18.3'
+    pglite: '0.5.17',
+    drizzleOrm: '0.45.4',
+    embeddedPostgres: '18.7'
   },
   summary: {
   namespace: {

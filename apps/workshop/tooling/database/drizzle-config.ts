@@ -117,8 +117,8 @@ export function resolveWorkshopPostgresConfiguration(
         if (mode !== null && mode !== 'require' && mode !== 'verify-full') throw new Error('TLS required');
         url.searchParams.set('sslmode', 'verify-full');
       }
-    } catch {
-      throw new Error('WORKSHOP_DATABASE_CANDIDATE_CONFIGURATION_INVALID');
+    } catch (error) {
+      throw new Error('WORKSHOP_DATABASE_CANDIDATE_CONFIGURATION_INVALID', { cause: error });
     }
   } else if (!url.hostname.endsWith('.neon.tech')) {
     throw new Error('WORKSHOP_DATABASE_CANDIDATE_CONFIGURATION_REQUIRED');

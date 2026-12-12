@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
 import {
@@ -12,6 +12,7 @@ import {
 } from '@daoyuan/assets/server/drizzle-normalization-persistence';
 import { createWorkshopEntryContentOperations } from '@daoyuan/assets/server/entry-content-operations';
 import { createWorkshopImageAssetMaintenanceOperations } from '@daoyuan/assets/server/maintenance-operations';
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { attachWorkshopDraftEntryContent } from '@daoyuan/editor/authoring/server/prepared-entry-content';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
@@ -24,11 +25,13 @@ import { isAuthenticWorkshopImageError, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS } from
 import { WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS as UPLOAD_LIFETIME_MS } from '@daoyuan/domain/assets/entry-content';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import { v7 as uuidV7 } from 'uuid';
+
+import {
+  createFixedActorRequestIdentity,
+  seedWorkshopAccounts,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../tooling/testing/workshop-persistence-fixture';
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37001';
 const adminProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37021';
@@ -44,21 +47,26 @@ const adminActor: WorkshopActor = {
 };
 const encoder = new TextEncoder();
 
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
+const { inTransaction } = testDatabase;
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-  await testDatabase.database.exec(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values (
-      '${profileId}', 'dsk_v1_${'c'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
-    ), (
-      '${adminProfileId}', 'dsk_v1_${'f'.repeat(64)}', '${adminPublisherId}', 'admin', 'Admin'
-    );
-    insert into workshop_profile_usage (profile_id) values ('${profileId}'), ('${adminProfileId}');
-  `);
+  await seedWorkshopAccounts(testDatabase, [
+    {
+      profileId,
+      discordSubjectKey: `dsk_v1_${'c'.repeat(64)}`,
+      publisherId,
+      lastKnownUsername: 'snow',
+      lastKnownDisplayName: 'Snow',
+    },
+    {
+      profileId: adminProfileId,
+      discordSubjectKey: `dsk_v1_${'f'.repeat(64)}`,
+      publisherId: adminPublisherId,
+      lastKnownUsername: 'admin',
+      lastKnownDisplayName: 'Admin',
+    },
+  ]);
   const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
   await inTransaction((transaction) => createWorkshopPackageDraft(
     actor,
@@ -69,15 +77,6 @@ beforeEach(async () => {
   ));
 });
 
-afterEach(async () => {
-  await testDatabase.close();
-});
-
-function inTransaction<Result>(
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  return testDatabase.execute((db) => db.transaction(operation));
-}
 
 function nativeRegex(findRegex: string, scriptName = 'Trim'): Uint8Array {
   return encoder.encode(JSON.stringify({
@@ -115,6 +114,7 @@ function createTestOperations(options: Readonly<{
   scriptAuthoringEnabled?: boolean;
   now?: () => Date;
   actor?: WorkshopActor;
+  persistence?: ReturnType<typeof createDrizzleWorkshopEntryContentPersistence>;
 }> = {}) {
   const operationActor = options.actor ?? actor;
   const blob = createMemoryBlobPlatform();
@@ -127,21 +127,10 @@ function createTestOperations(options: Readonly<{
       return blob.platform.privateStore.put(input);
     },
   };
-  const requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
-    readActor: async () => operationActor,
-    async withExistingActor(_request, callback) {
-      const result = await inTransaction(transaction => callback(operationActor, transaction));
-      return { actor: operationActor, created: false, lookupKeyRotated: false, result };
-    },
-    async withMutationActor(_request, mutation) {
-      const decision = await inTransaction(transaction => mutation(operationActor, transaction));
-      if (decision.status === 'rollback') throw decision.error;
-      return { actor: operationActor, created: false, lookupKeyRotated: false, result: decision.value };
-    },
-  };
+  const requestIdentity = createFixedActorRequestIdentity(operationActor, inTransaction);
   const now = options.now ?? (() => new Date());
   const operations = createWorkshopEntryContentOperations({
-    persistence: createDrizzleWorkshopEntryContentPersistence(),
+    persistence: options.persistence ?? createDrizzleWorkshopEntryContentPersistence(drizzleDraftAdmission),
     applyPreparedContent: attachWorkshopDraftEntryContent,
     requestIdentity,
     blobPlatform: { environment: 'preview', privateStore },
@@ -259,6 +248,61 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
       state: 'ready',
       resolved_private_object_id: object!.private_object_id,
     });
+  });
+
+  it('releases a reused upload reservation once when it expires before settlement commits', async () => {
+    const live = createTestOperations();
+    const first = await live.upload(nativeRegex('r+'));
+    const other = await live.operations.beginUpload(live.request(), {
+      schemaVersion: 1,
+      data: { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: 64 },
+    });
+    // The locked intent read sees a live deadline; every later clock read in
+    // the transaction is a day ahead, so expiry lands before the ready update.
+    await testDatabase.database.exec(`
+      create schema if not exists expired_clock;
+      create or replace function expired_clock.clock_timestamp() returns timestamptz
+        language plpgsql as $$
+        begin
+          if coalesce(current_setting('expired_clock.read', true), '') = '' then
+            perform set_config('expired_clock.read', 'yes', true);
+            return pg_catalog.clock_timestamp();
+          end if;
+          return pg_catalog.clock_timestamp() + interval '1 day';
+        end
+        $$;
+    `);
+    const persistence = createDrizzleWorkshopEntryContentPersistence(drizzleDraftAdmission);
+    const expiring = createTestOperations({
+      persistence: {
+        ...persistence,
+        async resolveContent(transaction, record) {
+          await transaction.execute('set local search_path = expired_clock, public, pg_catalog');
+          return persistence.resolveContent(transaction, record);
+        },
+      },
+    });
+    const body = nativeRegex('r+');
+    const begun = await expiring.operations.beginUpload(expiring.request(), {
+      schemaVersion: 1,
+      data: { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: body.byteLength },
+    });
+    await expect(errorCode(expiring.operations.uploadContent(expiring.request(), {
+      schemaVersion: 1,
+      data: { uploadIntentId: begun.data.uploadIntentId },
+    }, () => ({ byteLength: body.byteLength, readBytes: async () => body })))).resolves.toBe('UPLOAD_INTENT_EXPIRED');
+
+    expect(await intent(begun.data.uploadIntentId)).toMatchObject({
+      state: 'failed',
+      reserved_bytes: 0,
+      resolved_private_object_id: null,
+    });
+    expect(await intent(other.data.uploadIntentId)).toMatchObject({ state: 'reserved', reserved_bytes: 64 });
+    expect(await usage()).toEqual({
+      unpublished_private_blob_bytes: first.byteLength,
+      private_blob_reserved_bytes: 64,
+    });
+    expect(await objects()).toEqual([expect.objectContaining({ state: 'active', reference_count: 0 })]);
   });
 
   it('creates entries sharing one object, replaces keeping identity and leaves equal replacements unchanged', async () => {
@@ -474,7 +518,7 @@ describe('Regex/script entry-content resources on the asset lifecycle', () => {
       data: { draftId, clientRequestId: uuidV7(), resourceKind: 'regex', declaredByteLength: 10 },
     });
     expect(await usage()).toMatchObject({ private_blob_reserved_bytes: 10 });
-    const normalization = createDrizzleWorkshopImageNormalizationPersistence();
+    const normalization = createDrizzleWorkshopImageNormalizationPersistence(drizzleDraftAdmission);
     await expect(inTransaction((transaction) => normalization.authorizeNormalization(transaction, {
       actor,
       environment: 'preview',

@@ -41,18 +41,7 @@ describe('runtime environment validation', () => {
     }))).toEqual([]);
   });
 
-  it('selects the legacy Vercel asset and font contracts without Cloudflare Analytics', () => {
-    expect(validateRuntimeEnvironment(validEnv({
-      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel',
-      DAOYUAN_ENVIRONMENT: undefined,
-      VERCEL_ENV: 'preview',
-      DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
-      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://cdn.daoyuan.example',
-      NEXT_PUBLIC_FONT_CDN_BASE_URL: 'https://fonts.daoyuan.example',
-    }))).toEqual([]);
-  });
-
-  it('requires the selected font origin outside development', () => {
+  it('requires the Cloudflare font origin outside development', () => {
     expect(validateRuntimeEnvironment(validEnv({
       DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
@@ -60,15 +49,6 @@ describe('runtime environment validation', () => {
       DAOYUAN_ASSET_ORIGIN: 'https://assets.daoyuan.example',
     }))).toEqual([
       { category: 'Fonts', variable: 'DAOYUAN_FONT_ORIGIN' },
-    ]);
-    expect(validateRuntimeEnvironment(validEnv({
-      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel',
-      DAOYUAN_ENVIRONMENT: undefined,
-      VERCEL_ENV: 'preview',
-      DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
-      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://cdn.daoyuan.example',
-    }))).toEqual([
-      { category: 'Fonts', variable: 'NEXT_PUBLIC_FONT_CDN_BASE_URL' },
     ]);
   });
 
@@ -79,17 +59,6 @@ describe('runtime environment validation', () => {
     expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_ENABLE_AGENT_FRIENDLY: 'enabled' }))).toEqual([
       { category: 'Publishing', variable: 'DAOYUAN_ENABLE_AGENT_FRIENDLY' },
     ]);
-  });
-
-  it('accepts the catalog source switch only when unset, assets or kv', () => {
-    for (const value of [undefined, 'assets', 'kv']) {
-      expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_WIKI_DATASET_SOURCE: value }))).toEqual([]);
-    }
-    for (const value of ['', 'KV', 'r2']) {
-      expect(validateRuntimeEnvironment(validEnv({ DAOYUAN_WIKI_DATASET_SOURCE: value }))).toEqual([
-        { category: 'Catalog', variable: 'DAOYUAN_WIKI_DATASET_SOURCE' },
-      ]);
-    }
   });
 
   it('keeps the applause secret out of the Auth schema', () => {

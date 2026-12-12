@@ -1,5 +1,5 @@
+import { zodIssue, zodIssuesThrownBy } from '../../testing/zod-issues';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import {
@@ -8,6 +8,7 @@ import {
 } from '@daoyuan/domain/entry-content';
 
 import {
+  WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -28,12 +29,14 @@ import {
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
+  observableWorkshopTavernWorldbookSecondaryKeys,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernWorldbookObservableV1,
   projectWorkshopTavernWorldbookObservableV2,
-  boundWorkshopTavernFailureEvidenceV2,
+  boundWorkshopTavernFailureEvidenceV3,
+  workshopTavernCacheConflictFieldNameSchemaV1,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernFrameMessageDataSchemaV1,
@@ -63,6 +66,7 @@ import {
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernWorldbookEntryV1,
   type WorkshopTavernRegexV1,
+  type WorkshopTavernReleaseIdentityV1,
 } from './contracts';
 import {
   workshopCharacterPoolFindRegex,
@@ -73,31 +77,6 @@ import {
 
 const channelId = 'channel_0123456789';
 
-type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
-
-/** Leaf issues of the ZodError `run` throws, with union branches flattened to absolute paths. */
-function zodIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof z.ZodError) return flattenZodIssues(error.issues);
-    throw error;
-  }
-  throw new Error('Expected a ZodError');
-}
-
-function flattenZodIssues(issues: readonly z.core.$ZodIssue[], base: readonly PropertyKey[] = []): ZodIssueLeaf[] {
-  return issues.flatMap((issue) => {
-    const path = [...base, ...issue.path];
-    if (issue.code === 'invalid_union' && issue.errors.some((branch) => branch.length > 0)) {
-      return issue.errors.flatMap((branch) => flattenZodIssues(branch, path));
-    }
-    return [{ ...issue, path }];
-  });
-}
-
-const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
-  expect.objectContaining({ path, code, ...fields });
 const sessionNonce = 'session_0123456789';
 const completeSnapshotEnvironment = {
   componentSelection: null,
@@ -153,6 +132,11 @@ const emptySourceTargetPlan = {
     primaryWorldbooks: [],
   },
 } as const;
+
+function planReleaseOf({ packageId, version, artifact, releaseDocumentSha256 }: WorkshopTavernReleaseIdentityV1) {
+  return { packageId, version, artifactSha256: artifact.sha256, releaseDocumentSha256 };
+}
+
 const baseWorldbookEntry = {
   uid: 1,
   name: 'Managed entry',
@@ -448,17 +432,17 @@ describe('Workshop Tavern protocol codecs', () => {
     const current = workshopTavernHostMessageCodec.encode(data);
 
     // Wire contract: the host message envelope version.
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(10);
-    // A message without a write-conflict reason stays readable by shipped v9 pages.
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(11);
+    // A message without a v10 or v11 reason stays readable by shipped v9 pages.
     expect(current.schemaVersion).toBe(9);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10, 11]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
         data,
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 11,
+      schemaVersion: 12,
       data,
     }).success).toBe(false);
   });
@@ -616,12 +600,7 @@ describe('Workshop Tavern protocol codecs', () => {
         source: {
           ...emptySourceTargetPlan.source,
           packages: releases.map((selected, index) => ({
-            release: {
-              packageId: selected.packageId,
-              version: selected.version,
-              artifactSha256: selected.artifact.sha256,
-              releaseDocumentSha256: selected.releaseDocumentSha256,
-            },
+            release: planReleaseOf(selected),
             entries: [{ entryId: `entry-${index}`, kind: 'regex' as const, enabled: true }],
           })),
         },
@@ -1243,6 +1222,101 @@ describe('Workshop Tavern protocol codecs', () => {
       });
     });
 
+    it('names a script namesake only in host V11', () => {
+      const namesake = {
+        ...failure,
+        code: 'verification-failed' as const,
+        partial: false,
+        diagnostic: {
+          stage: 'target-materialization' as const,
+          field: 'character-scripts' as const,
+          reason: 'character-scripts-namesake' as const,
+        },
+        evidence: {},
+      };
+      const encoded = workshopTavernHostMessageCodec.encode(namesake);
+      expect(encoded.schemaVersion).toBe(11);
+      expect(workshopTavernHostMessageCodec.decode(JSON.parse(JSON.stringify(encoded))).data).toEqual(namesake);
+      // Shipped v9 and v10 readers would reject the reason, so it never travels as either.
+      for (const schemaVersion of [9, 10]) {
+        expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion, data: namesake }).success).toBe(false);
+      }
+    });
+
+    it('carries bounded cache-conflict differences only in host V11', () => {
+      const conflictWithEvidence = {
+        ...failure,
+        code: 'stale' as const,
+        partial: false,
+        diagnostic: {
+          stage: 'apply-preflight' as const,
+          field: 'worldbook' as const,
+          reason: 'conflict-cache-diverged' as const,
+        },
+        evidence: {
+          persistence: {
+            status: 'recorded' as const,
+            completion: 'not-submitted' as const,
+            confirmedWriteCount: 0,
+            writes: [],
+            omittedWriteCount: 0,
+          },
+          cacheConflict: {
+            status: 'recorded' as const,
+            entryCounts: { cached: 101, expected: 102 },
+            baseline: 'superseded' as const,
+            differences: [
+              { scope: 'book' as const, change: 'shape-mismatch' as const },
+              { scope: 'book' as const, change: 'changed' as const, field: 'extensions' },
+              { scope: 'entry' as const, change: 'cached-only' as const, uid: 101 },
+              { scope: 'entry' as const, change: 'expected-only' as const, uid: 102 },
+              { scope: 'entry' as const, change: 'changed' as const, uid: 5, field: 'content' },
+              { scope: 'entry' as const, change: 'cached-only' as const, uid: 5, field: null },
+            ],
+            truncated: false,
+          },
+        },
+      };
+      const encoded = workshopTavernHostMessageCodec.encode(conflictWithEvidence);
+      expect(encoded.schemaVersion).toBe(11);
+      expect(workshopTavernHostMessageCodec.decode(JSON.parse(JSON.stringify(encoded))).data)
+        .toEqual(conflictWithEvidence);
+      // Shipped v9 and v10 evidence schemas are strict and reject cacheConflict.
+      for (const schemaVersion of [9, 10]) {
+        expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion, data: { ...failure, evidence: conflictWithEvidence.evidence } }).success).toBe(false);
+      }
+      // Rejects unbounded lists, private values and non-identifier field names.
+      const tooMany = Array.from(
+        { length: WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT + 1 },
+        (_, uid) => ({ scope: 'entry' as const, change: 'cached-only' as const, uid }),
+      );
+      for (const invalid of [
+        { status: 'recorded', differences: [], truncated: false },
+        { status: 'recorded', differences: tooMany, truncated: true },
+        { ...conflictWithEvidence.evidence.cacheConflict, entryCounts: { cached: 101 } },
+        { ...conflictWithEvidence.evidence.cacheConflict, entryCounts: { expected: 102 } },
+        { ...conflictWithEvidence.evidence.cacheConflict, differences: [{ scope: 'entry', change: 'changed', uid: 1 }] },
+        { ...conflictWithEvidence.evidence.cacheConflict, differences: [{ scope: 'book', change: 'shape-mismatch', field: null }] },
+        { status: 'recorded', differences: [{ scope: 'entry', change: 'changed', uid: 1, field: 'bad key!' }], truncated: false },
+        { status: 'recorded', differences: [{ scope: 'entry', change: 'changed', uid: -1, field: 'content' }], truncated: false },
+        { status: 'recorded', differences: [{ scope: 'entry', change: 'changed', uid: 1, field: 'content', value: 'secret' }], truncated: false },
+      ]) {
+        expect(workshopTavernHostMessageCodec.safeDecode({
+          schemaVersion: 11,
+          data: { ...conflictWithEvidence, evidence: { cacheConflict: invalid } },
+        }).success).toBe(false);
+      }
+    });
+
+    it('admits bounded identifier field names in cache-conflict reports', () => {
+      for (const name of ['_field-1', 'a'.repeat(64)]) {
+        expect(workshopTavernCacheConflictFieldNameSchemaV1.safeParse(name).success).toBe(true);
+      }
+      for (const name of ['1field', 'nested.value', 'a'.repeat(65)]) {
+        expect(workshopTavernCacheConflictFieldNameSchemaV1.safeParse(name).success).toBe(false);
+      }
+    });
+
     it('round-trips v9 evidence and refuses content or unknown facts', () => {
       const encoded = workshopTavernHostMessageCodec.encode({ ...failure, evidence });
       expect(encoded.schemaVersion).toBe(9);
@@ -1266,20 +1340,30 @@ describe('Workshop Tavern protocol codecs', () => {
     });
 
     it('marks a section outside its schema as omitted and keeps the others', () => {
-      const bounded = boundWorkshopTavernFailureEvidenceV2({
+      const bounded = boundWorkshopTavernFailureEvidenceV3({
         ledger: evidence.ledger,
         persistence: { ...evidence.persistence, writes: [{ target: 'private', outcome: 'confirmed', elapsedMs: -1 }] },
         hostRead: { ...evidence.hostRead, operation: 'not an operation' },
+        cacheConflict: { status: 'recorded', differences: [], truncated: false },
       });
       expect(bounded).toEqual({
         ledger: evidence.ledger,
         persistence: { status: 'omitted', reason: 'schema-invalid', issueCount: expect.any(Number) },
         hostRead: { status: 'omitted', reason: 'schema-invalid', issueCount: 1 },
+        cacheConflict: { status: 'omitted', reason: 'schema-invalid', issueCount: expect.any(Number) },
       });
-      expect(workshopTavernHostMessageCodec.decode(
-        workshopTavernHostMessageCodec.encode({ ...failure, evidence: bounded }),
-      ).data).toMatchObject({ evidence: bounded });
+      const encoded = workshopTavernHostMessageCodec.encode({ ...failure, evidence: bounded });
+      expect(encoded.schemaVersion).toBe(11);
+      expect(workshopTavernHostMessageCodec.decode(encoded).data).toMatchObject({ evidence: bounded });
     });
+  });
+
+  it.each([
+    ['selective', ['blue']],
+    ['vectorized', ['blue']],
+    ['constant', []],
+  ] as const)('retains the secondary keywords used by a %s entry', (strategy, expected) => {
+    expect(observableWorkshopTavernWorldbookSecondaryKeys(strategy, ['blue'])).toEqual(expected);
   });
 
   it('defines built-in identity from Tavern-observable behavior only', () => {
@@ -1611,255 +1695,152 @@ describe('Workshop Tavern protocol codecs', () => {
     }).schemaVersion).toBe(1);
   });
 
-  it('carries one complete source and target with bounded body intent', () => {
+  describe('V1 apply plans and installation summaries', () => {
     const release = {
       packageId: 'mod:publisher.example',
       version: '1.0.0',
-      artifact: {
-        sha256: 'a'.repeat(64),
-        byteLength: 1,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
-      },
+      artifact: { sha256: 'a'.repeat(64), byteLength: 1, mediaType: 'application/vnd.daoyuan.dymod+zip' },
       releaseDocumentSha256: 'b'.repeat(64),
     } as const;
-    const imageUrl = 'https://images.example/portrait.webp';
-    const characterEntry = {
-      entryId: 'character-entry',
-      kind: 'character' as const,
-      enabled: true,
-      body: { mode: 'preserve-current' as const },
-    };
-    const worldbookEntry = {
-      entryId: 'worldbook-entry',
-      kind: 'worldbook' as const,
-      enabled: true,
-      body: { mode: 'restore-signed' as const },
-    };
-    const planRelease = {
-      packageId: release.packageId,
-      version: release.version,
-      artifactSha256: release.artifact.sha256,
-      releaseDocumentSha256: release.releaseDocumentSha256,
-    };
-    const sourcePackage = {
-      release: planRelease,
-      entries: [characterEntry, worldbookEntry].map(({ body: _, ...entry }) => (
-        entry
-      )),
-    };
+    const character = { entryId: 'character-entry', kind: 'character', enabled: true };
+    const worldbook = { entryId: 'worldbook-entry', kind: 'worldbook', enabled: true };
+    const targetCharacter = { ...character, body: { mode: 'preserve-current' } };
+    const targetWorldbook = { ...worldbook, body: { mode: 'restore-signed' } };
+    const sourcePackage = { release: planReleaseOf(release), entries: [character, worldbook] };
     const targetPackage = {
-      release: planRelease,
-      installationOwnership: 'manual' as const,
-      entries: [characterEntry, worldbookEntry],
+      release: sourcePackage.release,
+      installationOwnership: 'manual',
+      entries: [targetCharacter, targetWorldbook],
     };
-
-    expect(workshopTavernPlanSourcePackageSchemaV1.parse(sourcePackage))
-      .toEqual(sourcePackage);
-    expect(workshopTavernPlanTargetPackageSchemaV1.parse(targetPackage))
-      .toEqual(targetPackage);
-    expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
-      release: targetPackage.release,
-      entries: targetPackage.entries,
-    }).success).toBe(false);
     const plan = {
       ...emptySourceTargetPlan,
       evidence: [release],
-      source: {
-        ...emptySourceTargetPlan.source,
-        packages: [sourcePackage],
-      },
-      target: {
-        ...emptySourceTargetPlan.target,
-        packages: [targetPackage],
-      },
+      source: { ...emptySourceTargetPlan.source, packages: [sourcePackage] },
+      target: { ...emptySourceTargetPlan.target, packages: [targetPackage] },
     };
-    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
     const previousRelease = {
       ...release,
       version: '0.9.0',
       artifact: { ...release.artifact, sha256: 'c'.repeat(64) },
       releaseDocumentSha256: 'd'.repeat(64),
     };
+    const recoveryPackages = [
+      { release: planReleaseOf(previousRelease), entries: [character] },
+      { ...sourcePackage, entries: [worldbook] },
+    ];
     const recoveryPlan = {
       ...plan,
       evidence: [previousRelease, release],
-      source: {
-        ...plan.source,
-        packages: [{
-          release: {
-            packageId: previousRelease.packageId,
-            version: previousRelease.version,
-            artifactSha256: previousRelease.artifact.sha256,
-            releaseDocumentSha256: previousRelease.releaseDocumentSha256,
-          },
-          entries: [sourcePackage.entries[0]],
-        }, {
-          ...sourcePackage,
-          entries: [sourcePackage.entries[1]],
-        }],
-      },
+      source: { ...plan.source, packages: recoveryPackages },
       target: {
         ...plan.target,
         packages: [{
           ...targetPackage,
-          entries: targetPackage.entries.map((entry) => ({
-            ...entry,
-            body: { mode: 'restore-signed' as const },
-          })),
+          entries: [character, worldbook].map((entry) => ({ ...entry, body: { mode: 'restore-signed' } })),
         }],
       },
     };
-    expect(workshopTavernApplyPlanSchemaV1.safeParse(recoveryPlan).success)
-      .toBe(true);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
-      ...recoveryPlan,
-      source: {
-        ...recoveryPlan.source,
-        packages: [
-          ...recoveryPlan.source.packages,
-          recoveryPlan.source.packages[1],
-        ],
-      },
-    }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
-      ...plan,
-      target: {
-        ...plan.target,
-        packages: [{
-          ...targetPackage,
-          entries: [
-            characterEntry,
-            { ...worldbookEntry, entryId: characterEntry.entryId },
-          ],
-        }],
-      },
-    }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
-      ...plan,
-      target: {
-        ...plan.target,
-        packages: [targetPackage, targetPackage],
-      },
-    }).success).toBe(false);
-    expect(workshopTavernPlanSourcePackageSchemaV1.safeParse({
-      ...sourcePackage,
-      entries: [{
-        ...sourcePackage.entries[0],
-        displayName: 'Forged Character',
-        images: [],
-      }],
-    }).success).toBe(false);
-    expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
+
+    it('preserves complete source and target inventories and their body intent', () => {
+      expect(workshopTavernPlanSourcePackageSchemaV1.parse(sourcePackage)).toEqual(sourcePackage);
+      expect(workshopTavernPlanTargetPackageSchemaV1.parse(targetPackage)).toEqual(targetPackage);
+      expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    });
+
+    it('recovers entries from two source releases with signed target bodies', () => {
+      expect(workshopTavernApplyPlanSchemaV1.safeParse(recoveryPlan).success).toBe(true);
+    });
+
+    const duplicateEntryPackage = {
       ...targetPackage,
-      entries: [{
-        ...characterEntry,
-        body: { mode: 'release-document', raw: {} },
+      entries: [targetCharacter, { ...targetWorldbook, entryId: character.entryId }],
+    };
+    it.each([
+      ['source release', {
+        ...recoveryPlan,
+        source: { ...recoveryPlan.source, packages: [...recoveryPackages, recoveryPackages[1]] },
       }],
-    }).success).toBe(false);
-    const characterLedgerEntry = {
-      entryId: characterEntry.entryId,
-      kind: characterEntry.kind,
-      displayName: '林雪\n别名',
-      images: [{
-        url: imageUrl,
-        theme: 'default',
-        tags: ['portrait'],
-        comment: '默认立绘',
+      ['target entry ID', { ...plan, target: { ...plan.target, packages: [duplicateEntryPackage] } }],
+      ['target package', { ...plan, target: { ...plan.target, packages: [targetPackage, targetPackage] } }],
+    ] as const)('rejects a duplicate %s in the apply plan', (_name, input) => {
+      expect(workshopTavernApplyPlanSchemaV1.safeParse(input).success).toBe(false);
+    });
+
+    it.each([
+      ['display name', { displayName: 'Forged Character' }],
+      ['images', { images: [] }],
+    ] as const)('rejects %s in a source entry', (_name, extra) => {
+      expect(workshopTavernPlanSourcePackageSchemaV1.safeParse({
+        ...sourcePackage, entries: [{ ...character, ...extra }],
+      }).success).toBe(false);
+    });
+
+    const imageUrl = 'https://images.example/portrait.webp';
+    it.each([
+      ['missing ownership', { release: targetPackage.release, entries: targetPackage.entries }],
+      ['release document body', {
+        ...targetPackage, entries: [{ ...targetCharacter, body: { mode: 'release-document' } }],
       }],
-    } as const;
-    const worldbookLedgerEntry = {
-      entryId: worldbookEntry.entryId,
-      kind: worldbookEntry.kind,
-      displayName: '玄门设定',
-      images: [{
-        url: 'https://images.example/sect.webp',
-        theme: 'map',
-        tags: ['lore', 'location'],
+      ['raw body field', {
+        ...targetPackage, entries: [{ ...targetCharacter, body: { ...targetCharacter.body, raw: {} } }],
       }],
-    } as const;
-    const currentInstallation = {
+      ['raw entry', { ...targetPackage, entries: [{ ...targetCharacter, raw: {} }] }],
+      ['image assets', { ...targetPackage, imageAssets: { 'asset_018f0f24-7b6c-7a11-8bc4-121212121212': imageUrl } }],
+    ] as const)('rejects a target package with %s', (_name, input) => {
+      expect(workshopTavernPlanTargetPackageSchemaV1.safeParse(input).success).toBe(false);
+    });
+
+    const ledgerCharacter = {
+      entryId: character.entryId, kind: character.kind, displayName: '林雪\n别名',
+      images: [{ url: imageUrl, theme: 'default', tags: ['portrait'], comment: '默认立绘' }],
+    };
+    const ledgerPackage = {
+      ...sourcePackage.release,
+      displayName: 'Snow Pack',
+      installationOwnership: 'automatic',
+      entries: [ledgerCharacter, {
+        entryId: worldbook.entryId, kind: worldbook.kind, displayName: '玄门设定',
+        images: [{ url: 'https://images.example/sect.webp', theme: 'map', tags: ['lore', 'location'] }],
+      }],
+    };
+    const installation = {
       installationId: '123e4567-e89b-42d3-a456-426614174000',
       revision: 1,
-      registry: {
-        trustDomain: 'preview',
-        generation: '1',
-        indexSha256: 'a'.repeat(64),
-      },
+      registry: registryIdentity,
       planHash: 'c'.repeat(64),
-      packages: [{
-        packageId: release.packageId,
-        displayName: 'Snow Pack',
-        installationOwnership: 'automatic' as const,
-        version: release.version,
-        artifactSha256: release.artifact.sha256,
-        releaseDocumentSha256: release.releaseDocumentSha256,
-        entries: [characterLedgerEntry, worldbookLedgerEntry],
-      }],
+      packages: [ledgerPackage],
     };
-    expect(workshopTavernInstallationSummarySchemaV1.parse(
-      currentInstallation,
-    )).toEqual(currentInstallation);
-    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
-      ...currentInstallation,
-      packages: currentInstallation.packages.map(({
-        installationOwnership: _installationOwnership,
-        ...pkg
-      }) => pkg),
-    }).success).toBe(false);
-    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
-      ...currentInstallation,
-      packages: currentInstallation.packages.map(({
-        displayName: _displayName,
-        ...pkg
-      }) => pkg),
-    }).success).toBe(false);
 
-    expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
-      ...targetPackage,
-      imageAssets: {
-        'asset_018f0f24-7b6c-7a11-8bc4-121212121212': imageUrl,
-      },
-      entries: [{
-        ...characterEntry,
-        raw: {},
-      }],
-    }).success).toBe(false);
-    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
-      ...currentInstallation,
-      packages: [{
-        ...currentInstallation.packages[0],
-        imageAssets: null,
-        entries: [{
-          entryId: 'character-entry',
-          kind: 'character',
-          displayName: null,
-          images: null,
+    it('preserves current installation ownership and entity presentation', () => {
+      expect(workshopTavernInstallationSummarySchemaV1.parse(installation)).toEqual(installation);
+    });
+
+    const { installationOwnership: _ownership, ...withoutOwnership } = ledgerPackage;
+    const { displayName: _displayName, ...withoutName } = ledgerPackage;
+    it.each([
+      ['missing ownership', withoutOwnership],
+      ['missing display name', withoutName],
+      ['package image assets', { ...ledgerPackage, imageAssets: null }],
+      ['unknown entry display name', { ...ledgerPackage, entries: [{ ...ledgerCharacter, displayName: null }] }],
+      ['unknown entry images', { ...ledgerPackage, entries: [{ ...ledgerCharacter, images: null }] }],
+    ] as const)('rejects %s in a current installation', (_name, pkg) => {
+      expect(workshopTavernInstallationSummarySchemaV1.safeParse({ ...installation, packages: [pkg] }).success).toBe(false);
+    });
+
+    it('accepts unknown historical presentation in a captured installation and its snapshot', () => {
+      const capture = {
+        ...installation,
+        packages: [{
+          ...ledgerPackage,
+          entries: ledgerPackage.entries.map((entry) => ({ ...entry, displayName: null, images: null })),
         }],
-      }],
-    }).success).toBe(false);
-    const historicalCapture = {
-      ...currentInstallation,
-      packages: [{
-        ...currentInstallation.packages[0],
-        entries: currentInstallation.packages[0].entries.map((entry) => ({
-          ...entry,
-          displayName: null,
-          images: null,
-        })),
-      }],
-    };
-    expect(workshopTavernCapturedInstallationSummarySchemaV1.parse(
-      historicalCapture,
-    )).toEqual(historicalCapture);
-    expect(workshopTavernSnapshotSchemaV1.safeParse({
-      snapshotId: 'snapshot_0123456789',
-      cardName: 'Character',
-      installation: historicalCapture,
-      worldbookEntries: [],
-      regexes: [],
-      ...completeSnapshotEnvironment,
-      diagnostics: [],
-    }).success).toBe(true);
+      };
+      expect(workshopTavernCapturedInstallationSummarySchemaV1.parse(capture)).toEqual(capture);
+      expect(workshopTavernSnapshotSchemaV1.safeParse({
+        snapshotId: 'snapshot_0123456789', cardName: 'Character', installation: capture,
+        worldbookEntries: [], regexes: [], ...completeSnapshotEnvironment, diagnostics: [],
+      }).success).toBe(true);
+    });
   });
 
   it('caps source and target releases as one evidence closure budget', () => {
@@ -1876,17 +1857,8 @@ describe('Workshop Tavern protocol codecs', () => {
     const targetCount = Math.floor(
       WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages / 2,
     );
-    const planRelease = (index: number) => {
-      const selected = release(index);
-      return {
-        packageId: selected.packageId,
-        version: selected.version,
-        artifactSha256: selected.artifact.sha256,
-        releaseDocumentSha256: selected.releaseDocumentSha256,
-      };
-    };
     const sourcePackages = Array.from({ length: targetCount }, (_, index) => ({
-      release: planRelease(index),
+      release: planReleaseOf(release(index)),
       entries: [{
         entryId: `source-entry-${index}`,
         kind: 'regex' as const,
@@ -1896,7 +1868,7 @@ describe('Workshop Tavern protocol codecs', () => {
     const targetPackages = Array.from(
       { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages - targetCount },
       (_, index) => ({
-        release: planRelease(targetCount + index),
+        release: planReleaseOf(release(targetCount + index)),
         installationOwnership: 'automatic' as const,
         entries: [{
           entryId: `target-entry-${index}`,
@@ -1927,7 +1899,7 @@ describe('Workshop Tavern protocol codecs', () => {
       target: {
         ...plan.target,
         packages: [...targetPackages, {
-          release: planRelease(overLimitIndex),
+          release: planReleaseOf(release(overLimitIndex)),
           installationOwnership: 'automatic' as const,
           entries: [{
             entryId: 'target-entry-over-limit',

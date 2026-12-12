@@ -3,7 +3,9 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
+
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 
 import type { WorkshopPreviewRepairOutcome } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
@@ -25,21 +27,13 @@ const repairFeedbackCopy: Readonly<Record<
 export function useRepairFeedback() {
   const t = useTranslations(localPreviewMessages);
   const [outcome, setOutcome] = useState<Exclude<WorkshopPreviewRepairOutcome, "failed"> | null>(null);
-  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (feedbackTimerRef.current !== null) {
-      clearTimeout(feedbackTimerRef.current);
-    }
-  }, []);
+  const feedbackTimer = useTimerSlot();
   const report = useCallback((outcome: WorkshopPreviewRepairOutcome) => {
     if (outcome === 'failed') return;
-    if (feedbackTimerRef.current !== null) {
-      clearTimeout(feedbackTimerRef.current);
-    }
     setOutcome(outcome);
-    feedbackTimerRef.current = setTimeout(() => {
+    feedbackTimer.arm(REPAIR_FEEDBACK_MILLISECONDS, () => {
       setOutcome(null);
-    }, REPAIR_FEEDBACK_MILLISECONDS);
-  }, []);
+    });
+  }, [feedbackTimer]);
   return { message: outcome === null ? null : t(repairFeedbackCopy[outcome]), report };
 }

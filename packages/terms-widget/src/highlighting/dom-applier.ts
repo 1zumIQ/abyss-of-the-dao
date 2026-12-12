@@ -16,6 +16,7 @@ import type {
   NormalizedTextSnapshot,
 } from './normalized-text-snapshot';
 import { DEFAULT_HIGHLIGHT_SAFETY_BUDGET } from './normalized-text-snapshot';
+import { firstRunSegmentEndingFrom } from './segment-search';
 
 type ApplyFailureResult = {
   status: 'reapply-needed' | 'fallback-needed' | 'skipped';
@@ -313,13 +314,18 @@ function resolveSingleTextNodePlan(
   snapshot: NormalizedTextSnapshot,
   plan: HighlightSpanPlan,
 ): TextNodeSpanPlan | undefined {
-  for (const segmentIndex of plan.run.segmentIndexes) {
-    const segment = snapshot.segments[segmentIndex];
-    if (
-      plan.absoluteStart < segment.start
-      || plan.absoluteEnd > segment.end
-      || segment.locator?.kind !== 'text-node'
-    ) {
+  const { segmentIndexes } = plan.run;
+  // Segments ending before the span cannot hold it, nor can any starting after its start.
+  for (
+    let position = firstRunSegmentEndingFrom(snapshot.segments, segmentIndexes, plan.absoluteEnd, false);
+    position < segmentIndexes.length;
+    position += 1
+  ) {
+    const segment = snapshot.segments[segmentIndexes[position]];
+    if (plan.absoluteStart < segment.start) {
+      break;
+    }
+    if (segment.locator?.kind !== 'text-node') {
       continue;
     }
 
@@ -709,9 +715,8 @@ function restoreExtractedContent(args: {
       restoreRange.insertNode(fragment);
       return;
     }
-  } catch {
-    // continue to parent / root last resorts
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A failed strategy only selects the next one; the root fallback below always restores the text.
+  } catch {}
 
   try {
     if (insertParent.isConnected) {
@@ -722,9 +727,8 @@ function restoreExtractedContent(args: {
       }
       return;
     }
-  } catch {
-    // continue to end-anchor / root
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A failed strategy only selects the next one; the root fallback below always restores the text.
+  } catch {}
 
   try {
     if (endAnchor.node.isConnected) {
@@ -736,9 +740,8 @@ function restoreExtractedContent(args: {
         return;
       }
     }
-  } catch {
-    // fall through to root
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A failed strategy only selects the next one; the root fallback below always restores the text.
+  } catch {}
 
   // Ultimate fallback: message root — never leave match text detached.
   if (restoreRoot.isConnected) {

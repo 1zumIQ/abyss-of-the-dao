@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
+import { changelogUpdateLink } from './fixtures/changelog';
 
 /**
  * A route modal opens over its background page without replacing it. The
@@ -90,18 +91,10 @@ test('the Changelog keeps its page and its mobile chrome while a character modal
     nodes: { main: 'main.c-changelog-page', content: '.c-changelog__content' },
     counted: 'main.c-changelog-page',
   };
-  await page.goto('/changelog#v50', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.c-changelog__virtual-row').first()).toBeAttached();
-  const link = page.getByRole('link', { name: TARGET_NAME, exact: true }).first();
-  await expect(link).toBeVisible();
+  const link = await changelogUpdateLink(page, TARGET_NAME);
   const title = await mobileShellTitle(page);
   const activeTab = page.getByRole('navigation', { name: 'Mobile navigation' }).locator('[aria-current="page"]');
   await expect(activeTab).toHaveText('Changelog');
-  // The session control enables once the shell hydrates; a link clicked before
-  // then is a plain document link, not the route modal under test.
-  await expect(page.getByRole('button', {
-    name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
-  })).toBeEnabled();
   await watchBackground(page, probe);
 
   await link.click();

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { Ratelimit } from '@upstash/ratelimit';
 import { errors } from '@upstash/redis';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import type { RedisRestConfig } from '@daoyuan/redis/config';
 import { createRedisOperationDeadline } from '../operation-deadline';
@@ -62,21 +63,30 @@ class DenialCache extends Map<string, number> {
 const runtimes = new Map<string, {
   url: string;
   token: string;
+  runner: EffectRunner | undefined;
   admit: SiteRequestLimiter;
 }>();
 
 /** Shares one counter per canonical subject across all site API callers. */
 export function createUpstashSiteRateLimiter(
-  config: RedisRestConfig & { environment: string },
+  config: RedisRestConfig & {
+    environment: string;
+    /** Runs the attempt deadlines; tests pass a runner with a virtual clock. */
+    runner?: EffectRunner;
+  },
 ): SiteRequestLimiter {
-  const { environment, url, token } = config;
+  const { environment, url, token, runner } = config;
   if (environment !== 'production' && environment !== 'preview' && environment !== 'development') {
     throw new TypeError('Invalid site rate-limit environment');
   }
   const existing = runtimes.get(environment);
-  if (existing?.url === url && existing.token === token) return existing.admit;
+  // A limiter whose deadlines run on another runner (a test's virtual clock) is not reused.
+  if (existing?.url === url && existing.token === token && existing.runner === runner) return existing.admit;
 
-  const deadline = createRedisOperationDeadline(attemptDeadlineMs);
+  const deadline = createRedisOperationDeadline(attemptDeadlineMs, {
+    operation: 'site_rate_limit',
+    ...(runner === undefined ? {} : { runner }),
+  });
   const { redis } = createUpstashRedisRuntime({
     url, token,
     automaticDeserialization: false,
@@ -149,9 +159,10 @@ export function createUpstashSiteRateLimiter(
     if (result.success) return { allowed: true };
     return {
       allowed: false,
+      // @upstash/ratelimit states `reset` on Date.now(), so the delay is measured on that clock too.
       retryAfterSeconds: Math.max(1, Math.ceil((result.reset - Date.now()) / 1_000)),
     };
   };
-  runtimes.set(environment, { url, token, admit });
+  runtimes.set(environment, { url, token, runner, admit });
   return admit;
 }

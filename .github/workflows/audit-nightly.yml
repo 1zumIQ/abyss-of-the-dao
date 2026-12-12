@@ -1,0 +1,95 @@
+name: Repository audits
+
+on:
+  schedule:
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [dev-cf]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audits-${{ (github.event.action == 'edited' && !github.event.changes.base) && github.run_id || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  audits:
+    if: github.event.action != 'edited' || github.event.changes.base
+    name: Dependency, duplication and unused code reports
+    runs-on: jog
+    timeout-minutes: 15
+    # Keep PRs advisory even if setup fails. Scheduled and manual runs
+    # propagate failures through the usual Actions notifications.
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
+    env:
+      pnpm_config_store_dir: /home/runner/pnpm-store
+      HUSKY: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Per-commit change reports need the complete PR history.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          persist-credentials: false
+      - uses: ./.github/actions/check-setup
+
+      - name: Report change surface
+        id: surface
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: pnpm --silent report:change-surface --base HEAD^1 >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Audit production dependencies
+        id: dependencies
+        continue-on-error: true
+        timeout-minutes: 3
+        run: pnpm audit:prod
+
+      - name: Report duplicate code
+        id: duplicates
+        continue-on-error: true
+        shell: bash
+        run: |
+          pnpm audit:duplicates --no-colors | awk '
+            { print }
+            /^Found [0-9]+ clones?\.$/ { print "count=" $2 >> ENVIRON["GITHUB_OUTPUT"] }
+          '
+
+      - name: Check for unused code
+        id: unused
+        continue-on-error: true
+        run: pnpm validate:unused
+
+      - name: Summarize all audits
+        if: ${{ !cancelled() }}
+        env:
+          SURFACE: ${{ steps.surface.outcome }}
+          DEPENDENCIES: ${{ steps.dependencies.outcome }}
+          DUPLICATES: ${{ steps.duplicates.outcome }}
+          CLONES: ${{ steps.duplicates.outputs.count }}
+          UNUSED: ${{ steps.unused.outcome }}
+        run: |
+          {
+            echo '## Repository audits'
+            echo '| Reproduce locally | Outcome |'
+            echo '| --- | --- |'
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+              printf '| pnpm report:change-surface --base HEAD^1 | %s |\n' "$SURFACE"
+            fi
+            printf '| pnpm audit:prod | %s |\n' "$DEPENDENCIES"
+            printf '| pnpm audit:duplicates | %s (%s clones, advisory) |\n' "$DUPLICATES" "${CLONES:-unknown}"
+            printf '| pnpm validate:unused | %s |\n' "$UNUSED"
+            echo
+            echo 'See the audit steps for affected dependencies, duplicate locations and unused symbols.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$DEPENDENCIES" != success || "$DUPLICATES" != success || "$UNUSED" != success || "$SURFACE" == failure ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+              echo '::warning::Check the repository audit summary for failed or skipped commands.'
+            else
+              echo '::error::Repository audits failed. See the job summary for the commands to reproduce.'
+              exit 1
+            fi
+          fi

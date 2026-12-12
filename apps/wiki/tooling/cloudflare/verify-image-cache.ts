@@ -75,7 +75,7 @@ export async function verifyImageCache(
       ...init,
       redirect: 'manual',
       signal: AbortSignal.timeout(30_000),
-    })).catch(() => { throw new Error(`${name}: network request failed`); });
+    })).catch((error: unknown) => { throw new Error(`${name}: network request failed`, { cause: error }); });
     const observation: Observation = {
       name,
       status: response.status,
@@ -132,7 +132,9 @@ export async function verifyImageCache(
       ensure(response.status === 200, `${name}: expected status 200`);
       const policy = directives(response);
       ensure(policy.includes('no-store') && !policy.includes('public') && !isCacheHit(observation), `${name}: session must remain no-store and uncached`);
-      const body: unknown = await response.json().catch(() => null);
+      const body: unknown = await response.json().catch((error: unknown) => {
+        throw new Error(`${name}: session response is not JSON`, { cause: error });
+      });
       const session = decodeAuthSessionResponse(body);
       ensure(session?.authenticated === false
         && session.reason === (credentials ? 'session-invalid' : 'cookie-missing'), `${name}: unexpected anonymous authentication result`);

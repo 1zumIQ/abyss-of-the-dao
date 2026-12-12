@@ -11,6 +11,11 @@ import {
 } from '@daoyuan/workshop-governance/moderation/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
+import {
+  expectPrivateNoStore,
+  inexactZoneFlagEnvironment,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
+
 import { createReleaseModerationHandlers } from './release-handlers';
 
 type ReleaseModeration = typeof import('./moderation-commands');
@@ -151,8 +156,7 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
     const response = await handlers().yankRelease(request(command()), params);
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+    expectPrivateNoStore(response);
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
@@ -183,7 +187,7 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
     const identity = requestIdentity();
     const disabled = handlers({
       requestIdentity: identity,
-      environment: { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
+      environment: { ...environment, ...inexactZoneFlagEnvironment },
     });
     await expect(disabled.yankRelease(request(command()), params))
       .resolves.toMatchObject({ status: 404 });

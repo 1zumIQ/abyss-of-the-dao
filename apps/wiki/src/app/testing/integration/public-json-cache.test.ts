@@ -14,10 +14,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import * as searchRoute from '@/app/api/v1/catalog/[version]/search/[resource]/route';
 import * as modalCharacterRoute from '@/app/api/v1/catalog/modal/characters/[catalog]/[version]/[asset]/route';
 import * as modalLinksRoute from '@/app/api/v1/catalog/modal/links/[manifest]/[asset]/route';
-import { createWikiDatasetReader } from '@daoyuan/data/dataset-reader';
-import { createMemoryWikiDatasetStore, listProducedWikiDatasets, producedWikiDatasetValues } from '@daoyuan/data/testing/wiki-dataset-store';
-import { produceBuiltinWikiDatasets } from '@daoyuan/data/wiki-datasets';
-import { resolvePublishedModalCharacterAsset, type PublishedModalAssetContext } from '@/features/modal/assets/published';
+import {
+  createMemoryWikiDatasetStore,
+  listProducedWikiDatasets,
+  producedWikiDatasetValues,
+  type MemoryWikiDatasetStore,
+} from '@daoyuan/data/testing/wiki-dataset-store';
+import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
+import { resolvePublishedModalCharacterAsset } from '@/features/modal/assets/published';
+import { publishedModalAssetContext } from '@/features/modal/queries/published-asset-route';
 import * as rankingsRoute from '@/app/api/v1/characters/applause/rankings/route';
 import * as weeklyRoute from '@/app/api/v1/characters/applause/rankings/weekly/route';
 import { applauseMethodNotAllowed } from '@daoyuan/applause/server/http';
@@ -45,15 +50,15 @@ const stages = vi.hoisted(() => ({
   response: vi.fn<(request: Request, props: unknown) => Promise<Response>>(),
   rankingsGet: vi.fn(),
   weeklyGet: vi.fn(),
-  dataset: { source: 'assets' as 'assets' | 'kv' },
-  publishedModalAssetContext: vi.fn(),
 }));
-vi.mock('@/platform/catalog', async (original) => ({
-  ...await original<typeof import('@/platform/catalog')>(),
-  get wikiDatasetSource() { return stages.dataset.source; },
-}));
-vi.mock('@/features/modal/queries/published-asset-route', () => ({
-  publishedModalAssetContext: stages.publishedModalAssetContext,
+// The Wiki reads its catalog from published Datasets; the namespace is in memory.
+const datasets = vi.hoisted(() => ({ store: null as MemoryWikiDatasetStore | null }));
+vi.mock('#wiki/provider/wiki-datasets', () => ({
+  createWikiDatasetReadStore: () => ({
+    getPointer: () => datasets.store!.getPointer(),
+    getReferenced: (key: string) => datasets.store!.getReferenced(key),
+    getRequested: (key: string) => datasets.store!.getRequested(key),
+  }),
 }));
 vi.mock('vinext/server/request-stage', () => ({
   loadVinextRequestStage: async () => ({
@@ -76,8 +81,10 @@ vi.mock('@/app/composition/applause-server', () => ({
 }));
 
 const rankingsPath = '/api/v1/characters/applause/rankings';
-const revision = catalogSearchRevisions.v53.slice('sha256:'.length);
-const session = { searchRevision: catalogSearchRevisions.v53, token: revision };
+let produced: readonly ProducedBuiltinWikiDataset[];
+/** The search URL token of v53: its Dataset manifest revision. */
+let revision: string;
+let session: { searchRevision: `sha256:${string}`; token: string };
 const initialTime = Date.parse('2026-07-10T12:00:00.000Z');
 type Store = Parameters<typeof createVinextResponseStoreHandler>[0];
 type Route = { pattern: string; routeHandler: AppRouteHandlerModule; routeSegments: string[]; isDynamic: boolean; forceDynamic: boolean };
@@ -87,6 +94,7 @@ type Route = { pattern: string; routeHandler: AppRouteHandlerModule; routeSegmen
 function fixture() {
   let now = initialTime;
   let snapshotAt = initialTime - 4_000;
+  // vinext's response store and the Applause handlers judge freshness by Date.now(), with no clock seam.
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   const unused = async (): Promise<never> => { throw new Error('Unexpected operation'); };
   const services = {
@@ -187,34 +195,34 @@ function fixture() {
   };
 }
 
+beforeAll(async () => {
+  produced = await produceBuiltinWikiDatasets({ versions: ['v53', 'v55'], sourceRevision: () => 'a'.repeat(40) });
+  datasets.store = createMemoryWikiDatasetStore(producedWikiDatasetValues(produced));
+  datasets.store.publish(listProducedWikiDatasets(produced));
+  revision = produced.find(({ version }) => version === 'v53')!.manifestRevision;
+  session = { searchRevision: catalogSearchRevisions.v53, token: revision };
+}, 120_000);
+
 let previousAdapter: ReturnType<typeof getCdnCacheAdapter>;
 beforeEach(() => {
   previousAdapter = getCdnCacheAdapter();
   setCdnCacheAdapter(createResponseStoreCdnCacheAdapter({}));
 });
 afterEach(() => {
-  stages.dataset.source = 'assets';
   setCdnCacheAdapter(previousAdapter);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe('published Modal JSON response caching', () => {
-  let context: PublishedModalAssetContext;
   let paths: Record<'character' | 'links', string>;
   beforeAll(async () => {
-    const produced = await produceBuiltinWikiDatasets({ versions: ['v55'], sourceRevision: () => 'a'.repeat(40) });
-    const store = createMemoryWikiDatasetStore(producedWikiDatasetValues(produced));
-    store.publish(listProducedWikiDatasets(produced));
-    context = { reader: createWikiDatasetReader({ store }), assetOrigin: null };
-    const assets = await resolvePublishedModalCharacterAsset(context, 'v55', '洛挽心');
+    const assets = await resolvePublishedModalCharacterAsset(publishedModalAssetContext(), 'v55', '洛挽心');
     if (assets?.kind !== 'found') throw new Error('Expected the published character fixture');
     paths = { character: assets.characterAsset.pathname, links: assets.linksAsset.pathname };
   });
 
   it.each(['character', 'links'] as const)('reuses the published %s bytes and rejects bad pins', async (kind) => {
-    stages.dataset.source = 'kv';
-    stages.publishedModalAssetContext.mockReturnValue(context);
     const cache = fixture();
     const path = paths[kind];
     const first = await cache.fetch(path);

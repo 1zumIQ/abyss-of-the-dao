@@ -41,7 +41,7 @@ import type {
   RegistryAvailablePackageReleaseV1,
 } from '@daoyuan/domain/registry/snapshot';
 
-import { createReadmePreview } from './readme-preview';
+import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 
 const RELEASE_ENTRY_PREVIEW_ITEMS = 80;
 const RELEASE_ASSET_PREVIEW_ITEMS = 50;
@@ -170,7 +170,7 @@ function withEntryLabels(
   });
 }
 
-const consumerReleaseReadmeSchemaV1 = z.object({
+const projectedReleaseReadmeSchema = z.object({
   preview: publicReleaseReadmeSchemaV1.shape.preview,
   totalByteLength: z.number().int().nonnegative().safe(),
   truncated: z.boolean(),
@@ -186,16 +186,6 @@ const consumerReleaseReadmeSchemaV1 = z.object({
       message: 'A missing README cannot describe truncated source bytes',
     });
   }
-  if (
-    readme.preview !== null
-    && createReadmePreview(readme.preview).previewTruncated
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['preview'],
-      message: 'README preview exceeds its parsed AST node limit',
-    });
-  }
   const previewByteLength = readme.preview === null
     ? 0
     : utf8Encoder.encode(readme.preview).byteLength;
@@ -208,6 +198,19 @@ const consumerReleaseReadmeSchemaV1 = z.object({
     path: ['truncated'],
     message: 'README preview bounds must match its source byte length',
   });
+});
+
+const consumerReleaseReadmeSchemaV1 = projectedReleaseReadmeSchema.superRefine((readme, context) => {
+  if (
+    readme.preview !== null
+    && createReadmePreview(readme.preview).previewTruncated
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['preview'],
+      message: 'README preview exceeds its parsed AST node limit',
+    });
+  }
 });
 
 const consumerReleaseEntriesSchemaV1 = z.object({
@@ -320,6 +323,8 @@ export const consumerReleaseContentSchemaV1 = z.object({
   openingPresets: z.array(consumerOpeningPresetSummarySchema).max(OPENING_PRESETS_PER_PACKAGE).optional(),
   relations: boundedReleaseRelationsSchemaV1,
 });
+
+const projectedReleaseContentSchema = consumerReleaseContentSchemaV1.extend({ readme: projectedReleaseReadmeSchema });
 
 const consumerPageOffsetSchemaV1 = z.number().int().nonnegative().safe();
 /** Client-session request schemas, re-exported across the content-domain boundary. */
@@ -911,7 +916,7 @@ export function projectConsumerReleaseContent(
   const styleProjection = projectReleaseStyles(document);
   const allowedImageUrls = projectReleaseAssetUrls(contentBaseUrl, document);
 
-  return consumerReleaseContentSchemaV1.parse({
+  return projectedReleaseContentSchema.parse({
     packageId,
     version,
     availability: release.availability,

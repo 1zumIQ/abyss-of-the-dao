@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FAILURE_ID_HEADER, RAY_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 
 import { fortuneDescriptionsCodec } from '@/features/fortune/contracts';
 import { WIKI_CATALOG_PROJECTION_REVISION_HEADER, WIKI_CATALOG_RESPONSE_MAX_BYTES } from '@/shared/catalog/projection-contracts';
@@ -234,6 +235,26 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       workload: { declaredResponseBytes: responseBytes, responseBytes, responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES },
     });
     expect(JSON.stringify(error)).not.toContain(source);
+  });
+
+  it.each([
+    ['HTTP', () => new Response(null, { status: 503 }), 'http'],
+    ['decode', () => Response.json({ value: 'invalid' }), 'decode'],
+  ])('keeps the server diagnostic ID and Ray ID of a failed %s asset read', async (_case, respond, kind) => {
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    const rayId = '8f2a1b3c4d5e6f70-SJC';
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      const response = respond();
+      response.headers.set(FAILURE_ID_HEADER, failureId);
+      response.headers.set(RAY_ID_HEADER, rayId);
+      return response;
+    }));
+
+    await expect(requestWikiCatalogAssetData(
+      `/catalog.${REVISION.slice('sha256:'.length)}.json`,
+      fortuneDescriptionsCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind, failureId, requestId: rayId });
   });
 
   it('exposes a stable typed error for feature-level recovery UI', () => {

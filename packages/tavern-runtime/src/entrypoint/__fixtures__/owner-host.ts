@@ -1,3 +1,5 @@
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+
 import { createSillyTavernEmitter } from '../../host-operations/__fixtures__/silly-tavern-emitter';
 import { createNativeWorldbookSave } from '../../host-operations/__fixtures__/silly-tavern-world-info';
 
@@ -36,7 +38,17 @@ export const SETTINGS_SAVE_DELAY_MS = 1_000;
 type OwnerHostOptions = Readonly<{
   /** Adds the native editor refresh capability. */
   nativeWorldbooks?: boolean;
+  /**
+   * The page's clock: its debounced settings and Worldbook saves wait on it.
+   * Tests pass the virtual timers they give the owner bridge.
+   */
+  timers?: TimerPort;
 }>;
+
+/** SillyTavern's `/api/worldinfo/edit` writes only a document carrying `entries`. */
+function isValidWorldbookBody(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && 'entries' in data;
+}
 
 /** SillyTavern keys `charLore` by the avatar file name without its extension. */
 function charLoreName(characterId: unknown): string {
@@ -44,6 +56,7 @@ function charLoreName(characterId: unknown): string {
 }
 
 export function createOwnerHost(options: OwnerHostOptions = {}) {
+  const timers = options.timers ?? systemTimers;
   const events = createSillyTavernEmitter();
   const server = {
     worldbooks: new Map<string, unknown>(),
@@ -88,7 +101,7 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
       return;
     }
     if (hooks.settingsSave === 'stale-then-deferred') void events.emit('settings_updated');
-    setTimeout(persistPendingBindings, SETTINGS_SAVE_DELAY_MS);
+    timers.setTimeout(persistPendingBindings, SETTINGS_SAVE_DELAY_MS);
   };
 
   // SillyTavern's worldInfoCache answers clones but stores what it is given.
@@ -112,6 +125,7 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     cache: worldInfoCache,
     fetch: (pathname, init) => (window.fetch as typeof fetch)(pathname, init),
     emit: events.emit,
+    timers,
   });
   const context: Record<string, unknown> = {
     eventSource: { emit: events.emit },
@@ -141,6 +155,7 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
     };
     if (request.pathname === '/api/worldinfo/edit') {
       const { name, data } = request.body as { name: string; data: unknown };
+      if (!isValidWorldbookBody(data)) return { ok: false };
       server.worldbooks.set(name, structuredClone(data));
       return { ok: true };
     }
@@ -162,7 +177,12 @@ export function createOwnerHost(options: OwnerHostOptions = {}) {
         record('editWorldbook', name, data);
       }
       const answer = hooks.respond?.(request);
-      return answer ?? jsonResponse(persisted(request));
+      if (answer) return answer;
+      // SillyTavern's edit route refuses a document without entries before it writes.
+      if (pathname === '/api/worldinfo/edit' && !isValidWorldbookBody((body as { data?: unknown }).data)) {
+        return { ok: false, status: 400 };
+      }
+      return jsonResponse(persisted(request));
     },
     eventOn: events.on,
     eventRemoveListener: events.removeListener,

@@ -29,15 +29,17 @@ export function readWorkshopTestExpectedMigrationJournal() {
 }
 
 export async function createWorkshopPGliteTestDatabase(
-  source: PGlite | Blob = new PGlite(),
+  source: PGlite | Blob | { loadDataDir: Blob; startParams?: string[] } = new PGlite(),
 ): Promise<WorkshopPGliteTestDatabase> {
-  const database = source instanceof Blob ? new PGlite({ loadDataDir: source }) : source;
+  const snapshot = source instanceof Blob ? { loadDataDir: source } : source;
+  const restored = 'loadDataDir' in snapshot;
+  const database = restored ? new PGlite(snapshot) : snapshot;
   let closed = false;
 
   try {
     const drizzleDatabase = drizzle(database, { schema });
-    if (source instanceof Blob) {
-      // The in-process snapshot already contains the committed migrations.
+    if (restored) {
+      // The snapshot already contains the committed migrations.
       await database.waitReady;
     } else {
       await migrate(drizzleDatabase, {

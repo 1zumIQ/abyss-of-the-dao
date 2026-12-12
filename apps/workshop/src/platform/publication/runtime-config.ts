@@ -47,9 +47,10 @@ export function resolveWorkshopPublicationRuntimeConfiguration(
   let target: PublicationEnvironment;
   try {
     target = requireWorkshopDeploymentEnvironment(environment);
-  } catch {
+  } catch (error) {
     throw new WorkshopPublicationRuntimeConfigurationError(
       WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
+      { cause: error },
     );
   }
   const variableName = WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES.publicBlobOrigin;

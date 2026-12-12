@@ -1,7 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import { retries } from '@daoyuan/config/testing/playwright';
 
 /** Uses the existing Wiki → Workshop development servers and Preview database. */
 export default defineConfig({
+  retries,
   testDir: '.',
   testMatch: 'notifications.spec.ts',
   outputDir: '/tmp/daoyuan-notifications-preview-results',

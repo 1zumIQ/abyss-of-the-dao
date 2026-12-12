@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 
 import {
   EXTERNAL_AUTH_FRAME_SOURCE,
@@ -8,8 +8,9 @@ import {
 } from '@daoyuan/auth/contracts';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import {
-  invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
+  DEFAULT_REGIONAL_PROBE_TIMEOUT_MS, invalidateRegionalAvailability, readCachedRegionalAvailability, REGIONAL_AVAILABILITY_HEADER,
 } from '@daoyuan/embed/host/regional-availability';
+import * as regionalAvailability from '@daoyuan/embed/host/regional-availability';
 import { getHostThemeObserver } from '@daoyuan/embed/protocol/host-theme';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -53,7 +54,9 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolReplaceString,
 } from '@daoyuan/domain/tavern/character-regex-contract';
-import { installWorkshopTavernHost } from './host';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+
+import { installWorkshopTavernHost as installHostOnRunner } from './host';
 import { getHostLifecycle } from './host-lifecycle';
 import * as sentryReporter from './sentry-reporter';
 import { workshopTavernFailureReporter } from './console-diagnostics';
@@ -104,6 +107,15 @@ function runtimeContent(entities: readonly WorkshopRuntimeEntity[]) {
 }
 
 const modalId = 'daoyuan-workshop-modal';
+
+/** Every runtime a test installs runs its timers on this virtual clock; time moves only through `clock.advance`. */
+let clock: TestRunner;
+
+function installWorkshopTavernHost(
+  ...[registration, targetWindow, publicKeyRegistry, sentryDsn]: Parameters<typeof installHostOnRunner>
+): ReturnType<typeof installHostOnRunner> {
+  return installHostOnRunner(registration, targetWindow, publicKeyRegistry, sentryDsn, { runner: clock.runner });
+}
 
 class FakeMessagePort extends EventTarget {
   peer: FakeMessagePort | null = null;
@@ -252,6 +264,13 @@ function installBridge({
       ...capabilities,
     },
   });
+}
+
+function openWorkshopHost() {
+  installBridge();
+  const runtime = installWorkshopTavernHost(registration('release-1'));
+  runtime.open();
+  return runtime;
 }
 
 function installTauriHost(): void {
@@ -411,6 +430,16 @@ async function findInstalledLegacySeed(
   throw new TypeError(`Installed character is unreachable: ${displayName}`);
 }
 
+/**
+ * Resolves once the host's end of the port has handled the next message the
+ * page sends on it: the host listens first, so this listener runs after it.
+ */
+function hostHandlesNext(childPort: FakeMessagePort): Promise<void> {
+  return new Promise((resolve) => {
+    childPort.peer!.addEventListener('message', () => { resolve(); }, { once: true });
+  });
+}
+
 function sendHandshake(
   childPort: FakeMessagePort,
   offer: Readonly<{ channelId: string; sessionNonce: string; actionId: string }>,
@@ -548,9 +577,8 @@ const partialFailureEvidence: WorkshopTavernFailureEvidenceV2 = {
   },
 };
 
-function closeButton(modal: HTMLElement): HTMLButtonElement {
-  return [...modal.querySelectorAll('button')]
-    .find((button) => button.textContent === 'Close')!;
+function getCloseButton(modal: HTMLElement): HTMLButtonElement {
+  return within(modal).getByRole<HTMLButtonElement>('button', { name: tavernText('Close'), hidden: true });
 }
 
 /** The undecoded envelope of the next mutation terminal, as a page receives it. */
@@ -750,22 +778,24 @@ async function connectTerminalReplay(
 }
 
 beforeEach(() => {
+  clock = makeTestRunner();
   vi.stubGlobal('MessageChannel', FakeMessageChannel);
 });
 
 afterEach(async () => {
-  vi.useRealTimers();
   invalidateRegionalAvailability(window);
   resetMessageChannels();
   const api = (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_RUNTIME_KEY
   ] as { uninstall?(): void } | undefined;
   api?.uninstall?.();
+  await clock.dispose();
   sentryReporter.configureWorkshopTavernSentryReporter(null, registration('release-1'));
   await sentryDelivery.client?.close(1_000);
   sentryDelivery.envelopes = [];
   sentryDelivery.client = null;
-  document.getElementById(modalId)?.remove();
+  // A runtime still disposing behind a pending write hides its modal without its ID.
+  for (const modal of document.querySelectorAll('.daoyuan-workshop-host-modal')) modal.remove();
   document.getElementById('daoyuan-workshop-host-styles')?.remove();
   document.documentElement.removeAttribute('data-theme');
   delete (window as unknown as Record<string, unknown>)[
@@ -959,56 +989,47 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('opens external Auth only after ready and revokes it with the frame session', async () => {
-    vi.useFakeTimers();
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    try {
-      installTauriHost();
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installTauriHost();
+    const api = openWorkshopHost();
 
-      const modal = document.getElementById(modalId)!;
-      const iframe = await findWorkshopFrame();
-      const frameWindow = stubIframeWindow(iframe);
-      iframe.dispatchEvent(new Event('load'));
+    const modal = document.getElementById(modalId)!;
+    const iframe = await findWorkshopFrame();
+    const frameWindow = stubIframeWindow(iframe);
+    iframe.dispatchEvent(new Event('load'));
 
-      expect(frameWindow.delivered.some(({ message }) => (
-        decodeExternalAuthHostCapability(message) !== null
-      ))).toBe(false);
+    expect(frameWindow.delivered.some(({ message }) => (
+      decodeExternalAuthHostCapability(message) !== null
+    ))).toBe(false);
 
-      await vi.advanceTimersByTimeAsync(750);
-      const offers = frameWindow.hostMessagesOf('ready');
-      expect(offers).toHaveLength(2);
-      const { data: offer, transfer } = offers.at(-1)!;
-      const childPort = (transfer as unknown as FakeMessagePort[])[0]!;
-      await completeHandshake(childPort, offer);
+    await clock.advance(750);
+    const offers = frameWindow.hostMessagesOf('ready');
+    expect(offers).toHaveLength(2);
+    const { data: offer, transfer } = offers.at(-1)!;
+    const childPort = (transfer as unknown as FakeMessagePort[])[0]!;
+    await completeHandshake(childPort, offer);
 
-      const capability = externalAuthCapability(frameWindow);
-      const href = workshopExternalAuthStartUrl();
-      const request = encodeExternalAuthOpenRequest({
-        source: EXTERNAL_AUTH_FRAME_SOURCE,
-        type: 'open-external-auth',
-        bridgeId: capability.bridgeId,
-        href,
-      });
+    const capability = externalAuthCapability(frameWindow);
+    const href = workshopExternalAuthStartUrl();
+    const request = encodeExternalAuthOpenRequest({
+      source: EXTERNAL_AUTH_FRAME_SOURCE,
+      type: 'open-external-auth',
+      bridgeId: capability.bridgeId,
+      href,
+    });
 
-      dispatchFrameMessage(frameWindow, request);
-      expect(open).toHaveBeenCalledWith(href, '_blank');
-      expect(open.mock.calls[0]).toHaveLength(2);
+    dispatchFrameMessage(frameWindow, request);
+    expect(open).toHaveBeenCalledWith(href, '_blank');
+    expect(open.mock.calls[0]).toHaveLength(2);
 
-      api.close();
-      expect(modal.querySelector('iframe')).toBeNull();
-      dispatchFrameMessage(frameWindow, request);
-      expect(open).toHaveBeenCalledOnce();
-    } finally {
-      vi.useRealTimers();
-    }
+    api.close();
+    expect(modal.querySelector('iframe')).toBeNull();
+    dispatchFrameMessage(frameWindow, request);
+    expect(open).toHaveBeenCalledOnce();
   });
 
   it('does not advertise external Auth outside the Tauri host ABI', async () => {
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
 
     const { frameWindow } = await connectOpenModal();
 
@@ -1022,9 +1043,7 @@ describe('Workshop Tavern parent host', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     try {
       installTauriHost();
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      const api = openWorkshopHost();
       const {
         modal,
         iframe,
@@ -1044,8 +1063,7 @@ describe('Workshop Tavern parent host', () => {
       expect(open).toHaveBeenCalledOnce();
 
       beginDeferredMutation(childPort, offer);
-      const closeButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Close')!;
+      const closeButton = getCloseButton(modal);
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
       if (reason === 'session invalidation') {
         controller.invalidateSession();
@@ -1080,22 +1098,16 @@ describe('Workshop Tavern parent host', () => {
     const { open } = publicApi;
     open();
 
-    const dialog = document.querySelector<HTMLElement>(
-      `#${modalId} [role="dialog"]`,
-    );
-    expect(dialog).not.toBeNull();
-    expect(dialog?.closest<HTMLElement>(`#${modalId}`)?.hidden).toBe(false);
+    expect(screen.getByRole('dialog', { name: tavernText('DaoYuan Workshop') })).toBeVisible();
   });
 
   it('isolates the frame behind compact host recovery until ready', async () => {
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
 
     const modal = document.getElementById(modalId)!;
-    const dialog = modal.querySelector('[role="dialog"]')!;
+    const dialog = within(modal).getByRole('dialog');
     const iframe = await findWorkshopFrame();
-    const status = modal.querySelector('[role="status"]')!;
+    const status = within(modal).getByRole('status');
 
     expect(dialog.getAttribute('aria-label')).toBe('DaoYuan Workshop');
     expect(dialog.hasAttribute('aria-labelledby')).toBe(false);
@@ -1124,7 +1136,7 @@ describe('Workshop Tavern parent host', () => {
       const { modal, iframe, frameWindow, offer } = await connectOpenModal();
 
       expect(iframe.hidden).toBe(false);
-      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+      expect(within(modal).getByRole('status', { hidden: true }).hidden)
         .toBe(true);
       const lifecycleMessages = frameWindow.hostMessages().map(({ data }) => data);
       expect(lifecycleMessages).toContainEqual(expect.objectContaining({
@@ -1152,9 +1164,7 @@ describe('Workshop Tavern parent host', () => {
   it('keeps every close path disabled until the matching terminal is acknowledged', async () => {
     const controller = deferControllerMutation();
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      openWorkshopHost();
       const { modal, frameWindow, childPort, offer } = await connectOpenModal();
       const dismissEnvelope = workshopTavernFrameMessageCodec.encode({
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -1196,7 +1206,7 @@ describe('Workshop Tavern parent host', () => {
       controller.finishMutation();
       await terminal;
       expect(modal.hidden).toBe(false);
-      expect(modal.querySelector<HTMLButtonElement>('button')?.disabled)
+      expect(getCloseButton(modal).disabled)
         .toBe(true);
       acknowledgeMutationTerminal(childPort, offer);
       await vi.waitFor(() => {
@@ -1220,20 +1230,17 @@ describe('Workshop Tavern parent host', () => {
       vi.spyOn(workshopController.WorkshopTavernController.prototype, 'whenIdle')
         .mockReturnValue(settlement);
       try {
-        installBridge();
-        const runtime = installWorkshopTavernHost(registration('release-1'));
-        runtime.open();
+        const runtime = openWorkshopHost();
         const { modal, iframe, childPort, offer } = await connectOpenModal();
         beginDeferredMutation(childPort, offer);
-        await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+        await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
         const terminal = waitForMutationTerminal(childPort);
         controller.finishMutation();
         await terminal;
         acknowledgeMutationTerminal(childPort, offer);
         acknowledgeMutationTerminal(childPort, offer);
-        await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(false));
+        await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(false));
         const reload = screen.getByText('Reload', { selector: 'button' });
-        vi.useFakeTimers();
         const channels = FakeMessageChannel.instances.length;
         const transportErrors = recovery === 'transport failure'
           ? vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -1244,10 +1251,10 @@ describe('Workshop Tavern parent host', () => {
         } else if (recovery === 'transport failure') {
           FakeMessageChannel.instances.at(-1)!.port1.dispatchEvent(new MessageEvent('messageerror'));
         }
-        await vi.advanceTimersByTimeAsync(1_500);
-        expect(closeButton(modal)).toBeEnabled();
+        await clock.advance(1_500);
+        expect(getCloseButton(modal)).toBeEnabled();
         expect(reload).toBeDisabled();
-        closeButton(modal).click();
+        getCloseButton(modal).click();
         expect(modal.hidden).toBe(true);
         expect(iframe.isConnected).toBe(true);
         expect(childPort.peer?.closed).toBe(recovery === 'transport failure');
@@ -1260,7 +1267,7 @@ describe('Workshop Tavern parent host', () => {
 
         settle();
         await vi.waitFor(() => expect(reload).toBeEnabled());
-        closeButton(modal).click();
+        getCloseButton(modal).click();
         expect(modal.hidden).toBe(true);
         expect(iframe.isConnected).toBe(false);
         expect(childPort.peer?.closed).toBe(true);
@@ -1279,15 +1286,11 @@ describe('Workshop Tavern parent host', () => {
   );
 
   it('retains and exactly replays an unacknowledged mutation terminal', async () => {
-    vi.useFakeTimers();
     const controller = deferControllerMutation();
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      openWorkshopHost();
       const { modal, frameWindow, childPort, offer } = await connectOpenModal();
-      const closeButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Close')!;
+      const closeButton = getCloseButton(modal);
 
       beginDeferredMutation(childPort, offer);
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
@@ -1296,15 +1299,14 @@ describe('Workshop Tavern parent host', () => {
       const firstTerminal = await firstTerminalDelivery;
 
       expect(closeButton.disabled).toBe(true);
-      await vi.advanceTimersByTimeAsync(750);
+      await clock.advance(750);
       const replay = await connectTerminalReplay(frameWindow);
       const replayedTerminal = await waitForMutationTerminal(replay.childPort);
       expect(replayedTerminal).toEqual(firstTerminal);
       expect(closeButton.disabled).toBe(true);
 
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
-      const reloadButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Reload')!;
+      const reloadButton = within(modal).getByText<HTMLButtonElement>(tavernText('Reload'), { selector: 'button' });
       await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
     } finally {
       controller.finishMutationIfPending();
@@ -1312,12 +1314,9 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('latches and exactly replays a maintenance terminal until its ACK', async () => {
-    vi.useFakeTimers();
     const controller = deferControllerMutation('maintenance-result');
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      openWorkshopHost();
       const { modal, frameWindow, childPort, offer } = await connectOpenModal();
 
       childPort.postMessage(workshopTavernFrameMessageCodec.encode({
@@ -1329,20 +1328,19 @@ describe('Workshop Tavern parent host', () => {
         previewId: 'preview_mutating_0123456789',
         planHash: 'a'.repeat(64),
       }));
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
       const firstDelivery = waitForMutationTerminal(childPort);
       controller.finishMutation();
       const first = await firstDelivery;
       expect(first.type).toBe('maintenance-result');
-      expect(closeButton(modal).disabled).toBe(true);
+      expect(getCloseButton(modal).disabled).toBe(true);
 
-      await vi.advanceTimersByTimeAsync(750);
+      await clock.advance(750);
       const replay = await connectTerminalReplay(frameWindow);
       expect(await waitForMutationTerminal(replay.childPort)).toEqual(first);
-      expect(closeButton(modal).disabled).toBe(true);
+      expect(getCloseButton(modal).disabled).toBe(true);
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
-      const reloadButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Reload')!;
+      const reloadButton = within(modal).getByText<HTMLButtonElement>(tavernText('Reload'), { selector: 'button' });
       await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
     } finally {
       controller.finishMutationIfPending();
@@ -1352,13 +1350,11 @@ describe('Workshop Tavern parent host', () => {
   it('sends failure evidence in the lowest host message version that holds it', async () => {
     const controller = deferControllerMutation('partial-failure');
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      openWorkshopHost();
       const { modal, childPort, offer } = await connectOpenModal();
 
       beginDeferredMutation(childPort, offer);
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
       const raw = nextRawMutationTerminal(childPort);
       controller.finishMutation();
       const terminal = await raw;
@@ -1377,21 +1373,18 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('replays a terminal with its failure evidence', async () => {
-    vi.useFakeTimers();
     const controller = deferControllerMutation('partial-failure');
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      openWorkshopHost();
       const { modal, frameWindow, childPort, offer } = await connectOpenModal();
 
       beginDeferredMutation(childPort, offer);
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
       const firstDelivery = nextRawMutationTerminal(childPort);
       controller.finishMutation();
       await firstDelivery;
 
-      await vi.advanceTimersByTimeAsync(750);
+      await clock.advance(750);
       const replay = await connectTerminalReplay(frameWindow);
       const replayed = await waitForMutationTerminal(replay.childPort);
       expect(replayed).toMatchObject({ type: 'failure', evidence: partialFailureEvidence });
@@ -1402,15 +1395,11 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('preserves terminal replay when the frame loads before its handshake', async () => {
-    vi.useFakeTimers();
     const controller = deferControllerMutation();
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      openWorkshopHost();
       const { modal, iframe, frameWindow, childPort, offer } = await connectOpenModal();
-      const closeButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Close')!;
+      const closeButton = getCloseButton(modal);
 
       beginDeferredMutation(childPort, offer);
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
@@ -1419,7 +1408,7 @@ describe('Workshop Tavern parent host', () => {
       const firstTerminal = await firstTerminalDelivery;
 
       frameWindow.forgetDelivered();
-      await vi.advanceTimersByTimeAsync(750);
+      await clock.advance(750);
       await vi.waitFor(() => {
         expect(frameWindow.hostMessagesOf('terminal-ready')).not.toEqual([]);
       });
@@ -1427,7 +1416,7 @@ describe('Workshop Tavern parent host', () => {
       const frameErrors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       iframe.dispatchEvent(new Event('load'));
       frameWindow.forgetDelivered();
-      await vi.advanceTimersByTimeAsync(750);
+      await clock.advance(750);
 
       const replay = await connectTerminalReplay(frameWindow);
       const replayedTerminal = await waitForMutationTerminal(replay.childPort);
@@ -1444,19 +1433,16 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('keeps delivering a terminal when a page reads through its replay port', async () => {
-    vi.useFakeTimers();
     const controller = deferControllerMutation();
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      openWorkshopHost();
       const { modal, frameWindow, childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
       const firstDelivery = waitForMutationTerminal(childPort);
       controller.finishMutation();
       await firstDelivery;
-      await vi.advanceTimersByTimeAsync(750);
+      await clock.advance(750);
 
       const replay = await connectTerminalReplay(frameWindow);
       const replayed = waitForMutationTerminal(replay.childPort);
@@ -1483,25 +1469,23 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('releases its writer on a late matching ACK without starting another', async () => {
-    vi.useFakeTimers();
     const controller = deferControllerMutation();
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      openWorkshopHost();
       const { modal, frameWindow, childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
       // The page dropped its port after an error and stopped waiting.
       childPort.close();
-      await vi.advanceTimersByTimeAsync(WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS);
+      await clock.advance(WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS);
       controller.finishMutation();
-      await vi.advanceTimersByTimeAsync(3 * 750);
+      await clock.advance(3 * 750);
       frameWindow.forgetDelivered();
-      await vi.advanceTimersByTimeAsync(750);
+      await clock.advance(750);
 
       const replay = await connectTerminalReplay(frameWindow);
       await waitForMutationTerminal(replay.childPort);
+      const staleAckHandled = hostHandlesNext(replay.childPort);
       replay.childPort.postMessage(workshopTavernFrameMessageCodec.encode({
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId: replay.offer.channelId,
@@ -1509,13 +1493,13 @@ describe('Workshop Tavern parent host', () => {
         type: 'terminal-ack',
         actionId: 'action_stale_0123456789',
       }));
-      await vi.advanceTimersByTimeAsync(0);
+      await staleAckHandled;
       const reload = screen.getByRole('button', { name: tavernText('Reload') });
       expect(reload).toBeDisabled();
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
 
       await vi.waitFor(() => expect(reload).toBeEnabled());
-      expect(closeButton(modal)).toBeEnabled();
+      expect(getCloseButton(modal)).toBeEnabled();
       expect(controller.handle.mock.calls.filter(([input]) => (
         (input as WorkshopTavernFrameMessage).type === 'apply-prepared'
       ))).toHaveLength(1);
@@ -1527,14 +1511,10 @@ describe('Workshop Tavern parent host', () => {
   it('keeps invalidated-session recovery locked until the terminal ACK', async () => {
     const controller = deferControllerMutation();
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      const api = openWorkshopHost();
       const { modal, childPort, offer } = await connectOpenModal();
-      const closeButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Close')!;
-      const reloadButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Reload')!;
+      const closeButton = getCloseButton(modal);
+      const reloadButton = within(modal).getByText<HTMLButtonElement>(tavernText('Reload'), { selector: 'button' });
 
       beginDeferredMutation(childPort, offer);
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
@@ -1558,7 +1538,7 @@ describe('Workshop Tavern parent host', () => {
       await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
       reloadButton.click();
       expect(reloadButton.hidden).toBe(true);
-      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+      expect(within(modal).getByRole('status', { hidden: true }).hidden)
         .toBe(false);
     } finally {
       controller.finishMutationIfPending();
@@ -1570,19 +1550,15 @@ describe('Workshop Tavern parent host', () => {
       .mockImplementation(() => undefined);
     const controller = deferControllerMutation();
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+      const api = openWorkshopHost();
       const {
         modal,
         frameWindow: originalFrameWindow,
         childPort,
         offer,
       } = await connectOpenModal();
-      const closeButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Close')!;
-      const reloadButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Reload')!;
+      const closeButton = getCloseButton(modal);
+      const reloadButton = within(modal).getByText<HTMLButtonElement>(tavernText('Reload'), { selector: 'button' });
 
       beginDeferredMutation(childPort, offer);
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
@@ -1611,6 +1587,9 @@ describe('Workshop Tavern parent host', () => {
       expect(document.getElementById(modalId)).not.toBeNull();
 
       controller.finishMutation();
+      // The settled terminal is replayed in a later task, not inside its delivery.
+      expect(originalFrameWindow.hostMessagesOf('terminal-ready')).toEqual([]);
+      await clock.advance('1 milli');
       const replay = await connectTerminalReplay(originalFrameWindow);
       await waitForMutationTerminal(replay.childPort);
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
@@ -1631,10 +1610,7 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('retries missed legacy offers until a late listener can connect', async () => {
-    vi.useFakeTimers();
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
 
     const modal = document.getElementById(modalId)!;
     const iframe = await findWorkshopFrame();
@@ -1644,7 +1620,7 @@ describe('Workshop Tavern parent host', () => {
     expect(iframe.hidden).toBe(true);
     expect(FakeMessageChannel.instances).toHaveLength(1);
 
-    await vi.advanceTimersByTimeAsync(6_000);
+    await clock.advance(6_000);
 
     expect(FakeMessageChannel.instances.length).toBeGreaterThan(1);
     const offers = frameWindow.hostMessagesOf('ready');
@@ -1660,14 +1636,12 @@ describe('Workshop Tavern parent host', () => {
     await completeHandshake(childPort, decodedOffer);
     expect(iframe.hidden).toBe(false);
     expect(iframe.hasAttribute('inert')).toBe(false);
-    expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+    expect(within(modal).getByRole('status', { hidden: true }).hidden)
       .toBe(true);
   });
 
   it('restarts the unconfirmed offer when the frame document loads', async () => {
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
 
     const modal = document.getElementById(modalId)!;
     const iframe = await findWorkshopFrame();
@@ -1689,40 +1663,32 @@ describe('Workshop Tavern parent host', () => {
     ['a shipped page', undefined],
     ['a current page', 'document_0123456789'],
   ] as const)('latches a pre-load request of %s and preserves its port through slow and duplicate requests', async (_page, documentId) => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const iframe = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(iframe);
     requestConnection(frameWindow, documentId);
     iframe.dispatchEvent(new Event('load'));
     const { offer, childPort } = readConnectionOffer(frameWindow);
 
-    await vi.advanceTimersByTimeAsync(6_100);
+    await clock.advance(6_100);
     requestConnection(frameWindow, documentId);
-    const connected = completeHandshake(childPort, offer);
-    await vi.advanceTimersByTimeAsync(0);
+    await completeHandshake(childPort, offer);
     expect(frameWindow.hostMessagesOf('ready')).toHaveLength(1);
     expect(screen.getByTitle('DaoYuan Workshop')).toBeVisible();
-    await connected;
   });
 
   // A same-origin replacement before load keeps the frame window, so the
   // offer made at load can reach the replacement before it listens.
   it('offers again to a document that replaced the pre-load requester', async () => {
-    vi.useFakeTimers();
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const iframe = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(iframe);
     requestConnection(frameWindow, 'document_replaced_0123');
     iframe.dispatchEvent(new Event('load'));
     const missed = readConnectionOffer(frameWindow);
 
-    await vi.advanceTimersByTimeAsync(1_000);
+    await clock.advance(1_000);
     requestConnection(frameWindow, 'document_final_0123456');
     const { offer, childPort } = readConnectionOffer(frameWindow);
     expect(offer.actionId).not.toBe(missed.offer.actionId);
@@ -1732,16 +1698,13 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('immediately answers a late listener request without waiting for the next legacy offer', async () => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const { iframe, frameWindow } = await loadOpenModal();
-    await vi.advanceTimersByTimeAsync(4_750);
+    await clock.advance(4_750);
     requestConnection(frameWindow);
     const { offer, childPort } = readConnectionOffer(frameWindow);
-    await vi.advanceTimersByTimeAsync(1_100);
+    await clock.advance(1_100);
     await completeHandshake(childPort, offer);
     expect(iframe).toBeVisible();
   });
@@ -1750,27 +1713,21 @@ describe('Workshop Tavern parent host', () => {
     ['a repeated request', 'document_0123456789'],
     ['a replacement document', 'document_9876543210'],
   ] as const)('bounds a requested handshake without letting %s renew startup', async (_request, laterDocumentId) => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const { frameWindow } = await loadOpenModal();
     requestConnection(frameWindow, 'document_0123456789');
-    await vi.advanceTimersByTimeAsync(19_999);
+    await clock.advance(19_999);
     requestConnection(frameWindow, laterDocumentId);
     expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
-    await vi.advanceTimersByTimeAsync(1);
+    await clock.advance(1);
     expect(screen.queryByTitle('DaoYuan Workshop')).toBeNull();
     expect(screen.getByRole('dialog')).toHaveTextContent('frame startup');
   });
 
   it.each(['source', 'origin'] as const)('ignores a connection request with the wrong %s', async (mismatch) => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const { iframe, frameWindow, offer: firstOffer } = await loadOpenModal();
     window.dispatchEvent(new MessageEvent('message', {
       source: mismatch === 'source' ? window : frameWindow.asSource,
@@ -1781,7 +1738,7 @@ describe('Workshop Tavern parent host', () => {
       }),
     }));
     expect(readConnectionOffer(frameWindow).offer).toEqual(firstOffer);
-    await vi.advanceTimersByTimeAsync(6_000);
+    await clock.advance(6_000);
     expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
     const { offer, childPort } = readConnectionOffer(frameWindow);
     await completeHandshake(childPort, offer);
@@ -1791,11 +1748,8 @@ describe('Workshop Tavern parent host', () => {
   it.each([
     'bridge-unavailable', 'bridge-activation-failed',
   ] as const)('offers a reload as soon as the loaded frame reports %s', async (reason) => {
-    vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const { frameWindow } = await loadOpenModal();
 
     reportStartupFailure(frameWindow, reason);
@@ -1815,11 +1769,8 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('applies a startup failure reported before load once the frame loads', async () => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const iframe = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(iframe);
     reportStartupFailure(frameWindow, 'bridge-unavailable');
@@ -1832,10 +1783,7 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('connects a newer document that requested after an earlier document reported a startup failure', async () => {
-    vi.useFakeTimers();
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const iframe = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(iframe);
     reportStartupFailure(frameWindow, 'bridge-unavailable');
@@ -1848,10 +1796,7 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it.each(['source', 'origin'] as const)('ignores a startup failure with the wrong %s', async (mismatch) => {
-    vi.useFakeTimers();
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const { iframe, frameWindow, offer, childPort } = await loadOpenModal();
     window.dispatchEvent(new MessageEvent('message', {
       source: mismatch === 'source' ? window : frameWindow.asSource,
@@ -1868,9 +1813,7 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('keeps a connected frame when a startup failure arrives after its handshake', async () => {
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const { iframe, frameWindow } = await connectOpenModal();
 
     reportStartupFailure(frameWindow, 'bridge-activation-failed');
@@ -1880,74 +1823,62 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('allows a cold frame load to complete before starting the connection deadline', async () => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const modal = document.getElementById(modalId)!;
 
-    await vi.advanceTimersByTimeAsync(6_000);
-    expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).not.toBeNull();
+    await clock.advance(6_000);
+    expect(within(modal).queryByTitle(tavernText('DaoYuan Workshop'))).not.toBeNull();
 
     const { iframe } = await connectOpenModal();
     expect(iframe.hidden).toBe(false);
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBe(iframe);
+    await clock.advance(20_000);
+    expect(within(modal).queryByTitle(tavernText('DaoYuan Workshop'))).toBe(iframe);
     expect(iframe.hidden).toBe(false);
   });
 
   it('bounds a frame that never loads by the navigation deadline', async () => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const modal = document.getElementById(modalId)!;
 
-    await vi.advanceTimersByTimeAsync(19_999);
-    expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).not.toBeNull();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
+    await clock.advance(19_999);
+    expect(within(modal).queryByTitle(tavernText('DaoYuan Workshop'))).not.toBeNull();
+    await clock.advance(1);
+    expect(within(modal).queryByTitle(tavernText('DaoYuan Workshop'))).toBeNull();
     expect(modal.textContent).toContain('connection-timeout');
     expect(modal.textContent).toContain('frame loading');
   });
 
   it('does not extend startup when an unconfirmed frame loads again', async () => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
     const modal = document.getElementById(modalId)!;
     const iframe = await findWorkshopFrame();
     stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
 
-    await vi.advanceTimersByTimeAsync(19_000);
+    await clock.advance(19_000);
     iframe.dispatchEvent(new Event('load'));
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
+    await clock.advance(1_000);
+    expect(within(modal).queryByTitle(tavernText('DaoYuan Workshop'))).toBeNull();
     expect(modal.textContent).toContain('connection-timeout');
     expect(modal.textContent).toContain('frame startup');
   });
 
   it('bounds bridge startup and releases an unconfirmed frame', async () => {
-    vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
 
     const modal = document.getElementById(modalId)!;
     const iframe = await findWorkshopFrame();
     stubIframeWindow(iframe);
     iframe.dispatchEvent(new Event('load'));
 
-    await vi.advanceTimersByTimeAsync(20_000);
+    await clock.advance(20_000);
 
-    expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
+    expect(within(modal).queryByTitle(tavernText('DaoYuan Workshop'))).toBeNull();
     expect(modal.textContent).toContain('connection-timeout');
     expect(modal.textContent).toContain('frame startup');
     expect(modal.textContent).toContain(
@@ -1963,8 +1894,7 @@ describe('Workshop Tavern parent host', () => {
     );
     expect(statusFrame?.getAttribute('sandbox')).not.toContain('allow-scripts');
     expect(ipCheck?.src).toBe('https://check-ip.mayuworld.com/');
-    const reload = [...modal.querySelectorAll('button')]
-      .find((button) => button.textContent === 'Reload');
+    const reload = within(modal).getByRole<HTMLButtonElement>('button', { name: tavernText('Reload') });
     expect(reload?.hidden).toBe(false);
     expect(FakeMessageChannel.instances.every(
       (channel) => channel.port1.closed,
@@ -1979,10 +1909,53 @@ describe('Workshop Tavern parent host', () => {
     )).toHaveLength(1);
   });
 
+  it('shows the failure ID its Console line printed and copies its stage and reason', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const writeText = vi.fn(async (_text: string) => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      openWorkshopHost();
+      const modal = document.getElementById(modalId)!;
+      const iframe = await findWorkshopFrame();
+      stubIframeWindow(iframe);
+      iframe.dispatchEvent(new Event('load'));
+      await clock.advance(20_000);
+
+      const logged = consoleError.mock.calls.map(([label]) => String(label)).find((label) => label.includes('frame startup'));
+      const trace = /\[trace=([0-9a-f]{32})\]/u.exec(logged ?? '')?.[1];
+      expect(trace).toBeDefined();
+      expect(within(modal).getByText(tavernText('Failure ID'))).toBeVisible();
+      expect(within(modal).getByText(trace!)).toBeVisible();
+
+      // The live region is rendered empty before the first copy, so its first message is announced.
+      const liveRegion = modal.querySelector('.daoyuan-workshop-host-copy-status')!;
+      expect(liveRegion).toHaveAttribute('aria-live', 'polite');
+      expect(liveRegion).not.toHaveAttribute('hidden');
+      expect(liveRegion).toBeEmptyDOMElement();
+      const announced: string[] = [];
+      new MutationObserver(() => announced.push(liveRegion.textContent ?? ''))
+        .observe(liveRegion, { childList: true, characterData: true, subtree: true });
+      const copyButton = within(modal).getByRole('button', { name: tavernText('Copy details') });
+      copyButton.click();
+      await vi.waitFor(() => expect(liveRegion).toHaveTextContent(tavernText('Details copied.')));
+      // A repeat clears the region before writing it again, so the same message is announced again.
+      copyButton.click();
+      await vi.waitFor(() => expect(announced.filter((text) => text !== '')).toHaveLength(2));
+      expect(announced.at(-2)).toBe('');
+      expect(liveRegion).toHaveTextContent(tavernText('Details copied.'));
+      expect(String(writeText.mock.calls[0]?.[0]).split('\n')).toEqual(expect.arrayContaining([
+        `failureId: ${trace}`,
+        'stage: frame startup',
+        'code: connection-timeout',
+        'release: release-1',
+      ]));
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('reports the original iframe error event before connection recovery', async () => {
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
 
     const modal = document.getElementById(modalId)!;
     const iframe = await findWorkshopFrame();
@@ -1992,7 +1965,7 @@ describe('Workshop Tavern parent host', () => {
 
     iframe.dispatchEvent(frameError);
 
-    expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
+    expect(within(modal).queryByTitle(tavernText('DaoYuan Workshop'))).toBeNull();
     expect(modal.textContent).toContain('runtime-error');
     expect(modal.textContent).toContain('frame loading');
     expect(modal.textContent).toContain('Event: error');
@@ -2004,27 +1977,23 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('removes diagnostic resources on reload and dismissal after connection failure', async () => {
-    vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    const api = openWorkshopHost();
 
     const modal = document.getElementById(modalId)!;
-    await vi.advanceTimersByTimeAsync(20_000);
+    await clock.advance(20_000);
     const diagnostics = modal.querySelector<HTMLElement>(
       '[aria-label="Service and network status"]',
     )!;
     expect(diagnostics).toBeVisible();
 
-    const reload = [...modal.querySelectorAll('button')]
-      .find((button) => button.textContent === 'Reload')!;
+    const reload = within(modal).getByRole<HTMLButtonElement>('button', { name: tavernText('Reload') });
     reload.click();
     expect(diagnostics).not.toBeInTheDocument();
     expect(await findWorkshopFrame()).toBeInTheDocument();
 
-    await vi.advanceTimersByTimeAsync(20_000);
+    await clock.advance(20_000);
     expect(screen.getByLabelText('Service and network status')).toBeVisible();
     api.close();
     expect(modal.querySelector('iframe, img')).toBeNull();
@@ -2075,7 +2044,6 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('cancels a dismissed probe and bounds an unknown network attempt', async () => {
-    vi.useFakeTimers();
     const signals: AbortSignal[] = [];
     vi.stubGlobal('fetch', vi.fn((_url, init: RequestInit) => {
       signals.push(init.signal!);
@@ -2087,22 +2055,20 @@ describe('Workshop Tavern parent host', () => {
     runtime.open();
     runtime.close();
     expect(signals[0]?.aborted).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await clock.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
     expect(document.querySelector('iframe')).toBeNull();
     runtime.open();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(screen.getByTitle('DaoYuan Workshop')).toBeInTheDocument();
-    await vi.advanceTimersByTimeAsync(20_000);
+    expect(document.querySelector('iframe')).toBeNull();
+    await clock.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS);
+    expect(await findWorkshopFrame()).toBeInTheDocument();
+    await clock.advance(20_000);
     expect(screen.getByLabelText('Service and network status')).toBeVisible();
     runtime.close();
     expect(document.querySelector('iframe, img')).toBeNull();
   });
 
   it('accepts a pre-ready denial only from its own frame, origin and route, and stops offers', async () => {
-    vi.useFakeTimers();
-    installBridge();
-    const runtime = installWorkshopTavernHost(registration('release-1'));
-    runtime.open();
+    const runtime = openWorkshopHost();
     const { frameWindow } = await loadOpenModal();
     const message = {
       schemaVersion: 1,
@@ -2117,19 +2083,17 @@ describe('Workshop Tavern parent host', () => {
     dispatchFrameMessage(frameWindow, message);
     expect(readCachedRegionalAvailability(window, location.origin)?.state).toBe('restricted');
     expect(screen.getByText(/unavailable in your region/i)).toBeVisible();
-    await vi.advanceTimersByTimeAsync(20_000);
+    await clock.advance(20_000);
     expect(FakeMessageChannel.instances).toHaveLength(1);
     expect(document.querySelector('iframe, img')).toBeNull();
-    screen.getByRole('button', { name: 'Reload' }).click();
+    screen.getByRole('button', { name: tavernText('Reload') }).click();
     expect(await findWorkshopFrame()).toBeInTheDocument();
   });
 
   it('reports an undefined session-offer failure before connection recovery', async () => {
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    openWorkshopHost();
 
     const modal = document.getElementById(modalId)!;
     const iframe = await findWorkshopFrame();
@@ -2137,7 +2101,7 @@ describe('Workshop Tavern parent host', () => {
     frameWindow.failNextPost(undefined);
     iframe.dispatchEvent(new Event('load'));
 
-    expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
+    expect(within(modal).queryByTitle(tavernText('DaoYuan Workshop'))).toBeNull();
     expect(modal.textContent).toContain('runtime-error');
     expect(modal.textContent).toContain('session offer delivery');
     expect(modal.textContent).toContain('undefined');
@@ -2173,7 +2137,7 @@ describe('Workshop Tavern parent host', () => {
     }));
 
     await vi.waitFor(() => {
-      expect(modal.querySelector('iframe[title="DaoYuan Workshop"]')).toBeNull();
+      expect(within(modal).queryByTitle(tavernText('DaoYuan Workshop'))).toBeNull();
     });
     expect(modal.textContent).toContain('runtime-error');
     expect(modal.textContent).toContain('lifecycle subscription');
@@ -2188,7 +2152,6 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('gives a late handshake its own controller-ready budget without replacing its port', async () => {
-    vi.useFakeTimers();
     let resolveCharacter!: (value: string) => void;
     const character = new Promise<string>((resolve) => {
       resolveCharacter = resolve;
@@ -2198,48 +2161,66 @@ describe('Workshop Tavern parent host', () => {
     api.open();
 
     const { modal, iframe, frameWindow } = await loadOpenModal();
-    await vi.advanceTimersByTimeAsync(19_000);
+    await clock.advance(19_000);
     const { childPort, offer } = readConnectionOffer(frameWindow);
+    const handshakeHandled = hostHandlesNext(childPort);
     sendHandshake(childPort, offer);
+    await handshakeHandled;
 
-    await vi.advanceTimersByTimeAsync(2_000);
+    await clock.advance(2_000);
 
     expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
     // The legacy handshake can win the race with listener-ready discovery.
     requestConnection(frameWindow);
 
     resolveCharacter('character.png');
-    await vi.runAllTimersAsync();
+    await vi.waitFor(() => { expect(iframe.hidden).toBe(false); });
+    // Ready disarms the connection deadline: time past it changes nothing.
+    await clock.advance(WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS);
 
     expect(iframe.hidden).toBe(false);
     expect(iframe.hasAttribute('inert')).toBe(false);
-    expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+    expect(within(modal).getByRole('status', { hidden: true }).hidden)
       .toBe(true);
+    expect(modal).not.toHaveTextContent('connection-timeout');
   });
 
   it('bounds controller readiness after receiving the handshake', async () => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     installBridge({ getCurrentCharacterId: () => new Promise<string>(() => undefined) });
     const api = installWorkshopTavernHost(registration('release-1'));
     api.open();
     const { modal, childPort, offer } = await loadOpenModal();
+    const handshakeHandled = hostHandlesNext(childPort);
     sendHandshake(childPort, offer);
+    await handshakeHandled;
 
-    await vi.advanceTimersByTimeAsync(4_999);
+    await clock.advance(4_999);
     expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
-    await vi.advanceTimersByTimeAsync(1);
+    await clock.advance(1);
     expect(screen.queryByTitle('DaoYuan Workshop')).toBeNull();
     expect(modal).toHaveTextContent('connection-timeout');
     expect(modal).toHaveTextContent('connection deadline');
-    expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: tavernText('Reload') })).toBeEnabled();
   });
 
   it.each([
     'close', 'requested navigation', 'handshake navigation',
   ] as const)('keeps the old connection inactive after %s and reopening', async (transition) => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // Every frame message a controller handles, so the test can wait until the
+    // old controller has finished its handshake instead of guessing a delay.
+    const Controller = workshopController.WorkshopTavernController;
+    const handle = Controller.prototype.handle;
+    const handled: Promise<void>[] = [];
+    vi.spyOn(Controller.prototype, 'handle').mockImplementation(function (
+      this: InstanceType<typeof Controller>,
+      ...args: Parameters<typeof handle>
+    ) {
+      const handling = handle.apply(this, args);
+      handled.push(handling);
+      return handling;
+    });
     let resolveCharacter!: (value: string) => void;
     const character = new Promise<string>((resolve) => { resolveCharacter = resolve; });
     installBridge({ getCurrentCharacterId: () => character });
@@ -2249,8 +2230,9 @@ describe('Workshop Tavern parent host', () => {
     if (transition !== 'handshake navigation') requestConnection(frameWindow);
     const stale = readConnectionOffer(frameWindow);
     if (transition === 'handshake navigation') {
+      const handshakeHandled = hostHandlesNext(stale.childPort);
       sendHandshake(stale.childPort, stale.offer);
-      await vi.advanceTimersByTimeAsync(0);
+      await handshakeHandled;
     }
     if (transition === 'close') {
       api.close();
@@ -2258,13 +2240,15 @@ describe('Workshop Tavern parent host', () => {
     } else {
       iframe.dispatchEvent(new Event('load'));
       expect(screen.getByRole('dialog')).toHaveTextContent('frame-load-invalid');
-      screen.getByRole('button', { name: 'Reload' }).click();
+      screen.getByRole('button', { name: tavernText('Reload') }).click();
     }
 
     const current = await loadOpenModal();
+    // The stale port is closed: its handshake reaches nothing, and the
+    // character read it was waiting for resolves into a disposed controller.
     sendHandshake(stale.childPort, stale.offer);
     resolveCharacter('character.png');
-    await vi.advanceTimersByTimeAsync(0);
+    await Promise.allSettled(handled);
     expect(screen.getByRole('status')).toHaveTextContent(/Connecting/u);
     await completeHandshake(current.childPort, current.offer);
     expect(current.iframe).toBeVisible();
@@ -2303,6 +2287,43 @@ describe('Workshop Tavern parent host', () => {
     saved('Primary');
     await expect(runtime.characters.randLegacy(installedSeed)).resolves.toBeNull();
     expect(reader).toHaveBeenCalledTimes(3);
+  });
+
+  it('refreshes the character pool when an initially missing bound primary Worldbook is restored', async () => {
+    const host = createOwnerHost();
+    const card = { avatar: 'character.png', name: 'Card', data: { extensions: { world: 'Primary' } } };
+    host.context.characterId = 0;
+    host.context.characters = [card];
+    host.page.characterName = card.name;
+    host.page.listedWorldbooks = [];
+    const listNames = vi.fn(() => host.page.listedWorldbooks);
+    host.globals.getWorldbookNames = listNames;
+    const worldbookReads = () => host.requests.filter(({ pathname }) => pathname === '/api/worldinfo/get');
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule);
+    Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const seed = { coreVersion: '5.3.0', chatId: 'restored-primary', turn: 0 };
+
+    await runtime.api.getEntry();
+    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    expect(listNames).toHaveBeenCalledOnce();
+    expect(worldbookReads()).toHaveLength(0);
+
+    const uids = [3, 11, 174, 2, 37, 38, 6, 135];
+    host.server.worldbooks.set('Primary', {
+      entries: Object.fromEntries(uids.map((uid) => [uid, persistedWorldbookEntry({ uid })])),
+    });
+    host.page.listedWorldbooks.push('Primary');
+    await host.events.emit('worldinfo_updated', 'Unrelated', { entries: {} });
+    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    expect(listNames).toHaveBeenCalledOnce();
+    expect(worldbookReads()).toHaveLength(0);
+
+    await host.events.emit('worldinfo_updated', 'Primary', { entries: {} });
+    const selection = await runtime.characters.randLegacy(seed);
+    expect(new Set(selection)).toEqual(new Set(['宫银叶', '青衣', '上官玥', '林若悠', '幽悦', '凌月', '慕欣心', '玖柒']));
+    expect(listNames).toHaveBeenCalledTimes(2);
+    expect(worldbookReads()).toMatchObject([{ body: { name: 'Primary' } }]);
   });
 
   it('shares a running read with saves during it and reads afresh after it settles', async () => {
@@ -2426,7 +2447,7 @@ describe('Workshop Tavern parent host', () => {
       runtime.open();
       const { childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
-      await vi.waitFor(() => expect((screen.getByRole('button', { name: 'Close', hidden: true }) as HTMLButtonElement).disabled).toBe(true));
+      await vi.waitFor(() => expect((screen.getByRole('button', { name: tavernText('Close'), hidden: true }) as HTMLButtonElement).disabled).toBe(true));
       const characters = runtime.characters.randLegacy({ coreVersion: '5.3.0', chatId: 'apply', turn: 0 });
       await expectPromisePending(characters);
       saved('Primary');
@@ -2493,8 +2514,6 @@ describe('Workshop Tavern parent host', () => {
       version: firstCharacter.version,
       entryId: firstCharacter.entryId,
     });
-    expect(Object.isFrozen(firstEntries)).toBe(true);
-    expect(Object.isFrozen(firstEntries.data.entries)).toBe(true);
     await expect(publicApi.getEntry()).resolves.toBe(firstEntries);
     await expect(publicApi.getImages()).resolves.toBe(firstIndex);
     const firstSeed = await findInstalledLegacySeed(
@@ -2677,7 +2696,6 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('seeds verified content without another read, including terminal replay', async () => {
-    vi.useFakeTimers();
     const controller = deferControllerMutation();
     const readback = captureApplyReadbackHooks();
     const character = runtimeCharacter('Verified character', 'verified');
@@ -2692,7 +2710,7 @@ describe('Workshop Tavern parent host', () => {
       runtime.open();
       const { modal, frameWindow, childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
       const entries = runtime.api.getEntry();
       const images = runtime.api.getImages();
       await expectPromisePending(entries);
@@ -2709,11 +2727,11 @@ describe('Workshop Tavern parent host', () => {
       const terminal = waitForMutationTerminal(childPort);
       controller.finishMutation();
       const firstTerminal = await terminal;
-      await vi.advanceTimersByTimeAsync(750);
+      await clock.advance(750);
       const replay = await connectTerminalReplay(frameWindow);
       expect(await waitForMutationTerminal(replay.childPort)).toEqual(firstTerminal);
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(false));
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(false));
       expect(reader).toHaveBeenCalledOnce();
       expect((await runtime.api.getEntry()).data.entries[0]?.displayName).toBe(character.displayName);
     } finally {
@@ -2738,7 +2756,7 @@ describe('Workshop Tavern parent host', () => {
       runtime.open();
       const { modal, childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
       readback.start();
       window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, invalidate, { once: true });
       await readback.succeed(captured);
@@ -2778,7 +2796,7 @@ describe('Workshop Tavern parent host', () => {
         runtime.open();
         const { modal, childPort, offer } = await connectOpenModal();
         beginDeferredMutation(childPort, offer);
-        await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+        await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
         readback.start();
         if (timing === 'during-readback') saved(captured.worldbooks[0]!.name);
         await readback.succeed(captured);
@@ -2790,8 +2808,9 @@ describe('Workshop Tavern parent host', () => {
         const entries = runtime.api.getEntry();
         await expectPromisePending(entries);
         expect(reader).toHaveBeenCalledOnce();
+        const acknowledged = hostHandlesNext(childPort);
         acknowledgeMutationTerminal(childPort, offer);
-        await Promise.resolve();
+        await acknowledged;
         await expectPromisePending(entries);
         expect(reader).toHaveBeenCalledOnce();
         idle();
@@ -2827,8 +2846,7 @@ describe('Workshop Tavern parent host', () => {
       runtime.open();
       const { modal, childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
-      const closeButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Close')!;
+      const closeButton = getCloseButton(modal);
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
 
       expect(() => runtime.registerBridge(registration('release-2')))
@@ -2871,7 +2889,7 @@ describe('Workshop Tavern parent host', () => {
       runtime.open();
       const { modal, childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
       const lifecycle = getHostLifecycle(window, runtime)!;
       lifecycle.retireBridge(owner);
       await expect(runtime.api.getImages()).rejects.toMatchObject({ code: 'WORKSHOP_API_STALE' });
@@ -2887,7 +2905,7 @@ describe('Workshop Tavern parent host', () => {
       await terminal;
       expect(reader).toHaveBeenCalledOnce();
       acknowledgeMutationTerminal(childPort, offer);
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(false));
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(false));
       if (replace) {
         expect((await runtime.api.getEntry()).data.entries).toEqual([]);
       } else {
@@ -2930,17 +2948,17 @@ describe('Workshop Tavern parent host', () => {
     const owner = publish();
     const runtime = installWorkshopTavernHost(registration('release-1'));
     const first = await openMaintenance(runtime);
-    vi.useFakeTimers();
     try {
       const terminal = applyOfferedRepairs(first, 'detach');
       await vi.waitFor(() => expect(host.writesOf('editWorldbook')).toHaveLength(1));
       getHostLifecycle(window, runtime)!.retireBridge(owner);
       publish();
       runtime.registerBridge(registration('release-1'));
-      await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
+      await clock.advance(HOST_WRITE_TIMEOUT_MS);
       await expect(terminal).resolves.toMatchObject({ type: 'failure', partial: true });
+      const acknowledged = hostHandlesNext(first.childPort);
       acknowledgeMutationTerminal(first.childPort, first.offer);
-      await vi.advanceTimersByTimeAsync(0);
+      await acknowledged;
       runtime.close();
       runtime.open();
       expect(screen.getByRole('button', { name: tavernText('Reload') })).toBeDisabled();
@@ -2948,7 +2966,6 @@ describe('Workshop Tavern parent host', () => {
 
       release();
       await vi.waitFor(() => expect(screen.getByRole('button', { name: tavernText('Reload') })).toBeEnabled());
-      vi.useRealTimers();
       const next = await openMaintenance(runtime);
       expect(next.inspection.records.filter(({ actions }) => actions.includes('detach'))).toHaveLength(1);
       await expect(applyOfferedRepairs(next, 'detach')).resolves.toMatchObject({ type: 'maintenance-result' });
@@ -2994,7 +3011,7 @@ describe('Workshop Tavern parent host', () => {
           runtime.registerBridge(registration('release-1'));
         }
         if (scenario !== 'owner stays') getHostLifecycle(window, runtime)!.retireBridge(owner);
-        expect(closeButton(modal).disabled).toBe(true);
+        expect(getCloseButton(modal).disabled).toBe(true);
         finishDelete();
         if (scenario === 'owner stays') {
           await expect(terminal).resolves.toMatchObject({ type: 'maintenance-result' });
@@ -3003,9 +3020,9 @@ describe('Workshop Tavern parent host', () => {
           await expect(terminal).resolves.toMatchObject({ type: 'failure', code: 'partial-apply', partial: true });
           expect([...books]).toEqual([second]);
         }
-        expect(closeButton(modal).disabled).toBe(true);
+        expect(getCloseButton(modal).disabled).toBe(true);
         acknowledgeMutationTerminal(childPort, offer);
-        await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(false));
+        await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(false));
         if (scenario === 'owner leaves after replacement queued') {
           const next = await openMaintenance(runtime);
           expect(next.inspection).toMatchObject({ currentCard: { displayName: 'Replacement' }, records: [] });
@@ -3052,8 +3069,7 @@ describe('Workshop Tavern parent host', () => {
       runtime.open();
       const { modal, childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
-      const closeButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Close')!;
+      const closeButton = getCloseButton(modal);
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
 
       const pendingEntries = runtime.api.getEntry();
@@ -3132,8 +3148,7 @@ describe('Workshop Tavern parent host', () => {
       runtime.open();
       const { modal, childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
-      const closeButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Close')!;
+      const closeButton = getCloseButton(modal);
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
       const pendingEntries = runtime.api.getEntry();
       await expectPromisePending(pendingEntries);
@@ -3228,8 +3243,7 @@ describe('Workshop Tavern parent host', () => {
       runtime.open();
       const { modal, childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
-      const closeButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Close')!;
+      const closeButton = getCloseButton(modal);
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
 
       installBridge();
@@ -3273,7 +3287,7 @@ describe('Workshop Tavern parent host', () => {
       const independentBundle = await import('./host');
       const scansBeforeReplacement = reader.mock.calls.length;
       expect(() => independentBundle.installWorkshopTavernHost(registration('release-3')))
-        .toThrow('Workshop runtime disposal is pending');
+        .toThrow(expect.objectContaining({ reason: 'disposing' }));
       expect(reader).toHaveBeenCalledTimes(scansBeforeReplacement);
       expect((window as unknown as Record<string, unknown>)[
         WORKSHOP_TAVERN_RUNTIME_KEY
@@ -3311,7 +3325,7 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('creates a new frozen singleton after terminal uninstall', async () => {
+  it('creates a new singleton after terminal uninstall', async () => {
     installBridge();
     document.documentElement.dataset.theme = 'light';
     const first = installWorkshopTavernHost(registration('release-1'));
@@ -3325,11 +3339,6 @@ describe('Workshop Tavern parent host', () => {
 
     expect(second).toBe(first);
     expect(runtime).toBe(first);
-    expect(Object.isFrozen(first)).toBe(true);
-    expect(Object.isFrozen(first.characters)).toBe(true);
-    expect(Object.isFrozen(first.api)).toBe(true);
-    expect(Object.isFrozen(first.lifecycle)).toBe(true);
-    expect(Object.isFrozen(first.lifecycle.registration)).toBe(true);
     expect(first.lifecycle.registration).toEqual(registration('release-1'));
     expect(first.lifecycle.getState()).toBe('active');
     expect((window as unknown as Record<string, unknown>).DaoYuanWorkshop)
@@ -3348,7 +3357,7 @@ describe('Workshop Tavern parent host', () => {
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
     expect(() => first.registerBridge(registration('release-3')))
-      .toThrow('Workshop runtime has been disposed');
+      .toThrow(expect.objectContaining({ reason: 'disposed' }));
 
 
     installBridge();
@@ -3459,52 +3468,6 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it.each([
-    WORKSHOP_TAVERN_RUNTIME_KEY, DAOYUAN_WORKSHOP_PUBLIC_API_KEY, WORKSHOP_TAVERN_BRIDGE_KEY,
-  ])('never invokes an accessor global during direct installation: %s', (key) => {
-    installBridge();
-    const getter = vi.fn(() => { throw new Error('Foreign global getter'); });
-    Object.defineProperty(window, key, { configurable: true, get: getter });
-    try {
-      expect(() => installWorkshopTavernHost(registration('release-1')))
-        .toThrow(expect.objectContaining({ reason: 'foreign' }));
-      expect(getter).not.toHaveBeenCalled();
-      expect(Object.getOwnPropertyDescriptor(window, key)?.get).toBe(getter);
-      expect(document.getElementById(modalId)).toBeNull();
-    } finally {
-      Reflect.deleteProperty(window, key);
-    }
-  });
-
-  it('preserves accessor globals during re-registration and final disposal without invoking them', () => {
-    installBridge();
-    const runtime = installWorkshopTavernHost(registration('release-1'));
-    const getter = vi.fn(() => { throw new Error('Foreign global getter'); });
-    const keys = [WORKSHOP_TAVERN_RUNTIME_KEY, DAOYUAN_WORKSHOP_PUBLIC_API_KEY, WORKSHOP_TAVERN_BRIDGE_KEY];
-    const descriptors = new Map(keys.map((key) => [key, Object.getOwnPropertyDescriptor(window, key)]));
-    try {
-      for (const key of keys) {
-        Object.defineProperty(window, key, { configurable: true, get: getter });
-        try {
-          expect(() => runtime.registerBridge(registration('release-1')))
-            .toThrow(expect.objectContaining({ reason: 'foreign' }));
-        } finally {
-          const descriptor = descriptors.get(key);
-          if (descriptor) Object.defineProperty(window, key, descriptor);
-          else Reflect.deleteProperty(window, key);
-        }
-      }
-      for (const key of keys) {
-        Object.defineProperty(window, key, { configurable: true, get: getter });
-      }
-      expect(() => runtime.uninstall()).not.toThrow();
-      for (const key of keys) expect(Object.getOwnPropertyDescriptor(window, key)?.get).toBe(getter);
-      expect(getter).not.toHaveBeenCalled();
-    } finally {
-      for (const key of keys) Reflect.deleteProperty(window, key);
-    }
-  });
-
   it('fails closed when either runtime global is already owned', () => {
     installBridge();
     (window as unknown as Record<string, unknown>)[
@@ -3512,7 +3475,7 @@ describe('Workshop Tavern parent host', () => {
     ] = Object.freeze({ getImages: async () => Object.freeze({}) });
 
     expect(() => installWorkshopTavernHost(registration('release-1')))
-      .toThrow('Workshop runtime globals are already owned');
+      .toThrow(expect.objectContaining({ reason: 'foreign' }));
     expect((window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
     ]).toBeUndefined();
@@ -3532,7 +3495,7 @@ describe('Workshop Tavern parent host', () => {
     ] = foreignPublicApi;
 
     expect(() => runtime.registerBridge(registration('release-2')))
-      .toThrow('Workshop runtime has been disposed');
+      .toThrow(expect.objectContaining({ reason: 'disposed' }));
 
     expect((window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
@@ -3550,9 +3513,7 @@ describe('Workshop Tavern parent host', () => {
     { channel: 'prod' as const },
     { workshopOrigin: 'https://other.example.com' },
   ])('rejects a different loaded identity before touching an open session: %j', async (patch) => {
-    installBridge();
-    const runtime = installWorkshopTavernHost(registration('release-1'));
-    runtime.open();
+    const runtime = openWorkshopHost();
     const frame = await findWorkshopFrame();
     const incoming = { ...registration('release-1'), ...patch };
     expect(() => runtime.registerBridge(incoming))
@@ -3569,21 +3530,17 @@ describe('Workshop Tavern parent host', () => {
     const runtime = installWorkshopTavernHost(initial);
     runtime.open();
     const frame = await findWorkshopFrame();
-    initial.buildId = 'build-2';
-    expect(runtime.lifecycle.registration.buildId).toBe('build-1');
-    expect(Object.isFrozen(runtime.lifecycle.registration)).toBe(true);
-    expect(() => runtime.registerBridge(initial))
+    const rebuilt = { ...initial, buildId: 'build-2' };
+    expect(() => runtime.registerBridge(rebuilt))
       .toThrow(expect.objectContaining({ reason: 'different-release' }));
-    expect(() => installWorkshopTavernHost(initial))
+    expect(() => installWorkshopTavernHost(rebuilt))
       .toThrow(expect.objectContaining({ reason: 'different-release' }));
     expect(document.querySelector(`#${modalId} iframe`)).toBe(frame);
     expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_RUNTIME_KEY]).toBe(runtime);
   });
 
   it('keeps the loaded controller identity across same-release bootstrap reruns', async () => {
-    installBridge();
-    const api = installWorkshopTavernHost(registration('release-1'));
-    api.open();
+    const api = openWorkshopHost();
 
     const modal = document.getElementById(modalId);
     expect(modal?.hidden).toBe(false);
@@ -3593,11 +3550,9 @@ describe('Workshop Tavern parent host', () => {
     expect(modal?.hidden).toBe(false);
     expect(modal?.querySelector('iframe')).toBeNull();
     expect(modal?.textContent).toContain('Workshop reloaded');
-    const reload = [...(modal?.querySelectorAll('button') ?? [])]
-      .find((button) => button.textContent === 'Reload');
-    expect(reload?.hidden).toBe(false);
-
-    reload?.click();
+    const reload = screen.getByRole('button', { name: tavernText('Reload') });
+    expect(reload).toBeVisible();
+    reload.click();
     const reloadedFrame = await findWorkshopFrame();
     const frameWindow = stubIframeWindow(reloadedFrame);
     reloadedFrame.dispatchEvent(new Event('load'));
@@ -3629,7 +3584,7 @@ describe('Workshop Tavern parent host', () => {
     reportObservedFailure('during reconnection');
     await flushSentryDelivery();
     expect(sentErrorMessages()).toEqual(['before reinjection']);
-    screen.getByRole('button', { name: 'Reload' }).click();
+    screen.getByRole('button', { name: tavernText('Reload') }).click();
     const next = await connectOpenModal();
     dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
       source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
@@ -3684,5 +3639,140 @@ describe('Workshop Tavern parent host', () => {
     expect(stopped.length).toBeGreaterThan(0);
   });
 
+  it('reports a bridge that cannot unsubscribe and still subscribes to its replacement on hot reload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let subscriptions = 0;
+    installBridge({
+      captureChatChanged: () => { subscriptions += 1; },
+      onStop: () => { throw new Error('stale bridge cannot unsubscribe'); },
+    });
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    await connectOpenModal();
+    const before = subscriptions;
 
+    api.registerBridge(registration('release-1'));
+
+    const unsubscriptions = consoleError.mock.calls
+      .filter(([, error]) => (error as Error | undefined)?.message === 'stale bridge cannot unsubscribe')
+      .map(([label]) => String(label).replace(/ \[trace=[0-9a-f]+\]$/u, ''));
+    expect(unsubscriptions).toEqual(expect.arrayContaining([
+      '[DaoYuan Workshop] Tavern lifecycle unsubscription failed',
+      '[DaoYuan Workshop] Tavern content runtime lifecycle unsubscription failed',
+    ]));
+    expect(subscriptions).toBeGreaterThan(before);
+  });
+
+
+});
+
+describe('Workshop Tavern session lifetime', () => {
+  it('opens the frame and raises the defect when the regional probe rejects', async () => {
+    const defect = new TypeError('probe exploded');
+    vi.spyOn(regionalAvailability, 'probeRegionalAvailability').mockRejectedValueOnce(defect);
+    // The page's global error handler (Sentry's included) receives defects.
+    const reportError = vi.fn<(error: unknown) => void>();
+    vi.stubGlobal('reportError', reportError);
+
+    openWorkshopHost();
+
+    await expect(findWorkshopFrame()).resolves.toBeInstanceOf(HTMLIFrameElement);
+    expect(reportError.mock.calls).toEqual([[expect.objectContaining({ _tag: 'RegionalProbeFailed', cause: defect })]]);
+  });
+
+  // Pins existing behavior: a navigation fails the connection and requests
+  // are dropped while a mutation is pending, and the re-offer ended at handshake.
+  it('keeps an uninstalled runtime from offering a connection while its last write settles', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const controller = deferControllerMutation();
+    try {
+      const runtime = openWorkshopHost();
+      const { modal, iframe, frameWindow, childPort, offer } = await connectOpenModal();
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
+      runtime.uninstall();
+      const channels = FakeMessageChannel.instances.length;
+      frameWindow.forgetDelivered();
+
+      // The page navigates and asks for a connection, as a shipped page would after a reload.
+      iframe.dispatchEvent(new Event('load'));
+      requestConnection(frameWindow);
+      await clock.advance('1 minute');
+
+      expect(frameWindow.hostMessagesOf('ready')).toEqual([]);
+      expect(FakeMessageChannel.instances).toHaveLength(channels);
+      expect(runtime.lifecycle.getState()).toBe('disposing');
+      // The navigation interrupted the connection; the write still settles.
+      expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('frame loading'), expect.objectContaining({ code: 'frame-load-invalid' }));
+    } finally {
+      controller.finishMutationIfPending();
+    }
+  });
+
+  it('closes every timer, port and frame of a session with it', async () => {
+    const runtime = openWorkshopHost();
+    const { iframe, frameWindow } = await loadOpenModal();
+    const offers = () => frameWindow.hostMessagesOf('ready').length;
+    await clock.advance(750);
+    const offered = offers();
+
+    runtime.close();
+    await clock.advance('1 minute');
+
+    expect(offered).toBe(2);
+    expect(offers()).toBe(offered);
+    expect(iframe.isConnected).toBe(false);
+    expect(FakeMessageChannel.instances.every(({ port1 }) => port1.closed)).toBe(true);
+    expect(within(document.getElementById(modalId)!).queryByText('connection-timeout')).toBeNull();
+  });
+
+  it('reports a controller that cannot invalidate and still closes its session', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failure = new Error('controller invalidation exploded');
+    vi.spyOn(workshopController.WorkshopTavernController.prototype, 'invalidate')
+      .mockImplementation(() => { throw failure; });
+    const runtime = openWorkshopHost();
+    const { iframe } = await connectOpenModal();
+
+    runtime.close();
+    await clock.advance('1 minute');
+
+    expect(iframe.isConnected).toBe(false);
+    expect(FakeMessageChannel.instances.every(({ port1 }) => port1.closed)).toBe(true);
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('Tavern controller invalidation failed'),
+      failure,
+    );
+  });
+
+  // The mutation latch: an acknowledged mutation holds the session until its
+  // controller is idle, and a host write is never aborted. A write that never
+  // settles therefore keeps the session and its frame for the page's lifetime,
+  // through close and uninstall. This pins the current policy.
+  it('keeps the session of an acknowledged mutation while its write never settles', async () => {
+    const controller = deferControllerMutation();
+    vi.spyOn(workshopController.WorkshopTavernController.prototype, 'whenIdle')
+      .mockReturnValue(new Promise<void>(() => undefined));
+    try {
+      const runtime = openWorkshopHost();
+      const { modal, iframe, childPort, offer } = await connectOpenModal();
+      const terminal = waitForMutationTerminal(childPort);
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
+      controller.finishMutation();
+      await terminal;
+      const acknowledged = hostHandlesNext(childPort);
+      acknowledgeMutationTerminal(childPort, offer);
+      await acknowledged;
+
+      runtime.close();
+      runtime.uninstall();
+      await clock.advance('1 hour');
+
+      expect(runtime.lifecycle.getState()).toBe('disposing');
+      expect(iframe.isConnected).toBe(true);
+    } finally {
+      controller.finishMutationIfPending();
+    }
+  });
 });

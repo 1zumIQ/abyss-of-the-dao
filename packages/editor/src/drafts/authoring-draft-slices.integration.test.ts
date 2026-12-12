@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import {
@@ -7,11 +7,17 @@ import {
   materializeAuthoringDraftFromStorage,
 } from './draft-slice-storage';
 import { encodeAuthoringDraftForStorage } from './draft-storage';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import {
+  seedWorkshopAuthoringDraft,
+  seedWorkshopPackage,
+  seedWorkshopProfileUsage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopUnpublishedQuotaAllocation,
+  seedWorkshopVersionWorkflow,
+} from '@daoyuan/database/testing/workshop/fixtures';
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac39001';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39002';
@@ -43,60 +49,40 @@ const forgedReadme = encodeAuthoringDraftSliceForStorage(
 let database: PGlite;
 let testDatabase: WorkshopPGliteTestDatabase;
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
-  await database.query(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values ($1, $2, $3, 'snow', 'Snow')
-  `, [profileId, `dsk_v1_${'b'.repeat(64)}`, publisherId]);
-  await database.query(
-    'insert into workshop_profile_usage (profile_id) values ($1)',
-    [profileId],
-  );
+  await seedWorkshopPublisherProfile(testDatabase, {
+    profileId, publisherId, lastKnownUsername: 'snow', lastKnownDisplayName: 'Snow',
+  });
+  await seedWorkshopProfileUsage(testDatabase, { profileId });
   await database.exec('begin');
   try {
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id
-      ) values ($1, 'mod', 'snow', $2, $3, $2)
-    `, [packageRecordId, profileId, publisherId]);
-    await database.query(`
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, created_by_profile_id
-      ) values ($1, $2, $3)
-    `, [workItemId, packageRecordId, profileId]);
-    await database.query(`
-      insert into workshop_authoring_drafts (
-        draft_id, work_item_id, revision, content_envelope, content_hash,
-        payload_bytes, base_content_hash, base_payload_bytes,
-        created_by_profile_id, updated_by_profile_id
-      ) values ($1, $2, 0, $3::jsonb, $4, $5, $4, $5, $6, $6)
-    `, [
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId, slug: 'snow', ownerProfileId: profileId, publisherId,
+    });
+    await seedWorkshopVersionWorkflow(testDatabase, {
+      workItemId, packageRecordId, createdByProfileId: profileId,
+    });
+    await seedWorkshopAuthoringDraft(testDatabase, {
       draftId,
       workItemId,
-      JSON.stringify(base.envelope),
-      base.contentHash,
-      base.payloadBytes,
-      profileId,
-    ]);
-    await database.query(`
-      insert into workshop_unpublished_quota_allocations (
-        package_record_id, work_item_id, content_owner_profile_id, content_bytes
-      ) values ($1, $2, $3, $4)
-    `, [packageRecordId, workItemId, profileId, base.payloadBytes]);
+      revision: 0,
+      contentEnvelope: base.envelope,
+      contentHash: base.contentHash,
+      payloadBytes: base.payloadBytes,
+      createdByProfileId: profileId,
+    });
+    await seedWorkshopUnpublishedQuotaAllocation(testDatabase, {
+      packageRecordId, workItemId, contentOwnerProfileId: profileId, contentBytes: base.payloadBytes,
+    });
     await database.exec('commit');
   } catch (error) {
     await database.exec('rollback').catch(() => undefined);
     throw error;
   }
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 async function commitBasicRevision(): Promise<void> {

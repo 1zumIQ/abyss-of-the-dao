@@ -9,22 +9,26 @@
     "./notification-center.css": "./src/ui/notification-center.css",
     "./administration/server": "./src/administration/server/handlers.ts",
     "./administration/ui": "./src/administration/ui/index.ts",
+    "./testing/fixtures": "./testing/fixtures.ts",
     "./testing/notification-owner": "./testing/notification-owner.tsx",
     "./worker": "./src/worker/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.cloudflare.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src testing e2e vitest.config.ts --max-warnings=0",
-    "test:unit": "vitest run",
+    "test:unit": "vitest run --config vitest.config.ts --project unit",
+    "test:probes": "VITEST_MAX_WORKERS=1 vitest run --config vitest.config.ts --project probes",
     "test:e2e": "playwright test --config e2e/playwright.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
     "@daoyuan/auth": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
+    "effect": "catalog:",
     "jose": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
@@ -44,14 +48,15 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
+    "miniflare": "catalog:",
     "react-dom": "catalog:",
+    "tailwindcss": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "tailwindcss": "catalog:",
-    "esbuild": "catalog:",
-    "miniflare": "catalog:"
+    "vitest": "catalog:"
   }
 }

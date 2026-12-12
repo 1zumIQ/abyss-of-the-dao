@@ -155,7 +155,7 @@ export const failedValidationExecutionReportSchemaV1 = z.object({
   failure: validationInfrastructureFailureSchemaV1,
 });
 
-export const validationExecutionReportDataSchemaV1 = z.union([
+export const validationExecutionReportDataSchemaV1 = z.discriminatedUnion('status', [
   completedValidationExecutionReportSchemaV1,
   failedValidationExecutionReportSchemaV1,
 ]);

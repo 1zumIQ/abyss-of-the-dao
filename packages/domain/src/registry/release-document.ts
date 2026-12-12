@@ -289,12 +289,14 @@ function releaseDocumentObjectSchemaAt<V extends WorkshopEntryContentVersion, S 
     addRuntimeOrPresetIssues(document, context);
   });
 }
+const releaseDocumentObjectSchemaV3 = byWorkshopEntryContentVersion(version => releaseDocumentObjectSchemaAt(version, 3));
+const releaseDocumentObjectSchemaV4 = byWorkshopEntryContentVersion(version => releaseDocumentObjectSchemaAt(version, ReleaseDocumentSchemaVersion));
 export const releaseDocumentWireSchemaV3 = createRegistryLosslessCanonicalWireSchema(
-  byWorkshopEntryContentVersion((version) => releaseDocumentObjectSchemaAt(version, 3)),
+  releaseDocumentObjectSchemaV3,
   { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
 export const releaseDocumentWireSchemaV4 = createRegistryLosslessCanonicalWireSchema(
-  byWorkshopEntryContentVersion((version) => releaseDocumentObjectSchemaAt(version, ReleaseDocumentSchemaVersion)),
+  releaseDocumentObjectSchemaV4,
   { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
 const releaseDocumentCurrentObjectSchema = releaseDocumentObjectSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, ReleaseDocumentSchemaVersion);
@@ -303,12 +305,12 @@ type ReleaseDocumentWireV3 = z.infer<typeof releaseDocumentWireSchemaV3>;
 type ReleaseDocumentWireV4 = z.infer<typeof releaseDocumentWireSchemaV4>;
 export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2 | ReleaseDocumentWireV3 | ReleaseDocumentWireV4;
 
-export const releaseDocumentPersistedWireSchema = z.union([
-  releaseDocumentWireSchemaV4,
-  releaseDocumentWireSchemaV1,
-  releaseDocumentWireSchemaV2,
-  releaseDocumentWireSchemaV3,
-]);
+export const releaseDocumentPersistedWireSchema = createRegistryLosslessCanonicalWireSchema(
+  z.discriminatedUnion('schemaVersion', [
+    releaseDocumentObjectSchemaV1, releaseDocumentObjectSchemaV2, releaseDocumentObjectSchemaV3, releaseDocumentObjectSchemaV4,
+  ]),
+  { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
+);
 
 /** Entries representable by the shipped v1/v2 contracts; they never include scripts. */
 export type ReleaseDocumentEntryV1 = z.infer<typeof workshopReleaseDocumentEntrySchemaV1>;
@@ -351,7 +353,7 @@ function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentPersiste
       schemaVersion.data.schemaVersion,
     );
   }
-  return releaseDocumentPersistedWireSchema.parse(input);
+  throw parsed.error;
 }
 
 export function decodeReleaseDocumentVersionedWire(
@@ -404,7 +406,6 @@ const releaseDocumentDownlevelV2: DownlevelVersion<ReleaseDocument, 2, ReleaseDo
   schemaVersion: 2,
   schema: releaseDocumentWireSchemaV2,
   lower: ({ contentVersion: ignoredContentVersion, ordering, ...document }) => {
-    void ignoredContentVersion;
     return { ...document, schemaVersion: 2, ordering: lowerWorkshopEntryOrdering(ordering, 1) };
   },
 };

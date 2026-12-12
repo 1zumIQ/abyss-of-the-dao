@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
+import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
+
+import { requestData } from './api/request';
 
 import {
   DraftMutationObservationError,
@@ -21,7 +28,7 @@ describe('authoring failure details', () => {
     expect(workshopAuthoringFailureDetails(
       new DraftMutationRequestError('lost', true, failureId, 'SERVICE_UNAVAILABLE', undefined, 503),
       'delete_unpublished_package',
-    )).toEqual({
+    )).toMatchObject({
       failureId, code: 'SERVICE_UNAVAILABLE', operation: 'delete_unpublished_package',
       stage: 'rejected', httpStatus: 503, outcome: 'unconfirmed',
     });
@@ -59,6 +66,86 @@ describe('authoring failure details', () => {
   });
 });
 
+describe('authoring failure send', () => {
+  const rayId = '8f3a1b2c3d4e5f60-NRT';
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function installReporter() {
+    vi.stubGlobal('window', {
+      location: { origin: 'https://daoyuan.example', href: 'https://daoyuan.example/workshop/editor' },
+    });
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
+    return reporter;
+  }
+
+  async function rejectedRequest(response: Response): Promise<unknown> {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+    return requestData('/workshop/api/drafts/draft/entries', z.unknown(), { method: 'POST' })
+      .then(() => { throw new Error('expected a rejection'); }, (error: unknown) => error);
+  }
+
+  it('sends a server failure under the server failure ID and Ray ID its copied report shows', async () => {
+    const reporter = installReporter();
+    const error = await rejectedRequest(new Response(JSON.stringify({
+      schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'private server detail' },
+    }), { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': rayId } }));
+    const details = workshopAuthoringFailureDetails(error, 'create_draft_entry');
+    const report = formatWorkshopFailureDetails(details ?? {});
+
+    expect(report).toContain(`Diagnostic ID: ${failureId}`);
+    expect(report).toContain(`Ray ID: ${rayId}`);
+    expect(report).not.toContain('private server detail');
+    await expect(details?.upload?.()).resolves.toBe('sent');
+    expect(reporter.reports.at(-1)?.failure).toMatchObject({
+      failureId, subsystem: 'authoring', operation: 'authoring_request',
+      endpoint: '/workshop/api/drafts/draft/entries', requestId: rayId,
+    });
+  });
+
+  it('keeps a rejection the request client does not report copy-only', async () => {
+    const reporter = installReporter();
+    const error = await rejectedRequest(new Response(JSON.stringify({
+      schemaVersion: 1, data: { code: 'ENTRY_CONTENT_INVALID', message: 'private server detail' },
+    }), { status: 422, headers: { 'X-DaoYuan-Failure-Id': failureId, 'cf-ray': rayId } }));
+    const details = workshopAuthoringFailureDetails(error, 'create_draft_entry');
+
+    expect(formatWorkshopFailureDetails(details ?? {})).toContain('Error: WorkshopAuthoringApiError');
+    expect(details).toMatchObject({ failureId, upload: null });
+    expect(reporter.reports).toEqual([]);
+  });
+
+  it('keeps one browser reference and send for a failure without a server ID', async () => {
+    const reporter = installReporter();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('private network detail')));
+    const error = await requestData('/workshop/api/drafts/draft/entries', z.unknown(), { method: 'POST' })
+      .then(() => { throw new Error('expected a rejection'); }, (rejection: unknown) => rejection);
+    const details = workshopAuthoringFailureDetails(error, 'create_draft_entry');
+
+    expect(details?.failureId).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(workshopAuthoringFailureDetails(error, 'create_draft_entry')?.upload).toBe(details?.upload);
+    await details?.upload?.();
+    expect(reporter.reports.at(-1)?.failure).toMatchObject({
+      failureId: details?.failureId, subsystem: 'authoring', operation: 'authoring_request',
+    });
+  });
+
+  it('keeps a failure outside the request client copy-only', () => {
+    // The image normalize upload, for one, reports nothing of its own.
+    const details = workshopAuthoringFailureDetails(new DraftMutationRequestError('interrupted', true), 'normalize_image_upload');
+
+    expect(details?.failureId).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(details?.upload).toBeNull();
+  });
+
+  it('offers no send for a committed action whose refresh failed', () => {
+    expect(workshopAuthoringFailureDetails(new DraftStructuralReloadError(), 'attach_image')?.upload).toBeUndefined();
+  });
+});
+
 describe('authoring failure copy', () => {
   it.each([
     ['IMAGE_EMPTY', /is empty/u, /不能为空/u],
@@ -67,7 +154,6 @@ describe('authoring failure copy', () => {
     ['IMAGE_DIMENSIONS_UNREADABLE', /Couldn’t read the image size/u, /无法读取图片尺寸/u],
     ['IMAGE_EDGE_TOO_LARGE', /8192 pixels/u, /8192 像素/u],
     ['IMAGE_PIXEL_COUNT_TOO_LARGE', /40000000 pixels/u, /40000000/u],
-    ['IMAGE_METADATA_INVALID', /doesn’t meet upload requirements/u, /尺寸信息不符合/u],
   ] as const)('retains English diagnostics and localized guidance for %s', (code, en, zh) => {
     const error = new WorkshopAuthoringValidationError(code);
     expect(error.message).toMatch(en);

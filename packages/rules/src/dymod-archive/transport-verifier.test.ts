@@ -64,6 +64,14 @@ const registryObservedAt = Date.parse('2026-08-24T12:00:00.000Z');
 let registrySnapshotPrivateKey: CryptoKey;
 let registrySnapshotPublicKeyValue = '';
 
+function matchesRawKey(format: string, input: BufferSource | JsonWebKey, expected: string): boolean {
+  if (format !== 'raw') return false;
+  if (ArrayBuffer.isView(input)) {
+    return base64url(new Uint8Array(input.buffer, input.byteOffset, input.byteLength)) === expected;
+  }
+  return input instanceof ArrayBuffer && base64url(new Uint8Array(input)) === expected;
+}
+
 function base64url(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64url');
 }
@@ -784,10 +792,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
         ? registrySnapshotPublicKeyValue
         : rawPublicKey;
       const spy = vi.spyOn(nativeSubtleForTest(), 'importKey').mockImplementation((...args) => {
-        if (
-          args[1] instanceof ArrayBuffer
-          && base64url(new Uint8Array(args[1])) === unsupportedKey
-        ) {
+        if (matchesRawKey(args[0], args[1], unsupportedKey)) {
           return Promise.reject(new DOMException('Algorithm: Unrecognized name', 'NotSupportedError'));
         }
         return original(...args);
@@ -813,10 +818,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
         ? registrySnapshotPublicKeyValue
         : rawPublicKey;
       const spy = vi.spyOn(nativeSubtleForTest(), 'importKey').mockImplementation((...args) => {
-        if (
-          args[1] instanceof ArrayBuffer
-          && base64url(new Uint8Array(args[1])) === unavailableKey
-        ) {
+        if (matchesRawKey(args[0], args[1], unavailableKey)) {
           return Promise.reject(unsupported);
         }
         return original(...args);

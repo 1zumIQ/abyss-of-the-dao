@@ -5,9 +5,9 @@
   "type": "module",
   "exports": {
     "./server/attachment-operations": "./src/server/attachment-operations.ts",
+    "./server/deadline": "./src/server/deadline.ts",
     "./server/drizzle-attachment-persistence": "./src/server/drizzle-attachment-persistence.ts",
     "./server/drizzle-entry-content-attachment": "./src/server/drizzle-entry-content-attachment.ts",
-    "./server/drizzle-entry-content-backfill": "./src/server/drizzle-entry-content-backfill.ts",
     "./server/drizzle-entry-content-persistence": "./src/server/drizzle-entry-content-persistence.ts",
     "./server/drizzle-entry-content-primitives": "./src/server/drizzle-entry-content-primitives.ts",
     "./server/drizzle-entry-content-references": "./src/server/drizzle-entry-content-references.ts",
@@ -43,10 +43,12 @@
     "@daoyuan/data": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/workshop-governance": "workspace:*",
     "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "server-only": "catalog:",
     "sharp": "catalog:",
     "uuid": "catalog:",
@@ -60,6 +62,7 @@
     "tsrs": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "fast-check": "catalog:"
   }
 }

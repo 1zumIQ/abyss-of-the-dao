@@ -1,3 +1,4 @@
+import { TERM_TAG, WIDGET_ID_ATTRIBUTE } from './dom-attributes';
 import {
   collectWidgetTerms,
 } from './dom-applier';
@@ -15,8 +16,10 @@ type HighlightDomStateOptions = {
   widgetId: string;
 };
 
+/** Installation assigns each instance a selector-safe dao-widget-<number> ID. */
 export function hasWidgetTerms(root: Element, widgetId: string): boolean {
-  return collectWidgetTerms(root, widgetId).length > 0;
+  const selector = `${TERM_TAG}[${WIDGET_ID_ATTRIBUTE}="${widgetId}"]`;
+  return root.matches(selector) || root.querySelector(selector) !== null;
 }
 
 export function rootMatchesCommittedSpans(options: HighlightDomStateOptions): boolean {

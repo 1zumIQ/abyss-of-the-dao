@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig, devices } from '@playwright/test';
+import { retries } from '@daoyuan/config/testing/playwright';
 
 import {
   createSignedPublicRouteRegistryFixture,
@@ -41,6 +42,7 @@ process.env[PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE] = fixturePath;
 const publicUse = { ...devices['Desktop Chrome'], baseURL: CLOUDFLARE_PREVIEW_ORIGIN };
 
 export default defineConfig({
+  retries,
   expect: {
     timeout: 10_000,
   },

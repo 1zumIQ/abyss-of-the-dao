@@ -6,6 +6,7 @@ import type {
   WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
 
+import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@daoyuan/previewer/domain/bounded-json';
 import { isLocalSnapshotDecodeError } from '@daoyuan/previewer/domain/errors';
 import type {
@@ -17,12 +18,14 @@ import {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
 } from '@daoyuan/domain/registry/consumer-failure';
-import {
-  cancelGlobalTimeout,
-  scheduleGlobalTimeout,
-  type TimeoutCanceller,
-  type TimeoutScheduler,
+import type {
+  TimeoutCanceller,
+  TimeoutScheduler,
 } from '@daoyuan/workshop-client/browser/timers';
+import { createLifetime, type Lifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { systemTimers } from '@daoyuan/effect-kit/timer-port';
+import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 
 import {
   createEmptyWorkshopPreviewWorkerProjection,
@@ -43,12 +46,14 @@ import {
 import {
   decodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopLocalPreviewDetailRequest,
+  isWorkshopLocalPreviewDetailMessage,
   type WorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
 } from '@daoyuan/previewer/worker/detail-protocol';
 import {
   decodeWorkshopTavernApplyWorkerResponse,
   encodeWorkshopTavernApplyWorkerRequest,
+  isWorkshopTavernApplyWorkerMessage,
   type WorkshopTavernApplyPlanWorkerResponse,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import {
@@ -169,9 +174,34 @@ type WorkshopPreviewSessionOptions = Readonly<{
   registryResources: WorkshopPreviewRegistryResourceBytesPort;
   lifecycleTarget?: WorkshopPreviewLifecycleTarget | null;
   createActionId?: () => string;
+  /** Runs the session's deadlines; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
+  /**
+   * @deprecated Pass a `runner` instead. Without a `runner` it still
+   * schedules the session's deadlines, cancelled with `cancelTimeout` or the
+   * platform's own.
+   */
   scheduleTimeout?: TimeoutScheduler;
+  /** @deprecated See `scheduleTimeout`; alone, it cancels platform timers. */
   cancelTimeout?: TimeoutCanceller;
 }>;
+
+/**
+ * A caller that still passes the deprecated timers keeps them as the runner's
+ * clock; either one alone is paired with the platform's other half, as before.
+ */
+function legacyTimerRunner(options: WorkshopPreviewSessionOptions): EffectRunner | undefined {
+  const { scheduleTimeout, cancelTimeout } = options;
+  if (!scheduleTimeout && !cancelTimeout) return undefined;
+  return runnerOnTimers({
+    now: () => performance.now(),
+    setTimeout: (callback, delayMs) => (scheduleTimeout ?? systemTimers.setTimeout)(callback, delayMs),
+    clearTimeout: (handle) => {
+      if (cancelTimeout) cancelTimeout(handle as ReturnType<typeof setTimeout>);
+      else systemTimers.clearTimeout(handle);
+    },
+  });
+}
 
 const RELEASE_DOCUMENT_BATCH_DEADLINE_MS = 90_000;
 
@@ -312,19 +342,7 @@ type WorkshopPreviewWorkerRequestPayload =
     : never;
 
 function freezeTree<Value>(value: Value): Value {
-  const pending: object[] = [];
-  const visited = new WeakSet<object>();
-  if (typeof value === 'object' && value !== null) pending.push(value);
-  while (pending.length > 0) {
-    const current = pending.pop();
-    if (!current || visited.has(current)) continue;
-    visited.add(current);
-    for (const child of Object.values(current as Record<PropertyKey, unknown>)) {
-      if (typeof child === 'object' && child !== null) pending.push(child);
-    }
-    Object.freeze(current);
-  }
-  return value;
+  return deepFreezeLocalPreviewValue(value) as Value;
 }
 
 function createEmptyState(): WorkshopPreviewWorkerViewState {
@@ -359,6 +377,9 @@ function createEndedState(): WorkshopPreviewWorkerViewState {
   }));
 }
 
+// checkingState and incompleteState reuse `current` without reparsing because it is session
+// state this process already validated and froze. Never apply them to Worker, Registry, Tavern
+// or persisted input, which must pass its schema and freezeTree first.
 function checkingState(
   current: WorkshopPreviewWorkerViewState,
 ): WorkshopPreviewWorkerViewState {
@@ -472,8 +493,11 @@ export class WorkshopPreviewSession {
   readonly #registryResources: WorkshopPreviewRegistryResourceBytesPort;
   readonly #lifecycleTarget: WorkshopPreviewLifecycleTarget | null;
   readonly #createActionId: () => string;
-  readonly #scheduleTimeout: TimeoutScheduler;
-  readonly #cancelTimeout: TimeoutCanceller;
+  /** Closed by `dispose`, which interrupts every wait the session started. */
+  readonly #lifetime: Lifetime;
+  /** The deadline of the current ReleaseDocument batch, armed for its owner below. */
+  readonly #resourceDeadline: TimerSlot;
+  #resourceDeadlineOwner: AbortController | null = null;
   readonly #listeners = new Set<() => void>();
   readonly #pendingLocalPreviewDetails = new Map<
     string,
@@ -532,8 +556,8 @@ export class WorkshopPreviewSession {
       ? defaultLifecycleTarget()
       : options.lifecycleTarget;
     this.#createActionId = options.createActionId ?? uuidV4;
-    this.#scheduleTimeout = options.scheduleTimeout ?? scheduleGlobalTimeout;
-    this.#cancelTimeout = options.cancelTimeout ?? cancelGlobalTimeout;
+    this.#lifetime = createLifetime(options.runner ?? legacyTimerRunner(options) ?? liveRunner);
+    this.#resourceDeadline = this.#lifetime.slot();
   }
 
   getSnapshot = (): WorkshopPreviewWorkerViewState => this.#state;
@@ -880,12 +904,11 @@ export class WorkshopPreviewSession {
     const controller = new AbortController();
     this.#resourceAbortController?.abort();
     this.#resourceAbortController = controller;
-    const deadline = this.#scheduleTimeout(
-      () => controller.abort(
-        new WorkshopPreviewReleaseDocumentDeadlineError(),
-      ),
-      RELEASE_DOCUMENT_BATCH_DEADLINE_MS,
-    );
+    // Arming replaces the deadline of a batch this one superseded.
+    this.#resourceDeadlineOwner = controller;
+    this.#resourceDeadline.arm(RELEASE_DOCUMENT_BATCH_DEADLINE_MS, () => {
+      controller.abort(new WorkshopPreviewReleaseDocumentDeadlineError());
+    });
     let fetched: readonly Uint8Array[];
     try {
       try {
@@ -931,7 +954,10 @@ export class WorkshopPreviewSession {
         );
       }
     } finally {
-      this.#cancelTimeout(deadline);
+      if (this.#resourceDeadlineOwner === controller) {
+        this.#resourceDeadline.clear();
+        this.#resourceDeadlineOwner = null;
+      }
     }
     if (
       controller.signal.reason
@@ -1050,6 +1076,7 @@ export class WorkshopPreviewSession {
     this.#removeLifecycleRegistration();
     this.#resourceAbortController?.abort();
     this.#resourceAbortController = null;
+    this.#lifetime.close();
     this.#pending?.reject(new WorkshopPreviewSessionTerminatedError());
     this.#pending = null;
     this.#rejectAllLocalPreviewDetails(
@@ -1304,11 +1331,16 @@ export class WorkshopPreviewSession {
 
   #handleWorkerMessage(input: unknown): void {
     if (this.#terminated) return;
-    let tavernDecodeError: unknown;
-    let detailDecodeError: unknown;
-    try {
-      const tavernResponse =
-        decodeWorkshopTavernApplyWorkerResponse(input);
+    // Tavern application planning and preview details have their own protocol
+    // lineages, named by a discriminant each response carries.
+    if (isWorkshopTavernApplyWorkerMessage(input)) {
+      let tavernResponse;
+      try {
+        tavernResponse = decodeWorkshopTavernApplyWorkerResponse(input);
+      } catch (error) {
+        this.#failWorkerProtocol('Tavern apply', error);
+        return;
+      }
       const pending = this.#pendingTavernApplyPlans.get(
         tavernResponse.requestId,
       );
@@ -1335,13 +1367,16 @@ export class WorkshopPreviewSession {
         pending.resolve(tavernResponse);
       }
       return;
-    } catch (error) {
-      // Tavern application planning has an independent protocol lineage.
-      tavernDecodeError = error;
     }
 
-    try {
-      const detailResponse = decodeWorkshopLocalPreviewDetailResponse(input);
+    if (isWorkshopLocalPreviewDetailMessage(input)) {
+      let detailResponse;
+      try {
+        detailResponse = decodeWorkshopLocalPreviewDetailResponse(input);
+      } catch (error) {
+        this.#failWorkerProtocol('selected-detail', error);
+        return;
+      }
       const pending = this.#pendingLocalPreviewDetails.get(
         detailResponse.requestId,
       );
@@ -1389,24 +1424,13 @@ export class WorkshopPreviewSession {
       pending.detachExternalAbort();
       pending.resolve(freezeTree(detailResponse.result));
       return;
-    } catch (error) {
-      // Preview details and actions use separate protocol lineages.
-      detailDecodeError = error;
     }
 
     let response;
     try {
       response = decodeWorkshopPreviewWorkerResponse(input);
     } catch (decodeError) {
-      const error = new WorkshopPreviewWorkerProtocolError({
-        cause: new AggregateError(
-          [tavernDecodeError, detailDecodeError, decodeError],
-          'Tavern apply, selected-detail and Preview response decoding failed',
-        ),
-      });
-      this.#pending?.reject(error);
-      this.#pending = null;
-      this.#endFromWorkerFailure(error);
+      this.#failWorkerProtocol('Preview', decodeError);
       return;
     }
 
@@ -1487,6 +1511,18 @@ export class WorkshopPreviewSession {
     const state = freezeTree(response.state);
     this.#setState(state);
     pending.resolve(state);
+  }
+
+  #failWorkerProtocol(lineage: string, decodeError: unknown): void {
+    const error = new WorkshopPreviewWorkerProtocolError({
+      cause: new AggregateError(
+        [decodeError],
+        `${lineage} response decoding failed`,
+      ),
+    });
+    this.#pending?.reject(error);
+    this.#pending = null;
+    this.#endFromWorkerFailure(error);
   }
 
   #finishLocalPreviewDetail(

@@ -2,6 +2,13 @@ import 'server-only';
 
 import { captureException, withScope } from '@sentry/core';
 import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
+import { FAILURE_ID_HEADER, readRenderDigest } from '@daoyuan/monitoring/failure-reference';
+import {
+  createServerFailureRecord,
+  rememberServerFailureId,
+  writeServerFailureRecord,
+  type ServerFailureFacts,
+} from '@daoyuan/monitoring/failure-record';
 
 import {
   isDownstreamRenderCancellation,
@@ -9,45 +16,43 @@ import {
 } from '@daoyuan/monitoring/response-lifecycle';
 
 /**
- * Response header carrying `failureId` on a Wiki 5xx. It is the header Auth
- * responses already use (`AUTH_FAILURE_ID_HEADER`), so one ID scheme serves
- * every Wiki owner.
+ * Response header carrying `failureId` on a Wiki 5xx: the shared DaoYuan
+ * failure header that Auth, Workshop and the Notification Worker also send.
  */
-export const WIKI_FAILURE_ID_HEADER = 'X-DaoYuan-Failure-Id';
+export const WIKI_FAILURE_ID_HEADER = FAILURE_ID_HEADER;
 
-/** A structured failure record; `exception` is the serialized original error. */
-export type WikiServerFailureRecord = Readonly<Record<string, unknown> & {
-  event: string;
-  failureId?: string;
-  stage?: string;
-  operation?: string;
-}>;
+/**
+ * The owner's facts of a Wiki failure record (`event`, `operation`, `stage`,
+ * `reason`, `outcome` and its own facts). The record is the shared server
+ * failure record of `@daoyuan/monitoring/failure-record`.
+ */
+export type WikiServerFailureRecord = ServerFailureFacts;
 
 /**
  * Writes one `console.error` failure record for Workers Logs and Issues and,
  * when it carries an exception, sends that original error to the server Sentry
- * client with the record as context. Without an initialized client (the
- * reporter is disabled, or the Vercel runtime) capture is a no-op.
+ * client with the record as context. The record is the shared server failure
+ * record: with an error it carries the runtime facts, the failure phase and,
+ * when the owner names none, the operation and stage of the error's Effect
+ * spans. Without an initialized client (the reporter is disabled, or the
+ * Vercel runtime) capture is a no-op.
  */
 export function logWikiServerFailure(record: WikiServerFailureRecord, error?: unknown): string {
-  const failure = { ...record, failureId: record.failureId ?? crypto.randomUUID() };
-  try {
-    console.error(JSON.stringify(failure));
-  } catch {
-    // Diagnostics never replace the failing operation's response.
-  }
+  const failure = createServerFailureRecord('wiki', record, error);
+  writeServerFailureRecord(failure);
+  rememberServerFailureId(error, failure.failureId);
   if (error === undefined) return failure.failureId;
   try {
     withScope((scope) => {
-      scope.setTag('wiki.event', record.event);
+      scope.setTag('wiki.event', failure.event);
       scope.setTag('wiki.failure_id', failure.failureId);
-      if (record.stage !== undefined) scope.setTag('wiki.stage', record.stage);
-      if (record.operation !== undefined) scope.setTag('wiki.operation', record.operation);
+      if (failure.stage !== undefined) scope.setTag('wiki.stage', failure.stage);
+      if (failure.operation !== undefined) scope.setTag('wiki.operation', failure.operation);
       // Shared transport messages must not merge render, notification and Auth failures.
       scope.setFingerprint([
-        '{{ default }}', 'wiki', 'cloudflare-worker', record.event,
-        ...(record.operation === undefined ? [] : [record.operation]),
-        ...(record.stage === undefined ? [] : [record.stage]),
+        '{{ default }}', 'wiki', 'cloudflare-worker', failure.event,
+        ...(failure.operation === undefined ? [] : [failure.operation]),
+        ...(failure.stage === undefined ? [] : [failure.stage]),
       ]);
       // The event's exception already holds the serialized `exception`.
       const context: Record<string, unknown> = { ...failure };
@@ -55,9 +60,8 @@ export function logWikiServerFailure(record: WikiServerFailureRecord, error?: un
       scope.setContext('wiki', context);
       captureException(error);
     });
-  } catch {
-    // Diagnostics never replace the failing operation's response.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Sentry capture is the channel this failure would go through; when the SDK throws, the record is already logged and the response must not change.
+  } catch {}
   return failure.failureId;
 }
 
@@ -69,9 +73,8 @@ export function logWikiServerFailure(record: WikiServerFailureRecord, error?: un
 export function logWikiServerWarning(record: WikiServerFailureRecord): void {
   try {
     console.warn(JSON.stringify(record));
-  } catch {
-    // Diagnostics never replace the operation's response.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- This warning write is the log channel itself; a console that throws has no channel left, and the operation's response must not change.
+  } catch {}
 }
 
 type WikiRequestFailureContext = Readonly<{
@@ -97,9 +100,11 @@ function requestPathname(path: string): string | undefined {
 
 /**
  * Uncaught render and route-handler errors. `responseStage` says whether the
- * response status had already been sent. The renderer's abort for a downstream
- * cancel of the render stream is recorded as a cancellation instead. Returns
- * the failure ID of the record, or undefined for a cancellation.
+ * response status had already been sent, and `renderDigest` is the digest the
+ * browser's error screen shows for a server-rendered error. The renderer's
+ * abort for a downstream cancel of the render stream is recorded as a
+ * cancellation instead. Returns the failure ID of the record, or undefined for
+ * a cancellation.
  */
 export function reportWikiRequestFailure(
   error: unknown,
@@ -117,6 +122,7 @@ export function reportWikiRequestFailure(
     rsc: context.rsc,
     prefetch: context.prefetch,
     rayId: context.rayId,
+    renderDigest: readRenderDigest(error) ?? undefined,
     ...readResponseLifecycle(),
     ...readRuntimeFailureFacts(error),
     ...readFailurePhase(error),

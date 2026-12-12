@@ -59,7 +59,11 @@ export type PutWorkshopBlobInput = Readonly<{
   contentType: string;
   cacheControlMaxAge: number;
   maximumSizeInBytes: number;
-  /** Optional lowercase content digest for providers with integrity-constrained writes. */
+  /**
+   * Lowercase content digest. A put that resolves with one wrote exactly these
+   * bytes at the requested pathname and returns a nonempty URL and ETag; any
+   * other provider result rejects.
+   */
   expectedSha256?: string;
   /** A durable caller must observe the issued write before settling its execution. */
   waitForCompletion?: boolean;

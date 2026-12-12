@@ -12,7 +12,6 @@ import type {
 } from '@daoyuan/registry/server/download-rankings';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
@@ -21,6 +20,7 @@ import {
   projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
 } from './http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
@@ -108,7 +108,7 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
     operation: string,
     read: () => Promise<Readonly<{ data: Data; cache: DownloadRankingSnapshotRead }>>,
   ): Promise<Response> {
-    try {
+    return respondWorkshopRoute('registry', async () => {
       const { data, cache } = await read();
       const headers = publicCacheHeaders(cache);
       if (request.method === 'HEAD') {
@@ -120,15 +120,12 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
         { schemaVersion: 1, data },
         { status: 200, headers },
       );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        operation,
-        projectWorkshopRegistryHttpError,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'registry',
+      operation,
+      project: projectWorkshopRegistryHttpError,
+    });
   }
 
   async function rankings(request: Request): Promise<Response> {

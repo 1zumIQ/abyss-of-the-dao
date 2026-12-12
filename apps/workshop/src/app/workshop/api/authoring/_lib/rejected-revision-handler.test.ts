@@ -18,6 +18,13 @@ vi.mock('@daoyuan/editor/authoring/server/rejected-revision', () => ({
   createAuthorRejectedRevision: mocks.createAuthorRejectedRevision,
 }));
 
+import {
+  enabledWorkshopEnvironment,
+  expectRefusedBeforeInput,
+  jsonMutationRequest,
+  unobservedParams,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
+
 import { createAuthorRejectedRevisionHttpHandler } from './rejected-revision-handler';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -32,27 +39,15 @@ const actor: WorkshopActor = {
 const transaction = { active: false };
 
 function request(): Request {
-  return new Request(
-    `https://daoyuan.example/workshop/api/authoring/submissions/${submissionId}/revision`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        Origin: 'https://daoyuan.example',
-        'Sec-Fetch-Site': 'same-origin',
-      },
-      body: JSON.stringify({
-        schemaVersion: 1,
-        data: { revisionCasToken },
-      }),
-    },
+  return jsonMutationRequest(
+    `/workshop/api/authoring/submissions/${submissionId}/revision`,
+    { schemaVersion: 1, data: { revisionCasToken } },
   );
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
-  vi.stubEnv('PUBLIC_SITE_ORIGIN', 'https://daoyuan.example');
+  for (const [key, value] of Object.entries(enabledWorkshopEnvironment)) vi.stubEnv(key, value);
   mocks.withMutationActor.mockImplementation(async (
     _request: Request,
     operation: (viewer: WorkshopActor, value: typeof transaction) => Promise<{
@@ -82,17 +77,14 @@ afterEach(() => {
 describe('rejected revision authoring request behavior', () => {
   it('fails closed before params, auth, or body parsing', async () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'TRUE');
-    const rejectedParams = Promise.reject(new Error('must not be observed'));
+    const params = unobservedParams();
     const bodyRequest = request();
 
-    const response = await createAuthorRejectedRevisionHttpHandler(
-      bodyRequest,
-      rejectedParams,
-    );
-    rejectedParams.catch(() => undefined);
+    const response = await createAuthorRejectedRevisionHttpHandler(bodyRequest, params);
 
-    expect(response.status).toBe(404);
-    expect(bodyRequest.bodyUsed).toBe(false);
+    await expectRefusedBeforeInput(response, { request: bodyRequest, params }, 404, 'NOT_FOUND', {
+      outcomeUnknown: false,
+    });
     expect(mocks.withMutationActor).not.toHaveBeenCalled();
   });
 

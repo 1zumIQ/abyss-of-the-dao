@@ -36,6 +36,8 @@ type SelectedPackage = Readonly<{
 type SolverContext = Readonly<{
   request: ResolverRequestDataV1;
   manifest: TrustedCardManifestV1;
+  ranges: Map<string, { parsed: semver.Range; versions: Map<string, boolean> }>;
+  availableReleases: Map<string, TrustedPackageReleaseV2[]>;
   componentsById: ReadonlyMap<string, CardComponent>;
   packagesById: ReadonlyMap<string, TrustedPackageV2>;
   selectionsByPackageId: ReadonlyMap<string, PackageSelection>;
@@ -43,6 +45,8 @@ type SolverContext = Readonly<{
 }>;
 
 type SearchState = {
+  undo: (() => void)[];
+  hasConflicts: boolean;
   selectedComponents: Map<string, CardComponent>;
   expandedComponents: Set<string>;
   selectedPackages: Map<string, SelectedPackage>;
@@ -65,7 +69,14 @@ type CandidateRejection = Readonly<{
 const CORE_ID = 'daoyuan.core' as const;
 const MAX_ISSUE_MESSAGE_LENGTH = 1_000;
 
-const compareBinary = compareBinaryText;
+// UTF-8 and UTF-16 order agree for BMP text excluding surrogate code units.
+function compareBinary(left: string, right: string): number {
+  if (left === right) return 0;
+  if (/[\ud800-\udfff]/.test(left) || /[\ud800-\udfff]/.test(right)) {
+    return compareBinaryText(left, right);
+  }
+  return left < right ? -1 : 1;
+}
 
 function boundedIssueMessage(message: string): string {
   if (message.length <= MAX_ISSUE_MESSAGE_LENGTH) {
@@ -89,23 +100,16 @@ function compareDeclarations(
     || compareBinary(left.range, right.range);
 }
 
-function cloneState(state: SearchState): SearchState {
-  return {
-    selectedComponents: new Map(state.selectedComponents),
-    expandedComponents: new Set(state.expandedComponents),
-    selectedPackages: new Map(state.selectedPackages),
-    pendingPackages: new Set(state.pendingPackages),
-    constraints: new Map(
-      [...state.constraints].map(([id, declarations]) => [id, [...declarations]]),
-    ),
-    dependencyPaths: new Map(
-      [...state.dependencyPaths].map(([id, path]) => [id, [...path]]),
-    ),
-    declarationPaths: new Map(
-      [...state.declarationPaths].map(([key, path]) => [key, [...path]]),
-    ),
-    decisionTrail: [...state.decisionTrail],
-  };
+// Branches overwrite map entries with fresh arrays. Save just the old binding
+// and restore in reverse order when a candidate fails.
+function setBranchValue<K, V>(state: SearchState, map: Map<K, V>, key: K, value: V): void {
+  const previous = map.get(key);
+  state.undo.push(() => { if (previous === undefined) map.delete(key); else map.set(key, previous); });
+  map.set(key, value);
+}
+
+function rollback(state: SearchState, checkpoint: number): void {
+  while (state.undo.length > checkpoint) state.undo.pop()!();
 }
 
 function issueBase(
@@ -134,24 +138,87 @@ function failure(
   return { success: false, issues: [...issues] };
 }
 
-function stableIssues(issues: readonly ResolverIssueV1[]): ResolverIssueV1[] {
-  const uniqueIssues = new Map<string, ResolverIssueV1>();
-  for (const issue of issues) {
-    uniqueIssues.set(JSON.stringify(issue), issue);
+// issueBase serializes message, decisionTrail, then dependencyPath. Most diagnostic
+// ties diverge in a branch decision. Compare that prefix before encoding the rest.
+function compareIssueTrails(a: ResolverIssueV1, b: ResolverIssueV1): number {
+  const left = a.decisionTrail;
+  const right = b.decisionTrail;
+  const common = Math.min(left.length, right.length);
+  for (let i = 0; i < common; i++) {
+    const x = left[i]!;
+    const y = right[i]!;
+    if (x !== y && (x.packageId !== y.packageId || x.version !== y.version)) {
+      return compareBinary(JSON.stringify(x), JSON.stringify(y));
+    }
   }
-
-  return [...uniqueIssues.values()].sort((left, right) => (
-    compareBinary(left.code, right.code)
-    || compareBinary(left.message, right.message)
-    || compareBinary(JSON.stringify(left), JSON.stringify(right))
-  ));
+  // At the first difference: ']' precedes '{' in an empty array, ',' precedes ']'
+  // after a shared item. These orders are part of the historical diagnostic output.
+  return common === 0 ? left.length - right.length : right.length - left.length;
 }
 
-function sortedPackageVersions(packageRecord: TrustedPackageV2): string[] {
-  return packageRecord.releases
-    .filter(({ availability }) => availability === 'available')
-    .map(({ version }) => version)
-    .sort(semver.rcompare);
+function stableIssues(issues: readonly ResolverIssueV1[]): ResolverIssueV1[] {
+  if (issues.length < 2) return [...issues];
+  const sorted = [...issues].sort((a, b) => compareBinary(a.code, b.code)
+    || compareBinary(a.message, b.message) || compareIssueTrails(a, b));
+  const result: ResolverIssueV1[] = [];
+  for (let i = 0; i < sorted.length;) {
+    const first = sorted[i]!;
+    let end = i + 1;
+    while (end < sorted.length && sorted[end]!.code === first.code && sorted[end]!.message === first.message
+      && compareIssueTrails(first, sorted[end]!) === 0) end++;
+    if (end === i + 1) result.push(first);
+    else {
+      const unique = new Map<string, ResolverIssueV1>();
+      for (let j = i; j < end; j++) {
+        const issue = sorted[j]!;
+        unique.set(JSON.stringify(issue), issue);
+      }
+      for (const [, issue] of [...unique].sort(([a], [b]) => compareBinary(a, b))) result.push(issue);
+    }
+    i = end;
+  }
+  return result;
+}
+
+function availableReleases(context: SolverContext, pkg: TrustedPackageV2) {
+  let releases = context.availableReleases.get(pkg.id);
+  if (!releases) {
+    releases = pkg.releases.filter(({ availability }) => availability === 'available')
+      .sort((left, right) => semver.rcompare(left.version, right.version));
+    context.availableReleases.set(pkg.id, releases);
+  }
+  return releases;
+}
+
+function satisfies(context: SolverContext, version: string, range: string): boolean {
+  let entry = context.ranges.get(range);
+  if (!entry) {
+    try { entry = { parsed: new semver.Range(range), versions: new Map() }; } catch { return false; }
+    context.ranges.set(range, entry);
+  }
+  let matches = entry.versions.get(version);
+  if (matches === undefined) {
+    matches = entry.parsed.test(version);
+    entry.versions.set(version, matches);
+  }
+  return matches;
+}
+
+function declarationKey(declaration: DependencyDeclaration): string {
+  return `${declaration.declaredById}\0${declaration.targetId}\0${declaration.range}`;
+}
+
+function comparePaths(left: DependencyDeclaration[], right: DependencyDeclaration[]): number {
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] === right[index]) continue;
+    // Preserve the historical ordering of escaped range strings.
+    const a = left[index]!;
+    const b = right[index]!;
+    const order = compareBinary(a.declaredById, b.declaredById) || compareBinary(a.targetId, b.targetId)
+      || (a.range === b.range ? 0 : compareBinary(JSON.stringify(a.range), JSON.stringify(b.range)));
+    if (order) return order;
+  }
+  return 0;
 }
 
 function addConstraint(
@@ -161,7 +228,7 @@ function addConstraint(
 ) {
   const existing = state.constraints.get(declaration.targetId) ?? [];
   if (!existing.some((candidate) => compareDeclarations(candidate, declaration) === 0)) {
-    state.constraints.set(
+    setBranchValue(state, state.constraints,
       declaration.targetId,
       [...existing, declaration].sort(compareDeclarations),
     );
@@ -174,26 +241,23 @@ function addConstraint(
     || nextPath.length < existingPath.length
     || (
       nextPath.length === existingPath.length
-      && compareBinary(JSON.stringify(nextPath), JSON.stringify(existingPath)) < 0
+      && comparePaths(nextPath, existingPath) < 0
     )
   ) {
-    state.dependencyPaths.set(declaration.targetId, nextPath);
+    setBranchValue(state, state.dependencyPaths, declaration.targetId, nextPath);
   }
 
-  const declarationKey = JSON.stringify(declaration);
-  const existingDeclarationPath = state.declarationPaths.get(declarationKey);
+  const key = declarationKey(declaration);
+  const existingDeclarationPath = state.declarationPaths.get(key);
   if (
     existingDeclarationPath === undefined
     || nextPath.length < existingDeclarationPath.length
     || (
       nextPath.length === existingDeclarationPath.length
-      && compareBinary(
-        JSON.stringify(nextPath),
-        JSON.stringify(existingDeclarationPath),
-      ) < 0
+      && comparePaths(nextPath, existingDeclarationPath) < 0
     )
   ) {
-    state.declarationPaths.set(declarationKey, nextPath);
+    setBranchValue(state, state.declarationPaths, key, nextPath);
   }
 }
 
@@ -201,7 +265,7 @@ function pathForDeclaration(
   state: SearchState,
   declaration: DependencyDeclaration,
 ): readonly DependencyDeclaration[] {
-  return state.declarationPaths.get(JSON.stringify(declaration)) ?? [declaration];
+  return state.declarationPaths.get(declarationKey(declaration)) ?? [declaration];
 }
 
 function constraintsFor(
@@ -285,10 +349,10 @@ function validateSelectedConstraints(
     }
 
     for (const declaration of declarations) {
-      if (!semver.satisfies(version, declaration.range)) {
+      if (!satisfies(context, version, declaration.range)) {
         const packageRecord = context.packagesById.get(nodeId);
         const availableVersions = packageRecord?.availability === 'available'
-          ? sortedPackageVersions(packageRecord)
+          ? availableReleases(context, packageRecord).map(({ version }) => version)
           : [version];
         issues.push(rangeIssue(state, declaration, availableVersions));
       }
@@ -305,14 +369,18 @@ function selectComponent(
   path: readonly DependencyDeclaration[],
 ): ResolverIssueV1[] {
   if (!state.selectedComponents.has(component.id)) {
-    state.selectedComponents.set(component.id, component);
-    state.dependencyPaths.set(component.id, [...path]);
+    const previousConflicts = state.hasConflicts;
+    state.undo.push(() => { state.hasConflicts = previousConflicts; });
+    setBranchValue(state, state.selectedComponents, component.id, component);
+    state.hasConflicts ||= Object.keys(component.conflicts).length > 0;
+    setBranchValue(state, state.dependencyPaths, component.id, [...path]);
   }
 
   if (state.expandedComponents.has(component.id)) {
     return [];
   }
   state.expandedComponents.add(component.id);
+  state.undo.push(() => { state.expandedComponents.delete(component.id); });
 
   return expandDependencies(
     context,
@@ -327,9 +395,12 @@ function expandDependencies(
   state: SearchState,
   declaredById: string,
   dependencies: Readonly<Record<string, string>>,
+  parentConstraintsValid = false,
 ): ResolverIssueV1[] {
   const issues: ResolverIssueV1[] = [];
   const parentPath = state.dependencyPaths.get(declaredById) ?? [];
+  const broken: DependencyDeclaration[] = [];
+  const previousComponentCount = state.expandedComponents.size;
 
   for (const targetId of Object.keys(dependencies).sort(compareBinary)) {
     const range = dependencies[targetId];
@@ -345,7 +416,7 @@ function expandDependencies(
 
     const component = context.componentsById.get(targetId);
     if (component) {
-      if (!semver.satisfies(context.manifest.coreVersion, range)) {
+      if (!satisfies(context, context.manifest.coreVersion, range)) {
         issues.push(rangeIssue(state, declaration, [context.manifest.coreVersion]));
         continue;
       }
@@ -370,11 +441,29 @@ function expandDependencies(
       continue;
     }
 
-    if (!state.selectedPackages.has(targetId)) {
-      state.pendingPackages.add(targetId);
-    }
+    const selected = state.selectedPackages.get(targetId);
+    if (!selected) {
+      if (!state.pendingPackages.has(targetId)) {
+        state.pendingPackages.add(targetId);
+        state.undo.push(() => { state.pendingPackages.delete(targetId); });
+      }
+    } else if (!satisfies(context, selected.release.version, range)) broken.push(declaration);
   }
 
+  // Previously selected nodes satisfied their constraints before expansion.
+  // Component ranges were checked above and candidate ranges before selection.
+  // Recover the complete historical diagnostics if a new edge breaks the graph.
+  if (!broken.length && !issues.length) return [];
+  if (parentConstraintsValid && !issues.length && previousComponentCount === state.expandedComponents.size) {
+    // No recursive component expansion or missing target. Only these new
+    // declarations can invalidate previously selected versions.
+    return stableIssues(broken.map(declaration => {
+      const selected = state.selectedPackages.get(declaration.targetId)!;
+      const versions = selected.package.availability === 'available'
+        ? availableReleases(context, selected.package).map(release => release.version) : [selected.release.version];
+      return rangeIssue(state, declaration, versions);
+    }));
+  }
   return stableIssues([
     ...issues,
     ...validateSelectedConstraints(context, state),
@@ -407,6 +496,7 @@ function conflictIssues(
   context: SolverContext,
   state: SearchState,
 ): ResolverIssueV1[] {
+  if (!state.hasConflicts) return [];
   const nodes = selectedNodes(context, state);
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const declarationsByPair = new Map<string, DependencyDeclaration[]>();
@@ -415,7 +505,7 @@ function conflictIssues(
     for (const targetId of Object.keys(node.conflicts).sort(compareBinary)) {
       const target = byId.get(targetId);
       const range = node.conflicts[targetId];
-      if (!target || range === undefined || !semver.satisfies(target.version, range)) {
+      if (!target || range === undefined || !satisfies(context, target.version, range)) {
         continue;
       }
 
@@ -489,11 +579,6 @@ function validateCompleteGraph(
   context: SolverContext,
   state: SearchState,
 ): SearchResult {
-  const conflicts = conflictIssues(context, state);
-  if (conflicts.length > 0) {
-    return failure(conflicts);
-  }
-
   const analysis = analyzeSelectedDependencyGraph(graphNodes(context, state));
   const issues: ResolverIssueV1[] = [];
 
@@ -541,16 +626,17 @@ function validateCompleteGraph(
 }
 
 function candidateConstraintIssues(
+  context: SolverContext,
   state: SearchState,
   packageRecord: TrustedPackageV2,
   release: TrustedPackageReleaseV2,
 ): ResolverIssueV1[] {
   return constraintsFor(state, packageRecord.id)
-    .filter((declaration) => !semver.satisfies(release.version, declaration.range))
+    .filter((declaration) => !satisfies(context, release.version, declaration.range))
     .map((declaration) => rangeIssue(
       state,
       declaration,
-      sortedPackageVersions(packageRecord),
+      availableReleases(context, packageRecord).map(({ version }) => version),
     ));
 }
 
@@ -592,6 +678,7 @@ function selectionForCandidate(
 }
 
 function candidateReleases(
+  context: SolverContext,
   packageRecord: TrustedPackageV2,
   requestedSelection: PackageSelection | undefined,
 ): TrustedPackageReleaseV2[] {
@@ -602,9 +689,7 @@ function candidateReleases(
     ));
   }
 
-  const sorted = [...packageRecord.releases]
-    .filter(({ availability }) => availability === 'available')
-    .sort((left, right) => semver.rcompare(left.version, right.version));
+  const sorted = availableReleases(context, packageRecord);
   if (requestedSelection?.kind !== 'pin') {
     return sorted;
   }
@@ -615,19 +700,15 @@ function candidateReleases(
 }
 
 function search(context: SolverContext, state: SearchState): SearchResult {
-  const selectedConstraintIssues = validateSelectedConstraints(context, state);
-  if (selectedConstraintIssues.length > 0) {
-    return failure(selectedConstraintIssues);
-  }
-
   const currentConflicts = conflictIssues(context, state);
   if (currentConflicts.length > 0) {
     return failure(currentConflicts);
   }
 
-  const pendingId = [...state.pendingPackages]
-    .filter((id) => !state.selectedPackages.has(id))
-    .sort(compareBinary)[0];
+  let pendingId: string | undefined;
+  for (const id of state.pendingPackages) {
+    if (pendingId === undefined || compareBinary(id, pendingId) < 0) pendingId = id;
+  }
   if (pendingId === undefined) {
     const unresolvedPreference = [...context.request.replaceableComponentPreferences]
       .sort((left, right) => compareBinary(
@@ -649,10 +730,11 @@ function search(context: SolverContext, state: SearchState): SearchResult {
         // Initial admission verifies that every candidate exists and the group
         // is mutually exclusive. Failed candidates must not pollute the next branch.
         const component = context.componentsById.get(id)!;
-        const nextState = cloneState(state);
-        const issues = selectComponent(context, nextState, component, []);
-        const branch = issues.length > 0 ? failure(issues) : search(context, nextState);
+        const checkpoint = state.undo.length;
+        const issues = selectComponent(context, state, component, []);
+        const branch = issues.length > 0 ? failure(issues) : search(context, state);
         if (branch.success) return branch;
+        rollback(state, checkpoint);
         failures.push(...branch.issues);
       }
       return failure(stableIssues(failures));
@@ -671,7 +753,7 @@ function search(context: SolverContext, state: SearchState): SearchResult {
     return failure([noCompatibleIssue(state, pendingId)]);
   }
 
-  const candidates = candidateReleases(packageRecord, requestedSelection);
+  const candidates = candidateReleases(context, packageRecord, requestedSelection);
   if (candidates.length === 0) {
     if (requestedSelection?.kind === 'pin') {
       const pin = requestedSelection;
@@ -717,44 +799,44 @@ function search(context: SolverContext, state: SearchState): SearchResult {
   const allFailures: ResolverIssueV1[] = [];
 
   for (const release of candidates) {
-    const constraintIssues = candidateConstraintIssues(state, packageRecord, release);
+    const constraintIssues = candidateConstraintIssues(context, state, packageRecord, release);
     if (constraintIssues.length > 0) {
       rejectedHigherCandidates.push({ version: release.version, issues: constraintIssues });
       allFailures.push(...constraintIssues);
       continue;
     }
 
-    const nextState = cloneState(state);
-    nextState.pendingPackages.delete(pendingId);
-    nextState.selectedPackages.set(pendingId, {
+    const checkpoint = state.undo.length;
+    const previousConflicts = state.hasConflicts;
+    state.undo.push(() => {
+      state.hasConflicts = previousConflicts;
+      state.pendingPackages.add(pendingId);
+      state.selectedPackages.delete(pendingId);
+      state.decisionTrail.pop();
+    });
+    state.pendingPackages.delete(pendingId);
+    state.hasConflicts ||= Object.keys(release.conflicts).length > 0;
+    state.selectedPackages.set(pendingId, {
       package: packageRecord,
       release,
       selection: selectionForCandidate(requestedSelection, rejectedHigherCandidates),
     });
-    nextState.decisionTrail.push({ packageId: pendingId, version: release.version });
+    state.decisionTrail.push({ packageId: pendingId, version: release.version });
 
     const expansionIssues = expandDependencies(
       context,
-      nextState,
+      state,
       pendingId,
       release.dependencies,
+      true,
     );
     const branch = expansionIssues.length > 0
       ? failure(expansionIssues)
-      : search(context, nextState);
+      : search(context, state);
 
-    if (branch.success) {
-      const selected = branch.state.selectedPackages.get(pendingId);
-      if (!selected) {
-        throw new Error(`Resolved package ${pendingId} is missing from solver state`);
-      }
-      branch.state.selectedPackages.set(pendingId, {
-        ...selected,
-        selection: selectionForCandidate(requestedSelection, rejectedHigherCandidates),
-      });
-      return branch;
-    }
+    if (branch.success) return branch;
 
+    rollback(state, checkpoint);
     const branchIssues = stableIssues(branch.issues);
     rejectedHigherCandidates.push({ version: release.version, issues: branchIssues });
     allFailures.push(...branchIssues);
@@ -846,6 +928,7 @@ function requestedPackageIssue(
 }
 
 function componentsConflictMutually(
+  context: SolverContext,
   coreVersion: string,
   left: CardComponent,
   right: CardComponent,
@@ -854,8 +937,8 @@ function componentsConflictMutually(
   const reciprocalConflict = right.conflicts[left.id];
   return declaredConflict !== undefined
     && reciprocalConflict !== undefined
-    && semver.satisfies(coreVersion, declaredConflict)
-    && semver.satisfies(coreVersion, reciprocalConflict);
+    && satisfies(context, coreVersion, declaredConflict)
+    && satisfies(context, coreVersion, reciprocalConflict);
 }
 
 function replaceableComponentPreferenceIssues(
@@ -871,7 +954,7 @@ function replaceableComponentPreferenceIssues(
     const mutuallyExclusive = complete && components.every((component, index) => (
       components.every((peer, peerIndex) => (
         peerIndex === index
-        || componentsConflictMutually(context.manifest.coreVersion, component, peer)
+        || componentsConflictMutually(context, context.manifest.coreVersion, component, peer)
       ))
     ));
     if (complete && mutuallyExclusive) {
@@ -891,6 +974,8 @@ function initialState(
   context: SolverContext,
 ): Extract<SearchResult, { success: false }> | SearchState {
   const state: SearchState = {
+    undo: [],
+    hasConflicts: false,
     selectedComponents: new Map(),
     expandedComponents: new Set(),
     selectedPackages: new Map(),
@@ -1021,10 +1106,30 @@ export function resolveWorkshopConfiguration(
   request: ResolverRequestDataV1,
   catalog: TrustedCatalogSnapshotDataV2,
 ): ResolverResponseDataV1 {
-  const manifestsByVersion = new Map(catalog.cardManifests.map((manifest) => (
-    [manifest.coreVersion, manifest]
-  )));
-  const manifest = manifestsByVersion.get(request.coreVersion);
+  return prepareWorkshopCatalog(catalog).resolve(request);
+}
+
+/** Per-catalog work shared across independent core-version attempts. */
+export function prepareWorkshopCatalog(catalog: TrustedCatalogSnapshotDataV2) {
+  const manifestsByVersion = new Map(catalog.cardManifests.map(manifest => [manifest.coreVersion, manifest]));
+  const packagesById = new Map(catalog.packages.map(pkg => [pkg.id, pkg]));
+  const ranges: SolverContext['ranges'] = new Map();
+  const releases = new Map<string, TrustedPackageReleaseV2[]>();
+  return {
+    packagesById,
+    resolve(request: ResolverRequestDataV1): ResolverResponseDataV1 {
+      return resolveRequest(request, manifestsByVersion.get(request.coreVersion), packagesById, ranges, releases);
+    },
+  };
+}
+
+function resolveRequest(
+  request: ResolverRequestDataV1,
+  manifest: TrustedCardManifestV1 | undefined,
+  packagesById: SolverContext['packagesById'],
+  ranges: SolverContext['ranges'],
+  sortedReleases: SolverContext['availableReleases'],
+): ResolverResponseDataV1 {
   if (!manifest) {
     return failedResponse([{
       ...emptyIssueBase(`Core version ${request.coreVersion} is unsupported`),
@@ -1034,14 +1139,14 @@ export function resolveWorkshopConfiguration(
   }
 
   const context: SolverContext = {
+    ranges,
+    availableReleases: sortedReleases,
     request,
     manifest,
     componentsById: new Map(manifest.components.map((component) => (
       [component.id, component]
     ))),
-    packagesById: new Map(catalog.packages.map((packageRecord) => (
-      [packageRecord.id, packageRecord]
-    ))),
+    packagesById,
     selectionsByPackageId: new Map([
       ...request.packages,
       ...request.candidateSelections,
@@ -1054,6 +1159,7 @@ export function resolveWorkshopConfiguration(
     return failedResponse(initial.issues, manifest);
   }
 
+  initial.undo.length = 0;
   const result = search(context, initial);
   if (!result.success) {
     return failedResponse(result.issues, manifest);

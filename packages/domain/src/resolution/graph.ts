@@ -43,7 +43,9 @@ type SelectedDependencyGraphAnalysis = Readonly<{
   loadOrder: readonly string[] | null;
 }>;
 
-type DependencyGraph = Graph<undefined, SelectedResolutionNode, SelectedDependencyDeclaration>;
+// The graph itself has no label. `never` fits graphlib's algorithms, which
+// take a graph of its default `Label`s; `undefined` is no such label.
+type DependencyGraph = Graph<never, SelectedResolutionNode, SelectedDependencyDeclaration>;
 
 const NODE_KIND_ORDER: Readonly<Record<ResolutionNodeKind, number>> = {
   component: 0,
@@ -59,6 +61,22 @@ export function compareBinaryText(left: string, right: string): number {
     return 0;
   }
 
+  const length = Math.min(left.length, right.length);
+  for (let i = 0; i < length; i++) {
+    const a = left.charCodeAt(i);
+    const b = right.charCodeAt(i);
+    if (a === b) continue;
+    const previous = i === 0 ? 0 : left.charCodeAt(i - 1);
+    if ((a < 0xd800 || a > 0xdfff) && (b < 0xd800 || b > 0xdfff)
+      && (previous < 0xd800 || previous > 0xdbff)) return a - b;
+    return compareEncodedText(left, right);
+  }
+  // Even if the longer suffix completes a high surrogate, its scalar sorts
+  // after the shorter string's replacement character.
+  return left.length - right.length;
+}
+
+function compareEncodedText(left: string, right: string): number {
   const leftBytes = UTF8_ENCODER.encode(left);
   const rightBytes = UTF8_ENCODER.encode(right);
   const sharedLength = Math.min(leftBytes.length, rightBytes.length);
@@ -131,7 +149,7 @@ function createDependencyGraph(nodes: readonly SelectedResolutionNode[]): {
   declarations: readonly SelectedDependencyDeclaration[];
   missingDependencies: readonly MissingSelectedDependency[];
 } {
-  const graph = new Graph<undefined, SelectedResolutionNode, SelectedDependencyDeclaration>({
+  const graph: DependencyGraph = new Graph({
     directed: true,
     multigraph: false,
   });
@@ -223,31 +241,57 @@ function createStableLoadOrder(graph: DependencyGraph): readonly string[] {
   const remainingPredecessors = new Map(
     graph.nodes().map((nodeId) => [nodeId, graph.predecessors(nodeId)?.length ?? 0]),
   );
-  const ready = graph.nodes()
-    .filter((nodeId) => remainingPredecessors.get(nodeId) === 0)
-    .sort((left, right) => compareSelectedResolutionNodes(graph.node(left), graph.node(right)));
-  const loadOrder: string[] = [];
-
-  while (ready.length > 0) {
-    const nodeId = ready.shift();
-    if (nodeId === undefined) {
-      break;
+  // The sequence breaks UTF-8 ties (distinct lone surrogates can both
+  // encode as U+FFFD), preserving the original stable ready-list ordering.
+  type ReadyNode = { id: string; sequence: number };
+  const ready: ReadyNode[] = [];
+  let sequence = 0;
+  const compare = (a: ReadyNode, b: ReadyNode) =>
+    compareSelectedResolutionNodes(graph.node(a.id), graph.node(b.id)) || a.sequence - b.sequence;
+  function enqueue(id: string) {
+    const node = { id, sequence: sequence++ };
+    let index = ready.length;
+    while (index > 0) {
+      const parent = Math.floor((index - 1) / 2);
+      if (compare(ready[parent], node) <= 0) break;
+      ready[index] = ready[parent];
+      index = parent;
     }
+    ready[index] = node;
+  }
+  function dequeue(): string {
+    const first = ready[0];
+    const last = ready.pop()!;
+    if (ready.length > 0) {
+      let index = 0;
+      let child = 1;
+      while (child < ready.length) {
+        if (child + 1 < ready.length && compare(ready[child + 1], ready[child]) < 0) child++;
+        if (compare(last, ready[child]) <= 0) break;
+        ready[index] = ready[child];
+        index = child;
+        child = index * 2 + 1;
+      }
+      ready[index] = last;
+    }
+    return first.id;
+  }
+
+  for (const [id, count] of remainingPredecessors) {
+    if (count === 0) enqueue(id);
+  }
+  const loadOrder: string[] = [];
+  while (ready.length > 0) {
+    const nodeId = dequeue();
     loadOrder.push(nodeId);
 
     for (const dependentId of graph.successors(nodeId) ?? []) {
       const remaining = (remainingPredecessors.get(dependentId) ?? 0) - 1;
       remainingPredecessors.set(dependentId, remaining);
       if (remaining === 0) {
-        ready.push(dependentId);
+        enqueue(dependentId);
       }
     }
-
-    // Re-sort after every node: processing a prerequisite may make a
-    // higher-priority CardComponent ready ahead of an already-ready package.
-    ready.sort((left, right) => (
-      compareSelectedResolutionNodes(graph.node(left), graph.node(right))
-    ));
   }
 
   if (loadOrder.length !== graph.nodeCount()) {

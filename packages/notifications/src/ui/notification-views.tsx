@@ -1,8 +1,11 @@
 'use client';
 
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
+import { memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
 import { ArrowLeft, Bell, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RefreshCw, Undo2, X } from 'lucide-react';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
 
+import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
 import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type {
@@ -15,24 +18,42 @@ import type {
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
+import { FailureUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { Markdown } from '@daoyuan/ui/markdown';
 import { useToast } from '@daoyuan/ui/toast';
 
 import { NotificationRequestError, notificationWriteOutcome } from './notification-request-error';
 import type { NotificationsClient } from './use-notifications';
-import { formatNotificationFailure, notificationFailureMessage } from './request-failure';
+import {
+  NotificationFailureReportingContext,
+  notificationFailureDiagnostics,
+  notificationFailureMessage,
+  type NotificationFailureDiagnostics,
+} from './request-failure';
 import { notificationMessages } from './messages';
 
 const NotificationBody = memo(Markdown);
 
-function NotificationFailureCopy({ error }: { error: unknown }) {
-  const t = useTranslations(notificationMessages);
-  return <CopyDiagnosticsButton report={formatNotificationFailure(error)} label={t('copyDiagnostics')} />;
+function useNotificationFailureDiagnostics(error: unknown): NotificationFailureDiagnostics {
+  return notificationFailureDiagnostics(error, useContext(NotificationFailureReportingContext));
 }
 
-/** A dismiss/Undo failure; an unconfirmed write says the refreshed list decides. */
-function writeFailureToast(id: string | undefined, error: unknown, operation: 'dismiss' | 'restore') {
+function NotificationFailureCopy({ report }: { report: string }) {
+  const t = useTranslations(notificationMessages);
+  return <CopyDiagnosticsButton report={report} label={t('copyDiagnostics')} />;
+}
+
+/**
+ * A dismiss/Undo failure; an unconfirmed write says the refreshed list decides.
+ * The toast is too small for the upload switch, so it offers only the copy.
+ */
+function writeFailureToast(
+  id: string | undefined,
+  error: unknown,
+  operation: 'dismiss' | 'restore',
+  diagnostics: NotificationFailureDiagnostics,
+) {
   const unconfirmed = notificationWriteOutcome(error) === 'unconfirmed';
   const key = operation === 'dismiss'
     ? unconfirmed ? 'dismissUnconfirmed' : 'dismissFailed'
@@ -41,19 +62,21 @@ function writeFailureToast(id: string | undefined, error: unknown, operation: 'd
     ...(id === undefined ? {} : { id }),
     message: <LocalizedMessage message={selectMessage(notificationMessages, key)} />,
     tone: 'error' as const,
-    actions: <NotificationFailureCopy error={error} />,
+    actions: <NotificationFailureCopy report={diagnostics.report} />,
   };
 }
 
 function RequestFeedback({ error, onRetry }: { error: unknown; onRetry(): void }) {
   const t = useTranslations(notificationMessages);
+  const diagnostics = useNotificationFailureDiagnostics(error);
   return (
     <div className="c-notifications__feedback" role="alert">
       <p>{t(notificationFailureMessage(error))}</p>
       <div className="c-notifications__feedback-actions">
         <Button type="button" variant="outline" className="c-notifications__retry" onClick={onRetry}>{t('retry')}</Button>
-        <NotificationFailureCopy error={error} />
+        <NotificationFailureCopy report={diagnostics.report} />
       </div>
+      <FailureUploadSwitch upload={diagnostics.upload} />
     </div>
   );
 }
@@ -138,10 +161,11 @@ function NotificationListEntry({ item, index, dismissible, itemButtons, onOpenDe
 }) {
   const t = useTranslations(notificationMessages);
   const entry = useRef<HTMLLIElement>(null);
+  const readClock = useClock();
   const closed = useClosedDeadline(item.closesAt);
   const activePoll = item.pollCount > 0 && item.currentStage === 1 && !closed;
   const votingProgress = activePoll && item.closesAt !== null && item.closesAt > item.publishedAt
-    ? Math.min(1, Math.max(0, (Date.now() - item.publishedAt) / (item.closesAt - item.publishedAt)))
+    ? Math.min(1, Math.max(0, (readClock() - item.publishedAt) / (item.closesAt - item.publishedAt)))
     : null;
   return (
     <li
@@ -207,6 +231,8 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
 }) {
   const t = useTranslations(notificationMessages);
   const { showToast } = useToast();
+  const reporting = useContext(NotificationFailureReportingContext);
+  const listDiagnostics = notificationFailureDiagnostics(client.error, reporting);
   const content = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
   const { hasMore, loadMore } = client;
@@ -241,14 +267,14 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
           void client.restore(item).then(
             () => { if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restored')} />, tone: 'success', onDismiss }); },
             (error: unknown) => {
-              if (!closed) showToast({ ...writeFailureToast(toastId, error, 'restore'), onDismiss });
+              if (!closed) showToast({ ...writeFailureToast(toastId, error, 'restore', notificationFailureDiagnostics(error, reporting)), onDismiss });
             },
           );
         },
       },
     });
     void client.dismiss(item).catch((error: unknown) => {
-      if (!closed) showToast({ ...writeFailureToast(toastId, error, 'dismiss'), onDismiss });
+      if (!closed) showToast({ ...writeFailureToast(toastId, error, 'dismiss', notificationFailureDiagnostics(error, reporting)), onDismiss });
     });
   }
 
@@ -272,8 +298,9 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
               <RefreshCw aria-hidden="true" />
               {t('retry')}
             </Button>
-            <NotificationFailureCopy error={client.error} />
+            <NotificationFailureCopy report={listDiagnostics.report} />
           </div>
+          <FailureUploadSwitch upload={listDiagnostics.upload} />
         </div>
       ) : null}
       {!client.loading && !client.error && !client.hasMore && client.items.length === 0 ? (
@@ -320,14 +347,24 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
   );
 }
 
+/** Platform timers overflow past this; a later deadline is re-armed when the timer fires. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+function useClock(): () => number {
+  const runner = useEffectRunner();
+  return () => runner.runSync(Clock.currentTimeMillis);
+}
+
 function useClosedDeadline(closesAt: number | null) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (closesAt === null || closesAt <= Date.now()) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(closesAt - Date.now(), 2_147_483_647));
-    return () => clearTimeout(timer);
-  }, [closesAt, now]);
-  return closesAt !== null && closesAt <= Math.max(now, Date.now());
+  const readClock = useClock();
+  const [now, setNow] = useState(readClock);
+  useScopedEffect(() => Effect.gen(function* () {
+    const current = yield* Clock.currentTimeMillis;
+    if (closesAt === null || closesAt <= current) return;
+    yield* Effect.sleep(Math.min(closesAt - current, MAX_TIMER_MS));
+    setNow(yield* Clock.currentTimeMillis);
+  }), [closesAt, now]);
+  return closesAt !== null && closesAt <= Math.max(now, readClock());
 }
 
 type PollGalleryEntry = {
@@ -441,6 +478,7 @@ function Poll({
     setPending(true);
     try {
       await onVote({ pollId: poll.id, selectedOptionIds: selected, contentRevision });
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- onVote has already reported the failure through the store and shown it with its diagnostics above the polls; the form only ends its pending state.
     } catch {
       // The notification surface displays the owning mutation error.
     } finally {
@@ -657,6 +695,8 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
   }
 
   const voteUnconfirmed = voteFailure !== undefined && notificationWriteOutcome(voteFailure.error) === 'unconfirmed';
+  // The poll stays usable after a failed vote, so the inline note offers only the copy.
+  const voteDiagnostics = useNotificationFailureDiagnostics(voteFailure?.error);
 
   return (
     <article className="c-notifications__detail">
@@ -698,7 +738,7 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
                 {t('reloadPoll')}
               </Button>
             ) : null}
-            <NotificationFailureCopy error={voteFailure.error} />
+            <NotificationFailureCopy report={voteDiagnostics.report} />
           </div>
         </div>
       ) : null}

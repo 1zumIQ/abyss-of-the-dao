@@ -5,7 +5,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
-import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
 
 import {
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
@@ -118,27 +118,22 @@ describe('Workshop review browser transport', () => {
     }).success).toBe(false);
   });
 
-  it('binds preview truncation metadata to the exact UTF-8 lengths', () => {
-    const preview = '界';
-    const entry = {
-      kind: 'entry' as const,
+  it.each([
+    ['an entry whose source length is too long', 4, false],
+    ['an entry truncated below its preview', 2, true],
+  ] as const)('rejects %s for its preview', (_case, sourceByteLength, truncated) => {
+    expect(reviewSubmissionSectionTransportSchemaV3.safeParse({
+      kind: 'entry',
       entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0b',
-      type: 'worldbook' as const,
-      preview,
-    };
+      type: 'worldbook',
+      contentVersion: 1,
+      preview: '界',
+      sourceByteLength,
+      truncated,
+    }).success).toBe(false);
+  });
 
-    expect(reviewSubmissionSectionTransportSchemaV3.safeParse({
-      ...entry,
-      contentVersion: 1,
-      sourceByteLength: 4,
-      truncated: false,
-    }).success).toBe(false);
-    expect(reviewSubmissionSectionTransportSchemaV3.safeParse({
-      ...entry,
-      contentVersion: 1,
-      sourceByteLength: 2,
-      truncated: true,
-    }).success).toBe(false);
+  it('rejects a truncated README without a preview', () => {
     expect(reviewSubmissionSectionTransportSchemaV3.safeParse({
       kind: 'readme',
       preview: null,
@@ -203,28 +198,20 @@ describe('Workshop review browser transport', () => {
   });
 
   it('strips additive identity fields from queue transport', () => {
+    const queue = projectReviewQueueTransport(internalQueue(), viewer());
     expect(reviewQueueTransportResponseSchemaV1.parse({
       schemaVersion: 1,
       additiveEnvelopeField: true,
       data: {
-        ...projectReviewQueueTransport(internalQueue(), viewer()),
+        ...queue,
         additiveDataField: true,
         items: [{
-          ...projectReviewQueueTransport(internalQueue(), viewer()).items[0],
-          submission: {
-            ...projectReviewQueueTransport(internalQueue(), viewer()).items[0]!.submission,
-            ownerProfileId: ids.otherViewer,
-          },
+          ...queue.items[0],
+          submission: { ...queue.items[0]!.submission, ownerProfileId: ids.otherViewer },
         }],
       },
-    })).toEqual({
-      schemaVersion: 1,
-      data: projectReviewQueueTransport(internalQueue(), viewer()),
-    });
-    expect(reviewQueueTransportResponseSchemaV1.safeParse({
-      schemaVersion: 2,
-      data: projectReviewQueueTransport(internalQueue(), viewer()),
-    }).success).toBe(false);
+    })).toEqual({ schemaVersion: 1, data: queue });
+    expect(reviewQueueTransportResponseSchemaV1.safeParse({ schemaVersion: 2, data: queue }).success).toBe(false);
   });
 
   it('rejects the shipped queue bytes, which the desk refreshes past', () => {
@@ -245,50 +232,32 @@ describe('Workshop review browser transport', () => {
     }).success).toBe(false);
   });
 
-  it('requires current entry summary fields in section responses', () => {
-    const current = {
-      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0b',
-      type: 'worldbook',
-      label: '青丘狐族',
-      position: 1,
-      enabled: true,
-      excludeRecursion: null,
-      preventRecursion: null,
-      recursionWarning: false,
-    };
-    const parsedCurrent = reviewSubmissionSectionTransportSchemaV3.parse({
-      kind: 'entries',
-      contentVersion: 1,
-      items: [current],
-      total: 1,
-      nextOffset: null,
-    });
-    if (parsedCurrent.kind !== 'entries') throw new Error('Expected entries section');
-    expect(parsedCurrent.items[0]).toEqual(current);
-    expect(reviewSubmissionSectionTransportSchemaV3.safeParse({
-      kind: 'entries', contentVersion: 1, items: [{ ...current, enabled: undefined }],
-      total: 1, nextOffset: null,
-    }).success).toBe(false);
+  const entrySummary = {
+    entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0b',
+    type: 'worldbook',
+    label: '青丘狐族',
+    position: 1,
+    enabled: true,
+    excludeRecursion: null,
+    preventRecursion: null,
+    recursionWarning: false,
+  };
+  const entriesSection = (item: Readonly<Record<string, unknown>>) => ({
+    kind: 'entries', contentVersion: 1, items: [item], total: 1, nextOffset: null,
+  });
 
-    const explicit = {
-      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0c',
-      type: 'worldbook',
-      label: '递归条目',
-      position: 2,
-      enabled: true,
-      excludeRecursion: false,
-      preventRecursion: true,
-      recursionWarning: true,
-    };
-    const parsedExplicit = reviewSubmissionSectionTransportSchemaV3.parse({
-      kind: 'entries',
-      contentVersion: 1,
-      items: [explicit],
-      total: 1,
-      nextOffset: null,
-    });
-    if (parsedExplicit.kind !== 'entries') throw new Error('Expected entries');
-    expect(parsedExplicit.items[0]).toEqual(explicit);
+  it.each([
+    ['without recursion settings', entrySummary],
+    ['with explicit recursion settings', {
+      ...entrySummary, label: '递归条目', position: 2, excludeRecursion: false, preventRecursion: true, recursionWarning: true,
+    }],
+  ])('keeps an entry summary %s in section responses', (_case, item) => {
+    expect(reviewSubmissionSectionTransportSchemaV3.parse(entriesSection(item))).toEqual(entriesSection(item));
+  });
+
+  it('requires the enabled state of an entry summary', () => {
+    expect(reviewSubmissionSectionTransportSchemaV3.safeParse(entriesSection({ ...entrySummary, enabled: undefined }))
+      .success).toBe(false);
   });
 });
 
@@ -348,32 +317,34 @@ describe('current review read codecs', () => {
     }).success).toBe(true);
   });
 
-  it('bounds asset previews by the normalized image limits', () => {
-    const preview = {
-      origin: 'draft_private', mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-      width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE, height: 1, byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-    };
-    const section = (overrides: Readonly<Record<string, unknown>>) => ({
-      schemaVersion: 3,
-      data: {
-        kind: 'assets',
-        items: [{
-          assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789a0c',
-          asset: { label: 'Cover', path: 'assets/cover.webp', preview: { ...preview, ...overrides } },
-        }],
-        total: 1,
-        nextOffset: null,
-      },
-    });
-    expect(reviewSubmissionSectionTransportCodec.safeDecode(section({})).success).toBe(true);
-    for (const overrides of [
-      { width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
-      { height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
-      { byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1 },
-      { mimeType: 'image/png' },
-    ]) {
-      expect(reviewSubmissionSectionTransportCodec.safeDecode(section(overrides)).success).toBe(false);
-    }
+  const assetPreview = {
+    origin: 'draft_private', mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+    width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE, height: 1, byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  };
+  const assetSection = (overrides: Readonly<Record<string, unknown>>) => ({
+    schemaVersion: 3,
+    data: {
+      kind: 'assets',
+      items: [{
+        assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789a0c',
+        asset: { label: 'Cover', path: 'assets/cover.webp', preview: { ...assetPreview, ...overrides } },
+      }],
+      total: 1,
+      nextOffset: null,
+    },
+  });
+
+  it('accepts an asset preview at the normalized image limits', () => {
+    expect(reviewSubmissionSectionTransportCodec.safeDecode(assetSection({})).success).toBe(true);
+  });
+
+  it.each([
+    { width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
+    { height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 },
+    { byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1 },
+    { mimeType: 'image/png' },
+  ])('rejects an asset preview past the normalized image limits: %o', (overrides) => {
+    expect(reviewSubmissionSectionTransportCodec.safeDecode(assetSection(overrides)).success).toBe(false);
   });
 });
 
@@ -404,21 +375,23 @@ describe('review decision command v1', () => {
       .toMatchObject({ submissionId: ids.submission, action: 'reject', reason: 'Needs changes' });
   });
 
-  it('carries a well-formed analysis view token and rejects a malformed one', () => {
-    const shown = JSON.parse(frozenApproveV1) as { schemaVersion: 1; data: Record<string, unknown> };
-    const withToken = { ...shown, data: { ...shown.data, analysisViewToken: 'opaque_analysis-view_1' } };
+  const shownApproval = JSON.parse(frozenApproveV1) as { schemaVersion: 1; data: Record<string, unknown> };
+
+  it('carries a well-formed analysis view token', () => {
+    const withToken = { ...shownApproval, data: { ...shownApproval.data, analysisViewToken: 'opaque_analysis-view_1' } };
     expect(reviewDecisionTransportCommandSchemaV1.parse(withToken).data)
       .toMatchObject({ analysisViewToken: 'opaque_analysis-view_1' });
     expect(reviewDecisionRequestCommandSchemaV1.parse({ submissionId: ids.submission, ...withToken.data }))
       .toMatchObject({ analysisViewToken: 'opaque_analysis-view_1' });
-    for (const analysisViewToken of ['', 'has space', 'x'.repeat(257), null, 7]) {
-      const malformed = { ...shown, data: { ...shown.data, analysisViewToken } };
-      expect(reviewDecisionTransportCommandSchemaV1.safeParse(malformed).success).toBe(false);
-      expect(reviewDecisionRequestCommandSchemaV1.safeParse({
-        submissionId: ids.submission,
-        ...malformed.data,
-      }).success).toBe(false);
-    }
+  });
+
+  it.each(['', 'has space', 'x'.repeat(257), null, 7])('rejects the malformed analysis view token %j', (analysisViewToken) => {
+    const malformed = { ...shownApproval, data: { ...shownApproval.data, analysisViewToken } };
+    expect(reviewDecisionTransportCommandSchemaV1.safeParse(malformed).success).toBe(false);
+    expect(reviewDecisionRequestCommandSchemaV1.safeParse({
+      submissionId: ids.submission,
+      ...malformed.data,
+    }).success).toBe(false);
   });
 });
 

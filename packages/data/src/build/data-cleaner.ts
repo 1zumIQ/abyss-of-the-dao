@@ -880,16 +880,17 @@ function normalizeOverlayRealmTier(value: string, label: string): RealmTier {
   throw new Error(`${label} must be one of: ${REALM_TIERS.join(', ')}`);
 }
 
+const labelPattern = new RegExp(
+  [
+    `(?:^|\\n|[ \\t]+|[-·*#][ \\t]*)(?:[-·*# \\t]*)(?:\\*\\*)?(${labelPatternSource})(?:\\*\\*)?\\s*[:：]\\s*`,
+    `(?:^|\\n)[ \\t]*(?:#{1,6}[ \\t]*)?(?:[-·][ \\t]*)?(?:\\*\\*)?(${sectionHeadingPatternSource})(?:\\*\\*)?[ \\t]*$`,
+    `(?:^|\\n|[ \\t]+|[-·*#][ \\t]*)(?:[-·*# \\t]*)(?:\\*\\*)?(${genericBoundaryLabelPatternSource})(?:\\*\\*)?\\s*[:：]\\s*`,
+  ].join('|'),
+  'gm',
+);
+
 function extractFields(content: string): Record<string, string[]> {
   const fields: Record<string, string[]> = {};
-  const labelPattern = new RegExp(
-    [
-      `(?:^|\\n|[ \\t]+|[-·*#][ \\t]*)(?:[-·*# \\t]*)(?:\\*\\*)?(${labelPatternSource})(?:\\*\\*)?\\s*[:：]\\s*`,
-      `(?:^|\\n)[ \\t]*(?:#{1,6}[ \\t]*)?(?:[-·][ \\t]*)?(?:\\*\\*)?(${sectionHeadingPatternSource})(?:\\*\\*)?[ \\t]*$`,
-      `(?:^|\\n|[ \\t]+|[-·*#][ \\t]*)(?:[-·*# \\t]*)(?:\\*\\*)?(${genericBoundaryLabelPatternSource})(?:\\*\\*)?\\s*[:：]\\s*`,
-    ].join('|'),
-    'gm',
-  );
   const labelSource = maskBracketedText(content);
   const matches = [...labelSource.matchAll(labelPattern)];
 
@@ -1136,8 +1137,15 @@ const broadPositionSuffixes = /(?:最高领袖|现任宫主|首席大弟子|执�
 /**
  * Clean up a raw affiliation string to extract just the faction name.
  * Priority: match known faction → strip position suffix → take first segment → truncate.
+ * Every name is normalized inline text; an empty candidate is no affiliation.
  */
 export function cleanupAffiliations(raw: string, knownFactions: string[]): string[] {
+  return uniqueStrings(
+    affiliationCandidates(raw, knownFactions).map(normalizeInlineText).filter(Boolean),
+  );
+}
+
+function affiliationCandidates(raw: string, knownFactions: string[]): string[] {
   if (!raw) return [];
   const found: string[] = [];
 
@@ -1181,7 +1189,14 @@ export function cleanupAffiliations(raw: string, knownFactions: string[]): strin
   }
 
   // 6. Last resort: truncate to first segment but cap length
-  return [firstSegment.slice(0, 10)];
+  return [truncateCodeUnits(firstSegment, 10)];
+}
+
+/** At most `maxLength` UTF-16 code units, never ending inside a surrogate pair. */
+function truncateCodeUnits(value: string, maxLength: number): string {
+  const truncated = value.slice(0, maxLength);
+  const last = truncated.charCodeAt(truncated.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? truncated.slice(0, -1) : truncated;
 }
 
 /** Identity prose is evidence only for its opening affiliation statement. */

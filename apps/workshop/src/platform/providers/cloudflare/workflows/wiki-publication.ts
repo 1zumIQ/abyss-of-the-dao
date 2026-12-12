@@ -6,7 +6,8 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
+import * as Data from 'effect/Data';
+import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import {
   isRetryableWikiPublicationFailure,
@@ -19,12 +20,11 @@ import {
 } from '@daoyuan/wiki-authoring/publication';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-import {
-  registerWorkshopObservability,
-  workshopCloudflareWorkflowSentryOptions,
-} from '@/platform/providers/cloudflare/observability-server';
+import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 import { wikiPublishedDatasets } from '@/platform/providers/cloudflare/wiki-publication';
 import { publishWorkshopWikiCatalog } from '@/platform/wiki/publication-source';
+
+import { workflowRejection } from './workflow-rejection';
 
 // KV limits one key to one write per second; a retry must outwait it.
 const RETRIES = Object.freeze({
@@ -39,6 +39,16 @@ const TASKS = Object.freeze({
   retain: { step: 'retain wiki datasets', operation: 'retain_wiki_datasets' },
   takedown: { step: 'take down wiki entry', operation: 'take_down_wiki_entry' },
 } as const satisfies Record<WikiPublicationTask, Readonly<{ step: string; operation: string }>>);
+
+/**
+ * A finished run an operator should look at: `reason` is the observation's
+ * kind, such as a lag past the Wiki's freshness bound.
+ */
+class WikiPublicationRunNeedsAttention extends Data.TaggedError('WikiPublicationRunNeedsAttention')<{
+  readonly reason: string;
+  readonly operation: string;
+  readonly durationMs?: number;
+}> {}
 
 /**
  * The run's one line in Workers Logs, and a warning for a run an operator
@@ -56,8 +66,13 @@ function recordRun(
     finishedAt: Date.now(),
   });
   console.info(JSON.stringify(record));
-  for (const { operation, message, kind, durationMs } of warnings) {
-    reportWorkshopFailure(new Error(message), {
+  for (const { operation, kind, durationMs } of warnings) {
+    const attention = new WikiPublicationRunNeedsAttention({
+      reason: kind,
+      operation,
+      ...(durationMs === undefined ? {} : { durationMs }),
+    });
+    reportWorkshopFailure(attention, {
       level: 'warning',
       boundary: 'workflow',
       subsystem: 'publication',
@@ -81,18 +96,27 @@ function recordRun(
  */
 class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unknown> {
   async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep) {
-    registerWorkshopObservability();
     const decoded = wikiPublicationWorkflowInputCodec.safeDecode(event.payload);
     const input = decoded.success ? decoded.data.data : undefined;
     try {
       if (input === undefined) {
-        throw new NonRetryableError('Wiki publication Workflow input is invalid');
+        throw workflowRejection(
+          'WikiPublicationWorkflowRejected',
+          'input_invalid',
+          'Wiki publication Workflow input is invalid',
+          decoded.success ? undefined : decoded.error,
+        );
       }
       const published = wikiPublishedDatasets(this.env);
       if (published === null) {
-        throw new NonRetryableError('The Wiki Dataset namespace or the Wiki catalog pointer is not bound');
+        throw workflowRejection(
+          'WikiPublicationWorkflowRejected',
+          'binding_missing',
+          'The Wiki Dataset namespace or the Wiki catalog pointer is not bound',
+        );
       }
-      const run = await step.do(TASKS[input.task].step, { retries: RETRIES }, async () => {
+      const name = TASKS[input.task].step;
+      const run = await step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, executionId: event.instanceId }, async () => {
         try {
           return await runWikiPublicationTask(input, published, publishWorkshopWikiCatalog);
         } catch (error) {
@@ -100,7 +124,7 @@ class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unkn
             ? error
             : Object.assign(new NonRetryableError((error as Error).message), { cause: error });
         }
-      });
+      }));
       recordRun(input, run, event);
       return run;
     } catch (error) {
@@ -115,9 +139,9 @@ class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unkn
   }
 }
 
-const InstrumentedWikiPublicationWorkflow = instrumentWorkflowWithSentry(
-  workshopCloudflareWorkflowSentryOptions,
-  WikiPublicationWorkflowBase,
-);
-
-export class WikiPublicationWorkflow extends InstrumentedWikiPublicationWorkflow {}
+/** Each replay of the run is an announced invocation of its own, which a runtime termination may end. */
+export const WikiPublicationWorkflow = workshopWorkflow(WikiPublicationWorkflowBase, {
+  operation: 'run_wiki_publication_workflow',
+  subsystem: 'publication',
+});
+export type WikiPublicationWorkflow = WikiPublicationWorkflowBase;

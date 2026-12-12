@@ -14,7 +14,8 @@ import { QUICK_CHARACTER_NAME_MAX_LENGTH, quickCharacterNameSchema, quickCharact
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 
 import { createWorkshopCharacter } from '../api/create-character';
-import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, type WorkshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
+import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { useOpenCreatedDraft } from '../open-created-draft';
 
 type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
@@ -27,7 +28,7 @@ export function CharacterCreateForm() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<FailureMessage | null>(null);
   const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
-  const [failure, setFailure] = useState<WorkshopAuthoringFailureDetails | null>(null);
+  const [failure, setFailure] = useState<WorkshopFailureDetailsData | null>(null);
   const { openReplayableCreatedDraft } = useOpenCreatedDraft();
   const result = quickCharacterNameSchema.safeParse(name.trim());
   const invalid = touched && !result.success;
@@ -47,7 +48,7 @@ export function CharacterCreateForm() {
       );
     } catch (error) {
       setMessage({ error, fallbackKey: "charactercreateform.aCharacterDraftCouldNotBeCreatedTryAgain" });
-      setFailure(getWorkshopAuthoringFailureDetails(error));
+      setFailure(workshopAuthoringFailureDetails(error, 'authoring_create_character'));
     } finally {
       setPending(false);
     }
@@ -85,7 +86,7 @@ export function CharacterCreateForm() {
         <p>{translateCopy("charactercreateform.nextAddCharacterContentADescriptionAndImagesThen")}</p>
         <div className="c-package-create-form__actions">
           <Button type="submit" size="lg" disabled={pending}>{pending ? translateCopy("charactercreateform.creating") : translateCopy("charactercreateform.startCreating")}</Button>
-          <FeedbackHint label={translateCopy("charactercreateform.characterCreation")} message={renderedMessage}>{failure ? <FailureDetails {...failure} operation="authoring_create_character" /> : null}</FeedbackHint>
+          <FeedbackHint label={translateCopy("charactercreateform.characterCreation")} message={renderedMessage}>{failure ? <FailureDetails {...failure} /> : null}</FeedbackHint>
         </div>
       </div>
     </form>

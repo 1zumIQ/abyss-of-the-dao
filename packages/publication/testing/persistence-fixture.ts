@@ -2,7 +2,7 @@ import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/doma
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { expect } from 'vitest';
-import { sql } from 'drizzle-orm';
+import { notInArray, sql } from 'drizzle-orm';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
 import {
@@ -50,6 +50,23 @@ import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import {
+  shareWorkshopPGliteDatabaseAcrossFile,
+  type WorkshopPGliteFileDatabase,
+} from '@daoyuan/database/testing/workshop/file-database';
+import {
+  seedWorkshopAuthoringDraft,
+  seedWorkshopPackage,
+  seedWorkshopPackageAuditEvent,
+  seedWorkshopProfileUsage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopReviewDecision,
+  seedWorkshopSubmission,
+  seedWorkshopUnpublishedQuotaAllocation,
+  seedWorkshopValidationRun,
+  seedWorkshopValidationSnapshot,
+  seedWorkshopVersionWorkflow,
+} from '@daoyuan/database/testing/workshop/fixtures';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import {
   createDrizzleWorkshopPublicationPersistence,
@@ -65,6 +82,7 @@ import {
 import {
   type SealPublicationBuildRecord,
 } from '@daoyuan/publication/server/persistence';
+import type { PublicationRegistryHandoff } from '@daoyuan/publication/server/registry-handoff';
 import {
   verifyNormalizedPublicationImage,
 } from '@daoyuan/publication/server';
@@ -95,6 +113,18 @@ const ids = {
   regexEntry: '019b1022-8a8e-7a86-96e8-3d458ac38117',
   scriptEntry: '019b1022-8a8e-7a86-96e8-3d458ac38118',
   secondScriptEntry: '019b1022-8a8e-7a86-96e8-3d458ac38119',
+} as const;
+
+/** The rejected Submission the fixture's approved work item revises. */
+const rejectedSourceIds = {
+  workItem: '019b1022-8a8e-7a86-96e8-3d458ac38120',
+  draft: '019b1022-8a8e-7a86-96e8-3d458ac38121',
+  snapshot: '019b1022-8a8e-7a86-96e8-3d458ac38122',
+  validationRun: '019b1022-8a8e-7a86-96e8-3d458ac38123',
+  submission: '019b1022-8a8e-7a86-96e8-3d458ac38124',
+  privateObject: '019b1022-8a8e-7a86-96e8-3d458ac38125',
+  sourceUploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac38126',
+  sourceUploadRequest: '019b1022-8a8e-7a86-96e8-3d458ac38127',
 } as const;
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -805,48 +835,38 @@ async function seedFixtureEntryContentObjects(database: typeof testDatabase.data
 
 async function seedApprovedPublication(): Promise<void> {
   const database = testDatabase.database;
+  const fixtureTime = new Date('2026-07-19T00:00:00Z');
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, public_display_name,
-        public_projection_changed_at, identity_snapshot_observed_at,
-        created_at, updated_at
-      ) values (
-        $1, $2, $3, 'publisher', 'Publisher', 'Publisher',
-        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z',
-        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'
-      )
-    `, [ids.profile, `dsk_v1_${'d'.repeat(64)}`, publisherId]);
-    await database.query(`
-      insert into workshop_profile_usage (profile_id, unpublished_content_bytes)
-      values ($1, $2)
-    `, [ids.profile, canonicalBytes(submissionEnvelope)]);
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id
-      ) values ($1, 'mod', 'snow', $2, $3, $2)
-    `, [ids.packageRecord, ids.profile, publisherId]);
-    await database.query(`
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id
-      ) values ($1, $2, 'approved', $3)
-    `, [ids.workItem, ids.packageRecord, ids.profile]);
-    await database.query(`
-      insert into workshop_authoring_drafts (
-        draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
-        base_content_hash, base_payload_bytes, created_by_profile_id,
-        updated_by_profile_id, frozen_at
-      ) values ($1, $2, $3::jsonb, $4, $5, $4, $5, $6, $6, statement_timestamp())
-    `, [
-      ids.draft,
-      ids.workItem,
-      JSON.stringify(storedDraftEnvelope),
-      canonicalHash(storedDraftEnvelope),
-      canonicalBytes(storedDraftEnvelope),
-      ids.profile,
-    ]);
+    await seedWorkshopPublisherProfile(testDatabase, {
+      profileId: ids.profile,
+      discordSubjectKey: `dsk_v1_${'d'.repeat(64)}`,
+      publisherId,
+      lastKnownUsername: 'publisher',
+      lastKnownDisplayName: 'Publisher',
+      publicDisplayName: 'Publisher',
+      publicProjectionChangedAt: fixtureTime,
+      identitySnapshotObservedAt: fixtureTime,
+      createdAt: fixtureTime,
+      updatedAt: fixtureTime,
+    });
+    await seedWorkshopProfileUsage(testDatabase, {
+      profileId: ids.profile, unpublishedContentBytes: canonicalBytes(submissionEnvelope),
+    });
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: ids.packageRecord, slug: 'snow', ownerProfileId: ids.profile, publisherId,
+    });
+    await seedWorkshopVersionWorkflow(testDatabase, {
+      workItemId: ids.workItem, packageRecordId: ids.packageRecord, status: 'approved', createdByProfileId: ids.profile,
+    });
+    await seedWorkshopAuthoringDraft(testDatabase, {
+      draftId: ids.draft,
+      workItemId: ids.workItem,
+      contentEnvelope: storedDraftEnvelope,
+      contentHash: canonicalHash(storedDraftEnvelope),
+      payloadBytes: canonicalBytes(storedDraftEnvelope),
+      createdByProfileId: ids.profile,
+      frozenAt: sql`statement_timestamp()`,
+    });
     for (const entryIdentity of [ids.entry, ids.regexEntry, ids.scriptEntry, ids.secondScriptEntry]) {
       await database.query(`
         insert into workshop_package_entry_identities (entry_id, package_record_id)
@@ -854,61 +874,38 @@ async function seedApprovedPublication(): Promise<void> {
       `, [entryIdentity, ids.packageRecord]);
     }
     await seedFixtureEntryContentObjects(database);
-    await database.query(`
-      insert into workshop_validation_snapshots (
-        snapshot_id, package_record_id, work_item_id, draft_id, revision,
-        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-        created_by_profile_id
-      ) values ($1, $2, $3, $4, 0, $5, $6, $7::jsonb, $8, $9)
-    `, [
-      ids.snapshot,
-      ids.packageRecord,
-      ids.workItem,
-      ids.draft,
-      storedSnapshotData.sourceDraftHash,
+    await seedWorkshopValidationSnapshot(testDatabase, {
+      snapshotId: ids.snapshot,
+      packageRecordId: ids.packageRecord,
+      workItemId: ids.workItem,
+      draftId: ids.draft,
+      sourceDraftHash: storedSnapshotData.sourceDraftHash,
       snapshotHash,
-      JSON.stringify(snapshotEnvelope),
-      canonicalBytes(snapshotEnvelope),
-      ids.profile,
-    ]);
-    await database.query(`
-      insert into workshop_validation_runs (
-        validation_run_id, snapshot_id, ruleset_version, status,
-        report_envelope, report_hash, error_count, warning_count, info_count,
-        submission_candidate_envelope, submission_content_hash,
-        submission_payload_bytes, created_by_profile_id, started_at, completed_at
-      ) values (
-        $1, $2, $3, 'completed',
-        $4::jsonb, $5, 0, 0, 0,
-        $6::jsonb, $7, $8, $9, statement_timestamp(), statement_timestamp()
-      )
-    `, [
-      ids.validationRun,
-      ids.snapshot,
+      contentEnvelope: snapshotEnvelope,
+      payloadBytes: canonicalBytes(snapshotEnvelope),
+      createdByProfileId: ids.profile,
+    });
+    await seedWorkshopValidationRun(testDatabase, {
+      validationRunId: ids.validationRun,
+      snapshotId: ids.snapshot,
       rulesetVersion,
-      JSON.stringify(reportEnvelope),
+      reportEnvelope,
       reportHash,
-      JSON.stringify(submissionEnvelope),
-      contentHash,
-      canonicalBytes(submissionEnvelope),
-      ids.profile,
-    ]);
-    await database.query(`
-      insert into workshop_submissions (
-        submission_id, package_record_id, package_id, work_item_id,
-        validation_run_id, content_hash, review_queue_summary_envelope,
-        version, submitted_by_profile_id
-      ) values (
-        $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9
-      )
-    `, [
-      ids.submission,
-      ids.packageRecord,
+      submissionCandidateEnvelope: submissionEnvelope,
+      submissionContentHash: contentHash,
+      submissionPayloadBytes: canonicalBytes(submissionEnvelope),
+      createdByProfileId: ids.profile,
+      startedAt: sql`statement_timestamp()`,
+      completedAt: sql`statement_timestamp()`,
+    });
+    await seedWorkshopSubmission(testDatabase, {
+      submissionId: ids.submission,
+      packageRecordId: ids.packageRecord,
       packageId,
-      ids.workItem,
-      ids.validationRun,
+      workItemId: ids.workItem,
+      validationRunId: ids.validationRun,
       contentHash,
-      JSON.stringify({
+      reviewQueueSummaryEnvelope: {
         schemaVersion: 1,
         data: {
           packageId: submissionEnvelope.data.package.id,
@@ -916,53 +913,33 @@ async function seedApprovedPublication(): Promise<void> {
           version: submissionEnvelope.data.package.version,
           displayName: submissionEnvelope.data.package.displayName,
         },
-      }),
-      draft.version,
-      ids.profile,
-    ]);
-    await database.query(`
-      insert into workshop_unpublished_quota_allocations (
-        package_record_id, work_item_id, content_owner_profile_id, content_bytes
-      ) values ($1, $2, $3, $4)
-    `, [
-      ids.packageRecord,
-      ids.workItem,
-      ids.profile,
-      canonicalBytes(submissionEnvelope),
-    ]);
-    await database.query(`
-      insert into workshop_package_audit_events (
-        event_id, package_record_id, event_type, actor_profile_id,
-        details_envelope
-      ) values (
-        $1, $2, 'submission_review_approved', $3, $4::jsonb
-      )
-    `, [
-      ids.decisionAudit,
-      ids.packageRecord,
-      ids.profile,
-      JSON.stringify({
-        schemaVersion: 1,
-        data: { decisionId: ids.decision },
-      }),
-    ]);
-    await database.query(`
-      insert into workshop_review_decisions (
-        decision_id, submission_id, package_record_id, outcome,
-        reviewer_profile_id, reviewer_effective_role, details_envelope,
-        details_hash, audit_event_id
-      ) values (
-        $1, $2, $3, 'approved', $4, 'moderator', $5::jsonb, $6, $7
-      )
-    `, [
-      ids.decision,
-      ids.submission,
-      ids.packageRecord,
-      ids.profile,
-      JSON.stringify(decisionEnvelope),
-      canonicalHash(decisionEnvelope),
-      ids.decisionAudit,
-    ]);
+      },
+      version: draft.version,
+      submittedByProfileId: ids.profile,
+    });
+    await seedWorkshopUnpublishedQuotaAllocation(testDatabase, {
+      packageRecordId: ids.packageRecord,
+      workItemId: ids.workItem,
+      contentOwnerProfileId: ids.profile,
+      contentBytes: canonicalBytes(submissionEnvelope),
+    });
+    await seedWorkshopPackageAuditEvent(testDatabase, {
+      eventId: ids.decisionAudit,
+      packageRecordId: ids.packageRecord,
+      eventType: 'submission_review_approved',
+      actorProfileId: ids.profile,
+      detailsEnvelope: { schemaVersion: 1, data: { decisionId: ids.decision } },
+    });
+    await seedWorkshopReviewDecision(testDatabase, {
+      decisionId: ids.decision,
+      submissionId: ids.submission,
+      packageRecordId: ids.packageRecord,
+      outcome: 'approved',
+      reviewerProfileId: ids.profile,
+      detailsEnvelope: decisionEnvelope,
+      detailsHash: canonicalHash(decisionEnvelope),
+      auditEventId: ids.decisionAudit,
+    });
     await database.query(`
       insert into workshop_release_publications (
         release_publication_id, approval_decision_id, submission_id,
@@ -1135,13 +1112,146 @@ async function seedPublicationAsset(
         submission_id, asset_id, private_object_id, blob_id
       ) values ($1, $2, $3, $4)
     `, [ids.submission, ids.asset, ids.privateObject, facts.metadata.blobId]);
-    await database.query(`
-      insert into workshop_unpublished_private_image_allocations (
-        package_record_id, private_object_id
-      ) values ($1, $2)
-    `, [ids.packageRecord, ids.privateObject]);
   });
   return facts;
+}
+
+/** Copies one fixture row under new identities; seeding only, inside replica writes. */
+async function copyFixtureRow(
+  table: string,
+  keyColumn: string,
+  key: string,
+  overrides: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  await testDatabase.database.query(`
+    insert into ${table}
+    select (jsonb_populate_record(null::${table}, to_jsonb(source) || $2::jsonb)).*
+    from ${table} as source
+    where ${keyColumn} = $1
+  `, [key, JSON.stringify(overrides)]);
+}
+
+/**
+ * Seeds the rejected Submission that the fixture's approved work item
+ * revises, with its own frozen Draft, snapshot and run. Its image is either
+ * the one the revision inherited (`same`) or an earlier image under the same
+ * asset ID that the revision replaced (`changed`). Call after seedPublicationAsset.
+ */
+async function seedRejectedRevisionSource(
+  facts: Awaited<ReturnType<typeof publicationAssetFacts>>,
+  image: 'same' | 'changed',
+): Promise<Readonly<{
+  submissionId: string;
+  draftId: string;
+  privateObjectId: string;
+  metadata: typeof facts.metadata;
+}>> {
+  const source = rejectedSourceIds;
+  const changedSha256 = 'c'.repeat(64);
+  const metadata = image === 'same'
+    ? facts.metadata
+    : {
+        ...facts.metadata,
+        blobId: `sha256:${changedSha256}`,
+        sha256: changedSha256,
+        byteLength: facts.metadata.byteLength + 1,
+      };
+  const privateObjectId = image === 'same' ? ids.privateObject : source.privateObject;
+  const database = testDatabase.database;
+  await withReplicaFixtureWrites(database, async () => {
+    await copyFixtureRow('workshop_package_version_workflows', 'work_item_id', ids.workItem, {
+      work_item_id: source.workItem,
+      status: 'rejected',
+      created_at: '2026-07-18T00:00:00.000Z',
+      updated_at: '2026-07-18T12:00:00.000Z',
+      completed_at: '2026-07-18T12:00:00.000Z',
+    });
+    await copyFixtureRow('workshop_authoring_drafts', 'draft_id', ids.draft, {
+      draft_id: source.draft,
+      work_item_id: source.workItem,
+    });
+    await copyFixtureRow('workshop_validation_snapshots', 'snapshot_id', ids.snapshot, {
+      snapshot_id: source.snapshot,
+      work_item_id: source.workItem,
+      draft_id: source.draft,
+    });
+    await copyFixtureRow('workshop_validation_runs', 'validation_run_id', ids.validationRun, {
+      validation_run_id: source.validationRun,
+      snapshot_id: source.snapshot,
+    });
+    await copyFixtureRow('workshop_submissions', 'submission_id', ids.submission, {
+      submission_id: source.submission,
+      work_item_id: source.workItem,
+      validation_run_id: source.validationRun,
+      submitted_at: '2026-07-18T06:00:00.000Z',
+    });
+    await database.query(`
+      update workshop_package_version_workflows
+      set revised_from_submission_id = $2
+      where work_item_id = $1
+    `, [ids.workItem, source.submission]);
+    if (image === 'changed') {
+      const pathname = `packages/${ids.packageRecord}/drafts/${source.draft}/assets/${source.privateObject}/${changedSha256}.webp`;
+      await copyFixtureRow('workshop_image_upload_intents', 'upload_intent_id', ids.sourceUploadIntent, {
+        upload_intent_id: source.sourceUploadIntent,
+        client_request_id: source.sourceUploadRequest,
+        draft_id: source.draft,
+        private_object_id: source.privateObject,
+        declared_byte_length: metadata.byteLength,
+      });
+      await copyFixtureRow('workshop_private_image_objects', 'private_object_id', ids.privateObject, {
+        private_object_id: source.privateObject,
+        source_upload_intent_id: source.sourceUploadIntent,
+        pathname,
+        blob_url: `https://private.example/${pathname}`,
+        blob_id: metadata.blobId,
+        sha256: metadata.sha256,
+        byte_length: metadata.byteLength,
+        reference_count: 1,
+      });
+      await database.query(`
+        update workshop_profile_usage
+        set unpublished_private_blob_bytes = unpublished_private_blob_bytes + $2
+        where profile_id = $1
+      `, [ids.profile, metadata.byteLength]);
+      // The rejected Submission froze the earlier image under the same asset ID.
+      await database.query(`
+        update workshop_validation_runs
+        set submission_candidate_envelope = jsonb_set(
+          jsonb_set(
+            submission_candidate_envelope,
+            array['data', 'assets', $2, 'blobId'],
+            to_jsonb($3::text)
+          ),
+          array['data', 'assets', $2, 'source'],
+          submission_candidate_envelope #> array['data', 'assets', $2, 'source'] || $4::jsonb
+        )
+        where validation_run_id = $1
+      `, [source.validationRun, facts.assetId, metadata.blobId, JSON.stringify({
+        privateObjectId: source.privateObject,
+        blobId: metadata.blobId,
+        sha256: metadata.sha256,
+        byteLength: metadata.byteLength,
+      })]);
+    } else {
+      await database.query(`
+        update workshop_private_image_objects
+        set reference_count = reference_count + 1
+        where private_object_id = $1
+      `, [ids.privateObject]);
+    }
+    await database.query(`
+      insert into workshop_submission_private_image_references (
+        submission_id, asset_id, private_object_id, blob_id
+      ) values ($1, $2, $3, $4)
+    `, [source.submission, ids.asset, privateObjectId, metadata.blobId]);
+  });
+  return Object.freeze({
+    submissionId: source.submission,
+    draftId: source.draft,
+    privateObjectId,
+    metadata,
+  });
 }
 
 /**
@@ -1265,12 +1375,13 @@ async function seedPackageRelationPublication(): Promise<void> {
   const facts = packageRelationPublicationFacts();
   const database = testDatabase.database;
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at
-      ) values ($1, 'mod', 'frost', $2, $3, $2, '2026-07-18T00:00:00Z')
-    `, [relationTargetPackageRecordId, ids.profile, publisherId]);
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: relationTargetPackageRecordId,
+      slug: 'frost',
+      ownerProfileId: ids.profile,
+      publisherId,
+      firstPublishedAt: new Date('2026-07-18T00:00:00Z'),
+    });
     await database.query(`
       update workshop_validation_snapshots
       set source_draft_hash = $2,
@@ -1463,21 +1574,53 @@ async function recordRegistryReleaseHandoff(
   return null;
 }
 
+/**
+ * Stands in for Registry's side of the handoff stage: a publication counts as
+ * handed off once `accept` names it.
+ */
+function createRegistryHandoffFake() {
+  const requestIds = new Map<string, string>();
+  const handoff: PublicationRegistryHandoff = Object.freeze({
+    notHandedOff: (_transaction, releasePublicationId) => notInArray(
+      releasePublicationId,
+      [...requestIds.keys()],
+    ),
+    readRequestId: async (_transaction, releasePublicationId) => requestIds.get(releasePublicationId) ?? null,
+  });
+  return Object.freeze({
+    handoff,
+    accept(releasePublicationId: string, requestId: string) {
+      requestIds.set(releasePublicationId, requestId);
+    },
+  });
+}
+
+/**
+ * A Registry that has accepted no publication. Pass it by name only where no
+ * Registry request can exist; suites that commit Registry requests pass
+ * Registry's own handoff.
+ */
+const registryWithoutHandoff = createRegistryHandoffFake().handoff;
+
 type StepServiceOptions = Readonly<{
   generatedObjectIds?: readonly string[];
   privateSource?: Readonly<{ pathname: string; bytes: Buffer }>;
   onPrivatePut?: () => void;
   onCryptoResolve?: () => void;
   runTransaction?: typeof inTransaction;
-  persistence?: ReturnType<typeof createDrizzleWorkshopPublicationPersistence>;
-}>;
+}> & (
+  /** The Registry handoff the step service's Publication persistence reads. */
+  | Readonly<{ registryHandoff: PublicationRegistryHandoff; persistence?: never }>
+  /** A persistence already bound to its Registry handoff. */
+  | Readonly<{ persistence: ReturnType<typeof createDrizzleWorkshopPublicationPersistence>; registryHandoff?: never }>
+);
 
 /**
  * Real Publication step service plus its in-memory Blob platform and manifest
  * verifier, so end-to-end tests can read back and independently verify the
  * exact artifact bytes the service published.
  */
-function createObservableStepService(options: StepServiceOptions = {}) {
+function createObservableStepService(options: StepServiceOptions) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const manifestSigner = createEd25519DymodManifestSigner({
     trustDomain: 'preview',
@@ -1492,7 +1635,7 @@ function createObservableStepService(options: StepServiceOptions = {}) {
   const generatedIds = [...(options.generatedObjectIds ?? [ids.artifactObject, ids.build])];
   const blobPlatform = createBlobPlatform(options.privateSource, options.onPrivatePut);
   const services = createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
-    persistence: options.persistence ?? createDrizzleWorkshopPublicationPersistence(),
+    persistence: options.persistence ?? createDrizzleWorkshopPublicationPersistence(options.registryHandoff),
     runTransaction: options.runTransaction ?? inTransaction,
     blobPlatform,
     crypto: { resolve: () => {
@@ -1512,20 +1655,20 @@ function createObservableStepService(options: StepServiceOptions = {}) {
 }
 
 function createStepService(
+  registryHandoff: PublicationRegistryHandoff,
   generatedObjectIds: readonly string[] = [ids.artifactObject, ids.build],
   privateSource?: Readonly<{ pathname: string; bytes: Buffer }>,
   onPrivatePut?: () => void,
   onCryptoResolve?: () => void,
   runTransaction: typeof inTransaction = inTransaction,
-  persistence = createDrizzleWorkshopPublicationPersistence(),
 ) {
   return createObservableStepService({
+    registryHandoff,
     generatedObjectIds,
     privateSource,
     onPrivatePut,
     onCryptoResolve,
     runTransaction,
-    persistence,
   }).services;
 }
 
@@ -1540,13 +1683,15 @@ const sealRecordCaptured = new Error('Publication seal record captured before wr
 
 /** Runs the real zero-image build up to its seal and returns the unwritten record. */
 async function captureZeroImageSealRecord(): Promise<SealPublicationBuildRecord> {
-  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
   let captured: SealPublicationBuildRecord | undefined;
-  const services = createStepService(undefined, undefined, undefined, undefined, inTransaction, {
-    ...persistence,
-    sealBuild: (_transaction, record) => {
-      captured = record;
-      return Promise.reject(sealRecordCaptured);
+  const { services } = createObservableStepService({
+    persistence: {
+      ...persistence,
+      sealBuild: (_transaction, record) => {
+        captured = record;
+        return Promise.reject(sealRecordCaptured);
+      },
     },
   });
   await services.registerAndClaimAttempt(initialPublicationAddress());
@@ -1627,7 +1772,7 @@ function withMaximumAssetInventory(
 
 async function readPublicationStatus(releasePublicationId: string) {
   const result = await inTransaction((transaction) => (
-    createDrizzleWorkshopPublicationPersistence().readStatus(
+    createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).readStatus(
       transaction,
       releasePublicationId,
     )
@@ -1640,7 +1785,7 @@ async function readPublicationStatus(releasePublicationId: string) {
 
 function readPublicationOperations() {
   return inTransaction(transaction => (
-    createDrizzleWorkshopPublicationPersistence().listOperations(transaction, {
+    createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff).listOperations(transaction, {
       allowedPackageTypes: ['mod'],
       query: { packageType: 'all', cursor: null, limit: 1 },
     })
@@ -1667,13 +1812,25 @@ const actor: WorkshopActor = {
   roles: ['moderator'],
 };
 
+let fileDatabase: Pick<WorkshopPGliteFileDatabase, 'reset'> | undefined;
+
+/**
+ * Makes `openPublicationDatabase` reset one engine shared by the calling
+ * file's cases instead of starting one per case. Call it at the file's top
+ * level.
+ */
+export function sharePublicationDatabaseAcrossFile(): void {
+  fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+}
+
 export async function openPublicationDatabase(): Promise<void> {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = fileDatabase ? await fileDatabase.reset() : await createWorkshopPGliteTestDatabase();
   await seedApprovedPublication();
 }
 
 export async function closePublicationDatabase(): Promise<void> {
-  await testDatabase.close();
+  // A shared engine stays open for the next case and closes after the file.
+  if (!fileDatabase) await testDatabase.close();
 }
 
 /** Private bytes of the fixture's Regex/script objects, charged to their uploader. */
@@ -1684,9 +1841,12 @@ export {
   testDatabase,
   fixtureEntryContentBytes,
   seedPublicationAsset,
+  seedRejectedRevisionSource,
   seedCatalogHeavyApprovalPlan,
   seedStoredSharedImage,
   recordRegistryReleaseHandoff,
+  createRegistryHandoffFake,
+  registryWithoutHandoff,
   createStepService,
   createObservableStepService,
   ids,

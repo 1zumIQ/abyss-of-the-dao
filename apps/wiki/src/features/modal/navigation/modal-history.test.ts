@@ -41,7 +41,6 @@ describe('modal navigation storage readers', () => {
       daoyuan_modal_close_to_path: '/changelog',
     };
     for (const [key, raw] of Object.entries(stored)) window.sessionStorage.setItem(key, raw);
-    vi.spyOn(Date, 'now').mockReturnValue(1001);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('Storage quota exceeded', 'QuotaExceededError');
     });
@@ -51,7 +50,7 @@ describe('modal navigation storage readers', () => {
       session: { currentPath: '/characters/2', pathStack: ['/characters/2'] },
     });
     expect(readModalNavigationPendingPath()).toBe('/characters/2');
-    expect(isModalNavigationPendingStale()).toBe(false);
+    expect(isModalNavigationPendingStale(1001)).toBe(false);
     expect(readModalCloseToPath()).toBe('/changelog');
     for (const [key, raw] of Object.entries(stored)) expect(window.sessionStorage.getItem(key)).toBe(raw);
   });

@@ -98,12 +98,16 @@ describe('workspace boundary registries', async () => {
     expect(unhashed).toEqual([]);
   });
 
-  it('holds the Tavern Runtime host-operations entry to its kernel without zod', () => {
+  it('holds the Tavern Runtime host-operations entry to its kernel without zod or Effect', () => {
     expect(full.entryClosures).toContainEqual({
       entryId: 'tavern-runtime.host-operations',
       entryFiles: ['packages/tavern-runtime/src/host-operations/index.ts'],
-      allowedRoots: ['packages/tavern-runtime/src/host-operations', 'packages/monitoring/src/failure-limits.ts'],
-      forbiddenPackages: ['zod'],
+      allowedRoots: [
+        'packages/tavern-runtime/src/host-operations',
+        'packages/effect-kit/src/timer-port.ts',
+        'packages/monitoring/src/failure-limits.ts',
+      ],
+      forbiddenPackages: ['effect', 'zod'],
       declaredBy: 'packages/tavern-runtime',
     });
   });
@@ -131,6 +135,7 @@ const PRESENTATION_WORKSPACES = [
   '@daoyuan/ui',
   '@daoyuan/modal',
   '@daoyuan/term-popover',
+  '@daoyuan/release-presentation',
   '@daoyuan/workshop-client',
   '@daoyuan/workshop-administration',
 ] as const;
@@ -154,6 +159,17 @@ const PRESENTATION_FREE_WORKSPACES = [
   '@daoyuan/wiki-authoring',
   '@daoyuan/workshop-governance',
   '@daoyuan/workshop-observability',
+] as const;
+
+/**
+ * Workspaces that render release content through Release Presentation rather
+ * than Registry, so Registry's index, signing and persistence changes never
+ * rerun their tasks.
+ */
+const REGISTRY_FREE_WORKSPACES = [
+  '@daoyuan/release-presentation',
+  '@daoyuan/review',
+  '@daoyuan/script-review',
 ] as const;
 
 /** Operator tooling: the App manifest contract, the CLI SDK and the CLI. */
@@ -210,6 +226,13 @@ describe('workspace dependency closures', () => {
     expect(
       pathsToExcluded(dirOf(name), PRESENTATION_WORKSPACES),
       `${name} reaches presentation workspaces through these dependency paths`,
+    ).toEqual([]);
+  });
+
+  it.each(REGISTRY_FREE_WORKSPACES)('keeps Registry out of the %s closure', (name) => {
+    expect(
+      pathsToExcluded(dirOf(name), ['@daoyuan/registry']),
+      `${name} reaches Registry through these dependency paths`,
     ).toEqual([]);
   });
 
@@ -436,5 +459,20 @@ describe('App entry derivation', () => {
     expect(() => appImportPath(root, 'apps/app/src/platform/shared.ts')).toThrow(
       'apps/app/src/platform/shared.ts is the target of several imports keys: #app/first, #app/second.',
     );
+  });
+});
+
+describe('workspace dependency versions', () => {
+  it('takes every external dependency version from the root pnpm catalog', () => {
+    const pinned = ['.', ...listWorkspaceDirs(repoRoot)].flatMap((dir) => {
+      const manifest = JSON.parse(readFileSync(path.join(repoRoot, dir, 'package.json'), 'utf8')) as
+        Partial<Record<'dependencies' | 'devDependencies' | 'peerDependencies' | 'optionalDependencies', Record<string, string>>>;
+      return (['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'] as const)
+        .flatMap((field) => Object.entries(manifest[field] ?? {}))
+        .filter(([, version]) => version !== 'catalog:' && !version.startsWith('workspace:'))
+        .map(([name, version]) => `${dir}/package.json ${name}@${version}`);
+    });
+
+    expect(pinned).toEqual([]);
   });
 });

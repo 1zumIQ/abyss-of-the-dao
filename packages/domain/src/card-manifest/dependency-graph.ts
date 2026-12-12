@@ -19,8 +19,23 @@ export function createKnownDependencyGraph(
 }
 
 export function findDependencyCycle(graph: Graph): readonly string[] | null {
-  const [cycle] = alg.findCycles(graph);
-  return cycle ? [...cycle, ...cycle.slice(0, 1)] : null;
+  const [component] = alg.findCycles(graph)
+    .map((ids) => ids.sort())
+    .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+  if (!component) return null;
+
+  // Every vertex of a cyclic SCC has a successor in that SCC. Following
+  // actual edges until the first repeat yields a simple closed path.
+  const members = new Set(component);
+  const positions = new Map<string, number>();
+  const path: string[] = [];
+  let node = component[0];
+  while (!positions.has(node)) {
+    positions.set(node, path.length);
+    path.push(node);
+    node = graph.successors(node)!.sort().find((id) => members.has(id))!;
+  }
+  return [...path.slice(positions.get(node)), node];
 }
 
 export function hasDependencyPath(

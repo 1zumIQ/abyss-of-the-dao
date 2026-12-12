@@ -1,4 +1,9 @@
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+
 import { dpopTokenExchangeErrorCodec } from '@daoyuan/auth/contracts';
+import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
@@ -7,7 +12,7 @@ import {
   type OpeningDirectoryErrorEvidence,
 } from '@daoyuan/domain/opening/bridge';
 import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/domain/opening/directory';
-import { z } from 'zod';
+import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 
 export class OpeningDirectoryBridgeError extends Error {
   constructor(
@@ -19,10 +24,17 @@ export class OpeningDirectoryBridgeError extends Error {
   }
 }
 
+/** How long the bridge waits for one directory read before answering the parent with a timeout. */
+const OPENING_DIRECTORY_LOAD_TIMEOUT_MILLISECONDS = 35_000;
+
+/** A directory read that outlasted its deadline; it never crosses to the parent. */
+class OpeningDirectoryLoadTimedOut extends Data.TaggedError('OpeningDirectoryLoadTimedOut')<{
+  readonly timeoutMs: number;
+}> {}
+
 // The server's correlation header; only a valid UUID crosses to the parent.
 function failureIdOf(headers: Headers): string | undefined {
-  const parsed = z.uuid().safeParse(headers.get('X-Workshop-Failure-Id'));
-  return parsed.success ? parsed.data : undefined;
+  return readFailureIdHeader(headers) ?? undefined;
 }
 
 function retryAfterSeconds(headers: Headers): number | undefined {
@@ -41,6 +53,7 @@ async function readUtf8Response(response: Response, maximumBytes: number): Promi
   if (response.body === null) throw new OpeningDirectoryBridgeError('invalid-directory');
   const length = response.headers.get('content-length');
   if (length !== null && (!/^\d+$/u.test(length) || Number(length) > maximumBytes)) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- cleanup cannot replace the invalid-directory failure thrown below
     void response.body.cancel().catch(() => undefined);
     throw new OpeningDirectoryBridgeError('invalid-directory');
   }
@@ -48,7 +61,7 @@ async function readUtf8Response(response: Response, maximumBytes: number): Promi
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const decode = (bytes?: Uint8Array, stream = false) => {
     try { return decoder.decode(bytes, { stream }); }
-    catch { throw new OpeningDirectoryBridgeError('invalid-directory'); }
+    catch (cause) { throw new OpeningDirectoryBridgeError('invalid-directory', undefined, { cause }); }
   };
   const text: string[] = [];
   let byteLength = 0;
@@ -63,6 +76,7 @@ async function readUtf8Response(response: Response, maximumBytes: number): Promi
     text.push(decode());
     return text.join('');
   } catch (error) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the read's own failure is rethrown below; a failed cancel adds nothing to it
     void reader.cancel().catch(() => undefined);
     throw error;
   } finally { reader.releaseLock(); }
@@ -82,7 +96,8 @@ export async function fetchOpeningDirectory(signal: AbortSignal, fetcher: typeof
       const decoded = openingDirectoryHttpErrorCodec.safeDecodeJson(body);
       if (decoded.success) code = decoded.data.data.code;
       else if (response.status === 403 && isConsumerAuthorizationDenial(body)) code = 'forbidden';
-    } catch { /* A proxy response may have no bounded JSON error body. */ }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a proxy response may have no bounded JSON error body; the status code above stands
+    } catch {}
     const failureId = failureIdOf(response.headers);
     const retryAfter = retryAfterSeconds(response.headers);
     throw new OpeningDirectoryBridgeError(code, {
@@ -101,15 +116,18 @@ export function installOpeningDirectoryBridge(
   frame: Window,
   load: (signal: AbortSignal) => Promise<string> = fetchOpeningDirectory,
   accessError?: OpeningDirectoryErrorCode,
+  /** Runs the read deadline; tests pass a runner with a virtual clock. */
+  { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {},
 ): () => void {
   if (frame.parent === frame) return () => undefined;
+  // The bridge's listener and its current read end with it; each read has
+  // its own nested lifetime, which a newer read or the bridge closes.
+  const lifetime = createLifetime(runner);
   let parentOrigin: string | null = null;
   let activeKey: string | null = null;
-  let controller: AbortController | null = null;
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  let disposed = false;
+  let read: Lifetime | null = null;
   function onMessage(event: MessageEvent<unknown>) {
-    if (disposed || event.source !== frame.parent) return;
+    if (lifetime.closed || event.source !== frame.parent) return;
     let origin: URL;
     try { origin = new URL(event.origin); } catch { return; }
     if (!['https:', 'http:'].includes(origin.protocol) || origin.origin !== event.origin
@@ -121,40 +139,42 @@ export function installOpeningDirectoryBridge(
     if (key === activeKey) return;
     parentOrigin ??= event.origin;
     activeKey = key;
-    controller?.abort();
-    if (timeout !== undefined) clearTimeout(timeout);
-    const requestController = new AbortController();
-    controller = requestController;
-    const signal = requestController.signal;
+    read?.close();
+    const current = lifetime.child();
+    read = current;
     const respond = (data: Parameters<typeof encodeOpeningDirectoryBridgeMessage>[0]) => {
-      if (!disposed && activeKey === key) frame.parent.postMessage(
+      if (!lifetime.closed && activeKey === key) frame.parent.postMessage(
         encodeOpeningDirectoryBridgeMessage(data), origin.origin,
       );
     };
     if (accessError) { respond({ type: 'error', nonce, requestId, code: accessError, reason: 'access-gate' }); return; }
-    timeout = setTimeout(() => {
-      requestController.abort();
-      respond({ type: 'error', nonce, requestId, code: 'unavailable', reason: 'timeout' });
-      if (activeKey === key) activeKey = null;
-    }, 35_000);
-    void load(signal).then((directoryBytes) => {
-      respond({ type: 'result', nonce, requestId, directoryBytes });
-    }).catch((error: unknown) => {
+    // The deadline interrupts the read, which aborts its request and body.
+    current.await(Effect.tryPromise({ try: (signal) => load(signal), catch: (cause) => cause }).pipe(
+      Effect.timeoutOrElse({
+        duration: OPENING_DIRECTORY_LOAD_TIMEOUT_MILLISECONDS,
+        orElse: () => Effect.fail(new OpeningDirectoryLoadTimedOut({ timeoutMs: OPENING_DIRECTORY_LOAD_TIMEOUT_MILLISECONDS })),
+      }),
+      Effect.withSpan('registry.opening-directory-bridge.load'),
+    ), (outcome) => {
+      if (outcome.kind === 'succeeded') {
+        respond({ type: 'result', nonce, requestId, directoryBytes: outcome.value });
+        return;
+      }
+      const { error } = outcome;
       // Only fixed codes and correlation cross to the parent; the error itself stays here.
-      if (error instanceof OpeningDirectoryBridgeError) respond({ type: 'error', nonce, requestId, code: error.code, ...error.evidence });
-      else respond({ type: 'error', nonce, requestId, code: 'unavailable', reason: 'transport' });
-    }).finally(() => {
-      if (activeKey === key && timeout !== undefined) clearTimeout(timeout);
+      if (error instanceof OpeningDirectoryLoadTimedOut) {
+        respond({ type: 'error', nonce, requestId, code: 'unavailable', reason: 'timeout' });
+        if (activeKey === key) activeKey = null;
+      } else if (error instanceof OpeningDirectoryBridgeError) {
+        respond({ type: 'error', nonce, requestId, code: error.code, ...error.evidence });
+      } else {
+        respond({ type: 'error', nonce, requestId, code: 'unavailable', reason: 'transport' });
+      }
     });
   }
-  frame.addEventListener('message', onMessage);
+  lifetime.listen(frame, 'message', onMessage);
   // This announces no identity, credentials or directory content. Subsequent
   // responses use the exact parent origin established by its load request.
   frame.parent.postMessage(encodeOpeningDirectoryBridgeMessage({ type: 'ready' }), '*');
-  return () => {
-    disposed = true;
-    controller?.abort();
-    if (timeout !== undefined) clearTimeout(timeout);
-    frame.removeEventListener('message', onMessage);
-  };
+  return () => { lifetime.close(); };
 }

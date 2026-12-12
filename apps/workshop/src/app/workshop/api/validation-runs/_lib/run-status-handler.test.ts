@@ -25,6 +25,11 @@ vi.mock('@/platform/validation/run-read', () => ({
   readCurrentWorkshopValidationRun: mocks.readValidationRun,
 }));
 
+import {
+  expectPrivateNoStore,
+  workshopRequest,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
+
 import { handleWorkshopValidationRunStatus } from './run-status-handler';
 
 const actor: WorkshopActor = {
@@ -50,8 +55,8 @@ const queuedRun: ValidationRunReadModelV1 = {
   queuedAt: '2026-08-22T00:00:00.000Z',
   canSubmit: false,
 };
-const request = new Request(
-  `https://daoyuan.example/workshop/api/validation-runs/${validationRunId}`,
+const request = workshopRequest(
+  `/workshop/api/validation-runs/${validationRunId}`,
 );
 const params = () => Promise.resolve({ runId: validationRunId });
 
@@ -74,7 +79,7 @@ describe('Workshop Validation run status handler', () => {
     const response = await handleWorkshopValidationRunStatus(request, params());
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(response);
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: projectWorkshopAuthorValidationRunTransport(queuedRun),

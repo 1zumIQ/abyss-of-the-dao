@@ -13,8 +13,10 @@ import {
   type WorkshopTavernEnvironmentV2,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernFailureDiagnostic,
-  workshopTavernFailureDiagnosticSchemaV5,
+  boundWorkshopTavernFailureEvidenceV3,
+  workshopTavernFailureDiagnosticSchemaV6,
   type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernCacheConflictEvidenceV1,
   type WorkshopTavernSnapshotCoverageV2,
   type WorkshopTavernSnapshotUnusableItemV1,
   type WorkshopTavernUnusableRegexV1,
@@ -28,7 +30,7 @@ import {
   type WorkshopTavernObservedScriptV1,
   type TavernHelperScriptObservationReportV1,
 } from '@daoyuan/domain/tavern/helper-script';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
@@ -48,10 +50,11 @@ import { withHostReadDeadline } from '../host-operations/deadline';
 import {
   isMutationConflict,
   readMutationConflict,
+  readMutationConflictCacheEvidence,
   WorkshopTavernHostError,
   type MutationConflict,
 } from '../host-operations/errors';
-import { createHostOperationScope } from '../host-operations/scope';
+import { createHostOperationScope, type HostOperationScope } from '../host-operations/scope';
 import { isHostRecord as isRecord } from '../host-operations/values';
 import {
   diagnoseTavernHostFailure,
@@ -91,6 +94,10 @@ const characterScriptCaptureSchema = z.object({
   // Evidence only: an older bridge omits it, and a shape this reader cannot
   // decode is dropped rather than failing the capture.
   synchronization: characterScriptSynchronizationSchema.optional().catch(undefined),
+  // An older bridge, or one that cannot read Helper's version, omits it.
+  helperIdentifiesCharacter: z.boolean().optional(),
+  // An older bridge omits it; its writer still refuses an unwritable field.
+  containerWritable: z.boolean().optional(),
 });
 /**
  * Bounded owner-bridge request timing attached to a read timeout. Times are
@@ -226,6 +233,20 @@ export type WorkshopTavernCharacterScriptCapture = TavernHelperScriptObservation
   synchronized: boolean;
   /** How the loaded scripts compared with storage; absent from an older owner bridge. */
   synchronization?: CharacterScriptSynchronization;
+  /**
+   * False when the installed Tavern Helper keys character scripts by display
+   * name (before 4.11.0) and another card shares this one's name, so its
+   * save could reach the namesake. Absent when unknown: an older owner
+   * bridge or an unstated Helper version, where the owner's write decides.
+   */
+  helperIdentifiesCharacter?: boolean;
+  /**
+   * False when Helper's character settings field is stored as an entry list,
+   * which a script write would replace together with the character's
+   * variables. Absent from an older owner bridge, where the owner's write
+   * decides.
+   */
+  containerWritable?: boolean;
 }>;
 export type CapturedWorkshopTavernState =
   WorkshopTavernOwnershipScan & Readonly<{
@@ -345,6 +366,16 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     mutation: WorkshopTavernCharacterScriptMutation,
     assertCanSubmit?: () => void,
   ): Promise<void>;
+  /**
+   * Read-only preflight check of the host's active World Info cache against
+   * the captured book. Optional so older owner bridges and test doubles keep
+   * working; the submission guard still checks the cache at write time.
+   */
+  checkWorldbookCache?(
+    name: string,
+    expected: WorkshopTavernWorldbookProjection | null,
+    options?: Readonly<{ signal?: AbortSignal; ifAvailable?: boolean }>,
+  ): Promise<void>;
   /** Current Worldbook saves return `submitted`; final readback confirms them. */
   setWorldbookEntriesEnabled(
     name: string,
@@ -400,7 +431,7 @@ const characterLinksSchema = z.strictObject({
     worldbookNames: z.array(workshopTavernWorldbookNameSchema).max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks),
   })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards * 2),
   complete: z.boolean(),
-  diagnostic: workshopTavernFailureDiagnosticSchemaV5.optional(),
+  diagnostic: workshopTavernFailureDiagnosticSchemaV6.optional(),
 });
 
 function adapterFailureMessage(reason: WorkshopTavernFailureDiagnostic['reason']): string {
@@ -441,17 +472,52 @@ export type WorkshopTavernMutationConflict = MutationConflict;
 export class WorkshopTavernMutationConflictError extends Error {
   /** The comparison that refused it; null when an owner from an older bundle did not name one. */
   readonly conflict: WorkshopTavernMutationConflict | null;
+  /** Bounded Worldbook cache-conflict differences, when the owner reported them. */
+  readonly cacheConflict: WorkshopTavernCacheConflictEvidenceV1 | undefined;
 
-  constructor(options?: ErrorOptions & Readonly<{ conflict?: WorkshopTavernMutationConflict }>) {
+  constructor(options?: ErrorOptions & Readonly<{
+    conflict?: WorkshopTavernMutationConflict;
+  }>) {
     super('Workshop Tavern mutation target changed', options);
     this.name = 'WorkshopTavernMutationConflictError';
     this.conflict = options?.conflict ?? readMutationConflict(options?.cause);
+    const raw = readMutationConflictCacheEvidence(options?.cause);
+    this.cacheConflict = raw === undefined ? undefined : boundWorkshopTavernFailureEvidenceV3({ cacheConflict: raw }).cacheConflict;
   }
 }
 
 type HostFunction = (...args: unknown[]) => unknown;
 
+// Host reply and mutation schemas, built once rather than per call.
+const booleanSchema = z.boolean();
+const nonEmptyStringSchema = z.string().min(1);
+const nonEmptyStringsSchema = z.array(nonEmptyStringSchema);
+const unknownArraySchema = z.array(z.unknown());
+const boundedRawEntriesSchema = z.array(z.unknown())
+  .max(WORKSHOP_TAVERN_READ_LIMITS.entries);
+const characterNameSchema = z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name);
+const worldbookNamesSchema = z.array(z.string())
+  .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames);
+const workshopWorldbookNamesSchema = z.array(workshopTavernWorldbookNameSchema);
+const linkingCharacterIdsSchema = z.array(workshopTavernCharacterIdSchema)
+  .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards);
+const managedOrderIdsSchema = z.array(z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier))
+  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);
+const worldbookEnabledChangesSchema = z.array(z.strictObject({
+  uid: z.number().int().nonnegative().safe(),
+  expectedEnabled: z.boolean(),
+  enabled: z.boolean(),
+})).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);
+const hostFunctionSchema = z.custom<HostFunction>((entry) => typeof entry === 'function');
+const applyWorldbookWritesSchema = z.object({
+  checkWorldbookCache: hostFunctionSchema.optional(),
+  createOrReplaceWorldbook: hostFunctionSchema,
+  setWorkshopWorldbookEntriesEnabled: hostFunctionSchema,
+  rebindWorkshopCharacterWorldbooks: hostFunctionSchema,
+});
+
 type ApplyWorldbookWrites = Readonly<{
+  checkWorldbookCache?: HostFunction;
   createOrReplaceWorldbook: HostFunction;
   setWorkshopWorldbookEntriesEnabled: HostFunction;
   rebindWorkshopCharacterWorldbooks: HostFunction;
@@ -525,11 +591,7 @@ function requireHost(value: unknown): SillyTavernHost {
   ] as const;
   const applyWorldbookWrites = value.applyWorldbookWrites === undefined
     ? undefined
-    : z.object({
-        createOrReplaceWorldbook: z.custom<HostFunction>((entry) => typeof entry === 'function'),
-        setWorkshopWorldbookEntriesEnabled: z.custom<HostFunction>((entry) => typeof entry === 'function'),
-        rebindWorkshopCharacterWorldbooks: z.custom<HostFunction>((entry) => typeof entry === 'function'),
-      }).parse(value.applyWorldbookWrites);
+    : applyWorldbookWritesSchema.parse(value.applyWorldbookWrites);
   return Object.freeze({
     ...(applyWorldbookWrites === undefined ? {} : { applyWorldbookWrites }),
     ...Object.fromEntries(functionNames.map((name) => [name, value[name]])),
@@ -814,7 +876,7 @@ function sameObservedRegex(
   left: WorkshopTavernObservedRegexV1,
   right: WorkshopTavernObservedRegexV1,
 ): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
+  return canonicalJsonEquals(left, right);
 }
 
 function claimsWorkshopIdentity(input: unknown): boolean {
@@ -1005,9 +1067,11 @@ function normalizeCharacterRegexCapture(
 
 async function captureRawCharacterRegexes(
   host: SillyTavernHost,
+  timers: HostTimers,
 ): Promise<WorkshopTavernCharacterRegexCapture> {
   return normalizeCharacterRegexCapture(
     await withDeadline(
+      timers,
       'captureWorkshopCharacterRegexes',
       (signal) => host.captureWorkshopCharacterRegexes({ signal }),
       undefined,
@@ -1031,19 +1095,25 @@ function normalizeCharacterScriptCapture(
     ...(capture.synchronization === undefined
       ? {}
       : { synchronization: Object.freeze({ ...capture.synchronization }) }),
+    ...(capture.helperIdentifiesCharacter === undefined
+      ? {}
+      : { helperIdentifiesCharacter: capture.helperIdentifiesCharacter }),
+    ...(capture.containerWritable === undefined
+      ? {}
+      : { containerWritable: capture.containerWritable }),
   });
 }
 
 async function readRegexCollection(
+  timers: HostTimers,
   hostOperation: 'getWorkshopGlobalRegexes' | 'getWorkshopPresetRegexes',
   operation: () => unknown,
 ): Promise<WorkshopTavernRegexCollection> {
   return withDiagnostic(
     { stage: 'content-projection', field: 'regexes' },
     async () => {
-      const rawRegexes = z.array(z.unknown())
-        .max(WORKSHOP_TAVERN_READ_LIMITS.entries)
-        .parse(await withDeadline(hostOperation, operation));
+      const rawRegexes = boundedRawEntriesSchema
+        .parse(await withDeadline(timers, hostOperation, operation));
       const regexes: WorkshopTavernObservedRegexV1[] = [];
       const unusableItems: WorkshopTavernUnusableRegexV1[] = [];
       projectHostItems(rawRegexes, {
@@ -1065,10 +1135,11 @@ async function readRegexCollection(
 
 async function readRegexExecution(
   host: SillyTavernHost,
+  timers: HostTimers,
 ): Promise<WorkshopTavernEnvironmentV2['regexExecution']> {
   try {
     return workshopTavernEnvironmentSchemaV2.shape.regexExecution.unwrap()
-      .parse(await withDeadline('captureWorkshopRegexExecution', () => host.captureWorkshopRegexExecution()));
+      .parse(await withDeadline(timers, 'captureWorkshopRegexExecution', () => host.captureWorkshopRegexExecution()));
   } catch {
     return null;
   }
@@ -1077,12 +1148,13 @@ async function readRegexExecution(
 /** Unknown, never off, when the bridge or Helper cannot state the switch. */
 async function readScriptExecution(
   host: SillyTavernHost,
+  timers: HostTimers,
 ): Promise<WorkshopTavernEnvironmentV2['scriptExecution']> {
   const capture = host.captureWorkshopScriptExecution;
   if (capture === undefined) return null;
   try {
     return workshopTavernEnvironmentSchemaV2.shape.scriptExecution.unwrap()
-      .parse(await withDeadline('captureWorkshopScriptExecution', () => capture()));
+      .parse(await withDeadline(timers, 'captureWorkshopScriptExecution', () => capture()));
   } catch {
     return null;
   }
@@ -1173,17 +1245,29 @@ function toRawCharacterRegex(
 }
 
 /**
- * Bounds the caller's wait. A read operation may forward the signal so the
- * owner can release this caller's interest when the deadline expires; mutation
- * wrappers ignore it, so an expired wait never cancels a write.
+ * Effect Kit's `TimerPort`, named through the host-operations kernel that this
+ * area depends on. `undefined` keeps the kernel's default, the system clock.
+ */
+type HostTimers = HostOperationScope['timers'] | undefined;
+
+/**
+ * Bounds the caller's wait on `timers`. A read operation may forward the
+ * signal so the owner can release this caller's interest when the deadline
+ * expires; mutation wrappers ignore it, so an expired wait never cancels a write.
  */
 async function withDeadline<Value>(
-  hostOperation: keyof SillyTavernHost,
+  timers: HostTimers,
+  hostOperation: keyof SillyTavernHost | keyof ApplyWorldbookWrites,
   operation: (signal: AbortSignal) => PromiseLike<Value> | Value,
   worldbookName?: string,
   describeReads?: HostFunction,
+  externalSignal?: AbortSignal,
 ): Promise<Value> {
-  const wait = createHostOperationScope({ operation: hostOperation });
+  const wait = createHostOperationScope({
+    operation: hostOperation,
+    ...(timers === undefined ? {} : { timers }),
+    ...(externalSignal === undefined ? {} : { signal: externalSignal }),
+  });
   try {
     return await withHostReadDeadline(wait, {
       hostOperation,
@@ -1219,7 +1303,10 @@ async function withDiagnostic<Value>(
     if (error instanceof WorkshopTavernAdapterError || error instanceof WorkshopTavernMutationConflictError) {
       throw error;
     }
-    if (diagnostic.stage === 'apply-write' && isMutationConflict(error)) {
+    if (
+      (diagnostic.stage === 'apply-write' || diagnostic.stage === 'apply-preflight')
+      && isMutationConflict(error)
+    ) {
       throw new WorkshopTavernMutationConflictError({ cause: error });
     }
     const submission = workshopTavernMutationNotSubmittedSchema.safeParse(error).success ? 'not-submitted' : 'unknown';
@@ -1280,13 +1367,15 @@ function mayClaimCharacter(controls: readonly ControlEntryScan[], characterId: s
  */
 async function readOwnershipControls(
   host: SillyTavernHost,
+  timers: HostTimers,
   name: string,
   hostCache: boolean,
 ): Promise<Readonly<{ rawControls: unknown[]; controls: ControlEntryScan[] }>> {
   const rawEntries = await withDiagnostic(
     { stage: 'ownership-scan', field: 'worldbook-control-entry' },
-    async () => z.array(z.unknown()).parse(
+    async () => unknownArraySchema.parse(
       await withDeadline(
+        timers,
         'getWorldbook',
         (signal) => host.getWorldbook(name, {
           scope: 'ownership',
@@ -1306,6 +1395,7 @@ async function readOwnershipControls(
 /** The current card, its bindings and every Worldbook name, read together. */
 async function readCharacterWorldbooks(
   host: SillyTavernHost,
+  timers: HostTimers,
   getCurrentCharacterId: () => Promise<string>,
 ): Promise<Readonly<{
   characterId: string;
@@ -1322,14 +1412,15 @@ async function readCharacterWorldbooks(
     getCurrentCharacterId(),
     withDiagnostic(
       { stage: 'character-session', field: 'card-name' },
-      async () => z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name).parse(
-        await withDeadline('getCurrentCharacterName', () => host.getCurrentCharacterName()),
+      async () => characterNameSchema.parse(
+        await withDeadline(timers, 'getCurrentCharacterName', () => host.getCurrentCharacterName()),
       ),
     ),
     withDiagnostic(
       { stage: 'ownership-scan', field: 'worldbook-bindings' },
       async () => workshopTavernCharacterBindingsSchema.parse(
         withDistinctAdditionalBindings(await withDeadline(
+          timers,
           'getCharWorldbookNames',
           (signal) => host.getCharWorldbookNames('current', { signal }),
           undefined,
@@ -1339,9 +1430,9 @@ async function readCharacterWorldbooks(
     ),
     withDiagnostic(
       { stage: 'ownership-scan', field: 'worldbook-names' },
-      async () => z.array(z.string())
-        .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames)
+      async () => worldbookNamesSchema
         .parse(await withDeadline(
+          timers,
           'getWorldbookNames',
           (signal) => host.getWorldbookNames({ signal }),
           undefined,
@@ -1354,6 +1445,7 @@ async function readCharacterWorldbooks(
 
 function createReadAdapter(
   host: SillyTavernHost,
+  timers: HostTimers,
   close: () => void = () => undefined,
   freshness: WorkshopTavernReadFreshness = 'durable',
 ): ReadAdapter {
@@ -1364,7 +1456,7 @@ function createReadAdapter(
       return withDiagnostic(
         { stage: 'character-session', field: 'character-id' },
         async () => workshopTavernCharacterIdSchema.parse(
-          await withDeadline('getCurrentCharacterId', () => host.getCurrentCharacterId()),
+          await withDeadline(timers, 'getCurrentCharacterId', () => host.getCurrentCharacterId()),
         ),
       );
     },
@@ -1375,7 +1467,7 @@ function createReadAdapter(
         cardName,
         bindings,
         names,
-      } = await readCharacterWorldbooks(host, () => this.getCurrentCharacterId());
+      } = await readCharacterWorldbooks(host, timers, () => this.getCurrentCharacterId());
       const uniqueNames = [...new Set(names)];
       if (bindings.additional.some((name) => (
         name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
@@ -1389,7 +1481,7 @@ function createReadAdapter(
       }
       const candidateNames = await withDiagnostic(
         { stage: 'ownership-scan', field: 'worldbook-names' },
-        async () => z.array(workshopTavernWorldbookNameSchema).parse(uniqueNames.filter((name) => (
+        async () => workshopWorldbookNamesSchema.parse(uniqueNames.filter((name) => (
           name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
         ))),
       );
@@ -1414,7 +1506,7 @@ function createReadAdapter(
         const batch = await Promise.allSettled(candidateNames
           .slice(offset, offset + OWNERSHIP_READ_CONCURRENCY)
           .map(async (name) => {
-            const readControls = (hostCache: boolean) => readOwnershipControls(host, name, hostCache);
+            const readControls = (hostCache: boolean) => readOwnershipControls(host, timers, name, hostCache);
             // A session preview may take an unbound book from the host cache.
             // Bound books are content targets, and any possible claim on this
             // character is read from persistence before it can count.
@@ -1471,6 +1563,7 @@ function createReadAdapter(
     async scanInstallations(): Promise<WorkshopTavernInstallationScan> {
       const { characterId, cardName, bindings, names } = await readCharacterWorldbooks(
         host,
+        timers,
         () => this.getCurrentCharacterId(),
       );
       const linked = new Set([bindings.primary, ...bindings.additional]);
@@ -1494,7 +1587,7 @@ function createReadAdapter(
         offset += batchNames.length;
         // Every book in a batch settles; one failure is that book's row.
         const batch = await Promise.allSettled(
-          batchNames.map((name) => readOwnershipControls(host, name, false)),
+          batchNames.map((name) => readOwnershipControls(host, timers, name, false)),
         );
         batch.forEach((result, index) => {
           const name = batchNames[index]!;
@@ -1548,10 +1641,10 @@ function createReadAdapter(
               'SillyTavern character links are unavailable',
             );
           }
-          const requested = z.array(workshopTavernCharacterIdSchema)
-            .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards)
+          const requested = linkingCharacterIdsSchema
             .parse([...new Set(characterIds)]);
           return characterLinksSchema.parse(await withDeadline(
+            timers,
             'describeWorkshopCharacterLinks',
             (signal) => describe({ characterIds: requested, signal }),
           ));
@@ -1570,6 +1663,7 @@ function createReadAdapter(
           const snapshot = normalizeWorldbookSnapshot(
             parsedName,
             await withDeadline(
+              timers,
               'readWorkshopWorldbookSnapshot',
               (signal) => host.readWorkshopWorldbookSnapshot(parsedName as never, { signal }),
               parsedName,
@@ -1589,7 +1683,7 @@ function createReadAdapter(
     async captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture> {
       return withDiagnostic(
         { stage: 'content-projection', field: 'character-regex' },
-        async () => captureRawCharacterRegexes(host),
+        async () => captureRawCharacterRegexes(host, timers),
       );
     },
 
@@ -1603,6 +1697,7 @@ function createReadAdapter(
       return withDiagnostic(
         { stage: 'content-projection', field: 'character-scripts' },
         async () => normalizeCharacterScriptCapture(await withDeadline(
+          timers,
           'captureWorkshopCharacterScripts',
           (signal) => capture({ signal }),
           undefined,
@@ -1613,6 +1708,7 @@ function createReadAdapter(
 
     async readGlobalRegexes(): Promise<WorkshopTavernRegexCollection> {
       return readRegexCollection(
+        timers,
         'getWorkshopGlobalRegexes',
         () => host.getWorkshopGlobalRegexes(),
       );
@@ -1620,6 +1716,7 @@ function createReadAdapter(
 
     async readPresetRegexes(): Promise<WorkshopTavernRegexCollection> {
       return readRegexCollection(
+        timers,
         'getWorkshopPresetRegexes',
         () => host.getWorkshopPresetRegexes(),
       );
@@ -1627,8 +1724,8 @@ function createReadAdapter(
 
     async readEnvironment(): Promise<EnvironmentCapture> {
       const [regexExecution, scriptExecution] = await Promise.all([
-        readRegexExecution(host),
-        readScriptExecution(host),
+        readRegexExecution(host, timers),
+        readScriptExecution(host, timers),
       ]);
       return Object.freeze({
         environment: workshopTavernEnvironmentSchemaV2.parse({
@@ -1650,9 +1747,13 @@ function createReadAdapter(
 
 export function createSillyTavernWorkshopAdapter(
   source: unknown,
+  { timers }: Readonly<{
+    /** The clock of every host read deadline; tests pass virtual timers. Defaults to the system's. */
+    timers?: HostOperationScope['timers'];
+  }> = {},
 ): WorkshopTavernAdapter {
   const host = requireHost(source);
-  const reader = createReadAdapter(host);
+  const reader = createReadAdapter(host, timers);
 
   // Both maintenance operations use the same captured file identity. Their
   // owners reread that file before applying the detach or deletion.
@@ -1727,9 +1828,10 @@ export function createSillyTavernWorkshopAdapter(
           && typeof scope.describeWorkshopCharacterLinks === 'function'
           ? { describeWorkshopCharacterLinks: scope.describeWorkshopCharacterLinks as HostFunction }
           : {}),
-      }, () => {
+      }, timers, () => {
         try {
           close?.call(scope);
+          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Closing aborts the scope's remaining reads after the capture settled; a bridge that cannot close leaves only reads its own deadlines end.
         } catch {
           // Cleanup cannot replace the capture's own result.
         }
@@ -1789,7 +1891,7 @@ export function createSillyTavernWorkshopAdapter(
                 expectedScriptName: target.expected.scriptName,
                 expected: target.raw,
                 mode: 'merge' as const,
-                fields: { disabled: !z.boolean().parse(update.enabled) },
+                fields: { disabled: !booleanSchema.parse(update.enabled) },
               };
             }
             const regex = workshopTavernObservedRegexSchemaV1.parse(update.regex);
@@ -1813,8 +1915,7 @@ export function createSillyTavernWorkshopAdapter(
               fields: toRawCharacterRegex(regex),
             };
           });
-          const managedOrderIds = z.array(z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier))
-            .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+          const managedOrderIds = managedOrderIdsSchema
             .parse(mutation.managedOrderIds);
           await host.mutateWorkshopCharacterRegexes({
             target: characterRegexTargetSchema.parse(mutation.target),
@@ -1845,14 +1946,14 @@ export function createSillyTavernWorkshopAdapter(
           const capture = characterScriptCaptureSchema.shape.rawTrees.parse(
             mutation.expectedRawTrees,
           );
-          const removals = z.array(z.string().min(1)).parse(mutation.removals);
+          const removals = nonEmptyStringsSchema.parse(mutation.removals);
           const updates = mutation.updates.map((update) => (
             update.kind === 'enabled'
-              ? { id: z.string().min(1).parse(update.id), mode: 'enabled' as const, enabled: z.boolean().parse(update.enabled) }
+              ? { id: nonEmptyStringSchema.parse(update.id), mode: 'enabled' as const, enabled: booleanSchema.parse(update.enabled) }
               : {
                   id: update.script.id,
                   mode: 'replace' as const,
-                  existing: z.boolean().parse(update.existing),
+                  existing: booleanSchema.parse(update.existing),
                   fields: toRawCharacterScript(update.script),
                 }
           ));
@@ -1866,6 +1967,21 @@ export function createSillyTavernWorkshopAdapter(
       );
     },
 
+    async checkWorldbookCache(name, expected, options): Promise<void> {
+      const check = host.applyWorldbookWrites?.checkWorldbookCache;
+      if (check === undefined) return;
+      const parsedName = workshopTavernWorldbookNameSchema.parse(name);
+      if (expected !== null && expected.name !== parsedName) {
+        throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
+      }
+      await withDiagnostic(
+        { stage: 'apply-preflight', field: 'worldbook' },
+        () => withDeadline(timers, 'checkWorldbookCache', (signal) => check(parsedName, expected?.rawFingerprint ?? null, {
+          signal, ...(options?.ifAvailable ? { ifAvailable: true } : {}),
+        }), parsedName, undefined, options?.signal),
+      );
+    },
+
     async setWorldbookEntriesEnabled(
       name: string,
       changes: readonly WorkshopTavernWorldbookEnabledChange[],
@@ -1875,11 +1991,7 @@ export function createSillyTavernWorkshopAdapter(
       if (expected !== undefined && expected.name !== name) {
         throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
       }
-      const parsedChanges = z.array(z.strictObject({
-        uid: z.number().int().nonnegative().safe(),
-        expectedEnabled: z.boolean(),
-        enabled: z.boolean(),
-      })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).parse(changes);
+      const parsedChanges = worldbookEnabledChangesSchema.parse(changes);
       const applyWrites = expected === undefined ? undefined : host.applyWorldbookWrites;
       await withDiagnostic(
         { stage: 'apply-write', field: 'worldbook-entry' },

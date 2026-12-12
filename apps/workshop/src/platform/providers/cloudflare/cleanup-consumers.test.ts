@@ -113,6 +113,22 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     }]);
   });
 
+  it('reports a tagged failure by its own kind and reason instead of a generic one', async () => {
+    const contexts: WorkshopFailureContext[] = [];
+    installWorkshopFailureReporter((_error, context) => { contexts.push(context); });
+    const redelivered = queueMessage(assetGcMessageCodec.encode({
+      outboxId: ids.outbox,
+      privateObjectId: ids.privateObject,
+    }), 1);
+    const failure = Object.assign(new Error('lease lost'), { _tag: 'CleanupLeaseLost', reason: 'lease_expired' });
+
+    await handleAssetGcBatch(queueBatch('gc', [redelivered.message]), () => assetService({
+      runGcCleanup: async () => { throw failure; },
+    }));
+
+    expect(contexts[0]?.errorProjection).toMatchObject({ kind: 'CleanupLeaseLost', reason: 'lease_expired', phase: 'cleanup_run' });
+  });
+
   it('reports the provider failure behind a retryable private image GC', async () => {
     const reports: Array<Readonly<{ error: unknown; context: WorkshopFailureContext }>> = [];
     installWorkshopFailureReporter((error, context) => { reports.push({ error, context }); });
@@ -176,6 +192,24 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       [ids.uploadIntent, 'queue_handoff'],
     ]);
     expect(notDue.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
+  });
+
+  it('names an undecodable message by its own kind and reason and keeps the decoder issues', async () => {
+    const reports: Array<Readonly<{ error: unknown; context: WorkshopFailureContext }>> = [];
+    installWorkshopFailureReporter((error, context) => { reports.push({ error, context }); });
+    const poison = queueMessage({ schemaVersion: 1, data: { outboxId: 'invalid' } });
+
+    await handlePublicationCleanupBatch(queueBatch('publication', [poison.message]), () => {
+      throw new Error('a message that does not decode reaches no service');
+    });
+
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.context).toMatchObject({
+      operation: 'consume_publication_cleanup',
+      errorProjection: { kind: 'CleanupQueueMessageRejected', reason: 'message_invalid', phase: 'decode_message' },
+    });
+    expect(reports[0]?.error).toMatchObject({ cause: { name: 'ZodError' } });
+    expect(poison.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
   });
 
   it('rounds and clamps authoritative retry times to the Queue delay range', () => {

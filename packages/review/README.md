@@ -1,14 +1,6 @@
 # @daoyuan/review
 
-Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
-
-## Owned capability
-
-review contracts and feedback, the review diff and content-diff baseline reads; server queue and submission reads, reviewer presence, asset previews, the atomic decision and publication admission and reviewer publication reads; queue, submission, decision and publication views with their route builders
-
-## Explicit entry examples
-
-`/domain`, `/domain/*`, `/content-diff`, `/content-diff/*`, `/server/*`, `/ui/*`, `/ui/client/*`, `/ui/data/*`, `/ui/routes`
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
 ## Wire lineages
 

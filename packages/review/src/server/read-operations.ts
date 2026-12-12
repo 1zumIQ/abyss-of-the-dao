@@ -26,10 +26,9 @@ import type {
   WorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server/catalog';
 
-import { createReviewDiff, createReviewDiffMetadata } from '@daoyuan/review/content-diff';
-import {
-  createDrizzleWorkshopContentDiffBaselinePort,
-} from '@daoyuan/review/content-diff/drizzle-baseline';
+import { createReviewDiff, createReviewDiffMetadata } from '@daoyuan/domain/content-diff/computation';
+
+import { createDrizzleWorkshopContentDiffBaselinePort } from './drizzle-baseline';
 
 import {
   resolveSubmissionPublicationCandidate,

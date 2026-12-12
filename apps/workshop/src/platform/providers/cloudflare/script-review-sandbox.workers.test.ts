@@ -1,19 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+
 import {
   openWorkshopScriptReviewSandbox,
   WorkshopScriptReviewSandbox,
+  WorkshopScriptReviewSandboxBase,
 } from './script-review-sandbox';
 import { WorkshopScriptReviewOutbound } from './agent-sandbox';
 
 const mocks = vi.hoisted(() => ({ report: vi.fn() }));
 
-vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
+vi.mock('@daoyuan/workshop-observability/server/reporter', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-observability/server/reporter')>(),
   reportWorkshopFailure: mocks.report,
 }));
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -55,8 +58,12 @@ function stageContainer(output: (signal: AbortSignal) => Promise<typeof exited> 
   });
 }
 
-function sandboxWith(container: unknown) {
-  return new WorkshopScriptReviewSandbox({ container, id: { name: `${attemptId}/original_scan` } } as never, {} as never);
+function sandboxWith(container: unknown, test?: TestRunner) {
+  const ctx = { container, id: { name: `${attemptId}/original_scan` }, waitUntil: () => undefined } as never;
+  // The deployed class runs on the live clock; a test that moves time drives the class itself.
+  return test === undefined
+    ? new WorkshopScriptReviewSandbox(ctx, {} as never)
+    : new WorkshopScriptReviewSandboxBase(ctx, {} as never, { runner: test.runner });
 }
 
 it('runs each job in one offline container that it starts once', async () => {
@@ -92,20 +99,28 @@ it('reports a missing container runtime as unavailable', async () => {
 });
 
 it('kills a job past its deadline and reports the timeout', async () => {
+  const test = makeTestRunner();
   const { container } = stageContainer((signal) => new Promise((_resolve, reject) => {
     signal.addEventListener('abort', () => reject(signal.reason));
   }));
 
-  await expect(sandboxWith(container).run(job, 10)).resolves.toEqual({ kind: 'timed_out' });
+  const pending = sandboxWith(container, test).run(job, 10_000);
+  await vi.waitFor(() => expect(container.setInactivityTimeout).toHaveBeenCalled());
+  await test.advance('10 seconds');
+
+  await expect(pending).resolves.toEqual({ kind: 'timed_out' });
+  await test.dispose();
 });
 
 it('never aborts a runner after it exited', async () => {
-  vi.useFakeTimers();
+  const test = makeTestRunner();
   const { container, execs } = stageContainer();
 
-  await expect(sandboxWith(container).run(job, 60_000)).resolves.toMatchObject({ kind: 'exited' });
-  vi.advanceTimersByTime(60_000);
+  await expect(sandboxWith(container, test).run(job, 60_000)).resolves.toMatchObject({ kind: 'exited' });
+  await test.advance('60 seconds');
+
   expect(execs[0]!.options.signal!.aborted).toBe(false);
+  await test.dispose();
 });
 
 it('opens one instance per attempt stage and reports a failed release without failing the stage', async () => {
@@ -146,22 +161,29 @@ function commandContainer(run: (argv: string[]) => Readonly<{
   });
 }
 
-function agentSandbox(container: unknown, objects: Readonly<Record<string, string>> = {}, id = attemptId) {
+function agentSandbox(
+  container: unknown,
+  objects: Readonly<Record<string, string>> = {},
+  id = attemptId,
+  test?: TestRunner,
+) {
   const outbound = vi.fn(() => ({ fetch: vi.fn() }));
   const bucket = {
     get: async (key: string) => (objects[key] === undefined
       ? null
       : { body: new Blob([objects[key]!]).stream() }),
   };
-  const sandbox = new WorkshopScriptReviewSandbox(
-    {
-      container,
-      exports: { WorkshopScriptReviewOutbound: outbound },
-      id: { name: `${id}/agent` },
-      blockConcurrencyWhile: (run: () => Promise<void>) => run(),
-    } as never,
-    { WORKSHOP_PRIVATE_OBJECTS: bucket } as never,
-  );
+  const ctx = {
+    container,
+    exports: { WorkshopScriptReviewOutbound: outbound },
+    id: { name: `${id}/agent` },
+    blockConcurrencyWhile: (run: () => Promise<void>) => run(),
+    waitUntil: () => undefined,
+  } as never;
+  const env = { WORKSHOP_PRIVATE_OBJECTS: bucket } as never;
+  const sandbox = test === undefined
+    ? new WorkshopScriptReviewSandbox(ctx, env)
+    : new WorkshopScriptReviewSandboxBase(ctx, env, { runner: test.runner });
   return { sandbox, outbound };
 }
 
@@ -198,11 +220,13 @@ it('reports a missing container runtime and fails a setup that cannot finish', a
   await expect(agentSandbox(undefined).sandbox.startCheckout(checkout)).resolves.toBe(false);
 
   const missing = commandContainer();
-  await expect(agentSandbox(missing.container).sandbox.startCheckout(checkout)).rejects.toThrow('archive');
+  await expect(agentSandbox(missing.container).sandbox.startCheckout(checkout))
+    .rejects.toMatchObject({ _tag: 'SandboxUnavailable', reason: 'archive_missing', revision });
 
   const failing = commandContainer(() => ({ chunks: ['pnpm: no lockfile'], exitCode: 1 }));
   const { sandbox } = agentSandbox(failing.container);
-  await expect(sandbox.bootstrapCheckout()).rejects.toThrow('exited with 1: pnpm: no lockfile');
+  await expect(sandbox.bootstrapCheckout())
+    .rejects.toMatchObject({ _tag: 'SandboxSetupFailed', reason: 'exited', step: 'bootstrap', exitCode: 1 });
 });
 
 it('writes a material with its path as an argument, so a path never reaches the shell as code', async () => {
@@ -267,13 +291,17 @@ it.each([
 });
 
 it('kills a command that outlives its deadline and keeps what it printed', async () => {
-  vi.useFakeTimers();
+  const test = makeTestRunner();
   const { container, execs } = commandContainer(() => ({ chunks: ['partial'], hang: true }));
-  const { sandbox } = agentSandbox(container);
+  const { sandbox } = agentSandbox(container, {}, attemptId, test);
   const pending = sandbox.runCommand({ command: 'sleep 999', timeoutSeconds: 1 });
-  await vi.advanceTimersByTimeAsync(11_000);
+  await vi.waitFor(() => expect(execs).toHaveLength(1));
+
+  await test.advance('11 seconds');
+
   await expect(pending).resolves.toEqual({ kind: 'timed_out', output: 'partial', truncated: false });
   expect(execs[0]!.options.signal!.aborted).toBe(true);
+  await test.dispose();
 });
 
 it('says when the container is gone rather than starting an empty one', async () => {
@@ -291,7 +319,7 @@ it('says when the container is gone rather than starting an empty one', async ()
 describe('the Agent sandbox outbound policy', () => {
   function outbound(id = attemptId) {
     return new WorkshopScriptReviewOutbound(
-      { props: { attemptId: id, allow: ['registry.npmjs.org'] } } as never,
+      { props: { attemptId: id, allow: ['registry.npmjs.org'] }, waitUntil: () => undefined } as never,
       {} as never,
     );
   }

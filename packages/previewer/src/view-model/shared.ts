@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
-import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import {
+  pinnedRegistryLookupV1,
+  type VerifiedPinnedRegistryIndexV1,
+} from '@daoyuan/previewer/domain/pinned-registry';
 
 export type LocalPreviewViewModelNodeKindV1 = 'component' | 'package';
 
@@ -45,22 +48,21 @@ export function localPreviewViewModelNodeLabel(
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): LocalPreviewViewModelNodeLabelV1 {
   if (kind === 'component') {
-    const manifests = index?.current.cardManifests ?? [];
+    const lookup = index ? pinnedRegistryLookupV1(index) : null;
     const manifest = version === null
-      ? [...manifests].reverse().find(({ components }) => (
-          components.some(({ id }) => id === ownerId)
-        ))
-      : manifests.find(({ coreVersion }) => coreVersion === version);
-    const name = manifest?.components.find(({ id }) => id === ownerId)?.displayName;
+      ? lookup?.latestManifestWithComponent(ownerId)
+      : lookup?.manifest(version);
+    const name = manifest && lookup?.component(manifest, ownerId)?.displayName;
     return name === undefined
       ? { kind: 'unrecognized', subject: 'component' }
       : { kind: 'named', name };
   }
-  const pkg = index?.current.packages.find(({ packageId }) => packageId === ownerId);
+  const lookup = index ? pinnedRegistryLookupV1(index) : null;
+  const pkg = lookup?.registryPackage(ownerId);
   const release = pkg?.availability === 'available'
     ? version === null
       ? pkg.releases[0]
-      : pkg.releases.find(({ version: releaseVersion }) => releaseVersion === version)
+      : lookup?.release(pkg, version)
     : undefined;
   return release
     ? { kind: 'named', name: release.displayName }

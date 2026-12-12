@@ -2,7 +2,10 @@ import 'server-only';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
-import type { WorkshopPublicationPersistence } from './persistence';
+import type {
+  RecordPublicationFailureRecord,
+  WorkshopPublicationPersistence,
+} from './persistence';
 import {
   claimAttempt,
   listOperations,
@@ -30,9 +33,11 @@ import {
 } from './drizzle-persistence/finalization-read';
 import { finalizeReleasePostCas } from './drizzle-persistence/release-finalization';
 import { readStatementTimestamp } from './drizzle-persistence/shared';
+import type { PublicationRegistryHandoff } from './registry-handoff';
 
-export function createDrizzleWorkshopPublicationPersistence():
-WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
+export function createDrizzleWorkshopPublicationPersistence(
+  registryHandoff: PublicationRegistryHandoff,
+): WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     readStatementTimestamp,
     readStatus,
@@ -52,6 +57,9 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     lockFinalization,
     relockFinalization,
     finalizeReleasePostCas,
-    recordFailure,
+    recordFailure: (
+      transaction: WorkshopDatabaseTransaction,
+      record: RecordPublicationFailureRecord,
+    ) => recordFailure(transaction, record, registryHandoff),
   });
 }

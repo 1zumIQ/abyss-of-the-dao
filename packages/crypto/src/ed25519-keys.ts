@@ -1,3 +1,5 @@
+import { bytesToHex, isBytes } from '@noble/hashes/utils.js';
+
 import { CryptoOperationError, operationFailure, type CryptoOperation } from '@daoyuan/crypto/errors';
 
 // JavaScript-managed keys for runtimes without native key operations. The private key is ordinary
@@ -48,18 +50,35 @@ export async function signEd25519(privateKey: Uint8Array, bytes: Uint8Array): Pr
   }
 }
 
+const strictPublicKeys = new Map<string, boolean>();
+const MAX_CACHED_KEYS = 2048;
+
+function isPrimeOrderKey(ed25519: Ed25519, bytes: Uint8Array): boolean {
+  let point;
+  try {
+    point = ed25519.Point.fromBytes(bytes, false);
+  } catch {
+    return false;
+  }
+  return !point.isSmallOrder() && point.isTorsionFree();
+}
+
 /** Canonical and prime-order only; native engines disagree about small-order keys. */
 export async function isStrictEd25519PublicKey(publicKey: Uint8Array): Promise<boolean> {
   const ed25519 = await loadEd25519('import-key');
   try {
-    if (publicKey.byteLength !== 32) return false;
-    let point;
-    try {
-      point = ed25519.Point.fromBytes(publicKey, false);
-    } catch {
-      return false;
+    if (publicKey.byteLength !== 32 || !isBytes(publicKey)) return false;
+    // Key and validate the same snapshot, including when the caller uses shared memory.
+    const bytes = new Uint8Array(publicKey);
+    const key = bytesToHex(bytes);
+    const cached = strictPublicKeys.get(key);
+    if (cached !== undefined) return cached;
+    const valid = isPrimeOrderKey(ed25519, bytes);
+    if (strictPublicKeys.size === MAX_CACHED_KEYS) {
+      strictPublicKeys.delete(strictPublicKeys.keys().next().value!);
     }
-    return !point.isSmallOrder() && point.isTorsionFree();
+    strictPublicKeys.set(key, valid);
+    return valid;
   } catch (error) {
     throw operationFailure(error, 'Ed25519', 'import-key');
   }

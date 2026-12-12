@@ -174,6 +174,7 @@ async function requestJson<Value>(
   if (fetched.kind === 'failure') return fetched;
   const { response } = fetched;
   if (!response.ok) {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Cancelling an unread error body only frees the stream; the HTTP status is the failure we return.
     void response.body?.cancel().catch(() => undefined);
     return { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
   }
@@ -199,6 +200,7 @@ async function requestEmpty(
   const fetched = await fetchAuthEndpoint(path, init, stage);
   if (fetched.kind === 'failure') return fetched;
   const { response } = fetched;
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Cancelling an unexpected body only frees the stream; the HTTP status is the failure we return.
   if (response.status !== 204) void response.body?.cancel().catch(() => undefined);
   return response.status === 204
     ? { kind: 'success', value: undefined }
@@ -536,11 +538,10 @@ function isMobileOrEmbeddedBrowser(): boolean {
 }
 
 function storePendingRedirect(pending: PendingAuthRedirect): void {
+  const encoded = JSON.stringify(encodePendingAuthRedirect(pending));
   try {
-    window.sessionStorage.setItem(
-      AUTH_PENDING_REDIRECT_STORAGE_KEY,
-      JSON.stringify(encodePendingAuthRedirect(pending)),
-    );
+    window.sessionStorage.setItem(AUTH_PENDING_REDIRECT_STORAGE_KEY, encoded);
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Session Storage refuses writes in private mode, storage-partitioned frames and at quota; the validated server state still completes the redirect.
   } catch {
     // The validated server state still handles the normal redirect flow.
   }
@@ -557,25 +558,33 @@ function readPendingRedirect(): PendingAuthRedirect | undefined {
 }
 
 function readStoredRedirectResult(): ResolvedAuthResultMessage | null {
+  // Only Session Storage access may fail here: it is refused in private mode
+  // and storage-partitioned frames, and the HttpOnly session remains available
+  // to a later explicit session read. Decoding never throws.
+  const pending = readPendingRedirect();
+  let raw: string | null;
   try {
-    const pending = readPendingRedirect();
-    const raw = window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY);
-    if (!raw) return null;
-    let value: unknown;
-    try {
-      value = JSON.parse(raw);
-    } catch {
-      return null;
-    }
-    const result = resolveAuthResultMessage(value, pending?.surface);
-    if (!result) return null;
+    raw = window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const result = resolveAuthResultMessage(value, pending?.surface);
+  if (!result) return null;
+  try {
     window.sessionStorage.removeItem(AUTH_SESSION_STORAGE_RESULT_KEY);
     window.sessionStorage.removeItem(AUTH_PENDING_REDIRECT_STORAGE_KEY);
-    return result;
   } catch {
-    // The HttpOnly session remains available to a later explicit session read.
+    // A result that cannot be consumed would be restored again on every load.
+    return null;
   }
-  return null;
+  return result;
 }
 
 function createNavigationPort(): AuthNavigationPort {
@@ -608,6 +617,7 @@ function createNavigationPort(): AuthNavigationPort {
         form.submit();
         // Navigation is queued by the browser; removing the form synchronously
         // can cancel it before the browser has processed the submission.
+        // The platform's own timer task is what orders the removal after the navigation task.
         const submittedForm = form;
         window.setTimeout(() => submittedForm.remove(), 0);
         return true;
@@ -628,6 +638,7 @@ function createNavigationPort(): AuthNavigationPort {
         link.hidden = true;
         document.body.appendChild(link);
         link.click();
+        // As for the form: the platform's own timer task orders the removal after the navigation.
         const submittedLink = link;
         window.setTimeout(() => submittedLink.remove(), 0);
         return true;
@@ -651,6 +662,7 @@ function createNavigationPort(): AuthNavigationPort {
     closePopup(popup) {
       try {
         (popup as Window).close();
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A popup that navigated cross-origin or was severed may refuse close(); the generation is cancelled either way.
       } catch {
         // The generation is still cancelled even if the popup rejects access.
       }
@@ -826,6 +838,7 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
               source: EXTERNAL_AUTH_FRAME_SOURCE,
               type: 'request-external-auth-capability',
             }), '*');
+            // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- postMessage to a detached parent throws; such a parent cannot provide a capability and the frame keeps waiting for an announcement.
           } catch {
             // A detached parent cannot provide a capability.
           }
@@ -856,6 +869,7 @@ function createSessionBroadcastPort(): AuthSessionBroadcastPort {
         const channel = new BroadcastChannel(AUTH_SESSION_CHANNEL_NAME);
         channel.postMessage(encodeAuthSessionBroadcast());
         channel.close();
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- BroadcastChannel is missing in older WebViews and refused in some sandboxed frames; other documents re-check the session on their next read.
       } catch {
         // Other documents will lazily re-check without BroadcastChannel.
       }
@@ -900,37 +914,7 @@ function createLifecyclePort(): AuthLifecyclePort {
 }
 
 function createClockPort(): AuthClockPort {
-  return Object.freeze({
-    now: Date.now,
-    setTimeout(callback, delayMs) {
-      return window.setTimeout(callback, delayMs);
-    },
-    clearTimeout(timer) {
-      window.clearTimeout(timer as number);
-    },
-    delay(delayMs, signal) {
-      const abortReason = (): Error => (
-        signal.reason instanceof Error
-          ? signal.reason
-          : new DOMException('Auth attempt cancelled', 'AbortError')
-      );
-      return new Promise((resolve, reject) => {
-        if (signal.aborted) {
-          reject(abortReason());
-          return;
-        }
-        const onAbort = () => {
-          window.clearTimeout(timer);
-          reject(abortReason());
-        };
-        const timer = window.setTimeout(() => {
-          signal.removeEventListener('abort', onAbort);
-          resolve();
-        }, delayMs);
-        signal.addEventListener('abort', onAbort, { once: true });
-      });
-    },
-  });
+  return Object.freeze({ now: Date.now });
 }
 
 export function createDefaultBrowserAuthPorts(

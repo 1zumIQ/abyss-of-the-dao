@@ -5,7 +5,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import {
   workshopPackageGovernanceResponseCodec,
@@ -105,10 +104,8 @@ async function unlist() {
     button: 0,
     ctrlKey: false,
   });
-  await flushPendingUpdates();
-  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: t('packagegovernance.unlist') }));
-  await flushPendingUpdates();
-  fireEvent.change(screen.getByRole('textbox', { name: t('packagemoderationaction.unlistingReason') }), {
+  fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: t('packagegovernance.unlist') }));
+  fireEvent.change(await screen.findByRole('textbox', { name: t('packagemoderationaction.unlistingReason') }), {
     target: { value: 'Policy violation' },
   });
   fireEvent.click(screen.getByRole('button', { name: `${t('packagemoderationaction.confirmUnlisting')} 青云宗扩展` }));

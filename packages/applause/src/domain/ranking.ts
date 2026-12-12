@@ -44,8 +44,17 @@ export function getApplauseBadgeTier(rank: number): ApplauseBadgeTier {
 export function rankApplauseDimension(
   counts: ReadonlyMap<number, number>,
 ): ReadonlyMap<number, ApplauseRankedCount> {
+  return rankCounts(counts, (count) => count);
+}
+
+/** Ranks one count of each character, read in place instead of copied into a map per dimension. */
+function rankCounts<Value>(
+  values: ReadonlyMap<number, Value>,
+  countOf: (value: Value) => number,
+): ReadonlyMap<number, ApplauseRankedCount> {
   const frequencyByCount = new Map<number, number>();
-  for (const [characterId, count] of counts) {
+  for (const [characterId, value] of values) {
+    const count = countOf(value);
     if (!Number.isSafeInteger(characterId) || characterId <= 0) {
       throw new RangeError('Applause character ID must be a positive safe integer');
     }
@@ -63,7 +72,8 @@ export function rankApplauseDimension(
   }
 
   const rankings = new Map<number, ApplauseRankedCount>();
-  for (const [characterId, count] of counts) {
+  for (const [characterId, value] of values) {
+    const count = countOf(value);
     const rank = rankByCount.get(count);
     rankings.set(characterId, Object.freeze(rank === undefined
       ? { count }
@@ -77,11 +87,6 @@ export function rankApplauseCounts(
 ): ApplauseRankings {
   return Object.freeze(Object.fromEntries(APPLAUSE_RANKING_DIMENSIONS.map((dimension) => [
     dimension,
-    rankApplauseDimension(new Map(
-      Array.from(counts, ([characterId, characterCounts]) => [
-        characterId,
-        characterCounts[dimension],
-      ]),
-    )),
+    rankCounts(counts, (characterCounts) => characterCounts[dimension]),
   ])) as Record<ApplauseRankingDimension, ReadonlyMap<number, ApplauseRankedCount>>);
 }

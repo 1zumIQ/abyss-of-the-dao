@@ -38,7 +38,7 @@ exact card source or hand-edit generated Manifests, loaders or pools.
 | `version summaries plan --series <vNN>` | Builds a staging catalog in the run directory and lists unchanged, reusable and pending summaries. |
 | `version summaries update --series <vNN> [--reviewed <file>] [--llm] [--apply]` | Reuses unchanged reviewed records, applies reviewed edits (a JSON map of record ID to summary, written as `manual`) and leaves the rest pending. Only `--llm` calls the paid provider, which needs explicit authorization. Locked and unrelated records keep their bytes. |
 | `version generate [--apply]` | Manifests, lazy loaders, character pools and opening projections. It refuses to rewrite an existing exact Manifest unless that version is passed to `--allow-historical` after review. |
-| `version build [--apply]` | `build:data` (version-artifact check, catalog/search/term-index data, Wiki public copies) and the Wiki Modal sync. It requires committed timestamp inputs or an explicit `SOURCE_DATE_EPOCH`. |
+| `version build [--apply]` | `build:data` (version-artifact check, catalog/search/term-index data, the Wiki's applause registry copy). The Wiki reads catalog, search and Modal data from the published Datasets, not from this build. It requires committed timestamp inputs or an explicit `SOURCE_DATE_EPOCH`. |
 | `version validate [--version <x.y.z>]` | Registration, catalog policy, generated freshness, unchanged committed exact sources and Manifests, and the card's Manifest, pools and opening recognition; lists the wider gates it does not run. |
 
 ## Patch release of an existing series
@@ -104,33 +104,15 @@ publication to the selected, authorized environment.
 
 Builtin Wiki Datasets carry the generated catalog into the Wiki Dataset KV
 namespace. Publish them after the generated catalog changes, from a
-full-history checkout with the changes committed:
-
-```bash
-pnpm -s daoyuan wiki publish --target preview            # Plan: unchanged | new | changed
-pnpm -s daoyuan wiki publish --target preview --apply    # Upload, select, start publication
-pnpm -s daoyuan wiki status --target preview             # Produced, selected and published
-```
-
-The [Wiki Dataset runbook](./wiki-datasets.md) owns the rest: what the
-commands need, how to check and time a publication, its signals, rebuild,
-retention and takedown, and the Workshop side (images, hand-written and
-generated pages).
-
-**Builtin references in the Wiki SDK.** The WikiSummaryAgent reads builtin
-content from the SDK, not from the Wiki. After the generated catalog changes,
-run `pnpm -s daoyuan wiki export-references`, commit the tree in the SDK
-checkout, then publish and select that commit
-([runbook](./wiki-datasets.md#workshop-content)).
+full-history checkout with the changes committed. The
+[Wiki Dataset runbook](./wiki-datasets.md) owns the commands.
 
 **New game version: publish, then deploy.** Registering a version remains a
 Content change and a Wiki deployment. Commit the registration and generated
 catalog, publish its Dataset to the target and confirm with `wiki status` that
 it is published, and only then deploy the Wiki that registers it. Wiki lists a
 builtin Dataset only when it both registers the version and finds it in the
-catalog. A Wiki that still reads deployment assets
-([source switch](./wiki-datasets.md#source-switch)) serves the generated
-catalog of its own build and needs only the deployment.
+catalog.
 
 ## Managed images
 
@@ -160,8 +142,6 @@ as edits; ordinary merges retain the source timestamp. Each merge parent is
 compared with exact-rename detection, so an edit on one branch retains its date
 when another branch moves that input. Rebuilding unchanged inputs must preserve
 the committed catalog bytes.
-Package moves previously caused timestamp-only drift in 24 files (#409), because
-the lookup stopped at the new path's creation rather than its content history.
 
 Use a full-history checkout for maintenance and Scripts releases (CI checkout:
 `fetch-depth: 0`). Shallow checkouts, source exports without Git, and inputs not

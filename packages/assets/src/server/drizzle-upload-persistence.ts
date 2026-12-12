@@ -2,14 +2,16 @@ import 'server-only';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
+import type { WorkshopAssetDraftPort } from './draft-port';
 import { reserveUploadIntent, success } from './drizzle-persistence-primitives';
 import type { WorkshopImageUploadPersistence } from './persistence';
 
-export function createDrizzleWorkshopImageUploadPersistence():
-WorkshopImageUploadPersistence<WorkshopDatabaseTransaction> {
+export function createDrizzleWorkshopImageUploadPersistence(
+  drafts: WorkshopAssetDraftPort,
+): WorkshopImageUploadPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async beginUpload(transaction, record) {
-      const reserved = await reserveUploadIntent(transaction, {
+      const reserved = await reserveUploadIntent(transaction, drafts, {
         ...record,
         resourceKind: 'image',
       });

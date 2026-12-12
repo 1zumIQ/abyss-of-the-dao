@@ -4,7 +4,7 @@ import {
   operationFailure,
   type CryptoOperation,
 } from '@daoyuan/crypto/errors';
-import { nativeSubtle, type NativeSubtleMethod } from '@daoyuan/crypto/native';
+import { nativeBufferInput, nativeSubtle, type NativeSubtleMethod } from '@daoyuan/crypto/native';
 
 function requireSubtle(method: NativeSubtleMethod, operation: CryptoOperation): SubtleCrypto {
   const subtle = nativeSubtle(method);
@@ -63,7 +63,7 @@ async function verifyNativeEd25519(input: Ed25519Input): Promise<boolean> {
   let key: CryptoKey;
   try {
     key = await requireSubtle('importKey', 'import-key').importKey(
-      'raw', Uint8Array.from(input.publicKeyBytes).buffer, 'Ed25519', false, ['verify'],
+      'raw', nativeBufferInput(input.publicKeyBytes), 'Ed25519', false, ['verify'],
     );
   } catch (error) {
     // DataError identifies rejected key bytes; other failures did not establish invalidity.
@@ -73,8 +73,8 @@ async function verifyNativeEd25519(input: Ed25519Input): Promise<boolean> {
   try {
     return await requireSubtle('verify', 'verify').verify(
       'Ed25519', key,
-      Uint8Array.from(input.signatureBytes).buffer,
-      Uint8Array.from(input.protectedBytes).buffer,
+      nativeBufferInput(input.signatureBytes),
+      nativeBufferInput(input.protectedBytes),
     );
   } catch (error) {
     throw operationFailure(error, 'Ed25519', 'verify');

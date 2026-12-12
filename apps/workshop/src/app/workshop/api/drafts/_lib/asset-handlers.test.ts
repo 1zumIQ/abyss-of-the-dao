@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopAuthoringError,
@@ -11,9 +11,17 @@ import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-gov
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
-import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
-import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import {
+  collectFailureReports,
+  crossSiteMutationHeaders,
+  enabledWorkshopEnvironment as environment,
+  expectExactJsonResponse,
+  expectPrivateNoStore,
+  expectRefusedBeforeInput,
+  inexactZoneFlagEnvironment,
+  jsonMutationRequest,
+  unobservedParams,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 import { createWorkshopDraftAssetHttpHandlers } from './asset-handlers';
 
@@ -30,11 +38,6 @@ const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abe';
 const pathname = `/workshop/api/drafts/${draftId}/assets/${assetId}`;
 const coverPathname = `/workshop/api/drafts/${draftId}/cover`;
-const origin = 'https://daoyuan.example';
-const environment = Object.freeze({
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-  PUBLIC_SITE_ORIGIN: origin,
-});
 
 const renamed: RenamedDraftAsset = {
   draftId,
@@ -58,15 +61,16 @@ function requestWith(
   body: unknown,
   targetPathname = pathname,
 ): Request {
-  return new Request(`${origin}${targetPathname}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      Origin: origin,
-    },
-    body: JSON.stringify(body),
-  });
+  return jsonMutationRequest(targetPathname, body, { method });
 }
+
+const renameCommand = Object.freeze({
+  schemaVersion: 1 as const,
+  data: Object.freeze({
+    expectedRevision: 3,
+    path: 'assets/renamed.webp',
+  }),
+});
 
 function parameters(
   overrides: Partial<Readonly<{ draftId: string; assetId: string }>> = {},
@@ -115,130 +119,65 @@ beforeEach(() => {
   deferCleanupOutbox.mockReset();
 });
 
-async function expectExactJsonResponse(response: Response, value: unknown): Promise<void> {
-  const json = JSON.stringify(value);
-  expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
-  expect(response.headers.get('content-length'))
-    .toBe(String(new TextEncoder().encode(json).byteLength));
-  await expect(response.text()).resolves.toBe(json);
-}
+const mutationHandlerCases = [
+  ['renameAsset', 'PATCH', pathname],
+  ['deleteAsset', 'DELETE', pathname],
+  ['deleteCover', 'DELETE', coverPathname],
+] as const;
 
-afterEach(() => installWorkshopFailureReporter(() => undefined));
-
-describe('Workshop draft asset HTTP handlers', () => {
+describe.each(mutationHandlerCases)('Workshop draft %s guards', (operation, method, target) => {
   it('checks the exact zone flag before the browser mutation boundary', async () => {
-    const handlers = handlersFor({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' });
+    const params = unobservedParams();
+    const request = jsonMutationRequest(target, '{', { method });
 
-    const response = await handlers.renameAsset(
-      new Request(`https://daoyuan.example${pathname}`, { method: 'PATCH' }),
-      parameters(),
-    );
+    const response = await handlersFor(inexactZoneFlagEnvironment)[operation](request, params);
 
-    expect(response.status).toBe(404);
+    await expectRefusedBeforeInput(response, { request, params }, 404, 'NOT_FOUND');
     expect(operations.mutateWorkshopDraftAsset).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'NOT_FOUND',
-        message: expect.any(String),
-      },
-    });
   });
 
+  it.each(crossSiteMutationHeaders)(
+    'rejects %s with 403 before params, query, body, or services',
+    async (_label, headers) => {
+      const params = unobservedParams();
+      const request = jsonMutationRequest(`${target}?unexpected=1`, '{', { method, headers });
+
+      const response = await handlersFor()[operation](request, params);
+
+      await expectRefusedBeforeInput(response, { request, params }, 403, 'FORBIDDEN');
+      expect(operations.mutateWorkshopDraftAsset).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('Workshop draft asset HTTP handlers', () => {
   it('maps invalid origin configuration to 503 before reading request input or services', async () => {
-    let report: SanitizedWorkshopFailure | null = null;
-    installWorkshopFailureReporter((error, context) => {
-      report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
-      return report;
-    });
-    const readParams = vi.fn();
+    const reports = collectFailureReports();
+    const params = unobservedParams();
     const handlers = handlersFor({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
-    const request = new Request(`${origin}${pathname}?unexpected=1`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Origin: origin,
-      },
-      body: '{',
-    });
+    const request = jsonMutationRequest(`${pathname}?unexpected=1`, '{', { method: 'PATCH' });
 
-    const response = await handlers.renameAsset(
-      request,
-      { then: readParams } as unknown as Promise<Readonly<Record<string, string>>>,
-    );
+    const response = await handlers.renameAsset(request, params);
 
-    expect(response.status).toBe(503);
-    expect(request.bodyUsed).toBe(false);
-    expect(readParams).not.toHaveBeenCalled();
+    await expectRefusedBeforeInput(response, { request, params }, 503, 'SERVICE_UNAVAILABLE');
     expect(operations.mutateWorkshopDraftAsset).not.toHaveBeenCalled();
-    expect(response.headers.get('X-Workshop-Failure-Id')).toMatch(/^[0-9a-f-]{36}$/u);
-    expect(report).toMatchObject({
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
       operation: 'rename_draft_asset',
       error: { phase: 'mutation_boundary', classification: 'configuration' },
     });
-    await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'SERVICE_UNAVAILABLE',
-        message: expect.any(String),
-      },
-    });
-  });
-
-  it.each([
-    ['missing Origin', {}],
-    ['foreign Origin', { Origin: 'https://foreign.example' }],
-    ['cross-site fetch metadata', {
-      Origin: origin,
-      'Sec-Fetch-Site': 'cross-site',
-    }],
-  ] as const)('rejects %s with 403 before params, query, body, or services', async (_label, headers) => {
-    const readParams = vi.fn();
-    const handlers = handlersFor();
-    const request = new Request(`${origin}${pathname}?unexpected=1`, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        ...headers,
-      },
-      body: '{',
-    });
-
-    const response = await handlers.deleteAsset(
-      request,
-      { then: readParams } as unknown as Promise<Readonly<Record<string, string>>>,
-    );
-
-    expect(response.status).toBe(403);
-    expect(request.bodyUsed).toBe(false);
-    expect(readParams).not.toHaveBeenCalled();
-    expect(operations.mutateWorkshopDraftAsset).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'FORBIDDEN',
-        message: expect.any(String),
-      },
-    });
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
   });
 
   it('assembles a versioned PATCH command from both URL identifiers', async () => {
     const renameAsset = operations.renameWorkshopDraftAsset.mockResolvedValue(renamed);
     const handlers = handlersFor();
-    const body = {
-      schemaVersion: 1 as const,
-      data: {
-        expectedRevision: 3,
-        path: 'assets/renamed.webp',
-      },
-    };
-    const request = requestWith('PATCH', body);
+    const request = requestWith('PATCH', renameCommand);
 
     const response = await handlers.renameAsset(request, parameters());
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+    expectPrivateNoStore(response);
     await expectExactJsonResponse(response, {
       schemaVersion: 1,
       data: renamed,
@@ -325,49 +264,46 @@ describe('Workshop draft asset HTTP handlers', () => {
     }, references);
   });
 
-  it('rejects invalid transport input and strips additive body fields', async () => {
-    const renameAsset = operations.renameWorkshopDraftAsset.mockResolvedValue(renamed);
-    const handlers = handlersFor();
-    const body = {
-      schemaVersion: 1,
-      data: {
-        expectedRevision: 3,
-        path: 'assets/renamed.webp',
-      },
-    };
-
-    const withQuery = await handlers.renameAsset(
-      requestWith('PATCH', body, `${pathname}?unexpected=1`),
-      parameters(),
-    );
-    const invalidParams = await handlers.renameAsset(
-      requestWith('PATCH', body),
+  it.each([
+    ['a query string', () => requestWith('PATCH', renameCommand, `${pathname}?unexpected=1`), parameters(), 400],
+    ['an oversized body', () => requestWith('PATCH', {
+      ...renameCommand,
+      data: { ...renameCommand.data, path: `assets/${'x'.repeat(WORKSHOP_API_JSON_MAX_BYTES)}` },
+    }), parameters(), 413],
+    [
+      'an unexpected route param',
+      () => requestWith('PATCH', renameCommand),
       Promise.resolve({ draftId, assetId, unexpected: 'value' }),
-    );
-    const rejectedParams = await handlers.renameAsset(
-      requestWith('PATCH', body),
+      404,
+    ],
+  ] as const)('rejects %s before the rename operation', async (_label, request, params, status) => {
+    const response = await handlersFor().renameAsset(request(), params);
+
+    expect(response.status).toBe(status);
+    expect(operations.renameWorkshopDraftAsset).not.toHaveBeenCalled();
+  });
+
+  it('answers rejected route params with a private 404 that hides their failure', async () => {
+    const response = await handlersFor().renameAsset(
+      requestWith('PATCH', renameCommand),
       Promise.reject(new Error('private routing detail')),
     );
-    const unknownBodyField = await handlers.renameAsset(
-      requestWith('PATCH', { ...body, unexpected: 'value' }),
-      parameters(),
-    );
-    const oversized = await handlers.renameAsset(
-      requestWith('PATCH', {
-        ...body,
-        data: { ...body.data, path: `assets/${'x'.repeat(WORKSHOP_API_JSON_MAX_BYTES)}` },
-      }),
+
+    expect(response.status).toBe(404);
+    expectPrivateNoStore(response);
+    await expect(response.text()).resolves.not.toContain('private routing detail');
+    expect(operations.renameWorkshopDraftAsset).not.toHaveBeenCalled();
+  });
+
+  it('strips additive body fields from the rename command', async () => {
+    const renameAsset = operations.renameWorkshopDraftAsset.mockResolvedValue(renamed);
+
+    const response = await handlersFor().renameAsset(
+      requestWith('PATCH', { ...renameCommand, unexpected: 'value' }),
       parameters(),
     );
 
-    expect(withQuery.status).toBe(400);
-    expect(invalidParams.status).toBe(404);
-    expect(rejectedParams.status).toBe(404);
-    expect(rejectedParams.headers.get('cache-control')).toBe('private, no-store');
-    await expect(rejectedParams.text()).resolves.not.toContain('private routing detail');
-    expect(unknownBodyField.status).toBe(200);
-    expect(oversized.status).toBe(413);
-    expect(renameAsset).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(200);
     expect(renameAsset).toHaveBeenCalledWith(
       actor,
       transaction,
@@ -394,27 +330,16 @@ describe('Workshop draft asset HTTP handlers', () => {
     );
     const handlers = handlersFor();
 
-    const response = await handlers.renameAsset(requestWith('PATCH', {
-      schemaVersion: 1,
-      data: {
-        expectedRevision: 3,
-        path: 'assets/renamed.webp',
-      },
-    }), parameters());
+    const response = await handlers.renameAsset(requestWith('PATCH', renameCommand), parameters());
 
     expect(response.status).toBe(status);
     const text = await response.text();
-    expect(text).toContain(code);
+    expect(JSON.parse(text)).toMatchObject({ schemaVersion: 1, data: { code } });
     expect(text).not.toContain(privateMessage);
   });
 
   it('maps identity failures and malformed service results to stable envelopes', async () => {
-    const reports: SanitizedWorkshopFailure[] = [];
-    installWorkshopFailureReporter((error, context) => {
-      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
-      if (report) reports.push(report);
-      return report;
-    });
+    const reports = collectFailureReports();
     const handlers = handlersFor();
     operations.deleteWorkshopDraftAsset
       .mockRejectedValueOnce(
@@ -449,11 +374,7 @@ describe('Workshop draft asset HTTP handlers', () => {
   });
 
   it('reports cover deletion failures with the exact operation', async () => {
-    let report: SanitizedWorkshopFailure | null = null;
-    installWorkshopFailureReporter((error, context) => {
-      report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
-      return report;
-    });
+    const reports = collectFailureReports();
     operations.mutateWorkshopDraftAsset.mockRejectedValue(
       new Error('private runtime configuration'),
     );
@@ -462,8 +383,9 @@ describe('Workshop draft asset HTTP handlers', () => {
     }, coverPathname), Promise.resolve({ draftId }));
 
     expect(response.status).toBe(503);
-    expect(report).toMatchObject({ operation: 'delete_draft_cover', httpStatus: 503 });
-    expect(JSON.stringify(report)).not.toContain('private runtime configuration');
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({ operation: 'delete_draft_cover', httpStatus: 503 });
+    expect(JSON.stringify(reports)).not.toContain('private runtime configuration');
     expect(deferCleanupOutbox).not.toHaveBeenCalled();
   });
 

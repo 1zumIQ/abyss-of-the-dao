@@ -1,7 +1,10 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { expectContained, expectNoOverflow, expectNoPageOverflow } from '@daoyuan/config/testing/browser-geometry';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expectContained, expectContainedHorizontally, expectDisjoint, expectNoOverflow, expectNoPageOverflow } from '@daoyuan/config/testing/browser-geometry';
+import { DEFAULT_OPENING_CORE_VERSION } from '@daoyuan/content/versioning/cards';
 import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
-import { OPENING_LINE_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
+import { OPENING_LINE_MAX_LENGTH, OPENING_NAME_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
+import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
+import type { mountCharacterCreator } from '../src/main';
 import { ccText, creatorLocale, type CreatorMessageKey } from '../src/i18n';
 
 // The compiled debug document mounts the production Vue SFC with explicit
@@ -455,6 +458,144 @@ test.describe('accepted values at their limits keep the controls inside the fram
     await page.getByRole('navigation', { name: ccText('Opening setup steps') }).getByRole('button', { name: ccText(title) }).click();
     await expect(page.getByRole('heading', { name: ccText(title), level: 1 })).toBeVisible();
   }
+
+  test('double-clicking Start keeps the opening running with Stop above the original click target', async ({ page }, testInfo) => {
+    runAt(testInfo, ['message-280', 'mobile-390', 'desktop-1440']);
+    type DemoWindow = typeof window & { openingCalls: { start: number; cancel: number } };
+    type Creator = { mountCharacterCreator: typeof mountCharacterCreator };
+    await page.addInitScript(({ coreVersion, cancelled }) => {
+      const calls = { start: 0, cancel: 0 };
+      (window as DemoWindow).openingCalls = calls;
+      let creator: Creator;
+      Object.defineProperty(window, 'DaoYuanCharacterCreator', {
+        configurable: true,
+        get: () => creator,
+        set(api: Creator) {
+          const mount = api.mountCharacterCreator;
+          api.mountCharacterCreator = (element, options) => {
+            let notify!: Parameters<typeof options.host.subscribe>[0];
+            let rejectStart!: (reason: unknown) => void;
+            const host: typeof options.host = {
+              ...options.host,
+              target: { avatar: 'demo.png', chatId: 'demo', characterName: 'Lin', coreVersion, messageId: 0, swipeId: 0 },
+              subscribe(listener) { notify = listener; return () => {}; },
+              start() {
+                calls.start++;
+                return new Promise<void>((_, reject) => {
+                  rejectStart = reject;
+                  void Promise.resolve().then(() => notify({ type: 'operation-state', cancellable: true }));
+                });
+              },
+              cancel() { calls.cancel++; rejectStart(cancelled); return true; },
+            };
+            return mount(element, { ...options, host });
+          };
+          creator = api;
+        },
+      });
+    }, { coreVersion: DEFAULT_OPENING_CORE_VERSION, cancelled: { ...new HostOperationEndedError('cancelled') } });
+
+    const calls = () => page.evaluate(() => (window as DemoWindow).openingCalls);
+    const surfaces = testInfo.project.name === 'desktop-1440' ? ['aside'] : ['dock', 'sheet'];
+    for (const surface of surfaces) {
+      await openEditor(page);
+      if (surface !== 'aside') await openStep(page, 'Scene and opening');
+      if (surface === 'sheet') await page.getByRole('button', { name: ccText('Open opening overview') }).click();
+      const controls = surface === 'dock' ? page : page.getByRole(surface === 'sheet' ? 'dialog' : 'complementary');
+      const start = controls.getByRole('button', { name: ccText('Start game') });
+      await start.hover();
+      const startBox = (await start.boundingBox())!;
+      await start.dblclick();
+      const starting = controls.getByRole('button', { name: ccText('Starting story…') });
+      const stop = controls.getByRole('button', { name: ccText('Stop') });
+      await expect(starting).toBeDisabled();
+      await expect(stop).toBeVisible();
+      expect(await calls()).toEqual({ start: 1, cancel: 0 });
+      expect((await starting.boundingBox())!.y).toBe(startBox.y);
+      const stopBox = (await stop.boundingBox())!;
+      expect(stopBox.y + stopBox.height).toBeLessThanOrEqual(startBox.y);
+      await expectNoPageOverflow(page);
+
+      await stop.click();
+      await expect(page.getByRole('button', { name: ccText('Start game') })).toBeEnabled();
+      expect(await calls()).toEqual({ start: 1, cancel: 1 });
+    }
+  });
+
+  test('a short overview with unfinished fields keeps its close and completion buttons reachable', async ({ page }, testInfo) => {
+    runAt(testInfo, ['message-280']);
+    await openEditor(page);
+    await page.getByRole('textbox', { name: ccText('Name'), exact: true }).fill('');
+    await page.getByRole('button', { name: ccText('Hard'), exact: true }).click();
+    await openStep(page, 'Scene and opening');
+    await page.getByRole('button', { name: ccText('Fixed opening'), exact: true }).click();
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 320 });
+    const toggle = page.getByRole('button', { name: ccText('Open opening overview') });
+    const sheet = page.getByRole('dialog');
+    await toggle.click();
+    const close = sheet.getByRole('button', { name: ccText('Close opening overview') });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await close.click();
+    await toggle.click();
+    await sheet.getByRole('button', { name: ccText('Complete {section}', { section: ccText('Scene and opening') }) }).click();
+    await expect(page.getByRole('textbox', { name: ccText('First turn text') })).toBeFocused();
+  });
+
+  function textBounds(locator: Locator) {
+    return locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { x, y, width, height } = range.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+  }
+
+  test('rolled spirit roots stay readable beside the roll count and reroll button', async ({ page }, testInfo) => {
+    runAt(testInfo, ['mobile-390', 'tablet-768']);
+    await openEditor(page);
+    await page.getByRole('group', { name: ccText('Opening mode') }).getByRole('button', { name: ccText('Normal'), exact: true }).click();
+    const roll = page.getByRole('region', { name: ccText('Spirit root'), exact: true });
+    // Sample opposite ends of the pool so the reroll also shows the previous result.
+    await page.evaluate(() => { Math.random = () => 0; });
+    await roll.getByRole('button', { name: ccText('Roll spirit root') }).click();
+    const results = roll.getByRole('paragraph');
+    const first = await results.innerText();
+    const reroll = roll.getByRole('button', { name: ccText('Reroll spirit root') });
+    await page.evaluate(() => { Math.random = () => 1 - Number.EPSILON; });
+    await reroll.click();
+
+    const history = roll.getByLabel(ccText('Earlier results: {results}', { results: first }), { exact: true });
+    const text = await textBounds(results);
+    await expectDisjoint(text, roll.getByRole('img'));
+    await expectDisjoint(text, reroll);
+    await expectContainedHorizontally(text, results);
+    await expectContainedHorizontally(await textBounds(history), history);
+    await expectContained(results, roll);
+  });
+
+  test('preset type labels fit their own buttons in a narrow message', async ({ page }, testInfo) => {
+    runAt(testInfo, ['message-280']);
+    await openEditor(page);
+    await page.getByRole('button', { name: ccText('Workshop presets'), exact: true }).click();
+    const types = page.getByRole('group', { name: ccText('Preset type') });
+    const complete = types.getByRole('button', { name: ccText('Complete opening'), exact: true });
+    const partial = types.getByRole('button', { name: ccText('Partial combination'), exact: true });
+    await partial.click();
+    for (const type of [complete, partial]) await expectContainedHorizontally(await textBounds(type), type);
+  });
+
+  test('a long technique name stays inside its overview row', async ({ page }, testInfo) => {
+    runAt(testInfo, ['desktop-1440']);
+    await openEditor(page);
+    await openStep(page, 'Training and fortune');
+    await page.getByRole('button', { name: ccText('Add technique'), exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: ccText('Add technique') });
+    const name = 'W'.repeat(OPENING_NAME_MAX_LENGTH);
+    await dialog.getByRole('textbox', { name: ccText('Technique name') }).fill(name);
+    await dialog.getByRole('button', { name: ccText('Add'), exact: true }).click();
+    const row = page.getByRole('complementary').getByRole('button', { name: ccText('Edit techniques') });
+    await expectContained(await textBounds(row.getByText(name, { exact: true })), row);
+  });
 
   for (const [length, race, gender] of [['long', longLine, longLine], ['short', '狐族', '女']] as const) {
     test(`a ${length} race and gender keep the editor and the overview inside the frame`, async ({ page }, testInfo) => {

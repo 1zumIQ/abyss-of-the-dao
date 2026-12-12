@@ -9,18 +9,19 @@ import {
   workshopConfigurationReadRetirementResponseCodec,
   workshopConfigurationWriteRetirementResponseCodec,
 } from './retirement';
+import {
+  expectPrivateNoStore,
+  jsonMutationRequest,
+  workshopRequest as request,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
-const publicSiteOrigin = 'https://daoyuan.example';
-
+/** A hostile, malformed write the retired routes must answer without reading. */
 function mutationRequest(pathname: string, method: string): Request {
-  return new Request(`${publicSiteOrigin}${pathname}?ignored=1`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      Origin: 'https://foreign.example',
-    },
-    body: JSON.stringify({ schemaVersion: 999, data: { malformed: true } }),
-  });
+  return jsonMutationRequest(
+    `${pathname}?ignored=1`,
+    { schemaVersion: 999, data: { malformed: true } },
+    { method, headers: { Origin: 'https://foreign.example', 'Sec-Fetch-Site': null } },
+  );
 }
 
 function forbiddenContext(): never {
@@ -31,14 +32,39 @@ function forbiddenContext(): never {
   }) as never;
 }
 
-function expectPrivateNoStoreHeaders(response: Response): void {
-  expect(response.headers.get('cache-control')).toBe('private, no-store');
-  expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
-  expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-  expect(response.headers.get('x-robots-tag')).toBe(
-    'noindex, nofollow, noarchive',
-  );
-}
+const credentialedHeaders = Object.freeze({
+  Authorization: 'Bearer ignored',
+  Cookie: 'session=ignored',
+});
+
+const readCases = [
+  ['collection', '/workshop/api/configurations', rootRoute.GET, rootRoute.HEAD],
+  [
+    'detail',
+    '/workshop/api/configurations/not-an-id',
+    (value: Request) => detailRoute.GET(value, forbiddenContext()),
+    (value: Request) => detailRoute.HEAD(value, forbiddenContext()),
+  ],
+] as const;
+
+const writeCases = [
+  ['create', '/workshop/api/configurations', 'POST', (value: Request) => rootRoute.POST(value)],
+  ['bootstrap', '/workshop/api/configurations/bootstrap', 'POST', (value: Request) => bootstrapRoute.POST(value)],
+  ['update', '/workshop/api/configurations/not-an-id', 'PATCH', (value: Request) => detailRoute.PATCH(value, forbiddenContext())],
+  ['delete', '/workshop/api/configurations/not-an-id', 'DELETE', (value: Request) => detailRoute.DELETE(value, forbiddenContext())],
+  [
+    'upgrade plan',
+    '/workshop/api/configurations/not-an-id/upgrade-plans',
+    'POST',
+    (value: Request) => upgradePlansRoute.POST(value, forbiddenContext()),
+  ],
+  [
+    'upgrade',
+    '/workshop/api/configurations/not-an-id/upgrades',
+    'POST',
+    (value: Request) => upgradesRoute.POST(value, forbiddenContext()),
+  ],
+] as const;
 
 describe('retired Workshop configuration routes', () => {
   beforeEach(() => {
@@ -50,118 +76,54 @@ describe('retired Workshop configuration routes', () => {
     vi.unstubAllEnvs();
   });
 
-  it('retires reads before query, parameters, auth, persistence, or runtime', async () => {
-    const listRequest = new Request(
-      `${publicSiteOrigin}/workshop/api/configurations?cursor=malformed&ignored=1`,
-      {
-        headers: {
-          Authorization: 'Bearer ignored',
-          Cookie: 'session=ignored',
-        },
-      },
-    );
-    const detailRequest = new Request(
-      `${publicSiteOrigin}/workshop/api/configurations/not-an-id?ignored=1`,
-      {
-        headers: {
-          Authorization: 'Bearer ignored',
-          Cookie: 'session=ignored',
-        },
-      },
-    );
+  it.each(readCases)(
+    'retires %s reads before query, parameters, auth, persistence, or runtime',
+    async (_name, pathname, get) => {
+      const response = get(request(`${pathname}?cursor=malformed&ignored=1`, {
+        headers: credentialedHeaders,
+      }));
 
-    for (const response of [
-      rootRoute.GET(listRequest),
-      detailRoute.GET(detailRequest, forbiddenContext()),
-    ]) {
       expect(response.status).toBe(410);
-      expectPrivateNoStoreHeaders(response);
+      expectPrivateNoStore(response);
+      expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
       expect(
         workshopConfigurationReadRetirementResponseCodec.safeDecode(
           await response.json(),
         ).success,
       ).toBe(true);
-    }
+    },
+  );
+
+  it.each(readCases)('returns a bodyless %s HEAD with the exact GET metadata', async (
+    _name,
+    pathname,
+    get,
+    head,
+  ) => {
+    const value = request(`${pathname}?ignored=1`, { method: 'HEAD' });
+
+    const getResponse = get(value);
+    const headResponse = head(value);
+
+    expect(headResponse.status).toBe(getResponse.status);
+    expect([...headResponse.headers]).toEqual([...getResponse.headers]);
+    expect(headResponse.body).toBeNull();
+    await expect(headResponse.text()).resolves.toBe('');
   });
 
-  it('returns bodyless HEAD responses with the exact GET metadata', async () => {
-    const listRequest = new Request(
-      `${publicSiteOrigin}/workshop/api/configurations?ignored=1`,
-      { method: 'HEAD' },
-    );
-    const detailRequest = new Request(
-      `${publicSiteOrigin}/workshop/api/configurations/not-an-id?ignored=1`,
-      { method: 'HEAD' },
-    );
-    const collectionGet = rootRoute.GET(listRequest);
-    const collectionHead = rootRoute.HEAD(listRequest);
-    const detailGet = detailRoute.GET(detailRequest, forbiddenContext());
-    const detailHead = detailRoute.HEAD(detailRequest, forbiddenContext());
+  it.each(writeCases)(
+    'retires %s writes before body, query, origin, parameters, auth, or services',
+    async (_name, pathname, method, call) => {
+      const value = mutationRequest(pathname, method);
 
-    for (const [getResponse, headResponse] of [
-      [collectionGet, collectionHead],
-      [detailGet, detailHead],
-    ]) {
-      expect(headResponse.status).toBe(getResponse.status);
-      expect([...headResponse.headers]).toEqual([...getResponse.headers]);
-      expect(headResponse.body).toBeNull();
-      await expect(headResponse.text()).resolves.toBe('');
-    }
-  });
+      const response = call(value);
 
-  it('retires writes before body, query, origin, parameters, auth, or services', async () => {
-    const createRequest = mutationRequest('/workshop/api/configurations', 'POST');
-    const bootstrapRequest = mutationRequest(
-      '/workshop/api/configurations/bootstrap',
-      'POST',
-    );
-    const patchRequest = mutationRequest(
-      '/workshop/api/configurations/not-an-id',
-      'PATCH',
-    );
-    const deleteRequest = mutationRequest(
-      '/workshop/api/configurations/not-an-id',
-      'DELETE',
-    );
-    const planRequest = mutationRequest(
-      '/workshop/api/configurations/not-an-id/upgrade-plans',
-      'POST',
-    );
-    const upgradeRequest = mutationRequest(
-      '/workshop/api/configurations/not-an-id/upgrades',
-      'POST',
-    );
-    const cases = [
-      { request: createRequest, call: () => rootRoute.POST(createRequest) },
-      { request: bootstrapRequest, call: () => bootstrapRoute.POST(bootstrapRequest) },
-      {
-        request: patchRequest,
-        call: () => detailRoute.PATCH(patchRequest, forbiddenContext()),
-      },
-      {
-        request: deleteRequest,
-        call: () => detailRoute.DELETE(deleteRequest, forbiddenContext()),
-      },
-      {
-        request: planRequest,
-        call: () => upgradePlansRoute.POST(planRequest, forbiddenContext()),
-      },
-      {
-        request: upgradeRequest,
-        call: () => upgradesRoute.POST(upgradeRequest, forbiddenContext()),
-      },
-    ];
-
-    for (const { call, request } of cases) {
-      const response = call();
       expect(response.status).toBe(410);
-      expect(request.bodyUsed).toBe(false);
+      expect(value.bodyUsed).toBe(false);
       const decoded = workshopConfigurationWriteRetirementResponseCodec.safeDecode(
         await response.json(),
       );
       expect(decoded.success).toBe(true);
-      expect(request.bodyUsed).toBe(false);
-    }
-  });
-
+    },
+  );
 });

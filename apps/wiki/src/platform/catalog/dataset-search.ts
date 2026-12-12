@@ -18,16 +18,22 @@ import {
   type WikiDatasetReader,
 } from '@daoyuan/data/dataset-reader';
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
-import { searchShardPrefixes, type CatalogSearchManifest } from '@daoyuan/search/contracts';
+import {
+  CATALOG_SEARCH_LIMITS,
+  searchShardPrefixes,
+  type CatalogSearchManifest,
+} from '@daoyuan/search/contracts';
 import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
   hashSearchResourceBytes,
   type CatalogSearchArtifactKind,
+  type CatalogSearchArtifactResource,
   type CatalogSearchResource,
 } from '@daoyuan/search/resource';
 
 import type {
+  CatalogSearchResourceAssets,
   CatalogSearchResourceLocator,
   SearchResourceLocator,
   SearchResources,
@@ -92,15 +98,38 @@ function verifySearchManifest(source: CatalogSearchSource, bytes: Uint8Array<Arr
   return decodeCatalogSearchManifestResource(source, null, bytes, catalogSearchPolicyOf(source));
 }
 
+type ManifestVerification =
+  | Readonly<{ verified: true; manifest: VerifiedSearchManifest }>
+  | Readonly<{ verified: false; error: unknown }>;
+
 /**
- * Checks the bytes stored under a resource revision. Every named resource is
- * stored under the SHA-256 of its bytes, so other bytes are unusable: the
- * retryable reader error, wherever the revision came from.
+ * Verifies manifest bytes stored under a resource revision, when one names
+ * them. Every named resource is stored under the SHA-256 of its bytes, so
+ * other bytes are unusable: the retryable reader error, wherever the revision
+ * came from, and before whatever else decoding found. A verified manifest
+ * already carries its bytes' SHA-256, so only bytes that failed are hashed here.
  */
-async function requireRevisionBytes(revision: WikiResourceRevision, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
-  if (await hashSearchResourceBytes(bytes) === `sha256:${revision}`) return;
-  const key = wikiDatasetKeys.resource(revision);
-  throw new WikiDatasetUnavailableError(`${key} does not hold the bytes its revision names`, { key });
+async function verifyManifestBytes(
+  source: CatalogSearchSource,
+  revision: WikiResourceRevision | null,
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<ManifestVerification> {
+  let verification: ManifestVerification;
+  try {
+    verification = { verified: true, manifest: await verifySearchManifest(source, bytes) };
+  } catch (error) {
+    verification = { verified: false, error };
+  }
+  if (revision !== null) {
+    const sha256 = verification.verified
+      ? verification.manifest.resource.sha256
+      : await hashSearchResourceBytes(bytes);
+    if (sha256 !== `sha256:${revision}`) {
+      const key = wikiDatasetKeys.resource(revision);
+      throw new WikiDatasetUnavailableError(`${key} does not hold the bytes its revision names`, { key });
+    }
+  }
+  return verification;
 }
 
 /**
@@ -113,13 +142,11 @@ async function publishedSearchManifest(search: PublishedSearch): Promise<Verifie
   const verified = await catalogRequestLoads(`search-manifest:${search.key}`, async () => {
     const text = await search.manifest();
     if (text === null) return null;
-    const bytes = utf8.encode(text);
-    if (search.manifestRevision !== null) await requireRevisionBytes(search.manifestRevision, bytes);
-    try {
-      return await verifySearchManifest(search.source, bytes);
-    } catch (error) {
-      throw unusable(search, `Search manifest is not a verified ${search.source} manifest`, error);
+    const verification = await verifyManifestBytes(search.source, search.manifestRevision, utf8.encode(text));
+    if (!verification.verified) {
+      throw unusable(search, `Search manifest is not a verified ${search.source} manifest`, verification.error);
     }
+    return verification.manifest;
   });
   searchManifests.set(search.owner, verified);
   return verified;
@@ -165,55 +192,101 @@ async function requiredSearchRevision(search: PublishedSearch): Promise<`sha256:
   return (await requiredSearchManifest(search)).manifest.data.searchRevision as `sha256:${string}`;
 }
 
-/**
- * The resources of one published search in the builtin formats, under its
- * source's admission and with the same verification as the deployment's
- * assets.
- */
-function publishedSearchResources(search: PublishedSearch): SearchResources {
-  const policy = catalogSearchPolicyOf(search.source);
+/** An artifact's stored text with the manifest that describes it; unusable when none is stored. */
+async function publishedArtifact(
+  search: PublishedSearch,
+  scope: string,
+  kind: CatalogSearchArtifactKind,
+  manifest: CatalogSearchManifest | undefined,
+): Promise<Readonly<{ manifest: CatalogSearchManifest; bytes: Uint8Array<ArrayBuffer> }>> {
+  const [loadedManifest, text] = await Promise.all([
+    manifest ?? requiredSearchManifest(search).then((loaded) => loaded.manifest),
+    search.artifact(scope, kind),
+  ]);
+  if (text === null) throw unusable(search, `Missing ${scope}.${kind} search artifact`);
+  return { manifest: loadedManifest, bytes: utf8.encode(text) };
+}
 
+/**
+ * One artifact of a published search, decoded under its source's admission
+ * and with the same verification as the deployment's assets.
+ */
+async function decodedSearchArtifact(
+  search: PublishedSearch,
+  scope: string,
+  kind: CatalogSearchArtifactKind,
+  manifest?: CatalogSearchManifest,
+): Promise<CatalogSearchArtifactResource> {
+  const artifact = await publishedArtifact(search, scope, kind, manifest);
+  try {
+    return await decodeCatalogSearchArtifactResource(
+      search.source,
+      scope,
+      kind,
+      artifact.bytes,
+      artifact.manifest,
+      catalogSearchPolicyOf(search.source),
+    );
+  } catch (error) {
+    throw unusable(search, `Unusable ${scope}.${kind} search artifact`, error);
+  }
+}
+
+/**
+ * One artifact of a published search as its URL serves it: bytes within the
+ * artifact's budget whose SHA-256 is the one its verified manifest binds.
+ * Those bytes are the ones that decode as the publisher verified them, and
+ * every reader decodes them again, so serving them does not decode them.
+ */
+async function servedSearchArtifact(
+  search: PublishedSearch,
+  scope: string,
+  kind: CatalogSearchArtifactKind,
+  manifest?: CatalogSearchManifest,
+): Promise<CatalogSearchResource> {
+  const artifact = await publishedArtifact(search, scope, kind, manifest);
+  const descriptor = Object.hasOwn(artifact.manifest.data.scopes, scope)
+    ? artifact.manifest.data.scopes[scope]
+    : undefined;
+  if (descriptor === undefined) throw unusable(search, `Unusable ${scope}.${kind} search artifact`);
+  const byteLimit = kind === 'orama' ? CATALOG_SEARCH_LIMITS.oramaBytes : CATALOG_SEARCH_LIMITS.legacyBytes;
+  if (artifact.bytes.byteLength > byteLimit) {
+    throw unusable(search, `Unusable ${scope}.${kind} search artifact`, new RangeError(
+      `Catalog search resource exceeds its server budget of ${byteLimit} bytes`,
+    ));
+  }
+  const sha256 = await hashSearchResourceBytes(artifact.bytes);
+  if (sha256 !== descriptor.artifacts[kind].sha256) {
+    throw unusable(search, `Unusable ${scope}.${kind} search artifact`, new TypeError(
+      `Catalog search ${scope}.${kind} bytes do not hash to the manifest's SHA-256`,
+    ));
+  }
+  return Object.freeze({ bytes: artifact.bytes, sha256 });
+}
+
+/** The resources of one published search as its URLs serve them. */
+function publishedSearchResources(search: PublishedSearch): SearchResources {
   return Object.freeze({
     loadManifest: () => requiredSearchManifest(search),
-    async loadArtifact(scope, kind, _request, manifest) {
-      const [loadedManifest, text] = await Promise.all([
-        manifest ?? requiredSearchManifest(search).then((loaded) => loaded.manifest),
-        search.artifact(scope, kind),
-      ]);
-      if (text === null) throw unusable(search, `Missing ${scope}.${kind} search artifact`);
-      try {
-        return await decodeCatalogSearchArtifactResource(
-          search.source,
-          scope,
-          kind,
-          utf8.encode(text),
-          loadedManifest,
-          policy,
-        );
-      } catch (error) {
-        throw unusable(search, `Unusable ${scope}.${kind} search artifact`, error);
-      }
-    },
+    loadArtifact: (scope, kind, _request, manifest) => servedSearchArtifact(search, scope, kind, manifest),
   } satisfies SearchResources);
 }
 
 /**
- * The search resources of builtin Datasets by version. `datasetOf` chooses
- * the Dataset: the request's pinned current one, or the one a URL names.
+ * The search resources of the builtin Datasets the request's pinned catalog
+ * lists, by version, decoded for server-side search.
  */
-function createDatasetSearchAssets(
-  datasetOf: (version: ConcreteVersionKey) => Promise<PinnedWikiDataset>,
-): CatalogSearchAssets {
+export function createCurrentDatasetSearchAssets(reader: WikiDatasetReader): CatalogSearchAssets {
+  const searchOf = async (version: ConcreteVersionKey) => builtinDatasetSearch(await currentBuiltinDataset(reader, version));
   return Object.freeze({
     async loadSearchRevision(version: ConcreteVersionKey) {
-      return requiredSearchRevision(builtinDatasetSearch(await datasetOf(version)));
+      return requiredSearchRevision(await searchOf(version));
     },
-    async loadManifest(version: ConcreteVersionKey, request?: Request) {
-      return publishedSearchResources(builtinDatasetSearch(await datasetOf(version))).loadManifest(request);
+    async loadManifest(version: ConcreteVersionKey) {
+      return requiredSearchManifest(await searchOf(version));
     },
-    async loadArtifact(version, scope: CatalogSearchScope, kind, request, manifest) {
-      return publishedSearchResources(builtinDatasetSearch(await datasetOf(version)))
-        .loadArtifact(scope, kind, request, manifest);
+    async loadArtifact(version, scope: CatalogSearchScope, kind, _request, manifest) {
+      return decodedSearchArtifact(await searchOf(version), scope, kind, manifest);
     },
   } satisfies CatalogSearchAssets);
 }
@@ -223,11 +296,6 @@ async function currentBuiltinDataset(reader: WikiDatasetReader, version: Concret
   const dataset = await reader.dataset(datasetId);
   if (dataset === null) throw new WikiDatasetNotListedError(datasetId);
   return dataset;
-}
-
-/** Search resources of the builtin Datasets the request's pinned catalog lists. */
-export function createCurrentDatasetSearchAssets(reader: WikiDatasetReader): CatalogSearchAssets {
-  return createDatasetSearchAssets((version) => currentBuiltinDataset(reader, version));
 }
 
 /**
@@ -240,7 +308,11 @@ export function createDatasetSearchResourceLocator(reader: WikiDatasetReader): C
     const dataset = await reader.datasetAt(token);
     if (dataset === null) return 410;
     if (dataset.datasetId !== builtinWikiDatasetId(version)) return 404;
-    return createDatasetSearchAssets(async () => dataset);
+    const resources = publishedSearchResources(builtinDatasetSearch(dataset));
+    return Object.freeze({
+      loadManifest: (_version, request) => resources.loadManifest(request),
+      loadArtifact: (_version, scope, kind, request, manifest) => resources.loadArtifact(scope, kind, request, manifest),
+    } satisfies CatalogSearchResourceAssets);
   };
 }
 
@@ -254,18 +326,12 @@ export function createDatasetSearchResourceLocator(reader: WikiDatasetReader): C
 async function locateWorkshopSearch(reader: WikiDatasetReader, token: string): Promise<PublishedSearch | 404 | 410> {
   const text = await reader.resourceAt(token);
   if (text === null) return 410;
-  const bytes = utf8.encode(text);
-  // Checked before decoding, so unusable bytes never answer 404.
-  await requireRevisionBytes(token, bytes);
-  let verified: VerifiedSearchManifest;
-  try {
-    verified = await verifySearchManifest(WORKSHOP_SEARCH_SOURCE, bytes);
-  } catch {
-    return 404;
-  }
+  // The revision is checked first, so unusable bytes never answer 404.
+  const verification = await verifyManifestBytes(WORKSHOP_SEARCH_SOURCE, token, utf8.encode(text));
+  if (!verification.verified) return 404;
   // A fresh owner: URL-named text is never kept beyond its request.
   const owner = {};
-  searchManifests.set(owner, verified);
+  searchManifests.set(owner, verification.manifest);
   return workshopSearch(reader, owner, token, async () => text);
 }
 

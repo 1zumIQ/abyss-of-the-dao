@@ -1,5 +1,5 @@
 'use client';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { translate } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 
@@ -101,6 +101,8 @@ export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   stage?: string | null;
   httpStatus?: number | null;
   outcome?: string | null;
+  /** The failed request these diagnostics describe; a surface can send it on request. */
+  failure?: unknown;
   dirtyOrigin?: DraftDirtyOrigin;
 }>;
 
@@ -155,6 +157,7 @@ type MutableSection = {
   stage?: string | null;
   httpStatus?: number | null;
   outcome?: string | null;
+  failure?: unknown;
   dirtyOrigin?: DraftDirtyOrigin;
 };
 
@@ -169,13 +172,39 @@ function resetDiagnostics(
   section.stage = null;
   section.httpStatus = null;
   section.outcome = null;
+  delete section.failure;
   section.operation = operation;
+}
+
+/** Records the copyable facts of a failure and the failure itself. */
+/**
+ * Rejections the coordinator published before raising them: a section error
+ * or a blocked Draft, which the save status shows with its recovery. Marked
+ * when published, so a later edit to the section cannot change the answer.
+ */
+const shownSaveFailures = new WeakSet<object>();
+
+function shown<Failure>(error: Failure): Failure {
+  if (typeof error === 'object' && error !== null) shownSaveFailures.add(error);
+  return error;
+}
+
+/** Whether the coordinator showed this rejection, or the failure it wraps, as it raised it. */
+export function saveFailureShown(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  return shownSaveFailures.has(error)
+    || (error instanceof Error && typeof error.cause === 'object' && error.cause !== null && shownSaveFailures.has(error.cause));
+}
+
+function recordFailure(section: MutableSection, error: unknown): void {
+  Object.assign(section, getWorkshopAuthoringFailureDetails(error));
+  section.failure = error;
 }
 
 function defaultEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   try {
-    return canonicalizeJson(left) === canonicalizeJson(right);
+    return canonicalJsonEquals(left, right);
   } catch {
     return false;
   }
@@ -193,8 +222,10 @@ function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown
  * the fresh read. Arrays are replaced whole.
  */
 function rebaseLocalEdits(acknowledged: unknown, local: unknown, fresh: unknown): unknown {
-  if (defaultEqual(local, acknowledged)) return fresh;
-  if (!isPlainRecord(acknowledged) || !isPlainRecord(local) || !isPlainRecord(fresh)) return local;
+  if (Object.is(local, acknowledged)) return fresh;
+  if (!isPlainRecord(acknowledged) || !isPlainRecord(local) || !isPlainRecord(fresh)) {
+    return defaultEqual(local, acknowledged) ? fresh : local;
+  }
   const rebased: Record<string, unknown> = {};
   for (const key of new Set([...Object.keys(fresh), ...Object.keys(local)])) {
     const value = rebaseLocalEdits(acknowledged[key], local[key], fresh[key]);
@@ -337,7 +368,7 @@ export class DraftMutationCoordinator {
       ) {
         throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
       }
-      if (this.#blocked) throw new DraftRevisionConflictError();
+      if (this.#blocked) throw shown(new DraftRevisionConflictError());
       if (this.#revision !== input.expectedRevision) {
         throw new DraftMutationObservationError('DRAFT_REVISION_CHANGED');
       }
@@ -375,6 +406,7 @@ export class DraftMutationCoordinator {
       if (this.#pendingFlushes.get(sectionId) === flushing) {
         this.#pendingFlushes.delete(sectionId);
       }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- this chain only forgets the pending flush; its caller receives the same rejection through the returned promise
     }).catch(() => undefined);
     return flushing;
   }
@@ -400,7 +432,7 @@ export class DraftMutationCoordinator {
     input: DraftAgentStructuralInput<Result>,
   ): Promise<Result> {
     return this.#enqueue(async () => {
-      if (this.#blocked) throw new DraftRevisionConflictError();
+      if (this.#blocked) throw shown(new DraftRevisionConflictError());
       if (!this.#mountedSectionIds.has(input.sectionId)) {
         throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
       }
@@ -442,7 +474,7 @@ export class DraftMutationCoordinator {
 
   async #flushNow(sectionId: string): Promise<void> {
     const section = this.#requireSection(sectionId);
-    if (this.#blocked) throw new DraftRevisionConflictError();
+    if (this.#blocked) throw shown(new DraftRevisionConflictError());
 
     while (section.savedGeneration < section.generation) {
       const sentGeneration = section.generation;
@@ -459,7 +491,7 @@ export class DraftMutationCoordinator {
         section.acknowledgedValue = sentValue;
         if (section.generation === sentGeneration) delete section.dirtyOrigin;
       } catch (error) {
-        Object.assign(section, getWorkshopAuthoringFailureDetails(error));
+        recordFailure(section, error);
         if (error instanceof DraftRevisionConflictError) {
           return this.#conflict(sectionId, 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
         }
@@ -475,7 +507,7 @@ export class DraftMutationCoordinator {
         section.state = 'error';
         section.message = { error };
         this.#publish();
-        throw error;
+        throw shown(error);
       } finally {
         this.#activeSection = null;
       }
@@ -609,7 +641,7 @@ export class DraftMutationCoordinator {
       before: DraftSectionRead<unknown>,
     ) => Result | null,
   ): Promise<DraftStructuralExecution<Result>> {
-    if (this.#blocked) throw new DraftRevisionConflictError();
+    if (this.#blocked) throw shown(new DraftRevisionConflictError());
     const section = this.#requireSection(sectionId);
     section.state = 'saving';
     resetDiagnostics(section, operation);
@@ -647,7 +679,7 @@ export class DraftMutationCoordinator {
             ? 'clean'
             : 'dirty';
         } catch (reloadError) {
-          Object.assign(reloadSection, getWorkshopAuthoringFailureDetails(reloadError));
+          recordFailure(reloadSection, reloadError);
           reloadSection.operation = operation;
           // The mutation committed; only its refresh failed.
           reloadSection.outcome = 'committed';
@@ -663,7 +695,7 @@ export class DraftMutationCoordinator {
       this.#publish();
       return { result, reloadFailed: false };
     } catch (error) {
-      Object.assign(section, getWorkshopAuthoringFailureDetails(error));
+      recordFailure(section, error);
       if (error instanceof DraftRevisionConflictError) {
         this.#conflict(sectionId, 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
       }
@@ -680,7 +712,8 @@ export class DraftMutationCoordinator {
       if (section.state === 'error') delete section.dirtyOrigin;
       section.message = { error };
       this.#publish();
-      throw error;
+      // Unsaved edits keep the section dirty, which does not show the failure.
+      throw section.state === 'error' ? shown(error) : error;
     } finally {
       this.#activeSection = null;
       this.#publish();
@@ -689,7 +722,7 @@ export class DraftMutationCoordinator {
 
   #conflict(sectionId: string, messageKey: DraftMessageKey): never {
     this.#block(sectionId, messageKey);
-    throw new DraftRevisionConflictError(translate(messages, 'en', messageKey), this.#requireSection(sectionId).failureId);
+    throw shown(new DraftRevisionConflictError(translate(messages, 'en', messageKey), this.#requireSection(sectionId).failureId));
   }
 
   #block(sectionId: string, messageKey: DraftMessageKey): void {
@@ -704,6 +737,8 @@ export class DraftMutationCoordinator {
 
   #enqueue<Result>(operation: () => Promise<Result>): Promise<Result> {
     const result = this.#tail.then(operation, operation);
+    // The caller receives the outcome through `result`; the tail only orders the next operation.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the queue continues after a failed operation, whose rejection its own caller already holds
     this.#tail = result.then(() => undefined, () => undefined);
     return result;
   }
@@ -744,6 +779,7 @@ export class DraftMutationCoordinator {
             && (previous.stage ?? null) === (section.stage ?? null)
             && (previous.httpStatus ?? null) === (section.httpStatus ?? null)
             && (previous.outcome ?? null) === (section.outcome ?? null)
+            && previous.failure === section.failure
             && previous.dirtyOrigin === section.dirtyOrigin
           ) {
             return [sectionId, previous];
@@ -762,6 +798,7 @@ export class DraftMutationCoordinator {
             ...(section.stage == null ? {} : { stage: section.stage }),
             ...(section.httpStatus == null ? {} : { httpStatus: section.httpStatus }),
             ...(section.outcome == null ? {} : { outcome: section.outcome }),
+            ...(section.failure === undefined ? {} : { failure: section.failure }),
             ...(section.dirtyOrigin === undefined
               ? {}
               : { dirtyOrigin: section.dirtyOrigin }),

@@ -1,5 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { runServerEffect } from '@daoyuan/monitoring/effect';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
@@ -70,6 +74,8 @@ type WorkshopMaterializedRegistryRuntimeOptions = Readonly<{
   currentPointerStore: () => WorkshopBlobReadStorePort<'private'>;
   verifiedSnapshotCache?: MaterializedRegistryReaderOptions['verifiedSnapshotCache'];
   immutableObjectTimeoutMs?: number;
+  /** Runs object deadlines and cold-read leases; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 }>;
 
 function parseContentLength(response: Response): number | null {
@@ -98,6 +104,7 @@ async function readBoundedResponseBytes(
   if (!response.ok || response.body === null) {
     // A provider-controlled cancellation algorithm must not extend the total
     // immutable-object deadline, including for non-success responses.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- cleanup cannot replace the unavailable-object failure thrown below
     void response.body?.cancel().catch(() => undefined);
     throw Object.assign(new TypeError('Registry object unavailable'), {
       code: 'WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE' as const,
@@ -160,6 +167,7 @@ async function readBoundedResponseBytes(
     // A hostile or broken stream is allowed to stall its cancel algorithm, so
     // invoke it eagerly without letting that provider-controlled Promise keep
     // the Registry read open past the total object deadline.
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the read's own failure is rethrown below; a failed cancel adds nothing to it
     void reader.cancel().catch(() => undefined);
     throw error;
   } finally {
@@ -167,20 +175,22 @@ async function readBoundedResponseBytes(
   }
 }
 
+function registryObjectDeadlineExceeded(): TypeError & { code: 'WORKSHOP_REGISTRY_OBJECT_TIMEOUT' } {
+  return Object.assign(new TypeError('Registry object deadline exceeded'), {
+    code: 'WORKSHOP_REGISTRY_OBJECT_TIMEOUT' as const,
+  });
+}
+
 function settleWithinRegistryObjectDeadline<Value>(
   operation: Promise<Value>,
   signal: AbortSignal,
 ): Promise<Value> {
   if (signal.aborted) {
-    return Promise.reject(Object.assign(new TypeError('Registry object deadline exceeded'), {
-      code: 'WORKSHOP_REGISTRY_OBJECT_TIMEOUT' as const,
-    }));
+    return Promise.reject(registryObjectDeadlineExceeded());
   }
   return new Promise<Value>((resolve, reject) => {
     const abort = () => {
-      reject(Object.assign(new TypeError('Registry object deadline exceeded'), {
-        code: 'WORKSHOP_REGISTRY_OBJECT_TIMEOUT' as const,
-      }));
+      reject(registryObjectDeadlineExceeded());
     };
     signal.addEventListener('abort', abort, { once: true });
     void operation.then(
@@ -208,30 +218,39 @@ function resolveImmutableObjectTimeoutMilliseconds(input: number | undefined): n
   return value;
 }
 
-async function fetchBoundedRegistryObject(
-  fetchImplementation: WorkshopMaterializedRegistryFetch,
+type RegistryObjectRead = Readonly<{
+  fetchImplementation: WorkshopMaterializedRegistryFetch;
+  timeoutMilliseconds: number;
+  runner: EffectRunner;
+}>;
+
+/**
+ * Fetches one immutable object and reads its body within one deadline. The
+ * deadline interrupts the exchange, which aborts the request and its body, and
+ * the read rejects as the object timing out; any other failure rejects as raised.
+ */
+function fetchBoundedRegistryObject(
+  { fetchImplementation, timeoutMilliseconds, runner }: RegistryObjectRead,
   url: string,
   cache: 'force-cache' | 'no-store',
   maximumByteLength: number,
-  timeoutMilliseconds: number,
   expectedByteLength?: number,
 ): Promise<Uint8Array> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMilliseconds);
-  try {
-    const response = await settleWithinRegistryObjectDeadline(
-      fetchImplementation(url, { cache, signal: controller.signal }),
-      controller.signal,
-    );
-    return await readBoundedResponseBytes(
-      response,
+  return runServerEffect(Effect.tryPromise({
+    try: async (signal) => readBoundedResponseBytes(
+      await settleWithinRegistryObjectDeadline(fetchImplementation(url, { cache, signal }), signal),
       maximumByteLength,
-      controller.signal,
+      signal,
       expectedByteLength,
-    );
-  } finally {
-    clearTimeout(timeout);
-  }
+    ),
+    catch: (cause) => cause,
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: timeoutMilliseconds,
+      orElse: () => Effect.fail(registryObjectDeadlineExceeded()),
+    }),
+    Effect.withSpan('registry.read-object'),
+  ), { runner });
 }
 
 function createCurrentPointerReader(
@@ -261,9 +280,8 @@ function createCurrentPointerReader(
 }
 
 function createRegistryByteFetcher(
-  fetchImplementation: WorkshopMaterializedRegistryFetch,
+  objectRead: RegistryObjectRead,
   contentBaseUrl: string,
-  timeoutMilliseconds: number,
 ): MaterializedRegistryByteFetcher {
   return async (url, options) => {
     const pathname = url.startsWith(contentBaseUrl)
@@ -277,19 +295,17 @@ function createRegistryByteFetcher(
       throw new TypeError('Registry object URL is invalid');
     }
     return fetchBoundedRegistryObject(
-      fetchImplementation,
+      objectRead,
       url,
       options.cache,
       REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-      timeoutMilliseconds,
     );
   };
 }
 
 function createReleaseDocumentByteFetcher(
-  fetchImplementation: WorkshopMaterializedRegistryFetch,
+  objectRead: RegistryObjectRead,
   contentBaseUrl: string,
-  timeoutMilliseconds: number,
 ): MaterializedReleaseDocumentByteFetcher {
   return async (url, options) => {
     const pathname = url.startsWith(contentBaseUrl)
@@ -306,20 +322,18 @@ function createReleaseDocumentByteFetcher(
       throw new TypeError('ReleaseDocument URL is invalid');
     }
     return fetchBoundedRegistryObject(
-      fetchImplementation,
+      objectRead,
       url,
       options.cache,
       options.expectedByteLength,
-      timeoutMilliseconds,
       options.expectedByteLength,
     );
   };
 }
 
 function createOpeningDirectoryByteFetcher(
-  fetchImplementation: WorkshopMaterializedRegistryFetch,
+  objectRead: RegistryObjectRead,
   contentBaseUrl: string,
-  timeoutMilliseconds: number,
 ): MaterializedOpeningDirectoryByteFetcher {
   return async (url, options) => {
     const pathname = url.startsWith(contentBaseUrl) ? url.slice(contentBaseUrl.length) : null;
@@ -330,8 +344,8 @@ function createOpeningDirectoryByteFetcher(
       || options.expectedByteLength > OPENING_DIRECTORY_MAX_CANONICAL_BYTES) {
       throw new TypeError('Opening directory URL is invalid');
     }
-    return fetchBoundedRegistryObject(fetchImplementation, url, options.cache,
-      options.expectedByteLength, timeoutMilliseconds, options.expectedByteLength);
+    return fetchBoundedRegistryObject(objectRead, url, options.cache,
+      options.expectedByteLength, options.expectedByteLength);
   };
 }
 
@@ -353,30 +367,27 @@ export function createWorkshopMaterializedRegistryRuntime(
   const contentBaseUrl = registryContentBaseUrlSchema.parse(
     `${publication.publicOrigin}/`,
   );
+  const runner = options.runner ?? liveRunner;
+  const objectRead: RegistryObjectRead = {
+    fetchImplementation,
+    timeoutMilliseconds: immutableObjectTimeoutMilliseconds,
+    runner,
+  };
   const loadSnapshot = createMaterializedRegistryReader({
     readCurrentPointer: createCurrentPointerReader(options.currentPointerStore),
-    fetchImmutableBytes: createRegistryByteFetcher(
-      fetchImplementation,
-      contentBaseUrl,
-      immutableObjectTimeoutMilliseconds,
-    ),
+    fetchImmutableBytes: createRegistryByteFetcher(objectRead, contentBaseUrl),
     builtInTrustRoot: {
       trustDomain: publication.trustDomain,
       contentBaseUrl,
       keys: publication.keys,
     },
     verifiedSnapshotCache: options.verifiedSnapshotCache,
+    runner,
   });
   return Object.freeze({
     loadSnapshot,
     readCurrent: loadSnapshot.readCurrent,
-    fetchOpeningDirectoryBytes: createOpeningDirectoryByteFetcher(
-      fetchImplementation, contentBaseUrl, immutableObjectTimeoutMilliseconds,
-    ),
-    fetchReleaseDocumentBytes: createReleaseDocumentByteFetcher(
-      fetchImplementation,
-      contentBaseUrl,
-      immutableObjectTimeoutMilliseconds,
-    ),
+    fetchOpeningDirectoryBytes: createOpeningDirectoryByteFetcher(objectRead, contentBaseUrl),
+    fetchReleaseDocumentBytes: createReleaseDocumentByteFetcher(objectRead, contentBaseUrl),
   });
 }

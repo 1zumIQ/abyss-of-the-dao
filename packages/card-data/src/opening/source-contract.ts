@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 export const openingCoreVersionSchema = z.enum(OPENING_CORE_VERSIONS);
+/** The alternate greeting that a card must list exactly for the Creator to open in it. */
+export const OPENING_CREATOR_GREETING = '[重塑仙缘]';
 
 export const OPENING_POOL_NAMES = [
   'trueFortunePresets', 'restrictedFortunePresets', 'femaleEroPresets',

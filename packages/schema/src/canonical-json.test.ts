@@ -5,6 +5,7 @@ import {
   canonicalJsonByteLength,
   canonicalJsonEquals,
   canonicalizeJson,
+  canonicalizeParsedJson,
   requireCanonicalJson,
 } from '@daoyuan/schema/canonical-json';
 
@@ -19,6 +20,19 @@ describe('canonical JSON', () => {
     ['雪😀', '"雪😀"'],
   ])('preserves canonical bytes for the JSON root %j', (input, expected) => {
     expect(requireCanonicalJson(input)).toBe(expected);
+  });
+
+  it('canonicalizes parsed data including numeric keys, escaped text and negative zero', () => {
+    const input: unknown = JSON.parse('{"2":["雪",-0],"10":{},"__proto__":true}');
+    expect(canonicalizeParsedJson(input)).toBe('{"10":{},"2":["雪",0],"__proto__":true}');
+  });
+
+  it.each([
+    ['{"x":"\\ud800"}', 'unpaired Unicode surrogate'],
+    ['{"\\ud800":0}', 'unpaired Unicode surrogate in a key'],
+    ['[1e999]', 'non-finite numbers'],
+  ])('rejects invalid JCS values accepted by JSON.parse: %s', (text, reason) => {
+    expect(() => canonicalizeParsedJson(JSON.parse(text))).toThrow(reason);
   });
 
   it('uses RFC 8785 object ordering', () => {
@@ -83,7 +97,7 @@ describe('canonical JSON', () => {
   it.each([
     ['primitives', [null, true, false, 0, -0, '']],
     ['empty containers', { array: [], object: {} }],
-    ['escaped and control characters', '\n\t\u0000\u001f\u007f"\\'],
+    ['escaped and control characters', '\b\f\r\v\n\t\u0000\u001f\u007f"\\'],
     ['two-, three- and four-byte characters', { 'é雪😀': ['é', '雪', '😀'] }],
     ['RFC 8785 numbers', [333333333.33333329, 1e+30, 4.5, 2e-3, 1e-27, -1.5]],
     ['repeated references', (() => {
@@ -187,6 +201,22 @@ describe('canonical JSON', () => {
     expect(requireCanonicalJson(cloned)).toBe(
       '{"array":[3,null,"value"],"object":{"a":true,"z":1}}',
     );
+  });
+
+  it.each([
+    [Object.prototype, { x: 1 }, 'class instances'],
+    [Array.prototype, [1], 'array subclasses'],
+  ] as const)('rechecks intrinsic serialization hooks between calls', (prototype, value, reason) => {
+    canonicalizeJson(value);
+    Object.defineProperty(prototype, 'toJSON', {
+      configurable: true,
+      get() { throw new Error('Serialization hook must not run'); },
+    });
+    try {
+      expect(() => canonicalizeJson(value)).toThrow(reason);
+    } finally {
+      Reflect.deleteProperty(prototype, 'toJSON');
+    }
   });
 
   it('still rejects cross-realm classes and custom serialization hooks', () => {

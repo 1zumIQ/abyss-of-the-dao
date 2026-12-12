@@ -25,7 +25,8 @@ import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop
 
 import { getValidationFindings } from '../api/validation-findings';
 import { presentWorkshopAuthoringFailure } from '../api/request';
-import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../failures';
+import { workshopAuthoringFailureDetails } from '../failures';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { useDraftCommittedValidationRun, useDraftCoordinatorSelector } from '../state';
 import {
   authoringValidationFromRun,
@@ -54,7 +55,7 @@ export type AuthoringIssuesContextValue = Readonly<{
   validation: AuthoringValidationView | null;
   /** Human-readable message when run polling gave up; null while healthy. */
   pollFailure: string | null;
-  pollFailureDetails: WorkshopAuthoringFailureDetails | null;
+  pollFailureDetails: WorkshopFailureDetailsData | null;
   /** Restarts run polling after it gave up. */
   retryPoll: () => void;
   findings: readonly ValidationFindingV1[];
@@ -209,7 +210,7 @@ export function AuthoringIssuesProvider({
       )
     : null;
   const pollFailureDetails = useMemo(() => validationPoll.stopped
-    ? getWorkshopAuthoringFailureDetails(validationPoll.error)
+    ? workshopAuthoringFailureDetails(validationPoll.error, 'read_validation_run')
     : null, [validationPoll.error, validationPoll.stopped]);
   const findingsState = useSWRInfinite<
     WorkshopAuthoringValidationFindingsPageV1,

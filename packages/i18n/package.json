@@ -17,12 +17,13 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/effect-kit": "workspace:*",
     "cookie": "catalog:",
-    "react": "catalog:",
-    "zod": "catalog:",
     "next": "catalog:",
     "next-intl": "catalog:",
-    "server-only": "catalog:"
+    "react": "catalog:",
+    "server-only": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
@@ -31,6 +32,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
     "react-dom": "catalog:",
     "tsrs": "catalog:",

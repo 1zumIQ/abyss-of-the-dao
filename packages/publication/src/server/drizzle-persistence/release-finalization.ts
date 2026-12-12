@@ -1,6 +1,9 @@
 import 'server-only';
 
-import { insertFrozenEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
+import {
+  insertFrozenEntryContentReferences,
+  retainReleasedEntryContentObjects,
+} from '@daoyuan/assets/server/drizzle-entry-content-references';
 import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
 
 import {
@@ -11,6 +14,7 @@ import {
   isNull,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
@@ -47,6 +51,7 @@ import {
   workshopReleasePublicationObjects,
   workshopReleasePublications,
   workshopSubmissionPrivateImageReferences,
+  workshopSubmissions,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
 
@@ -126,6 +131,12 @@ type ExistingReleaseReplayRow = Pick<
   keyof typeof existingReleaseReplayColumns
 >;
 
+const buildManifestWireSchema = z.object({
+  data: z.object({
+    signedManifest: z.object({ manifest: z.unknown() }),
+  }),
+});
+
 function sameReleaseReplay(
   row: ExistingReleaseReplayRow,
   release: PackageReleasePrivateData,
@@ -135,11 +146,7 @@ function sameReleaseReplay(
   const content = release.authoringSnapshot.data.content.data;
   const lineage = release.sourceLineage;
   const manifest = build.data.signedManifest;
-  const buildWire = z.object({
-    data: z.object({
-      signedManifest: z.object({ manifest: z.unknown() }),
-    }),
-  }).safeParse(build.envelope);
+  const buildWire = buildManifestWireSchema.safeParse(build.envelope);
   if (!buildWire.success) return false;
   const persistedTags = workshopPackageTagsSchema.safeParse(row.tags);
   if (!persistedTags.success) return false;
@@ -389,6 +396,134 @@ type SubmissionPrivateImageReleasePlan = readonly Readonly<{
   privateObjectId: string;
 }>[];
 
+type RevisedSubmissionPrivateImageReleasePlan = readonly Readonly<{
+  submissionId: string;
+  assetId: string;
+  privateObjectId: string;
+}>[];
+
+/**
+ * The rejected Submissions this release revises, nearest first: the one its
+ * work item was revised from, then the one that Submission's work item was
+ * revised from, and so on. A rejected Submission has at most one revision.
+ */
+async function readRevisedSubmissionLineage(
+  transaction: WorkshopDatabaseTransaction,
+  release: PackageReleasePrivateData,
+): Promise<readonly string[]> {
+  const { packageRecordId } = release.sourceLineage;
+  const sourceWorkflow = alias(workshopPackageVersionWorkflows, 'source_workflow');
+  const lineage: string[] = [];
+  const visited = new Set([release.sourceLineage.submissionId]);
+  let workItemId = release.sourceLineage.workItemId;
+  for (;;) {
+    const [source] = await transaction.select({
+      submissionId: workshopSubmissions.submissionId,
+      workItemId: workshopSubmissions.workItemId,
+    }).from(workshopPackageVersionWorkflows).innerJoin(
+      workshopSubmissions,
+      and(
+        eq(workshopSubmissions.submissionId, workshopPackageVersionWorkflows.revisedFromSubmissionId),
+        eq(workshopSubmissions.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
+      ),
+    ).innerJoin(
+      sourceWorkflow,
+      and(
+        eq(sourceWorkflow.packageRecordId, workshopSubmissions.packageRecordId),
+        eq(sourceWorkflow.workItemId, workshopSubmissions.workItemId),
+        eq(sourceWorkflow.status, 'rejected'),
+      ),
+    ).where(and(
+      eq(workshopPackageVersionWorkflows.packageRecordId, packageRecordId),
+      eq(workshopPackageVersionWorkflows.workItemId, workItemId),
+    )).limit(1);
+    if (!source || visited.has(source.submissionId)) return Object.freeze(lineage);
+    visited.add(source.submissionId);
+    lineage.push(source.submissionId);
+    workItemId = source.workItemId;
+  }
+}
+
+/**
+ * A rejected Submission keeps private copies of the images its revision
+ * inherited. Once the revision's release publishes an asset with the same
+ * identity and bytes, that public copy serves the rejected history, so the
+ * private owner is released. A changed or removed image keeps its copy.
+ */
+async function lockRevisedSubmissionPrivateImageReleasePlan(
+  transaction: WorkshopDatabaseTransaction,
+  release: PackageReleasePrivateData,
+): Promise<RevisedSubmissionPrivateImageReleasePlan> {
+  if (release.assets.length === 0) return Object.freeze([]);
+  const submissionIds = await readRevisedSubmissionLineage(transaction, release);
+  if (submissionIds.length === 0) return Object.freeze([]);
+  const references = await transaction.select({
+    submissionId: workshopSubmissionPrivateImageReferences.submissionId,
+    assetId: workshopSubmissionPrivateImageReferences.assetId,
+    privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
+    referenceBlobId: workshopSubmissionPrivateImageReferences.blobId,
+    packageRecordId: workshopPrivateImageObjects.packageRecordId,
+    environment: workshopPrivateImageObjects.environment,
+    resourceKind: workshopPrivateImageObjects.resourceKind,
+    state: workshopPrivateImageObjects.state,
+    objectBlobId: workshopPrivateImageObjects.blobId,
+    sha256: workshopPrivateImageObjects.sha256,
+    mimeType: workshopPrivateImageObjects.mimeType,
+    normalizerVersion: workshopPrivateImageObjects.normalizerVersion,
+    width: workshopPrivateImageObjects.width,
+    height: workshopPrivateImageObjects.height,
+    byteLength: workshopPrivateImageObjects.byteLength,
+    blurDataURL: workshopPrivateImageObjects.blurDataUrl,
+    quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
+  }).from(workshopSubmissionPrivateImageReferences).innerJoin(
+    workshopPrivateImageObjects,
+    eq(
+      workshopPrivateImageObjects.privateObjectId,
+      workshopSubmissionPrivateImageReferences.privateObjectId,
+    ),
+  ).where(inArray(
+    workshopSubmissionPrivateImageReferences.submissionId,
+    [...submissionIds],
+  )).orderBy(
+    asc(workshopPrivateImageObjects.privateObjectId),
+    asc(workshopSubmissionPrivateImageReferences.submissionId),
+    asc(workshopSubmissionPrivateImageReferences.assetId),
+  ).for('update', { of: workshopPrivateImageObjects });
+
+  const publicAssetById = new Map(release.assets.map((asset) => (
+    [asset.assetId, asset]
+  )));
+  return Object.freeze(references.flatMap((reference) => {
+    const publicAsset = publicAssetById.get(`asset_${reference.assetId}`);
+    const objectMetadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
+      normalizerVersion: reference.normalizerVersion,
+      blobId: reference.objectBlobId,
+      sha256: reference.sha256,
+      mimeType: reference.mimeType,
+      width: reference.width,
+      height: reference.height,
+      byteLength: reference.byteLength,
+      blurDataURL: reference.blurDataURL,
+    });
+    const servedByRelease = publicAsset !== undefined
+      && reference.packageRecordId === release.sourceLineage.packageRecordId
+      && reference.environment === release.environment
+      && reference.resourceKind === 'image'
+      && reference.state === 'active'
+      && reference.quotaReleasedAt === null
+      && reference.referenceBlobId === reference.objectBlobId
+      && objectMetadata.success
+      && sameNormalizedPrivateImageMetadata(objectMetadata.data, publicAsset);
+    return servedByRelease
+      ? [Object.freeze({
+          submissionId: reference.submissionId,
+          assetId: reference.assetId,
+          privateObjectId: reference.privateObjectId,
+        })]
+      : [];
+  }));
+}
+
 /** `submissionAssets` are the frozen Submission's, verified by readFinalization. */
 async function lockSubmissionPrivateImageReleasePlan(
   transaction: WorkshopDatabaseTransaction,
@@ -486,21 +621,40 @@ async function releaseSubmissionPrivateImageOwners(
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
   plan: SubmissionPrivateImageReleasePlan,
+  revisedPlan: RevisedSubmissionPrivateImageReleasePlan,
 ): Promise<readonly string[]> {
-  if (plan.length === 0) return Object.freeze([]);
-  const deleted = await transaction.delete(
-    workshopSubmissionPrivateImageReferences,
-  ).where(eq(
-    workshopSubmissionPrivateImageReferences.submissionId,
-    submissionId,
-  )).returning({
-    privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
-  });
-  if (deleted.length !== plan.length) {
-    throw new Error('Workshop successful Submission private owners changed');
+  if (plan.length === 0 && revisedPlan.length === 0) return Object.freeze([]);
+  if (plan.length > 0) {
+    const deleted = await transaction.delete(
+      workshopSubmissionPrivateImageReferences,
+    ).where(eq(
+      workshopSubmissionPrivateImageReferences.submissionId,
+      submissionId,
+    )).returning({
+      privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
+    });
+    if (deleted.length !== plan.length) {
+      throw new Error('Workshop successful Submission private owners changed');
+    }
+  }
+  for (const reference of revisedPlan) {
+    const [deleted] = await transaction.delete(
+      workshopSubmissionPrivateImageReferences,
+    ).where(and(
+      eq(workshopSubmissionPrivateImageReferences.submissionId, reference.submissionId),
+      eq(workshopSubmissionPrivateImageReferences.assetId, reference.assetId),
+      eq(workshopSubmissionPrivateImageReferences.privateObjectId, reference.privateObjectId),
+    )).returning({
+      privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
+    });
+    if (!deleted) {
+      throw new Error('Workshop revised Submission private owners changed');
+    }
   }
 
-  const privateObjectIds = plan.map(({ privateObjectId }) => privateObjectId);
+  const privateObjectIds = [...new Set([...plan, ...revisedPlan].map(({ privateObjectId }) => (
+    privateObjectId
+  )))].sort(compareBinaryText);
   const objects = await transaction.select({
     privateObjectId: workshopPrivateImageObjects.privateObjectId,
     state: workshopPrivateImageObjects.state,
@@ -840,6 +994,10 @@ async function completeVerifiedFinalization(
     context.submissionAssets,
   );
   if (privateImageReleasePlan === null) return failure('data_integrity');
+  const revisedImageReleasePlan = await lockRevisedSubmissionPrivateImageReleasePlan(
+    transaction,
+    release,
+  );
 
   const lineage = release.sourceLineage;
   const publishedAt = new Date(release.publishedAt);
@@ -887,7 +1045,12 @@ async function completeVerifiedFinalization(
     transaction,
     lineage.submissionId,
     privateImageReleasePlan,
+    revisedImageReleasePlan,
   );
+  await retainReleasedEntryContentObjects(transaction, {
+    packageRecordId: lineage.packageRecordId,
+    retainedAt: publishedAt,
+  });
   const [quotaReleased] = await transaction.delete(
     workshopUnpublishedQuotaAllocations,
   ).where(and(

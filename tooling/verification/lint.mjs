@@ -3,6 +3,8 @@ import { delimiter, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { checkBaselineEntries } from './lint-baseline/baseline.mjs';
+
 // Keep each workspace's existing targets and warning threshold for both engines.
 const args = process.argv.slice(2);
 const config = fileURLToPath(new URL('../../.oxlintrc.json', import.meta.url));
@@ -30,6 +32,9 @@ const { tokens } = parseArgs({
   },
 });
 const nativeArgs = [...args];
+if (process.env.DAOYUAN_STATIC_WORKERS && !tokens.some((token) => token.kind === 'option' && token.name === 'threads')) {
+  nativeArgs.push(`--threads=${process.env.DAOYUAN_STATIC_WORKERS}`);
+}
 for (const token of tokens) {
   if (token.kind === 'positional') nativeArgs[token.index] = resolve(token.value);
 }
@@ -38,6 +43,15 @@ for (const token of tokens) {
 const warningOptions = tokens.filter((token) => token.kind === 'option' && token.name === 'max-warnings');
 for (const token of warningOptions.slice(0, -1).reverse()) {
   nativeArgs.splice(token.index, token.inlineValue ? 1 : 2);
+}
+const fromStdin = tokens.some((token) => token.kind === 'option' && token.name === 'stdin');
+// No rule visits a baselined file that is gone or no longer linted, so check those entries here.
+if (!fromStdin) {
+  const stale = checkBaselineEntries(process.cwd(), tokens
+    .filter((token) => token.kind === 'positional')
+    .map((token) => token.value));
+  for (const problem of stale) console.error(problem);
+  if (stale.length > 0) process.exit(1);
 }
 const env = {
   ...process.env,
@@ -50,7 +64,7 @@ for (const [command, options] of [
   const commandEnv = command === 'eslint' ? {
     ...env,
     // The optimization reads imports from disk; editors retain eager type services.
-    DAOYUAN_LINT_DISK_FILES: String(!tokens.some((token) => token.kind === 'option' && token.name === 'stdin')),
+    DAOYUAN_LINT_DISK_FILES: String(!fromStdin),
   } : env;
   const result = spawnSync(command, options, { stdio: 'inherit', env: commandEnv });
   if (result.error) throw result.error;

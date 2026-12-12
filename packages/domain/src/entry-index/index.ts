@@ -1,3 +1,4 @@
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodPackageDisplayNameSchemaV1,
@@ -96,13 +97,6 @@ export type WorkshopEntryIndexEnvelopeV1 = Readonly<{
   data: WorkshopEntryIndexDataV1;
 }>;
 
-function deepFreeze<Value>(value: Value): Value {
-  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) {
-    return value;
-  }
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
 
 /** Materialize the immutable public snapshot once from a verified entity scan. */
 export function createWorkshopEntryIndexV1(input: Readonly<{

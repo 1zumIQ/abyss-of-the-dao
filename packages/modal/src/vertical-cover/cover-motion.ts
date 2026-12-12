@@ -12,6 +12,16 @@ function frameChildren(element: HTMLElement): HTMLElement[] {
   });
 }
 
+/**
+ * The rejection handler for an animation's `finished`: it rejects with an
+ * `AbortError` when the animation is cancelled, which means a newer motion or
+ * an unmount took over. Anything else is a failure and propagates.
+ */
+export function ignoreCancelledMotion(error: unknown): void {
+  if (error instanceof DOMException && error.name === 'AbortError') return;
+  throw error;
+}
+
 export function captureCoverLayout(dialog: HTMLElement): CoverLayout {
   const nodes = [
     ...frameChildren(dialog),

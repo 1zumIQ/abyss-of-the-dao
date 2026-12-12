@@ -5,6 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { ModalFrame } from '@daoyuan/modal/frame';
 import { Button } from '@daoyuan/ui/button';
 import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
+import { FailureUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { CircleAlert } from 'lucide-react';
 import { characterPath } from '@daoyuan/content/character/routes';
@@ -17,7 +18,11 @@ import {
   modalLinksAssetCodec,
   type WikiCatalogAssetReference,
 } from '@/features/modal/assets/contracts';
-import { formatWikiCatalogAssetFailure, useWikiCatalogAssetFailureDiagnostic } from './asset-failure-diagnostic';
+import {
+  formatWikiCatalogAssetFailure,
+  useWikiCatalogAssetFailureDiagnostic,
+  wikiCatalogAssetFailureHandle,
+} from './asset-failure-diagnostic';
 import { useWikiCatalogAssetData } from '@/shared/catalog/use-wiki-catalog-data';
 import { type WikiCatalogDataError } from '@/shared/catalog/http';
 import { CharacterModalLoadingState } from '@/features/modal/loading/ModalLoadingStates';
@@ -124,7 +129,11 @@ function ModalCharacterAssetPendingState({
           title={t('characterDetailsFailed')}
           description={t(failureDescriptionKey(failure.error))}
           action={<Button type="button" onClick={onRetry}>{t('reloadCharacterDetails')}</Button>}
-          details={<DiagnosticsDisclosure report={formatWikiCatalogAssetFailure(failure.error, failure.resource, version)} />}
+          details={(
+            <DiagnosticsDisclosure report={formatWikiCatalogAssetFailure(failure.error, failure.resource, version)}>
+              <FailureUploadSwitch upload={wikiCatalogAssetFailureHandle(failure.error).upload} />
+            </DiagnosticsDisclosure>
+          )}
         />
       </div>
     </ModalFrame>

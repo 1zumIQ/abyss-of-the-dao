@@ -12,6 +12,7 @@ export type {
   WorkshopDataFailureKind,
 } from './http';
 export {
+  createWorkshopDataRetryConfiguration,
   isWorkshopDataPaused,
   useWorkshopDataReload,
   WorkshopDataProvider,

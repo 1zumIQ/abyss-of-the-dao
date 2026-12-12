@@ -6,7 +6,7 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
+import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import { validationExecutionWorkflowInputCodec } from '@daoyuan/validation/domain';
 import {
@@ -16,12 +16,10 @@ import {
   createValidationWorkflowOperations,
 } from '@daoyuan/validation/workflow/operations';
 import { getWorkshopValidationWorkflowStepService } from '@/platform/validation/workflow-step-service';
-import {
-  registerWorkshopObservability,
-  workshopCloudflareWorkflowSentryOptions,
-} from '@/platform/providers/cloudflare/observability-server';
+import { workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { cloudflareWorkflowInstanceId } from '../workflow-instance-id';
+import { workflowRejection } from './workflow-rejection';
 
 const {
   executeValidationRunOperation,
@@ -62,7 +60,7 @@ async function runStep(
   identity: WorkflowFailureIdentity,
   operation: typeof executeValidationRunOperation,
 ) {
-  return step.do(name, { retries: RETRIES }, async (context) => {
+  return step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
     const finalAttempt = context.attempt > RETRIES.limit;
     try {
       return await operation(validationRunId, identity.executionId, context.attempt, finalAttempt);
@@ -74,7 +72,7 @@ async function runStep(
       }
       throw error;
     }
-  });
+  }));
 }
 
 class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
@@ -85,12 +83,13 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
     event: Readonly<WorkflowEvent<unknown>>,
     step: WorkflowStep,
   ) {
-    registerWorkshopObservability();
     const decodedInput = validationExecutionWorkflowInputCodec.safeDecode(event.payload);
     if (!decodedInput.success) {
-      const error = Object.assign(
-        new NonRetryableError('Validation Workflow durable boundary is invalid'),
-        { cause: decodedInput.error },
+      const error = workflowRejection(
+        'ValidationWorkflowRejected',
+        'input_invalid',
+        'Validation Workflow durable boundary is invalid',
+        decodedInput.error,
       );
       reportFailure(error, { executionId: event.instanceId });
       throw error;
@@ -101,7 +100,11 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
       workItemId: validationRunId,
     };
     if (event.instanceId !== cloudflareWorkflowInstanceId('validation', validationRunId)) {
-      const error = new NonRetryableError('Validation Workflow instance does not match its run');
+      const error = workflowRejection(
+        'ValidationWorkflowRejected',
+        'instance_mismatch',
+        'Validation Workflow instance does not match its run',
+      );
       reportFailure(error, identity);
       throw error;
     }
@@ -124,10 +127,13 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
   }
 }
 
-const InstrumentedWorkshopValidationWorkflow = instrumentWorkflowWithSentry(
-  workshopCloudflareWorkflowSentryOptions,
-  WorkshopValidationWorkflowBase,
-);
-
-export class WorkshopValidationWorkflow
-  extends InstrumentedWorkshopValidationWorkflow {}
+/** Each replay of the run is an announced invocation of its own, which a runtime termination may end. */
+export const WorkshopValidationWorkflow = workshopWorkflow(WorkshopValidationWorkflowBase, {
+  operation: 'run_validation_workflow',
+  subsystem: 'validation',
+  identify: (event) => {
+    const decoded = validationExecutionWorkflowInputCodec.safeDecode(event.payload);
+    return decoded.success ? { workItemId: decoded.data.data.validationRunId } : {};
+  },
+});
+export type WorkshopValidationWorkflow = WorkshopValidationWorkflowBase;

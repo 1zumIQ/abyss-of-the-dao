@@ -10,7 +10,6 @@ import {
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
-  afterEach,
   beforeEach,
   describe,
   expect,
@@ -32,6 +31,7 @@ import type {
   WorkshopAuthorValidationRunTransportV1,
 } from '@daoyuan/validation/domain';
 
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import {
   AuthoringIssuesProvider,
   useAuthoringValidation,
@@ -124,6 +124,8 @@ function editor(
   } as WorkshopAuthoringEditorReadModelV1;
 }
 
+const clock = installEffectTestClock();
+
 beforeEach(() => {
   api.getValidationFindings.mockReset();
   api.getValidationRun.mockReset();
@@ -152,13 +154,15 @@ function FindingsList() {
 
 function findingsView(currentEditor: WorkshopAuthoringEditorReadModelV1) {
   return (
-    <WorkshopDataProvider>
-      <DraftEditorProvider draftId={draftId} revision={7}>
-        <AuthoringIssuesProvider editor={currentEditor}>
-          <FindingsList />
-        </AuthoringIssuesProvider>
-      </DraftEditorProvider>
-    </WorkshopDataProvider>
+    <clock.Provider>
+      <WorkshopDataProvider>
+        <DraftEditorProvider draftId={draftId} revision={7}>
+          <AuthoringIssuesProvider editor={currentEditor}>
+            <FindingsList />
+          </AuthoringIssuesProvider>
+        </DraftEditorProvider>
+      </WorkshopDataProvider>
+    </clock.Provider>
   );
 }
 
@@ -236,7 +240,6 @@ describe('Authoring validation findings', () => {
 
 describe('Authoring validation run polling', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       value: 'visible',
@@ -245,10 +248,6 @@ describe('Authoring validation run polling', () => {
       configurable: true,
       value: true,
     });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   /** Serves each run's states in order, repeating the last one. */
@@ -266,11 +265,13 @@ describe('Authoring validation run polling', () => {
     currentEditor = editor(queuedValidation(firstRunId)),
   ) {
     const wrapper = ({ children }: Readonly<{ children: ReactNode }>) => (
-      <WorkshopDataProvider>
-        <DraftEditorProvider draftId={draftId} editor={currentEditor} revision={7}>
-          <AuthoringIssuesProvider editor={currentEditor}>{children}</AuthoringIssuesProvider>
-        </DraftEditorProvider>
-      </WorkshopDataProvider>
+      <clock.Provider>
+        <WorkshopDataProvider>
+          <DraftEditorProvider draftId={draftId} editor={currentEditor} revision={7}>
+            <AuthoringIssuesProvider editor={currentEditor}>{children}</AuthoringIssuesProvider>
+          </DraftEditorProvider>
+        </WorkshopDataProvider>
+      </clock.Provider>
     );
     return renderHook(() => ({
       validation: useAuthoringValidation(),
@@ -278,9 +279,7 @@ describe('Authoring validation run polling', () => {
     }), { wrapper });
   }
 
-  async function advance(milliseconds: number) {
-    await act(async () => { await vi.advanceTimersByTimeAsync(milliseconds); });
-  }
+  const { advance } = clock;
 
   it('adopts each polled state of a queued run until it completes', async () => {
     serveRuns({ [firstRunId]: [{ ...queuedValidation(firstRunId), status: 'running' } as WorkshopAuthorValidationRunTransportV1, validation(firstRunId)] });
@@ -330,10 +329,9 @@ describe('Authoring validation run polling', () => {
     await advance(1_500);
     expect(result.current.validation.pollFailure).toBeNull();
 
-    // SWR schedules the first retry 2.25s after the failure (retryCount
-    // starts at 1). Keep the tab hidden through it: a dropped retry would
-    // stall polling forever (SWR's interval skips while the cache holds an
-    // error), so the retry must be rescheduled instead.
+    // The poll retries 2.25 s after the failure. Keep the tab hidden through
+    // it: a dropped retry would stall polling for good, so the retry must wait
+    // another delay instead.
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       value: 'hidden',

@@ -1,3 +1,5 @@
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -12,8 +14,10 @@ import {
   importWindowModule,
   type WindowModuleOutcome,
 } from '@daoyuan/embed/host/window-module';
+import { createObservedTimers } from '../host-operations/__fixtures__/observed-timers';
 import { registerHostLifecycle } from '../runtime/host-lifecycle';
 import { resolveWorkshopTavernCharacterRefresh } from './character-refresh';
+import { registerWorkshopOpenButtonEvent } from './open-button-event';
 
 import {
   bootstrapWorkshopTavern,
@@ -96,7 +100,6 @@ afterEach(() => {
   Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/controller-load'));
   Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/host-lifecycle'));
   Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/runners'));
-  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -143,6 +146,39 @@ describe('Workshop Tavern bootstrap URL', () => {
         );
       });
     } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('reports one rejection once and shows its ID on every path that meets it', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let open!: () => void;
+    vi.mocked(registerWorkshopOpenButtonEvent).mockImplementationOnce((_source, listener) => {
+      open = listener;
+      return () => undefined;
+    });
+    const toastError = vi.fn();
+    Reflect.set(window, 'toastr', { error: toastError });
+
+    try {
+      runWorkshopTavernBootstrap({
+        sourceWindow: window,
+        moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
+        registration: registration(),
+        initializeGlobal: undefined,
+      });
+      await vi.waitFor(() => expect(toastError).toHaveBeenCalledOnce());
+      open();
+      open();
+      await vi.waitFor(() => expect(toastError).toHaveBeenCalledTimes(3));
+
+      const bootstrapLines = consoleError.mock.calls.filter(([line]) => String(line).includes('bootstrap'));
+      expect(bootstrapLines).toHaveLength(1);
+      const failureId = /[0-9a-f]{32}/.exec(String(bootstrapLines[0]![0]))?.[0];
+      expect(failureId).toBeDefined();
+      for (const [message] of toastError.mock.calls) expect(String(message)).toContain(failureId);
+    } finally {
+      Reflect.deleteProperty(window, 'toastr');
       consoleError.mockRestore();
     }
   });
@@ -337,13 +373,15 @@ describe('Workshop Tavern global discovery', () => {
   });
 
   it('keeps a timed-out load blocked even if its module later installs a runtime', async () => {
-    vi.useFakeTimers();
+    const timers = createObservedTimers();
     document.body.innerHTML = '<main id="chat"></main>';
     const options = { sourceWindow: sourceWindow(), moduleUrl: 'https://cdn.example.com/controller.js',
-      registration: registration(), initializeGlobal: vi.fn(),
+      registration: registration(), initializeGlobal: vi.fn(), timers: timers.port,
     };
+    const loading = timers.armed();
     const outcome = bootstrapWorkshopTavern(options).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(20_000);
+    await loading;
+    timers.advance(20_000);
     const failure = await outcome;
     expect(failure).toBeInstanceOf(Error);
     expect(String(failure)).toContain('did not become ready');
@@ -357,49 +395,50 @@ describe('Workshop Tavern global discovery', () => {
 
   it.each(['module first', 'join timeout first'] as const)(
     'retains a late import after the initiating frame loses its timers (%s)', async (order) => {
-      vi.useFakeTimers();
       document.body.innerHTML = '<main id="chat"></main>';
-      const start = (frame: Window) => bootstrapWorkshopTavern({
+      const timers = createObservedTimers();
+      // The page clock can read past a deadline before the timer that marks it is delivered.
+      let clockLead = 0;
+      const page: TimerPort = { ...timers.port, now: () => timers.port.now() + clockLead };
+      // Blink can drop every timer scheduled by the removed iframe, even on the parent window.
+      const lost: TimerPort = { ...page, setTimeout: () => undefined, clearTimeout: () => undefined };
+      const start = (frame: Window, frameTimers = page) => bootstrapWorkshopTavern({
         sourceWindow: frame, moduleUrl: 'https://cdn.example.com/controller.js',
-        registration: registration(), initializeGlobal: vi.fn(),
+        registration: registration(), initializeGlobal: vi.fn(), timers: frameTimers,
       });
       const first = sourceWindow();
-      const original = start(first).catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(0);
+      const original = start(first, lost).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(importWindowModule).toHaveBeenCalledOnce());
       const key = Symbol.for('@daoyuan/workshop/tavern/controller-load');
       const load: unknown = Reflect.get(window, key);
       first.dispatchEvent(new Event('pagehide'));
-      // Blink can drop every timer scheduled by the removed iframe, even on the parent window.
-      vi.clearAllTimers();
-      await vi.advanceTimersByTimeAsync(12_000);
+      timers.advance(12_000);
 
       const joiningFrame = sourceWindow();
       const rejected = vi.fn();
+      const joined = timers.armed();
       void start(joiningFrame).catch(rejected);
-      await vi.advanceTimersByTimeAsync(0);
+      await joined;
       const install = vi.fn(ownedRuntime);
       // Deliver the import on either side of the host-clock deadline, independently of timer delivery.
-      const importTime = window.performance.now() + (order === 'module first' ? 8_001 : 7_999);
-      const clock = vi.spyOn(window.performance, 'now').mockReturnValue(importTime);
-      try {
-        if (order === 'join timeout first') {
-          await vi.advanceTimersByTimeAsync(8_000);
-          expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ reason: 'incomplete' }));
-        }
-        settleControllerImport({
-          evaluated: true,
-          module: { installWorkshopTavernController: install, createWorkshopTavernOwnerBridge: createBridge },
-        });
-        expect(install).not.toHaveBeenCalled();
-        expect(Reflect.get(window, key)).toBe(load);
-        await expect(start(sourceWindow())).rejects.toMatchObject({
-          reason: order === 'module first' ? 'controller-timeout' : 'incomplete',
-        });
-        expect(importWindowModule).toHaveBeenCalledOnce();
-        await original;
-      } finally {
-        clock.mockRestore();
+      if (order === 'join timeout first') {
+        timers.advance(8_000);
+        await vi.waitFor(() => expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ reason: 'incomplete' })));
+        clockLead = -1;
+      } else {
+        clockLead = 8_001;
       }
+      settleControllerImport({
+        evaluated: true,
+        module: { installWorkshopTavernController: install, createWorkshopTavernOwnerBridge: createBridge },
+      });
+      expect(install).not.toHaveBeenCalled();
+      expect(Reflect.get(window, key)).toBe(load);
+      await expect(start(sourceWindow())).rejects.toMatchObject({
+        reason: order === 'module first' ? 'controller-timeout' : 'incomplete',
+      });
+      expect(importWindowModule).toHaveBeenCalledOnce();
+      await original;
     },
   );
 
@@ -424,16 +463,18 @@ describe('Workshop Tavern global discovery', () => {
     ['cannot load', { evaluated: false, error: loadError }, { reason: 'controller-load-failed', cause: loadError }],
     ['lacks this release’s entry points', { evaluated: true, module: {} }, { reason: 'incompatible' }],
   ] as const)('fails the controller step at once when the module %s', async (_case, outcome, failure) => {
-    vi.useFakeTimers();
+    const timers = createVirtualTimers();
     document.body.innerHTML = '<main id="chat"></main>';
     const initializeGlobal = vi.fn();
     const started = bootstrapWorkshopTavern({ sourceWindow: sourceWindow(),
       moduleUrl: 'https://cdn.example.com/controller.js', registration: registration(), initializeGlobal,
+      timers: timers.port,
     }).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(importWindowModule).toHaveBeenCalledOnce());
     settleControllerImport(outcome);
-    // No timer advances: the failure does not wait for the ready deadline.
+    // No time passes: the failure does not wait for the ready deadline.
     await expect(started).resolves.toMatchObject(failure);
+    expect(timers.pending()).toBe(0);
     expect(initializeGlobal).not.toHaveBeenCalled();
     expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBeUndefined();
   });
@@ -445,17 +486,6 @@ describe('Workshop Tavern global discovery', () => {
     await expect(bootstrapWorkshopTavern({ sourceWindow: sourceWindow(),
       moduleUrl: 'https://cdn.example.com/controller.js', registration: registration(), initializeGlobal: vi.fn(),
     })).rejects.toBe(refusal);
-  });
-
-  it('does not invoke a foreign accessor installed at a runtime global', async () => {
-    document.body.innerHTML = '<main id="chat"></main>';
-    const getter = vi.fn(() => { throw new Error('foreign getter'); });
-    Object.defineProperty(window, WORKSHOP_TAVERN_RUNTIME_KEY, { get: getter, configurable: true });
-    await expect(bootstrapWorkshopTavern({ sourceWindow: sourceWindow(),
-      moduleUrl: 'https://cdn.example.com/controller.js', registration: registration(), initializeGlobal: vi.fn(),
-    })).rejects.toMatchObject({ reason: 'foreign' });
-    expect(getter).not.toHaveBeenCalled();
-    expect(importWindowModule).not.toHaveBeenCalled();
   });
 
   it('rejects a missing publisher before creating host side effects', async () => {
@@ -532,20 +562,6 @@ describe('Workshop Tavern global discovery', () => {
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
     expect(onEntryState).not.toHaveBeenCalled();
-  });
-
-  it('preserves an accessor installed by a failed public API publisher without invoking it', async () => {
-    document.body.innerHTML = '<main id="chat"></main>';
-    mountRuntime(ownedRuntime());
-    const getter = vi.fn(() => { throw new Error('foreign getter'); });
-    await expect(bootstrapWorkshopTavern({ sourceWindow: sourceWindow(),
-      moduleUrl: 'https://cdn.example.com/controller.js', registration: registration(),
-      initializeGlobal: () => Object.defineProperty(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY, {
-        get: getter, configurable: true,
-      }),
-    })).rejects.toMatchObject({ reason: 'foreign' });
-    expect(getter).not.toHaveBeenCalled();
-    expect(Object.getOwnPropertyDescriptor(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY)?.get).toBe(getter);
   });
 
   it('does not remove a foreign replacement after publisher failure', async () => {

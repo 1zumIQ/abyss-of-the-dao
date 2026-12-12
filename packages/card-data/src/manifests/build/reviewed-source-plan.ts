@@ -261,7 +261,13 @@ export function createReviewedCardManifestSourcePlan(
   sourceInput: unknown,
   coreVersion: CardManifestCoreVersion,
 ): CardManifestSourcePlan {
-  const source = cardSourceJsonSchema.parse(sourceInput);
+  return planReviewedCardSource(cardSourceJsonSchema.parse(sourceInput), coreVersion).plan;
+}
+
+export function planReviewedCardSource(
+  source: ReturnType<typeof cardSourceJsonSchema.parse>,
+  coreVersion: CardManifestCoreVersion,
+) {
   const sourcePositions = new Map<string, Readonly<{
     sourceIndex: number;
     sourceName: string;
@@ -396,7 +402,7 @@ export function createReviewedCardManifestSourcePlan(
     memberEntryIds: membersByComponent.get(componentId) ?? [],
   }));
 
-  return cardManifestSourcePlanSchema.parse({
+  const plan = cardManifestSourcePlanSchema.parse({
     coreVersion,
     source: reviewedCardSource(coreVersion),
     components,
@@ -410,4 +416,5 @@ export function createReviewedCardManifestSourcePlan(
       ...(characterPoolArtifacts?.generatedEntries ?? []),
     ],
   });
+  return { plan, characterPoolArtifacts };
 }

@@ -43,6 +43,8 @@ const FALLBACK_ROWS = 40;
 const OVERSCAN = 6;
 const STATUS_RANK: Readonly<Record<ConfigurationItemStatusV1, number>> = { action: 0, changed: 1, warning: 2, inactive: 3, ok: 4 };
 const TYPE_RANK = { core: 0, component: 1, dlc: 2, mod: 3, group: 4 } as const;
+// The collator String#localeCompare would build for each comparison.
+const rowNameCollator = new Intl.Collator();
 
 function chipMatches(row: ConfigurationListRow, chip: Chip): boolean {
   if (chip === 'action') return row.status === 'action';
@@ -122,7 +124,7 @@ export function ConfigurationCategoryList({
           const byType = TYPE_RANK[left.type] - TYPE_RANK[right.type];
           if (byType !== 0) return byType;
         }
-        return left.name.localeCompare(right.name) || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+        return rowNameCollator.compare(left.name, right.name) || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
       });
   }, [chip, filter, publisher, rows, sort]);
 

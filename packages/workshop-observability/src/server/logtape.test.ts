@@ -3,8 +3,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { runInvocation } from '@daoyuan/monitoring/invocation';
 import {
   installWorkshopFailureReporter,
+  mapAndReportWorkshopHttpFailure,
   reportWorkshopFailure,
 } from './reporter';
 import {
@@ -76,8 +78,9 @@ describe('Workshop LogTape console sink', () => {
         name: 'Error', message: 'R2 access key is missing', stack: expect.any(String),
         properties: { variableName: 'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID' },
       },
+      invocation: expect.any(Object),
     });
-    // Only the failure and its exception are written, never other record properties.
+    // Only the failure, its exception and invocation are written, never other record properties.
     expect(serialized).not.toMatch(/session cookie|raw template/u);
     expect(output.warn).not.toHaveBeenCalled();
   });
@@ -89,7 +92,9 @@ describe('Workshop LogTape console sink', () => {
     sink(record({ failure: { message: 'invalid' } }));
     sink(record({ failure: { message: 'invalid' }, exception: new Error('Owner failure') }));
 
-    const internal = { schemaVersion: 1, event: 'workshop.observability.internal_failure', level: 'error' };
+    const internal = {
+      schemaVersion: 1, event: 'workshop.observability.internal_failure', level: 'error', invocation: expect.any(Object),
+    };
     expect(written(output.error)).toEqual([
       internal,
       { ...internal, exception: { name: 'Error', message: 'Owner failure', stack: expect.any(String) } },
@@ -114,6 +119,25 @@ describe('Workshop LogTape console sink', () => {
     expect(written(output)[0]).toMatchObject({
       exception: { message: 'Connection terminated unexpectedly', properties: { code: '08006' } },
     });
+  });
+
+  it('answers with the ID of the record an inner owner already logged for the same error', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    configureWorkshopServerObservability();
+    installWorkshopFailureReporter((error, context) => reportWorkshopServerFailure(error, 'cloudflare-worker', context));
+    const error = new Error('Provider read failed');
+    const inner = reportWorkshopServerFailure(error, 'cloudflare-worker', {
+      boundary: 'http', subsystem: 'registry', operation: 'registry_read',
+    });
+
+    const response = mapAndReportWorkshopHttpFailure(
+      error, 'registry', 'read_registry', () => new Response(null, { status: 503 }),
+      new Request('https://workshop.example/workshop/api/registry'),
+    );
+
+    expect(inner).not.toBeNull();
+    expect(response.headers.get('X-DaoYuan-Failure-Id')).toBe(inner?.failureId);
+    expect(response.headers.get('X-Workshop-Failure-Id')).toBe(inner?.failureId);
   });
 
   it('keeps the exception on warning records', () => {
@@ -209,6 +233,29 @@ describe('Workshop LogTape console sink', () => {
       schemaVersion: 1, event: 'workshop.observability.internal_failure', level: 'error',
       boundary: 'http', subsystem: 'validation', operation: 'validate_draft',
       exception: { name: 'Error', message: 'Validation snapshot read failed', stack: expect.any(String) },
+      invocation: expect.any(Object),
     }]);
+  });
+
+  it('names the invocation and isolate a failure record was written in', async () => {
+    const output = { error: vi.fn(), warn: vi.fn() };
+    const failure = createSanitizedWorkshopFailure(new Error('step failed'), 'cloudflare-worker', {
+      level: 'error', boundary: 'workflow', subsystem: 'publication', operation: 'publish_assets',
+    });
+    const sink = createWorkshopConsoleSink(output);
+
+    await runInvocation(
+      { trigger: 'workflow_step', operation: 'publish assets', executionId: 'publication-1' },
+      async () => sink(record({ failure })),
+    );
+
+    expect(written(output.error)).toEqual([expect.objectContaining({
+      invocation: expect.objectContaining({
+        isolateId: expect.stringMatching(/^[0-9a-f]{16}$/u),
+        trigger: 'workflow_step',
+        operation: 'publish assets',
+        executionId: 'publication-1',
+      }),
+    })]);
   });
 });

@@ -1,10 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
+import { retries } from '@daoyuan/config/testing/playwright';
 
 /**
  * Static-harness e2e config: no Next webServer (port 3000) dependency.
  * Used by `pnpm test:e2e:streaming-perf`.
  */
 export default defineConfig({
+  retries,
   testDir: '.',
   testMatch: 'perf-harness.spec.ts',
   outputDir: '/tmp/daoyuan-playwright-streaming-perf-results',

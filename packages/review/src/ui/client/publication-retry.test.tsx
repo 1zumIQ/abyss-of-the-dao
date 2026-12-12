@@ -107,6 +107,13 @@ function renderRetry(
   return { ...view, rerenderWith: (next: Partial<Parameters<typeof PublicationRetry>[0]>) => view.rerender(element(next)) };
 }
 
+/** Renders the retry beside a shown publication whose next read fails. */
+async function renderOverUnreadablePublication() {
+  renderRetry({}, { withPublicationView: true });
+  expect(await screen.findByText(publicationShown)).toBeVisible();
+  api.setPublicationReadable(false);
+}
+
 const retryButton = () => screen.getByRole('button', { name: t('publicationretry.retryPublication') });
 const confirmDialogName = t('publicationretryconfirmationpolicy.registerANewPublicationRetry');
 
@@ -133,9 +140,7 @@ describe('PublicationRetry command outcome', () => {
   });
 
   it('never presents or resubmits a committed retry when the shown publication fails to reload', async () => {
-    renderRetry({}, { withPublicationView: true });
-    expect(await screen.findByText(publicationShown)).toBeVisible();
-    api.setPublicationReadable(false);
+    await renderOverUnreadablePublication();
 
     confirmRetry();
 
@@ -149,9 +154,7 @@ describe('PublicationRetry command outcome', () => {
   });
 
   it('reloads the status of a committed retry without resubmitting it', async () => {
-    renderRetry({}, { withPublicationView: true });
-    expect(await screen.findByText(publicationShown)).toBeVisible();
-    api.setPublicationReadable(false);
+    await renderOverUnreadablePublication();
     confirmRetry();
     const reload = await screen.findByRole('button', { name: t('publicationretry.reloadPublicationStatus') });
     api.setPublicationReadable(true);

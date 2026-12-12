@@ -180,6 +180,7 @@ function createPartitionedProvider(load: () => Promise<ArtifactSearchProvider[]>
   return {
     preload() {
       // Warm the first shard; a full query loads the remainder with bounded concurrency.
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the shards; a rejected load is forgotten, and the search that needs it loads again and returns its failure as an outcome.
       void leaves().then((providers) => providers[0]?.preload()).catch(() => undefined);
     },
     async search(query, signal, options) {

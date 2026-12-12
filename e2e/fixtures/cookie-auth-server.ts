@@ -34,14 +34,22 @@ type AuthRouteBundle = {
   previewWaiting(): boolean;
 };
 
+/** The route bundle's module body; each call evaluates it afresh with that fixture's environment. */
+type AuthRouteFactory = (environment: Readonly<Record<string, string>>) => AuthRouteBundle;
+
 const root = path.resolve(import.meta.dirname, '../..');
 const require = createRequire(import.meta.url);
+/** The bundle reads `process.env` through this factory parameter, never the worker's environment. */
+const routeEnvironment = '__daoyuanAuthFixtureEnvironment';
 
 // Playwright workers load fixture source/config once. Reuse immutable bytes only
 // for that process; every new worker/run rebuilds from the current checkout.
 let certificate: Promise<{ cert: Buffer; key: Buffer }> | undefined;
 type BrowserVariant = 'cookie' | 'dpop' | 'workshop';
 const browserBundles = new Map<BrowserVariant, ReturnType<typeof buildBrowserBundle>>();
+// The route bundle embeds no origin or secret: those are arguments of the
+// factory it exports. Its only input besides the checkout is the variant.
+const routeBundles = new Map<boolean, Promise<string>>();
 
 async function createCertificate(directory: string) {
   const certificatePath = path.join(directory, 'certificate.pem');
@@ -95,6 +103,141 @@ function getBrowserBundle(variant: BrowserVariant) {
       throw error;
     });
     browserBundles.set(variant, bundle);
+  }
+  return bundle;
+}
+
+async function buildRouteBundle(workshopReact: boolean): Promise<string> {
+  const directory = await mkdtemp(path.join(tmpdir(), 'daoyuan-cookie-auth-routes-'));
+  try {
+    // Only provider HTTP is injected. The production token exchange still checks
+    // its response schemas and PKCE verifier, and creates the real encrypted session.
+    const providerPath = path.join(directory, 'provider.ts');
+    await writeFile(providerPath, `
+      export const providerRequests = [];
+      export async function fetch(input, init) {
+        const url = String(input);
+        providerRequests.push({ url, body: String(init?.body ?? '') });
+        if (url === 'https://discord.com/api/oauth2/token') return Response.json({
+          access_token: 'fixture_access_token_only', token_type: 'Bearer', scope: 'identify'
+        });
+        if (url === 'https://discord.com/api/users/@me') return Response.json({
+          id: '123456789012345678', username: 'browser-fixture', global_name: 'Browser Fixture', avatar: null
+        });
+        throw new Error('Unexpected provider request: ' + url);
+      }
+    `);
+    const routeModules = {
+      start: 'discord/start', callback: 'discord/callback',
+      bootstrap: 'embed/bootstrap', fallback: 'embed/fallback', session: 'session', logout: 'logout',
+      cookieProbe: 'embed/cookie-probe', dpopAttempt: 'dpop/attempt',
+      dpopResult: 'dpop/attempt/result', dpopToken: 'dpop/token',
+      externalAttempt: 'embed/external/attempt', externalResult: 'embed/external/attempt/result',
+    };
+    const source = `${Object.entries(routeModules).map(([name, route]) => (
+      `import * as ${name} from ${JSON.stringify(path.join(root, 'apps/wiki/src/app/api/auth', route, 'route.ts'))};`
+    )).join('\n')}
+      ${workshopReact ? `import { createAuthenticatedPreviewFixture, previewFixtureEntry, previewFixturePath } from ${JSON.stringify(path.join(root, 'apps/workshop/tooling/testing/browser-fixtures/auth/preview-fixture.ts'))};` : ''}
+      import { NextRequest } from 'next/server';
+      import { authenticateDpopConsumerRequest, getDpopConsumerPolicy, SYSTEM_DPOP_CONSUMER_CLOCK } from '@daoyuan/auth/server/dpop-consumer';
+      import { decodeAuthSessionResponse, WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
+      import { readDpopConsumerRuntimeConfig } from ${JSON.stringify(path.join(root, 'apps/wiki/src/platform/auth/server/config.ts'))};
+      import { createRuntimeDpopReplayPort } from ${JSON.stringify(path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'))};
+      export { providerRequests } from ${JSON.stringify(providerPath)};
+      const routes = { ${Object.entries(routeModules).map(([name, route]) => (
+        `${JSON.stringify(`/api/auth/${route}`)}: ${name}`
+      )).join(',')} };
+      let previewHandler;
+      let pausePreview;
+      let releasePause;
+      let previewPending = false;
+      export function holdNextPreview() { pausePreview = new Promise(resolve => { releasePause = resolve; }); }
+      export function releasePreview() { releasePause?.(); }
+      export function previewWaiting() { return previewPending; }
+      export async function handle(url, init) {
+        const request = new NextRequest(url, init);
+        ${workshopReact ? `if (request.nextUrl.pathname === previewFixturePath) {
+          previewHandler ??= createAuthenticatedPreviewFixture(process.env, createRuntimeDpopReplayPort());
+          const response = await (await previewHandler)(request, previewFixtureEntry);
+          if (response.ok && pausePreview) {
+            const pause = pausePreview; pausePreview = undefined; previewPending = true;
+            try { await pause; } finally { previewPending = false; }
+          }
+          return response;
+        }` : ''}
+        const resourcePolicyId = request.nextUrl.pathname === '/api/v1/characters/applause/quota'
+          ? WIKI_APPLAUSE_CONSUMER_POLICY_ID
+          : request.nextUrl.pathname === '/workshop/api/registry/packages/browser-fixture/releases/v1/artifact'
+            ? WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID : null;
+        if (resourcePolicyId) {
+          // Cookie requests use the production session route; DPoP requests keep
+          // the exact shared consumer verifier and replay repository below.
+          if (!request.headers.has('authorization')) {
+            const response = await session.GET(request);
+            const current = decodeAuthSessionResponse(await response.json());
+            return new Response(null, { status: current?.authenticated ? 204 : 401 });
+          }
+          const config = readDpopConsumerRuntimeConfig();
+          const result = await authenticateDpopConsumerRequest(request, {
+            policy: getDpopConsumerPolicy(resourcePolicyId), tokenConfig: config,
+            publicOrigin: config.authOrigin, clock: SYSTEM_DPOP_CONSUMER_CLOCK,
+            replay: createRuntimeDpopReplayPort(),
+          });
+          return new Response(null, { status: result.kind === 'authenticated' ? 204 : 401 });
+        }
+        const handler = routes[request.nextUrl.pathname]?.[request.method];
+        return handler ? handler(request) : new Response(null, { status: 404 });
+      }
+    `;
+    const wikiRequire = createRequire(path.join(root, 'apps/wiki/package.json'));
+    const bundle = await build({
+      stdin: { contents: source, resolveDir: path.join(root, 'e2e'), loader: 'ts' },
+      outfile: 'routes.cjs', write: false, bundle: true, platform: 'node', format: 'cjs',
+      tsconfig: path.join(root, 'apps/wiki/tsconfig.json'),
+      logOverride: { 'empty-import-meta': 'silent' },
+      inject: [providerPath],
+      define: { 'process.env': routeEnvironment },
+      // Each fixture evaluates the module body again, so no state, origin or secret is shared.
+      banner: { js: `module.exports = function createAuthRoutes(${routeEnvironment}) {\nconst module = { exports: {} };\nconst exports = module.exports;` },
+      footer: { js: 'return module.exports;\n};' },
+      plugins: [{ name: 'isolated-auth-fixture', setup(builder) {
+        builder.onResolve({ filter: /^@\// }, args => {
+          if (!args.importer.includes('/apps/workshop/')) return undefined;
+          const base = path.join(root, 'apps/workshop/src', args.path.slice(2));
+          const resolved = [base, `${base}.ts`, `${base}/index.ts`].find(candidate => existsSync(candidate) && path.extname(candidate));
+          return resolved ? { path: resolved } : undefined;
+        });
+        if (workshopReact) {
+          builder.onResolve({ filter: /^jsonc-parser$/ }, () => ({ path: wikiRequire.resolve('jsonc-parser'), external: true }));
+        }
+        builder.onResolve({ filter: /^next\/server$/ }, () => ({ path: wikiRequire.resolve('next/server'), external: true }));
+        builder.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'fixture' }));
+        // Workshop provider leaves target Workers; this fixture injects its own ports.
+        builder.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: 'cloudflare-workers', namespace: 'fixture' }));
+        // Keep the real routes and replace only the Redis-backed ports.
+        builder.onResolve({ filter: /^@\/platform\/auth\/(?:repositories|site-rate-limit)$/ }, () => (
+          { path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts') }
+        ));
+        builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: fixture }) => ({
+          contents: fixture === 'server-only' ? ''
+            : 'export const env = {}; export function waitUntil(promise) { void promise; }',
+        }));
+      } }],
+    });
+    return bundle.outputFiles[0]!.text;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+function getRouteBundle(workshopReact: boolean) {
+  let bundle = routeBundles.get(workshopReact);
+  if (!bundle) {
+    bundle = buildRouteBundle(workshopReact).catch((error: unknown) => {
+      routeBundles.delete(workshopReact);
+      throw error;
+    });
+    routeBundles.set(workshopReact, bundle);
   }
   return bundle;
 }
@@ -259,123 +402,13 @@ export async function startCookieAuthFixture(
       if (!httpAddress || typeof httpAddress === 'string') throw new Error('Missing fixture HTTP address');
       httpHostOrigin = `http://tavern-http.invalid:${httpAddress.port}`;
     }
-    // Only provider HTTP is injected. The production token exchange still checks
-    // its response schemas and PKCE verifier, and creates the real encrypted session.
-    const providerPath = path.join(directory, 'provider.ts');
-    await writeFile(providerPath, `
-      export const providerRequests = [];
-      export async function fetch(input, init) {
-        const url = String(input);
-        providerRequests.push({ url, body: String(init?.body ?? '') });
-        if (url === 'https://discord.com/api/oauth2/token') return Response.json({
-          access_token: 'fixture_access_token_only', token_type: 'Bearer', scope: 'identify'
-        });
-        if (url === 'https://discord.com/api/users/@me') return Response.json({
-          id: '123456789012345678', username: 'browser-fixture', global_name: 'Browser Fixture', avatar: null
-        });
-        throw new Error('Unexpected provider request: ' + url);
-      }
-    `);
-    const routeModules = {
-      start: 'discord/start', callback: 'discord/callback',
-      bootstrap: 'embed/bootstrap', fallback: 'embed/fallback', session: 'session', logout: 'logout',
-      cookieProbe: 'embed/cookie-probe', dpopAttempt: 'dpop/attempt',
-      dpopResult: 'dpop/attempt/result', dpopToken: 'dpop/token',
-      externalAttempt: 'embed/external/attempt', externalResult: 'embed/external/attempt/result',
-    };
-    const source = `${Object.entries(routeModules).map(([name, route]) => (
-      `import * as ${name} from ${JSON.stringify(path.join(root, 'apps/wiki/src/app/api/auth', route, 'route.ts'))};`
-    )).join('\n')}
-      ${options.workshopReact ? `import { createAuthenticatedPreviewFixture, previewFixtureEntry, previewFixturePath } from ${JSON.stringify(path.join(root, 'apps/workshop/tooling/testing/browser-fixtures/auth/preview-fixture.ts'))};` : ''}
-      import { NextRequest } from 'next/server';
-      import { authenticateDpopConsumerRequest, getDpopConsumerPolicy, SYSTEM_DPOP_CONSUMER_CLOCK } from '@daoyuan/auth/server/dpop-consumer';
-      import { decodeAuthSessionResponse, WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
-      import { readDpopConsumerRuntimeConfig } from ${JSON.stringify(path.join(root, 'apps/wiki/src/platform/auth/server/config.ts'))};
-      import { createRuntimeDpopReplayPort } from ${JSON.stringify(path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'))};
-      export { providerRequests } from ${JSON.stringify(providerPath)};
-      const routes = { ${Object.entries(routeModules).map(([name, route]) => (
-        `${JSON.stringify(`/api/auth/${route}`)}: ${name}`
-      )).join(',')} };
-      let previewHandler;
-      let pausePreview;
-      let releasePause;
-      let previewPending = false;
-      export function holdNextPreview() { pausePreview = new Promise(resolve => { releasePause = resolve; }); }
-      export function releasePreview() { releasePause?.(); }
-      export function previewWaiting() { return previewPending; }
-      export async function handle(url, init) {
-        const request = new NextRequest(url, init);
-        ${options.workshopReact ? `if (request.nextUrl.pathname === previewFixturePath) {
-          previewHandler ??= createAuthenticatedPreviewFixture(process.env, createRuntimeDpopReplayPort());
-          const response = await (await previewHandler)(request, previewFixtureEntry);
-          if (response.ok && pausePreview) {
-            const pause = pausePreview; pausePreview = undefined; previewPending = true;
-            try { await pause; } finally { previewPending = false; }
-          }
-          return response;
-        }` : ''}
-        const resourcePolicyId = request.nextUrl.pathname === '/api/v1/characters/applause/quota'
-          ? WIKI_APPLAUSE_CONSUMER_POLICY_ID
-          : request.nextUrl.pathname === '/workshop/api/registry/packages/browser-fixture/releases/v1/artifact'
-            ? WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID : null;
-        if (resourcePolicyId) {
-          // Cookie requests use the production session route; DPoP requests keep
-          // the exact shared consumer verifier and replay repository below.
-          if (!request.headers.has('authorization')) {
-            const response = await session.GET(request);
-            const current = decodeAuthSessionResponse(await response.json());
-            return new Response(null, { status: current?.authenticated ? 204 : 401 });
-          }
-          const config = readDpopConsumerRuntimeConfig();
-          const result = await authenticateDpopConsumerRequest(request, {
-            policy: getDpopConsumerPolicy(resourcePolicyId), tokenConfig: config,
-            publicOrigin: config.authOrigin, clock: SYSTEM_DPOP_CONSUMER_CLOCK,
-            replay: createRuntimeDpopReplayPort(),
-          });
-          return new Response(null, { status: result.kind === 'authenticated' ? 204 : 401 });
-        }
-        const handler = routes[request.nextUrl.pathname]?.[request.method];
-        return handler ? handler(request) : new Response(null, { status: 404 });
-      }
-    `;
-    const wikiRequire = createRequire(path.join(root, 'apps/wiki/package.json'));
-    await build({
-      stdin: { contents: source, resolveDir: path.join(root, 'e2e'), loader: 'ts' },
-      outfile: routePath, bundle: true, platform: 'node', format: 'cjs',
-      tsconfig: path.join(root, 'apps/wiki/tsconfig.json'),
-      logOverride: { 'empty-import-meta': 'silent' },
-      inject: [providerPath],
-      define: { 'process.env': JSON.stringify({
-        DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_AUTH_ORIGIN: authOrigin,
-        DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64'),
-        CONSUMER_SUBJECT_HMAC_SECRET: randomBytes(32).toString('base64'),
-        DAOYUAN_DISCORD_CLIENT_ID: '123456789', DAOYUAN_DISCORD_CLIENT_SECRET: 'fixture-only',
-      }) },
-      plugins: [{ name: 'isolated-auth-fixture', setup(builder) {
-        builder.onResolve({ filter: /^@\// }, args => {
-          if (!args.importer.includes('/apps/workshop/')) return undefined;
-          const base = path.join(root, 'apps/workshop/src', args.path.slice(2));
-          const resolved = [base, `${base}.ts`, `${base}/index.ts`].find(candidate => existsSync(candidate) && path.extname(candidate));
-          return resolved ? { path: resolved } : undefined;
-        });
-        if (options.workshopReact) {
-          builder.onResolve({ filter: /^jsonc-parser$/ }, () => ({ path: wikiRequire.resolve('jsonc-parser'), external: true }));
-        }
-        builder.onResolve({ filter: /^next\/server$/ }, () => ({ path: wikiRequire.resolve('next/server'), external: true }));
-        builder.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'fixture' }));
-        // Workshop provider leaves target Workers; this fixture injects its own ports.
-        builder.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: 'cloudflare-workers', namespace: 'fixture' }));
-        // Keep the real routes and replace only the Redis-backed ports.
-        builder.onResolve({ filter: /^@\/platform\/auth\/(?:repositories|site-rate-limit)$/ }, () => (
-          { path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts') }
-        ));
-        builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: fixture }) => ({
-          contents: fixture === 'server-only' ? ''
-            : 'export const env = {}; export function waitUntil(promise) { void promise; }',
-        }));
-      } }],
+    await writeFile(routePath, await getRouteBundle(Boolean(options.workshopReact)));
+    const routes = (require(routePath) as AuthRouteFactory)({
+      DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_AUTH_ORIGIN: authOrigin,
+      DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64'),
+      CONSUMER_SUBJECT_HMAC_SECRET: randomBytes(32).toString('base64'),
+      DAOYUAN_DISCORD_CLIENT_ID: '123456789', DAOYUAN_DISCORD_CLIENT_SECRET: 'fixture-only',
     });
-    const routes = require(routePath) as AuthRouteBundle;
     return { authOrigin, hostOrigin, httpHostOrigin, certificatePath, evidence, errors, providerNavigations, providerRequests: routes.providerRequests,
       holdNextPreview: () => routes.holdNextPreview(), releasePreview: () => routes.releasePreview(), previewWaiting: () => routes.previewWaiting(), stop };
   } catch (error) {

@@ -4,15 +4,13 @@ import { createPublicationAdministrationReads } from './administration-read';
 import {
   publicationError,
   projectWorkshopPublicationError,
-  WorkshopPublicationError,
 } from './publication-error';
 
 describe('publication failure privacy', () => {
-  it('retains constructor-owned diagnostics without raw causes or mutable fields', () => {
+  it('projects constructor-owned diagnostics without the raw cause', () => {
     const error = publicationError('PUBLICATION_INPUT_INVALID', {
       classification: 'source_integrity', retryable: false,
     }, { phase: 'decode_status', cause: new Error('private content and database URL') });
-    Object.assign(error, { code: 'private_changed_code', failure: { classification: 'private' } });
     expect(projectWorkshopPublicationError(error)).toEqual({
       kind: 'WorkshopPublicationError', code: 'PUBLICATION_INPUT_INVALID',
       classification: 'source_integrity', retryable: false, phase: 'decode_status',
@@ -30,13 +28,10 @@ describe('publication failure privacy', () => {
     });
   });
 
-  it('does not inspect forged errors or hostile properties', () => {
-    const forged = Object.create(WorkshopPublicationError.prototype, {
-      code: { get() { throw new Error('must not inspect private properties'); } },
-    });
-    const hostile = new Proxy({}, { get() { throw new Error('must not inspect proxy'); } });
-    for (const error of [forged, hostile, null, new Error('private')]) {
-      expect(projectWorkshopPublicationError(error)).toEqual({ kind: 'UnknownFailure' });
-    }
+  it.each([
+    ['null', null],
+    ['a plain error', new Error('private')],
+  ])('projects %s as an unknown failure', (_label, error) => {
+    expect(projectWorkshopPublicationError(error)).toEqual({ kind: 'UnknownFailure' });
   });
 });

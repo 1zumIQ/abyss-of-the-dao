@@ -5,7 +5,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import type {
   WorkshopPublisherDetailReadModelV1,
   WorkshopPublisherPunishmentHistoryReadModelV1,
@@ -140,8 +139,7 @@ function renderDetail(overrides: Partial<ComponentProps<typeof PublisherDetail>>
 
 async function openMenu(trigger: HTMLElement) {
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-  await flushPendingUpdates();
-  return screen.getByRole('menu');
+  return screen.findByRole('menu');
 }
 
 beforeEach(() => {
@@ -212,8 +210,7 @@ describe('PublisherDetail works', () => {
   async function openUnlisting() {
     const menu = await openMenu(screen.getByRole('button', { name: tWork('packagegovernance.moreFor', { title: '青云宗扩展' }) }));
     fireEvent.click(within(menu).getByRole('menuitem', { name: tWork('packagegovernance.unlist') }));
-    await flushPendingUpdates();
-    return screen.getByRole('dialog', { name: tWork('packagemoderationaction.unlistPackage', { value1: '青云宗扩展' }) });
+    return screen.findByRole('dialog', { name: tWork('packagemoderationaction.unlistPackage', { value1: '青云宗扩展' }) });
   }
 
   it('names the work being unlisted from its row menu', async () => {
@@ -337,9 +334,8 @@ describe('PublisherDetail account actions', () => {
     const menu = await openMenu(screen.getByRole('button', { name: MANAGE_ACCOUNT }));
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: accountAction('publishersecurityactionsform.grantAdministratorRole') }));
-    await flushPendingUpdates();
 
-    const dialog = screen.getByRole('dialog', { name: t('operationpolicy.grantAdministratorRole', { name: '清风' }) });
+    const dialog = await screen.findByRole('dialog', { name: t('operationpolicy.grantAdministratorRole', { name: '清风' }) });
     expect(within(dialog).getByText(`@qingfeng · ${t('active')} · ${t('reviewer')}`)).toBeVisible();
     expect(within(dialog).getByRole('button', { name: `${t('operationpolicy.confirmAdministratorGrant')} 清风` }))
       .toBeDisabled();

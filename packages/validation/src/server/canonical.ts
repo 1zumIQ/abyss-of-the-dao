@@ -12,6 +12,7 @@ import {
   submissionReviewQueueSummaryCodec,
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import { decodePinnedValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   ValidationSnapshotSchemaVersion,
@@ -27,7 +28,7 @@ import {
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotRelationalLineage,
 } from '@daoyuan/validation/domain';
-import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 
 import { deepFreeze } from './deep-freeze';
@@ -106,6 +107,7 @@ export function decodeValidationSnapshot(
     snapshotHash: string;
     payloadBytes: number;
   }>,
+  pinForRuleExecution = false,
 ): EncodedValidationSnapshot {
   // The database hash identifies the historical wire envelope, not the
   // codec's normalized current-version projection. Check it before parsing,
@@ -122,7 +124,7 @@ export function decodeValidationSnapshot(
   if (payloadBytes !== expected.payloadBytes) {
     throw new ValidationCanonicalError('SNAPSHOT_PAYLOAD_BYTES_MISMATCH');
   }
-  const envelope = validationSnapshotCodec.decode(persisted);
+  const envelope = pinForRuleExecution ? decodePinnedValidationSnapshot(persisted) : validationSnapshotCodec.decode(persisted);
   // Matching bytes are the ones the encoder wrote after checking the catalog
   // hash. Only a marked snapshot, whose bytes are unverified, checks it here.
   if (marked) assertValidationSnapshotCatalogIdentity(envelope);
@@ -145,8 +147,9 @@ export function decodeValidationSnapshotWithLineage(
     revision: number;
     sourceDraftHash: string;
   }>,
+  pinForRuleExecution = false,
 ): EncodedValidationSnapshot {
-  const decoded = decodeValidationSnapshot(persisted, expected);
+  const decoded = decodeValidationSnapshot(persisted, expected, pinForRuleExecution);
   assertValidationSnapshotIdentityMatchesRow(decoded.envelope.data, expected);
   return decoded;
 }
@@ -315,16 +318,13 @@ export function decodeValidationExecutionReport(
   persisted: unknown,
   expectedReportHash: string,
 ) {
-  const persistedIdentity = sha256CanonicalJson(persisted);
-  if (!equalHash(persistedIdentity.sha256, expectedReportHash)) {
+  const reportHash = canonicalJsonSha256(persisted);
+  if (!equalHash(reportHash, expectedReportHash)) {
     throw new ValidationCanonicalError('REPORT_HASH_MISMATCH');
   }
-  // The shipped report lineage is V1 with an identity migration. Its persisted
-  // schema already owns and validates the complete tree. A future report
-  // version or migration must update this current-envelope path explicitly.
   return Object.freeze({
-    envelope: deepFreeze(validationExecutionReportCodec.persistedSchema.parse(persisted)),
-    reportHash: persistedIdentity.sha256,
+    envelope: deepFreeze(validationExecutionReportCodec.decode(persisted)),
+    reportHash,
   });
 }
 

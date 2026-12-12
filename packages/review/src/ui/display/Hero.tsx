@@ -4,8 +4,8 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { PackageTypeBadge } from '@daoyuan/registry/ui/PackageTypeBadge';
-import { PackageTags } from '@daoyuan/registry/ui/PackageTags';
+import { PackageTypeBadge } from '@daoyuan/release-presentation/ui/PackageTypeBadge';
+import { PackageTags } from '@daoyuan/release-presentation/ui/PackageTags';
 import { Badge } from '@daoyuan/ui/badge';
 import type { ReviewSubmissionDetailTransport } from '@daoyuan/review/domain';
 import { reviewDecisionBadgeVariant } from './decision-badge';
@@ -49,9 +49,7 @@ export function Hero({
         </p>
         <div className="c-pub-hero__badges c-review-hero__badges">
           <PackageTypeBadge label="long" size="md" type={submission.packageType ?? 'mod'} />
-          <span id="review-version">
-            <Badge size="md" variant="outline">v{submission.version}</Badge>
-          </span>
+          <Badge id="review-version" multiline size="md" variant="outline">v{submission.version}</Badge>
           {statusBadge}
         </div>
         <h1 className="c-pub-hero__title">{submission.displayName}</h1>
@@ -74,7 +72,7 @@ export function Hero({
       </div>
 
       <div className="c-pub-hero__meta">
-        <span>
+        <span className="c-review-hero__owner">
           {translateCopy("reviewhero.owner")}{' '}{submission.owner.kind === 'official'
             ? translateCopy("reviewhero.officialDaoyuan")
             : publisher

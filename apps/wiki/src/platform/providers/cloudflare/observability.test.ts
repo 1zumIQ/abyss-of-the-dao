@@ -2,7 +2,9 @@ import * as Sentry from '@sentry/cloudflare';
 import { parseEnvelope, type ErrorEvent } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { SENTRY_DATA_COLLECTION } from '@daoyuan/monitoring/sentry-collection';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { dispatchWeeklyCronRevalidation } from '@/platform/applause/cron-revalidate';
 import { onRequestError } from '@/instrumentation';
 
 import { wikiCloudflareSentryOptions } from './observability';
@@ -11,6 +13,8 @@ const DSN = 'https://public@sentry.example/42';
 const ENABLED = { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WIKI_SENTRY_ENABLED: 'true', SENTRY_DSN: DSN };
 const signature = 'X-Amz-Signature=0123456789abcdef';
 const signedUrl = `https://assets.example/images/a.png?${signature}`;
+
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -49,7 +53,9 @@ describe('wiki Cloudflare Sentry gating', () => {
     [{ DAOYUAN_WIKI_SENTRY_ENABLED: 'false', SENTRY_DSN: DSN }],
     [{ DAOYUAN_WIKI_SENTRY_ENABLED: 'true' }],
     [{ DAOYUAN_WIKI_SENTRY_ENABLED: 'true', SENTRY_DSN: 'https://public@sentry.example/42?x=1' }],
-  ])('stays disabled without the flag and a valid DSN: %j', (environment) => {
+    // Local development shares the Preview DSN but never reports.
+    [{ ...ENABLED, DAOYUAN_ENVIRONMENT: 'development' }],
+  ])('stays disabled without the flag and a valid DSN, or in development: %j', (environment) => {
     expect(wikiCloudflareSentryOptions(environment)).toMatchObject({ enabled: false, defaultIntegrations: false });
     expect(wikiCloudflareSentryOptions(environment)).not.toHaveProperty('dsn');
   });
@@ -58,10 +64,10 @@ describe('wiki Cloudflare Sentry gating', () => {
     expect(wikiCloudflareSentryOptions(ENABLED)).toMatchObject({
       dsn: DSN,
       environment: 'preview',
-      sendDefaultPii: false,
-      enableLogs: false,
+      dataCollection: SENTRY_DATA_COLLECTION,
       defaultIntegrations: false,
       tracePropagationTargets: [],
+      cacheClient: false,
     });
   });
 
@@ -140,12 +146,16 @@ describe('wiki Cloudflare Sentry events', () => {
     await vi.waitFor(() => expect(events).toHaveLength(1));
     const [event] = events;
     expect(error).toHaveBeenCalledOnce();
-    expect(event?.tags?.['wiki.failure_id']).toBe(JSON.parse(String(error.mock.calls[0]?.[0])).failureId);
+    const { failureId } = JSON.parse(String(error.mock.calls[0]?.[0])) as { failureId: string };
+    expect(event?.tags?.['wiki.failure_id']).toBe(failureId);
     expect(event?.environment).toBe('preview');
     expect(event?.tags).toMatchObject({
       'daoyuan.app': 'wiki',
       'wiki.event': 'wiki_image_failure',
       'wiki.stage': 'source_response',
+      // The shared pivots carry the same identity as every other app's events.
+      'daoyuan.failure_id': failureId,
+      'daoyuan.stage': 'source_response',
     });
     expect(event?.contexts?.wiki).toMatchObject({
       event: 'wiki_image_failure',
@@ -164,6 +174,60 @@ describe('wiki Cloudflare Sentry events', () => {
     // Relay must not attribute the event to the Worker's egress address.
     expect(event?.user?.ip_address).toBeUndefined();
     expect(event?.sdk?.settings?.infer_ip).toBe('never');
+  });
+
+  it('sends a Worker error alone, without the request, its body, the client address or telemetry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const items: Array<Readonly<{ type: string; payload: unknown }>> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      for (const [header, payload] of parseEnvelope(init?.body as string | Uint8Array)[1]) {
+        items.push({ type: header.type, payload });
+      }
+      return new Response(null, { status: 200 });
+    });
+    const worker = Sentry.withSentry(wikiCloudflareSentryOptions, {
+      async fetch() {
+        // A body read for Sentry would appear here before the handler runs.
+        const metadata = Sentry.getIsolationScope().getScopeData().sdkProcessingMetadata as {
+          normalizedRequest?: { data?: unknown };
+        };
+        expect(metadata.normalizedRequest).toBeDefined();
+        expect(metadata.normalizedRequest?.data).toBeUndefined();
+        expect(Sentry.getClient()?.getDataCollectionOptions()).toEqual(SENTRY_DATA_COLLECTION);
+        Sentry.logger.info('private log line');
+        Sentry.metrics.count('private.metric', 1);
+        Sentry.startSpan({ name: 'private span' }, () => undefined);
+        logWikiServerFailure({ event: 'wiki_request_failure', operation: 'handle_next_request' }, new Error('render failed'));
+        return new Response(null, { status: 500 });
+      },
+    }) as unknown as Readonly<{
+      fetch(request: Request, environment: unknown, context: unknown): Promise<Response>;
+    }>;
+    const waits: Promise<unknown>[] = [];
+
+    await worker.fetch(
+      new Request('https://wiki.example/zh/edit?draft=private-draft', {
+        method: 'POST',
+        headers: {
+          cookie: 'daoyuan_session=private-session',
+          'x-forwarded-for': '203.0.113.7',
+          'user-agent': 'private-agent',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ text: 'private draft body' }),
+      }),
+      ENABLED,
+      { waitUntil: (promise: Promise<unknown>) => waits.push(promise), passThroughOnException() {}, props: {} },
+    );
+    await Promise.all(waits);
+
+    expect(items.map(({ type }) => type)).toEqual(['event']);
+    const event = items[0]!.payload as ErrorEvent;
+    expect(event.exception?.values?.at(-1)?.value).toBe('render failed');
+    expect(event.request).toBeUndefined();
+    expect(event.user).toBeUndefined();
+    expect(event.sdk?.settings?.infer_ip).toBe('never');
+    expect(JSON.stringify(event)).not.toMatch(/private-(session|agent|draft)|203\.0\.113\.7/u);
   });
 
   it('keeps records without an exception out of Sentry', async () => {
@@ -211,5 +275,57 @@ describe('wiki Cloudflare Sentry events', () => {
       exception: { message: 'render failed', cause: { message: cause.message } },
     });
     expect(JSON.stringify(events[1])).not.toContain('code=secret');
+  });
+
+  it('records the render digest the error screen shows on the request record and its Sentry event', async () => {
+    const events = recordSentryEvents();
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // vinext stamps the render digest on the error before calling onRequestError;
+    // tooling/build/vinext/render-digest.test.ts holds that contract.
+    const renderDigest = '3985550598';
+
+    await invoke(ENABLED, async () => {
+      await onRequestError(
+        Object.assign(new Error('render failed'), { digest: renderDigest }),
+        { path: '/zh/characters', method: 'GET', headers: { rsc: '1' } },
+        { routerKind: 'App Router', routePath: '/[locale]/characters', routeType: 'render', renderSource: 'react-server-components-payload', revalidateReason: undefined },
+      );
+      return new Response(null, { status: 500 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    const record = JSON.parse(String(output.mock.calls[0]?.[0])) as { failureId: string };
+    expect(record).toMatchObject({ event: 'wiki_request_failure', renderDigest });
+    expect(events[0]?.tags).toMatchObject({
+      'daoyuan.render_digest': renderDigest,
+      'daoyuan.failure_id': record.failureId,
+    });
+  });
+});
+
+describe('wiki Cron failures in Sentry', () => {
+  it('sends a failed weekly pass once though the pass rethrows the error it recorded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const events = recordSentryEvents();
+    // The Worker's own Sentry options: no default integrations, so no dedupe integration.
+    const worker = Sentry.withSentry(wikiCloudflareSentryOptions, {
+      scheduled: async () => {
+        await dispatchWeeklyCronRevalidation(async () => { throw new TypeError('dispatch failed'); }, {
+          env: { APPLAUSE_CRON_TOKEN: 'cron-token' },
+          scheduledTime: Date.UTC(2026, 11, 6, 16),
+        });
+      },
+    }) as unknown as Readonly<{ scheduled(controller: unknown, environment: unknown, context: unknown): Promise<void> }>;
+    const waits: Promise<unknown>[] = [];
+
+    await expect(worker.scheduled(
+      { cron: '0 16 * * 0', scheduledTime: Date.UTC(2026, 11, 6, 16) },
+      ENABLED,
+      { waitUntil: (promise: Promise<unknown>) => waits.push(promise), passThroughOnException() {}, props: {} },
+    )).rejects.toBeInstanceOf(TypeError);
+    await Promise.all(waits);
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.tags).toMatchObject({ 'wiki.event': 'applause_cron_failure' });
   });
 });

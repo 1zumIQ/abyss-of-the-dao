@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   workshopAuthoringBasicValueSchemaV1,
@@ -17,6 +20,7 @@ import {
 } from '../state/draft-mutation-coordinator';
 import {
   createWorkshopDraftTools,
+  type CreateWorkshopDraftToolsOptions,
   type CurrentDraftSectionBinding,
   type WorkshopDraftToolApi,
 } from './workshop-draft-tools';
@@ -72,37 +76,60 @@ function editor(
   };
 }
 
+const draftId = editor().draft.draftId;
+const entryId = 'entry_01890f00-0000-7000-8000-000000000003';
+const validationRunId = '01890f00-0000-7000-8000-000000000004';
+
+const originalBasic: BasicValue = {
+  version: '1.0.0',
+  displayName: '原始标题',
+  summary: '原始简介',
+  tags: ['story'],
+};
+
+const emptyEntries = () => ({ entries: [], worldbookOrder: [], regexOrder: [], scriptOrder: [] });
+
+const unchangedSave = async (_value: unknown, revision: number) => ({ revision, changed: false });
+
+function queuedValidationRun(revision = 3) {
+  return {
+    purpose: 'draft_gate' as const,
+    validationRunId,
+    revision,
+    rulesetVersion: 'rules-v1',
+    matchesDraftRevision: true,
+    staleReasons: [],
+    isStale: false,
+    status: 'queued' as const,
+    canSubmit: false as const,
+  };
+}
+
+function draftCoordinator(): DraftMutationCoordinator {
+  return new DraftMutationCoordinator({ draftId, revision: 3 });
+}
+
 function registeredBasicCoordinator(
-  adapter: DraftSectionAdapter<BasicValue>,
+  adapter: Partial<DraftSectionAdapter<BasicValue>> = {},
 ): DraftMutationCoordinator {
-  const coordinator = new DraftMutationCoordinator({
-    draftId: editor().draft.draftId,
-    revision: 3,
+  const coordinator = draftCoordinator();
+  coordinator.register('basic', { revision: 3, value: originalBasic }, {
+    load: async () => ({ revision: 3, value: originalBasic }),
+    save: unchangedSave,
+    ...adapter,
   });
-  coordinator.register('basic', {
-    revision: 3,
-    value: {
-      version: '1.0.0',
-      displayName: '原始标题',
-      summary: '原始简介',
-      tags: ['story'],
-    },
-  }, adapter);
   return coordinator;
 }
 
-function binding(
-  isCurrent: () => boolean,
-): CurrentDraftSectionBinding<BasicValue> {
-  return {
-    token: 'binding-1',
-    sectionId: 'basic',
-    target: { kind: 'basic', label: 'Basic information' },
-    valueSchema: basicValueSchema,
-    editable: true,
-    isCurrent,
-  };
-}
+type UnboundSection<Value> = Omit<CurrentDraftSectionBinding<Value>, 'isCurrent'>;
+
+const basicBinding: UnboundSection<BasicValue> = {
+  token: 'binding-1',
+  sectionId: 'basic',
+  target: { kind: 'basic', label: 'Basic information' },
+  valueSchema: basicValueSchema,
+  editable: true,
+};
 
 function tool(
   tools: ReturnType<typeof createWorkshopDraftTools>,
@@ -113,22 +140,49 @@ function tool(
   return found;
 }
 
+/** Tools without a current section binding unless the options supply one. */
+function createTools(
+  options: Partial<CreateWorkshopDraftToolsOptions> & Pick<CreateWorkshopDraftToolsOptions, 'coordinator'>,
+) {
+  return createWorkshopDraftTools({
+    editor: editor(),
+    currentBinding: null,
+    getCurrentBinding: () => null,
+    invalidateCurrentBinding: vi.fn(),
+    mutationToolsEnabled: true,
+    applyReleaseCommand: vi.fn(),
+    ...options,
+  });
+}
+
+/** Tools bound to one section until a tool invalidates the binding. */
+function createBoundTools<Value>(
+  section: UnboundSection<Value>,
+  options: Partial<CreateWorkshopDraftToolsOptions> & Pick<CreateWorkshopDraftToolsOptions, 'coordinator'>,
+) {
+  const binding = { active: true };
+  const current: CurrentDraftSectionBinding<Value> = { ...section, isCurrent: () => binding.active };
+  const tools = createTools({
+    currentBinding: current,
+    getCurrentBinding: () => binding.active ? current : null,
+    invalidateCurrentBinding: () => { binding.active = false; },
+    ...options,
+  });
+  return { tools, current, binding };
+}
+
+/** A binding that stays current for the whole test. */
+function pinnedBinding<Value>(section: UnboundSection<Value>) {
+  const current: CurrentDraftSectionBinding<Value> = { ...section, isCurrent: () => true };
+  return { currentBinding: current, getCurrentBinding: () => current };
+}
+
 function toolsForCoordinator(
   coordinator: DraftMutationCoordinator,
   api: Partial<WorkshopDraftToolApi>,
   structuralAnchor: string | null = null,
 ) {
-  return createWorkshopDraftTools({
-    coordinator,
-    editor: editor(),
-    currentBinding: null,
-    getCurrentBinding: () => null,
-    getStructuralAnchor: () => structuralAnchor,
-    invalidateCurrentBinding: vi.fn(),
-    mutationToolsEnabled: true,
-    applyReleaseCommand: vi.fn(),
-    api,
-  });
+  return createTools({ coordinator, getStructuralAnchor: () => structuralAnchor, api });
 }
 
 const invocation = () => ({ signal: new AbortController().signal });
@@ -136,18 +190,12 @@ const invocation = () => ({ signal: new AbortController().signal });
 type MountedSection = readonly [sectionId: string, initial: unknown, refreshed: unknown];
 
 function coordinatorWithMountedSections(sections: readonly MountedSection[]) {
-  const coordinator = new DraftMutationCoordinator({
-    draftId: editor().draft.draftId,
-    revision: 3,
-  });
+  const coordinator = draftCoordinator();
   const loads = new Map<string, ReturnType<typeof vi.fn>>();
   for (const [sectionId, initial, refreshed] of sections) {
     const load = vi.fn(async () => ({ revision: 4, value: refreshed }));
     loads.set(sectionId, load);
-    coordinator.register(sectionId, { revision: 3, value: initial }, {
-      load,
-      save: async (_next, revision) => ({ revision, changed: false }),
-    });
+    coordinator.register(sectionId, { revision: 3, value: initial }, { load, save: unchangedSave });
   }
   return { coordinator, loads };
 }
@@ -159,6 +207,29 @@ function coordinatorWithMountedSection(
 ) {
   const { coordinator, loads } = coordinatorWithMountedSections([[sectionId, value, reloadedValue]]);
   return { coordinator, load: loads.get(sectionId)! };
+}
+
+const currentEntryValue: BasicValue = {
+  version: '1.0.0', displayName: '当前条目', summary: '', tags: [],
+};
+
+/** Mounts the open entry and binds it as the current section. */
+function mountCurrentEntry(
+  coordinator: DraftMutationCoordinator,
+  load: DraftSectionAdapter<BasicValue>['load'],
+) {
+  const sectionId = `entry:${entryId}`;
+  coordinator.register(sectionId, { revision: 3, value: currentEntryValue }, { load, save: unchangedSave });
+  const onTargetRemoved = vi.fn();
+  const section: UnboundSection<BasicValue> = {
+    token: 'entry-binding',
+    sectionId,
+    target: { kind: 'entry', label: '当前条目', identity: entryId },
+    valueSchema: basicValueSchema,
+    editable: true,
+    onTargetRemoved,
+  };
+  return { section, onTargetRemoved };
 }
 
 function assetFixture() {
@@ -174,33 +245,19 @@ function assetFixture() {
     byteLength: 1_024,
     previewTarget: {
       kind: 'draft_asset' as const,
-      draftId: editor().draft.draftId,
+      draftId,
       assetId,
       contentVersion: '0'.repeat(64),
     },
   };
 }
 
+const illustration = assetFixture();
+const cover = { ...assetFixture(), path: WORKSHOP_DYMOD_COVER_ASSET_PATH };
+
 describe('createWorkshopDraftTools', () => {
   it('advertises the complete Draft surface without package deletion or escape hatches', () => {
-    const coordinator = registeredBasicCoordinator({
-      load: async () => ({ revision: 3, value: {
-        version: '1.0.0', displayName: '原始标题', summary: '原始简介', tags: ['story'],
-      } }),
-      save: async (_value, revision) => ({ revision, changed: false }),
-    });
-    let active = true;
-    const current = binding(() => active);
-
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: current,
-      getCurrentBinding: () => active ? current : null,
-      invalidateCurrentBinding: () => { active = false; },
-      mutationToolsEnabled: true,
-      applyReleaseCommand: vi.fn(),
-    });
+    const { tools } = createBoundTools(basicBinding, { coordinator: registeredBasicCoordinator() });
 
     expect(tools.map(({ name }) => name)).toEqual([
       'daoyuan.workshop.read_authoring_guide',
@@ -243,32 +300,17 @@ describe('createWorkshopDraftTools', () => {
 
   it('scopes mutation discoverability to the owning Draft permissions', () => {
     const createNames = (
-      permissions: WorkshopAuthoringEditorReadModelV1['permissions'],
+      permissions: Partial<WorkshopAuthoringEditorReadModelV1['permissions']>,
       editable: boolean,
     ) => {
-      const coordinator = registeredBasicCoordinator({
-        load: async () => ({ revision: 3, value: {
-          version: '1.0.0', displayName: '原始标题', summary: '原始简介', tags: ['story'],
-        } }),
-        save: async (_value, revision) => ({ revision, changed: false }),
-      });
-      const current = { ...binding(() => true), editable };
-      return createWorkshopDraftTools({
-        coordinator,
-        editor: editor({ permissions }),
-        currentBinding: current,
-        getCurrentBinding: () => current,
-        invalidateCurrentBinding: vi.fn(),
-        mutationToolsEnabled: true,
-        applyReleaseCommand: vi.fn(),
+      return createTools({
+        coordinator: registeredBasicCoordinator(),
+        editor: editor({ permissions: { ...editor().permissions, ...permissions } }),
+        ...pinnedBinding({ ...basicBinding, editable }),
       }).map(({ name }) => name);
     };
-    const allPermissions = editor().permissions;
 
-    const readOnlyAuthor = createNames({
-      ...allPermissions,
-      canEdit: false,
-    }, false);
+    const readOnlyAuthor = createNames({ canEdit: false }, false);
     for (const mutationName of [
       'daoyuan.workshop.update_current_section',
       'daoyuan.workshop.manage_entries',
@@ -284,18 +326,11 @@ describe('createWorkshopDraftTools', () => {
       'daoyuan.wiki.read',
     ]));
 
-    expect(createNames({
-      ...allPermissions,
-      canValidate: false,
-    }, true)).not.toContain('daoyuan.workshop.validate_draft');
-    expect(createNames({
-      ...allPermissions,
-      canSubmit: false,
-    }, true)).not.toContain('daoyuan.workshop.submit_draft');
+    expect(createNames({ canValidate: false }, true)).not.toContain('daoyuan.workshop.validate_draft');
+    expect(createNames({ canSubmit: false }, true)).not.toContain('daoyuan.workshop.submit_draft');
   });
 
   it('reads a Regex/script section as metadata and never offers to replace it whole', async () => {
-    const entryId = 'entry_01890f00-0000-7000-8000-000000000003';
     const reference: DraftRegexEntryReference = {
       type: 'regex',
       name: 'Tidy',
@@ -308,21 +343,13 @@ describe('createWorkshopDraftTools', () => {
         byteLength: 128,
       },
     };
-    const coordinator = new DraftMutationCoordinator({ draftId: editor().draft.draftId, revision: 3 });
+    const coordinator = draftCoordinator();
     coordinator.register(`entry:${entryId}`, { revision: 3, value: reference }, {
       load: async () => ({ revision: 3, value: reference }),
-      save: async (_value, revision) => ({ revision, changed: false }),
+      save: unchangedSave,
     });
-    const current: CurrentDraftSectionBinding<DraftRegexEntryReference> = {
-      token: 'resource-binding',
-      sectionId: `entry:${entryId}`,
-      target: { kind: 'entry', label: 'Tidy', identity: entryId },
-      valueSchema: workshopDraftWebMcpValueSchemas.entryResource as never,
-      editable: false,
-      isCurrent: () => true,
-    };
     const getEntrySource = vi.fn<WorkshopDraftToolApi['getEntrySource']>(async () => ({
-      draftId: editor().draft.draftId,
+      draftId,
       revision: 3,
       entryId,
       contentVersion: 2 as const,
@@ -332,14 +359,15 @@ describe('createWorkshopDraftTools', () => {
         maxDepth: null, markdownOnly: false, promptOnly: false,
       } },
     }));
-    const tools = createWorkshopDraftTools({
+    const tools = createTools({
       coordinator,
-      editor: editor(),
-      currentBinding: current,
-      getCurrentBinding: () => current,
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
-      applyReleaseCommand: vi.fn(),
+      ...pinnedBinding<DraftRegexEntryReference>({
+        token: 'resource-binding',
+        sectionId: `entry:${entryId}`,
+        target: { kind: 'entry', label: 'Tidy', identity: entryId },
+        valueSchema: workshopDraftWebMcpValueSchemas.entryResource as never,
+        editable: false,
+      }),
       api: { getEntrySource },
     });
 
@@ -348,7 +376,7 @@ describe('createWorkshopDraftTools', () => {
       .resolves.toMatchObject({ ok: true, data: { value: reference } });
     await expect(tool(tools, 'daoyuan.workshop.read_entry_source').execute({ entryId }, invocation()))
       .resolves.toMatchObject({ ok: true, data: { entryId, entry: { content: { findRegex: 'snow' } } } });
-    expect(getEntrySource).toHaveBeenCalledExactlyOnceWith(editor().draft.draftId, entryId);
+    expect(getEntrySource).toHaveBeenCalledExactlyOnceWith(draftId, entryId);
   });
 
   it('reads unsaved local input and immediately persists a generation-bound replacement', async () => {
@@ -362,17 +390,8 @@ describe('createWorkshopDraftTools', () => {
       } }),
       save,
     });
-    let active = true;
-    const current = binding(() => active);
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: current,
-      getCurrentBinding: () => active ? current : null,
-      invalidateCurrentBinding: () => { active = false; },
-      mutationToolsEnabled: true,
-      applyReleaseCommand: vi.fn(),
-    });
+    const { tools } = createBoundTools(basicBinding, { coordinator });
+    const update = tool(tools, 'daoyuan.workshop.update_current_section');
 
     coordinator.update('basic', {
       version: '1.0.0',
@@ -398,19 +417,11 @@ describe('createWorkshopDraftTools', () => {
       },
     });
 
-    const stale = await tool(
-      tools,
-      'daoyuan.workshop.update_current_section',
-    ).execute({
+    const stale = await update.execute({
       bindingToken: 'binding-1',
       expectedGeneration: 0,
       expectedRevision: 3,
-      value: {
-        version: '1.0.0',
-        displayName: '不应写入',
-        summary: '不应写入',
-        tags: ['story'],
-      },
+      value: { ...originalBasic, displayName: '不应写入', summary: '不应写入' },
     }, invocation());
     expect(stale).toMatchObject({
       schemaVersion: 1,
@@ -419,36 +430,26 @@ describe('createWorkshopDraftTools', () => {
     });
     expect(save).not.toHaveBeenCalled();
 
-    await expect(tool(
-      tools,
-      'daoyuan.workshop.update_current_section',
-    ).execute({
+    await expect(update.execute({
       bindingToken: 'binding-1',
-      draftId: editor().draft.draftId,
+      draftId,
       expectedGeneration: 1,
       expectedRevision: 3,
-      value: {
-        version: '1.0.0',
-        displayName: '不应接受越界身份',
-        summary: '不应写入',
-        tags: ['story'],
-      },
+      value: { ...originalBasic, displayName: '不应接受越界身份', summary: '不应写入' },
     }, invocation())).rejects.toThrow();
     expect(save).not.toHaveBeenCalled();
 
-    const updated = await tool(
-      tools,
-      'daoyuan.workshop.update_current_section',
-    ).execute({
+    const replacement = {
+      version: '1.0.0',
+      displayName: 'Agent 标题',
+      summary: 'Agent 简介',
+      tags: ['story', 'utility'],
+    };
+    const updated = await update.execute({
       bindingToken: 'binding-1',
       expectedGeneration: 1,
       expectedRevision: 3,
-      value: {
-        version: '1.0.0',
-        displayName: 'Agent 标题',
-        summary: 'Agent 简介',
-        tags: ['story', 'utility'],
-      },
+      value: replacement,
     }, invocation());
 
     expect(updated).toMatchObject({
@@ -461,42 +462,23 @@ describe('createWorkshopDraftTools', () => {
         saveState: 'clean',
       },
     });
-    expect(save).toHaveBeenCalledWith({
-      version: '1.0.0',
-      displayName: 'Agent 标题',
-      summary: 'Agent 简介',
-      tags: ['story', 'utility'],
-    }, 3);
+    expect(save).toHaveBeenCalledWith(replacement, 3);
   });
 
   it('keeps the draft unchanged when the host cancels before a replacement', async () => {
-    const save = vi.fn(async (_value: BasicValue, revision: number) => ({ revision, changed: false }));
-    const coordinator = registeredBasicCoordinator({
-      load: async () => ({ revision: 3, value: {
-        version: '1.0.0', displayName: '原始标题', summary: '原始简介', tags: ['story'],
-      } }),
-      save,
-    });
-    const current = binding(() => true);
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: current,
-      getCurrentBinding: () => current,
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
-      applyReleaseCommand: vi.fn(),
+    const save = vi.fn(unchangedSave);
+    const tools = createTools({
+      coordinator: registeredBasicCoordinator({ save }),
+      ...pinnedBinding(basicBinding),
     });
     const controller = new AbortController();
     controller.abort();
 
     await expect(tool(tools, 'daoyuan.workshop.update_current_section').execute({
-      bindingToken: current.token,
+      bindingToken: basicBinding.token,
       expectedGeneration: 0,
       expectedRevision: 3,
-      value: {
-        version: '1.0.0', displayName: '已取消的更新', summary: '不应保存', tags: ['story'],
-      },
+      value: { ...originalBasic, displayName: '已取消的更新', summary: '不应保存' },
     }, { signal: controller.signal })).resolves.toMatchObject({
       ok: false,
       error: { code: 'INVOCATION_ABORTED' },
@@ -515,13 +497,7 @@ describe('createWorkshopDraftTools', () => {
     const save = vi.fn(async () => {
       throw saveError;
     });
-    const coordinator = registeredBasicCoordinator({
-      load: async () => ({ revision: 3, value: {
-        version: '1.0.0', displayName: '原始标题', summary: '原始简介', tags: ['story'],
-      } }),
-      save,
-    });
-    const current = binding(() => true);
+    const coordinator = registeredBasicCoordinator({ save });
     const submitDraft = vi.fn<WorkshopDraftToolApi['submitDraft']>(async () => ({
       outcome: 'submitted',
       submission: {
@@ -533,7 +509,7 @@ describe('createWorkshopDraftTools', () => {
       },
       validation: {
         purpose: 'submission_evidence',
-        validationRunId: '01890f00-0000-7000-8000-000000000004',
+        validationRunId,
         revision: 4,
         rulesetVersion: 'rules-v1',
         matchesDraftRevision: true,
@@ -550,27 +526,18 @@ describe('createWorkshopDraftTools', () => {
       },
     }));
     const applyReleaseCommand = vi.fn();
-    const tools = createWorkshopDraftTools({
+    const tools = createTools({
       coordinator,
-      editor: editor(),
-      currentBinding: current,
-      getCurrentBinding: () => current,
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
+      ...pinnedBinding(basicBinding),
       applyReleaseCommand,
       api: { submitDraft },
     });
 
     const result = await tool(tools, 'daoyuan.workshop.update_current_section').execute({
-      bindingToken: current.token,
+      bindingToken: basicBinding.token,
       expectedGeneration: 0,
       expectedRevision: 3,
-      value: {
-        version: '1.0.0',
-        displayName: '未保存的 Agent 标题',
-        summary: '不能被提交绕过',
-        tags: ['story'],
-      },
+      value: { ...originalBasic, displayName: '未保存的 Agent 标题', summary: '不能被提交绕过' },
     }, invocation());
     expect(result).toMatchObject({
       ok: false,
@@ -592,61 +559,30 @@ describe('createWorkshopDraftTools', () => {
   });
 
   it('reads one validation run through its owning identity schema', async () => {
-    const coordinator = registeredBasicCoordinator({
-      load: async () => ({ revision: 3, value: {
-        version: '1.0.0', displayName: '标题', summary: '简介', tags: ['story'],
-      } }),
-      save: async (_value, revision) => ({ revision, changed: false }),
-    });
-    const validationRunId = '01890f00-0000-7000-8000-000000000004';
     const currentEditor = editor({
-      validation: {
-        purpose: 'draft_gate',
-        validationRunId,
-        revision: 3,
-        rulesetVersion: 'rules-v1',
-        matchesDraftRevision: true,
-        staleReasons: [],
-        isStale: false,
-        queuedAt: '2026-08-29T00:00:30+08:00',
-        status: 'queued',
-        canSubmit: false,
-      },
+      validation: { ...queuedValidationRun(), queuedAt: '2026-08-29T00:00:30+08:00' },
     });
     const getEditorShell = vi.fn<WorkshopDraftToolApi['getEditorShell']>(
       async () => currentEditor,
     );
-    const getValidationRun = vi.fn<WorkshopDraftToolApi['getValidationRun']>(async () => ({
-      purpose: 'draft_gate',
-      validationRunId,
-      revision: 3,
-      rulesetVersion: 'rules-v1',
-      matchesDraftRevision: true,
-      staleReasons: [],
-      isStale: false,
-      status: 'queued',
-      canSubmit: false,
-    }));
-    const tools = createWorkshopDraftTools({
-      coordinator,
+    const getValidationRun = vi.fn<WorkshopDraftToolApi['getValidationRun']>(
+      async () => queuedValidationRun(),
+    );
+    const inspect = tool(createTools({
+      coordinator: registeredBasicCoordinator(),
       editor: currentEditor,
-      currentBinding: null,
-      getCurrentBinding: () => null,
       getStructuralAnchor: () => 'basic',
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
-      applyReleaseCommand: vi.fn(),
       api: { getEditorShell, getValidationRun },
-    });
+    }), 'daoyuan.workshop.inspect_draft');
 
-    await expect(tool(tools, 'daoyuan.workshop.inspect_draft').execute({
+    await expect(inspect.execute({
       view: 'validation_run',
       validationRunId: 'not-a-validation-run',
     }, invocation())).rejects.toThrow();
     expect(getEditorShell).not.toHaveBeenCalled();
     expect(getValidationRun).not.toHaveBeenCalled();
 
-    await expect(tool(tools, 'daoyuan.workshop.inspect_draft').execute({
+    await expect(inspect.execute({
       view: 'validation_run',
       validationRunId: '01890f00-0000-7000-8000-000000000006',
     }, invocation())).resolves.toMatchObject({
@@ -657,7 +593,7 @@ describe('createWorkshopDraftTools', () => {
     expect(getEditorShell).toHaveBeenCalledOnce();
     expect(getValidationRun).not.toHaveBeenCalled();
 
-    await expect(tool(tools, 'daoyuan.workshop.inspect_draft').execute({
+    await expect(inspect.execute({
       view: 'validation_run',
       validationRunId,
     }, invocation())).resolves.toMatchObject({
@@ -674,26 +610,12 @@ describe('createWorkshopDraftTools', () => {
   });
 
   it('reads editor context through an interaction-only host without exposing private identities', async () => {
-    const coordinator = registeredBasicCoordinator({
-      load: async () => ({ revision: 3, value: {
-        version: '1.0.0', displayName: '标题', summary: '简介', tags: ['story'],
-      } }),
-      save: async (_value, revision) => ({ revision, changed: false }),
-    });
     const currentEditor = editor();
-    const getEditorShell = vi.fn<WorkshopDraftToolApi['getEditorShell']>(
-      async () => currentEditor,
-    );
-    const tools = createWorkshopDraftTools({
-      coordinator,
+    const tools = createTools({
+      coordinator: registeredBasicCoordinator(),
       editor: currentEditor,
-      currentBinding: null,
-      getCurrentBinding: () => null,
       getStructuralAnchor: () => 'basic',
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
-      applyReleaseCommand: vi.fn(),
-      api: { getEditorShell },
+      api: { getEditorShell: async () => currentEditor },
     });
 
     const result = await tool(tools, 'daoyuan.workshop.inspect_draft').execute({
@@ -727,14 +649,14 @@ describe('createWorkshopDraftTools', () => {
       input: { view: 'editor' },
       apiName: 'getEditorShell',
       apiResult: editor(),
-      expectedArgs: [editor().draft.draftId],
+      expectedArgs: [draftId],
     },
     {
       view: 'basic',
       input: { view: 'basic' },
       apiName: 'getBasicSection',
       apiResult: {
-        draftId: editor().draft.draftId,
+        draftId,
         revision: 3,
         version: '1.0.0',
         displayName: '基本信息',
@@ -742,126 +664,104 @@ describe('createWorkshopDraftTools', () => {
         tags: ['story'],
         updatedAt: '2026-08-29T00:00:00+08:00',
       },
-      expectedArgs: [editor().draft.draftId],
+      expectedArgs: [draftId],
     },
     {
       view: 'relations',
       input: { view: 'relations' },
       apiName: 'getRelationsSection',
-      apiResult: {
-        draftId: editor().draft.draftId,
-        revision: 3,
-        dependencies: [],
-        conflicts: [],
-      },
-      expectedArgs: [editor().draft.draftId],
+      apiResult: { draftId, revision: 3, dependencies: [], conflicts: [] },
+      expectedArgs: [draftId],
     },
     {
       view: 'readme',
       input: { view: 'readme' },
       apiName: 'getReadmeSection',
-      apiResult: {
-        draftId: editor().draft.draftId,
-        revision: 3,
-        readme: null,
-        byteLength: 0,
-      },
-      expectedArgs: [editor().draft.draftId],
+      apiResult: { draftId, revision: 3, readme: null, byteLength: 0 },
+      expectedArgs: [draftId],
     },
     {
       view: 'entries',
       input: { view: 'entries' },
       apiName: 'getEntryList',
-      apiResult: { draftId: editor().draft.draftId, revision: 3, entries: [] },
-      expectedArgs: [editor().draft.draftId],
+      apiResult: { draftId, revision: 3, entries: [] },
+      expectedArgs: [draftId],
     },
     {
       view: 'entry',
-      input: {
-        view: 'entry',
-        entryId: 'entry_01890f00-0000-7000-8000-000000000003',
-      },
+      input: { view: 'entry', entryId },
       apiName: 'getEntry',
-      apiResult: {
-        draftId: editor().draft.draftId,
-        revision: 3,
-        entryId: 'entry_01890f00-0000-7000-8000-000000000003',
-        entry: { type: 'worldbook', localId: 'lore' },
-      },
-      expectedArgs: [
-        editor().draft.draftId,
-        'entry_01890f00-0000-7000-8000-000000000003',
-      ],
+      apiResult: { draftId, revision: 3, entryId, entry: { type: 'worldbook', localId: 'lore' } },
+      expectedArgs: [draftId, entryId],
     },
     {
       view: 'styles',
       input: { view: 'styles' },
       apiName: 'getStyleList',
-      apiResult: { draftId: editor().draft.draftId, revision: 3, styles: [] },
-      expectedArgs: [editor().draft.draftId],
+      apiResult: { draftId, revision: 3, styles: [] },
+      expectedArgs: [draftId],
     },
     {
       view: 'style',
       input: { view: 'style', path: 'assets/theme.css' },
       apiName: 'getStyle',
       apiResult: {
-        draftId: editor().draft.draftId,
+        draftId,
         revision: 3,
         path: 'assets/theme.css',
         content: ':root {}',
         byteLength: 8,
       },
-      expectedArgs: [editor().draft.draftId, 'assets/theme.css'],
+      expectedArgs: [draftId, 'assets/theme.css'],
     },
     {
       view: 'assets',
       input: { view: 'assets' },
       apiName: 'getAssets',
-      apiResult: { draftId: editor().draft.draftId, revision: 3, assets: [] },
-      expectedArgs: [editor().draft.draftId],
+      apiResult: { draftId, revision: 3, assets: [] },
+      expectedArgs: [draftId],
     },
     {
       view: 'diff',
       input: { view: 'diff' },
       apiName: 'getDraftDiff',
       apiResult: { revision: 3, diff: { changed: true } },
-      expectedArgs: [editor().draft.draftId],
+      expectedArgs: [draftId],
     },
     {
       view: 'validation',
       input: { view: 'validation' },
       apiName: 'getEditorShell',
       apiResult: editor(),
-      expectedArgs: [editor().draft.draftId],
+      expectedArgs: [draftId],
     },
     {
       view: 'validation_findings',
       input: { view: 'validation_findings' },
       apiName: 'getValidationFindings',
       apiResult: {
-        validationRunId: '01890f00-0000-7000-8000-000000000004',
+        validationRunId,
         findings: [],
         total: 0,
         nextOffset: null,
       },
-      expectedArgs: [editor().draft.draftId, 0],
+      expectedArgs: [draftId, 0],
     },
     {
       view: 'submission',
       input: { view: 'submission' },
       apiName: 'getEditorShell',
       apiResult: editor(),
-      expectedArgs: [editor().draft.draftId],
+      expectedArgs: [draftId],
     },
   ] as const)(
     'routes inspect_draft view $view through its owning read API',
     async ({ view, input, apiName, apiResult, expectedArgs }) => {
-      const coordinator = new DraftMutationCoordinator({
-        draftId: editor().draft.draftId,
-        revision: 3,
-      });
       const read = vi.fn(async () => apiResult);
-      const tools = toolsForCoordinator(coordinator, { [apiName]: read } as Partial<WorkshopDraftToolApi>);
+      const tools = toolsForCoordinator(
+        draftCoordinator(),
+        { [apiName]: read } as Partial<WorkshopDraftToolApi>,
+      );
 
       await expect(tool(tools, 'daoyuan.workshop.inspect_draft').execute(
         input,
@@ -876,21 +776,17 @@ describe('createWorkshopDraftTools', () => {
   );
 
   it('preserves current tags when inspecting Basic Information from the server', async () => {
-    const coordinator = new DraftMutationCoordinator({
-      draftId: editor().draft.draftId,
-      revision: 3,
+    const tools = toolsForCoordinator(draftCoordinator(), {
+      getBasicSection: async () => ({
+        draftId,
+        revision: 3,
+        version: '1.0.0',
+        displayName: '基本信息',
+        summary: '简介',
+        tags: ['story'],
+        updatedAt: '2026-08-29T00:00:00+08:00',
+      }),
     });
-    const tools = toolsForCoordinator(coordinator, {
-        getBasicSection: async () => ({
-          draftId: editor().draft.draftId,
-          revision: 3,
-          version: '1.0.0',
-          displayName: '基本信息',
-          summary: '简介',
-          tags: ['story'],
-          updatedAt: '2026-08-29T00:00:00+08:00',
-        }),
-      });
 
     await expect(tool(tools, 'daoyuan.workshop.inspect_draft').execute(
       { view: 'basic' },
@@ -908,12 +804,9 @@ describe('createWorkshopDraftTools', () => {
   it.each([2, 4])(
     'requires a full reload when a server inspect returns revision %i against local revision 3',
     async (serverRevision) => {
-      const coordinator = new DraftMutationCoordinator({
-        draftId: editor().draft.draftId,
-        revision: 3,
-      });
+      const coordinator = draftCoordinator();
       const getBasicSection = vi.fn<WorkshopDraftToolApi['getBasicSection']>(async () => ({
-        draftId: editor().draft.draftId,
+        draftId,
         revision: serverRevision,
         version: '1.0.0',
         displayName: '跨标签页内容',
@@ -934,19 +827,15 @@ describe('createWorkshopDraftTools', () => {
           details: { committed: false, action: 'reload_draft' },
         },
       });
-      expect(getBasicSection).toHaveBeenCalledWith(editor().draft.draftId);
+      expect(getBasicSection).toHaveBeenCalledWith(draftId);
       expect(coordinator.getSnapshot().revision).toBe(3);
     },
   );
 
   it('routes every non-section read tool through its existing client', async () => {
-    const coordinator = new DraftMutationCoordinator({
-      draftId: editor().draft.draftId,
-      revision: 3,
-    });
     const searchRegistryTargets = vi.fn(async () => []);
     const getDraftResolutionPreview = vi.fn<WorkshopDraftToolApi['getDraftResolutionPreview']>(async () => ({
-      draftId: editor().draft.draftId,
+      draftId,
       revision: 3,
       version: { status: 'valid', value: '1.0.0' },
       resolvable: true,
@@ -965,12 +854,12 @@ describe('createWorkshopDraftTools', () => {
       canonicalPath: '/v53/characters/lin-ruoyou',
       markdown: '# 林若悠',
     }));
-    const tools = toolsForCoordinator(coordinator, {
-        searchRegistryTargets,
-        getDraftResolutionPreview,
-        searchWikiKnowledge,
-        readWikiKnowledge,
-      });
+    const tools = toolsForCoordinator(draftCoordinator(), {
+      searchRegistryTargets,
+      getDraftResolutionPreview,
+      searchWikiKnowledge,
+      readWikiKnowledge,
+    });
     const signal = new AbortController().signal;
 
     await tool(tools, 'daoyuan.workshop.search_registry_targets').execute(
@@ -980,29 +869,21 @@ describe('createWorkshopDraftTools', () => {
     expect(searchRegistryTargets).toHaveBeenCalledWith('测试目标');
 
     await tool(tools, 'daoyuan.workshop.manage_dependencies').execute({ action: 'preview' }, { signal });
-    expect(getDraftResolutionPreview).toHaveBeenCalledWith(editor().draft.draftId);
+    expect(getDraftResolutionPreview).toHaveBeenCalledWith(draftId);
 
-    await tool(tools, 'daoyuan.wiki.search').execute({
+    const wikiSearch = {
       query: '林若悠',
       scope: 'all',
       version: 'v53',
       limit: 5,
       cursor: 'opaque-search-continuation',
-    }, { signal });
-    expect(searchWikiKnowledge).toHaveBeenCalledWith({
-      query: '林若悠',
-      scope: 'all',
-      version: 'v53',
-      limit: 5,
-      cursor: 'opaque-search-continuation',
-    }, signal);
+    };
+    await tool(tools, 'daoyuan.wiki.search').execute(wikiSearch, { signal });
+    expect(searchWikiKnowledge).toHaveBeenCalledWith(wikiSearch, signal);
 
-    await tool(tools, 'daoyuan.wiki.read').execute({
-      canonicalPath: '/v53/characters/lin-ruoyou',
-    }, { signal });
-    expect(readWikiKnowledge).toHaveBeenCalledWith({
-      canonicalPath: '/v53/characters/lin-ruoyou',
-    }, signal);
+    const wikiRead = { canonicalPath: '/v53/characters/lin-ruoyou' };
+    await tool(tools, 'daoyuan.wiki.read').execute(wikiRead, { signal });
+    expect(readWikiKnowledge).toHaveBeenCalledWith(wikiRead, signal);
   });
 
   it.each([
@@ -1039,31 +920,16 @@ describe('createWorkshopDraftTools', () => {
 
   it('hands release commands issued outside the release section to the editor owner', async () => {
     const { coordinator } = coordinatorWithMountedSection('basic', { text: 'basic' });
-    const queuedRun = {
-      purpose: 'draft_gate' as const,
-      validationRunId: '01890f00-0000-7000-8000-000000000004',
-      revision: 4,
-      rulesetVersion: 'rules-v1',
-      matchesDraftRevision: true,
-      staleReasons: [],
-      isStale: false,
-      status: 'queued' as const,
-      canSubmit: false as const,
-    };
+    const queuedRun = queuedValidationRun(4);
     const startValidation = vi.fn<WorkshopDraftToolApi['startValidation']>(async () => queuedRun);
     const submitDraft = vi.fn<WorkshopDraftToolApi['submitDraft']>(async () => ({
       outcome: 'validation_pending',
       validation: { ...queuedRun, revision: 5 },
     }));
     const applyReleaseCommand = vi.fn();
-    const tools = createWorkshopDraftTools({
+    const tools = createTools({
       coordinator,
-      editor: editor(),
-      currentBinding: null,
-      getCurrentBinding: () => null,
       getStructuralAnchor: () => 'basic',
-      invalidateCurrentBinding: vi.fn(),
-      mutationToolsEnabled: true,
       applyReleaseCommand,
       api: { startValidation, submitDraft },
     });
@@ -1085,33 +951,13 @@ describe('createWorkshopDraftTools', () => {
   });
 
   it('reloads the mounted release projection after starting validation', async () => {
-    const coordinator = new DraftMutationCoordinator({
-      draftId: editor().draft.draftId,
-      revision: 3,
-    });
-    const releaseLoad = vi.fn(async () => ({
-      revision: 4,
-      value: { validationStatus: 'queued' },
-    }));
-    coordinator.register('release', {
-      revision: 3,
-      value: { validationStatus: 'none' },
-    }, {
-      load: releaseLoad,
-      save: async (_value, revision) => ({ revision, changed: false }),
-    });
+    const { coordinator, load: releaseLoad } = coordinatorWithMountedSection(
+      'release',
+      { validationStatus: 'none' },
+      { validationStatus: 'queued' },
+    );
     const startValidation = vi.fn<WorkshopDraftToolApi['startValidation']>(
-      async (_draftId, expectedRevision) => ({
-        purpose: 'draft_gate',
-        validationRunId: '01890f00-0000-7000-8000-000000000004',
-        revision: expectedRevision + 1,
-        rulesetVersion: 'rules-v1',
-        matchesDraftRevision: true,
-        staleReasons: [],
-        isStale: false,
-        status: 'queued',
-        canSubmit: false,
-      }),
+      async (_draftId, expectedRevision) => queuedValidationRun(expectedRevision + 1),
     );
     const tools = toolsForCoordinator(coordinator, { startValidation }, 'release');
 
@@ -1122,7 +968,7 @@ describe('createWorkshopDraftTools', () => {
       ok: true,
       data: { revision: 4, status: 'queued' },
     });
-    expect(startValidation).toHaveBeenCalledWith(editor().draft.draftId, 3);
+    expect(startValidation).toHaveBeenCalledWith(draftId, 3);
     expect(releaseLoad).toHaveBeenCalledOnce();
     expect(coordinator.getSectionSnapshot('release')?.value).toEqual({
       validationStatus: 'queued',
@@ -1145,7 +991,7 @@ describe('createWorkshopDraftTools', () => {
         entryId: 'entry_01890f00-0000-7000-8000-000000000006',
       },
       expectedInput: {
-        draftId: editor().draft.draftId,
+        draftId,
         expectedRevision: 3,
         type: 'worldbook',
         label: '新条目',
@@ -1156,15 +1002,15 @@ describe('createWorkshopDraftTools', () => {
       input: {
         action: 'convert',
         expectedRevision: 3,
-        entryId: 'entry_01890f00-0000-7000-8000-000000000003',
+        entryId,
         targetType: 'character',
       },
       apiName: 'convertEntry',
       apiResult: { revision: 4, changed: true },
       expectedInput: {
-        draftId: editor().draft.draftId,
+        draftId,
         expectedRevision: 3,
-        entryId: 'entry_01890f00-0000-7000-8000-000000000003',
+        entryId,
         targetType: 'character',
       },
     },
@@ -1173,15 +1019,15 @@ describe('createWorkshopDraftTools', () => {
       input: {
         action: 'reorder',
         expectedRevision: 3,
-        worldbookOrder: ['entry_01890f00-0000-7000-8000-000000000003'],
+        worldbookOrder: [entryId],
         regexOrder: [],
       },
       apiName: 'reorderEntries',
       apiResult: { revision: 4, changed: true },
       expectedInput: {
-        draftId: editor().draft.draftId,
+        draftId,
         expectedRevision: 3,
-        worldbookOrder: ['entry_01890f00-0000-7000-8000-000000000003'],
+        worldbookOrder: [entryId],
         regexOrder: [],
         // Without script editing, the current (empty) script order is kept.
         scriptOrder: [],
@@ -1190,12 +1036,7 @@ describe('createWorkshopDraftTools', () => {
   ] as const)(
     'maps manage_entries $action to its existing command and entries reload',
     async ({ action, input, apiName, apiResult, expectedInput }) => {
-      const entries = { entries: [], worldbookOrder: [], regexOrder: [], scriptOrder: [] };
-      const { coordinator, load } = coordinatorWithMountedSection(
-        'entries',
-        entries,
-        entries,
-      );
+      const { coordinator, load } = coordinatorWithMountedSection('entries', emptyEntries());
       const mutate = vi.fn(async () => apiResult);
       const tools = toolsForCoordinator(coordinator, { [apiName]: mutate } as Partial<WorkshopDraftToolApi>, 'entries');
 
@@ -1215,57 +1056,14 @@ describe('createWorkshopDraftTools', () => {
   it.each(['append', 'replace'] as const)(
     'maps Tavern JSON %s import and only invalidates a selected entry for replace',
     async (mode) => {
-      const entries = { entries: [], worldbookOrder: [], regexOrder: [], scriptOrder: [] };
-      const { coordinator, load } = coordinatorWithMountedSection(
-        'entries',
-        entries,
-        entries,
-      );
-      const entrySectionId = 'entry:entry_01890f00-0000-7000-8000-000000000003';
-      const entryLoad = vi.fn(async () => ({
-        revision: 4,
-        value: {
-          version: '1.0.0', displayName: '当前条目', summary: '', tags: [],
-        },
-      }));
-      coordinator.register(entrySectionId, {
-        revision: 3,
-        value: {
-          version: '1.0.0', displayName: '当前条目', summary: '', tags: [],
-        },
-      }, {
-        load: entryLoad,
-        save: async (_value, revision) => ({ revision, changed: false }),
-      });
-      let active = true;
-      const onTargetRemoved = vi.fn();
-      const current: CurrentDraftSectionBinding<BasicValue> = {
-        token: 'entry-import-binding',
-        sectionId: entrySectionId,
-        target: {
-          kind: 'entry',
-          label: '当前条目',
-          identity: 'entry_01890f00-0000-7000-8000-000000000003',
-        },
-        valueSchema: basicValueSchema,
-        editable: true,
-        isCurrent: () => active,
-        onTargetRemoved,
-      };
+      const { coordinator, load } = coordinatorWithMountedSection('entries', emptyEntries());
+      const entryLoad = vi.fn(async () => ({ revision: 4, value: currentEntryValue }));
+      const { section, onTargetRemoved } = mountCurrentEntry(coordinator, entryLoad);
       const importEntries = vi.fn<WorkshopDraftToolApi['importEntries']>(async () => ({
         revision: 4,
         changed: true,
       }));
-      const tools = createWorkshopDraftTools({
-        coordinator,
-        editor: editor(),
-        currentBinding: current,
-        getCurrentBinding: () => active ? current : null,
-        invalidateCurrentBinding: () => { active = false; },
-        mutationToolsEnabled: true,
-        applyReleaseCommand: vi.fn(),
-        api: { importEntries },
-      });
+      const { tools, binding } = createBoundTools(section, { coordinator, api: { importEntries } });
       const tavernJson = JSON.stringify({
         entries: { 7: { uid: 7, comment: '北境', content: '雪原传说' } },
       });
@@ -1281,7 +1079,7 @@ describe('createWorkshopDraftTools', () => {
         data: { action: 'import', mode, importedCount: 1, revision: 4 },
       });
       expect(importEntries).toHaveBeenCalledWith({
-        draftId: editor().draft.draftId,
+        draftId,
         expectedRevision: 3,
         mode,
         entries: [expect.objectContaining({ type: 'worldbook' })],
@@ -1289,212 +1087,143 @@ describe('createWorkshopDraftTools', () => {
       expect(load).toHaveBeenCalledOnce();
       expect(entryLoad).not.toHaveBeenCalled();
       expect(onTargetRemoved).toHaveBeenCalledTimes(mode === 'replace' ? 1 : 0);
-      expect(active).toBe(mode === 'append');
+      expect(binding.active).toBe(mode === 'append');
     },
   );
 
-  it('reloads every mounted asset-reference section after deleting an existing asset', async () => {
-    const asset = assetFixture();
-    const { assetId } = asset;
-    const sections: readonly MountedSection[] = [
-      ['assets', [asset], []],
-      ['readme', '![配图](assets/illustration.webp)', ''],
-      ['entry:entry_01890f00-0000-7000-8000-000000000003', { assetId }, { assetId: null }],
-      ['style:assets/theme.css', 'url("./illustration.webp")', ''],
-      ['style-list', [{ path: 'assets/theme.css', byteLength: 20, order: 0 }], []],
-    ];
-    const { coordinator } = coordinatorWithMountedSections(sections);
-    const deleteAsset = vi.fn<WorkshopDraftToolApi['deleteAsset']>(
-      async ({ expectedRevision }) => ({
-        draftId: editor().draft.draftId,
-        revision: expectedRevision + 1,
-        changed: true,
-        payloadBytes: 0,
-        assetId,
-      }),
-    );
-    const tools = toolsForCoordinator(coordinator, { deleteAsset }, 'assets');
+  it('keeps a committed replacement import successful and reports the page cleanup that threw', async () => {
+    vi.stubGlobal('window', {
+      location: { origin: 'https://daoyuan.example', href: 'https://daoyuan.example/workshop/editor' },
+    });
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
+    // The reporter also records the failure in the page console.
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { coordinator } = coordinatorWithMountedSection('entries', emptyEntries());
+      const { section, onTargetRemoved } = mountCurrentEntry(
+        coordinator,
+        vi.fn(async () => ({ revision: 4, value: currentEntryValue })),
+      );
+      onTargetRemoved.mockImplementation(() => { throw new Error('focus target detached'); });
+      const importEntries = vi.fn<WorkshopDraftToolApi['importEntries']>(async () => ({ revision: 4, changed: true }));
+      const { tools } = createBoundTools(section, { coordinator, api: { importEntries } });
 
-    await expect(tool(tools, 'daoyuan.workshop.manage_assets').execute({
-      action: 'delete',
-      expectedRevision: 3,
-      assetId,
-    }, invocation())).resolves.toMatchObject({
-      schemaVersion: 1,
-      ok: true,
-      data: { action: 'delete', assetId, revision: 4 },
-    });
-    expect(deleteAsset).toHaveBeenCalledWith({
-      draftId: editor().draft.draftId,
-      expectedRevision: 3,
-      assetId,
-    });
-    for (const [sectionId, , refreshed] of sections) {
-      expect(coordinator.getSectionSnapshot(sectionId)).toMatchObject({ value: refreshed, state: 'clean' });
+      await expect(tool(tools, 'daoyuan.workshop.manage_entries').execute({
+        action: 'import',
+        expectedRevision: 3,
+        mode: 'replace',
+        tavernJson: JSON.stringify({ entries: { 7: { uid: 7, comment: '北境', content: '雪原传说' } } }),
+      }, invocation())).resolves.toMatchObject({ ok: true, data: { action: 'import', revision: 4 } });
+      await vi.waitFor(() => expect(reporter.reports.at(-1)?.failure).toMatchObject({
+        subsystem: 'authoring',
+        operation: 'clear_removed_draft_target',
+      }));
+    } finally {
+      consoleError.mockRestore();
+      vi.unstubAllGlobals();
     }
-    expect(coordinator.getSnapshot().revision).toBe(4);
   });
 
-  it('maps asset rename and reloads every mounted reference projection', async () => {
-    const asset = assetFixture();
-    const { assetId } = asset;
-    const sections: readonly MountedSection[] = [
-      ['assets', [asset], [{ ...asset, path: 'assets/renamed.webp' }]],
-      ['readme', '![配图](assets/illustration.webp)', '![配图](assets/renamed.webp)'],
-      ['entry:entry_01890f00-0000-7000-8000-000000000003', { path: asset.path }, { path: 'assets/renamed.webp' }],
-      ['style:assets/theme.css', 'url("./illustration.webp")', 'url("./renamed.webp")'],
-      ['style-list', [{ path: 'assets/theme.css', byteLength: 26, order: 0 }], [{
-        path: 'assets/theme.css',
-        byteLength: 21,
-        order: 0,
-      }]],
-    ];
-    const { coordinator } = coordinatorWithMountedSections(sections);
-    const renameAsset = vi.fn<WorkshopDraftToolApi['renameAsset']>(async () => ({
-      draftId: editor().draft.draftId,
-      revision: 4,
-      changed: true,
-      payloadBytes: 0,
-      assetId,
-      path: 'assets/renamed.webp',
-    }));
-    const tools = toolsForCoordinator(coordinator, { renameAsset }, 'assets');
-
-    await expect(tool(tools, 'daoyuan.workshop.manage_assets').execute({
-      action: 'rename',
-      expectedRevision: 3,
-      assetId,
-      path: 'assets/renamed.webp',
-    }, invocation())).resolves.toMatchObject({
-      schemaVersion: 1,
-      ok: true,
-      data: {
+  it.each([
+    {
+      scenario: 'deleting an existing asset',
+      input: { action: 'delete', expectedRevision: 3, assetId: illustration.assetId },
+      apiName: 'deleteAsset',
+      result: {},
+      sections: [
+        ['assets', [illustration], []],
+        ['readme', '![配图](assets/illustration.webp)', ''],
+        [`entry:${entryId}`, { assetId: illustration.assetId }, { assetId: null }],
+        ['style:assets/theme.css', 'url("./illustration.webp")', ''],
+        ['style-list', [{ path: 'assets/theme.css', byteLength: 20, order: 0 }], []],
+      ],
+    },
+    {
+      scenario: 'renaming an asset',
+      input: {
         action: 'rename',
-        assetId,
+        expectedRevision: 3,
+        assetId: illustration.assetId,
         path: 'assets/renamed.webp',
-        revision: 4,
       },
-    });
-    expect(renameAsset).toHaveBeenCalledWith({
-      draftId: editor().draft.draftId,
-      expectedRevision: 3,
-      assetId,
-      path: 'assets/renamed.webp',
-    });
-    for (const [sectionId, , refreshed] of sections) {
-      expect(coordinator.getSectionSnapshot(sectionId)).toMatchObject({ value: refreshed, state: 'clean' });
-    }
-    expect(coordinator.getSnapshot().revision).toBe(4);
-  });
-
-  it('reloads mounted cross-references when explicitly deleting the cover', async () => {
-    const cover = { ...assetFixture(), path: WORKSHOP_DYMOD_COVER_ASSET_PATH };
-    const { assetId } = cover;
-    const sections: readonly MountedSection[] = [
-      ['assets', [cover], []],
-      ['readme', `![封面](${WORKSHOP_DYMOD_COVER_ASSET_PATH})`, ''],
-      ['entry:entry_01890f00-0000-7000-8000-000000000003', { assetId }, { assetId: null }],
-      ['style:assets/theme.css', `url("./${WORKSHOP_DYMOD_COVER_ASSET_PATH}")`, ''],
-      ['style-list', [{ path: 'assets/theme.css', byteLength: 20, order: 0 }], [{
-        path: 'assets/theme.css',
-        byteLength: 0,
-        order: 0,
-      }]],
-    ];
-    const { coordinator } = coordinatorWithMountedSections(sections);
-    const deleteCover = vi.fn<WorkshopDraftToolApi['deleteCover']>(
-      async ({ expectedRevision }) => ({
-        draftId: editor().draft.draftId,
-        revision: expectedRevision + 1,
+      apiName: 'renameAsset',
+      result: { path: 'assets/renamed.webp' },
+      sections: [
+        ['assets', [illustration], [{ ...illustration, path: 'assets/renamed.webp' }]],
+        ['readme', '![配图](assets/illustration.webp)', '![配图](assets/renamed.webp)'],
+        [`entry:${entryId}`, { path: illustration.path }, { path: 'assets/renamed.webp' }],
+        ['style:assets/theme.css', 'url("./illustration.webp")', 'url("./renamed.webp")'],
+        ['style-list', [{ path: 'assets/theme.css', byteLength: 26, order: 0 }], [{
+          path: 'assets/theme.css',
+          byteLength: 21,
+          order: 0,
+        }]],
+      ],
+    },
+    {
+      scenario: 'explicitly deleting the cover',
+      input: { action: 'delete_cover', expectedRevision: 3, assetId: cover.assetId },
+      apiName: 'deleteCover',
+      result: { editorPath: expect.stringMatching(/\/basic$/u) },
+      sections: [
+        ['assets', [cover], []],
+        ['readme', `![封面](${WORKSHOP_DYMOD_COVER_ASSET_PATH})`, ''],
+        [`entry:${entryId}`, { assetId: cover.assetId }, { assetId: null }],
+        ['style:assets/theme.css', `url("./${WORKSHOP_DYMOD_COVER_ASSET_PATH}")`, ''],
+        ['style-list', [{ path: 'assets/theme.css', byteLength: 20, order: 0 }], [{
+          path: 'assets/theme.css',
+          byteLength: 0,
+          order: 0,
+        }]],
+      ],
+    },
+  ] satisfies ReadonlyArray<{
+    scenario: string;
+    input: Record<string, unknown> & { action: string; assetId: string };
+    apiName: 'deleteAsset' | 'renameAsset' | 'deleteCover';
+    result: Record<string, unknown>;
+    sections: readonly MountedSection[];
+  }>)(
+    'reloads every mounted asset-reference section after $scenario',
+    async ({ input, apiName, result, sections }) => {
+      const { action, ...command } = input;
+      const { coordinator } = coordinatorWithMountedSections(sections);
+      const mutate = vi.fn(async () => ({
+        draftId,
+        revision: 4,
         changed: true,
         payloadBytes: 0,
-        assetId,
-      }),
-    );
-    const tools = toolsForCoordinator(coordinator, { deleteCover }, 'assets');
+        assetId: input.assetId,
+        ...('path' in input ? { path: input.path } : {}),
+      }));
+      const tools = toolsForCoordinator(coordinator, { [apiName]: mutate } as Partial<WorkshopDraftToolApi>, 'assets');
 
-    await expect(tool(tools, 'daoyuan.workshop.manage_assets').execute({
-      action: 'delete_cover',
-      expectedRevision: 3,
-      assetId,
-    }, invocation())).resolves.toMatchObject({
-      schemaVersion: 1,
-      ok: true,
-      data: {
-        action: 'delete_cover',
-        assetId,
-        revision: 4,
-        editorPath: expect.stringMatching(/\/basic$/u),
-      },
-    });
-    expect(deleteCover).toHaveBeenCalledWith({
-      draftId: editor().draft.draftId,
-      expectedRevision: 3,
-      assetId,
-    });
-    for (const [sectionId, , refreshed] of sections) {
-      expect(coordinator.getSectionSnapshot(sectionId)).toMatchObject({ value: refreshed, state: 'clean' });
-    }
-    expect(coordinator.getSnapshot().revision).toBe(4);
-  });
+      await expect(tool(tools, 'daoyuan.workshop.manage_assets').execute(input, invocation()))
+        .resolves.toMatchObject({
+          schemaVersion: 1,
+          ok: true,
+          data: { action, assetId: input.assetId, revision: 4, ...result },
+        });
+      expect(mutate).toHaveBeenCalledWith({ draftId, ...command });
+      for (const [sectionId, , refreshed] of sections) {
+        expect(coordinator.getSectionSnapshot(sectionId)).toMatchObject({ value: refreshed, state: 'clean' });
+      }
+      expect(coordinator.getSnapshot().revision).toBe(4);
+    },
+  );
 
   it('invalidates a deleted mounted entry without reloading the removed slice', async () => {
-    const entryAdapter = {
-      load: vi.fn(async () => {
-        throw new Error('A deleted entry must not be reloaded');
-      }),
-      save: async (_value: BasicValue, revision: number) => ({ revision, changed: false }),
-    } satisfies DraftSectionAdapter<BasicValue>;
-    const coordinator = new DraftMutationCoordinator({
-      draftId: editor().draft.draftId,
-      revision: 3,
+    const { coordinator, load: listLoad } = coordinatorWithMountedSection('entries', emptyEntries());
+    const entryLoad = vi.fn(async (): Promise<never> => {
+      throw new Error('A deleted entry must not be reloaded');
     });
-    coordinator.register('entry:entry_01890f00-0000-7000-8000-000000000003', {
-      revision: 3,
-      value: {
-        version: '1.0.0', displayName: '当前条目', summary: '', tags: [],
-      },
-    }, entryAdapter);
-    const listLoad = vi.fn(async () => ({
-      revision: 4,
-      value: { entries: [], worldbookOrder: [], regexOrder: [], scriptOrder: [] },
-    }));
-    coordinator.register('entries', {
-      revision: 3,
-      value: { entries: [], worldbookOrder: [], regexOrder: [], scriptOrder: [] },
-    }, {
-      load: listLoad,
-      save: async (_value, revision) => ({ revision, changed: false }),
-    });
-    let active = true;
-    const onTargetRemoved = vi.fn();
-    const current: CurrentDraftSectionBinding<BasicValue> = {
-      token: 'entry-binding',
-      sectionId: 'entry:entry_01890f00-0000-7000-8000-000000000003',
-      target: {
-        kind: 'entry',
-        label: '当前条目',
-        identity: 'entry_01890f00-0000-7000-8000-000000000003',
-      },
-      valueSchema: basicValueSchema,
-      editable: true,
-      isCurrent: () => active,
-      onTargetRemoved,
-    };
+    const { section, onTargetRemoved } = mountCurrentEntry(coordinator, entryLoad);
     const deleteEntry = vi.fn(async ({ expectedRevision }: { expectedRevision: number }) => ({
       revision: expectedRevision + 1,
       changed: true,
     }));
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: current,
-      getCurrentBinding: () => active ? current : null,
-      invalidateCurrentBinding: () => { active = false; },
-      mutationToolsEnabled: true,
-      applyReleaseCommand: vi.fn(),
-      api: { deleteEntry },
-    });
+    const { tools, binding } = createBoundTools(section, { coordinator, api: { deleteEntry } });
 
     const result = await tool(
       tools,
@@ -1502,7 +1231,7 @@ describe('createWorkshopDraftTools', () => {
     ).execute({
       action: 'delete',
       expectedRevision: 3,
-      entryId: 'entry_01890f00-0000-7000-8000-000000000003',
+      entryId,
     }, invocation());
 
     expect(result).toMatchObject({
@@ -1514,10 +1243,10 @@ describe('createWorkshopDraftTools', () => {
         editorPath: expect.stringMatching(/\/entries$/u),
       },
     });
-    expect(entryAdapter.load).not.toHaveBeenCalled();
+    expect(entryLoad).not.toHaveBeenCalled();
     expect(listLoad).toHaveBeenCalledOnce();
     expect(onTargetRemoved).toHaveBeenCalledOnce();
-    expect(active).toBe(false);
+    expect(binding.active).toBe(false);
 
     const staleRead = await tool(
       tools,
@@ -1535,7 +1264,7 @@ const webMcpScriptId = 'entry_01890f00-0000-7000-8000-000000000020';
 const webMcpRegexId = 'entry_01890f00-0000-7000-8000-000000000021';
 
 function scriptToolsHarness(scriptEditingEnabled?: boolean) {
-  const coordinator = new DraftMutationCoordinator({ draftId: editor().draft.draftId, revision: 3 });
+  const coordinator = draftCoordinator();
   const collection = {
     entries: [
       {
@@ -1554,7 +1283,7 @@ function scriptToolsHarness(scriptEditingEnabled?: boolean) {
   const server = { revision: 3 };
   coordinator.register('entries', { revision: 3, value: collection }, {
     load: async () => ({ revision: server.revision, value: collection }),
-    save: async (_value, revision) => ({ revision, changed: false }),
+    save: unchangedSave,
   });
   const bump = async ({ expectedRevision }: Readonly<{ expectedRevision: number }>) => {
     server.revision = expectedRevision + 1;
@@ -1569,16 +1298,10 @@ function scriptToolsHarness(scriptEditingEnabled?: boolean) {
     reorderEntries: vi.fn(bump),
     updateEntryMetadata: vi.fn(bump),
   };
-  const tools = createWorkshopDraftTools({
+  const tools = createTools({
     coordinator,
-    editor: editor(),
-    currentBinding: null,
-    getCurrentBinding: () => null,
     getStructuralAnchor: () => 'entries',
-    invalidateCurrentBinding: vi.fn(),
-    mutationToolsEnabled: true,
     ...(scriptEditingEnabled === undefined ? {} : { scriptEditingEnabled }),
-    applyReleaseCommand: vi.fn(),
     api: api as unknown as Partial<WorkshopDraftToolApi>,
   });
   return { api, manage: tool(tools, 'daoyuan.workshop.manage_entries') };
@@ -1636,7 +1359,7 @@ describe('script entry WebMCP availability', () => {
       action: 'update_metadata', expectedRevision: 3, entryId: webMcpScriptId, name: 'Rounds', enabled: true,
     }, invocation())).resolves.toMatchObject({ ok: true, data: { entryId: webMcpScriptId, revision: 4 } });
     expect(api.updateEntryMetadata).toHaveBeenCalledWith({
-      draftId: editor().draft.draftId, entryId: webMcpScriptId, expectedRevision: 3, name: 'Rounds', enabled: true,
+      draftId, entryId: webMcpScriptId, expectedRevision: 3, name: 'Rounds', enabled: true,
     });
   });
 
@@ -1667,7 +1390,7 @@ function openingToolsHarness() {
     openingPresets: { [openingId]: { ...foxPreset, displayName: '原有预设' } },
     openingPresetOrder: [openingId],
   };
-  const coordinator = new DraftMutationCoordinator({ draftId: editor().draft.draftId, revision });
+  const coordinator = new DraftMutationCoordinator({ draftId, revision });
   const read = async () => ({ revision, value: structuredClone(value) });
   const save = async (next: typeof value, expectedRevision: number) => {
     if (expectedRevision !== revision) throw new Error('Unexpected stale write');
@@ -1676,14 +1399,10 @@ function openingToolsHarness() {
   };
   coordinator.register('opening-presets', { revision, value: structuredClone(value) }, { load: read, save });
   const api: Partial<WorkshopDraftToolApi> = {
-    getOpeningPresets: async () => ({ draftId: editor().draft.draftId, revision, ...structuredClone(value) }),
-    saveOpeningPresets: async (_draftId, expectedRevision, next) => ({ ...(await save(next, expectedRevision)), draftId: editor().draft.draftId, payloadBytes: 1024 }),
+    getOpeningPresets: async () => ({ draftId, revision, ...structuredClone(value) }),
+    saveOpeningPresets: async (_draftId, expectedRevision, next) => ({ ...(await save(next, expectedRevision)), draftId, payloadBytes: 1024 }),
   };
-  const tools = createWorkshopDraftTools({
-    coordinator, editor: editor(), currentBinding: null, getCurrentBinding: () => null,
-    getStructuralAnchor: () => 'opening-presets', invalidateCurrentBinding: vi.fn(),
-    mutationToolsEnabled: true, applyReleaseCommand: vi.fn(), api,
-  });
+  const tools = createTools({ coordinator, getStructuralAnchor: () => 'opening-presets', api });
   return { coordinator, tools, api, read, save };
 }
 
@@ -1746,9 +1465,8 @@ describe('opening preset WebMCP management', () => {
 
   it('reads saved presets from other sections and rejects a stale server read', async () => {
     const h = openingToolsHarness();
-    const create = (api: Partial<WorkshopDraftToolApi>) => createWorkshopDraftTools({
-      coordinator: h.coordinator, editor: editor(), currentBinding: null, getCurrentBinding: () => null,
-      getStructuralAnchor: () => null, invalidateCurrentBinding: vi.fn(), mutationToolsEnabled: false, applyReleaseCommand: vi.fn(), api,
+    const create = (api: Partial<WorkshopDraftToolApi>) => createTools({
+      coordinator: h.coordinator, getStructuralAnchor: () => null, mutationToolsEnabled: false, api,
     });
     const inspect = tool(create(h.api), 'daoyuan.workshop.inspect_draft');
     await expect(inspect.execute({ view: 'opening_presets' })).resolves.toMatchObject({ ok: true, data: { source: 'server', presets: [{ entryId: openingId, displayName: '原有预设', scope: 'complete' }] } });
@@ -1761,20 +1479,19 @@ describe('opening preset WebMCP management', () => {
 function dependencyToolsHarness(editable = true) {
   let revision = 3;
   let value = { dependencies: { 'daoyuan.regex.workshop_character_injection': '^5.3.0', 'dlc:daoyuan.example': '^1.0.0' }, conflicts: { 'dlc:daoyuan.other': '*' } } as { dependencies: Record<string, string>; conflicts: Record<string, string> };
-  const coordinator = new DraftMutationCoordinator({ draftId: editor().draft.draftId, revision });
+  const coordinator = new DraftMutationCoordinator({ draftId, revision });
   const read = async () => ({ revision, value: structuredClone(value) });
   const save = async (next: typeof value, expectedRevision: number) => {
     if (revision !== expectedRevision) throw new Error('Unexpected stale write');
     value = structuredClone(next); revision += 1; return { revision, changed: true };
   };
   coordinator.register('relations', { revision, value: structuredClone(value) }, { load: read, save });
-  const tools = createWorkshopDraftTools({
-    coordinator, editor: editor(), currentBinding: null, getCurrentBinding: () => null,
-    getStructuralAnchor: () => 'relations', invalidateCurrentBinding: vi.fn(), mutationToolsEnabled: editable, applyReleaseCommand: vi.fn(),
+  const tools = createTools({
+    coordinator, getStructuralAnchor: () => 'relations', mutationToolsEnabled: editable,
     api: {
-      getRelationsSection: async () => ({ draftId: editor().draft.draftId, revision, ...structuredClone(value) }),
+      getRelationsSection: async () => ({ draftId, revision, ...structuredClone(value) }),
       saveRelationsSection: async (_draftId, expectedRevision, next) => save(next, expectedRevision),
-      getDraftResolutionPreview: async () => ({ draftId: editor().draft.draftId, revision, version: { status: 'valid', value: '1.0.0' }, resolvable: true, compatibleCoreVersions: [], attempts: [] }),
+      getDraftResolutionPreview: async () => ({ draftId, revision, version: { status: 'valid', value: '1.0.0' }, resolvable: true, compatibleCoreVersions: [], attempts: [] }),
     },
   });
   return { tools, read, coordinator };

@@ -57,10 +57,11 @@ export function resolveWorkshopNodeDatabaseConnectionConfig(
   let target: WorkshopDatabaseEnvironment;
   try {
     target = resolveWorkshopDeploymentEnvironment(environment);
-  } catch {
+  } catch (error) {
     throw new WorkshopDatabaseConfigurationError(
       'preview',
       'STORAGE_PREVIEW_DATABASE_URL',
+      { cause: error },
     );
   }
   const variableName = target === 'production'
@@ -138,6 +139,7 @@ function closeRetiredSession(entry: ReusableWorkshopDatabaseSession): Promise<vo
     entry.removeFatalListener?.();
     entry.removeFatalListener = undefined;
     entry.closePromise = Promise.resolve().then(() => entry.session.close());
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Callers await the returned close promise and see its failure; this handler only marks it handled.
     void entry.closePromise.catch(() => undefined);
   }
   return entry.closePromise;

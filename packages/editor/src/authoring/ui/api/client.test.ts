@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
+
 import {
   getBasicSection,
   saveBasicSection,
@@ -8,6 +10,7 @@ import { createWorkshopPackage } from './create-package';
 import { uploadAndAttachImage } from './image-upload';
 import { createNextVersionDraft } from './packages';
 import { saveReadmeSection } from './readme';
+import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 import { submitDraft } from './release';
 import {
@@ -316,14 +319,8 @@ describe('Workshop package creation and editing transport', () => {
     }));
   });
 
-  it('ends an unresponsive next-version command as an uncertain mutation', async () => {
-    const timeout = new AbortController();
-    const timeoutReason = new DOMException(
-      'The operation timed out.',
-      'TimeoutError',
-    );
-    const timeoutSignal = vi.spyOn(AbortSignal, 'timeout')
-      .mockReturnValue(timeout.signal);
+  it('ends a next-version command still unanswered after 15 seconds as an uncertain mutation', async () => {
+    const test = makeTestRunner();
     const fetchRequest = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => (
       new Promise((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => {
@@ -335,14 +332,19 @@ describe('Workshop package creation and editing transport', () => {
     const request = createNextVersionDraft(
       '01890d57-02d8-7cc1-98a1-123456789a05',
       '01890d57-02d8-7cc1-98a1-123456789a06',
-    );
-    timeout.abort(timeoutReason);
+      { runner: test.runner },
+    ).catch((caught: unknown) => caught);
+    await test.advance(14_999);
+    const openAt14999 = fetchRequest.mock.calls[0]?.[1]?.signal?.aborted === false;
+    await test.advance(1);
 
-    await expect(request).rejects.toMatchObject({
+    expect(openAt14999).toBe(true);
+    expect(await request).toMatchObject({
       name: 'DraftMutationRequestError',
       uncertain: true,
+      cause: { name: 'TimeoutError' },
     });
-    expect(timeoutSignal).toHaveBeenCalledWith(15_000);
+    await test.dispose();
     expect(fetchRequest).toHaveBeenCalledWith(
       '/workshop/api/authoring/packages/01890d57-02d8-7cc1-98a1-123456789a05/next-version',
       expect.objectContaining({
@@ -481,7 +483,6 @@ describe('Workshop authoring image upload preflight', () => {
   }
 
   it('posts the exact file to normalization with the absolute deadline and progress', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
     const onProgress = vi.fn();
     installXhr((request) => {
       request.upload.dispatchEvent(progressEvent(2, 4));
@@ -522,6 +523,7 @@ describe('Workshop authoring image upload preflight', () => {
       file,
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
       onProgress,
+      now: () => uploadStartedAt,
     })).resolves.toEqual({
       normalized: normalizedEnvelope.data,
       attached: attachedEnvelope.data,
@@ -544,7 +546,6 @@ describe('Workshop authoring image upload preflight', () => {
   });
 
   it('best-effort cancels an interrupted binary upload and preserves its error', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
     installXhr((request) => request.dispatchEvent(new Event('error')));
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const pathname = String(input);
@@ -565,6 +566,7 @@ describe('Workshop authoring image upload preflight', () => {
       expectedRevision: 7,
       file: validFile(),
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+      now: () => uploadStartedAt,
     })).rejects.toMatchObject({
       name: 'DraftMutationRequestError',
       uncertain: true,
@@ -577,11 +579,11 @@ describe('Workshop authoring image upload preflight', () => {
       .toBe(false);
   });
 
-  it('cancels a deterministic normalization failure without rewriting it', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
+  // The shared header, then Workshop's original one that older Workers still send.
+  it.each([FAILURE_ID_HEADER, WORKSHOP_FAILURE_ID_HEADER])('cancels a deterministic normalization failure without rewriting it (%s)', async (failureIdHeader) => {
     installXhr((request) => {
       request.status = 422;
-      request.responseHeaders.set(WORKSHOP_FAILURE_ID_HEADER, failureId);
+      request.responseHeaders.set(failureIdHeader, failureId);
       request.response = {
         schemaVersion: 1,
         data: {
@@ -615,6 +617,7 @@ describe('Workshop authoring image upload preflight', () => {
       expectedRevision: 7,
       file: validFile(),
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+      now: () => uploadStartedAt,
     })).rejects.toMatchObject({
       name: 'WorkshopAuthoringApiError',
       code: 'NORMALIZATION_FAILED',

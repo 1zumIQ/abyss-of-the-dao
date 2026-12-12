@@ -1,8 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
+import { retries } from '@daoyuan/config/testing/playwright';
 
 // The OAuth fixture owns its HTTPS server; no Wiki deployment or credentials are used.
 // The .acceptance.ts suffix keeps this isolated suite out of the root app server run.
 export default defineConfig({
+  retries,
   testDir: '.',
   testMatch: 'cookie-flow.acceptance.ts',
   outputDir: '/tmp/daoyuan-auth-cookie-flow-results',

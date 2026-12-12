@@ -24,9 +24,6 @@ A frame beneath an HTTP parent is not a secure context, so it has no SubtleCrypt
 
 **Deployment order.** Deploy every verifier (Wiki issuer and resources, Workshop artifact download) before relying on clients that create fallback keys. In a mixed window, an older verifier rejects an Ed25519 proof, which fails closed as an unauthorized request. Native credentials are unaffected in either order.
 
-**Evidence.** Local: unit tests, and Chromium acceptance of the complete flow beneath a real nonsecure HTTP parent, including reload, fresh proofs, replay, a wrong key and logout, with native ES256 beneath an HTTPS parent as its control. The verifier was also run once under the local `workerd` runtime. Not established: Preview or Production deployment, WebKit beneath an HTTP parent, or real-device acceptance.
-
-
 ## OAuth and exchange
 
 Attempt freezes initiating policy and jkt; OAuth binds subject/legal acceptance and one-time relay. Grant never appears in callback URL/HTML/broadcast/postMessage/log. A durable commit creates new generation; login never silently restores unaccepted old credential.
@@ -37,9 +34,7 @@ Typed failures control lifecycle: invalid-request retains grant and stops; inval
 
 ## Artifact-download policy
 
-Exact GET/HEAD `/workshop/api/registry/packages/:packageId/releases/:version/artifact`, audience urn:daoyuan:workshop:artifact-download:v1, scope workshop:artifact:read, access class consumer. Cookie and DPoP use the same canonical Auth subject and consume the [shared site request quota](../decisions/2026-11-11-unify-request-rate-limiting.md#authenticated-requests-one-site-wide-quota-per-user) across Wiki and Workshop, including token exchange and Applause. HEAD authenticates/preflights but does not sign/count. GET independently verifies current Registry admission, proof/replay and limits, then returns 200 current Envelope containing exact GET-only private URL for 300 seconds. Client validates artifact identity and reads with credentials omit/no-referrer/no Cookie/Authorization/DPoP. Client cannot choose Store/path/operation/TTL or receive storage credentials; URL pathname is not authority.
-
-Only successful GET emits artifact_url_issued, at most once per subject/package/exactVersion/artifactSha256 per Beijing day. The Worker applies a separate 50/10 s network limit; WAF owns method filtering and the environment emergency stop. Edge rejection does not erase grants/trigger reauthentication; emergency stop cannot revoke existing five-minute URL. Signed published downloads/forwarded URLs/plaintext are accepted consumer limits; no draft/submission/quarantine/authoring access follows.
+Audience urn:daoyuan:workshop:artifact-download:v1, scope workshop:artifact:read, access class consumer; [private artifact delivery](./workshop-v2-patch-1-private-artifact-delivery.md) owns the route, signed URL, quota, counts and edge limits.
 
 ## Ownership and verification
 

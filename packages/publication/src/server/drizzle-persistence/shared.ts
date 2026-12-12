@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { and, eq, sql } from 'drizzle-orm';
 
 import {
   publicationAttemptDataSchemaV1,
@@ -15,7 +15,6 @@ import type { FrozenPublicationPlan } from '@daoyuan/publication/domain/build-pl
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPublicationAttempts,
-  workshopRegistryPublicationRequests,
   workshopReleasePublicationLineage,
   workshopReleasePublicationObjectLineage,
   workshopReleasePublications,
@@ -43,13 +42,7 @@ export const failure = <Value = never>(
   ok: false, code, ...(cause === undefined ? {} : { cause }),
 });
 
-export function canonicalEqual(left: unknown, right: unknown): boolean {
-  try {
-    return requireCanonicalJson(left) === requireCanonicalJson(right);
-  } catch {
-    return false;
-  }
-}
+export const canonicalEqual = safeCanonicalJsonEquals;
 
 export function iso(value: Date): string {
   return value.toISOString();
@@ -316,27 +309,4 @@ export async function lockAttempt(
     eq(workshopPublicationAttempts.attemptId, attemptId),
   )).for('update');
   return row ?? null;
-}
-
-
-export function registryHandoffRequestCondition(
-  releasePublicationId: string | typeof workshopReleasePublications.releasePublicationId,
-) {
-  return and(
-    eq(workshopRegistryPublicationRequests.releasePublicationId, releasePublicationId),
-    eq(workshopRegistryPublicationRequests.kind, 'release_published'),
-    ne(workshopRegistryPublicationRequests.status, 'failed'),
-  );
-}
-
-/** Called under the publication row lock shared with Registry preparation. */
-export async function readRegistryHandoffRequestId(
-  transaction: WorkshopDatabaseTransaction,
-  releasePublicationId: string,
-): Promise<string | null> {
-  const [request] = await transaction.select({
-    requestId: workshopRegistryPublicationRequests.requestId,
-  }).from(workshopRegistryPublicationRequests)
-    .where(registryHandoffRequestCondition(releasePublicationId)).limit(1);
-  return request?.requestId ?? null;
 }

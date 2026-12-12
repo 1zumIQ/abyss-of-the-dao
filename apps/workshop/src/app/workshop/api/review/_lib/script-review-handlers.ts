@@ -9,7 +9,6 @@ import {
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { requirePrimaryAdministrationSession } from '@daoyuan/workshop-administration/server/access-policy';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
@@ -32,6 +31,7 @@ import {
   projectWorkshopScriptReviewHttpError,
   workshopScriptReviewHttpError,
 } from './script-review-http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
@@ -92,7 +92,7 @@ export async function workshopScriptReviewRetryHttpHandler(
   if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
     return workshopScriptReviewHttpError('INVALID_REQUEST');
   }
-  try {
+  return respondWorkshopRoute('script_review', async () => {
     // Retrying is administration, which never accepts the embed-session fallback.
     await requirePrimaryAdministrationSession(request, process.env);
     const body = await parseWorkshopJson(request, scriptReviewRetryCommandSchemaV1);
@@ -114,13 +114,10 @@ export async function workshopScriptReviewRetryHttpHandler(
     } catch (error) {
       throw new WorkshopMutationOutcomeUnknownError(error);
     }
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'script_review',
-      'retry_script_review',
-      projectWorkshopScriptReviewHttpError,
-      request,
-    );
-  }
+  }, {
+    request,
+    subsystem: 'script_review',
+    operation: 'retry_script_review',
+    project: projectWorkshopScriptReviewHttpError,
+  });
 }

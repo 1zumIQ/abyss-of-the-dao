@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { seedWorkshopReviewDecision } from '@daoyuan/database/testing/workshop/fixtures';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import type { MaterializedAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import {
@@ -63,16 +62,17 @@ function seedSubmission(draft: MaterializedAuthoringDraftData): Promise<void> {
 
 /** Seeds the Review decision evidence records; Review's own commit checks are outside this capability. */
 async function seedDecision(): Promise<void> {
-  const { database } = testDatabase;
-  await withReplicaFixtureWrites(database, () => database.query(`
-    insert into workshop_review_decisions (
-      decision_id, submission_id, package_record_id, outcome,
-      reviewer_profile_id, reviewer_effective_role, details_envelope, details_hash, audit_event_id
-    ) values (
-      $1, $2, $3, 'rejected', $4, 'admin',
-      '{"schemaVersion":1,"data":{"outcome":"rejected","reason":"Unsafe","feedback":[]}}'::jsonb, $5, $6
-    )
-  `, [ids.decision, ids.submission, ids.packageRecord, ids.profile, 'e'.repeat(64), ids.auditEvent]));
+  await withReplicaFixtureWrites(testDatabase.database, () => seedWorkshopReviewDecision(testDatabase, {
+    decisionId: ids.decision,
+    submissionId: ids.submission,
+    packageRecordId: ids.packageRecord,
+    outcome: 'rejected',
+    reviewerProfileId: ids.profile,
+    reviewerEffectiveRole: 'admin',
+    detailsEnvelope: { schemaVersion: 1, data: { outcome: 'rejected', reason: 'Unsafe', feedback: [] } },
+    detailsHash: 'e'.repeat(64),
+    auditEventId: ids.auditEvent,
+  }));
 }
 
 type EvidenceRow = Readonly<{
@@ -132,12 +132,10 @@ const readEvidence = () => inTransaction((transaction) => (
   evidence.readSubmissionDecisionEvidence(transaction, ids.submission)
 ));
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-});
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
 });
 
 describe('Script Review decision evidence persistence', () => {

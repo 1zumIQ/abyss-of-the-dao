@@ -218,12 +218,28 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
 
   let releaseHeldSaves: (() => void) | null = null;
   let heldSaves: Promise<void> | null = null;
+  const awaitingHeldSave: (() => void)[] = [];
   const server = {
     /** Set to make the next merge respond 500, or answer 200 without storing. */
     nextMerge: 'store' as 'store' | 'http-error' | 'ignore',
     /** Runs after a merge is stored, before its response returns. */
     afterMerge: null as (() => void) | null,
     read: (characterAvatar = avatar) => clone(stored.get(characterAvatar)!),
+    /**
+     * Another client's edit of the current card's `tavern_helper` field, stored
+     * exactly as given and reloaded into SillyTavern's card. Helper's store,
+     * which holds the parsed settings, does not change.
+     */
+    replaceHelperField: (value: unknown) => {
+      const card = characters[characterId]!;
+      card.data.extensions.tavern_helper = clone(value);
+      card.json_data = JSON.stringify({ data: card.data });
+      const previous = stored.get(card.avatar)!;
+      stored.set(card.avatar, persisted({
+        ...previous,
+        data: { ...previous.data, extensions: { ...previous.data.extensions, tavern_helper: value } },
+      }));
+    },
   };
 
   /** Helper's deep settings watcher: a save scheduled after the current task. */
@@ -237,7 +253,10 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       card.json_data = JSON.stringify({ data: card.data });
       editor.field.value = card.json_data;
       // The loaded card already holds the value while the request is in flight.
-      if (heldSaves !== null) await heldSaves;
+      if (heldSaves !== null) {
+        for (const resolve of awaitingHeldSave.splice(0)) resolve();
+        await heldSaves;
+      }
       // `/api/characters/edit` stores the posted extensions of the loaded card.
       const file = keyedByAvatar ? card.avatar : `${card.name}.png`;
       const previous = stored.get(file);
@@ -365,6 +384,11 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       script.button.buttons = clone([...buttons]);
       scheduleHelperSave();
     },
+    /** `replaceVariables(..., { type: 'character' })`, kept next to the scripts. */
+    replaceCharacterVariables: (variables: Record<string, unknown>) => {
+      settings = { ...settings, variables: clone(variables) };
+      scheduleHelperSave();
+    },
     /** The user toggling a script in Helper's panel. */
     setEnabled: (id: string, enabled: boolean) => {
       const script = findRunningScript(id);
@@ -415,6 +439,11 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
         releaseHeldSaves?.();
       };
     },
+    /**
+     * Resolves once the next save Helper starts has updated the loaded card and
+     * waits on `holdSaves`, so the loaded card leads the stored one.
+     */
+    nextHeldSave: () => new Promise<void>((resolve) => { awaitingHeldSave.push(resolve); }),
     /** Waits for every save Helper scheduled to settle. */
     settle: async () => {
       while (pendingSaves.size > 0) await Promise.all([...pendingSaves]);

@@ -10,7 +10,7 @@ import {
 import { ChevronDown } from 'lucide-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import {
   WIKI_ADMINISTRATION_PAGE_SIZE,
@@ -29,7 +29,7 @@ import { messages } from './messages';
 /** Formats a count in the page's locale. */
 export function useWikiNumber(): (value: number) => string {
   const { locale } = useLocale();
-  return useCallback((value: number) => new Intl.NumberFormat(locale).format(value), [locale]);
+  return useMemo(() => new Intl.NumberFormat(locale).format, [locale]);
 }
 
 /**

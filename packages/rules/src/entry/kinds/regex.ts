@@ -6,7 +6,7 @@ import {
 import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { prepareWorkshopDymodTavernProjection } from '@daoyuan/rules/tavern-projection';
 
-import type { RulesEntryKind } from './behavior';
+import { signedDocumentFacts, type RulesEntryKind } from './behavior';
 
 export const regexRulesKind: RulesEntryKind<'regex'> = {
   parseContent: (content) => regexEntrySchemaV1.safeParse(content),
@@ -19,17 +19,17 @@ export const regexRulesKind: RulesEntryKind<'regex'> = {
     }] : [];
   },
   signedDocument: {
-    parse(document) {
-      const parsed = regexEntrySchemaV1.safeParse(document);
-      if (!parsed.success) return { success: false, issues: parsed.error.issues };
-      const entry = { type: 'regex' as const, content: parsed.data };
-      return {
-        success: true,
-        defaultEnabled: workshopEntryDefaultEnabled(entry),
-        localId: workshopEntryLocalId(entry),
-        imageUrls: [],
-      };
-    },
+    ...signedDocumentFacts(
+      () => regexEntrySchemaV1,
+      (document) => {
+        const entry = { type: 'regex' as const, content: document };
+        return {
+          defaultEnabled: workshopEntryDefaultEnabled(entry),
+          localId: workshopEntryLocalId(entry),
+          imageUrls: [],
+        };
+      },
+    ),
     localIdIssue: { path: ['id'], message: 'Regex UUIDs must be unique within a release' },
     defaultEnabledMessage: 'Regex defaultEnabled must be derived from disabled',
   },

@@ -254,9 +254,8 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
         }),
       });
     }
-  } catch {
-    // Unknown, hostile, or stale provider errors fail to the generic safe outcome.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Unknown, hostile, or stale provider errors fail to the generic safe 503 projection below.
+  } catch {}
   return Object.freeze({
     code: 'SERVICE_UNAVAILABLE',
     status: 503,

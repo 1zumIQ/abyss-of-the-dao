@@ -3,7 +3,7 @@
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { SWRConfig } from 'swr';
+import { SWRConfig, type SWRConfiguration } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
@@ -150,9 +150,10 @@ function serve(replies: Readonly<Record<string, Reply | ((url: URL) => Reply)>>)
 const ok = (data: unknown): Reply => ({ status: 200, body: { schemaVersion: 1, data } });
 const forbidden: Reply = { status: 403, body: { schemaVersion: 1, data: { code: 'REVIEW_FORBIDDEN', message: 'Private detail' } } };
 
-function renderDesk(desk: ReviewDeskQuery) {
+/** `observe.onError` sees each failed read once SWR has settled it. */
+function renderDesk(desk: ReviewDeskQuery, observe: Pick<SWRConfiguration, 'onError'> = {}) {
   return render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false, ...observe }}>
       <QueueData desk={desk} />
     </SWRConfig>,
   );
@@ -200,12 +201,13 @@ describe('Review desk tabs', () => {
   });
 
   it('leaves the failed count out when the publishing read fails', async () => {
-    const fetchStub = serve({ [queuePath]: ok(queue()), [operationsPath]: forbidden });
+    serve({ [queuePath]: ok(queue()), [operationsPath]: forbidden });
+    let failedRead = (): void => undefined;
+    const publishingReadFailed = new Promise<void>((resolve) => { failedRead = resolve; });
 
-    renderDesk(waiting);
+    renderDesk(waiting, { onError: () => { failedRead(); } });
 
-    await waitFor(() => expect(fetchStub).toHaveBeenCalledWith(operationsPath, expect.anything()));
-    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    await act(() => publishingReadFailed);
     expect(deskTabs().getByRole('link', { name: tu('desktabs.publishing') })).toBeInTheDocument();
   });
 });
@@ -277,66 +279,52 @@ describe('Review desk Publishing retry', () => {
     await waitFor(() => expect(operationsReadsAfterRetry(fetchStub)).not.toHaveLength(0));
   }
 
-  it('a retry on the shown first page reloads it once', async () => {
-    const fetchStub = serve({
-      [operationsPath]: ok({ items: [retried], nextCursor: null }),
-      [attemptsPath]: receipt,
-    });
+  const running = task(2, 'running');
+  const pages = [
+    ['the shown first page', false],
+    ['a later page', true],
+  ] as const;
+
+  /** The Publishing list: the retried task on the first page, or on the page after another task. */
+  function publishingList(later: boolean) {
+    return (url: URL) => (!later || url.searchParams.has('cursor')
+      ? ok({ items: [retried], nextCursor: null })
+      : ok({
+        items: [running],
+        nextCursor: { updatedAt: running.operation.updatedAt, releasePublicationId: running.operation.releasePublicationId },
+      }));
+  }
+
+  async function openPublishing(later: boolean) {
     renderDesk({ view: 'publishing', packageType: 'all' });
+    if (later) fireEvent.click(await screen.findByRole('button', { name: shell('pagerlabels.nextPage') }));
+  }
 
-    await retryRow(fetchStub);
-
-    expect(operationsReadsAfterRetry(fetchStub)).toHaveLength(1);
-  });
-
-  it('a retry on a later page reloads that page once', async () => {
-    const fetchStub = serve({
-      [operationsPath]: (url) => (url.searchParams.has('cursor')
-        ? ok({ items: [retried], nextCursor: null })
-        : ok({
-          items: [task(2, 'running')],
-          nextCursor: {
-            updatedAt: task(2, 'running').operation.updatedAt,
-            releasePublicationId: task(2, 'running').operation.releasePublicationId,
-          },
-        })),
-      [attemptsPath]: receipt,
-    });
-    renderDesk({ view: 'publishing', packageType: 'all' });
-    fireEvent.click(await screen.findByRole('button', { name: shell('pagerlabels.nextPage') }));
+  it.each(pages)('a retry on %s reloads that page once', async (_page, later) => {
+    const fetchStub = serve({ [operationsPath]: publishingList(later), [attemptsPath]: receipt });
+    await openPublishing(later);
 
     await retryRow(fetchStub);
 
     expect(operationsReadsAfterRetry(fetchStub).map((url) => url.searchParams.has('cursor')))
-      .toEqual([true]);
+      .toEqual([later]);
   });
 
-  it.each([
-    ['the shown first page', false],
-    ['a later page', true],
-  ])('a retry whose reload of %s fails stays registered over the older list', async (_page, later) => {
+  it.each(pages)('a retry whose reload of %s fails stays registered over the older list', async (_page, later) => {
     let registered = false;
     const unavailable: Reply = {
       status: 503,
       body: { schemaVersion: 1, data: { code: 'REVIEW_INFRASTRUCTURE_FAILED', message: 'Private detail' } },
     };
-    const running = task(2, 'running');
+    const list = publishingList(later);
     const fetchStub = serve({
-      [operationsPath]: (url) => {
-        if (registered) return unavailable;
-        if (!later || url.searchParams.has('cursor')) return ok({ items: [retried], nextCursor: null });
-        return ok({
-          items: [running],
-          nextCursor: { updatedAt: running.operation.updatedAt, releasePublicationId: running.operation.releasePublicationId },
-        });
-      },
+      [operationsPath]: (url) => (registered ? unavailable : list(url)),
       [attemptsPath]: () => {
         registered = true;
         return receipt;
       },
     });
-    renderDesk({ view: 'publishing', packageType: 'all' });
-    if (later) fireEvent.click(await screen.findByRole('button', { name: shell('pagerlabels.nextPage') }));
+    await openPublishing(later);
 
     await retryRow(fetchStub);
 

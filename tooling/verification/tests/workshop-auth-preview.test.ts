@@ -7,6 +7,7 @@ import {
   assertLoopbackPortsAvailable,
   isWorkshopReady,
   runPreviewProcesses,
+  waitForWorkshop,
   type ChildResult,
   type PreviewProcess,
   type RunEvent,
@@ -73,6 +74,26 @@ describe('Workshop auth preview readiness', () => {
       status: 200,
     }));
     await expect(isWorkshopReady(fetchWorkshop)).resolves.toBe(true);
+  });
+});
+
+describe('Workshop auth preview startup wait', () => {
+  const workshopResponse = (zone: string, status: number) => new Response(null, { headers: { 'X-Daoyuan-Zone': zone }, status });
+
+  it('ends as soon as the Workshop answers', async () => {
+    const fetchWorkshop = vi.fn(async () => workshopResponse('workshop', 200));
+
+    await expect(waitForWorkshop(new AbortController().signal, { fetchWorkshop })).resolves.toBeUndefined();
+    expect(fetchWorkshop).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails with a timeout that names the preview once its window has passed', async () => {
+    const fetchWorkshop = vi.fn(async () => workshopResponse('workshop', 503));
+
+    await expect(waitForWorkshop(new AbortController().signal, { fetchWorkshop, timeoutMs: 0 })).rejects.toMatchObject({
+      _tag: 'WorkshopStartTimedOut',
+      waitedFor: 'Workshop artifact preview',
+    });
   });
 });
 

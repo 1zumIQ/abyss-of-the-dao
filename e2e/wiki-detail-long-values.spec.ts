@@ -160,10 +160,19 @@ for (const { label, short, tall, touch } of [
         const box = (await card.boundingBox())!;
 
         if (touch) {
+          // A finger dragged up the card: Linux headless Chromium ignores a
+          // synthesized touch scroll gesture, but scrolls for touch events.
           const session = await page.context().newCDPSession(page);
-          await session.send('Input.synthesizeScrollGesture', {
-            x: box.x + box.width / 2, y: box.y + box.height * 0.75, yDistance: -box.height * 3, gestureSourceType: 'touch', speed: 3_000,
-          });
+          const x = box.x + box.width / 2;
+          const from = box.y + box.height * 0.9;
+          const to = box.y + box.height * 0.1;
+          await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] });
+          for (let step = 1; step <= 20; step += 1) {
+            await session.send('Input.dispatchTouchEvent', {
+              type: 'touchMove', touchPoints: [{ x, y: from + ((to - from) * step) / 20 }],
+            });
+          }
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
           await session.detach();
         } else {
           await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

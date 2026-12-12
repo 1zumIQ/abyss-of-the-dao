@@ -1,4 +1,5 @@
 import type { ErrorEvent, EventHint } from '@sentry/core';
+import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
 import { redactSentryEventUrlQueries, sentryRuntimeFailureKind } from '@daoyuan/monitoring/sentry';
 
 import { sanitizedWorkshopFailureSchema } from './contract';
@@ -36,6 +37,18 @@ export function sanitizeWorkshopSentryEvent(
     fingerprint: runtimeFailure === undefined ? fingerprint : [...fingerprint, runtimeFailure],
     tags: {
       ...identified.tags,
+      ...daoyuanFailureTags({
+        failureId: failure.failureId,
+        actionId: failure.actionId,
+        requestId: failure.requestId,
+        workItemId: failure.workItemId,
+        executionId: failure.executionId,
+        operation: failure.operation,
+        stage: projected.phase ?? failure.stage,
+        reason: projected.reason ?? projected.code ?? failure.httpCode,
+        outcome: failure.outcome,
+        renderDigest: failure.renderDigest,
+      }),
       'workshop.failure_id': failure.failureId,
       'daoyuan.runtime': failure.runtime,
       'workshop.boundary': failure.boundary,

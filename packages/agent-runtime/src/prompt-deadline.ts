@@ -23,7 +23,7 @@ function durationMs(duration: AgentDuration): number {
  * Think's `step.prompt()`, which cancels the Agent's submission only once the
  * prompt's deadline has passed.
  *
- * Think 0.22 reports any end of its event wait as a timeout, and cancels the
+ * Think reports any end of its event wait as a timeout, and cancels the
  * submission unless told not to. The platform also ends that wait when it shuts
  * down an idle Workflow invocation; the submission is still running, and the
  * next replay waits for it again. So Think never cancels here. The Workflow
@@ -42,23 +42,28 @@ function durationMs(duration: AgentDuration): number {
  * that settle it are expected not to persist, because the invocation is
  * shutting down. #861's shut-down Script Review and Wiki Generation waits all
  * completed on their replay.
+ *
+ * `now` is the host's clock in milliseconds, which both the deadline and the
+ * check read.
  */
 export async function promptWithDeadline<Schema extends z.ZodObject>(
   step: ThinkWorkflowStep,
   agent: AgentPromptSubmissions,
   name: string,
   options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
+  { now = Date.now }: Readonly<{ now?: () => number }> = {},
 ): Promise<z.infer<Schema>> {
-  const deadline = await step.do(`${name}:deadline`, async () => Date.now() + durationMs(options.timeout));
+  const deadline = await step.do(`${name}:deadline`, async () => now() + durationMs(options.timeout));
   try {
     return await step.prompt(name, { ...options, cancelOnTimeout: false });
   } catch (error) {
-    if (agentPromptTimedOut(error) && Date.now() >= deadline) {
+    if (agentPromptTimedOut(error) && now() >= deadline) {
       const { submissionId } = error as Error & Readonly<{ submissionId: string }>;
       try {
         await agent.cancelSubmission(submissionId, AGENT_PROMPT_DEADLINE_REASON);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Think's own cancel-on-timeout drops this failure too: the caller settles Think's timeout either way and cannot act on a cancellation that failed, even one that threw before it returned
       } catch {
-        // As in Think, a cancellation that fails, even before it returns, still leaves the timeout to the caller.
+        // See the directive above.
       }
     }
     throw error;

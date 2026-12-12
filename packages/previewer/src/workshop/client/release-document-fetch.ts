@@ -5,6 +5,9 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
+import * as Effect from 'effect/Effect';
+
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { anyAbortSignal } from '@daoyuan/embed/host/abort-signal';
 
 import {
@@ -42,60 +45,65 @@ function requireReleaseDocumentResource(
   });
 }
 
-async function fetchReleaseDocumentPlan(
+function releaseDocumentReadTimedOut(): DOMException {
+  return new DOMException(
+    'Workshop preview ReleaseDocument read exceeded its deadline',
+    'TimeoutError',
+  );
+}
+
+/**
+ * Reads a closure plan at most six documents at a time. Queue time belongs to
+ * the batch deadline; each active read gets its own deadline, covering the
+ * response and the complete body together. The first failure interrupts the
+ * other reads, which aborts their requests, and starts no queued document.
+ */
+const fetchReleaseDocumentPlan = Effect.fn('previewer.read-release-documents')(function* (
   resources: readonly WorkshopPreviewReleaseDocumentFetchResourceV1[],
   totalBytes: number,
   options: Readonly<{
     reader: WorkshopPreviewRegistryResourceReader;
     signal: AbortSignal;
   }>,
-): Promise<readonly Uint8Array[]> {
-  const documents = new Array<Uint8Array>(resources.length);
-  let nextIndex = 0;
+) {
   let completedDocumentCount = 0;
   let completedBytes = 0;
   const concurrency = Math.min(
     resources.length,
     RELEASE_DOCUMENT_FETCH_CONCURRENCY,
   );
-  const fetchNext = async (): Promise<void> => {
-    while (true) {
-      options.signal.throwIfAborted();
-      const index = nextIndex;
-      nextIndex += 1;
-      const resource = resources[index];
-      if (!resource) return;
-      // Queue time belongs to the batch deadline. Each active read gets its
-      // own deadline, covering the response and complete body together.
-      const controller = new AbortController();
-      const signal = anyAbortSignal([options.signal, controller.signal]);
-      const deadline = setTimeout(() => controller.abort(new DOMException(
-        'Workshop preview ReleaseDocument read exceeded its deadline',
-        'TimeoutError',
-      )), RELEASE_DOCUMENT_REQUEST_DEADLINE_MS);
-      try {
-        documents[index] = await options.reader.readBytes(resource, { signal });
-        signal.throwIfAborted();
-      } finally {
-        clearTimeout(deadline);
-      }
+  const read = (resource: WorkshopPreviewReleaseDocumentFetchResourceV1) => Effect.tryPromise({
+    // The caller's signal reaches the read directly, so a caller that leaves
+    // aborts it with its own reason.
+    try: async (signal) => {
+      const combined = anyAbortSignal([options.signal, signal]);
+      combined.throwIfAborted();
+      const bytes = await options.reader.readBytes(resource, { signal: combined });
+      combined.throwIfAborted();
+      return bytes;
+    },
+    catch: (cause) => cause,
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: RELEASE_DOCUMENT_REQUEST_DEADLINE_MS,
+      orElse: () => Effect.fail(releaseDocumentReadTimedOut()),
+    }),
+    Effect.tap(() => Effect.sync(() => {
       completedDocumentCount += 1;
       completedBytes += resource.byteLength;
-    }
-  };
-  try {
-    await Promise.all(Array.from({ length: concurrency }, fetchNext));
-  } catch (cause) {
-    throw new WorkshopPreviewReleaseDocumentReadError(undefined, { cause }, {
+    })),
+  );
+  const documents = yield* Effect.forEach(resources, read, { concurrency }).pipe(
+    Effect.mapError((cause) => new WorkshopPreviewReleaseDocumentReadError(undefined, { cause }, {
       documentCount: resources.length,
       totalBytes,
       completedDocumentCount,
       completedBytes,
       concurrency,
-    });
-  }
+    })),
+  );
   return Object.freeze(documents);
-}
+});
 
 /**
  * Authenticates only a Preview Worker-issued closure plan. Raw bytes return
@@ -103,6 +111,7 @@ async function fetchReleaseDocumentPlan(
  */
 export function createWorkshopPreviewRegistryResourceBytesPort(
   reader: WorkshopPreviewRegistryResourceReader,
+  { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {},
 ): WorkshopPreviewRegistryResourceBytesPort {
   return Object.freeze({
     async fetchReleaseDocuments(resources, { signal }) {
@@ -130,10 +139,10 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
             limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
           });
         }
-        return await fetchReleaseDocumentPlan(authenticated, totalBytes, {
+        return await runPromise(fetchReleaseDocumentPlan(authenticated, totalBytes, {
           reader,
           signal,
-        });
+        }), { runner });
       } catch (error) {
         if (signal.aborted) throw error;
         if (error instanceof WorkshopPreviewReleaseDocumentReadError) {

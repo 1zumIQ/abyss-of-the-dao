@@ -1,3 +1,4 @@
+import type { Route } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { versionPath } from '@daoyuan/content/versioning';
@@ -50,5 +51,5 @@ export default async function Page({ params, searchParams }: PageProps = {}) {
   }
   const query = serializeSearchParams(queryMap);
 
-  redirect(query ? `${targetPath}?${query}` : targetPath);
+  redirect((query ? `${targetPath}?${query}` : targetPath) as Route);
 }

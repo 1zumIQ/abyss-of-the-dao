@@ -42,7 +42,8 @@ export function prepareTemplateMarkdown(source: string): {
     const start = match.index + (directive ? match[0].indexOf('@@') : 0);
     while (codeRanges[codeIndex] && codeRanges[codeIndex]!.end <= start) codeIndex += 1;
     const code = codeRanges[codeIndex];
-    if (code && code.start <= start) { pattern.lastIndex = code.end; continue; }
+    // A code span that opens inside an earlier template is template text, not code.
+    if (code && code.start <= start && code.start >= cursor) { pattern.lastIndex = code.end; continue; }
     let end = pattern.lastIndex;
     if (!directive) {
       const close = start >= noClosingTagAfter ? -1 : source.indexOf('%>', start + 2);
@@ -86,12 +87,13 @@ export function prepareTemplateMarkdown(source: string): {
           // An unresolved template is display text, never a navigable/fetchable URL.
           if (node.url.includes(prefix)) {
             node.url = '';
-            if (node.type === 'link') node.data = { hName: 'span', hProperties: { href: null } };
+            // An undefined property is dropped from the rendered element, as `null` is.
+            if (node.type === 'link') node.data = { hName: 'span', hProperties: { href: undefined } };
           }
           if (node.title) node.title = restore(node.title);
         }
         if (node.type === 'linkReference' && dynamicDefinitions.has(node.identifier)) {
-          node.data = { hName: 'span', hProperties: { href: null } };
+          node.data = { hName: 'span', hProperties: { href: undefined } };
         }
       });
     };

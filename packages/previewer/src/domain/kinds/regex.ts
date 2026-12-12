@@ -6,11 +6,11 @@ import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-docu
 import type { WorkshopTavernSignedRegexEvidenceV1 } from '@daoyuan/rules/tavern-apply';
 import { projectWorkshopDymodRegexObservableV2 } from '@daoyuan/rules/tavern-projection';
 
+import { isLocalJsonObject, isRecord } from '@daoyuan/previewer/domain/bounded-json';
+
 import type { PreviewerEntryKind } from './behavior';
 import {
   contentFields,
-  isLocalJsonObject,
-  isRecord,
   pickFields,
   projectControlledFields,
 } from './fields';

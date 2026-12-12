@@ -24,7 +24,7 @@ import { createWorkshopModerationReader } from './reader';
 import {
   openWorkshopModerationRequest,
   readWorkshopModerationQuery,
-  reportWorkshopModerationFailure,
+  respondWorkshopModerationRoute,
   workshopModerationHttpError,
   workshopModerationJsonResponse,
   type WorkshopModerationHandlerDependencies,
@@ -95,7 +95,7 @@ export function createReleaseGovernanceHandlers(
       if (!parameters) return workshopModerationHttpError('NOT_FOUND');
       const query = parseReleaseGovernanceQuery(request);
       if (!query) return workshopModerationHttpError('INVALID_REQUEST');
-      try {
+      return respondWorkshopModerationRoute('read_package_releases', request, async () => {
         const model = await read(
           request,
           dependencies.environment,
@@ -111,9 +111,7 @@ export function createReleaseGovernanceHandlers(
           workshopPackageReleaseGovernanceResponseCodec,
           model,
         );
-      } catch (error) {
-        return reportWorkshopModerationFailure(error, 'read_package_releases', request);
-      }
+      });
     },
   });
 }

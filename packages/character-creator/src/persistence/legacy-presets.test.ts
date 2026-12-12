@@ -8,10 +8,9 @@ import {
 } from '@daoyuan/domain/opening/contracts';
 import { decodeOpeningPresetImport } from './legacy-presets';
 
-/** An invalid v1 envelope is reported as unrecognized, with the collection's Zod issues as its cause. */
+/** An invalid v1 envelope reports the failing fields of the schema its shape selects. */
 const rejectedAt = (path: (string | number)[], code: string) => expect.objectContaining({
-  key: 'Unrecognized preset file version.',
-  cause: expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path, code })]) }),
+  name: 'ZodError', issues: expect.arrayContaining([expect.objectContaining({ path, code })]),
 });
 
 const entryId = (index: number) => `entry_00000000-0000-7000-8000-${index.toString(16).padStart(12, '0')}`;

@@ -1,3 +1,6 @@
+import { reportDefect } from '@daoyuan/effect-kit/defect';
+import { systemTimers } from '@daoyuan/effect-kit/timer-port';
+
 let activeTransition: ViewTransition | undefined;
 let liveReflows = 0;
 const layoutPreparers = new Set<() => void>();
@@ -37,10 +40,11 @@ function settleLayout(): Promise<void> {
     return Promise.resolve();
   }
   return new Promise((resolve) => {
-    // ResizeObserver-driven virtualizers need a layout frame before the new snapshot.
-    const timeout = window.setTimeout(resolve, 100);
+    // ResizeObserver-driven virtualizers need a layout frame before the new
+    // snapshot; a page that paints no frames (a background tab) waits 100 ms.
+    const timeout = systemTimers.setTimeout(resolve, 100);
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-      window.clearTimeout(timeout);
+      systemTimers.clearTimeout(timeout);
       resolve();
     }));
   });
@@ -64,11 +68,13 @@ export function animateGridReflow(update: () => void): ViewTransition | undefine
   });
   activeTransition = transition;
   // An interrupted transition must never interrupt navigation or leave the page frozen.
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- `ready` rejects when the transition is skipped or cannot animate; the update still applies, and an update that threw also rejects `finished`, which reports it.
   void transition.ready.catch(() => undefined);
   void transition.finished.finally(() => {
     if (activeTransition !== transition) return;
     activeTransition = undefined;
     if (!isGridReflowActive()) document.documentElement.classList.remove('is-grid-reflow');
-  }).catch(() => undefined);
+  // `finished` rejects only when the update itself threw: a defect of the caller's commit.
+  }).catch(reportDefect);
   return transition;
 }

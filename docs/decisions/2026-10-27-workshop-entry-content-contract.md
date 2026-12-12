@@ -6,8 +6,7 @@
 > Specification: [Workshop entry-content contract and kind ownership](../compose/spec/workshop-entry-content-contract.md).
 >
 > Evidence: `git diff 9ff6facc7 f21bef889` (native Tavern Helper script entries,
-> local and undeployed) and a TypeScript AST count over both trees, recorded in
-> the specification's measured baseline.
+> local and undeployed) and a TypeScript AST count over both trees.
 >
 > Amends: [schema evolution](../architecture/schema-evolution.md#24-entry-content-tag-and-down-level-emission)
 > (an open nested reference through an in-band version tag, and registered

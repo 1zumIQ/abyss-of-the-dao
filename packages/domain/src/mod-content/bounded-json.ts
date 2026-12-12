@@ -283,6 +283,7 @@ export function decodeWorkshopBoundedJsonText(
     const withoutBom = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
     value = JSON.parse(withoutBom);
   } catch {
+    // eslint-disable-next-line daoyuan-errors/caught-error-cause -- JSON.parse's SyntaxError quotes the user's JSON input.
     throw new WorkshopBoundedJsonError('invalid-json', 'JSON input is not strict JSON');
   }
   return Object.freeze({

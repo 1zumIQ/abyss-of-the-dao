@@ -2,9 +2,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { installWorkshopBootstrap, type TavernFixture } from '../fixtures/workshop-tavern';
 import { startWorkshopViewportServer, type WorkshopViewportServer } from '../fixtures/workshop-viewport-server';
-import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
-
-skipUnavailableCloudWebkit('Workshop runtime');
 
 let server: WorkshopViewportServer;
 let tavernOrigin: string;

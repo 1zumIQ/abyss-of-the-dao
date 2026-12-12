@@ -48,6 +48,7 @@ export default {
       'workshop-observability.server',
     ],
     'publication.server': [
+      'effect-kit.run',
       'content.workshop-identity',
       'domain.entry-content.resource',
       'assets.server',
@@ -71,6 +72,7 @@ export default {
       'rules.dymod-archive',
       'schema.canonical-json',
       'schema.canonical-json-identity',
+      'schema.deep-freeze',
       'schema.text',
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',

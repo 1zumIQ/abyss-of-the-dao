@@ -73,7 +73,9 @@ const ids = Object.freeze({
   mismatchedBaseDraft: '01990000-0000-7000-8000-000000000029',
   registryRequest: '01990000-0000-7000-8000-000000000031',
 });
-const quotaReservationBytes = 80 * 1_024 * 1_024;
+// Two uploads compete for the last normalized image allowance.
+const quotaReservationBytes = 8 * 1_024 * 1_024;
+const privateBlobQuotaBytes = 512 * 1_024 * 1_024;
 const quotaPublisherId = `pub_v1_${'c'.repeat(32)}`;
 const draftBaseIdentityGuardMessage =
   'Workshop Draft base identity must equal its initial content identity';
@@ -224,7 +226,7 @@ commit;
 `;
 }
 
-function quotaReservationSql(): string {
+function quotaReservationSql(suffix: 'a' | 'b'): string {
   return `
 begin;
 with delay as materialized (
@@ -237,7 +239,7 @@ with delay as materialized (
   from delay
   where profile_id = ${sqlLiteral(ids.quotaOwner)}::uuid
     and unpublished_private_blob_bytes + private_blob_reserved_bytes
-      + ${quotaReservationBytes} <= 134217728
+      + ${quotaReservationBytes} <= ${privateBlobQuotaBytes}
   returning 1
 ), inserted as (
   insert into workshop_image_upload_intents (
@@ -247,19 +249,18 @@ with delay as materialized (
     private_object_id, upload_deadline_at
   )
   select
-    format('01990000-0000-7000-8000-00000000100%s', ordinal)::uuid,
-    format('01990000-0000-7000-8000-00000000200%s', ordinal)::uuid,
+    '01990000-0000-7000-8000-00000000100${suffix}'::uuid,
+    '01990000-0000-7000-8000-00000000200${suffix}'::uuid,
     ${sqlLiteral(ids.quotaOwner)}::uuid,
     ${sqlLiteral(ids.packageRecord)}::uuid,
     ${sqlLiteral(ids.draft)}::uuid,
     'preview',
     8388608,
     'image/png',
-    16777216,
-    format('01990000-0000-7000-8000-00000000300%s', ordinal)::uuid,
+    ${quotaReservationBytes},
+    '01990000-0000-7000-8000-00000000300${suffix}'::uuid,
     now() + interval '3 minutes'
   from changed
-  cross join generate_series(0, 4) as series(ordinal)
   returning 1
 )
 select pg_backend_pid()::text || ':' || count(*)::text from changed;
@@ -343,8 +344,8 @@ insert into workshop_publisher_profiles (
     'quota_owner', 'Quota Owner'
   );
 
-insert into workshop_profile_usage (profile_id)
-values (${sqlLiteral(ids.quotaOwner)}::uuid);
+insert into workshop_profile_usage (profile_id, unpublished_private_blob_bytes)
+values (${sqlLiteral(ids.quotaOwner)}::uuid, ${privateBlobQuotaBytes - quotaReservationBytes});
 
 insert into workshop_role_grants (
   role_grant_id, profile_id, role, grant_source, granted_by_profile_id
@@ -701,8 +702,8 @@ export async function verifyPostgres17ConcurrentInvariants(
       draftCasSql('f'.repeat(64), 'b'),
     ]),
     runConcurrentSql(port, database, 'Private blob quota reservation', [
-      quotaReservationSql(),
-      quotaReservationSql(),
+      quotaReservationSql('a'),
+      quotaReservationSql('b'),
     ]),
     runConcurrentSql(port, database, 'Last active administrator preservation', [
       lastAdminSql(ids.adminAGrant),

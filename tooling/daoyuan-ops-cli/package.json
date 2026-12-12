@@ -17,10 +17,12 @@
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/response-store-tooling": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/workers-builds": "workspace:*",
+    "effect": "catalog:",
     "tsx": "catalog:",
     "uuid": "catalog:",
     "zod": "catalog:"
@@ -31,6 +33,8 @@
     "eslint": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "fast-check": "catalog:",
+    "@effect/vitest": "catalog:"
   }
 }

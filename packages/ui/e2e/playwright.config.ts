@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
+import { fixtureDefaults } from '@daoyuan/config/testing/playwright';
 
 export default defineConfig({
+  ...fixtureDefaults,
   testDir: '.',
   testMatch: '**/*.spec.ts',
   outputDir: '/tmp/daoyuan-ui-playwright-results',

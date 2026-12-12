@@ -21,6 +21,7 @@ import {
 import {
   describeWorkshopTavernClientFailure,
   reportWorkshopTavernClientFailure,
+  workshopTavernClientFailureHandle,
   workshopTavernStateOutcome,
   type WorkshopLocalPreviewFailureDetails,
   type WorkshopTavernClientFailureOperation,
@@ -103,8 +104,7 @@ function sameBridgeSession(left: WorkshopTavernBridgeState, right: WorkshopTaver
 /**
  * Inspection and repair state for the Settings dialog. It outlives the
  * dialog so a repair in flight keeps its terminal, and it drops every handle
- * whenever the bridge session changes or another mutation ends, because the
- * host discards them then.
+ * when the session changes, another mutation ends or the host accepts a cancel.
  */
 export function createWorkshopTavernMaintenanceStore(
   bridge: WorkshopTavernBridgeClient,
@@ -148,8 +148,10 @@ export function createWorkshopTavernMaintenanceStore(
 
   function fail(action: WorkshopMaintenanceFailure['action'], error: unknown): void {
     const operation = FAILURE_OPERATIONS[action];
-    const failureId = shouldReportWorkshopTavernActionError(error)
-      ? reportWorkshopTavernClientFailure(error, operation)
+    // A reported failure can also be sent on request, under the ID it was reported with.
+    const reported = shouldReportWorkshopTavernActionError(error)
+      && reportWorkshopTavernClientFailure(error, operation) !== null
+      ? workshopTavernClientFailureHandle(error, operation)
       : null;
     const outcome = workshopTavernStateOutcome(error);
     publish({
@@ -159,7 +161,9 @@ export function createWorkshopTavernMaintenanceStore(
         error,
         diagnostic: {
           ...describeWorkshopTavernClientFailure(error),
-          failureId,
+          failureId: reported?.failureId ?? null,
+          occurredAt: reported?.occurredAt ?? Date.now(),
+          upload: reported?.upload ?? null,
           operation,
           ...(outcome === null ? {} : { outcome }),
           ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
@@ -179,13 +183,19 @@ export function createWorkshopTavernMaintenanceStore(
       if (activated) return;
       activated = true;
       options.activateBridge?.();
-      bridge.subscribe(onBridgeState);
-      bridge.subscribeMutationTerminals(() => {
+      const invalidateHandles = () => {
         // Our own apply publishes its verifying inspection when it settles.
         if (state.operation.status === 'applying') return;
         generation += 1;
-        publish({ inspection: null, operation: IDLE });
-      });
+        publish({
+          inspection: null,
+          operation: IDLE,
+          failure: state.failure?.action === 'apply-maintenance' ? state.failure : null,
+        });
+      };
+      bridge.subscribe(onBridgeState);
+      bridge.subscribeMutationTerminals(invalidateHandles);
+      bridge.subscribeCancellations(invalidateHandles);
       onBridgeState();
     },
     async inspect(): Promise<void> {

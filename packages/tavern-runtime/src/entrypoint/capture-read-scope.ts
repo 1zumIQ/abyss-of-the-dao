@@ -6,6 +6,7 @@
  * docs/compose/spec/workshop-tavern-capture-read-scope.md.
  */
 import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT } from '@daoyuan/domain/tavern';
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
 import type {
@@ -32,9 +33,12 @@ import {
   readCharacterRegexesFromPayload,
   withoutHostAssignedRegexIds,
   readCharacterScriptTrees,
+  characterScriptTreesWritable,
   readPersistedCharacter,
   readPersistedTavernSettings,
   readTavernHelperScopeScriptIds,
+  helperSavesCurrentCard,
+  readHelperCharacterKey,
   projectPersistedAdditionalBindings,
   compareLoadedCharacterScripts,
 } from './owner-host';
@@ -88,6 +92,12 @@ type CharacterScriptCapture = Readonly<{
   hostScriptIdsComplete: boolean;
   synchronized?: boolean;
   synchronization?: CharacterScriptSynchronization;
+  helperIdentifiesCharacter?: boolean;
+  /**
+   * Whether a `{ scripts }` merge keeps Helper's other character settings:
+   * false when the field is stored as an entry list. The writer checks again.
+   */
+  containerWritable: boolean;
 }>;
 
 function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): readonly unknown[] {
@@ -121,7 +131,7 @@ type WorkshopWorldbookSnapshot =
  * Read options are optional so historical adapters keep calling without them.
  * The wait signal can belong to another bundle's realm, so check its shape.
  */
-function readOptionalSignal(options: unknown): AbortSignal | undefined {
+export function readOptionalSignal(options: unknown): AbortSignal | undefined {
   if (!isRecord(options) || options.signal === undefined) return undefined;
   const signal = options.signal;
   if (
@@ -254,6 +264,7 @@ function captureSessionCharacterScripts(
   return Object.freeze({
     target: Object.freeze({ sessionIndex: state.characterId, avatar: state.avatar }),
     rawTrees: captureRawScriptTrees(frame, readCharacterScriptTrees(state.character)),
+    containerWritable: characterScriptTreesWritable(state.character),
     ...readTavernHelperScopeScriptIds(frame),
   });
 }
@@ -373,7 +384,8 @@ function describePhase(timing: ReadTiming): string {
  * Body framing and timing for one request, as offsets from its start, so a
  * download that stopped (bytes behind `content-length`, the last chunk long
  * ago) differs from a body that never began and from a slow parse. Counts and
- * times only: three framing headers, no content.
+ * times only: three framing headers, no content. Body progress is stamped on
+ * the read scope's clock, which the response observer hands the HTTP reader.
  */
 function describeBody(timing: ReadTiming): Readonly<Record<string, number | string>> {
   const body = timing.body;
@@ -394,12 +406,14 @@ function describeBody(timing: ReadTiming): Readonly<Record<string, number | stri
  * Each capture owns these requests; mutations never receive this store. A
  * failed request stays failed for the scope, while a request abandoned by all
  * of its consumers is restarted for a later consumer. `close` ends the scope
- * and aborts whatever is still pending.
+ * and aborts whatever is still pending. Request timings are read from
+ * `timers`, the owner's clock.
  */
 export function createWorkshopReadScope(
   frame: TavernFrame,
   freshness: ReadFreshness,
   hostLoads: Map<string, Promise<unknown>>,
+  timers: TimerPort = systemTimers,
 ) {
   const reads = new Map<string, SharedRead<unknown>>();
   let closed = false;
@@ -407,16 +421,18 @@ export function createWorkshopReadScope(
   const timings: ReadTiming[] = [];
   let untrackedCount = 0;
   const track = <T>(endpoint: ReadEndpoint, read: (onResponse: TavernResponseObserver) => Promise<T>): Promise<T> => {
-    const timing: ReadTiming = { endpoint, startedAt: performance.now() };
+    const timing: ReadTiming = { endpoint, startedAt: timers.now() };
     if (timings.length < MAX_TRACKED_READS) timings.push(timing);
     else untrackedCount += 1;
-    const response = read((body) => {
-      timing.respondedAt ??= performance.now();
+    // The body's progress is stamped on the same clock as the request's timing.
+    const observe: TavernResponseObserver = Object.assign((body: TavernBodyProgress) => {
+      timing.respondedAt ??= timers.now();
       timing.body = body;
-    });
+    }, { now: timers.now });
+    const response = read(observe);
     response.then(
-      () => { timing.settledAt = performance.now(); },
-      () => { timing.settledAt = performance.now(); timing.failed = true; },
+      () => { timing.settledAt = timers.now(); },
+      () => { timing.settledAt = timers.now(); timing.failed = true; },
     );
     return response;
   };
@@ -443,6 +459,9 @@ export function createWorkshopReadScope(
     `character:${avatar}`,
     (owned) => track('character', (onResponse) => readPersistedCharacter(frame, avatar, owned, onResponse)),
     signal,
+  );
+  const readRoster = (signal?: AbortSignal) => share(
+    'roster', owned => track('character', onResponse => frame.fetchCharacters({ signal: owned, onResponse })), signal,
   );
   let characterAvatar: string | undefined;
   const readCurrentCharacter: PersistedCharacterReader = (avatar, signal) => {
@@ -507,13 +526,13 @@ export function createWorkshopReadScope(
       readCachedWorldbook,
     ),
     /** Shares settings and character reads with the rest of this scope. */
-    describeWorkshopCharacterLinks: (input: unknown) => describeWorkshopCharacterLinks(frame, input, readSettings, readCharacter),
+    describeWorkshopCharacterLinks: (input: unknown) => describeWorkshopCharacterLinks(frame, input, readSettings, readCharacter, readRoster),
     /**
      * Pending requests first, so a timeout names what it was still waiting
      * for; as many as failure evidence carries, the rest counted.
      */
     describeWorkshopReads: () => {
-      const now = performance.now();
+      const now = timers.now();
       const ordered = [
         ...timings.filter((timing) => timing.settledAt === undefined),
         ...timings.filter((timing) => timing.settledAt !== undefined),
@@ -576,26 +595,18 @@ async function captureWorkshopCharacterRegexes(
 }
 
 /**
- * Whether the installed Tavern Helper saves the loaded card into the card's
- * own file. Before 4.11.0 Helper posts its saves to `<name>.png`
- * (`writeExtensionField`, `src/util/tavern.ts` at 4.10.0), so a card stored
- * under another file name never receives them. Undefined when the version
- * is unknown.
+ * Whether the installed Tavern Helper can tell the current card from every
+ * other: false when a release before 4.11.0, which keys character scripts by
+ * display name, sees another card with the same name. Undefined when Helper
+ * states no version; the owner's write then decides.
  */
-function helperSavesCurrentCard(
+function helperIdentifiesCharacter(
   frame: TavernFrame,
-  character: Readonly<Record<string, unknown>>,
-  avatar: string,
+  state: ReturnType<typeof getCurrentCharacterRegexState>,
 ): boolean | undefined {
-  let version: unknown;
   try {
-    version = frame.has('getTavernHelperVersion') ? frame.readTavernHelperVersion() : undefined;
+    return readHelperCharacterKey(frame, state) !== null;
   } catch { return undefined; }
-  const release = typeof version === 'string' ? /^(\d+)\.(\d+)\.\d+/u.exec(version) : null;
-  if (release === null) return undefined;
-  const major = Number(release[1]);
-  if (major > 4 || (major === 4 && Number(release[2]) >= 11)) return true;
-  return typeof character.name === 'string' && `${character.name}.png` === avatar;
 }
 
 /**
@@ -611,7 +622,8 @@ async function captureWorkshopCharacterScripts(
   signal?: AbortSignal,
 ): Promise<CharacterScriptCapture> {
   const initial = getCurrentCharacterRegexState(frame);
-  const persisted = readCharacterScriptTrees(await readCharacter(initial.avatar, signal));
+  const persistedCharacter = await readCharacter(initial.avatar, signal);
+  const persisted = readCharacterScriptTrees(persistedCharacter);
   const final = getCurrentCharacterRegexState(frame);
   if (
     final.characterId !== initial.characterId
@@ -625,11 +637,14 @@ async function captureWorkshopCharacterScripts(
     ...comparison,
     ...(savesCurrentCard === undefined ? {} : { helperSavesCurrentCard: savesCurrentCard }),
   });
+  const identifiesCharacter = helperIdentifiesCharacter(frame, final);
   return Object.freeze({
     target: Object.freeze({ sessionIndex: initial.characterId, avatar: initial.avatar }),
     rawTrees: captureRawScriptTrees(frame, persisted),
+    containerWritable: characterScriptTreesWritable(persistedCharacter),
     synchronized: comparison.loaded === 'compared' && comparison.differences?.length === 0,
     synchronization,
+    ...(identifiesCharacter === undefined ? {} : { helperIdentifiesCharacter: identifiesCharacter }),
     ...readTavernHelperScopeScriptIds(frame),
   });
 }

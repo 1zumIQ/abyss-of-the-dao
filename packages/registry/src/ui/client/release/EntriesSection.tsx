@@ -3,14 +3,14 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import { ConsumerReleaseEntryButton } from './ConsumerReleaseEntryButton';
+import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';
 
 import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
   type ConsumerReleaseEntryPageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
 import { entryKindLabelForLocale } from '@daoyuan/registry/domain/presentation';
-import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
+import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
 import { REGISTRY_ENTRY_GROUP_ORDER } from './kinds';
 
 export function EntriesSection({

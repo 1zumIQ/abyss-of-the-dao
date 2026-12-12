@@ -1,7 +1,10 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
+import { retries } from '@daoyuan/config/testing/playwright';
 
 /** Built Scripts bundles and a local Tavern boundary; no zone server or CDN. */
 export default defineConfig({
+  retries,
   testDir: './cross-zone',
   testMatch: [
     'workshop-runtime-upgrade.acceptance.ts',
@@ -11,9 +14,9 @@ export default defineConfig({
   outputDir: '/tmp/daoyuan-playwright-workshop-runtime-results',
   timeout: 30_000,
   expect: { timeout: 5_000 },
-  // Tests within a file share its fixture server; each file and project gets its own worker.
+  // Cases share a fixture server per file. At most three files run in each of two browsers.
   fullyParallel: false,
-  workers: 6,
+  workers: Math.min(6, availableParallelism()),
   use: { trace: 'retain-on-failure' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

@@ -274,6 +274,23 @@ describe('ScriptReviewReportPanel system failures', () => {
     expect(notice).not.toHaveTextContent(diagnostic);
   });
 
+  it('copies a recorded failure as the canonical report followed by its stage diagnostic', async () => {
+    const writeText = vi.fn<(value: string) => Promise<void>>(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const { panel, message } = renderPanel('en', { status: 'failed', failure: scriptReviewClassificationFailureFixture });
+
+    fireEvent.click(within(within(panel).getByRole('alert')).getByRole('button', { name: message('details.copyDiagnostics') }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    const lines = writeText.mock.calls[0]![0].split('\n');
+    expect(lines).toEqual(expect.arrayContaining([
+      'Stage: classification',
+      'Code: SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE',
+      'Reason: retryable',
+    ]));
+    expect(lines.at(-1)).toBe(`Diagnostic: ${scriptReviewClassificationFailureFixture.safeMessage}`);
+  });
+
   it('keeps recorded English stage diagnostics in the support copy, not the Chinese checks UI', async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });

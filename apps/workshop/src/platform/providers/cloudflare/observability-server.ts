@@ -2,6 +2,7 @@ import { readWorkshopFailureEnvironment, readWorkshopSentryDsn } from '@/platfor
 import 'server-only';
 
 import { cloudflareServerSentryOptions } from '@daoyuan/monitoring/cloudflare-sentry';
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import {
   isDownstreamRenderCancellation,
   readResponseLifecycle,
@@ -12,7 +13,7 @@ import type { CloudflareOptions } from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
 import type { Instrumentation } from 'next';
 
-import { sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
+import { recordedWorkshopFailureId, sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import {
   configureWorkshopServerObservability,
@@ -30,6 +31,14 @@ const REQUEST_DIAGNOSTIC_HEADERS = [
   'next-router-segment-prefetch',
   'x-vinext-rsc-render-mode',
 ] as const;
+/** Links a render digest to the record an inner owner wrote before the renderer reported the error. */
+const RENDER_DIGEST_LINK = Object.freeze({
+  schemaVersion: 1,
+  event: 'workshop.render_digest',
+  operation: 'handle_next_request',
+});
+/** Errors this callback recorded itself, whose record already holds their digest. */
+const frameworkReportedErrors = new WeakSet<object>();
 const REQUEST_CANCELED = Object.freeze({
   schemaVersion: 1,
   event: 'workshop.request_canceled',
@@ -66,12 +75,6 @@ export function workshopCloudflareSentryOptions(
     environment: readWorkshopFailureEnvironment(candidate),
     beforeSend: sanitizeWorkshopSentryEvent,
   });
-}
-
-export function workshopCloudflareWorkflowSentryOptions(
-  environment: CloudflareEnv,
-): CloudflareOptions {
-  return workshopCloudflareSentryOptions(environment);
 }
 
 export function registerWorkshopObservability(): void {
@@ -118,6 +121,26 @@ export function runObservedWorkshopRequest(
   });
 }
 
+/**
+ * An inner owner that reported the error first wrote the only record, before
+ * the renderer gave the error its digest. One Workers Logs line joins the
+ * digest the browser shows to that record's failure ID.
+ */
+function linkRenderDigest(error: unknown, renderDigest: string | null, requestId: string | null): void {
+  const failureId = recordedWorkshopFailureId(error);
+  if (renderDigest === null || failureId === null) return;
+  if (typeof error === 'object' && error !== null && frameworkReportedErrors.has(error)) return;
+  try {
+    console.log(JSON.stringify({
+      ...RENDER_DIGEST_LINK,
+      failureId,
+      renderDigest,
+      ...(requestId === null ? {} : { requestId }),
+    }));
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Diagnostics never alter the fallback response; the failure record itself was already written.
+  } catch {}
+}
+
 export const onWorkshopRequestError: Instrumentation.onRequestError = (
   error,
   request,
@@ -129,6 +152,8 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
     Record<string, string | undefined>
   >;
   const requestId = readWorkshopProviderRequestId(request);
+  // The digest the browser's error screen shows; vinext stamps it on the error before this call.
+  const renderDigest = readRenderDigest(error);
   const failure = reportWorkshopServerFailure(error, 'cloudflare-worker', {
     level: 'error',
     boundary: 'next-request',
@@ -137,8 +162,14 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
     method: request.method,
     routeType: context.routeType,
     ...(requestId === null ? {} : { requestId }),
+    ...(renderDigest === null ? {} : { renderDigest }),
   }, readWorkshopFailureEnvironment(runtimeEnvironment));
-  if (!sentryEnabled || failure === null) return;
+  if (failure === null) {
+    linkRenderDigest(error, renderDigest, requestId);
+    return;
+  }
+  if (typeof error === 'object' && error !== null) frameworkReportedErrors.add(error);
+  if (!sentryEnabled) return;
   try {
     Sentry.withScope((scope) => {
       scope.setTag('workshop.failure_id', failure.failureId);
@@ -156,7 +187,6 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
       });
       Sentry.captureException(error);
     });
-  } catch {
-    // Vinext error reporting must never alter the fallback response.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Vinext error reporting must never alter the fallback response; the record was already written.
+  } catch {}
 };

@@ -1,9 +1,8 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 
 import {
@@ -77,50 +76,43 @@ describe('EditorSectionSelect', () => {
     const pendingSave = deferred<Readonly<{ revision: number; changed: boolean }>>();
     mockSave.mockReturnValueOnce(pendingSave.promise);
     renderSelect();
-    await flushPendingUpdates();
 
     fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
     fireEvent.change(sectionSelect(), {
       target: { value: 'readme' },
     });
-    await flushPendingUpdates();
 
-    expect(mockSave).toHaveBeenCalledOnce();
+    await waitFor(() => expect(mockSave).toHaveBeenCalledOnce());
     expect(mockPush).not.toHaveBeenCalled();
 
     await act(async () => pendingSave.resolve({ revision: 2, changed: true }));
-    await flushPendingUpdates();
 
-    expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme'));
   });
 
   it('keeps the current section when saving finds a revision conflict', async () => {
     mockSave.mockRejectedValueOnce(new DraftRevisionConflictError());
     renderSelect();
-    await flushPendingUpdates();
 
     fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
     fireEvent.change(sectionSelect(), {
       target: { value: 'readme' },
     });
-    await flushPendingUpdates();
 
+    expect(await screen.findByRole('button', { name: t('autosavestatus.versionConflict') })).toBeVisible();
     expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: t('autosavestatus.versionConflict') })).toBeVisible();
   });
 
   it('keeps the current section when saving fails', async () => {
     mockSave.mockRejectedValueOnce(new Error('save unavailable'));
     renderSelect();
-    await flushPendingUpdates();
 
     fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
     const select = sectionSelect();
     fireEvent.change(select, { target: { value: 'readme' } });
-    await flushPendingUpdates();
 
+    expect(await screen.findByRole('button', { name: t('stateCopy.saveFailedClickToRetry') })).toBeVisible();
     expect(mockPush).not.toHaveBeenCalled();
     expect(select).toHaveValue('basic');
-    expect(screen.getByRole('button', { name: t('stateCopy.saveFailedClickToRetry') })).toBeVisible();
   });
 });

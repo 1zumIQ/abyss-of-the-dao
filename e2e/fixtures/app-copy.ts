@@ -36,14 +36,21 @@ export const wikiChrome = catalog({
 
 /** apps/wiki/src/features/lore/messages.ts */
 export const wikiLore = catalog({
+  loreCategories: 'Lore categories',
   loreContent: 'Lore content',
   noMatchingLore: 'No matching lore entries',
+  viewCategory: 'View category',
 });
 
 /** apps/wiki/src/app/[locale]/[version]/fortunes/_components/messages.ts */
 export const wikiFortune = catalog({
   fortuneLibrary: 'Fortune library',
   noMatchingFortunes: 'No matching fortunes',
+});
+
+/** apps/wiki/src/app/[locale]/(route-modal)/changelog/_components/messages.ts */
+export const wikiChangelog = catalog({
+  loreArtworkChanges: 'Lore and artwork changes',
 });
 
 /** apps/wiki/src/features/modal/messages.ts */
@@ -80,6 +87,11 @@ export const workshopShell = catalog({
   'workshoptavernsessioncontrols.closeWorkshop': 'Close Workshop',
   'workshoptavernsessioncontrols.statusThenClose': '{value1}, {value2}',
   'workshoptavernconnectionlabel.connected': 'Connected',
+});
+
+/** packages/previewer/src/workshop/panel/tavern-snapshot-messages.ts */
+export const tavernSnapshot = catalog({
+  read_again: 'Read again',
 });
 
 /** packages/workshop-client/src/access-gate/messages.ts */

@@ -275,7 +275,13 @@ export function validateCardManifestCatalogTargetIntegrity(
   manifestInput: unknown,
   externalNodeInventoryInput: unknown = [],
 ): CardManifestCatalogTargets {
-  const manifest = parseManifest(manifestInput);
+  return validateDecodedTargets(parseManifest(manifestInput), externalNodeInventoryInput);
+}
+
+function validateDecodedTargets(
+  manifest: CardManifestDataV1,
+  externalNodeInventoryInput: unknown,
+): CardManifestCatalogTargets {
   validateWorkshopCharacterRegexContract(manifest);
   const externalNodes = parseExternalNodes(externalNodeInventoryInput);
   const nodes: readonly CatalogNode[] = [
@@ -317,10 +323,15 @@ export function validateCardManifestCatalogIntegrity(
   manifestInput: unknown,
   externalNodeInventoryInput: unknown = [],
 ): CardManifestDataV1 {
-  const { manifest, nodes } = validateCardManifestCatalogTargetIntegrity(
-    manifestInput,
-    externalNodeInventoryInput,
-  );
+  return validateDecodedCardManifestCatalogIntegrity(parseManifest(manifestInput), externalNodeInventoryInput);
+}
+
+/** The same graph proof for a manifest already admitted by its versioned codec. */
+export function validateDecodedCardManifestCatalogIntegrity(
+  manifest: CardManifestDataV1,
+  externalNodeInventoryInput: unknown = [],
+): CardManifestDataV1 {
+  const { nodes } = validateDecodedTargets(manifest, externalNodeInventoryInput);
 
   const dependencyGraph = createKnownDependencyGraph(nodes);
   const cycle = findDependencyCycle(dependencyGraph);

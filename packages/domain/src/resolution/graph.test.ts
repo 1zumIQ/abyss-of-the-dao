@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   analyzeSelectedDependencyGraph,
+  compareBinaryText,
   compareSelectedResolutionNodes,
   findSelectedDependencyPathToCore,
   type ResolutionNodeKind,
@@ -21,6 +22,42 @@ function selectedNode(
 }
 
 describe('selected dependency graph', () => {
+  it('agrees with encoded UTF-8 ordering at every class of code-unit boundary', () => {
+    const parts = ['', 'abc', '道', '\u007f', '\u0080', '\u07ff', '\u0800', '\ud7ff',
+      '\ud800', '\udbff', '\udc00', '\udfff', '\ue000', '\ufffd', '\uffff', '𐀀', '😀'];
+    const strings = parts.flatMap((a) => parts.map((b) => a + b));
+    const encoder = new TextEncoder();
+    const encoded = strings.map((s) => Buffer.from(encoder.encode(s)));
+    for (const [i, left] of strings.entries()) {
+      for (const [j, right] of strings.entries()) {
+        const expected = encoded[i].compare(encoded[j]);
+        if (Math.sign(compareBinaryText(left, right)) !== expected) {
+          throw new Error(`UTF-8 ordering mismatch for ${JSON.stringify([left, right])}`);
+        }
+      }
+    }
+  });
+
+  it('matches the stable sorted ready list as prerequisites unlock tied IDs', () => {
+    const nodes = [
+      selectedNode('z', 'mod'), selectedNode('\ud800', 'dlc'),
+      selectedNode('unlock', 'component'), selectedNode('\udfff', 'dlc', { unlock: '*' }),
+      selectedNode('a', 'component', { '\udfff': '*' }), selectedNode('\ufffd', 'dlc'),
+      selectedNode('b', 'component', { a: '*', z: '*' }),
+    ];
+    for (const ordered of [nodes, [...nodes].reverse()]) {
+      const pending = ordered.filter((node) => Object.keys(node.dependencies).length === 0);
+      const done = new Set<string>();
+      while (pending.length) {
+        const first = pending.sort(compareSelectedResolutionNodes).shift()!;
+        done.add(first.id);
+        pending.push(...ordered.filter(({ dependencies }) => Object.hasOwn(dependencies, first.id)
+          && Object.keys(dependencies).every((id) => done.has(id))));
+      }
+      expect(analyzeSelectedDependencyGraph(ordered).loadOrder).toEqual([...done]);
+    }
+  });
+
   it('orients a dependency line from prerequisite to dependent', () => {
     const dlcId = 'dlc:daoyuan.winter';
     const modId = `mod:pub_v1_${'a'.repeat(32)}.snow`;

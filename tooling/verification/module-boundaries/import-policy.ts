@@ -78,6 +78,7 @@ export type ImportPolicyVerdict =
 
 export type ImportPolicy = {
   areas: readonly PolicyArea[];
+  areaOf: (file: string) => PolicyArea | undefined;
   strictSourceRoots: readonly string[];
   allowedEdges: ReadonlySet<string>;
   allowedEntryFamilies: readonly {
@@ -93,24 +94,26 @@ export type ImportPolicy = {
 };
 
 export function buildImportPolicy(config: ImportPolicyConfig): ImportPolicy {
+  const areas = [
+    ...config.publicEntries.map((entry) => ({
+      id: entry.id,
+      sourceRoot: normalizeProjectPath(entry.sourceRoot),
+      publicEntries: [{
+        entryFile: normalizeProjectPath(entry.entryFile),
+        importPath: entry.importPath,
+      }, ...(entry.additionalEntries ?? []).map((additional) => ({
+        entryFile: normalizeProjectPath(additional.entryFile),
+        importPath: additional.importPath,
+      }))],
+    })),
+    ...config.privateAreas.map((area) => ({
+      id: area.id,
+      sourceRoot: normalizeProjectPath(area.sourceRoot),
+    })),
+  ].sort((left, right) => right.sourceRoot.length - left.sourceRoot.length);
   return {
-    areas: [
-      ...config.publicEntries.map((entry) => ({
-        id: entry.id,
-        sourceRoot: normalizeProjectPath(entry.sourceRoot),
-        publicEntries: [{
-          entryFile: normalizeProjectPath(entry.entryFile),
-          importPath: entry.importPath,
-        }, ...(entry.additionalEntries ?? []).map((additional) => ({
-          entryFile: normalizeProjectPath(additional.entryFile),
-          importPath: additional.importPath,
-        }))],
-      })),
-      ...config.privateAreas.map((area) => ({
-        id: area.id,
-        sourceRoot: normalizeProjectPath(area.sourceRoot),
-      })),
-    ].sort((left, right) => right.sourceRoot.length - left.sourceRoot.length),
+    areas,
+    areaOf: createAreaLookup(areas),
     strictSourceRoots: config.strictSourceRoots.map(normalizeProjectPath),
     allowedEdges: new Set(
       config.allowedEntryEdges.map(({ from, to }) => `${from}\0${to}`),
@@ -161,8 +164,8 @@ export function checkImportPolicy(
   const { sourcePath, targetPath, specifier, sourceIsTest, sourceIsE2e } = context;
   const sourceAppRoot = appSourceRoot(sourcePath);
   const targetAppRoot = appSourceRoot(targetPath);
-  const sourceArea = findArea(sourcePath, policy.areas);
-  const targetArea = findArea(targetPath, policy.areas);
+  const sourceArea = policy.areaOf(sourcePath);
+  const targetArea = policy.areaOf(targetPath);
   const testSupportEntry = policy.testSupportEntries.get(specifier);
 
   if (testSupportEntry) {
@@ -293,7 +296,26 @@ function denied(rule: ImportPolicyRuleId, detail: string): ImportPolicyVerdict {
   return { allowed: false, rule, detail };
 }
 
-export function findArea(file: string, areas: readonly PolicyArea[]): PolicyArea | undefined {
+export function createAreaLookup<T extends PolicyArea>(areas: readonly T[]) {
+  const roots = new Map<string, number>();
+  areas.forEach(({ sourceRoot }, index) => {
+    if (!roots.has(sourceRoot)) roots.set(sourceRoot, index);
+  });
+  const cache = new Map<string, T | undefined>();
+  return (file: string): T | undefined => {
+    if (cache.has(file)) return cache.get(file);
+    let first = roots.get(file);
+    for (let slash = file.indexOf('/'); slash >= 0; slash = file.indexOf('/', slash + 1)) {
+      const index = roots.get(file.slice(0, slash));
+      if (index !== undefined && (first === undefined || index < first)) first = index;
+    }
+    const area = first === undefined ? undefined : areas[first];
+    cache.set(file, area);
+    return area;
+  };
+}
+
+export function findArea<T extends PolicyArea>(file: string, areas: readonly T[]): T | undefined {
   return areas.find((area) => file === area.sourceRoot || file.startsWith(`${area.sourceRoot}/`));
 }
 

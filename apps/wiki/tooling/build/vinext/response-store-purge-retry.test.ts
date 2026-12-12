@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 /**
@@ -18,43 +18,76 @@ import { z } from 'zod';
  * from `CacheMetadata` can be refused, for every object or for one path. The
  * Durable Object and the entrypoints share this module, and with it the faults
  * and the edge model.
+ *
+ * The cases share one runtime, and each has its own namespace: a version ID,
+ * under which the store keeps its own metadata shard and R2 prefix, with its
+ * own faults and edge model. The store settles everything queued on a shard,
+ * so a shared shard would let one case settle another's refused work; a
+ * namespace keeps every case's queue its own, including the work a finished
+ * case's alarm or background revalidation sends later. Every edge request
+ * names its namespace: the store's binding calls carry it as their version ID,
+ * and `CacheMetadata` passes on the one in its own name.
  */
 const PROBE_WORKER = `
+import { exports } from 'cloudflare:workers';
 import { createWorkersResponseStore } from '@cloudflare/workers-response-store';
 
-const faults = {
-  r2WritesFail: false, r2FailingKeys: [], purge: 'accept', invalidate: 'accept', edgeAcceptsLeft: 0,
-  edgeDelayMs: 10, onEdgeRequest: undefined, loseTagPurgeAnswer: false, regenerateHeaders: {},
-};
-let edgeRequests = [];
-/** The edge model: each path's cached copy and the lowercase tags it carries. */
-const edgeCopies = new Map();
+const namespaces = new Map();
+/** The faults and the edge model's requests and copies of one namespace, created empty on first use. */
+function stateOf(namespace) {
+  let state = namespaces.get(namespace);
+  if (state === undefined) {
+    state = {
+      faults: {
+        r2WritesFail: false, r2FailingKeys: [], purge: 'accept', invalidate: 'accept', edgeAcceptsLeft: 0,
+        tagPurgeGate: undefined, loseTagPurgeAnswer: false, regenerateHeaders: {},
+      },
+      edgeRequests: [],
+      /** Each path's cached copy and the lowercase tags it carries. */
+      edgeCopies: new Map(),
+    };
+    namespaces.set(namespace, state);
+  }
+  return state;
+}
 
-const regenerate = async () => new Response('regenerated', { headers: faults.regenerateHeaders });
-const store = createWorkersResponseStore({ regenerate });
-const batchedStore = createWorkersResponseStore({ regenerate, purgeBatchWindow: 3600 });
+/** The store names its metadata shard \`<version ID>:<storage layout>\`. */
+const shardNamespace = (ctx) => ctx.id.name.split(':')[0];
+/** Edge requests from a binding without a namespace; every probe fails while there is one. */
+const unattributed = [];
+
+// The revalidator's arguments carry the namespace, which the probe adds when it stores a response.
+const regenerate = async ({ args: [namespace] }) => new Response('regenerated', { headers: stateOf(namespace).faults.regenerateHeaders });
+const { entrypoints } = createWorkersResponseStore({ regenerate });
+/**
+ * The binding invocation the store's facade opens, with the namespace as its version ID, as the
+ * Response Store service's client passes one.
+ */
+const storeOf = (namespace, purgeBatchWindow) => exports.ResponseStoreBinding({ props: { versionId: namespace, purgeBatchWindow } });
 
 const keyHashOf = async (path) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(path)))]
   .map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
-/** Accepts or refuses when sent, evicting at once, and answers after a delay so requests overlap. */
-function edgeUpdate(operation, { tags }) {
+/** Evict on acceptance, even when the test holds the acknowledgement. */
+async function edgeUpdate({ faults, edgeRequests, edgeCopies }, operation, { tags }) {
   const accepted = faults.edgeAcceptsLeft > 0 ? (faults.edgeAcceptsLeft -= 1, true) : faults[operation] === 'accept';
   edgeRequests.push({ operation, tags, accepted });
   if (accepted) {
     const purged = new Set(tags.map((tag) => tag.toLowerCase()));
     for (const [path, copyTags] of edgeCopies) if (copyTags.some((tag) => purged.has(tag))) edgeCopies.delete(path);
   }
-  faults.onEdgeRequest?.();
-  return new Promise((resolve) => {
-    setTimeout(() => resolve(accepted
-      ? { success: true, errors: [] }
-      : { success: false, errors: [{ code: 1134, message: 'rate limited' }] }), faults.edgeDelayMs);
-  });
+  if (faults.tagPurgeGate) {
+    faults.tagPurgeGate.sent.resolve();
+    await faults.tagPurgeGate.requeued.promise;
+  }
+  return accepted
+    ? { success: true, errors: [] }
+    : { success: false, errors: [{ code: 1134, message: 'rate limited' }] };
 }
 
-export class CacheMetadata extends store.entrypoints.CacheMetadata {
+export class CacheMetadata extends entrypoints.CacheMetadata {
   constructor(ctx, env) {
+    const { faults } = stateOf(shardNamespace(ctx));
     const bodies = new Proxy(env.CACHE_BODIES, {
       get(bucket, property) {
         if (property === 'put') return (key, ...rest) => faults.r2WritesFail || faults.r2FailingKeys.some((hash) => key.includes(hash))
@@ -65,6 +98,19 @@ export class CacheMetadata extends store.entrypoints.CacheMetadata {
       },
     });
     super(ctx, { ...env, CACHE_BODIES: bodies });
+  }
+
+  /** The binding the shard sends its edge purges through, which the shard's namespace names. */
+  getR2TombstoneEdgePurger() {
+    return this.ctx.exports.ResponseStoreBinding({ props: { versionId: shardNamespace(this.ctx) } });
+  }
+
+  // Settlement waits behind the in-flight purge. Release it only once the
+  // second purge has actually reserved the refilled revision on this shard.
+  async purgeMatching(options, ...args) {
+    const reservation = await super.purgeMatching(options, ...args);
+    if (options.pathPrefixes) stateOf(shardNamespace(this.ctx)).faults.tagPurgeGate?.requeued.resolve();
+    return reservation;
   }
 
   /** Records a migration as code this patch was not ported to would. */
@@ -101,20 +147,23 @@ export class CacheMetadata extends store.entrypoints.CacheMetadata {
   }
 }
 
-export class ResponseStoreBinding extends store.entrypoints.ResponseStoreBinding {
+export class ResponseStoreBinding extends entrypoints.ResponseStoreBinding {
   constructor(ctx, env) {
     super(ctx, env);
-    Object.defineProperty(ctx, 'cache', { configurable: true, value: {
-      purge: (request) => edgeUpdate('purge', request),
-      invalidate: (request) => edgeUpdate('invalidate', request),
-    } });
+    const namespace = ctx.props?.versionId;
+    const update = (operation) => (request) => {
+      if (namespace !== undefined) return edgeUpdate(stateOf(namespace), operation, request);
+      unattributed.push({ operation, tags: request.tags });
+      return Promise.resolve({ success: false, errors: [{ code: 0, message: 'no namespace' }] });
+    };
+    Object.defineProperty(ctx, 'cache', { configurable: true, value: { purge: update('purge'), invalidate: update('invalidate') } });
   }
 
   async fetch(request) {
     const response = await super.fetch(request);
     if (response.status === 200) {
       const tags = (response.headers.get('Cache-Tag') ?? '').split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean);
-      edgeCopies.set(new URL(request.url).pathname, tags);
+      stateOf(this.ctx.props.versionId).edgeCopies.set(new URL(request.url).pathname, tags);
     }
     return response;
   }
@@ -122,6 +171,7 @@ export class ResponseStoreBinding extends store.entrypoints.ResponseStoreBinding
   /** With \`loseTagPurgeAnswer\`, the edge accepts the next tag purge but its answer never arrives. */
   async purgeEdgeTags(tags) {
     const accepted = await super.purgeEdgeTags(tags);
+    const { faults } = stateOf(this.ctx.props?.versionId);
     if (accepted && faults.loseTagPurgeAnswer) {
       faults.loseTagPurgeAnswer = false;
       throw new Error('The tag purge answer was lost');
@@ -130,25 +180,37 @@ export class ResponseStoreBinding extends store.entrypoints.ResponseStoreBinding
   }
 }
 
-export const ResponseStoreRevalidator = store.entrypoints.ResponseStoreRevalidator;
+export const { ResponseStoreRevalidator } = entrypoints;
 
 const rejected = (error) => ({ rejected: true, name: error?.name });
 
-async function put({ path, tag, body = 'original', revalidator, cacheControl = 'public, max-age=3600', headers = {} }) {
+async function put(store, namespace, { path, tag, body = 'original', revalidator, cacheControl = 'public, max-age=3600', headers = {} }) {
   const stored = await store.put(new Request('https://probe.example' + path), new Response(body, {
     headers: { ...headers, 'Cache-Control': cacheControl, 'Cache-Tag': tag },
-  }), { revalidator });
+  }), { revalidator: revalidator && { ...revalidator, args: [namespace, ...revalidator.args] } });
   if (!stored.backingStoreUpdated) throw new Error('The response was not stored');
 }
 
-async function read(path) {
+async function read(store, path) {
   const response = await store.fetch(new Request('https://probe.example' + path));
-  await response.body?.cancel();
-  return { status: response.status, store: response.headers.get('X-Workers-Response-Store') };
+  return { status: response.status, store: response.headers.get('X-Workers-Response-Store'), body: await response.text() };
+}
+
+/** The R2 key of \`path\`'s active revision in \`namespace\`, listed with its custom metadata. */
+async function activeObject(env, namespace, path) {
+  const keyHash = await keyHashOf(path);
+  const { objects } = await env.CACHE_BODIES.list({ prefix: 'runtime-cache/' + namespace + '/', include: ['customMetadata'] });
+  return objects.find(({ key }) => key.endsWith('/' + keyHash + '/active'));
 }
 
 export default {
   async fetch(request, env) {
+    if (unattributed.length > 0) return new Response('Edge requests without a namespace: ' + JSON.stringify(unattributed), { status: 500 });
+    const namespace = request.headers.get('X-Probe-Namespace');
+    if (namespace === null || namespace.includes(':')) return new Response('A probe names its namespace', { status: 400 });
+    const state = stateOf(namespace);
+    const { faults } = state;
+    const store = storeOf(namespace);
     const url = new URL(request.url);
     const input = request.method === 'POST' ? await request.json() : {};
     switch (request.method + ' ' + url.pathname) {
@@ -166,29 +228,25 @@ export default {
         faults.regenerateHeaders = input.headers;
         return Response.json(null);
       case 'GET /edge-requests': {
-        const recorded = edgeRequests;
-        edgeRequests = [];
+        const recorded = state.edgeRequests;
+        state.edgeRequests = [];
         return Response.json(recorded);
       }
       case 'POST /edge-copies':
-        return Response.json(Object.fromEntries(input.paths.filter((path) => edgeCopies.has(path)).map((path) => [path, edgeCopies.get(path)])));
+        return Response.json(Object.fromEntries(input.paths.filter((path) => state.edgeCopies.has(path)).map((path) => [path, state.edgeCopies.get(path)])));
       case 'POST /put':
-        for (const path of input.paths) await put({ ...input, path });
+        for (const path of input.paths) await put(store, namespace, { ...input, path });
         return Response.json(null);
       case 'POST /put-each':
-        for (const response of input.responses) await put(response);
+        for (const response of input.responses) await put(store, namespace, response);
         return Response.json(null);
       case 'POST /r2-metadata-keys': {
-        const keyHash = await keyHashOf(input.path);
-        const { objects } = await env.CACHE_BODIES.list({ prefix: 'runtime-cache/', include: ['customMetadata'] });
-        const object = objects.find(({ key }) => key.endsWith('/' + keyHash + '/active'));
+        const object = await activeObject(env, namespace, input.path);
         return Response.json(Object.keys(object.customMetadata ?? {}).sort());
       }
       // Rewrites a stored revision's R2 object as one written before revisions stored their edge tags.
       case 'POST /forget-r2-edge-tags': {
-        const keyHash = await keyHashOf(input.path);
-        const { objects } = await env.CACHE_BODIES.list({ prefix: 'runtime-cache/' });
-        const key = objects.map((object) => object.key).find((name) => name.endsWith('/' + keyHash + '/active'));
+        const { key } = await activeObject(env, namespace, input.path);
         const object = await env.CACHE_BODIES.get(key);
         const { daoyuanEdgeTags, ...customMetadata } = object.customMetadata;
         if (daoyuanEdgeTags === undefined) throw new Error('The revision stored no edge tags to forget');
@@ -196,30 +254,31 @@ export default {
         return Response.json(null);
       }
       case 'POST /batched-invalidate':
-        return Response.json(await batchedStore.invalidate({ tags: input.tags }));
+        return Response.json(await storeOf(namespace, 3600).invalidate({ tags: input.tags }));
       case 'POST /batched-purge':
-        return Response.json(await batchedStore.purge(input.scope));
+        return Response.json(await storeOf(namespace, 3600).purge(input.scope));
       case 'POST /purge':
         return Response.json(await Promise.all(input.scopes.map((scope) => store.purge(scope).catch(rejected))));
       // While the tag purge's edge request is in flight, stores \`path\` again, reads it, and purges it by path.
       case 'POST /purge-requeued-in-flight': {
-        let sent;
-        const inFlight = new Promise((resolve) => { sent = resolve; });
-        faults.edgeDelayMs = 300;
-        faults.onEdgeRequest = sent;
+        const gate = { sent: Promise.withResolvers(), requeued: Promise.withResolvers() };
+        faults.tagPurgeGate = gate;
         const tagPurge = store.purge({ tags: input.tags }).catch(rejected);
-        await inFlight;
-        faults.onEdgeRequest = undefined;
-        faults.edgeDelayMs = 10;
-        await put({ path: input.path, tag: input.tag, body: 'refilled' });
-        await read(input.path);
-        const pathPurge = store.purge({ pathPrefixes: [input.path] }).catch(rejected);
-        return Response.json(await Promise.all([tagPurge, pathPurge]));
+        try {
+          await gate.sent.promise;
+          await put(store, namespace, { path: input.path, tag: input.tag, body: 'refilled' });
+          await read(store, input.path);
+          const pathPurge = store.purge({ pathPrefixes: [input.path] }).catch(rejected);
+          return Response.json(await Promise.all([tagPurge, pathPurge]));
+        } finally {
+          gate.requeued.resolve();
+          faults.tagPurgeGate = undefined;
+        }
       }
       case 'POST /invalidate':
         return Response.json(await store.invalidate({ tags: input.tags, expire: input.expire }).catch(rejected));
       case 'POST /read':
-        return Response.json(await Promise.all(input.paths.map(read)));
+        return Response.json(await Promise.all(input.paths.map((path) => read(store, path))));
       default:
         return new Response(null, { status: 404 });
     }
@@ -230,14 +289,20 @@ export default {
 const mutationSchema = z.object({ backingStoreUpdated: z.boolean(), edgePurgeAccepted: z.boolean() });
 const outcomeSchema = z.union([mutationSchema, z.object({ rejected: z.literal(true), name: z.string() })]);
 const edgeRequestsSchema = z.array(z.object({ operation: z.enum(['purge', 'invalidate']), tags: z.array(z.string()), accepted: z.boolean() }));
-const readsSchema = z.array(z.object({ status: z.number(), store: z.string().nullable() }));
+const readsSchema = z.array(z.object({ status: z.number(), store: z.string().nullable(), body: z.string() }));
 
 type EdgeRequests = z.infer<typeof edgeRequestsSchema>;
 
 const fromProjectRoot = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
 
 let bundle: string;
+/** The runtime the cases share; the restart cases start their own. */
+let shared: Miniflare;
+/** The runtime the running case probes. */
 let runtime: Miniflare;
+/** The running case's namespace, which no other case uses. */
+let namespace: string;
+let cases = 0;
 
 beforeAll(async () => {
   const output = await build({
@@ -250,12 +315,19 @@ beforeAll(async () => {
     },
   });
   bundle = output.outputFiles[0]!.text;
+  shared = new Miniflare(runtimeOptions());
+  await shared.ready;
 }, 60_000);
 
-// Settlement covers everything queued on the store's shard, so each test starts empty.
-beforeEach(async () => {
-  runtime = new Miniflare(runtimeOptions());
-  await runtime.ready;
+afterAll(async () => {
+  await shared?.dispose();
+});
+
+// Settlement covers everything queued on the store's shard, so each case starts in a namespace of its own.
+beforeEach(() => {
+  runtime = shared;
+  cases += 1;
+  namespace = `case-${cases}`;
 });
 
 /** A restart with the same options keeps the store's Durable Object and R2 data. */
@@ -286,23 +358,28 @@ function runtimeOptions(): ConstructorParameters<typeof Miniflare>[0] {
   };
 }
 
-afterEach(async () => {
-  await runtime.dispose();
-});
+/**
+ * workerd closes a keep-alive connection 5 s after the last request on it arrived, counted on an
+ * event-loop clock that the Durable Object and R2 work of a request does not advance. A request
+ * that runs past 5 s, as the 401-response ones do on a busy CI runner, therefore has its
+ * connection closed as soon as it is answered, and the next probe reused on it fails with
+ * "other side closed". Each probe opens its own connection.
+ */
+const probeHeaders = () => ({ 'Connection': 'close', 'X-Probe-Namespace': namespace });
 
 async function probe(path: string, body?: unknown): Promise<unknown> {
   const response = await runtime.dispatchFetch(
     `http://probe${path}`,
-    body === undefined ? undefined : { method: 'POST', body: JSON.stringify(body) },
+    body === undefined ? { headers: probeHeaders() } : { method: 'POST', headers: probeHeaders(), body: JSON.stringify(body) },
   );
   if (!response.ok) throw new Error(`The probe answered ${response.status} for ${path}: ${await response.text()}`);
   return response.json();
 }
 
+/** The store's one metadata shard for a version ID, named for it and the store's storage layout. */
 async function metadataShard() {
-  const [id] = await runtime.listDurableObjectIds('CacheMetadata');
-  const namespace = await runtime.getDurableObjectNamespace('CACHE_METADATA');
-  return namespace.get(namespace.idFromString(id!)) as unknown as {
+  const shards = await runtime.getDurableObjectNamespace('CACHE_METADATA');
+  return shards.get(shards.idFromName(`${namespace}:r2-v2`)) as unknown as {
     retryPendingTombstones(): Promise<boolean>;
     forgetDurableEdgeTags(cacheKey: string): Promise<void>;
     durableEdgeTagsRevision(cacheKey: string): Promise<number | null>;
@@ -329,8 +406,8 @@ const batchedPurge = async (scope: PurgeScope) => outcomeSchema.parse(await prob
 const invalidate = async (tags: string[], expire: number) => outcomeSchema.parse(await probe('/invalidate', { tags, expire }));
 const takeEdgeRequests = async () => edgeRequestsSchema.parse(await probe('/edge-requests'));
 /** The distinct `status store` answers for reads of `paths`. */
-const servedAs = async (paths: readonly string[]) =>
-  new Set(readsSchema.parse(await probe('/read', { paths })).map(({ status, store }) => `${status} ${store}`));
+const read = async (paths: readonly string[]) => readsSchema.parse(await probe('/read', { paths }));
+const servedAs = async (paths: readonly string[]) => new Set((await read(paths)).map(({ status, store }) => `${status} ${store}`));
 
 /** The edge model's copies among `paths`, with the lowercase tags each carries. */
 const edgeCopies = async (paths: readonly string[]) =>
@@ -531,11 +608,13 @@ describe('Workers Response Store purges by its own tags at the edge', () => {
 
   it('purges copies a regeneration filled by its own tag', async () => {
     const paths = pagePaths('lore', 2);
-    await probe('/put', { tag: 'lore', paths, body: 'original', revalidator: { id: 'page', args: [] }, cacheControl: 'public, max-age=1' });
+    // Stored already as old as its max-age (`Age` counts on the store's own clock), without
+    // stale-while-revalidate, so the first read regenerates and serves the new revision.
+    await probe('/put', {
+      tag: 'lore', paths, body: 'original', revalidator: { id: 'page', args: [] }, cacheControl: 'public, max-age=1', headers: { Age: '1' },
+    });
     await probe('/regenerate-headers', { headers: { 'Cache-Control': 'public, max-age=3600', 'Cache-Tag': 'lore' } });
-    // Past max-age without stale-while-revalidate, a read regenerates and serves the new revision.
-    await new Promise((resolve) => setTimeout(resolve, 1_100));
-    expect(await servedAs(paths)).toEqual(new Set(['200 BLOB-FRESH']));
+    expect(await read(paths)).toEqual(paths.map(() => ({ status: 200, store: 'BLOB-FRESH', body: 'regenerated' })));
     expect(Object.values(await edgeCopies(paths))).toEqual(paths.map(() => expect.arrayContaining(['lore'])));
     expect(await purge(['lore'])).toEqual([acknowledged(true)]);
     expect(await takeEdgeRequests()).toEqual([tagPurge(['lore'])]);
@@ -744,6 +823,16 @@ describe('Workers Response Store purges by its own tags at the edge', () => {
 // The patch keeps its schema out of upstream's numbered migrations. An object that another build
 // migrated could mean anything to this one, so it must refuse to start (#123).
 describe('Workers Response Store patch migrations', () => {
+  // Each case restarts its runtime, which resets the module state of every namespace, so it starts its own.
+  beforeEach(async () => {
+    runtime = new Miniflare(runtimeOptions());
+    await runtime.ready;
+  });
+
+  afterEach(async () => {
+    await runtime.dispose();
+  });
+
   it.each([
     { name: 'a newer upstream migration', migration: { upstream: 11 }, message: /newer than the DaoYuan patch's base 10/ },
     { name: 'an unknown patch migration', migration: { patch: 'edge-tag-purge-2' }, message: /does not know: edge-tag-purge-2/ },

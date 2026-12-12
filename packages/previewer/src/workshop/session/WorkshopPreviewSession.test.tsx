@@ -1,3 +1,4 @@
+import { tavernApplyResponseFor } from '../../../testing/tavern-apply';
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
@@ -7,15 +8,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { WorkshopTavernApplyController } from './tavern-apply-controller';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+
+/** Each test's virtual clock; the preview boundary runs its deadlines on it. */
+const clock = installEffectTestClock();
 const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: ToastProvider });
 
 const observability = vi.hoisted(() => ({
   reportWorkshopClientFailure: vi.fn(),
   reportWorkshopClientWatermark: vi.fn(),
+  workshopClientFailureHandle: vi.fn(() => ({ failureId: null, occurredAt: 0, upload: async () => 'unavailable' as const })),
 }));
 
 const privateArtifacts = vi.hoisted(() => ({
   download: vi.fn<WorkshopPrivateArtifactClient['download']>(),
+  /** The options each artifact client was created with. */
+  clientOptions: [] as unknown[],
 }));
 
 const tavernBridge = vi.hoisted(() => {
@@ -55,6 +65,7 @@ const tavernBridge = vi.hoisted(() => {
     cancelPrepared: vi.fn<WorkshopTavernBridgeClient['cancelPrepared']>(
       async () => undefined,
     ),
+    subscribeCancellations: vi.fn(() => () => undefined),
     subscribeMutationTerminals: vi.fn<WorkshopTavernBridgeClient['subscribeMutationTerminals']>(
       (listener) => {
         terminalListeners.add(listener);
@@ -89,12 +100,18 @@ const tavernBridge = vi.hoisted(() => {
 vi.mock('@daoyuan/workshop-observability/browser-reporter', () => observability);
 vi.mock(
   '@daoyuan/previewer/workshop/client/private-artifact-fetch',
-  async (importOriginal) => ({
-    ...(await importOriginal()),
-    createWorkshopPrivateArtifactClient: () => Object.freeze({
-      download: privateArtifacts.download,
-    }),
-  }),
+  async (importOriginal) => {
+    const original = await importOriginal<typeof import('@daoyuan/previewer/workshop/client/private-artifact-fetch')>();
+    return {
+      ...original,
+      createWorkshopPrivateArtifactClient: (
+        options: Parameters<typeof original.createWorkshopPrivateArtifactClient>[0],
+      ) => {
+        privateArtifacts.clientOptions.push(options);
+        return Object.freeze({ download: privateArtifacts.download });
+      },
+    };
+  },
 );
 vi.mock('@daoyuan/previewer/workshop/client/tavern-bridge', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -442,12 +459,14 @@ function boundary(
   artifactAuthorization?: ComponentProps<typeof WorkshopPreviewSessionBoundary>['artifactAuthorization'],
 ) {
   return (
-    <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-      artifactAuthorization={artifactAuthorization}
-      createSession={createSession}
-    >
-      {children}
-    </WorkshopPreviewSessionBoundary>
+    <clock.Provider>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
+        artifactAuthorization={artifactAuthorization}
+        createSession={createSession}
+      >
+        {children}
+      </WorkshopPreviewSessionBoundary>
+    </clock.Provider>
   );
 }
 
@@ -500,39 +519,7 @@ function startApplyFlow(): Promise<ApplyOutcome> {
 }
 
 function tavernApplyPlan() {
-  return {
-    source: 'daoyuan-workshop-tavern-apply-worker' as const,
-    type: 'apply-plan' as const,
-    requestId: 'request-test',
-    sessionRevision: 1,
-    plan: {
-      kind: 'source-target' as const,
-      snapshotId: 'snapshot-test',
-      registry: {
-        trustDomain: 'preview' as const,
-        generation: '1',
-        indexSha256: 'a'.repeat(64),
-      },
-      evidence: [],
-      source: {
-        componentSelection: null,
-        packages: [],
-        cardRegexes: [],
-        primaryWorldbooks: [],
-      },
-      target: {
-        componentSelection: {
-          coreVersion: '5.2.0',
-          cardManifestHash: `sha256:${'f'.repeat(64)}`,
-          selectedComponentIds: [],
-        },
-        packages: [],
-        cardRegexes: [],
-        primaryWorldbooks: [],
-      },
-    },
-    releaseDocuments: [],
-  };
+  return tavernApplyResponseFor({ requestId: 'request-test', sessionRevision: 1, snapshotId: 'snapshot-test' });
 }
 
 function tavernApplyDraft() {
@@ -543,20 +530,6 @@ function tavernApplyDraft() {
       indexBytes: new Uint8Array([10, 11]),
     },
   };
-}
-
-function deferredGate(): Readonly<{
-  promise: Promise<void>;
-  resolve(): void;
-  reject(error: unknown): void;
-}> {
-  let resolve!: () => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<void>((settle, fail) => {
-    resolve = settle;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
 }
 
 function deferred<T>(): Readonly<{ promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void }> {
@@ -1728,7 +1701,7 @@ describe('Workshop preview artifact downloads', () => {
 
   it('downloads artifacts concurrently within the bounded pool and keeps evidence order', async () => {
     const releaseCount = 6;
-    const gates = Array.from({ length: releaseCount }, () => deferredGate());
+    const gates = Array.from({ length: releaseCount }, () => deferred<void>());
     let inFlight = 0;
     let peakInFlight = 0;
     privateArtifacts.download.mockImplementation(async (input) => {
@@ -1768,7 +1741,7 @@ describe('Workshop preview artifact downloads', () => {
   });
 
   it('aborts in-flight artifact downloads when one download fails', async () => {
-    const gates = Array.from({ length: 4 }, () => deferredGate());
+    const gates = Array.from({ length: 4 }, () => deferred<void>());
     const inFlightSignals: Array<AbortSignal | undefined> = [];
     privateArtifacts.download.mockImplementation(async (input) => {
       const index = Number(input.release.packageId.split('-').pop());
@@ -1803,7 +1776,6 @@ describe('Workshop preview artifact downloads', () => {
   ] as const)(
     'cancels stalled %s and reports its phase when preparation times out',
     async (stage) => {
-      vi.useFakeTimers();
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       let enteredStage = false;
       const stall = () => {
@@ -1835,14 +1807,14 @@ describe('Workshop preview artifact downloads', () => {
           outcome = startApplyFlow();
           await vi.waitFor(() => expect(enteredStage).toBe(true));
         });
-        await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+        await clock.advance(120_000);
         expect(preview().tavern.operation.status).toBe('preparing');
         expect(tavernBridge.client.cancelPrepared).not.toHaveBeenCalled();
         if (stage === 'artifact-download') {
           expect(inFlightSignals.length).toBeGreaterThan(1);
           for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
         }
-        await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+        await clock.advance(120_000);
         expect(await settle(outcome)).toBe('prepare-failed');
         expect(preview().tavern.operation.status).toBe('failed');
         expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
@@ -1858,10 +1830,43 @@ describe('Workshop preview artifact downloads', () => {
         }
       } finally {
         consoleError.mockRestore();
-        vi.useRealTimers();
       }
     },
   );
+
+  it('runs the artifact download deadline on the session clock', async () => {
+    privateArtifacts.clientOptions.length = 0;
+    privateArtifacts.download.mockImplementation(async (input) => ({
+      release: input.release,
+      releaseDocumentBytes: Uint8Array.from(input.releaseDocumentBytes),
+      artifactBytes: new Uint8Array([1]),
+    }));
+    renderTavernPreview({ createTavernApplyPlan: async () => tavernArtifactApplyDraft() }, artifactAuthorization());
+    await act(async () => { await startApplyFlow(); });
+    expect(privateArtifacts.clientOptions).toHaveLength(1);
+    const controllerOptions = privateArtifacts.clientOptions[0] as Parameters<typeof import('@daoyuan/previewer/workshop/client/private-artifact-fetch').createWorkshopPrivateArtifactClient>[0];
+
+    // The controller's own options, with a capability read that never answers.
+    const { createWorkshopPrivateArtifactClient: createReal } = await vi.importActual<
+      typeof import('@daoyuan/previewer/workshop/client/private-artifact-fetch')
+    >('@daoyuan/previewer/workshop/client/private-artifact-fetch');
+    const client = createReal({ ...controllerOptions, fetchCapability: () => new Promise<Response>(() => undefined) });
+    const releaseDocumentBytes = new Uint8Array([1, 2, 3]);
+    const digest = await digestSha256Hex(releaseDocumentBytes);
+    const download = client.download({
+      release: {
+        packageId: 'mod:publisher.example-0',
+        version: '1.0.0',
+        artifact: { sha256: '00'.repeat(32), byteLength: 1, mediaType: 'application/vnd.daoyuan.dymod+zip' },
+        releaseDocumentSha256: digest,
+      },
+      releaseDocumentBytes,
+    });
+    const failed = expect(download).rejects.toBeInstanceOf(WorkshopPrivateArtifactReadError);
+
+    await clock.advance(await clock.nextWakeUp());
+    await failed;
+  });
 
   it('silently supersedes stalled preparation when another preview action starts', async () => {
     let stalledSignal: AbortSignal | undefined;
@@ -2028,13 +2033,19 @@ describe('Workshop preview package migration', () => {
 
     run((actions) => actions.captureTavernSnapshot());
     await waitFor(() => expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce());
-    const outcome = startMigration();
-    // Migration reaches its card read while the first read is still pending.
-    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
-    await act(async () => capture.resolve({ snapshotId: 'snapshot-test', snapshotBytes: new Uint8Array([1]) }));
+    const cardReads = vi.spyOn(WorkshopTavernApplyController.prototype, 'captureCurrent');
+    try {
+      const outcome = startMigration();
+      // Migration asks for the current card while the first read is still pending.
+      await waitFor(() => expect(cardReads).toHaveBeenCalledOnce());
+      await act(async () => capture.resolve({ snapshotId: 'snapshot-test', snapshotBytes: new Uint8Array([1]) }));
 
-    expect(await settle(outcome)).toEqual({ status: 'completed', added: ['One', 'Two'], failed: [] });
-    expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
+      expect(await settle(outcome)).toEqual({ status: 'completed', added: ['One', 'Two'], failed: [] });
+      // It joined that read: the Tavern was read once for both callers.
+      expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
+    } finally {
+      cardReads.mockRestore();
+    }
   });
 
   it('keeps existing pins and requests only missing migration packages', async () => {

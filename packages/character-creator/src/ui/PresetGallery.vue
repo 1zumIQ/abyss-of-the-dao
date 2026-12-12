@@ -17,10 +17,15 @@ const scope = ref<'complete' | 'partial'>('complete');
 const search = ref('');
 const expanded = ref(new Set<string>());
 const all = computed(() => props.state.directory?.data.presets ?? []);
-const filtered = computed(() => all.value.filter((preset) => {
+/** Each preset's searched text, lowercased once per directory rather than per keystroke. */
+const searchTexts = computed(() => new Map(all.value.map((preset) => {
   const source = props.state.directory?.data.sources[preset.source];
-  return preset.scope === scope.value && `${preset.displayName} ${summarizeValue(preset.values.protagonist)} ${(preset.values.companions ?? []).map(summarizeValue).join(' ')} ${source?.displayName ?? ''} ${source?.packageId ?? ''}`.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase());
-}));
+  return [preset, `${preset.displayName} ${summarizeValue(preset.values.protagonist)} ${(preset.values.companions ?? []).map(summarizeValue).join(' ')} ${preset.scope === 'partial' && preset.values.companion ? summarizeValue(preset.values.companion) : ''} ${source?.displayName ?? ''} ${source?.packageId ?? ''}`.toLocaleLowerCase()] as const;
+})));
+const filtered = computed(() => {
+  const query = search.value.trim().toLocaleLowerCase();
+  return all.value.filter((preset) => preset.scope === scope.value && searchTexts.value.get(preset)!.includes(query));
+});
 const { visible, remaining, size, more } = usePaged(filtered, [search, scope], 20);
 function toggle(key: string) { const next = new Set(expanded.value); if (next.has(key)) next.delete(key); else next.add(key); expanded.value = next; }
 function identityOf(preset: OpeningPresetData) {
@@ -40,12 +45,13 @@ function summaryOf(preset: OpeningPresetData) {
   >
     <div class="cc-gallery__tools">
       <div
-        class="cc-segmented"
+        class="c-segmented c-segmented--fill"
         role="group"
         :aria-label="ccText('Preset type')"
       >
         <button
           type="button"
+          class="c-segmented__item"
           :aria-pressed="scope === 'complete'"
           @click="scope = 'complete'"
         >
@@ -53,6 +59,7 @@ function summaryOf(preset: OpeningPresetData) {
         </button>
         <button
           type="button"
+          class="c-segmented__item"
           :aria-pressed="scope === 'partial'"
           @click="scope = 'partial'"
         >

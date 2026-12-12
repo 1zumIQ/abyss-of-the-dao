@@ -3,8 +3,9 @@ import {
   workshopAuthoringErrorCodeSchema,
   workshopAuthoringErrorPresentation,
 } from '@daoyuan/editor/domain/contracts';
-import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import { reportWorkshopClientFailure, type WorkshopClientFailureContext } from '@daoyuan/workshop-observability/browser-reporter';
 import { z } from 'zod';
+import { readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 import {
@@ -16,6 +17,7 @@ import {
   WorkshopAuthoringApiError,
   DraftMutationRequestError,
   DraftRevisionConflictError,
+  recordAuthoringRequestFailure,
 } from '../failures';
 export {
   WorkshopAuthoringApiError,
@@ -84,6 +86,8 @@ async function requestDecodedData<Value>(
   init?: RequestInit,
   acceptedOutcomeStatuses: readonly number[] = [],
 ): Promise<Value> {
+  // The response's Ray ID locates its Worker invocation even without a failure record.
+  let requestId: string | null = null;
   try {
     const mutating = Boolean(init?.method && init.method !== 'GET');
     let response: Response;
@@ -108,6 +112,7 @@ async function requestDecodedData<Value>(
       throw new DraftMutationRequestError("The network connection was interrupted. Confirming the save result.", true, undefined, undefined, { cause });
     }
     const failureId = readWorkshopFailureId(response.headers);
+    requestId = readRayIdHeader(response.headers);
     let body: unknown;
     try {
       body = await response.json();
@@ -188,11 +193,19 @@ async function requestDecodedData<Value>(
     }
     throw new DraftMutationRequestError("The server returned incompatible Workshop data", true, failureId, null, { cause: parsed.error }, response.status, 'result');
   } catch (error) {
-    if (error instanceof DraftMutationRequestError
-      || (error instanceof WorkshopDataError && (error.kind !== 'http' || (error.status ?? 0) >= 500))
-      || (error instanceof WorkshopAuthoringApiError && error.status >= 500)) {
-      reportWorkshopClientFailure(error, { subsystem: 'authoring', operation: 'authoring_request',
-        ...(error.failureId === null ? {} : { failureId: error.failureId }) }, { logToConsole: false });
+    if (error instanceof DraftMutationRequestError || error instanceof WorkshopDataError
+      || error instanceof WorkshopAuthoringApiError || error instanceof DraftRevisionConflictError) {
+      const report: WorkshopClientFailureContext = { subsystem: 'authoring', operation: 'authoring_request',
+        endpoint: pathname,
+        ...(requestId === null ? {} : { requestId }),
+        ...(error.failureId === null ? {} : { failureId: error.failureId }) };
+      // A surface that shows this failure sends it under the same context.
+      recordAuthoringRequestFailure(error, report);
+      if (error instanceof DraftMutationRequestError
+        || (error instanceof WorkshopDataError && (error.kind !== 'http' || (error.status ?? 0) >= 500))
+        || (error instanceof WorkshopAuthoringApiError && error.status >= 500)) {
+        reportWorkshopClientFailure(error, report, { logToConsole: false });
+      }
     }
     throw error;
   }

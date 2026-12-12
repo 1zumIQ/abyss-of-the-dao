@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { createHash } from 'node:crypto';
 
 import type { PublicationArtifactContent } from '@daoyuan/publication/server/verified-build-content';
@@ -45,10 +45,6 @@ function fail(): never {
   throw new RegistryReleaseDocumentProjectionError();
 }
 
-function equalCanonical(left: unknown, right: unknown): boolean {
-  const digest = (value: unknown) => createHash('sha256').update(requireCanonicalJson(value)).digest('hex');
-  return digest(left) === digest(right);
-}
 
 function parseVerifiedArtifact(
   input: PublicationFinalizationRead['artifact'],
@@ -164,12 +160,12 @@ function requireFrozenPublicationFacts(
   const manifest = build.signedManifest.manifest.payload;
   if (artifact.object.sha256 !== build.artifact.sha256
     || artifact.object.byteLength !== build.artifact.byteLength
-    || !equalCanonical(content.package, manifest.package)
-    || !equalCanonical(content.dependencies, manifest.dependencies)
-    || !equalCanonical(content.conflicts, manifest.conflicts)
-    || !equalCanonical(content.ordering, normalizeWorkshopEntryOrdering({ ...manifest.ordering,
+    || !canonicalJsonEquals(content.package, manifest.package)
+    || !canonicalJsonEquals(content.dependencies, manifest.dependencies)
+    || !canonicalJsonEquals(content.conflicts, manifest.conflicts)
+    || !canonicalJsonEquals(content.ordering, normalizeWorkshopEntryOrdering({ ...manifest.ordering,
       openingPresetOrder: 'openingPresetOrder' in manifest.ordering ? manifest.ordering.openingPresetOrder : [] }))
-    || !equalCanonical(content.openingPresets, 'openingPresets' in manifest ? manifest.openingPresets : {})
+    || !canonicalJsonEquals(content.openingPresets, 'openingPresets' in manifest ? manifest.openingPresets : {})
     || !exactSet(Object.keys(content.entries), Object.keys(manifest.entries))) return fail();
   for (const [entryId, entry] of Object.entries(content.entries)) {
     const signed = manifest.entries[entryId];

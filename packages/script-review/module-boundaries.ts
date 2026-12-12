@@ -45,10 +45,13 @@ export default {
     // attempt persistence and report store.
     'script-review.agent': [
       'agent-runtime.attempt-agent',
+      // The gateway classifier's budget runs on an injected Effect runner's clock.
+      'effect-kit.run',
       'agent-runtime.model-access',
       'agent-runtime.prompt-deadline',
       'agent-runtime.sandbox',
       'agent-runtime.workspace',
+      'monitoring.invocation',
       'script-review.domain',
       'script-review.server',
       'script-review.workflow',
@@ -66,20 +69,24 @@ export default {
       'database.workshop.schema',
       'domain.entry-content.facts',
       'domain.submission',
+      // Report deletes run under an Effect deadline on an injected runner's clock.
+      'effect-kit.run',
       'script-review.domain',
       // Analysis views and retries are gated by the actor's Script Review capability.
       'workshop-governance.identity.domain',
       'workshop-governance.identity.server',
     ],
-    // Report prose goes through Registry's safe Markdown, as Review's script details do.
+    // Report prose goes through Release Presentation's safe Markdown, as Review's script details do.
     // The analysis section loads through the Workshop data plane and sends
     // retries through its mutation client and high-risk confirmation.
     'script-review.ui': [
       // The report names the Agent model by the shared model identity.
       'agent-runtime.settings',
+      // The analysis view polls in a scoped Effect on the injected runner's clock.
+      'effect-kit.react',
       'i18n.core',
       'i18n.react',
-      'registry.ui',
+      'release-presentation.ui',
       'script-review.domain',
       'ui.badge',
       'ui.button',
@@ -93,6 +100,8 @@ export default {
       'ui.tooltip',
       'workshop-client.data',
       'workshop-client.shell',
+      // A recorded analysis failure copies the canonical Workshop failure report.
+      'workshop-observability.failure',
     ],
     'script-review.workflow': [
       // The Agent stage holds its gated conversation through the shared runner and retry schedule,

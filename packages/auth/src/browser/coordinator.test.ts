@@ -1,25 +1,25 @@
-import { describe, expect, it, vi } from 'vitest';
+import * as Clock from 'effect/Clock';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 import { AuthFlowCoordinator } from './coordinator';
 
+const runners: TestRunner[] = [];
+
+afterEach(async () => {
+  for (const test of runners.splice(0)) await test.dispose();
+});
+
 function createHarness() {
-  let now = 1_000;
-  const timers = new Map<number, { callback: () => void; at: number }>();
-  let nextTimer = 0;
+  const test = makeTestRunner();
+  runners.push(test);
   const states: string[] = [];
   const terminals: unknown[] = [];
+  const now = () => test.runner.runSync(Clock.currentTimeMillis);
   const coordinator = new AuthFlowCoordinator<string>({
-    clock: {
-      now: () => now,
-      setTimeout(callback, delayMs) {
-        const id = ++nextTimer;
-        timers.set(id, { callback, at: now + delayMs });
-        return id;
-      },
-      clearTimeout(timer) {
-        timers.delete(timer as number);
-      },
-    },
+    clock: { now },
+    runner: test.runner,
     onState: (generation, phase) => states.push(`${generation}:${phase}`),
     onTerminal: (generation, terminal) => terminals.push({ generation, terminal }),
   });
@@ -27,15 +27,8 @@ function createHarness() {
     coordinator,
     states,
     terminals,
-    advanceTo(value: number) {
-      now = value;
-      for (const [id, timer] of [...timers]) {
-        if (timer.at <= now) {
-          timers.delete(id);
-          timer.callback();
-        }
-      }
-    },
+    now,
+    advance: (ms: number) => test.advance(ms),
   };
 }
 
@@ -60,7 +53,7 @@ describe('AuthFlowCoordinator', () => {
     ]);
   });
 
-  it('fails and clears the generation before deadline callbacks can arrive late', () => {
+  it('fails and clears the generation before deadline callbacks can arrive late', async () => {
     const harness = createHarness();
     const handle = harness.coordinator.begin('waiting-result');
     const failure = {
@@ -68,9 +61,11 @@ describe('AuthFlowCoordinator', () => {
       stage: 'result-poll',
       reason: 'deadline-exceeded',
     } as const;
-    expect(handle.setDeadline(1_500, failure)).toBe(true);
+    expect(handle.setDeadline(harness.now() + 500, failure)).toBe(true);
 
-    harness.advanceTo(1_500);
+    await harness.advance(499);
+    expect(harness.terminals).toEqual([]);
+    await harness.advance(1);
 
     expect(handle.signal.aborted).toBe(true);
     expect(handle.complete('late opener result')).toBe(false);
@@ -78,6 +73,21 @@ describe('AuthFlowCoordinator', () => {
       { generation: 1, terminal: { kind: 'failed', failure } },
     ]);
     expect(harness.states.at(-1)).toBe('1:failed');
+  });
+
+  it('keeps a replaced flow\'s deadline from failing the flow that replaced it', async () => {
+    const harness = createHarness();
+    const failure = { kind: 'retryable', stage: 'result-poll', reason: 'deadline-exceeded' } as const;
+    const first = harness.coordinator.begin('waiting-result');
+    first.setDeadline(harness.now() + 500, failure);
+    const second = harness.coordinator.begin('waiting-result');
+
+    await harness.advance(10_000);
+
+    expect(second.isActive()).toBe(true);
+    expect(harness.terminals).toEqual([
+      { generation: 1, terminal: { kind: 'cancelled', reason: 'replaced' } },
+    ]);
   });
 
   it('treats explicit dismissal as control flow rather than a network failure', () => {

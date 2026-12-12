@@ -1,6 +1,9 @@
 import 'server-only';
 
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
+import { readInvocationFacts, type InvocationFacts } from '@daoyuan/monitoring/invocation';
 import { parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
 import { isFrameworkControlFlow, traceOperation } from '@daoyuan/monitoring/tracing';
 
@@ -47,6 +50,64 @@ export function readFailurePhase(error: unknown): FailurePhase | undefined {
   return recordedPhase(error)?.diagnostic;
 }
 
+/**
+ * The deepest known stage of a failure: the phase its owner recorded with
+ * `runFailurePhase`, or else the innermost Effect span it left Effect with
+ * (`Effect.fn('<owner>.<operation>')`). Undefined when neither is known.
+ */
+export function readFailureStage(error: unknown): string | undefined {
+  const phase = readFailurePhase(error)?.phase;
+  if (phase !== undefined) return phase;
+  for (const cause of errorChain(error)) {
+    const spans = readFailureSpans(cause);
+    if (spans.length > 0) return spans[0];
+  }
+  return undefined;
+}
+
+/**
+ * The operation an Effect failure ran under: the outermost span it left
+ * Effect with. An owner that names its operation passes that instead.
+ */
+export function readFailureOperation(error: unknown): string | undefined {
+  for (const cause of errorChain(error)) {
+    const spans = readFailureSpans(cause);
+    if (spans.length > 0) return spans.at(-1);
+  }
+  return undefined;
+}
+
+/**
+ * Whether a failure was declared in an Effect's error channel (`failure`) or
+ * was not (`defect`: a thrown exception, an unmapped rejection, `Effect.die`).
+ * Only failures that left Effect through the reporting bridge carry it.
+ */
+export type FailureKind = 'failure' | 'defect';
+
+type RecordedRun = Readonly<{ kind: FailureKind; related: readonly unknown[] }>;
+const runSymbol = Symbol.for('daoyuan.monitoring.failure-run');
+type RunGlobal = typeof globalThis & { [runSymbol]?: WeakMap<object, RecordedRun> };
+
+function runs(): WeakMap<object, RecordedRun> {
+  return (globalThis as RunGlobal)[runSymbol] ??= new WeakMap();
+}
+
+/**
+ * Keeps what an Effect run knew about the failure it raised: whether it was
+ * declared, and the run's other failures (a finalizer that failed too, a
+ * parallel branch), which the failure's record then carries as `related`
+ * instead of losing them. The first record for an error wins.
+ */
+export function recordFailureRun(error: unknown, kind: FailureKind, related: readonly unknown[] = []): void {
+  if (!isObject(error) || runs().has(error)) return;
+  runs().set(error, Object.freeze({ kind, related: Object.freeze([...related]) }));
+}
+
+/** Declared failure or defect, for an error that left Effect through the reporting bridge. */
+export function readFailureKind(error: unknown): FailureKind | undefined {
+  return isObject(error) ? runs().get(error)?.kind : undefined;
+}
+
 /** Let application classifiers inspect the original failure after an error mapping. */
 export function readFailureErrorChain(error: unknown): readonly object[] {
   return errorChain(recordedPhase(error)?.origin ?? error);
@@ -71,30 +132,43 @@ export function transferFailurePhase(source: unknown, target: unknown): void {
   if (recorded !== undefined) phases().set(target, recorded);
 }
 
+/** Milliseconds on a monotonic clock: what a failure phase's elapsed time is measured on. */
+export type MonotonicMillis = () => number;
+
+const monotonicMillis: MonotonicMillis = () => performance.now();
+
+/**
+ * Runs `operation` as a named phase: a failure records the phase and its
+ * elapsed time on `now` (the first, deepest phase wins). Tests pass their own
+ * `now`; Effect code takes `withFailurePhase`, which reads the `Clock`.
+ */
 export async function runFailurePhase<Result>(
   phase: string,
   operation: () => Result | Promise<Result>,
+  now: MonotonicMillis = monotonicMillis,
 ): Promise<Result> {
   return traceOperation(phase, async () => {
-    const startedAt = performance.now();
+    const startedAt = now();
     try {
       return await operation();
     } catch (error) {
-      recordFailurePhase(error, phase, performance.now() - startedAt);
+      recordFailurePhase(error, phase, now() - startedAt);
       throw error;
     }
   });
 }
 
+/** The synchronous form of `runFailurePhase`. */
 export function runFailurePhaseSync<Result>(
   phase: string,
   operation: () => Result,
+  now: MonotonicMillis = monotonicMillis,
 ): Result {
-  const startedAt = performance.now();
+  const startedAt = now();
   try {
     return operation();
   } catch (error) {
-    recordFailurePhase(error, phase, performance.now() - startedAt);
+    recordFailurePhase(error, phase, now() - startedAt);
     throw error;
   }
 }
@@ -110,11 +184,14 @@ export type SerializedFailure = Readonly<{
   properties?: Readonly<Record<string, unknown>>;
   cause?: SerializedFailure;
   origin?: SerializedFailure;
+  /** Other failures of the same Effect run, at most four. */
+  related?: readonly SerializedFailure[];
 }>;
 
 /**
  * Runtime facts for any log: the original failure's error type, the documented
- * Workers/Durable Object exception flags and the serialized exception.
+ * Workers/Durable Object exception flags, the serialized exception and the
+ * invocation it happened in, with the other work its isolate was running.
  * Classification remains with the owning application.
  */
 export type RuntimeFailureFacts = Readonly<{
@@ -122,10 +199,14 @@ export type RuntimeFailureFacts = Readonly<{
   retryable?: boolean;
   overloaded?: boolean;
   remote?: boolean;
+  /** Declared Effect failure or defect, when the failure left Effect through the reporting bridge. */
+  failureKind?: FailureKind;
   exception?: SerializedFailure;
+  invocation?: InvocationFacts;
 }>;
 
 const MAX_COLLECTION_ITEMS = 50;
+const MAX_RELATED_FAILURES = 4;
 const ERROR_FIELDS: ReadonlySet<string> = new Set(['name', 'message', 'stack', 'cause']);
 const QUERY_ERROR_FIELDS: ReadonlySet<string> = new Set([...ERROR_FIELDS, 'params']);
 // Credentials stay out of telemetry; error details do not.
@@ -170,9 +251,8 @@ function readText(error: object, key: 'message' | 'stack'): string | undefined {
         : ENGINE_ACCESSORS.has(property.get) ? property.get!.call(error) : undefined;
       return typeof value === 'string' ? value : undefined;
     }
-  } catch {
-    // A throwing accessor or proxy leaves the text unavailable.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A throwing accessor or proxy inside a reported error leaves its text unavailable; reporting it would recurse into this serializer.
+  } catch {}
   return undefined;
 }
 
@@ -208,10 +288,54 @@ function ownProperties(
       const item = CREDENTIAL_KEY.test(key) ? '[Redacted]' : jsonValue(descriptor.value, ancestors);
       if (item !== undefined) properties[key] = item;
     }
-  } catch {
-    // A throwing proxy keeps the properties read before it threw.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A throwing proxy inside a reported error keeps the properties read before it threw; reporting the proxy would recurse into this serializer.
+  } catch {}
   return properties;
+}
+
+/** An own data property, never a getter; a throwing proxy reads as absent. */
+function ownData(value: object, key: string): unknown {
+  try {
+    const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+    return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The issues of a Zod error: Zod 4 marks its errors with an own `_zod`, Zod 3
+ * by their name. Undefined for any other value.
+ */
+function zodIssues(error: object): readonly unknown[] | undefined {
+  const issues = ownData(error, 'issues');
+  if (!Array.isArray(issues)) return undefined;
+  const internals = ownData(error, '_zod');
+  return (typeof internals === 'object' && internals !== null) || errorName(error) === 'ZodError'
+    ? issues : undefined;
+}
+
+/**
+ * One Zod issue as a record carries it: where, which check, the expected type
+ * and Zod's message. Its other fields are left out, because some of them can
+ * hold the parsed input (`input`, `received`, `keys`, `params`).
+ */
+function zodIssue(issue: unknown): Record<string, unknown> {
+  if (!isObject(issue)) return {};
+  const path = ownData(issue, 'path');
+  const code = ownData(issue, 'code');
+  const expected = ownData(issue, 'expected');
+  const message = ownData(issue, 'message');
+  return {
+    ...(Array.isArray(path) ? {
+      path: path.slice(0, MAX_COLLECTION_ITEMS).map((segment: unknown) => (
+        typeof segment === 'number' ? segment : loggedText(String(segment))
+      )),
+    } : {}),
+    ...(typeof code === 'string' ? { code: loggedText(code) } : {}),
+    ...(typeof expected === 'string' ? { expected: loggedText(expected) } : {}),
+    ...(typeof message === 'string' ? { message: loggedText(message) } : {}),
+  };
 }
 
 function serializeCause(cause: unknown, ancestors: readonly object[]): SerializedFailure {
@@ -224,13 +348,21 @@ function serializeValue(value: unknown, ancestors: readonly object[]): Serialize
   if (!isObject(value)) return { name: value === null ? 'null' : typeof value, message: loggedText(String(value)) };
   const nested = [...ancestors, value];
   const rawMessage = readText(value, 'message') ?? '';
+  // A Zod error repeats its issues in its message, its stack header and its
+  // internal `_zod`; the record keeps them once, as `issues`, with their count
+  // as the message.
+  const issues = zodIssues(value);
   // Drizzle includes bound values in both the message and its stack header.
-  const queryMessage = parameterizedQueryMessage(value, rawMessage);
-  const message = queryMessage ?? rawMessage;
+  const queryMessage = issues === undefined ? parameterizedQueryMessage(value, rawMessage) : undefined;
+  const message = issues !== undefined
+    ? `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`
+    : queryMessage ?? rawMessage;
   const rawStack = readText(value, 'stack');
   const stack = rawStack === undefined ? undefined
-    : loggedText(queryMessage === undefined ? rawStack : rawStack.replaceAll(rawMessage, () => message));
-  const properties = ownProperties(value, nested, queryMessage === undefined ? ERROR_FIELDS : QUERY_ERROR_FIELDS);
+    : loggedText(rawMessage === '' || message === rawMessage ? rawStack : rawStack.replaceAll(rawMessage, () => message));
+  const properties: Record<string, unknown> = issues !== undefined
+    ? { issues: issues.slice(0, MAX_COLLECTION_ITEMS).map(zodIssue) }
+    : ownProperties(value, nested, queryMessage === undefined ? ERROR_FIELDS : QUERY_ERROR_FIELDS);
   if (queryMessage !== undefined) properties.params = '[Redacted]';
   let cause: unknown;
   try {
@@ -262,37 +394,61 @@ export function serializeFailureOrigin(error: unknown): SerializedFailure | unde
   }
 }
 
-/** Serializes the thrown failure and, after an owner mapping, its original failure. */
+function serializeRelated(error: unknown): readonly SerializedFailure[] | undefined {
+  const related = isObject(error) ? runs().get(error)?.related : undefined;
+  if (related === undefined || related.length === 0) return undefined;
+  return related.slice(0, MAX_RELATED_FAILURES).map((failure) => serializeValue(failure, []));
+}
+
+/**
+ * Serializes the thrown failure and, after an owner mapping, its original
+ * failure, and the other failures of the Effect run that raised it.
+ */
 export function serializeFailure(error: unknown): SerializedFailure {
   try {
     const serialized = serializeValue(error, []);
     const origin = serializeOrigin(error);
-    return origin === undefined ? serialized : { ...serialized, origin };
+    const related = serializeRelated(error);
+    return {
+      ...serialized,
+      ...(origin === undefined ? {} : { origin }),
+      ...(related === undefined ? {} : { related }),
+    };
   } catch {
     return { name: 'Unserializable', message: '' };
   }
 }
 
+/** Classifiers need only the error type and runtime flags, without formatting the exception or invocation. */
+export function readRuntimeFailureFlags(
+  chain: readonly object[],
+): Pick<RuntimeFailureFacts, 'errorType' | 'retryable' | 'overloaded' | 'remote'> {
+  if (chain.length === 0) return { errorType: 'non_error' };
+  let retryable: boolean | undefined;
+  let overloaded: boolean | undefined;
+  let remote: boolean | undefined;
+  for (const cause of chain) {
+    retryable ??= ownBoolean(cause, 'retryable');
+    overloaded ??= ownBoolean(cause, 'overloaded');
+    remote ??= ownBoolean(cause, 'remote');
+  }
+  return {
+    errorType: errorName(chain.at(-1)!),
+    ...(retryable === undefined ? {} : { retryable }),
+    ...(overloaded === undefined ? {} : { overloaded }),
+    ...(remote === undefined ? {} : { remote }),
+  };
+}
+
 /** Reads the original failure, following owner mappings and causes. */
 export function readRuntimeFailureFacts(error: unknown): RuntimeFailureFacts {
   try {
-    const exception = serializeFailure(error);
-    const chain = readFailureErrorChain(error);
-    if (chain.length === 0) return { errorType: 'non_error', exception };
-    let retryable: boolean | undefined;
-    let overloaded: boolean | undefined;
-    let remote: boolean | undefined;
-    for (const cause of chain) {
-      retryable ??= ownBoolean(cause, 'retryable');
-      overloaded ??= ownBoolean(cause, 'overloaded');
-      remote ??= ownBoolean(cause, 'remote');
-    }
+    const failureKind = readFailureKind(error);
     return {
-      errorType: errorName(chain.at(-1)!),
-      ...(retryable === undefined ? {} : { retryable }),
-      ...(overloaded === undefined ? {} : { overloaded }),
-      ...(remote === undefined ? {} : { remote }),
-      exception,
+      ...readRuntimeFailureFlags(readFailureErrorChain(error)),
+      ...(failureKind === undefined ? {} : { failureKind }),
+      exception: serializeFailure(error),
+      invocation: readInvocationFacts(),
     };
   } catch {
     return { errorType: 'other' };

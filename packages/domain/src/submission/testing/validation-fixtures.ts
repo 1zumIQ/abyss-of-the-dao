@@ -30,10 +30,13 @@ import {
   type ValidationSnapshotDataV3,
 } from '../validation-snapshot';
 import {
+  projectValidationSnapshotToSubmissionContent,
   storedSubmissionContentDataSchema,
+  submissionContentCodec,
   type StoredSubmissionContentData,
   type SubmissionContentData,
 } from '../content';
+import { packageReleaseAuthoringSnapshotCodec } from '../published-authoring-snapshot';
 
 /** The identity hash persisted envelopes use: SHA-256 of canonical JSON. */
 function canonicalJsonSha256(value: unknown): string {
@@ -290,17 +293,7 @@ export function createValidationAssetSourcesForDraft(
 }
 
 /** Freezes a validation input the way the Workshop runner does before executing rules. */
-export function deepFreezeValidationInput<Value>(value: Value): Value {
-  const visited = new WeakSet<object>();
-  const freeze = (current: unknown): void => {
-    if (typeof current !== 'object' || current === null || visited.has(current)) return;
-    visited.add(current);
-    for (const child of Object.values(current as Readonly<Record<string, unknown>>)) freeze(child);
-    Object.freeze(current);
-  };
-  freeze(value);
-  return value;
-}
+export { deepFreeze as deepFreezeValidationInput } from '@daoyuan/schema/deep-freeze';
 
 /**
  * An in-memory resource store for tests: content-addressed by the SHA-256 of
@@ -402,4 +395,46 @@ export function createValidStoredValidationSnapshot(
   options: Parameters<typeof createValidValidationSnapshot>[0] = {},
 ): StoredValidationSnapshotData {
   return createStoredValidationSnapshot(createValidValidationSnapshot(options)).snapshot;
+}
+
+/**
+ * The valid content released as a persisted authoring snapshot, joined with
+ * the release lineage that published it, as a baseline read fetches it. `row`
+ * stores another envelope with that envelope's own canonical hash.
+ */
+export function createReleaseBaselineTestFixture() {
+  const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac37901';
+  const submissionId = '019b1022-8a8e-7a86-96e8-3d458ac37902';
+  const sourceContentHash = 'a'.repeat(64);
+  const projected = projectValidationSnapshotToSubmissionContent(createValidValidationSnapshot());
+  if (!projected.success) throw new TypeError('Expected a valid baseline fixture');
+  const content = storedSubmissionContentDataSchema.parse(projected.data);
+  const snapshotEnvelope = packageReleaseAuthoringSnapshotCodec.encode({
+    releaseId,
+    packageRecordId: validationTestIds.packageRecordId,
+    packageId: content.package.id,
+    version: content.package.version,
+    sourceSubmissionId: submissionId,
+    sourceContentHash,
+    environment: 'preview',
+    content: submissionContentCodec.encode(createStoredSubmissionContent(content).content),
+  });
+  return {
+    content,
+    snapshotEnvelope,
+    address: { packageRecordId: validationTestIds.packageRecordId, baseReleaseId: releaseId },
+    row: (envelope: unknown = snapshotEnvelope) => ({
+      releaseId,
+      packageRecordId: validationTestIds.packageRecordId,
+      sourceSubmissionId: submissionId,
+      sourceContentHash,
+      snapshotEnvelope: envelope,
+      snapshotHash: canonicalJsonSha256(envelope),
+      releaseSubmissionId: submissionId,
+      releaseContentHash: sourceContentHash,
+      releasePackageId: content.package.id,
+      releaseVersion: content.package.version,
+      releaseEnvironment: 'preview',
+    }),
+  };
 }

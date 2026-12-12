@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
-import { MAX_README_PREVIEW_BYTES } from '@daoyuan/registry/domain/contracts';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
 import {
   reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionDetailTransportCodec,
@@ -142,6 +142,47 @@ function reviewDetail(draft = createReviewTestDraft()) {
   };
 }
 
+function regexEntry(scriptName: string) {
+  return {
+    type: 'regex' as const,
+    content: {
+      id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+      scriptName,
+      disabled: false,
+      runOnEdit: false,
+      findRegex: '\\s+',
+      trimStrings: [],
+      replaceString: ' ',
+      placement: [2 as const],
+      substituteRegex: 0,
+      minDepth: null,
+      maxDepth: null,
+      markdownOnly: false,
+      promptOnly: false,
+    },
+  };
+}
+
+/** A worldbook entry that excludes and prevents recursion, or neither. */
+function worldbookEntry(displayName: string, id: number, recursionGuarded: boolean) {
+  return {
+    type: 'worldbook' as const,
+    content: {
+      displayName,
+      images: [],
+      worldbook: {
+        ...validWorldbook(),
+        id,
+        extensions: {
+          ...validWorldbook().extensions,
+          exclude_recursion: recursionGuarded,
+          prevent_recursion: recursionGuarded,
+        },
+      },
+    },
+  };
+}
+
 describe('Workshop review server transport', () => {
   it('emits only current detail and section read responses', () => {
     const detail = reviewDetail();
@@ -249,24 +290,7 @@ describe('Workshop review server transport', () => {
       ...base,
       entries: {
         ...base.entries,
-        [regexEntryId]: {
-          type: 'regex',
-          content: {
-            id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
-            scriptName: 'Tidy whitespace',
-            disabled: false,
-            runOnEdit: false,
-            findRegex: '\\s+',
-            trimStrings: [],
-            replaceString: ' ',
-            placement: [2],
-            substituteRegex: 0,
-            minDepth: null,
-            maxDepth: null,
-            markdownOnly: false,
-            promptOnly: false,
-          },
-        },
+        [regexEntryId]: regexEntry('Tidy whitespace'),
         [scriptEntryId]: {
           type: 'script',
           content: {
@@ -423,56 +447,9 @@ describe('Workshop review server transport', () => {
     const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a13';
 
     draft.entries = {
-      [safeEntryId]: {
-        type: 'worldbook',
-        content: {
-          displayName: '安全条目',
-          images: [],
-          worldbook: {
-            ...validWorldbook(),
-            id: 1,
-            extensions: {
-              ...validWorldbook().extensions,
-              exclude_recursion: true,
-              prevent_recursion: true,
-            },
-          },
-        },
-      },
-      [warningEntryId]: {
-        type: 'worldbook',
-        content: {
-          displayName: '开启递归条目',
-          images: [],
-          worldbook: {
-            ...validWorldbook(),
-            id: 2,
-            extensions: {
-              ...validWorldbook().extensions,
-              exclude_recursion: false,
-              prevent_recursion: false,
-            },
-          },
-        },
-      },
-      [regexEntryId]: {
-        type: 'regex',
-        content: {
-          id: '550e8400-e29b-41d4-a716-446655440000',
-          scriptName: '正则条目',
-          findRegex: 'foo',
-          replaceString: 'bar',
-          trimStrings: [],
-          placement: [1],
-          substituteRegex: 0,
-          disabled: false,
-          markdownOnly: false,
-          promptOnly: false,
-          runOnEdit: false,
-          minDepth: null,
-          maxDepth: null,
-        },
-      },
+      [safeEntryId]: worldbookEntry('安全条目', 1, true),
+      [warningEntryId]: worldbookEntry('开启递归条目', 2, false),
+      [regexEntryId]: regexEntry('正则条目'),
     };
 
     draft.ordering.worldbookOrder = [safeEntryId, warningEntryId];
@@ -483,30 +460,12 @@ describe('Workshop review server transport', () => {
       kind: 'entries',
       offset: 0,
     });
-    if (section.kind !== 'entries') throw new Error('Expected entries');
-
-    const safe = section.items.find((item) => item.entryId === safeEntryId);
-    expect(safe).toMatchObject({
-      enabled: true,
-      excludeRecursion: true,
-      preventRecursion: true,
-      recursionWarning: false,
-    });
-
-    const warning = section.items.find((item) => item.entryId === warningEntryId);
-    expect(warning).toMatchObject({
-      enabled: true,
-      excludeRecursion: false,
-      preventRecursion: false,
-      recursionWarning: true,
-    });
-
-    const regex = section.items.find((item) => item.entryId === regexEntryId);
-    expect(regex).toMatchObject({
-      enabled: true,
-      excludeRecursion: null,
-      preventRecursion: null,
-      recursionWarning: false,
+    expect(section).toMatchObject({
+      items: [
+        { entryId: safeEntryId, enabled: true, excludeRecursion: true, preventRecursion: true, recursionWarning: false },
+        { entryId: warningEntryId, enabled: true, excludeRecursion: false, preventRecursion: false, recursionWarning: true },
+        { entryId: regexEntryId, enabled: true, excludeRecursion: null, preventRecursion: null, recursionWarning: false },
+      ],
     });
 
     const projectedDetail = projectReviewSubmissionDetailTransport(detail);

@@ -13,9 +13,10 @@ import type {
   WorkshopAuthoringStyleListV1,
 } from '@daoyuan/editor/authoring/domain';
 
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { WorkshopAuthoringApiError } from '../../api/request';
 import { messages as authoringMessages } from '../../messages';
-import { DraftEditorProvider } from '../../state';
+import { DraftEditorProvider, WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from '../../state';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { AutosaveStatus } from '../AutosaveStatus';
 import { AssetStylesWorkspace } from './AssetStylesWorkspace';
@@ -119,17 +120,21 @@ const libraryAssets = {
   ],
 } satisfies WorkshopAuthoringAssetsReadModelV1;
 
+const clock = installEffectTestClock();
+
 function renderWorkspace(
   props: Partial<Parameters<typeof AssetStylesWorkspace>[0]> = {},
   extra: ReactNode = null,
 ) {
   return render(
-    <DraftEditorProvider draftId={draftId} revision={1}>
-      <AuthoringIssuesProvider editor={editor}>
-        <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} {...props} />
-        {extra}
-      </AuthoringIssuesProvider>
-    </DraftEditorProvider>,
+    <clock.Provider>
+      <DraftEditorProvider draftId={draftId} revision={1}>
+        <AuthoringIssuesProvider editor={editor}>
+          <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} {...props} />
+          {extra}
+        </AuthoringIssuesProvider>
+      </DraftEditorProvider>
+    </clock.Provider>,
   );
 }
 
@@ -272,21 +277,14 @@ describe('AssetStylesWorkspace style ordering', () => {
     api.reorderStyles.mockImplementation(async (input: Readonly<{
       expectedRevision: number;
     }>) => ({ revision: input.expectedRevision + 1, changed: true }));
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   it('exposes a reorder failure and restores the saved order', async () => {
     api.reorderStyles.mockRejectedValue(new Error('Offline'));
     renderWorkspace();
     fireEvent.click(moveButton('down', 'assets/a.css'));
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) }));
-    });
+    await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+    fireEvent.click(await screen.findByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) }));
 
     expect(screen.getByRole('dialog', { name: ui('feedbackDetails', workspaceErrorLabel) }))
       .toHaveTextContent(t('assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved'));
@@ -297,12 +295,12 @@ describe('AssetStylesWorkspace style ordering', () => {
     renderWorkspace();
 
     fireEvent.click(moveButton('down', 'assets/a.css'));
-    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    await clock.advance(5_000);
     fireEvent.click(moveButton('down', 'assets/a.css'));
-    await act(async () => { await vi.advanceTimersByTimeAsync(9_999); });
+    await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS - 1);
     expect(api.reorderStyles).not.toHaveBeenCalled();
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await clock.advance(1);
     expect(api.reorderStyles).toHaveBeenCalledOnce();
     expect(api.reorderStyles).toHaveBeenCalledWith({
       draftId,
@@ -325,7 +323,6 @@ describe('AssetStylesWorkspace style ordering', () => {
       renderWorkspace({
         selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 },
       });
-      await act(async () => { await Promise.resolve(); });
       fireEvent.click(moveButton('down', 'assets/a.css'));
       fireEvent.click(screen.getByRole('button', { name: t('styleeditor.deleteStyle') }));
       await act(async () => {
@@ -352,6 +349,30 @@ describe('AssetStylesWorkspace style ordering', () => {
       expect(moveButton('up', 'assets/b.css')).toBeDisabled();
       expect(moveButton('down', 'assets/c.css')).toBeDisabled();
     });
+  });
+});
+
+describe('AssetStylesWorkspace style deletion', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps a failed deletion in its dialog and offers the save retry', async () => {
+    // The page's failure reporter; jsdom has none.
+    const reported = vi.fn();
+    vi.stubGlobal('reportError', reported);
+    api.deleteStyle.mockReset().mockRejectedValue(new Error('Offline'));
+    renderWorkspace({
+      selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 },
+    }, <AutosaveStatus />);
+    fireEvent.click(screen.getByRole('button', { name: t('styleeditor.deleteStyle') }));
+    const dialog = screen.getByRole('dialog');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') }));
+
+    expect(await screen.findByRole('button', { name: t('stateCopy.saveFailedClickToRetry') })).toBeVisible();
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') })).toBeEnabled());
+    expect(reported).not.toHaveBeenCalled();
   });
 });
 

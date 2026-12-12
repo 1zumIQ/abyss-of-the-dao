@@ -168,10 +168,11 @@ async function assertCompatibleTarget(
   }
   try {
     assertWorkshopMigrationTargetSafe(identity, expectedDatabaseName);
-  } catch {
+  } catch (error) {
     throw new WorkshopMigrationError(
       'target-incompatible',
       'database identity, PostgreSQL major, schema, or write capability differs',
+      { cause: error },
     );
   }
   if (
@@ -226,10 +227,11 @@ async function readDatabaseState(session: WorkshopMigrationSession) {
       hasBaselineSentinel: state.hasBaselineSentinel,
       hasIntegritySentinel: state.hasIntegritySentinel,
     };
-  } catch {
+  } catch (error) {
     throw new WorkshopMigrationError(
       'unknown-lineage',
       'database migration journal could not be read',
+      { cause: error },
     );
   }
 }
@@ -320,9 +322,8 @@ async function applyMigration(
   } catch (error) {
     try {
       await session.query('ROLLBACK');
-    } catch {
-      // The caller destroys a failed PoolClient; a disconnected backend also releases the lock.
-    }
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The migration failure is thrown below; the caller destroys a failed PoolClient and a disconnected backend releases the lock.
+    } catch {}
     if (error instanceof WorkshopMigrationError) {
       throw error;
     }

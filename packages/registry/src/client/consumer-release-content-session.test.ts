@@ -1,17 +1,18 @@
+import { regexIndexRelease } from '../../testing/index-release';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   decodeRegistryIndexWire,
   type RegistryIndex,
-  migrateRegistrySnapshotDescriptorWireToCurrent,
 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
-import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
+import { contentBaseUrl, createdAt, expiresAt, snapshotHandle } from '../../testing/snapshot-handle';
 import {
   decodeReleaseDocumentWire,
   identifyReleaseDocument,
@@ -38,10 +39,20 @@ vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
 
 beforeEach(() => vi.mocked(reportWorkshopClientFailure).mockClear());
 
+const clocks: TestRunner[] = [];
+
+/** A virtual clock for one test's session; the test's end disposes it. */
+function virtualClock(): TestRunner {
+  const clock = makeTestRunner();
+  clocks.push(clock);
+  return clock;
+}
+
+afterEach(async () => {
+  for (const clock of clocks.splice(0)) await clock.dispose();
+});
+
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const createdAt = Date.parse('2026-07-20T00:00:00.000Z');
-const expiresAt = Date.parse('2026-07-27T00:00:00.000Z');
-const contentBaseUrl = 'https://workshop-content.example/';
 const version = '1.0.0';
 
 const sha = (ordinal: number) => ordinal.toString(16).padStart(64, '0');
@@ -138,33 +149,9 @@ async function registryFixture(
         currentDisplayName: 'Consumer publisher',
         currentAvatarUrl: null,
       },
-      releases: [{
-        version,
-        availability,
-        displayName: document.package.displayName,
-        summary: document.summary,
-        tags: document.tags,
-        publishedAt: '2026-07-20T00:00:00.000Z',
-        counts: {
-          dependencies: 1,
-          conflicts: 0,
-          worldbookEntries: 0,
-          characterEntries: 0,
-          regexEntries: 1,
-          styles: 0,
-          assets: 0,
-        },
-        dependencies: document.dependencies,
-        conflicts: document.conflicts,
-        artifact: document.artifact,
-        releaseDocument: {
-          pathname,
-          sha256: identity.sha256,
-          byteLength: identity.byteLength,
-          mediaType: 'application/json' as const,
-        },
-        thumbnail: null,
-      }],
+      releases: [regexIndexRelease(document, availability, '2026-07-20T00:00:00.000Z', {
+        pathname, sha256: identity.sha256, byteLength: identity.byteLength,
+      })],
     });
     releases.push({
       packageId,
@@ -177,45 +164,7 @@ async function registryFixture(
     cardManifests: [],
     packages,
   });
-  const descriptor = migrateRegistrySnapshotDescriptorWireToCurrent(
-    registrySnapshotDescriptorWireSchemaV1.parse({
-      schemaVersion: 1,
-      trustDomain: 'preview',
-      generation: '1',
-      createdAt: new Date(createdAt).toISOString(),
-      expiresAt: new Date(expiresAt).toISOString(),
-      contentBaseUrl,
-      indexPath:
-        `workshop-static/registry/v1/indexes/${'f'.repeat(64)}.json`,
-      indexSha256: 'f'.repeat(64),
-      indexByteLength: 1,
-      signature: {
-        algorithm: 'Ed25519',
-        keyId: 'preview-registry-v1',
-        value: 'A'.repeat(86),
-      },
-    }),
-  );
-  const handle = Object.freeze({
-    identity: Object.freeze({
-      trustDomain: descriptor.trustDomain,
-      generation: descriptor.generation,
-      indexSha256: descriptor.indexSha256,
-    }),
-    descriptor,
-    index,
-    expiresAtEpochMilliseconds: expiresAt,
-    copyDescriptorBytes: () => new Uint8Array([1]),
-    copyIndexBytes: () => new Uint8Array([2]),
-    isFreshAt: (observedAt: number) => (
-      observedAt >= createdAt && observedAt < expiresAt
-    ),
-    assertFreshAt(observedAt: number): void {
-      if (observedAt < createdAt || observedAt >= expiresAt) {
-        throw new Error('snapshot expired');
-      }
-    },
-  }) satisfies WorkshopRegistrySnapshotHandle;
+  const handle = snapshotHandle(index, '1', 'f'.repeat(64), new Uint8Array([1]), new Uint8Array([2]));
   return { handle, releases };
 }
 
@@ -576,51 +525,43 @@ describe('Workshop consumer ReleaseDocument session', () => {
   });
 
   it('aborts a hung fetch at exact signed expiry with the expiry state', async () => {
-    vi.useFakeTimers();
-    try {
-      const fixture = await registryFixture(1);
-      let now = expiresAt - 1_000;
-      const fetchDocument = vi.fn<WorkshopConsumerReleaseDocumentFetch>(
-        async (_input, init) => new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener(
-            'abort',
-            () => reject(new DOMException('aborted', 'AbortError')),
-            { once: true },
-          );
-        }),
-      );
-      const session = createWorkshopConsumerReleaseContentSession({
-        handle: fixture.handle,
-        fetch: fetchDocument,
-        now: () => now,
-      });
-      const opening = session.open(fixture.releases[0].packageId, version);
-      const expired = expect(opening).rejects.toMatchObject({
-        workerCode: 'SNAPSHOT_EXPIRED',
-      });
+    const clock = virtualClock();
+    const fixture = await registryFixture(1);
+    let now = expiresAt - 1_000;
+    const fetchDocument = vi.fn<WorkshopConsumerReleaseDocumentFetch>(
+      async (_input, init) => new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('aborted', 'AbortError')),
+          { once: true },
+        );
+      }),
+    );
+    const session = createWorkshopConsumerReleaseContentSession({
+      handle: fixture.handle,
+      fetch: fetchDocument,
+      now: () => now,
+      runner: clock.runner,
+    });
+    const opening = session.open(fixture.releases[0].packageId, version);
+    const expired = expect(opening).rejects.toMatchObject({
+      workerCode: 'SNAPSHOT_EXPIRED',
+    });
 
-      now = expiresAt;
-      await vi.advanceTimersByTimeAsync(1_000);
-      await expired;
-      expect(fetchDocument).toHaveBeenCalledTimes(1);
-      await expect(session.query(
-        fixture.releases[0].packageId,
-        version,
-        { kind: 'entries', offset: 0 },
-      )).rejects.toMatchObject({ workerCode: 'CONTENT_NOT_LOADED' });
-    } finally {
-      vi.useRealTimers();
-    }
+    now = expiresAt;
+    await clock.advance(1_000);
+    await expired;
+    expect(fetchDocument).toHaveBeenCalledTimes(1);
+    await expect(session.query(
+      fixture.releases[0].packageId,
+      version,
+      { kind: 'entries', offset: 0 },
+    )).rejects.toMatchObject({ workerCode: 'CONTENT_NOT_LOADED' });
   });
 
   it('releases a stalled slot at 30 seconds and retries the failed fetch', async () => {
+    const clock = virtualClock();
     const fixture = await registryFixture(1);
-    const deadlines: Array<() => void> = [];
-    const scheduleTimeout = vi.fn((callback: () => void) => {
-      deadlines.push(callback);
-      return 1 as unknown as ReturnType<typeof setTimeout>;
-    });
-    const cancelTimeout = vi.fn();
     const fetchDocument = vi.fn<WorkshopConsumerReleaseDocumentFetch>()
       .mockImplementationOnce(async (_input, init) => (
         new Promise<Response>((_resolve, reject) => {
@@ -636,16 +577,15 @@ describe('Workshop consumer ReleaseDocument session', () => {
       handle: fixture.handle,
       fetch: fetchDocument,
       now: () => createdAt + 1,
-      scheduleTimeout,
-      cancelTimeout,
+      runner: clock.runner,
     });
     const first = session.open(fixture.releases[0].packageId, version);
-    expect(scheduleTimeout).toHaveBeenCalledWith(
-      expect.any(Function),
-      RELEASE_DOCUMENT_DEADLINE_MS,
-    );
+    let settled = false;
+    void first.then(() => { settled = true; }, () => { settled = true; });
 
-    deadlines[0]();
+    await clock.advance(RELEASE_DOCUMENT_DEADLINE_MS - 1);
+    expect(settled).toBe(false);
+    await clock.advance(1);
     await expect(first).rejects.toMatchObject({
       workerCode: 'RELEASE_DOCUMENT_INVALID',
       diagnostic: {
@@ -662,7 +602,45 @@ describe('Workshop consumer ReleaseDocument session', () => {
       packageId: fixture.releases[0].packageId,
     });
     expect(fetchDocument).toHaveBeenCalledTimes(2);
-    expect(cancelTimeout).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['with its canceller', true],
+    ['alone, cancelled by the platform', false],
+  ])('still runs its deadlines on a deprecated scheduler passed %s', async (_label, withCanceller) => {
+    const fixture = await registryFixture(1);
+    const deadlines: Array<Readonly<{ callback: () => void; delay: number }>> = [];
+    const cancelled: unknown[] = [];
+    const fetchDocument = vi.fn<WorkshopConsumerReleaseDocumentFetch>()
+      .mockImplementationOnce(async (_input, init) => new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+      }))
+      .mockResolvedValueOnce(exactJsonResponse(fixture.releases[0].bytes));
+    const session = createWorkshopConsumerReleaseContentSession({
+      handle: fixture.handle,
+      fetch: fetchDocument,
+      now: () => createdAt + 1,
+      scheduleTimeout: (callback, delay) => {
+        deadlines.push({ callback, delay });
+        return deadlines.length as unknown as ReturnType<typeof setTimeout>;
+      },
+      ...(withCanceller ? { cancelTimeout: (handle: unknown) => { cancelled.push(handle); } } : {}),
+    });
+
+    const stalled = session.open(fixture.releases[0].packageId, version);
+    expect(deadlines).toMatchObject([{ delay: RELEASE_DOCUMENT_DEADLINE_MS }]);
+    deadlines[0]!.callback();
+    await expect(stalled).rejects.toMatchObject({
+      workerCode: 'RELEASE_DOCUMENT_INVALID',
+      diagnostic: { deadlineMs: RELEASE_DOCUMENT_DEADLINE_MS },
+    });
+
+    // A read that settles first clears its deadline through the canceller it was given.
+    await expect(session.open(fixture.releases[0].packageId, version)).resolves.toMatchObject({
+      packageId: fixture.releases[0].packageId,
+    });
+    expect(deadlines).toHaveLength(2);
+    expect(cancelled).toEqual(withCanceller ? [2] : []);
   });
 
   it('reports one shared failure with the original transport cause and known workload', async () => {

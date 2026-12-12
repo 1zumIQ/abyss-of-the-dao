@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import {
+  createSanitizedWorkshopFailure,
+  sanitizeWorkshopSentryEvent,
+  workshopFailureFingerprint,
+} from '@daoyuan/workshop-observability/failure';
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure/contract';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { recordFailurePhase, runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { enrichWorkshopFailureContext, readWorkshopFailurePhase } from './failure-phase';
 
 afterEach(() => vi.restoreAllMocks());
@@ -18,19 +23,54 @@ const context: WorkshopFailureContext = {
 };
 
 describe('Workshop failure phase diagnostics', () => {
+  it('names the stage from the Effect spans an error left Effect with, outside the projection', () => {
+    const error = new Error('lease expired');
+    recordFailureSpans(error, ['registry.read-lease', 'registry.publish']);
+
+    const enriched = enrichWorkshopFailureContext(error, context);
+    expect(enriched.stage).toBe('registry.read-lease');
+    expect(enriched.errorProjection).toBeUndefined();
+  });
+
+  it('keeps the fingerprint and projection of a failure whose stage only a span names', () => {
+    const plain = new TypeError('unexpected shape');
+    const named = new TypeError('unexpected shape');
+    recordFailureSpans(named, ['registry.list_packages']);
+    const record = (error: unknown) => createSanitizedWorkshopFailure(
+      error, 'cloudflare-worker', enrichWorkshopFailureContext(error, context), 'production',
+    )!;
+
+    const before = record(plain);
+    const after = record(named);
+
+    expect(after.error).toEqual(before.error);
+    expect(workshopFailureFingerprint(after)).toEqual(workshopFailureFingerprint(before));
+    expect(after.stage).toBe('registry.list_packages');
+    const event = sanitizeWorkshopSentryEvent({ type: undefined, contexts: { workshop: after } }, {});
+    expect(event?.tags).toMatchObject({ 'daoyuan.stage': 'registry.list_packages' });
+    expect(event?.tags).not.toHaveProperty('workshop.stage');
+  });
+
+  it('lets an owner-recorded phase name the stage and the fingerprint over a span', () => {
+    const error = new Error('lease expired');
+    recordFailurePhase(error, 'registry_current_read', 4);
+    recordFailureSpans(error, ['registry.read-lease']);
+
+    const enriched = enrichWorkshopFailureContext(error, context);
+    expect(enriched.stage).toBeUndefined();
+    expect(enriched.errorProjection).toMatchObject({ phase: 'registry_current_read' });
+  });
+
   it('preserves the thrown object and deepest phase with its elapsed time', async () => {
     const error = Object.freeze(Object.assign(new Error('private SQL and credentials'), {
       code: '23505',
     }));
-    vi.spyOn(performance, 'now')
-      .mockReturnValueOnce(100)
-      .mockReturnValueOnce(103)
-      .mockReturnValueOnce(120)
-      .mockReturnValueOnce(140);
+    const readings = [100, 103, 120, 140];
+    const now = () => readings.shift()!;
 
     await expect(runFailurePhase('runtime_initialization', () => (
-      runFailurePhase('validation_snapshot', async () => { throw error; })
-    ))).rejects.toBe(error);
+      runFailurePhase('validation_snapshot', async () => { throw error; }, now)
+    ), now)).rejects.toBe(error);
     expect(readWorkshopFailurePhase(error)).toEqual({
       phase: 'validation_snapshot',
       durationMs: 17,
@@ -68,6 +108,16 @@ describe('Workshop failure phase diagnostics', () => {
     expect(readWorkshopFailurePhase(parsed.error)).toEqual({
       classification: 'schema_validation',
     });
+  });
+
+  it('classifies runtime flags without inspecting the error payload', () => {
+    const ownKeys = vi.fn(() => []);
+    const error = Object.assign(new Error('overloaded'), {
+      overloaded: true, details: new Proxy({}, { ownKeys }),
+    });
+
+    expect(readWorkshopFailurePhase(error)).toMatchObject({ classification: 'provider_capacity' });
+    expect(ownKeys).not.toHaveBeenCalled();
   });
 
   it('bounds cause traversal and ignores unknown code, name, message, SQL and getters', async () => {

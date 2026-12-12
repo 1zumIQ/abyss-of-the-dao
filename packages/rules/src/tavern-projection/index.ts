@@ -41,6 +41,9 @@ import {
   workshopDymodWorldbookObservableSourceSchemaV1,
 } from './kinds/worldbook';
 
+const worldbookProjectionSchemaV1 = workshopTavernWorldbookEntrySchemaV1.omit({ uid: true });
+const worldbookProjectionSchemaV2 = workshopTavernWorldbookEntrySchemaV2.omit({ uid: true });
+
 export type {
   WorkshopDymodTavernInstallabilityInput,
   WorkshopDymodTavernProjectionFacts,
@@ -220,7 +223,7 @@ export function projectWorkshopDymodWorldbookToTavernV1(
       'Workshop entry uses settings unavailable in Tavern Worldbook V1',
     );
   }
-  const projected = workshopTavernWorldbookEntrySchemaV1.omit({ uid: true })
+  const projected = worldbookProjectionSchemaV1
     .parse({
       name: marker,
       enabled,
@@ -237,7 +240,7 @@ export function projectWorkshopDymodWorldbookToTavernV2(
   const source = workshopDymodWorldbookEntrySchemaV1.parse(rawSource);
   const projection = resolveWorldbookFieldsV2(source);
   if (!projection.success) incompatible(projection.findings);
-  return workshopTavernWorldbookEntrySchemaV2.omit({ uid: true }).parse({
+  return worldbookProjectionSchemaV2.parse({
     name: marker,
     enabled,
     ...projection.target,
@@ -259,7 +262,7 @@ export function projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
   if (!projection.success) incompatible(projection.findings);
   if (!isLegacyWorldbookV1Source(source)) return null;
 
-  return workshopTavernWorldbookEntrySchemaV2.omit({ uid: true }).parse({
+  return worldbookProjectionSchemaV2.parse({
     name: marker,
     enabled,
     ...projectWorldbookFieldsV1(source),

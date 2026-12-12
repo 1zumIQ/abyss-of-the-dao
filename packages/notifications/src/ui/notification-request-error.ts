@@ -1,4 +1,6 @@
+import type { FailureReportInput } from '@daoyuan/monitoring/failure-report';
 import type { NotificationErrorCode } from '@daoyuan/notifications/contracts';
+import type { DiagnosticsUpload } from '@daoyuan/ui/diagnostics-upload';
 
 export type NotificationRequestOperation =
   | 'read_list'
@@ -67,12 +69,49 @@ export function notificationWriteOutcome(error: unknown): 'not_applied' | 'uncon
 }
 
 /** Records unexpected failures; apps pass their consented browser reporter. */
-export type NotificationFailureReporting = Readonly<{
+export type NotificationFailureRecorder = Readonly<{
   /** Reports the failure once and returns the browser report's diagnostic ID, if any. */
   report(error: NotificationRequestError): string | null;
 }>;
 
-export function isUnexpectedNotificationFailure(error: NotificationRequestError): boolean {
+/** The reference of one failure the center shows, and the send that uploads it under that ID. */
+export type NotificationFailureHandle = Readonly<{
+  /** The browser report's diagnostic ID: the copied reference and the uploaded event's ID. */
+  failureId: string | null;
+  /** When the failure was first described, in epoch milliseconds. */
+  occurredAt: number;
+  /**
+   * Sends this failure once the user turns diagnostics on; nothing is sent
+   * before. Null when the app cannot send it.
+   */
+  upload: DiagnosticsUpload | null;
+}>;
+
+/** The copied report's facts; the app adds its own identity, runtime and release. */
+export type NotificationFailureReportInput = Omit<FailureReportInput, 'app' | 'runtime' | 'release'>;
+
+/**
+ * The app's browser reporting for notification failures. The center records
+ * unexpected failures, shows each failure under the app's diagnostic ID and,
+ * where a failure blocks the view, offers to send it under that same ID.
+ */
+export type NotificationFailureReporting = NotificationFailureRecorder & Readonly<{
+  /** One handle per error, so re-renders keep its diagnostic ID, time and upload identity. */
+  handle(error: NotificationRequestError): NotificationFailureHandle;
+  /** The app's canonical copied report, naming the app, runtime and release. */
+  format(input: NotificationFailureReportInput): string;
+}>;
+
+/**
+ * Whether the browser reports this failure: an unexpected one the notification
+ * server did not already record under its own failure ID. Only these can be
+ * sent on request.
+ */
+export function isBrowserReportedNotificationFailure(error: NotificationRequestError): boolean {
+  return error.failureId === null && isUnexpectedNotificationFailure(error);
+}
+
+function isUnexpectedNotificationFailure(error: NotificationRequestError): boolean {
   if (error.stage === 'response') return true;
   if (error.status !== null && error.status >= 500) return true;
   // A read that cannot reach the server is ordinary offline state; a write is not.

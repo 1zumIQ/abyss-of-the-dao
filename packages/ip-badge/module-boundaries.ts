@@ -3,7 +3,7 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   packageEntries: { runtimeKind: 'server', grouping: 'file' },
   allowedEdges: {
-    'ip-badge.server': ['i18n.core', 'monitoring.failure-phase'],
+    'ip-badge.server': ['i18n.core', 'monitoring.failure-record', 'monitoring.failure-reference'],
   },
   srcTopLevelRoots: ['packages/ip-badge/src'],
   strictSourceRoots: ['packages/ip-badge/src'],
