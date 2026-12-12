@@ -45,7 +45,7 @@
         "!$TURBO_ROOT$/packages/search/src/**/*.test.*",
         "!$TURBO_ROOT$/packages/search/src/**/*.spec.*",
         "!$TURBO_ROOT$/**/README.md",
-        "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "!$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]

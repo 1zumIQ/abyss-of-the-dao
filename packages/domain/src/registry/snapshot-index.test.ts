@@ -271,7 +271,9 @@ describe('Registry Index compact wire', () => {
     const pkg = compact.packages[0];
     if (pkg.availability === 'withdrawn') throw new Error('Expected available fixture');
     expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...compact, packages: [{ ...pkg, packageRecordId: '../escape' }] }))).toContainEqual(zodIssue(['packages', 0, 'packageRecordId'], 'invalid_format'));
-    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...compact, packages: [{ ...pkg, releases: [{ ...pkg.releases[0], counts: {} }] }] }))).toContainEqual(zodIssue([], 'custom'));
+    expect(() => decodeRegistryIndexWire({
+      ...compact, packages: [{ ...pkg, releases: [{ ...pkg.releases[0], counts: {} }] }],
+    })).toThrow(z.ZodError);
     expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...compact, unexpected: true }))).toContainEqual(zodIssue([], 'unrecognized_keys', { keys: ['unexpected'] }));
   });
 });

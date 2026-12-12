@@ -84,7 +84,7 @@ const summary = [
   `- ${host.runner}, ${host.platform}, ${host.cpu}, ${host.cores} CPUs, Chromium ${rounds[0]!.browserVersion}`,
   `- ${build}. One warmup per revision, then ${runs} rounds with fresh browser processes.`,
   '', 'Times in ms show the median [min–max] across rounds. Layout uses the median of four clicks per round, gallery interactions use peaks. Positive deltas indicate slower timings. A zero base median has no percentage change.',
-  '', '| Metric | CPU slowdown | Target | Base | Candidate | Change | Candidate rounds above target |',
+  '', '| Metric | CPU slowdown | Candidate target | Base | Candidate | Change | Candidate rounds above target |',
   '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
   ...metrics.map(({ suite, name, throttle, targetMs, base, candidate, deltaPercent }) =>
     `| ${suite}/${name} | ${throttle}× | ${targetMs} | ${base ? show(base) : '—'} | ${show(candidate)} | ${deltaPercent === null ? '—' : `${deltaPercent.toFixed(1)}%`} | ${candidate.aboveTarget}/${runs} |`),

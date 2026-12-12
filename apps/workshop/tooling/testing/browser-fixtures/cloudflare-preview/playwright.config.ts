@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig, devices } from '@playwright/test';
+import { retries } from '@daoyuan/config/testing/playwright';
 
 import {
   createSignedPublicRouteRegistryFixture,
@@ -41,8 +42,7 @@ process.env[PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE] = fixturePath;
 const publicUse = { ...devices['Desktop Chrome'], baseURL: CLOUDFLARE_PREVIEW_ORIGIN };
 
 export default defineConfig({
-  // The pre-push gate retries a failed test once and reports it as flaky.
-  retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
+  retries,
   expect: {
     timeout: 10_000,
   },

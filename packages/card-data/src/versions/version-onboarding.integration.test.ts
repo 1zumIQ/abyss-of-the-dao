@@ -79,7 +79,7 @@ describe('new game version onboarding', () => {
 
       // A clean generation must bootstrap without loading any of its own output.
       for (const target of [
-        'src/manifests/published-manifests',
+        ...CARD_MANIFEST_CORE_VERSIONS.map((core) => `src/manifests/published-manifests/${core}.ts`),
         'src/manifests/published-loaders.ts',
         'src/manifests/character-pools.ts',
         'src/opening/builtin-data.json',

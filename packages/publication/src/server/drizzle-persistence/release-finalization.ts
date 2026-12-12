@@ -14,6 +14,7 @@ import {
   isNull,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
@@ -411,6 +412,7 @@ async function readRevisedSubmissionLineage(
   release: PackageReleasePrivateData,
 ): Promise<readonly string[]> {
   const { packageRecordId } = release.sourceLineage;
+  const sourceWorkflow = alias(workshopPackageVersionWorkflows, 'source_workflow');
   const lineage: string[] = [];
   const visited = new Set([release.sourceLineage.submissionId]);
   let workItemId = release.sourceLineage.workItemId;
@@ -424,19 +426,19 @@ async function readRevisedSubmissionLineage(
         eq(workshopSubmissions.submissionId, workshopPackageVersionWorkflows.revisedFromSubmissionId),
         eq(workshopSubmissions.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
       ),
+    ).innerJoin(
+      sourceWorkflow,
+      and(
+        eq(sourceWorkflow.packageRecordId, workshopSubmissions.packageRecordId),
+        eq(sourceWorkflow.workItemId, workshopSubmissions.workItemId),
+        eq(sourceWorkflow.status, 'rejected'),
+      ),
     ).where(and(
       eq(workshopPackageVersionWorkflows.packageRecordId, packageRecordId),
       eq(workshopPackageVersionWorkflows.workItemId, workItemId),
     )).limit(1);
     if (!source || visited.has(source.submissionId)) return Object.freeze(lineage);
     visited.add(source.submissionId);
-    const [sourceWorkflow] = await transaction.select({
-      status: workshopPackageVersionWorkflows.status,
-    }).from(workshopPackageVersionWorkflows).where(and(
-      eq(workshopPackageVersionWorkflows.packageRecordId, packageRecordId),
-      eq(workshopPackageVersionWorkflows.workItemId, source.workItemId),
-    ));
-    if (sourceWorkflow?.status !== 'rejected') return Object.freeze(lineage);
     lineage.push(source.submissionId);
     workItemId = source.workItemId;
   }
@@ -452,8 +454,9 @@ async function lockRevisedSubmissionPrivateImageReleasePlan(
   transaction: WorkshopDatabaseTransaction,
   release: PackageReleasePrivateData,
 ): Promise<RevisedSubmissionPrivateImageReleasePlan> {
+  if (release.assets.length === 0) return Object.freeze([]);
   const submissionIds = await readRevisedSubmissionLineage(transaction, release);
-  if (submissionIds.length === 0 || release.assets.length === 0) return Object.freeze([]);
+  if (submissionIds.length === 0) return Object.freeze([]);
   const references = await transaction.select({
     submissionId: workshopSubmissionPrivateImageReferences.submissionId,
     assetId: workshopSubmissionPrivateImageReferences.assetId,

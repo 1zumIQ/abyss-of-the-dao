@@ -2,76 +2,16 @@ import 'server-only';
 
 import type * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
-import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { dual } from 'effect/Function';
 import * as Tracer from 'effect/Tracer';
 
-import { causeReport, type CauseFailure } from '@daoyuan/effect-kit/failure';
+import { causeReport } from '@daoyuan/effect-kit/failure';
 import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { recordFailurePhase, recordFailureRun, type FailureKind } from '@daoyuan/monitoring/failure-phase';
+import { recordFailurePhase, recordFailureRun } from '@daoyuan/monitoring/failure-phase';
 import { startActiveTracedOperation } from '@daoyuan/monitoring/tracing';
-
-/**
- * The bridge between server Effect code and the failure reporters. A failed
- * run becomes the input the existing reporters take: the primary failure as
- * raised, its kind, the operation and stage its spans name, and the run's
- * other failures attached to it, so its record carries them as `related`.
- * Interruption is never a failure and is never reported.
- */
-
-/** One failure of an Effect run, as a reporter receives it. */
-export type EffectFailure = Readonly<{
-  /** The value as raised: `instanceof`, `code` and `cause` still apply. */
-  error: unknown;
-  /** `failure` was declared in the error channel; `defect` was not. */
-  kind: FailureKind;
-  /** `Effect.fn` and `Effect.withSpan` names around it, innermost first. */
-  spans: readonly string[];
-  /** The outermost span: the operation, when the owner names none. */
-  operation?: string;
-  /** The innermost span: the deepest known stage. */
-  stage?: string;
-}>;
-
-export type EffectFailureReport = Readonly<{
-  /** The failure a Promise boundary throws: declared failures before defects. */
-  primary: EffectFailure;
-  /** Every other failure of the same run, such as a finalizer that failed too. */
-  others: readonly EffectFailure[];
-}>;
-
-function describe(failure: CauseFailure): EffectFailure {
-  const operation = failure.spans.at(-1);
-  const stage = failure.spans[0];
-  return {
-    error: failure.error,
-    kind: failure.kind,
-    spans: failure.spans,
-    ...(operation === undefined ? {} : { operation }),
-    ...(stage === undefined ? {} : { stage }),
-  };
-}
-
-/**
- * Flattens a failed run for reporting, or `undefined` when it was only
- * interrupted. Every failure keeps its span names (`readFailureSpans`) and its
- * kind (`readFailureKind`); the primary failure keeps the others, which
- * `serializeFailure` adds to its record as `related`.
- */
-export function effectFailureReport<E>(cause: Cause.Cause<E>): EffectFailureReport | undefined {
-  const report = causeReport(cause);
-  if (report.primary === undefined) return undefined;
-  const others = report.others.filter((failure) => failure.error !== report.primary!.error);
-  recordFailureRun(report.primary.error, report.primary.kind, others.map((failure) => failure.error));
-  for (const failure of [report.primary, ...others]) {
-    recordFailureSpans(failure.error, failure.spans);
-    recordFailureRun(failure.error, failure.kind);
-  }
-  return { primary: describe(report.primary), others: others.map(describe) };
-}
 
 function interruption(signal: AbortSignal | undefined): unknown {
   if (signal?.aborted === true) return signal.reason;
@@ -99,9 +39,16 @@ export async function runServerEffect<A, E>(
   const { signal, runner = liveRunner } = options;
   const exit = await runner.runPromiseExit(effect, signal === undefined ? undefined : { signal });
   if (Exit.isSuccess(exit)) return exit.value;
-  const report = effectFailureReport(exit.cause);
-  if (report === undefined) throw interruption(signal);
-  throw report.primary.error;
+  const { primary, others } = causeReport(exit.cause);
+  if (primary === undefined) throw interruption(signal);
+  const related = others.filter((failure) => failure.error !== primary.error);
+  recordFailureSpans(primary.error, primary.spans);
+  recordFailureRun(primary.error, primary.kind, related.map((failure) => failure.error));
+  for (const failure of related) {
+    recordFailureSpans(failure.error, failure.spans);
+    recordFailureRun(failure.error, failure.kind);
+  }
+  throw primary.error;
 }
 
 function recordPhase(cause: Cause.Cause<unknown>, phase: string, durationMs: number): void {
@@ -180,80 +127,3 @@ export const withFailurePhase: {
     }));
   }))
 ));
-
-/**
- * Work an invocation starts and does not wait for, such as a cache write after
- * the response: it runs on after the invocation's main Effect ends, and the
- * runtime keeps the invocation alive until it settles (`ctx.waitUntil`).
- */
-export class WorkerBackground extends Context.Service<WorkerBackground, {
-  readonly run: (work: Effect.Effect<void, unknown>) => Effect.Effect<void>;
-}>()('@daoyuan/monitoring/effect/WorkerBackground') {}
-
-/** The part of a Worker `ExecutionContext` an invocation's background work needs. */
-export type InvocationLifetime = Readonly<{ waitUntil: (promise: Promise<unknown>) => void }>;
-
-export type InvocationEffectOptions<A, E> = Readonly<{
-  context: InvocationLifetime;
-  /**
-   * Maps a declared failure to the invocation's result, such as a failure
-   * response, and reports it the way its owner decides. A declared failure is
-   * not a defect.
-   */
-  onFailure: (error: E, report: EffectFailureReport) => A | Promise<A>;
-  /**
-   * Reports a defect and maps it to a result. Without it the defect rejects
-   * as raised, for the entry point's own reporting.
-   */
-  onDefect?: (report: EffectFailureReport) => A | Promise<A>;
-  /** Reports a failure of background work, which no caller sees. */
-  onBackgroundFailure: (report: EffectFailureReport) => void;
-  signal?: AbortSignal;
-  runner?: EffectRunner;
-}>;
-
-/**
- * Runs the Effect of one Worker invocation. Its background work, started
- * through `WorkerBackground`, is tied to `ctx.waitUntil` and reported when it
- * fails; a declared failure goes to `onFailure`, a defect to `onDefect` or out
- * as raised; interruption rejects as an `AbortError` or the signal's reason.
- *
- * ```ts
- * export const GET = (request: Request) => runInvocationEffect(readPackage(request), {
- *   context: getCloudflareContext().ctx,
- *   onFailure: (error) => mapAndReportWorkshopHttpFailure(error, 'registry', 'read_package', mapRegistryError, request),
- *   onBackgroundFailure: ({ primary }) => reportWorkshopFailure(primary.error, { … }),
- * });
- * ```
- */
-export async function runInvocationEffect<A, E>(
-  effect: Effect.Effect<A, E, WorkerBackground>,
-  options: InvocationEffectOptions<A, E>,
-): Promise<A> {
-  const { context, signal, runner = liveRunner } = options;
-  const background = WorkerBackground.of({
-    run: (work) => Effect.sync(() => {
-      const fiber = runner.runFork(work);
-      context.waitUntil(new Promise<void>((resolve) => {
-        fiber.addObserver((exit) => {
-          const report = Exit.isFailure(exit) ? effectFailureReport(exit.cause) : undefined;
-          try {
-            if (report !== undefined) options.onBackgroundFailure(report);
-          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Reporting never fails the invocation it describes.
-          } catch {}
-          resolve();
-        });
-      }));
-    }),
-  });
-  const exit = await runner.runPromiseExit(
-    Effect.provideService(effect, WorkerBackground, background),
-    signal === undefined ? undefined : { signal },
-  );
-  if (Exit.isSuccess(exit)) return exit.value;
-  const report = effectFailureReport(exit.cause);
-  if (report === undefined) throw interruption(signal);
-  if (report.primary.kind === 'failure') return options.onFailure(report.primary.error as E, report);
-  if (options.onDefect !== undefined) return options.onDefect(report);
-  throw report.primary.error;
-}

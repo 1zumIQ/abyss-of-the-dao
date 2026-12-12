@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { createCardManifestExactNameIndex } from '@daoyuan/rules/card-manifest-integrity';
@@ -28,7 +29,6 @@ import {
 const OUTPUT_DIRECTORY = fileURLToPath(
   new URL('../published-manifests', import.meta.url),
 );
-const DELTA_HELPER_OUTPUT_PATH = path.join(OUTPUT_DIRECTORY, '_delta.ts');
 const CHARACTER_POOLS_OUTPUT_PATH = fileURLToPath(
   new URL('../character-pools.ts', import.meta.url),
 );
@@ -39,23 +39,6 @@ type PlainObject = Record<string, unknown>;
 
 function isPlainObject(value: unknown): value is PlainObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function deepEqualJson(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (typeof left !== typeof right || left === null || right === null) return false;
-  if (Array.isArray(left)) {
-    return Array.isArray(right)
-      && left.length === right.length
-      && left.every((item, index) => deepEqualJson(item, right[index]));
-  }
-  if (isPlainObject(left) && isPlainObject(right)) {
-    const leftKeys = Object.keys(left);
-    const rightKeys = Object.keys(right);
-    return leftKeys.length === rightKeys.length
-      && leftKeys.every((key) => Object.hasOwn(right, key) && deepEqualJson(left[key], right[key]));
-  }
-  return false;
 }
 
 function computeObjectPatch(base: unknown, target: unknown): unknown {
@@ -69,7 +52,7 @@ function computeObjectPatch(base: unknown, target: unknown): unknown {
   for (const [key, value] of Object.entries(target)) {
     if (!Object.hasOwn(base, key)) {
       patch[key] = value;
-    } else if (!deepEqualJson(base[key], value)) {
+    } else if (!isDeepStrictEqual(base[key], value)) {
       patch[key] = computeObjectPatch(base[key], value);
     }
   }
@@ -80,149 +63,44 @@ function computeManifestDelta(
   base: CardManifestEnvelopeV1,
   target: CardManifestEnvelopeV1,
 ): PlainObject {
-  const baseData = base.data as unknown as PlainObject;
-  const targetData = target.data as unknown as PlainObject;
+  const baseData = base.data;
+  const targetData = target.data;
   const delta: PlainObject = {};
   const deletedTopLevel: string[] = [];
 
   for (const key of ['coreVersion', 'contentVersion', 'source'] as const) {
-    const inBase = Object.hasOwn(baseData, key) && baseData[key] !== undefined;
-    const inTarget = Object.hasOwn(targetData, key) && targetData[key] !== undefined;
+    const inBase = baseData[key] !== undefined;
+    const inTarget = targetData[key] !== undefined;
     if (!inTarget && inBase) {
       deletedTopLevel.push(key);
-    } else if (inTarget && (!inBase || !deepEqualJson(baseData[key], targetData[key]))) {
+    } else if (inTarget && (!inBase || !isDeepStrictEqual(baseData[key], targetData[key]))) {
       delta[key] = inBase ? computeObjectPatch(baseData[key], targetData[key]) : targetData[key];
     }
   }
   if (deletedTopLevel.length > 0) delta.$del = deletedTopLevel;
 
-  const baseComponents = baseData.components as readonly PlainObject[];
-  const targetComponents = targetData.components as readonly PlainObject[];
-  const baseComponentsById = new Map(baseComponents.map((item) => [String(item.id), item]));
-  const baseComponentOrder = baseComponents.map((item) => String(item.id));
-  const targetComponentOrder = targetComponents.map((item) => String(item.id));
-  if (!deepEqualJson(baseComponentOrder, targetComponentOrder)) {
-    delta.componentOrder = targetComponentOrder;
-  }
-  const componentPatches: PlainObject = {};
-  for (const item of targetComponents) {
-    const id = String(item.id);
-    const previous = baseComponentsById.get(id);
-    if (previous === undefined) {
-      componentPatches[id] = item;
-    } else if (!deepEqualJson(previous, item)) {
-      componentPatches[id] = computeObjectPatch(previous, item);
+  function diffItems<T>(
+    items: 'components' | 'entries',
+    order: 'componentOrder' | 'entryOrder',
+    before: readonly T[],
+    after: readonly T[],
+    idOf: (item: T) => string,
+  ) {
+    const byId = new Map(before.map((item) => [idOf(item), item]));
+    const targetOrder = after.map(idOf);
+    if (!isDeepStrictEqual(before.map(idOf), targetOrder)) delta[order] = targetOrder;
+    const patches: PlainObject = {};
+    for (const item of after) {
+      const id = idOf(item);
+      const previous = byId.get(id);
+      if (!isDeepStrictEqual(previous, item)) patches[id] = computeObjectPatch(previous, item);
     }
+    if (Object.keys(patches).length > 0) delta[items] = patches;
   }
-  if (Object.keys(componentPatches).length > 0) delta.components = componentPatches;
 
-  const baseEntries = baseData.entries as readonly PlainObject[];
-  const targetEntries = targetData.entries as readonly PlainObject[];
-  const baseEntriesById = new Map(baseEntries.map((item) => [String(item.entryId), item]));
-  const baseEntryOrder = baseEntries.map((item) => String(item.entryId));
-  const targetEntryOrder = targetEntries.map((item) => String(item.entryId));
-  if (!deepEqualJson(baseEntryOrder, targetEntryOrder)) {
-    delta.entryOrder = targetEntryOrder;
-  }
-  const entryPatches: PlainObject = {};
-  for (const item of targetEntries) {
-    const id = String(item.entryId);
-    const previous = baseEntriesById.get(id);
-    if (previous === undefined) {
-      entryPatches[id] = item;
-    } else if (!deepEqualJson(previous, item)) {
-      entryPatches[id] = computeObjectPatch(previous, item);
-    }
-  }
-  if (Object.keys(entryPatches).length > 0) delta.entries = entryPatches;
-
+  diffItems('components', 'componentOrder', baseData.components, targetData.components, (item) => item.id);
+  diffItems('entries', 'entryOrder', baseData.entries, targetData.entries, (item) => item.entryId);
   return delta;
-}
-
-function renderPublishedCardManifestDeltaHelper(): string {
-  return [
-    '/* Generated by the CardManifest generator; do not edit. */',
-    'type PlainObject = Record<string, unknown>;',
-    '',
-    'function isPlainObject(value: unknown): value is PlainObject {',
-    '  return typeof value === \'object\' && value !== null && !Array.isArray(value);',
-    '}',
-    '',
-    'function applyObjectPatch(base: unknown, patch: unknown): unknown {',
-    '  if (!isPlainObject(base) || !isPlainObject(patch)) return patch;',
-    '  const result: PlainObject = { ...base };',
-    '  if (Array.isArray(patch.$del)) {',
-    '    for (const key of patch.$del) {',
-    '      if (typeof key === \'string\') delete result[key];',
-    '    }',
-    '  }',
-    '  for (const [key, value] of Object.entries(patch)) {',
-    '    if (key === \'$del\') continue;',
-    '    result[key] = Object.hasOwn(result, key) ? applyObjectPatch(result[key], value) : value;',
-    '  }',
-    '  return result;',
-    '}',
-    '',
-    'function applyKeyedList(',
-    '  baseItems: readonly PlainObject[],',
-    '  idKey: string,',
-    '  order: readonly string[] | undefined,',
-    '  patches: PlainObject | undefined,',
-    '): PlainObject[] {',
-    '  const byId = new Map<string, PlainObject>();',
-    '  const baseOrder: string[] = [];',
-    '  for (const item of baseItems) {',
-    '    const id = String(item[idKey]);',
-    '    byId.set(id, item);',
-    '    baseOrder.push(id);',
-    '  }',
-    '  return (order ?? baseOrder).map((id) => {',
-    '    const existing = byId.get(id);',
-    '    if (patches === undefined || !Object.hasOwn(patches, id)) return existing!;',
-    '    const patch = patches[id];',
-    '    return existing === undefined ? (patch as PlainObject) : (applyObjectPatch(existing, patch) as PlainObject);',
-    '  });',
-    '}',
-    '',
-    'export interface CardManifestDelta {',
-    '  readonly $del?: readonly string[];',
-    '  readonly coreVersion?: string;',
-    '  readonly contentVersion?: number;',
-    '  readonly source?: unknown;',
-    '  readonly componentOrder?: readonly string[];',
-    '  readonly components?: PlainObject;',
-    '  readonly entryOrder?: readonly string[];',
-    '  readonly entries?: PlainObject;',
-    '}',
-    '',
-    'export function applyManifestDelta(base: unknown, delta: CardManifestDelta): unknown {',
-    '  const envelope = base as Readonly<{ schemaVersion: number; data: PlainObject }>;',
-    '  const baseData = envelope.data;',
-    '  const nextData: PlainObject = { ...baseData };',
-    '  for (const key of delta.$del ?? []) delete nextData[key];',
-    '  if (delta.coreVersion !== undefined) nextData.coreVersion = delta.coreVersion;',
-    '  if (delta.contentVersion !== undefined) nextData.contentVersion = delta.contentVersion;',
-    '  if (delta.source !== undefined) nextData.source = applyObjectPatch(baseData.source, delta.source);',
-    '  if (delta.componentOrder !== undefined || delta.components !== undefined) {',
-    '    nextData.components = applyKeyedList(',
-    '      baseData.components as readonly PlainObject[],',
-    '      \'id\',',
-    '      delta.componentOrder,',
-    '      delta.components,',
-    '    );',
-    '  }',
-    '  if (delta.entryOrder !== undefined || delta.entries !== undefined) {',
-    '    nextData.entries = applyKeyedList(',
-    '      baseData.entries as readonly PlainObject[],',
-    '      \'entryId\',',
-    '      delta.entryOrder,',
-    '      delta.entries,',
-    '    );',
-    '  }',
-    '  return { schemaVersion: envelope.schemaVersion, data: nextData };',
-    '}',
-    '',
-  ].join('\n');
 }
 
 function renderPublishedCardManifestLoaders(): string {
@@ -368,6 +246,7 @@ export function renderPublishedCardManifestArtifacts(): readonly PublishedCardMa
   const cards = CARD_MANIFEST_CORE_VERSIONS.map(buildReviewedCardArtifacts);
   createCardManifestExactNameIndex(cards.map(({ envelope }) => envelope.data));
   const pools = new Map(cards.map(({ coreVersion, pools }) => [coreVersion, pools]));
+  // _delta.ts is shared source alongside the generated version modules.
   const manifestArtifacts: PublishedCardManifestArtifact[] = [];
   let previousCard: (typeof cards)[number] | undefined;
   let chainLength = 0;
@@ -380,18 +259,13 @@ export function renderPublishedCardManifestArtifacts(): readonly PublishedCardMa
       const delta = computeManifestDelta(previousCard.envelope, card.envelope);
       const deltaContents = renderPublishedCardManifestDeltaModule(previousCard.coreVersion, delta);
       const nextCumulativeDeltaChars = cumulativeDeltaChars + deltaContents.length;
-      if (
-        deltaContents.length * 2 < fullContents.length
-        && nextCumulativeDeltaChars * 10 <= fullContents.length * 3
-      ) {
+      if (nextCumulativeDeltaChars * 10 <= fullContents.length * 3) {
         contents = deltaContents;
         chainLength += 1;
         cumulativeDeltaChars = nextCumulativeDeltaChars;
-      } else {
-        chainLength = 0;
-        cumulativeDeltaChars = 0;
       }
-    } else {
+    }
+    if (contents === fullContents) {
       chainLength = 0;
       cumulativeDeltaChars = 0;
     }
@@ -407,7 +281,6 @@ export function renderPublishedCardManifestArtifacts(): readonly PublishedCardMa
   return [
     { path: LOADERS_OUTPUT_PATH, label: 'published-loaders', contents: renderPublishedCardManifestLoaders() },
     { path: CHARACTER_POOLS_OUTPUT_PATH, label: 'character-pools', contents: renderPublishedWorkshopCharacterPoolsModule(pools) },
-    { path: DELTA_HELPER_OUTPUT_PATH, label: 'manifest-delta-helper', contents: renderPublishedCardManifestDeltaHelper() },
     ...manifestArtifacts,
   ];
 }

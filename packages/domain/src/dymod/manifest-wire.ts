@@ -14,16 +14,15 @@ import type { DownlevelReadBack, DownlevelVersion } from '@daoyuan/schema/versio
 import { z } from 'zod';
 
 import {
-  dymodKeyIdSchema,
   dymodManifestSchemaV1 as contentDymodManifestSchemaV1,
   dymodManifestSchemaV2 as contentDymodManifestSchemaV2,
   dymodManifestSchemaV3 as contentDymodManifestSchemaV3,
   dymodManifestSchemaV4 as contentDymodManifestSchemaV4,
-  dymodSignatureAlgorithmSchema,
+  dymodManifestWireSchema as contentDymodManifestWireSchema,
   manifestPayloadSchemaV1,
 } from '@daoyuan/domain/mod-content/manifest';
 
-export const DYMOD_SIGNATURE_CONTEXT = 'daoyuan.workshop.dymod' as const;
+export { WORKSHOP_DYMOD_SIGNATURE_CONTEXT as DYMOD_SIGNATURE_CONTEXT } from '@daoyuan/domain/dymod/contracts';
 
 function rejectPrototypeMutationKeys(
   value: unknown,
@@ -72,24 +71,18 @@ export const dymodManifestSchemaV1 = withDymodCryptographicJsonPrecondition(
   contentDymodManifestSchemaV1,
 );
 export const dymodManifestSchemaV2 = withDymodCryptographicJsonPrecondition(contentDymodManifestSchemaV2);
-export const dymodManifestSchemaV3 = withDymodCryptographicJsonPrecondition(contentDymodManifestSchemaV3);
 export const dymodManifestSchemaV4 = withDymodCryptographicJsonPrecondition(contentDymodManifestSchemaV4);
 /** Shipped Manifest versions, whose images are release-keyed; frozen inside PublicationBuild v4. */
-export const dymodManifestWireSchemaV1V3 = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3]);
-const manifestDiagnostics = z.union([dymodManifestSchemaV4, dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3]);
-const taggedManifest = withDymodCryptographicJsonPrecondition(z.discriminatedUnion('schemaVersion', [
-  contentDymodManifestSchemaV1, contentDymodManifestSchemaV2, contentDymodManifestSchemaV3, contentDymodManifestSchemaV4,
-]));
-export const dymodManifestWireSchema = z.unknown().transform((input, context) => {
-  const parsed = taggedManifest.safeParse(input);
-  if (parsed.success) return parsed.data;
-  const diagnostic = manifestDiagnostics.safeParse(input);
-  if (diagnostic.success) return diagnostic.data;
-  for (const issue of diagnostic.error.issues) context.addIssue({ ...issue, path: issue.path });
-  return z.NEVER;
-});
+export const dymodManifestWireSchemaV1V3 = withDymodCryptographicJsonPrecondition(
+  z.discriminatedUnion('schemaVersion', [
+    contentDymodManifestSchemaV1,
+    contentDymodManifestSchemaV2,
+    contentDymodManifestSchemaV3,
+  ]),
+);
+export const dymodManifestWireSchema = withDymodCryptographicJsonPrecondition(contentDymodManifestWireSchema);
 export const dymodManifestPayloadSchemaV2 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV2);
-export const dymodManifestPayloadSourceSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject({ ...workshopDymodManifestPayloadSchemaV2.shape, files: z.never().optional() }).omit({ files: true }));
+export const dymodManifestPayloadSourceSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject(workshopDymodManifestPayloadSchemaV2.shape).omit({ files: true }));
 export const dymodManifestPayloadSchemaV3 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV3);
 export const dymodManifestPayloadSourceSchemaV3 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSourceSchemaV3);
 export const dymodManifestPayloadSchemaV4 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV4);
@@ -122,42 +115,12 @@ export function dymodEntryDocumentSchema(
   return entryDocumentSchemas.get(version)?.get(kind) ?? z.never();
 }
 
-/**
- * The exact JCS value protected by the Ed25519 signature. Keeping this value
- * separate from the wire manifest prevents the signature bytes from signing
- * themselves while binding the format domain, schema, algorithm, key, and
- * complete payload.
- */
-function protectedSignatureSchema<const Version extends number, Payload extends z.ZodType>(version: Version, payload: Payload) {
-  return z.strictObject({
-    context: z.literal(DYMOD_SIGNATURE_CONTEXT),
-    schemaVersion: z.literal(version),
-    algorithm: dymodSignatureAlgorithmSchema,
-    keyId: dymodKeyIdSchema,
-    payload,
-  });
-}
-
-const protectedSignatures = [
-  protectedSignatureSchema(1, manifestPayloadSchemaV1),
-  protectedSignatureSchema(2, workshopDymodManifestPayloadSchemaV2),
-  protectedSignatureSchema(3, workshopDymodManifestPayloadSchemaV3),
-  protectedSignatureSchema(4, workshopDymodManifestPayloadSchemaV4),
-] as const;
-export const dymodProtectedSignatureSchema = withDymodCryptographicJsonPrecondition(
-  z.discriminatedUnion('schemaVersion', protectedSignatures),
-);
-export const dymodProtectedSignatureSchemaV1 = withDymodCryptographicJsonPrecondition(protectedSignatures[0]);
-
 export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;
 export type DymodManifestPayloadSourceV1 = z.infer<
   typeof dymodManifestPayloadSourceSchemaV1
 >;
 export type DymodEntryDocumentsV1 = Readonly<Record<string, DymodEntryDocumentV1>>;
 
-export const dymodProtectedSignatureSchemaV2 = withDymodCryptographicJsonPrecondition(protectedSignatures[1]);
-export const dymodProtectedSignatureSchemaV3 = withDymodCryptographicJsonPrecondition(protectedSignatures[2]);
-export const dymodProtectedSignatureSchemaV4 = withDymodCryptographicJsonPrecondition(protectedSignatures[3]);
 export type DymodManifestPayloadSourceV2 = z.infer<typeof dymodManifestPayloadSourceSchemaV2>;
 export type DymodManifestPayloadSourceV3 = z.infer<typeof dymodManifestPayloadSourceSchemaV3>;
 export type DymodManifestPayloadSourceV4 = z.infer<typeof dymodManifestPayloadSourceSchemaV4>;

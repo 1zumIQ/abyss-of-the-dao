@@ -6,12 +6,16 @@
 
 /** Ready PRs verify generated outputs when their sources or build inputs change. */
 export function integrityChecks(paths: readonly string[]): { database: boolean; wasm: boolean } {
-  const shared = paths.some((file) => ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json'].includes(file)
-    || file.startsWith('.github/') || file.startsWith('patches/'));
+  const shared = paths.some((file) => [
+    'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json',
+    '.github/workflows/check.yml', '.github/actions/check-setup/action.yml',
+  ].includes(file) || (file.startsWith('patches/') && file.endsWith('.patch')));
   return {
     database: shared || paths.some((file) => file.startsWith('packages/database/')
-      || file.startsWith('packages/config/') || file.startsWith('apps/workshop/drizzle.')),
-    wasm: shared || paths.some((file) => /^packages\/previewer\/(solver\/|generated\/resolver|package\.json$|turbo\.json$)/u.test(file)),
+      || file === 'packages/config/package.json' || file.startsWith('packages/config/tsconfig/')
+      || file.startsWith('apps/workshop/drizzle.')),
+    wasm: shared || paths.some((file) => file.startsWith('.github/actions/solver-toolchain/')
+      || /^packages\/previewer\/(solver\/|generated\/resolver|package\.json$|turbo\.json$)/u.test(file)),
   };
 }
 

@@ -24,8 +24,8 @@ must run verification. Different PRs can run concurrently.
 
 [Repository audits](../../.github/workflows/audit-nightly.yml) reports dependency,
 duplication and unused-code results in the PR summary. It also reports the
-change surface on code and base updates, using the event base and the full
-commit range. Ready and label changes do not repeat the report. The daily
+change surface on code and base updates, comparing the checked-out merge
+with its first parent. Ready and label changes do not repeat the report. The daily
 08:23 UTC and manual runs fail on command errors. Subscribe to GitHub Actions failure
 notifications. Duplicate counts follow the repository's advisory jscpd policy.
 Reproduce with `pnpm audit:prod`, `pnpm audit:duplicates` and `pnpm validate:unused`.
@@ -46,11 +46,15 @@ repository access and size limits. JOG-101 or JOG-102 requires account credit.
 Confirm execution with the job API's `runner_name` beginning with `jog-`.
 
 The planning job asks Turbo for misses before allocating runners or installing
-browsers. On a PR it checks the proposed merge and both parents against the
-event SHA, base and head. The aggregates require the same revision. An ignored
-metadata event publishes no check with the name of the planner or either
-aggregate. Small changes
-run on the planner unless Full jobs are waiting or the shard needs the pinned
+browsers. On a PR it verifies the checkout SHA and the proposed merge's
+second parent against the workflow revision and PR head. The first parent
+is the actual base for Draft filtering and integrity checks. The event's
+base SHA can predate a newer merge into `dev-cf`. Fast verifies the planned
+revision and Full requires Fast to pass. Cache reuse counts are informational.
+Unrelated workflow files and browser fixtures alone do not select database
+or WASM integrity checks. An ignored metadata event publishes no check with
+the name of the planner or either aggregate. Small changes run on the
+planner unless Full jobs are waiting or the shard needs the pinned
 pre-rebaseline migration tree. Only that Fast shard fetches full history.
 Larger changes use up to six four-core Fast shards. Refresh the
 [weights](../../tooling/verification/ci-plan/weights.json) with
@@ -96,7 +100,7 @@ bindings and catalog image fixtures, then the Registry production React
 fixture. It uses one browser worker, no Turbo replay, no retries and no
 tracing. No application is deployed.
 
-PRs compare the head and `dev-cf` base SHAs on the same Jog runner.
+PRs compare the proposed merge and its first parent on the same Jog runner.
 For local comparisons use `pnpm benchmark --base-dir /path/to/base` with
 dependencies installed in both checkouts. Manual runs can supply a full
 `base_sha`. Each compatible revision gets one warmup followed by at least
@@ -107,7 +111,9 @@ absolute observations only. They cannot establish a regression.
 Read the job summary and download the browser samples artifact within 14 days.
 Locally see `.daoyuan/benchmarks/`. Each report identifies commits, build mode,
 CPU, load, browser version, CPU throttle and warmup. Completed rounds preserve
-raw observations. Compare the median, range and relative change. A zero
+raw observations. Compare the median, range and relative change. Both
+revisions use the same Chromium and CPU throttle. Each revision counts
+overruns against its own target, and the table shows the candidate target. A zero
 baseline has no percentage change. Do not infer device performance from
 desktop Chromium or set a new gate from one runner.
 

@@ -1,10 +1,10 @@
 import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
+import { retries } from '@daoyuan/config/testing/playwright';
 
 /** Built Scripts bundles and a local Tavern boundary; no zone server or CDN. */
 export default defineConfig({
-  // Full CI retries a failed test once and reports it as flaky.
-  retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
+  retries,
   testDir: './cross-zone',
   testMatch: [
     'workshop-runtime-upgrade.acceptance.ts',

@@ -7,13 +7,13 @@
     "typecheck": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts"
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts"
       ]
     },
     "lint": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts"
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts"
       ]
     },
     "test:e2e": {
