@@ -48,21 +48,13 @@ the [weights](../../tooling/verification/ci-plan/weights.json) with
 `pnpm check:ci weights` after a representative run. Wiki tests use a local
 signed Workshop fixture in CI. Four `jog-4vcpu` shards cover ordinary mobile tests.
 The local zones and Chromium exhausted 8 GB on a two-core runner.
-A separate four-core job runs the performance project with one browser
-worker and tracing disabled to avoid competing with the frame capture.
-The performance job skips cache reads so each run records fresh measurements.
-The frame and long-task budgets are the same as local acceptance. To
-reproduce the isolated measurement on an idle machine, run the same three
-tests without the functional project, cached results or tracing.
+A separate four-core job starts only Wiki and its local image fixture. Run
+`pnpm test:perf:wiki` on an idle machine to reproduce the same three
+performance tests. This calls Playwright directly on one browser worker
+without tracing, retries or Turbo result replay. The frame and long-task
+budgets are the same as local acceptance.
 
-```bash
-DAOYUAN_E2E_LOCAL_WORKSHOP=true pnpm exec turbo run test:wiki-apps \
-  --filter=@daoyuan/e2e --cache=local:w --output-logs=new-only -- \
-  --no-deps --workers=1 --grep @performance-budget --trace off
-```
-
-Keep first-attempt failures separate from successful retries when comparing
-machines. Use `pnpm verify:local` for the complete local release gate.
+Use `pnpm verify:local` for the complete local release gate.
 
 ## Remote cache
 

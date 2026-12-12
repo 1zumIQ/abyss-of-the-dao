@@ -74,12 +74,10 @@ jobs:
             command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep-invert @performance-budget --shard=4/4
             browsers: chromium
             runner: jog-4vcpu
-          # Trace screenshots compete with the screencast and long-task probes.
+          # These measurements only need Wiki. Avoid the Workshop build,
+          # unrelated development servers, cached results and trace overhead.
           - name: Wiki performance
-            command: >-
-              pnpm exec turbo run test:wiki-apps --filter=@daoyuan/e2e
-              --cache=local:w --output-logs=new-only --
-              --no-deps --workers=1 --grep @performance-budget --trace off
+            command: env -u TURBO_TOKEN -u TURBO_REMOTE_CACHE_SIGNATURE_KEY pnpm test:perf:wiki
             browsers: chromium
             runner: jog-4vcpu
           - name: Tavern transport
