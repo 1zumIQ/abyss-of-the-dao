@@ -1,6 +1,4 @@
-# Runs `pnpm check` (typecheck, lint, module boundaries, unused code and unit
-# suites) on pull requests to dev-cf and on dev-cf itself. Browser, database
-# and build verification stay in the local `pnpm verify:local` pre-push gate.
+# Fast checks on the proposed merge. See docs/operations/ci.md.
 name: Check
 
 on:
@@ -11,10 +9,9 @@ on:
     # rerun the check too. Don't limit `edited` to base changes with a job
     # condition: that run would still cancel the one in progress, and its
     # skipped `pnpm check` result could replace a failed one.
-    types: [opened, synchronize, reopened, edited]
-  # A pull request can restore only its own cache entries and dev-cf's, so
-  # each merge runs the check on dev-cf and leaves the entries the next pull
-  # requests start from.
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
+  merge_group:
+    branches: [dev-cf]
   push:
     branches: [dev-cf]
   workflow_dispatch:
@@ -30,9 +27,6 @@ env:
   # Stream task output as it arrives; grouped output stays silent for the
   # whole of a long suite and looks like a hang.
   TURBO_LOG_ORDER: stream
-  # Outside the workspace, so the cache steps name one fixed path. The setup
-  # actions under .github/actions repeat these three paths.
-  TURBO_CACHE_DIR: /home/runner/turbo-cache
   pnpm_config_store_dir: /home/runner/pnpm-store
   # Reuse Cargo compilation even when the solver test misses Turbo's cache.
   CARGO_TARGET_DIR: /home/runner/cargo-target
@@ -40,15 +34,26 @@ env:
   TURBO_TELEMETRY_DISABLED: '1'
 
 jobs:
-  # A hosted runner for a private repository has 2 cores and 8 GB. `check:ci
+  # The standard Jog runner has 2 cores and 8 GB. `check:ci
   # plan` asks Turbo which tasks miss the restored cache. This job runs them
   # itself when they fit one runner; otherwise the matrix below does, and
   # this job only plans.
   plan:
     name: pnpm check
-    runs-on: ubuntu-24.04
+    runs-on: jog
+    environment: &cache-access
+      name: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/dev-cf') || github.event_name == 'merge_group') && 'turbo-cache-write' || 'turbo-cache-read' }}
+      deployment: false
+    env: &turbo
+      TURBO_API: ${{ vars.TURBO_API }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      TURBO_TOKEN: ${{ secrets.TURBO_RW_TOKEN || secrets.TURBO_RO_TOKEN }}
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+      TURBO_CACHE: ${{ secrets.TURBO_RW_TOKEN && 'local:rw,remote:rw' || secrets.TURBO_RO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}
     timeout-minutes: 30
     outputs:
+      database: ${{ steps.plan.outputs.database }}
+      wasm: ${{ steps.plan.outputs.wasm }}
       fanout: ${{ steps.plan.outputs.fanout }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
@@ -57,10 +62,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: ./.github/actions/check-setup
-        with:
-          role: plan
 
       # Report-only: the pull request's change surface goes to the job summary.
       # It measures coupling and is not a gate, so its failure never fails the job.
@@ -74,6 +78,9 @@ jobs:
 
       - name: Plan
         id: plan
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
         run: pnpm -s check:ci plan
 
       - uses: ./.github/actions/solver-toolchain
@@ -86,24 +93,13 @@ jobs:
           CHECK_TEST: ${{ steps.plan.outputs.test }}
         run: pnpm -s check:ci run
 
-      # Passed tasks are worth keeping from a failed run too.
-      - name: Keep this checkout's cache entries
-        id: seal
-        if: ${{ !cancelled() && steps.plan.outcome == 'success' }}
-        run: pnpm -s check:ci seal --keep current
-
-      - name: Save the Turbo cache
-        if: ${{ !cancelled() && steps.seal.outputs.save == 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /home/runner/turbo-cache
-          key: turbo-v1-base-${{ github.run_id }}-${{ github.run_attempt }}
-
   shard:
     name: pnpm check (shard ${{ matrix.shard }})
     needs: plan
     if: needs.plan.outputs.fanout == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: jog
+    environment: *cache-access
+    env: *turbo
     timeout-minutes: 30
     strategy:
       # Every shard reports; one failure does not cancel the others' results.
@@ -113,10 +109,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: ./.github/actions/check-setup
-        with:
-          role: shard
 
       - uses: ./.github/actions/solver-toolchain
         if: matrix.solver
@@ -127,17 +122,38 @@ jobs:
           CHECK_TEST: ${{ matrix.test }}
         run: pnpm -s check:ci run
 
-      - name: Keep what this shard added
-        id: seal
-        if: ${{ !cancelled() }}
-        env:
-          CHECK_SHARD: ${{ matrix.shard }}
-        run: pnpm -s check:ci seal --keep added
-
-      # check-setup restores each shard's latest entry in the next run.
-      - name: Save this shard's additions
-        if: ${{ !cancelled() && steps.seal.outputs.save == 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+  integrity:
+    name: PR integrity
+    needs: plan
+    if: needs.plan.outputs.database == 'true' || needs.plan.outputs.wasm == 'true'
+    runs-on: jog
+    environment: *cache-access
+    env: *turbo
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: /home/runner/turbo-cache
-          key: turbo-v1-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/check-setup
+      - name: Verify migrations and current database lineage
+        if: needs.plan.outputs.database == 'true'
+        run: pnpm exec turbo run db:check db:verify-rebaseline db:verify-current-lineage --output-logs=new-only
+      - uses: ./.github/actions/solver-toolchain
+        if: needs.plan.outputs.wasm == 'true'
+      - name: Verify generated solver artifacts
+        if: needs.plan.outputs.wasm == 'true'
+        run: pnpm --filter @daoyuan/previewer verify:resolver-wasm
+
+  result:
+    name: Fast verification
+    needs: [plan, shard, integrity]
+    if: ${{ !cancelled() }}
+    runs-on: jog
+    timeout-minutes: 2
+    steps:
+      - name: Require every selected job
+        run: |
+          test "${{ needs.plan.result }}" = success
+          test "${{ needs.shard.result }}" = "${{ needs.plan.outputs.fanout == 'true' && 'success' || 'skipped' }}"
+          test "${{ needs.integrity.result }}" = "${{ (needs.plan.outputs.database == 'true' || needs.plan.outputs.wasm == 'true') && 'success' || 'skipped' }}"
