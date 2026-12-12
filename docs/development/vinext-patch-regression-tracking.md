@@ -14,7 +14,7 @@ the [Wiki runtime specification][wiki-runtime] owns deployment and cache topolog
 On 2026-12-11 the patches were rebased onto Vinext 1.4.8 and the Cloudflare
 adapter 1.5.1, both published on 2026-12-07. The adapter requires Vinext 1.4.8
 and still pins Response Store 1.2.1, the latest release, so the
-[Response Store patch][rs-patch] is unchanged. Installation schema 22 retains
+[Response Store patch][rs-patch] is unchanged. The installation manifest retains
 the same fourteen capabilities. Neither release provides a retained capability,
 so none is retired.
 
@@ -39,14 +39,14 @@ below and the manifest version, both patches change the same lines as their
 | Cache path in `dist/server/app-rsc-handler.js` | V10 | #4961 inserted `activeInterception` and `forceDynamic` into the context | Upstream's two lines stay above V10's |
 | Captured `app-route` response in `dist/server/cacheability-request.js` | V07 | #4960 returns without shared policy at the same point | Upstream's `finalResponseVetoReason` return runs before V07's `preserveProviderPolicy` return. In the other order, a veto recorded while an explicit-policy Handler streams would not keep its response private, which V07 excludes |
 | Imports in `dist/shims/app-router-navigation.js` | V01, V02 | Upstream reordered and added imports | Same import changes |
-| `dist/daoyuan-patches.json` | Manifest | Release | Version 1.4.8, schema 22 |
+| `dist/daoyuan-patches.json` | Manifest | Release | Version 1.4.8 and the required capabilities |
 | Import in `dist/cache/response-store-adapter.worker.js` | A02 | #4976 changed the adjacent import | Same `evaluateStaticPreconditions` import |
 | `publicResponse` in the same file | A03 | The function gained a `requestMethod` parameter | The parameter stays; the HEAD length restore is unchanged |
 | Stored-page lookup in the same file | A02 | #4976 passes `false, request.method` to the stored HIT responses | `answerStored(stored)` and the generated-ETag 304 branch pass the same arguments, so a HEAD HIT records no response-start span, as upstream's HITs do |
 
 | Installed patch | SHA-256 |
 | --- | --- |
-| [Vinext 1.4.8][vinext-patch] | `d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919` |
+| [Vinext 1.4.8][vinext-patch] | `a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b` |
 | [Cloudflare adapter 1.5.1][cf-patch] | `23b30de87cff59e72a675d4e567853f65ddbef6c05d3bfb1d1abfff6a9707f77` |
 | [Response Store 1.2.1][rs-patch] | `919dc4b49ceddacfbe3649d9ec9a9d41ddbfb6f3d23fa3e5402926c41afc731a` |
 
@@ -57,7 +57,7 @@ so the Wiki and Workshop head assertions are too.
 
 | Local verification on the upgraded packages (2026-12-11) | Result |
 | --- | --- |
-| Installation | pnpm 11.29.1 applied both patches with the hashes above, and the installed manifest reads 1.4.8, schema 22. The lockfile now holds one vinext instance instead of two. `pnpm verify:runtime` passed and `pnpm peers check` found no peer issues. |
+| Installation | pnpm 11.29.1 applied both patches and verified the original 1.4.8 manifest before the metadata simplification. The lockfile now holds one vinext instance instead of two. `pnpm verify:runtime` passed and `pnpm peers check` found no peer issues. |
 | Production audit | `pnpm audit --prod --audit-level high` exited 0 with five moderate advisories and one ignored high advisory. |
 | Focused suites | All 219 tests in the 18 files under `apps/wiki/tooling/build/vinext`, including the Response Store purge and concurrency cases, passed. 1.4.8 removed `renderMetadataToHtml`'s pathname parameter, because it resolves each URL against `metadataBase` when it resolves the metadata; the Workshop metadata test dropped the argument and its canonical and `hreflang` assertions pass unchanged. |
 | Repository checks and Cloudflare build | `pnpm check` passed 130 static tasks and 72 test tasks, and all six `pnpm build:cloudflare` tasks passed. The build emitted the same diagnostic classes as on 1.4.7. |
@@ -709,9 +709,9 @@ objects written by this patch for any version namespace it reuses.
 | V11 `context-free-rsc-cache` normalization | Published 1.4.3 canonicalization ([upstream #4253](https://github.com/cloudflare/vinext/pull/4253)) and route-tree-only prefetch ([upstream #4501](https://github.com/cloudflare/vinext/pull/4501)) | Preserve locale separation and real loading-boundary behavior |
 | V15 `interception-source-response-vary` exception | Source middleware uses its own context in 1.4.7 ([upstream #4650][upstream-4650]) | Keep the locale rewrite and target Vary regression |
 
-The installation manifest is separate from these runtime/wire contracts. Its
-schema and capability tuple are current-only package metadata, installed together
-with the patch and lockfile. Schema 22 identifies the fourteen installed capabilities.
+The patch and lockfile install the manifest together. The build checks the
+package version and the fourteen capabilities directly. No older manifest
+survives an install or requires a versioned reader.
 
 ## Recorded regression review
 
