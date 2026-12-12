@@ -64,6 +64,6 @@ An uploaded version is not an active deployment. PR and version builds cannot pu
 
 Wrangler JSONC and owned scripts are repository configuration authority; provider readback verifies actual binding/project/trigger state, not a parallel handwritten resource inventory. Branch lifecycle is dev-cf Preview and main-cf Production; neither changes historic Vercel projects/domains/environments/redirects. Scripts stays Vercel-only; explicit script release owns CDN.
 
-Workers Builds GitHub checks/previews are deployment feedback. They do not restore disabled automatic GitHub Quality or replace full local pre-push verify:local. Every remote write/push/deploy/resource change requires explicit authorization; dry-run/build/readback can proceed independently. Keep independent delivery rollback, fail-closed zone behavior and no automatic migration/CDN publishing.
+Workers Builds GitHub checks/previews are deployment feedback. The [CI workflows](../operations/ci.md) own verification. Use `pnpm verify:local` to reproduce the full gate. Every remote write/push/deploy/resource change requires explicit authorization; dry-run/build/readback can proceed independently. Keep independent delivery rollback, fail-closed zone behavior and no automatic migration/CDN publishing.
 
 Follow the [contribution guide](../../CONTRIBUTING.md#commits-issues-and-pull-requests) for issue-linked commits, release PR summaries and automatic issue closure, and the [README](../../README.md#contributions-and-releases) for release commands.
