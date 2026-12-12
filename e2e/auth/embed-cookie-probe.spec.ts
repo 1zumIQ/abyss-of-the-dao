@@ -1,13 +1,17 @@
 import { expect, test } from '@playwright/test';
-import { waitForSettledPage } from '../fixtures/settle';
 
 test('the embed Cookie capability probe completes one ephemeral round trip', async ({
   context,
   page,
 }) => {
-  await page.goto('/v52');
-  // Background rankings can keep polling after the page has hydrated.
-  await waitForSettledPage(page);
+  // Gallery hydration also writes preferences. Isolate the real same-origin
+  // probe requests so this assertion can attribute every storage write.
+  const documentPath = '/__e2e__/embed-cookie-probe';
+  await page.route(documentPath, (route) => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><title>Cookie probe</title>',
+  }));
+  await page.goto(documentPath);
 
   const result = await page.evaluate(async () => {
     const storageWrites: string[] = [];
