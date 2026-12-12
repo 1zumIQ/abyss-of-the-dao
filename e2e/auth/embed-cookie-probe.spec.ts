@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { waitForSettledPage } from '../fixtures/settle';
 
 test('the embed Cookie capability probe completes one ephemeral round trip', async ({
   context,
   page,
 }) => {
   await page.goto('/v52');
-  await page.waitForLoadState('networkidle');
+  // Background rankings can keep polling after the page has hydrated.
+  await waitForSettledPage(page);
 
   const result = await page.evaluate(async () => {
     const storageWrites: string[] = [];

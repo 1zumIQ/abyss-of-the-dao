@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig, devices, type Project } from '@playwright/test';
 import {
   CATALOG_ASSET_ORIGIN_READY_PATH,
@@ -92,7 +93,7 @@ export default defineConfig({
     : [
         ...(localWorkshop ? [{
           command: 'pnpm --filter @daoyuan/workshop exec tsx tooling/testing/browser-fixtures/cloudflare-preview/run-preview.ts --wiki',
-          wait: { stdout: /Cloudflare public HTTP semantics verified/u },
+          wait: { stdout: /Wiki registry index (?<wiki_index_url>https:\/\/\S+) (?<wiki_index_path>[^\r\n]+)\r?\n/u },
           timeout: 300_000,
         }] : []),
         {
@@ -110,6 +111,9 @@ export default defineConfig({
           command: webServerCommand,
           env: {
             DAOYUAN_ASSET_ORIGIN: catalogAssetOrigin,
+            // The real anonymous session and cookie-probe routes require a
+            // 32-byte key. Generate one just for this isolated test server.
+            ...(localWorkshop ? { DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64') } : {}),
           },
           url: 'http://127.0.0.1:3000/v51',
           reuseExistingServer,
