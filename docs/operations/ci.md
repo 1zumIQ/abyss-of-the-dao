@@ -7,20 +7,23 @@ This personal repository accepts merge groups but cannot enforce a native queue.
 
 | Event | Coverage |
 | --- | --- |
-| Draft PR | Static checks, affected unit suites and repository checks. |
-| Ready PR | All Fast checks including the solver, relevant DB lineage and WASM checks, builds and browser suites. |
-| `run-full-e2e` label | Request both tiers including DB and WASM on a draft or ready PR. |
+| PR opened, updated, reopened or retargeted to `dev-cf` | Both tiers for affected tasks, including relevant DB lineage, WASM, build and browser checks. Draft and Ready have the same coverage. |
+| Mark ready, convert to draft or remove a label | No new run. In-progress checks continue. |
+| Add `run-full-e2e` | Request all tasks including DB and WASM. Subsequent commits retain this scope while labelled. |
 | Push to `dev-cf` | Check the integrated revision and populate shared Fast results. |
 | Daily at 08:17 UTC | Warm Full results on the integrated default branch without running browsers on every merge. |
 | Merge group | Both tiers, unconditional DB, WASM and production dependency audit. |
 | Manual | Fast by default. Select `full` for both tiers or `force` to ignore Turbo hits. Manual access is read-only. |
 
-Keep an agent's PR in draft while iterating. Use the full label for early
-browser feedback. Ready waits for active checks on that PR to finish, then
-asks Turbo about the current merge, including changes to its base. New commits
-supersede stale work on the same PR. A title, description or unrelated label
-change leaves active checks alone. An edit that retargets the PR to `dev-cf`
-must run verification. Different PRs can run concurrently.
+Keep an agent's PR in draft while iterating. New commits supersede stale work
+on the same PR. Different PRs can run concurrently. A title, description or
+unrelated label change leaves active checks alone. Adding the full label waits
+for any active run to publish its results. Both tiers still use the cache.
+
+The plan summary identifies the tested merge and its actual base. Review
+state changes leave the last result in place, including failures. If the
+base has moved, update the branch or request a fresh full check with the
+label before merging. Rerunning an old workflow checks its original revision.
 
 [Repository audits](../../.github/workflows/audit-nightly.yml) reports dependency,
 duplication and unused-code results in the PR summary. It also reports the
@@ -45,10 +48,10 @@ job that waits three minutes, inspect [account status](https://usejog.com/accoun
 repository access and size limits. JOG-101 or JOG-102 requires account credit.
 Confirm execution with the job API's `runner_name` beginning with `jog-`.
 
-The planning job asks Turbo for misses before allocating runners or installing
-browsers. On a PR it verifies the checkout SHA and the proposed merge's
+The planning job selects affected tasks before verifying cached results,
+allocating execution runners or installing browsers. On a PR it verifies the checkout SHA and the proposed merge's
 second parent against the workflow revision and PR head. The first parent
-is the actual base for Draft filtering and integrity checks. The event's
+is the actual base for task selection and integrity checks. The event's
 base SHA can predate a newer merge into `dev-cf`. Fast verifies the planned
 revision and Full requires Fast to pass. Cache reuse counts are informational.
 Unrelated workflow files and browser fixtures alone do not select database
@@ -135,8 +138,21 @@ restoring the workspace store into the same path for any inline Fast tasks.
 A Turbo hit for every task still requires the selected WASM comparison with
 Git, which only needs root tools. Execution jobs use the usual `--ci` install.
 
-Turbo owns task hashes and build outputs. Both tiers use `--dry=json` to
-select current tasks. Full and integrity tasks hash the runner distribution,
+Turbo owns task hashes and build outputs. On ordinary PRs the planner runs
+[`turbo query affected`](https://turborepo.dev/docs/reference/query#affected)
+between the first parent and the proposed merge. The root
+[`affectedUsingTaskInputs`](https://turborepo.dev/docs/reference/configuration#affectedusingtaskinputs)
+flag selects individual tasks and follows their dependencies across workspaces.
+Keep the task inputs current when moving fixtures or adding cross-package reads.
+The planner keeps the path-based DB and WASM requirements. Changes to the
+planner, Check workflow, task definitions or shared toolchain can request all
+tasks. A failed query fails planning. Daily and merge-group runs check the
+integrated tree without a PR filter.
+
+Both tiers resolve executable targets with `--dry=json`. Only selected targets
+can enter the signed results index. An unaffected workload is excluded from
+the cache hit count. A docs-only PR can pass Full with zero matrix jobs even
+on a cold cache. Full and integrity tasks hash the runner distribution,
 architecture, Node and pnpm versions through `DAOYUAN_CI_TOOLCHAIN`. Suites
 that honor the retry setting hash it too. Each Wiki shard passes its own
 arguments to planning and execution. A partial hit schedules only missing
@@ -210,6 +226,22 @@ Measure hooks separately from Git transport and queue wait separately from
 job execution. Compare cold and warm runs of the same SHA. Use the last
 required job completion for wall time, not the sum of shard durations.
 
+For completed Check and Repository audits runs, use an authenticated GitHub
+CLI with Actions read access. Supply every run ID for the change, including
+superseded runs and the integrated push. For example, to inspect #1075 Check
+from draft through push, run
+
+```bash
+pnpm exec node tooling/verification/test-profile/ci-runs.ts 48957587907 48957673622 48958742744
+```
+
+The JSON includes each attempt, initial wait, job queues (including matrix
+limits), runner names, setup and execution steps, and total runner seconds.
+Post-job work contributes to runner time. Sum the per-attempt cost estimates
+and use the final attempt's elapsed time for the whole run. Unknown runner
+rates return `null`. Check browser logs separately for test retries and the
+runner report for CPU, memory, throttling, I/O and OOM counters.
+
 | Measurement | Target | First measurements |
 | --- | --- | --- |
 | Staged checks | 5 s | 0.54–1.60 s for two TypeScript files |
@@ -250,6 +282,24 @@ Wiki shards, Wiki performance and Native lint smoke. Ready started no Fast
 shards or Full matrix jobs. The next PR ran the same Wiki hashes again.
 The historical logs do not identify the source of each Turbo hit. The
 mixed update cannot isolate the impact of a single fixture edit.
+
+### Baseline before task selection
+
+These three changes used separate PR caches. Totals include all Check
+attempts, failures and the integrated push. They exclude Repository audits,
+nightly runs and benchmarks. USD estimates use [standard Jog rates](https://usejog.com/docs/pricing/)
+before credits. The links identify the inputs for the timing command above.
+
+| Change | Check runs in order | Runner seconds | Estimated USD |
+| --- | --- | ---: | ---: |
+| #1075 | [Draft](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48957587907), [Ready](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48957673622), [push](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48958742744) | 3,225 | 0.10542 |
+| #1078 | [Draft](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48974984173), [Ready failed](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48975622393), [plan failed](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48976451139), [update](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48978060005), [push](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48979409714) | 6,962 | 0.22024 |
+| #1079 | [Opened ready](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48975023286), [push](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48975930356) | 2,582 | 0.07460 |
+
+The #1075 Ready run spent 184 of its 662 seconds waiting for the first
+runner. The #1079 PR took 512 seconds. Its Capabilities and Wiki performance
+jobs used 384 runner seconds with the same target hashes as #1075. These
+samples establish the old costs only.
 
 For [the 50% goals](https://github.com/1zumIQ/abyss-of-the-dao/issues/1072),
 compare the same workloads and cache states. Record creation to the final

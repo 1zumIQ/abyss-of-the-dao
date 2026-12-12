@@ -4,7 +4,17 @@
  * exactly one shard, regardless of the timing estimates.
  */
 
-/** Ready PRs verify generated outputs when their sources or build inputs change. */
+// These files can change the graph, the runner environment or the commands
+// passed to Turbo itself. They are not all inputs of individual tasks.
+export function requiresCompletePlan(paths: readonly string[], env: NodeJS.ProcessEnv): boolean {
+  return env.FULL_LABEL === 'true' || env.TURBO_FORCE === 'true' || paths.some((file) => [
+    'package.json', 'pnpm-workspace.yaml', 'tsconfig.json', 'turbo.json', '.gitattributes',
+    '.github/workflows/check.yml', '.github/actions/check-setup/action.yml',
+  ].includes(file) || file.endsWith('/turbo.json') || file.startsWith('tooling/verification/ci-plan/')
+    || (file.startsWith('patches/') && file.endsWith('.patch')));
+}
+
+/** Verify generated outputs when their sources or build inputs change. */
 export function integrityChecks(paths: readonly string[]): { database: boolean; wasm: boolean } {
   const shared = paths.some((file) => [
     'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json',
