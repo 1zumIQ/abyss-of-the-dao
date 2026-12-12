@@ -41,5 +41,6 @@
   "20261210021925_expand_release_retained_entry_content": "91b38f707660da86dadfa752dc1a2e2f511baca8cbb3c730b22efbee755b6c4c",
   "20261210022053_backfill_release_retained_private_quota": "82f8bc637f777215a2cbd9e30388b6628f9797d0ff10f246bcfb6b86c4fbeafd",
   "20261211074840_contract_private_storage_quota": "8fe313b8ae7bdd99389efefa355f06aa6425bad34f586728a25ae89fcc6ad2a2",
-  "20261211123157_contract_private_image_allocations": "8601fbbff238351e86af6c6db0164b2ebdcb7a3d11e18ddbf5856e2db2766fcf"
+  "20261211123157_contract_private_image_allocations": "8601fbbff238351e86af6c6db0164b2ebdcb7a3d11e18ddbf5856e2db2766fcf",
+  "20261212100626_contract_unused_profile_usage_guard": "d49674259de64f1ddd29bdaf2f4d2be624efc3a75704847aa00a5f39f42c0775"
 }

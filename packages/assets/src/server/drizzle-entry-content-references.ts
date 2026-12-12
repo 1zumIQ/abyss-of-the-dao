@@ -25,7 +25,7 @@ import {
 import { v7 as uuidV7 } from 'uuid';
 
 import { ENTRY_RESOURCE_KIND, entryUuid } from './drizzle-entry-content-primitives';
-import { lockMaintenanceLedgers } from './drizzle-persistence-primitives';
+import { lockUsageLedgers } from './drizzle-persistence-primitives';
 import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
 
 /** One entry's resource binding, as an owner's references record it. */
@@ -201,10 +201,8 @@ export async function retainReleasedEntryContentObjects(
   }).from(workshopPrivateImageObjects).where(unretained);
   if (owners.length === 0) return;
 
-  // Shared maintenance order: the package, then its owners' usage rows.
-  const ledgers = await lockMaintenanceLedgers(
+  const ledgers = await lockUsageLedgers(
     transaction,
-    [input.packageRecordId],
     owners.map(({ ownerProfileId }) => ownerProfileId),
   );
   const retained = await transaction.update(workshopPrivateImageObjects).set({

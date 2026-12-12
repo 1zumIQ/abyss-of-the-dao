@@ -302,6 +302,13 @@
       "when": 1796992317077,
       "tag": "20261211123157_contract_private_image_allocations",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797069986237,
+      "tag": "20261212100626_contract_unused_profile_usage_guard",
+      "breakpoints": true
     }
   ]
 }
