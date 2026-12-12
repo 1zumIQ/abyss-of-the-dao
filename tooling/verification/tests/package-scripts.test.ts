@@ -201,6 +201,7 @@ describe('monorepo operational safety', () => {
         'apps/workshop/tooling/testing/e2e/workshop-tavern-browser-fixture.ts',
         'packages/notifications/e2e/fixtures/center/app.tsx',
         'packages/config/testing/browser-fixture.ts',
+        'packages/config/testing/playwright.ts',
       ]) {
         expect(files.has(resolve(root, testSupport)), `${task}: ${testSupport}`).toBe(false);
       }
@@ -268,6 +269,9 @@ describe('monorepo operational safety', () => {
       expect([...browser].filter((file) => /\.test\.|\/vitest[^/]*|\/__tests__\//u.test(file)), owner)
         .toEqual([]);
       expect(browser, owner).toContain(resolve(root, 'packages/config/testing/browser-fixture.ts'));
+      const retries = resolve(root, 'packages/config/testing/playwright.ts');
+      expect(browser, owner).toContain(retries);
+      expect(unit, owner).not.toContain(retries);
     }
     const navigation: Record<string, Readonly<{ used: string; unrelated?: string; spec?: string }>> = {
       editor: {
@@ -1296,14 +1300,6 @@ describe('monorepo operational safety', () => {
     expect([2, 4, 9, 18].map((cores) => gateVitestMaxWorkers({}, cores))).toEqual(['2', '2', '3', '6']);
     expect(gateVitestMaxWorkers({ VITEST_MAX_WORKERS: '1' }, 18)).toBe('1');
     expect(turbo.globalPassThroughEnv).toEqual(expect.arrayContaining(['VITEST_MAX_WORKERS', 'DAOYUAN_BROWSER_RETRIES']));
-
-    const configs = execFileSync('git', ['ls-files', '*playwright*.config.ts'], { cwd: root, encoding: 'utf8' })
-      .split('\n').filter(Boolean);
-    expect(configs.length).toBeGreaterThan(10);
-    for (const config of configs) {
-      expect(readFileSync(resolve(root, config), 'utf8'), config)
-        .toContain("retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,");
-    }
   });
 
   it('keeps apps sharing cloudflare-runtime.d.ts aligned on compatibility date and flags', () => {

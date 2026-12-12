@@ -113,18 +113,17 @@ describe('Auth returnTo safety & DPoP consumer resource/replay invariants', () =
               `/workshop/api/registry/packages/${packageId}/releases/../${version}/artifact`,
             ),
           ).toBe(false);
-
-          // Applause write forbids query; quota read allows resource-defined query.
-          expect(
-            matchesDpopConsumerResource(WIKI_APPLAUSE_CONSUMER_POLICY, 'POST', '/api/v1/characters/applause?x=1'),
-          ).toBe(false);
-          expect(
-            matchesDpopConsumerResource(WIKI_APPLAUSE_CONSUMER_POLICY, 'GET', '/api/v1/characters/applause/quota?v=1'),
-          ).toBe(true);
         },
       ),
       { numRuns: 150, seed: 20261221 },
     );
+  });
+
+  it.each([
+    ['POST', '/api/v1/characters/applause?x=1', false],
+    ['GET', '/api/v1/characters/applause/quota?v=1', true],
+  ] as const)('checks the Applause DPoP query policy for %s %s', (method, resource, expected) => {
+    expect(matchesDpopConsumerResource(WIKI_APPLAUSE_CONSUMER_POLICY, method, resource)).toBe(expected);
   });
 });
 
