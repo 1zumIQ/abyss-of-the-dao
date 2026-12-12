@@ -9,6 +9,8 @@ type Workload = {
   args?: string[];
   preview?: boolean;
   history?: boolean;
+  shareWith?: string;
+  combined?: boolean;
 };
 
 // Start long suites first. Playwright arguments must reach both the
@@ -44,12 +46,33 @@ export const fullWorkloads: Workload[] = [
   { name: 'Workshop composition', tasks: ['test:e2e:composition'], browsers: 'chromium' },
   { name: 'Build & Worker', tasks: ['build', 'test:worker-entries'], concurrency: 2, history: true },
   { name: 'Character Creator', tasks: ['test:character-creator-artifact'], browsers: 'chromium', history: true },
-  { name: 'Tavern transport', tasks: ['test:e2e:transport'], browsers: 'chromium webkit' },
-  { name: 'Native lint smoke', tasks: ['test:smoke:native-lint'] },
+  { name: 'Tavern transport', tasks: ['test:e2e:transport'], browsers: 'chromium webkit', shareWith: 'Workshop runtime' },
+  { name: 'Native lint smoke', tasks: ['test:smoke:native-lint'], shareWith: 'Character Creator' },
 ];
+
+// Only pack the short tail when it would queue behind another job.
+// Keep the long suites and partially cached runs free to start in parallel.
+export const fullParallelism = 6;
+export function fullRunners(selected: readonly Workload[]): Workload[] {
+  const runners: Workload[] = [];
+  for (const job of selected) {
+    const host = runners.length >= fullParallelism && job.shareWith
+      ? runners.find((runner) => runner.name === job.shareWith)
+      : undefined;
+    if (host) {
+      host.name += ` + ${job.name}`;
+      host.tasks.push(...job.tasks);
+      host.combined = true;
+    } else {
+      runners.push({ ...job, tasks: [...job.tasks] });
+    }
+  }
+  return runners;
+}
 
 export function turboArgs(job: Workload): string[] {
   return [...job.tasks, `--concurrency=${job.concurrency ?? 1}`, '--output-logs=new-only',
+    ...(job.combined ? ['--continue=dependencies-successful'] : []),
     ...(job.args ? ['--', ...job.args] : [])];
 }
 

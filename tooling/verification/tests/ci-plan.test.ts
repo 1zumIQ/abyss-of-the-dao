@@ -1,13 +1,14 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { fullWorkloads, turboArgs, workloadMisses } from '../ci-plan/full.ts';
+import { fullRunners, fullWorkloads, turboArgs, workloadMisses } from '../ci-plan/full.ts';
 import {
   defaultWeight,
   integrityChecks,
   missedTasks,
   planShards,
   planStages,
+  shardDepth,
   type MissedTask,
   type PlanDryRunTask,
 } from '../ci-plan/plan.ts';
@@ -34,6 +35,32 @@ describe('Check workflow plan', () => {
     expect(workloadMisses(auth, [cookie, dpop])).toEqual([dpop.taskId]);
     expect(workloadMisses(auth, [cookie, { ...dpop, cache: cookie.cache }, dryRunTask('wiki#build')])).toEqual([]);
     expect(() => workloadMisses(auth, [cookie])).toThrow();
+  });
+
+  it('shares setup for queued suites without dropping a task or skipping a sibling on failure', () => {
+    const tasks = fullWorkloads.flatMap((job) => job.tasks);
+    const runners = fullRunners(fullWorkloads);
+    expect(runners.flatMap((runner) => runner.tasks).sort()).toEqual(tasks.sort());
+    const runtime = runners.find((runner) => runner.tasks.includes('test:workshop-runtime'))!;
+    expect(runtime.browsers).toBe('chromium webkit');
+    expect(turboArgs(runtime)).toEqual(expect.arrayContaining([
+      'test:e2e:transport', '--concurrency=1', '--continue=dependencies-successful',
+    ]));
+    const creator = runners.find((runner) => runner.tasks.includes('test:character-creator-artifact'))!;
+    expect(creator.tasks).toContain('test:smoke:native-lint');
+  });
+
+  it('keeps short suites independent when other workloads hit the cache', () => {
+    const selected = fullWorkloads.filter((job) => job.tasks.some((task) => [
+      'test:workshop-runtime', 'test:e2e:transport', 'test:smoke:native-lint',
+    ].includes(task)));
+    expect(fullRunners(selected)).toEqual(selected);
+  });
+
+  it('fetches the pinned migration tree only for a shard that archives it', () => {
+    const test = ['@daoyuan/database#db:verify-current-lineage'];
+    expect(shardDepth({ static: [], test })).toBe(1);
+    expect(shardDepth({ static: [], test: [...test, '@daoyuan/database#db:verify-rebaseline'] })).toBe(0);
   });
 
   it('passes one complete set of distinct ordinary Wiki shards to Playwright', () => {
