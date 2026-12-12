@@ -117,7 +117,9 @@ export default defineConfig({
           },
           url: 'http://127.0.0.1:3000/v51',
           reuseExistingServer,
-          timeout: 120_000,
+          // A cold CI start includes catalog seeding and Vite compilation.
+          // This bounds server readiness only, before any test or timing sample.
+          timeout: process.env.CI ? 300_000 : 120_000,
           // Let the dev launcher forward shutdown to Turbo's zone processes.
           gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
         },
