@@ -38,6 +38,7 @@
     "typescript-eslint": "catalog:",
     "jscpd": "catalog:",
     "knip": "catalog:",
+    "minimatch": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "eslint-plugin-react": "catalog:",

@@ -419,31 +419,36 @@ export function serializeFailure(error: unknown): SerializedFailure {
   }
 }
 
+/** Classifiers need only the error type and runtime flags, without formatting the exception or invocation. */
+export function readRuntimeFailureFlags(
+  chain: readonly object[],
+): Pick<RuntimeFailureFacts, 'errorType' | 'retryable' | 'overloaded' | 'remote'> {
+  if (chain.length === 0) return { errorType: 'non_error' };
+  let retryable: boolean | undefined;
+  let overloaded: boolean | undefined;
+  let remote: boolean | undefined;
+  for (const cause of chain) {
+    retryable ??= ownBoolean(cause, 'retryable');
+    overloaded ??= ownBoolean(cause, 'overloaded');
+    remote ??= ownBoolean(cause, 'remote');
+  }
+  return {
+    errorType: errorName(chain.at(-1)!),
+    ...(retryable === undefined ? {} : { retryable }),
+    ...(overloaded === undefined ? {} : { overloaded }),
+    ...(remote === undefined ? {} : { remote }),
+  };
+}
+
 /** Reads the original failure, following owner mappings and causes. */
 export function readRuntimeFailureFacts(error: unknown): RuntimeFailureFacts {
   try {
-    const exception = serializeFailure(error);
-    const invocation = readInvocationFacts();
     const failureKind = readFailureKind(error);
-    const kind = failureKind === undefined ? {} : { failureKind };
-    const chain = readFailureErrorChain(error);
-    if (chain.length === 0) return { errorType: 'non_error', ...kind, exception, invocation };
-    let retryable: boolean | undefined;
-    let overloaded: boolean | undefined;
-    let remote: boolean | undefined;
-    for (const cause of chain) {
-      retryable ??= ownBoolean(cause, 'retryable');
-      overloaded ??= ownBoolean(cause, 'overloaded');
-      remote ??= ownBoolean(cause, 'remote');
-    }
     return {
-      errorType: errorName(chain.at(-1)!),
-      ...(retryable === undefined ? {} : { retryable }),
-      ...(overloaded === undefined ? {} : { overloaded }),
-      ...(remote === undefined ? {} : { remote }),
-      ...kind,
-      exception,
-      invocation,
+      ...readRuntimeFailureFlags(readFailureErrorChain(error)),
+      ...(failureKind === undefined ? {} : { failureKind }),
+      exception: serializeFailure(error),
+      invocation: readInvocationFacts(),
     };
   } catch {
     return { errorType: 'other' };

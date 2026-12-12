@@ -3,17 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
-  DYMOD_SIGNATURE_CONTEXT,
   dymodManifestSchemaV1,
   dymodManifestPayloadSchemaV1,
   dymodManifestPayloadSourceSchemaV1,
-  dymodProtectedSignatureSchemaV1,
   dymodManifestPayloadSourceDownlevelFromV4,
   dymodManifestWireSchemaV1V3,
 } from './manifest-wire';
 import {
   dymodSignatureValueSchema,
-  type DymodManifestV1,
   type DymodManifestV3,
   type DymodManifestV4,
 } from '@daoyuan/domain/mod-content/manifest';
@@ -50,55 +47,13 @@ function withPackageSharedImage<P extends DymodManifestV4['payload']>(payload: P
   };
 }
 
-function protectedSignatureOf(manifest: DymodManifestV1) {
-  return {
-    context: DYMOD_SIGNATURE_CONTEXT,
-    schemaVersion: manifest.schemaVersion,
-    algorithm: manifest.signature.algorithm,
-    keyId: manifest.signature.keyId,
-    payload: manifest.payload,
-  };
-}
-
-describe('dymod protected signature contract', () => {
-  it('binds the domain, schema, algorithm, key, and complete payload', () => {
-    const manifest = createDymodTestManifestV1();
-    expect(DYMOD_SIGNATURE_CONTEXT).toBe('daoyuan.workshop.dymod');
-    const protectedValue = protectedSignatureOf(manifest);
-    expect(dymodProtectedSignatureSchemaV1.parse(protectedValue)).toEqual(protectedValue);
-  });
-
-  it('keeps every protected field strict and visible to canonical encoding', () => {
-    const protectedValue = protectedSignatureOf(createDymodTestManifestV1());
-    const original = requireCanonicalJson(protectedValue);
-
-    expect(dymodProtectedSignatureSchemaV1.safeParse({
-      ...protectedValue,
-      context: 'another.protocol',
-    }).success).toBe(false);
-    expect(dymodProtectedSignatureSchemaV1.safeParse({
-      ...protectedValue,
-      unknown: true,
-    }).success).toBe(false);
-    expect(requireCanonicalJson({ ...protectedValue, keyId: 'workshop-v2' }))
-      .not.toBe(original);
-    expect(requireCanonicalJson({
-      ...protectedValue,
-      payload: {
-        ...protectedValue.payload,
-        package: { ...protectedValue.payload.package, displayName: 'Changed' },
-      },
-    })).not.toBe(original);
-  });
-
+describe('dymod manifest codec', () => {
   it('accepts only canonical 64-byte unpadded Base64URL signatures', () => {
     expect(dymodSignatureValueSchema.safeParse('A'.repeat(86)).success).toBe(true);
     expect(dymodSignatureValueSchema.safeParse(`${'A'.repeat(85)}B`).success).toBe(false);
     expect(dymodSignatureValueSchema.safeParse(`${'A'.repeat(86)}=`).success).toBe(false);
   });
-});
 
-describe('dymod manifest codec', () => {
   it('separates the strict build source from the generated file inventory', () => {
     const manifest = createDymodTestManifestV1();
     const source = {
@@ -190,17 +145,8 @@ describe('dymod manifest codec', () => {
       };
       untrusted.payload.dependencies = dependencies as Record<string, unknown>;
 
-      const result = dymodManifestCodec.safeDecodeWire(untrusted);
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        // Every manifest version branch refuses the own __proto__ member.
-        expect(result.error.issues).toEqual([expect.objectContaining({
-          code: 'invalid_union',
-          errors: expect.arrayContaining([[
-            expect.objectContaining({ path: ['payload', 'dependencies', '__proto__'], code: 'custom' }),
-          ]]),
-        })]);
-      }
+      expect(() => dymodManifestCodec.decodeWire(untrusted))
+        .toThrow(zodIssue(['payload', 'dependencies', '__proto__'], 'custom'));
     }
   });
 

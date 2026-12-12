@@ -70,21 +70,23 @@ function stats(values: number[], target: number) {
 }
 
 export function benchmarkSummary(rounds: Round[]) {
-  const first = rounds[0]!;
-  if (rounds.some((item) => item.browserVersion !== first.browserVersion)) {
+  const firstCandidate = rounds.find((run) => run.revision === 'candidate')!;
+  const firstBase = rounds.find((run) => run.revision === 'base');
+  if (rounds.some((item) => item.browserVersion !== firstCandidate.browserVersion)) {
     throw new Error('Use the same Chromium version for every round and revision.');
   }
-  return first.metrics.map(({ suite, name, throttle, targetMs }, index) => {
+  return firstCandidate.metrics.map(({ suite, name, throttle, targetMs }, index) => {
+    const targets = { candidate: targetMs, base: firstBase?.metrics[index]?.targetMs ?? targetMs };
     const samples = { base: [] as number[], candidate: [] as number[] };
     for (const run of rounds) {
       const measurement = run.metrics[index]!;
-      if (measurement.throttle !== throttle || measurement.targetMs !== targetMs) {
+      if (measurement.throttle !== throttle || measurement.targetMs !== targets[run.revision]) {
         throw new Error(`Different throttle or target for ${suite}/${name} across rounds.`);
       }
       if (run.round > 0) samples[run.revision].push(measurement.value);
     }
     const candidate = stats(samples.candidate, targetMs);
-    const base = samples.base.length > 0 ? stats(samples.base, targetMs) : null;
+    const base = samples.base.length > 0 ? stats(samples.base, targets.base) : null;
     const deltaPercent = base?.median ? 100 * (candidate.median - base.median) / base.median : null;
     return { suite, name, throttle, targetMs, base, candidate, deltaPercent };
   });

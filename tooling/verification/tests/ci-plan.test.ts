@@ -130,6 +130,10 @@ describe('Check workflow plan', () => {
 
   it.each([
     ['packages/database/migrations/workshop/change.sql', true, false],
+    ['packages/config/tsconfig/base.json', true, false],
+    ['packages/config/testing/playwright.ts', false, false],
+    ['.github/workflows/audit-nightly.yml', false, false],
+    ['.github/actions/solver-toolchain/action.yml', false, true],
     ['packages/previewer/solver/src/lib.rs', false, true],
     ['packages/previewer/generated/resolver-profile/solver.wasm', false, true],
     ['packages/previewer/src/panel.tsx', false, false],

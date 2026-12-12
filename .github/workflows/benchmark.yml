@@ -32,18 +32,23 @@ jobs:
       HUSKY: '0'
       TURBO_TELEMETRY_DISABLED: '1'
       pnpm_config_store_dir: /home/runner/pnpm-store
-      BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha }}
+      BASE_SHA: ${{ inputs.base_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Select the baseline for the checked-out candidate
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            base=$(git rev-parse HEAD^1)
+            echo "BASE_SHA=$base" >> "$GITHUB_ENV"
+          elif [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Supply a full commit SHA for the manual baseline."
+            exit 1
+          fi
       - uses: ./.github/actions/check-setup
       - run: pnpm exec playwright install --with-deps chromium
-      - name: Validate baseline revision
-        if: env.BASE_SHA != ''
-        run: '[[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.BASE_SHA != ''
         with:

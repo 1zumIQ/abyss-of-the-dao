@@ -21,7 +21,6 @@ import {
   type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
-  MAX_VALIDATION_REPORT_FINDINGS,
   validationExecutionReportCodec,
   completedValidationExecutionReportSchemaV1,
   failedValidationExecutionReportSchemaV1,
@@ -29,8 +28,6 @@ import {
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotRelationalLineage,
 } from '@daoyuan/validation/domain';
-import { validationFindingSchemaV1, type ValidationFindingV1, type ValidationLocatorV1 } from '@daoyuan/rules/findings';
-import { WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 
@@ -316,71 +313,6 @@ export function encodeValidationExecutionReport(
   });
 }
 
-// The hash step has already admitted strict JSON. Only specialize plain entry
-// locators; the persisted schema handles text ranges and every other area.
-const simplePointer = /^(?:\/(?:[^~/]|~0|~1)*)*$/u;
-
-function entryLocator(value: unknown): ValidationLocatorV1 | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return;
-  const row = value as Record<string, unknown>;
-  if (row.area !== 'entries' || !row.target || typeof row.target !== 'object' || Array.isArray(row.target)) return;
-  const target = row.target as Record<string, unknown>;
-  if (target.kind !== 'entry' || Object.keys(target).length !== 2
-    || typeof target.entryId !== 'string' || !WORKSHOP_RELEASE_ENTRY_ID_PATTERN.test(target.entryId)) return;
-  const pointer = row.pointer;
-  if (Object.keys(row).length !== (pointer === undefined ? 2 : 3)
-    || (pointer !== undefined && (typeof pointer !== 'string' || !simplePointer.test(pointer)))) return;
-  const entry = Object.freeze({ kind: 'entry' as const, entryId: target.entryId });
-  return Object.freeze(pointer === undefined ? { area: 'entries', target: entry } : { area: 'entries', target: entry, pointer });
-}
-
-const findingShape = validationFindingSchemaV1.shape;
-const reportFieldCount = Object.keys(completedValidationExecutionReportSchemaV1.shape).length;
-function tryDecodeReport(input: unknown): typeof validationExecutionReportCodec.currentSchema['_output'] | undefined {
-  if (!input || typeof input !== 'object' || Object.keys(input).length !== 2) return;
-  const head = validationReportMetadataEnvelopeSchemaV1.safeParse(input);
-  if (!head.success) return;
-  const data = (input as { data: Record<string, unknown> }).data;
-  if (head.data.data.status === 'failed') {
-    if (Object.keys(data).length === Object.keys(failedValidationExecutionReportSchemaV1.shape).length) return { schemaVersion: head.data.schemaVersion, data: head.data.data };
-    return;
-  }
-  if (Object.keys(data).length !== reportFieldCount) return;
-  const raw = data.findings;
-  if (!Array.isArray(raw) || raw.length > MAX_VALIDATION_REPORT_FINDINGS) return;
-  const findings: ValidationFindingV1[] = [];
-  const counts = { error: 0, warning: 0, info: 0 };
-  let previous: ValidationFindingV1 | undefined;
-  for (const value of raw as unknown[]) {
-    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 8) return;
-    const row = value as Record<string, unknown>;
-    const { source, ruleId, ruleVersion, severity, code, message, relatedLocators } = row;
-    if (source !== 'validation' || (severity !== 'error' && severity !== 'warning' && severity !== 'info')
-      || typeof ruleId !== 'string' || typeof ruleVersion !== 'string' || typeof code !== 'string' || typeof message !== 'string'
-      || !Array.isArray(relatedLocators) || relatedLocators.length > 32) return;
-    if ((ruleId !== previous?.ruleId && !findingShape.ruleId.safeParse(ruleId).success)
-      || (ruleVersion !== previous?.ruleVersion && !findingShape.ruleVersion.safeParse(ruleVersion).success)
-      || (code !== previous?.code && !findingShape.code.safeParse(code).success)
-      || (message !== previous?.message && !findingShape.message.safeParse(message).success)) return;
-    const locator = entryLocator(row.locator);
-    if (!locator) return;
-    const related: ValidationLocatorV1[] = [];
-    for (const item of relatedLocators as unknown[]) {
-      const parsed = entryLocator(item);
-      if (!parsed) return;
-      related.push(parsed);
-    }
-    counts[severity]++;
-    Object.freeze(related);
-    previous = Object.freeze({ source, ruleId, ruleVersion, code, severity, message, locator, relatedLocators: related });
-    findings.push(previous);
-  }
-  const { summary, ...metadata } = head.data.data;
-  if (summary.errorCount !== counts.error || summary.warningCount !== counts.warning || summary.infoCount !== counts.info) return;
-  Object.freeze(findings);
-  return { schemaVersion: head.data.schemaVersion, data: { ...metadata, findings, summary } };
-}
-
 /** Verifies the persisted report bytes once; the parsed envelope is not hashed again. */
 export function decodeValidationExecutionReport(
   persisted: unknown,
@@ -390,11 +322,8 @@ export function decodeValidationExecutionReport(
   if (!equalHash(reportHash, expectedReportHash)) {
     throw new ValidationCanonicalError('REPORT_HASH_MISMATCH');
   }
-  // The shipped report lineage is V1 with an identity migration. Its persisted
-  // schema already owns and validates the complete tree. A future report
-  // version or migration must update this current-envelope path explicitly.
   return Object.freeze({
-    envelope: deepFreeze(tryDecodeReport(persisted) ?? validationExecutionReportCodec.persistedSchema.parse(persisted)),
+    envelope: deepFreeze(validationExecutionReportCodec.decode(persisted)),
     reportHash,
   });
 }

@@ -54,26 +54,20 @@ const dataArb: fc.Arbitrary<DataV3> = fc.record(
   { requiredKeys: ['name', 'tags'] },
 );
 
-function encodesAt(version: 1 | 2 | 3, data: DataV3): boolean {
-  try {
-    codec.encodeAt(version, data);
-    return true;
-  } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    return false;
-  }
-}
-
 describe('versioned envelope lineage invariants', () => {
   it('emits the lowest version that holds the data, and every emitted version reads back to it', () => {
     fc.assert(
       fc.property(dataArb, (data) => {
         const encoded = codec.encode(data);
-        const representable = VERSIONS.filter((version) => encodesAt(version, data));
+        const lowest = data.name.length > 4 || data.note !== undefined ? 3 : data.tags.length ? 2 : 1;
 
-        expect(encoded.schemaVersion).toBe(representable[0]);
+        expect(encoded.schemaVersion).toBe(lowest);
         expect(codec.decode(encoded).data).toEqual(data);
-        for (const version of representable) {
+        for (const version of VERSIONS) {
+          if (version < lowest) {
+            expect(() => codec.encodeAt(version, data)).toThrow(TypeError);
+            continue;
+          }
           expect(codec.decode(codec.encodeAt(version, data)).data).toEqual(data);
         }
         const fromJson = codec.safeDecodeJson(codec.encodeJson(data));

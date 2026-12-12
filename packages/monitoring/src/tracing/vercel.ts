@@ -4,7 +4,6 @@ import type {
   ActiveOperationSpan,
   CapturedAsyncContext,
   OperationAttributes,
-  OperationSpan,
 } from '#monitoring/control-flow';
 
 /** No second tracing SDK; retain the same result and rejection contract. */
@@ -22,9 +21,5 @@ export function startActiveOperationSpan(
   _captureContext: () => CapturedAsyncContext,
   _attributes?: OperationAttributes,
 ): ActiveOperationSpan {
-  return { end: () => undefined };
-}
-
-export function startOperationSpan(_name: string, _attributes?: OperationAttributes): OperationSpan {
   return { end: () => undefined };
 }

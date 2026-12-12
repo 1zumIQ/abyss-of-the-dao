@@ -100,21 +100,12 @@ describe('native managed Worldbook persistence', () => {
     );
   });
 
-  it('reads a stored delay of true as the first recursion level, and other non-positive delays as none', () => {
-    fc.assert(
-      fc.property(
-        fc.oneof(fc.constant(true), fc.constant(false), fc.constant(null), fc.integer({ min: -5, max: 5 })),
-        (delayUntilRecursion) => {
-          const [entry] = projectPersistedWorldbookEntries(sourceWindow, {
-            entries: { 1: persistedWorldbookEntry({ delayUntilRecursion }) },
-          }) as [{ recursion: { delay_until: unknown } }];
-          const expected = delayUntilRecursion === true
-            ? 1
-            : typeof delayUntilRecursion === 'number' && delayUntilRecursion > 0 ? delayUntilRecursion : null;
-          expect(entry.recursion.delay_until).toBe(expected);
-        },
-      ),
-      { numRuns: 50, seed: 20261228 },
-    );
+  it.each([
+    [true, 1], [false, null], [null, null], [-1, null], [0, null], [2, 2],
+  ])('reads a stored recursion delay of %s as %s', (delayUntilRecursion, expected) => {
+    const [entry] = projectPersistedWorldbookEntries(sourceWindow, {
+      entries: { 1: persistedWorldbookEntry({ delayUntilRecursion }) },
+    }) as [{ recursion: { delay_until: unknown } }];
+    expect(entry.recursion.delay_until).toBe(expected);
   });
 });

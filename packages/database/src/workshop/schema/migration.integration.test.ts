@@ -790,19 +790,16 @@ describe('Workshop PostgreSQL foundation', () => {
       where private_object_id = '${privateObjectId}'
     `)).rejects.toMatchObject(guardTriggerRejection('workshop_reject_row_update'));
 
-    // The CHECK runs per statement; rolling back skips the deferred ledger check.
+    // Stored and reserved bytes may fill the quota exactly.
     await database.exec(`
-      begin;
       update workshop_profile_usage
       set unpublished_private_blob_bytes = 536870911,
           private_blob_reserved_bytes = 1
       where profile_id = '${profileId}';
-      rollback;
     `);
     await expect(database.exec(`
       update workshop_profile_usage
-      set unpublished_private_blob_bytes = 536870911,
-          private_blob_reserved_bytes = 2
+      set private_blob_reserved_bytes = 2
       where profile_id = '${profileId}'
     `)).rejects.toMatchObject(checkViolation('workshop_profile_usage_private_blob_total_range'));
   });

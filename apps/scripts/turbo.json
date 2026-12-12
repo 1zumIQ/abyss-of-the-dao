@@ -94,6 +94,12 @@
       ],
       "outputs": []
     },
+    "typecheck": {
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/playwright.ts"]
+    },
+    "lint": {
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/playwright.ts"]
+    },
     "test:unit": {
       "inputs": [
         "$TURBO_EXTENDS$",

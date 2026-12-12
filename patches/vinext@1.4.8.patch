@@ -25,32 +25,29 @@ index fd65c17..f3b21c1 100644
  	if (typeof value === "string") return true;
 diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
-index 0000000..faf838f
+index 0000000..a4b0a85
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,20 @@
 +{
-+  "schemaVersion": 22,
-+  "data": {
-+    "package": "vinext",
-+    "packageVersion": "1.4.8",
-+    "capabilities": [
-+      "mounted-slot-prefetch-compatibility",
-+      "prefetch-interception-context",
-+      "route-group-interception-ownership",
-+      "active-request-scope-exit",
-+      "explicit-route-provider-cache-policy",
-+      "request-interception-cache-identity",
-+      "encoded-route-handler-cache-identity",
-+      "locale-independent-client-state",
-+      "optimistic-loading-route-identity",
-+      "empty-slot-cache-context",
-+      "external-history-restore-url-state",
-+      "contextual-loading-shell-cache-bypass",
-+      "request-owned-module-loads",
-+      "navigation-signal-tracing"
-+    ]
-+  }
++  "package": "vinext",
++  "packageVersion": "1.4.8",
++  "capabilities": [
++    "mounted-slot-prefetch-compatibility",
++    "prefetch-interception-context",
++    "route-group-interception-ownership",
++    "active-request-scope-exit",
++    "explicit-route-provider-cache-policy",
++    "request-interception-cache-identity",
++    "encoded-route-handler-cache-identity",
++    "locale-independent-client-state",
++    "optimistic-loading-route-identity",
++    "empty-slot-cache-context",
++    "external-history-restore-url-state",
++    "contextual-loading-shell-cache-bypass",
++    "request-owned-module-loads",
++    "navigation-signal-tracing"
++  ]
 +}
 diff --git a/dist/entries/app-rsc-entry.js b/dist/entries/app-rsc-entry.js
 index e2151bb..e9c18a8 100644

@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopDymodManifestSchemaV3, workshopReleaseDocumentSchemaV3 } from '@daoyuan/domain/dymod/contracts';
@@ -10,7 +10,6 @@ import { projectAuthoringDraftToSubmissionContent, submissionContentCodec } from
 import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { compileDymodContent, requireSignedCompiledDymodContent, type CompileDymodContentInput } from '@daoyuan/domain/dymod/compiler';
 import { buildDymodArchive, readDymodArchive } from '@daoyuan/rules/dymod-archive';
-import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import { DYMOD_CONTENT_COMPILER_PROFILE_V1, DYMOD_CONTENT_COMPILER_PROFILE_V2 } from '@daoyuan/domain/dymod/content-compiler-profile';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab4';
@@ -105,8 +104,8 @@ describe('inline opening preset publication', () => {
     expect(verified.manifest.payload.entries).toEqual(payload.entries);
   });
 
-  it('verifies V1 protected bytes with their original version and rejects a retagged root', () => {
-    const { input } = createDymodTestBuild();
+  it('verifies V1 protected bytes with their original version and rejects a retagged root', async () => {
+    const { input, options } = createDymodTestBuild();
     const { contentVersion: ignoredTag, openingPresets: ignored, ordering, entries, ...payload } = input.manifestPayloadSource;
     const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScriptOrder, ...oldOrdering } = ordering;
     void ignoredTag; void ignored; void ignoredOrder; void ignoredScriptOrder;
@@ -115,11 +114,13 @@ describe('inline opening preset publication', () => {
       return [entryId, entry];
     }));
     const signedInput = { schemaVersion: 1 as const, payload: { ...payload, entries: v1Entries, ordering: oldOrdering, files: [] } };
-    const pair = generateKeyPairSync('ed25519');
-    const protectedBytes = createDymodProtectedSignatureBytesV1(signedInput, 'historical-key');
-    const manifest = { ...signedInput, signature: { algorithm: 'Ed25519' as const, keyId: 'historical-key', value: sign(null, protectedBytes, pair.privateKey).toString('base64url') } };
-    const verifier = createEd25519DymodManifestVerifier({ trustDomain: 'preview', keyIds: ['historical-key'], getPublicKey: () => pair.publicKey });
+    const manifest = await options.manifestSigner.sign(signedInput);
+    const verifier = options.signatureVerifier;
     expect(() => verifier.verify(manifest)).not.toThrow();
-    expect(() => verifier.verify({ ...manifest, schemaVersion: 2, payload: { ...manifest.payload, openingPresets: {}, ordering: { ...oldOrdering, openingPresetOrder: [] } } })).toThrow();
+    expect(() => verifier.verify({
+      schemaVersion: 2,
+      payload: { ...signedInput.payload, openingPresets: {}, ordering: { ...oldOrdering, openingPresetOrder: [] } },
+      signature: manifest.signature,
+    })).toThrow(expect.objectContaining({ code: 'DYMOD_SIGNATURE_INVALID' }));
   });
 });
