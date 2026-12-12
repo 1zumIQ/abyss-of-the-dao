@@ -18,6 +18,7 @@ import {
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import { and, eq, inArray } from 'drizzle-orm';
 
+import type { WorkshopAssetDraftPort } from './draft-port';
 import {
   ENTRY_RESOURCE_KIND,
   entryKindOfStored,
@@ -32,11 +33,11 @@ import {
   effectivePrivateResourceOwner,
   lockClaimIntent,
   lockClaimLineage,
+  lockClaimLineageAndUsage,
   lockEditableDraftScope,
   readAuthorizedDraftPackageScope,
   lockMaintenanceLedgers,
   lockNormalizationSettlementIntent,
-  lockUsage,
   markIntentFailed,
   markIntentReady,
   reserveUploadIntent,
@@ -48,9 +49,13 @@ import type {
   WorkshopEntryContentPersistence,
 } from './persistence';
 
-/** Locks the owner's reserved JSON intent under its editable Draft and usage ledger. */
+/**
+ * Locks the owner's reserved JSON intent under its editable Draft. Neither
+ * caller changes the usage ledger, so its row stays unlocked.
+ */
 async function lockReservedIntent(
   transaction: WorkshopDatabaseTransaction,
+  drafts: WorkshopAssetDraftPort,
   record: Parameters<WorkshopEntryContentPersistence<WorkshopDatabaseTransaction>['claimContent']>[1]
     | Parameters<WorkshopEntryContentPersistence<WorkshopDatabaseTransaction>['authorizeContent']>[1],
   at: Date,
@@ -72,12 +77,8 @@ async function lockReservedIntent(
     ));
   if (!preliminary) return rejection('UPLOAD_INTENT_NOT_FOUND');
   if (preliminary.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
-  let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
-  const scope = await lockEditableDraftScope(transaction, record.actor, preliminary.draftId, async lockedScope => {
-    usage = await lockUsage(transaction, effectivePrivateResourceOwner(record.actor, lockedScope));
-    return usage !== undefined;
-  });
-  if (!scope || scope.packageRecordId !== preliminary.packageRecordId || !usage) {
+  const scope = await lockEditableDraftScope(transaction, drafts, record.actor, preliminary.draftId);
+  if (!scope || scope.packageRecordId !== preliminary.packageRecordId) {
     return failure('DRAFT_NOT_EDITABLE');
   }
   const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
@@ -109,10 +110,12 @@ async function lockReservedIntent(
  * against image normalization capacity. Equal canonical bytes of one package share a single
  * object, which can back multiple entries.
  */
-export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryContentPersistence<WorkshopDatabaseTransaction> {
+export function createDrizzleWorkshopEntryContentPersistence(
+  drafts: WorkshopAssetDraftPort,
+): WorkshopEntryContentPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async beginUpload(transaction, record) {
-      const reserved = await reserveUploadIntent(transaction, {
+      const reserved = await reserveUploadIntent(transaction, drafts, {
         ...record,
         resourceKind: ENTRY_RESOURCE_KIND[record.resourceKind],
         declaredMediaType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
@@ -127,7 +130,7 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
     },
 
     async authorizeContent(transaction, record) {
-      const locked = await lockReservedIntent(transaction, record, record.authorizedAt);
+      const locked = await lockReservedIntent(transaction, drafts, record, record.authorizedAt);
       if (!locked.ok) return locked;
       return success(Object.freeze({
         uploadIntentId: locked.value.intent.uploadIntentId,
@@ -148,7 +151,7 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
       if (!preliminary?.draftId) return rejection('UPLOAD_INTENT_NOT_FOUND');
-      const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, preliminary.draftId);
+      const scope = await readAuthorizedDraftPackageScope(transaction, drafts, record.actor, preliminary.draftId);
       if (!scope) return rejection('UPLOAD_INTENT_NOT_FOUND');
       if (scope.packageRecordId !== preliminary.packageRecordId) return failure('UPLOAD_INTENT_NOT_FOUND');
       const result = await expireDrizzleWorkshopImageUpload(transaction, {
@@ -166,7 +169,7 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
     },
 
     async claimContent(transaction, record) {
-      const locked = await lockReservedIntent(transaction, record, record.claimedAt);
+      const locked = await lockReservedIntent(transaction, drafts, record, record.claimedAt);
       if (!locked.ok) return locked;
       const { intent } = locked.value;
       if (intent.declaredByteLength !== record.receivedByteLength) {
@@ -195,15 +198,9 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
 
     async resolveContent(transaction, record) {
       const { claim, prepared } = record;
-      let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
-      if (!await lockClaimLineage(transaction, claim, async () => {
-        usage = await lockUsage(transaction, claim.ownerProfileId);
-        return usage !== undefined;
-      })) {
-        return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      }
-      if (!usage) return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
-      const intent = await lockClaimIntent(transaction, claim, true, record.resolvedAt);
+      const usage = await lockClaimLineageAndUsage(transaction, drafts, claim);
+      if (!usage) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      const intent = await lockClaimIntent(transaction, claim, record.resolvedAt);
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       if (
         intent.reservedBytes !== claim.declaredByteLength
@@ -241,7 +238,12 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
           resolvedPrivateObjectId: existing.privateObjectId,
           releaseReservation: true,
         })) {
-          return rejection('UPLOAD_INTENT_EXPIRED');
+          // Throwing rolls back the ledger release above, so the intent keeps
+          // its reservation for failure settlement to release exactly once.
+          throw markExpectedRejection(new WorkshopImageError(
+            'UPLOAD_INTENT_EXPIRED',
+            'The entry-content upload expired before reuse committed',
+          ));
         }
         return success(Object.freeze({ kind: 'reused' as const, privateObjectId: existing.privateObjectId }));
       }
@@ -281,8 +283,8 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
 
     async finalizeContent(transaction, record) {
       const { claim } = record;
-      if (!await lockClaimLineage(transaction, claim)) return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      const intent = await lockClaimIntent(transaction, claim, true, record.completedAt);
+      if (!await lockClaimLineage(transaction, drafts, claim)) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      const intent = await lockClaimIntent(transaction, claim, record.completedAt);
       if (!intent) return rejection('UPLOAD_INTENT_EXPIRED');
       const [object] = await transaction
         .select()
@@ -321,7 +323,7 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
       const { claim } = record;
       const ledgers = await lockMaintenanceLedgers(transaction, [claim.packageRecordId], [claim.ownerProfileId]);
       const usage = ledgers.get(claim.ownerProfileId);
-      if (!usage) return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+      if (!usage) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const intent = await lockNormalizationSettlementIntent(transaction, claim);
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const [plannedObject] = await transaction
@@ -346,7 +348,7 @@ export function createDrizzleWorkshopEntryContentPersistence(): WorkshopEntryCon
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
       if (usage.privateBlobReservedBytes < intent.reservedBytes) {
-        return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
       if (intent.reservedBytes > 0) {
         await transaction.update(workshopProfileUsage).set({

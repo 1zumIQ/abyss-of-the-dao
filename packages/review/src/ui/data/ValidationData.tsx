@@ -14,7 +14,7 @@ import {
   ReviewSection,
 } from '@daoyuan/review/ui/display/ReviewSection';
 import { SeverityBadge } from '@daoyuan/review/ui/display/SeverityBadge';
-import { ConsumerReleaseInventoryPager } from '@daoyuan/registry/ui/client/release/ConsumerReleaseInventoryPager';
+import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
 
 import { useReviewSectionPage } from './use-review-section-page';
 

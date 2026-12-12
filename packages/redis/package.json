@@ -15,15 +15,18 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@upstash/ratelimit": "catalog:",
     "@upstash/redis": "catalog:",
+    "effect": "catalog:",
     "server-only": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

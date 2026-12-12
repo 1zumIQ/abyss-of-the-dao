@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import semver from 'semver';
 import { z } from 'zod';
@@ -11,6 +9,8 @@ import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
 import { renderStagedDefinitions, stagedDefinitions, unregisteredVersions } from '@daoyuan/data/testing/staged-definitions';
 import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+
+import { startStageDriver, type StageDriver } from './testing/stage-driver';
 
 // Generation reads registration through Content and Domain, so every workspace
 // on that path is copied and linked to the other copies.
@@ -41,6 +41,7 @@ function copyWorkspace(root: string, name: typeof COPIED_WORKSPACES[number]): vo
 describe('new game version onboarding', () => {
   it('generates and publishes a new series by changing only registration and raw inputs', async () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-version-onboarding-')));
+    let driver: StageDriver | undefined;
     try {
       for (const workspace of COPIED_WORKSPACES) copyWorkspace(root, workspace);
       const dataRoot = path.join(root, 'packages/data');
@@ -78,55 +79,59 @@ describe('new game version onboarding', () => {
 
       // A clean generation must bootstrap without loading any of its own output.
       for (const target of [
-        'src/manifests/published-manifests',
+        ...CARD_MANIFEST_CORE_VERSIONS.map((core) => `src/manifests/published-manifests/${core}.ts`),
         'src/manifests/published-loaders.ts',
         'src/manifests/character-pools.ts',
         'src/opening/builtin-data.json',
         'src/opening/card-identities.json',
       ]) fs.rmSync(path.join(cardDataRoot, target), { recursive: true, force: true });
 
-      const run = (script: string, args: string[] = []) => execFileSync(
-        process.execPath,
-        [fileURLToPath(import.meta.resolve('tsx/cli')), path.join(cardDataRoot, script), ...args],
-        { cwd: cardDataRoot, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] },
-      );
-      // Generation is the owner function `daoyuan version generate --apply` calls.
-      const generate = 'generate-staged-versions.ts';
-      fs.writeFileSync(path.join(cardDataRoot, generate), `
-import { writeVersionArtifacts } from './src/versions/generate-version-data';
-await writeVersionArtifacts();
-console.log('generated');
+      // Every stage loads in a fresh module graph, as a separate `tsx` process
+      // would; one driver process hosts them all.
+      const stages = startStageDriver(cardDataRoot);
+      driver = stages;
+      const stage = (name: string, source: string) => {
+        fs.writeFileSync(path.join(cardDataRoot, name), source);
+        return () => stages.run(path.join(cardDataRoot, name));
+      };
+      // Generation is the owner function `daoyuan version generate --apply`
+      // calls; the check is the freshness gate `validate:version-artifacts` runs.
+      const generate = stage('generate-staged-versions.ts', `
+export { writeVersionArtifacts as default } from './src/versions/generate-version-data';
 `);
-      const generator = 'src/versions/generate-version-data.ts';
-      expect(run(generate)).toContain('generated');
-      expect(run(generator, ['--check'])).toContain('current');
+      const check = stage('check-staged-versions.ts', `
+export { assertVersionArtifactsCurrent as default } from './src/versions/generate-version-data';
+`);
+      await expect(generate()).resolves.toBeUndefined();
+      await expect(check()).resolves.toBeUndefined();
 
-      const inspectScript = 'inspect-staged-versions.ts';
       const literal = JSON.stringify;
-      fs.writeFileSync(path.join(cardDataRoot, inspectScript), `
+      const inspect = stage('inspect-staged-versions.ts', `
 import assert from 'node:assert/strict';
 import { getCatalogVersionRegistration, PUBLISHED_VERSION_KEYS, DEFAULT_VERSION_KEY, TERM_INDEX_LATEST_VERSION_KEY } from '@daoyuan/content/versioning';
 import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import { getOpeningBuiltinData, getOpeningCardIdentity } from '@daoyuan/card-data/opening';
-for (const core of ${literal([patch.coreVersion, series.coreVersion])}) {
-  const { manifest } = await loadPublishedCardManifestSnapshot(core);
-  assert.equal(manifest.coreVersion, core);
-  assert.equal(manifest.source.formalName, '《道渊》v' + core);
-  assert.equal(getWorkshopLegacyCharacterPools(core)?.length, 8);
+export default async function inspect() {
+  for (const core of ${literal([patch.coreVersion, series.coreVersion])}) {
+    const { manifest } = await loadPublishedCardManifestSnapshot(core);
+    assert.equal(manifest.coreVersion, core);
+    assert.equal(manifest.source.formalName, '《道渊》v' + core);
+    assert.equal(getWorkshopLegacyCharacterPools(core)?.length, 8);
+  }
+  await assert.rejects(loadPublishedCardManifestSnapshot(${literal(absent)}));
+  assert.deepEqual(getOpeningBuiltinData(${literal(series.coreVersion)}), getOpeningBuiltinData('5.3.0'));
+  assert.equal(getOpeningCardIdentity(${literal(`《道渊》v${series.coreVersion}`)})?.coreVersion, ${literal(series.coreVersion)});
+  const hashes = Object.fromEntries(await Promise.all(CARD_MANIFEST_CORE_VERSIONS.map(async core => [core, (await loadPublishedCardManifestSnapshot(core)).cardManifestHash])));
+  return {
+    hashes,
+    wikiCore: getCatalogVersionRegistration(${literal(patch.series)}).coreVersion,
+    published: PUBLISHED_VERSION_KEYS,
+    default: DEFAULT_VERSION_KEY,
+    termIndexLatest: TERM_INDEX_LATEST_VERSION_KEY,
+  };
 }
-await assert.rejects(loadPublishedCardManifestSnapshot(${literal(absent)}));
-assert.deepEqual(getOpeningBuiltinData(${literal(series.coreVersion)}), getOpeningBuiltinData('5.3.0'));
-assert.equal(getOpeningCardIdentity(${literal(`《道渊》v${series.coreVersion}`)})?.coreVersion, ${literal(series.coreVersion)});
-const hashes = Object.fromEntries(await Promise.all(CARD_MANIFEST_CORE_VERSIONS.map(async core => [core, (await loadPublishedCardManifestSnapshot(core)).cardManifestHash])));
-console.log(JSON.stringify({
-  hashes,
-  wikiCore: getCatalogVersionRegistration(${literal(patch.series)}).coreVersion,
-  published: PUBLISHED_VERSION_KEYS,
-  default: DEFAULT_VERSION_KEY,
-  termIndexLatest: TERM_INDEX_LATEST_VERSION_KEY,
-}));
 `);
       const reportSchema = z.object({
         hashes: z.record(z.string(), z.string()),
@@ -135,7 +140,7 @@ console.log(JSON.stringify({
         default: z.string(),
         termIndexLatest: z.string(),
       });
-      const report = reportSchema.parse(JSON.parse(run(inspectScript)));
+      const report = reportSchema.parse(await inspect());
       expect(report).toMatchObject({ wikiCore: selected, ...previousPolicy });
       for (const core of CARD_MANIFEST_CORE_VERSIONS) {
         expect(report.hashes[core]).toBe((await loadPublishedCardManifestSnapshot(core)).cardManifestHash);
@@ -147,7 +152,7 @@ console.log(JSON.stringify({
       definitions.catalogPolicy.default = series.key;
       definitions.catalogPolicy.termIndexLatest = series.key;
       fs.writeFileSync(definitionsPath, renderStagedDefinitions(definitionSource, definitions));
-      expect(reportSchema.parse(JSON.parse(run(inspectScript)))).toMatchObject({
+      expect(reportSchema.parse(await inspect())).toMatchObject({
         wikiCore: patch.coreVersion,
         published: [...previousPolicy.published, series.key],
         default: series.key,
@@ -155,10 +160,11 @@ console.log(JSON.stringify({
       });
 
       fs.rmSync(path.join(cardDataRoot, `src/manifests/published-manifests/${patch.coreVersion}.ts`));
-      expect(() => run(generator, ['--check'])).toThrow(/stale/u);
-      expect(run(generate)).toContain('generated');
-      expect(run(generator, ['--check'])).toContain('current');
+      await expect(check()).rejects.toThrow(/stale/u);
+      await expect(generate()).resolves.toBeUndefined();
+      await expect(check()).resolves.toBeUndefined();
     } finally {
+      await driver?.close();
       fs.rmSync(root, { recursive: true, force: true });
     }
   }, 120_000);

@@ -1,14 +1,6 @@
 # @daoyuan/monitoring
 
-Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules and indexes every package README.
-
-## Owned capability
-
-neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy, reported-failure limits (causes, serialization depth, text length), request-lifetime facts and the readiness secret format; shared operation tracing and failure-phase diagnostics, with platform providers inside the package; health/readiness factories receive a required App-owned environment reader
-
-## Explicit entry examples
-
-`/server`, `/production-readiness-secret`, `/sentry`, `/failure-limits`, `/tracing`, `/failure-phase`
+Current ownership of this package; [project structure](../../docs/architecture/project-structure.md#6-shared-packages) holds the repository rules.
 
 ## Wire lineages
 

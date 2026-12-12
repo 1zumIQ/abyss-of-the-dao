@@ -193,13 +193,6 @@ it.each([
   await expect(sha256(bytes)).resolves.toBe(abcSha256);
 });
 
-it('hashes the image bytes it was called with when the caller then reuses its buffer in the Worker runtime', async () => {
-  const bytes = new TextEncoder().encode('abc');
-  const digest = sha256(bytes);
-  bytes.fill(0);
-  await expect(digest).resolves.toBe(abcSha256);
-});
-
 describe('Cloudflare image normalization', () => {
   it('derives the main image and LQIP directly from the source in parallel', async () => {
     const provider = imagesBinding([

@@ -32,11 +32,13 @@ import {
   type VersionedCharacterOverlayMap,
 } from './data-cleaner';
 import {
-  loadExtractionConfig,
+  resolveExtractionConfig,
+  type CompiledExtractionConfig,
 } from '@daoyuan/data/extraction-config';
 import {
   getGeneratedAtForSourceFiles,
   catalogVersionSourceInputs,
+  sourceInputsForExtraction,
   getImagesPathForVersion,
   getSourcePathForVersion,
 } from '@daoyuan/data/catalog-sources';
@@ -115,7 +117,6 @@ type BuildPaths = Readonly<{
   termSummary(version: ConcreteVersionKey): string;
   searchArtifact(version: ConcreteVersionKey, filename: string): string;
   searchRevisions(): string;
-  searchManifestModule(): string;
   applauseRegistry(): string;
   generatedCatalogRoot(): string;
   publicDataRoot(): string;
@@ -138,7 +139,6 @@ function createBuildPaths(outputRoot: string): BuildPaths {
     termSummary: (version) => inCatalog(version, 'term-summaries.json'),
     searchArtifact: (version, filename) => inCatalog(version, 'search', filename),
     searchRevisions: () => inCatalog('search-revisions.ts'),
-    searchManifestModule: () => inCatalog('search-manifest.mjs'),
     applauseRegistry: () => inGenerated('public', 'applause-character-registry.json'),
     generatedCatalogRoot: () => inCatalog(),
     publicDataRoot: () => inGenerated('public', 'data'),
@@ -205,8 +205,8 @@ function manifestUsageKey(
 
 function buildManifestUsageIndex(
   manifest: ImageAssetManifest,
-): Map<string, ImageAssetManifestEntry> {
-  const index = new Map<string, ImageAssetManifestEntry>();
+) {
+  const byVersion = new Map<ConcreteVersionKey, Map<string, ImageAssetManifestEntry>>();
   for (const entry of Object.values(manifest.entries)) {
     for (const usage of entry.usages) {
       const key = manifestUsageKey(
@@ -214,13 +214,18 @@ function buildManifestUsageIndex(
         usage.name,
         usage.index,
       );
-      if (index.has(key)) {
+      let entries = byVersion.get(usage.version);
+      if (!entries) {
+        entries = new Map();
+        byVersion.set(usage.version, entries);
+      }
+      if (entries.has(key)) {
         throw new Error(`Image Manifest contains duplicate usage: ${key}`);
       }
-      index.set(key, entry);
+      entries.set(key, entry);
     }
   }
-  return index;
+  return byVersion;
 }
 
 function projectManagedImage(
@@ -254,6 +259,7 @@ function createManagedImageProjector(
   version: ConcreteVersionKey,
   sourceImages: SourceImageDomains,
   manifest: ImageAssetManifest,
+  usageIndex?: ReturnType<typeof buildManifestUsageIndex>,
 ): ManagedImageProjector {
   const expectedProfile = createImageProfileFingerprint();
   if (manifest.profileFingerprint !== expectedProfile) {
@@ -264,24 +270,20 @@ function createManagedImageProjector(
     );
   }
 
-  const usageIndex = buildManifestUsageIndex(manifest);
+  const entries = (usageIndex ?? buildManifestUsageIndex(manifest)).get(version);
   const sourceEntries = flattenSourceImageDomains(version, sourceImages);
   const expectedUsageKeys = new Set(sourceEntries.map((entry) => (
     manifestUsageKey(entry.version, entry.name, entry.index)
   )));
-  for (const entry of Object.values(manifest.entries)) {
-    for (const usage of entry.usages) {
-      if (usage.version !== version) continue;
-      const key = manifestUsageKey(usage.version, usage.name, usage.index);
-      if (!expectedUsageKeys.has(key)) {
-        throw new Error(`Image Manifest contains stale usage: ${key}`);
-      }
+  for (const key of entries?.keys() ?? []) {
+    if (!expectedUsageKeys.has(key)) {
+      throw new Error(`Image Manifest contains stale usage: ${key}`);
     }
   }
 
   return (entityType, name, index, sourceImage) => {
     const key = manifestUsageKey(version, name, index);
-    const manifestEntry = usageIndex.get(key);
+    const manifestEntry = entries?.get(key);
     if (!manifestEntry) {
       throw new Error(`Image Manifest is missing usage for ${entityType}: ${key}`);
     }
@@ -382,6 +384,7 @@ export function applyImageAssetManifest(
   loreData: LoreData,
   sourceImages: SourceImageDomains,
   manifest: ImageAssetManifest,
+  usageIndex?: ReturnType<typeof buildManifestUsageIndex>,
 ): Readonly<{ characters: CatalogArtifactData; lore: LoreData }> {
   if (characterData.sourceVersion !== loreData.sourceVersion) {
     throw new Error('Character and Lore image projections must use the same source version');
@@ -390,6 +393,7 @@ export function applyImageAssetManifest(
     characterData.sourceVersion,
     sourceImages,
     manifest,
+    usageIndex,
   );
   return {
     characters: projectCharacterImages(characterData, sourceImages.character, projector),
@@ -516,7 +520,7 @@ function writeCatalogSearchArtifacts(
   }
 }
 
-function writeCatalogSearchGeneratedModules(
+function writeCatalogSearchRevisions(
   paths: BuildPaths,
   artifacts: Record<ConcreteVersionKey, CatalogSearchVersionArtifacts>,
 ): void {
@@ -534,48 +538,6 @@ function writeCatalogSearchGeneratedModules(
   const revisionOutputPath = paths.searchRevisions();
   fs.mkdirSync(path.dirname(revisionOutputPath), { recursive: true });
   fs.writeFileSync(revisionOutputPath, revisionLines.join('\n'), 'utf8');
-
-  const manifestLines = [
-    '// This file is generated by packages/data/src/build/build-data.ts. Do not edit manually.',
-    "import { readFile } from 'node:fs/promises';",
-    '',
-    'export const catalogSearchManifestLoaders = {',
-    ...REGISTERED_VERSION_KEYS.map(
-      (version) => `  ${version}: () => readFile(new URL('./${version}/search/manifest.json', import.meta.url)),`,
-    ),
-    '};',
-    '',
-    'export const catalogSearchArtifactLoaders = {',
-  ];
-  for (const version of REGISTERED_VERSION_KEYS) {
-    manifestLines.push(`  ${version}: {`);
-    for (const scope of ['characters', 'lore', 'fortunes'] as const) {
-      manifestLines.push(
-        `    ${scope}: {`,
-        `      orama: () => readFile(new URL('./${version}/search/${scope}.orama.json', import.meta.url)),`,
-        `      legacy: () => readFile(new URL('./${version}/search/${scope}.legacy.json', import.meta.url)),`,
-        '    },',
-      );
-    }
-    manifestLines.push('  },');
-  }
-  manifestLines.push('};', '');
-  const manifestOutputPath = paths.searchManifestModule();
-  fs.mkdirSync(path.dirname(manifestOutputPath), { recursive: true });
-  fs.writeFileSync(manifestOutputPath, manifestLines.join('\n'), 'utf8');
-  fs.writeFileSync(
-    path.join(path.dirname(manifestOutputPath), 'search-manifest.d.mts'),
-    [
-      "import type { ConcreteVersionKey } from '@daoyuan/content/versioning';",
-      '',
-      'type SearchArtifactLoader = () => Promise<Uint8Array>;',
-      '',
-      'export const catalogSearchManifestLoaders: Record<ConcreteVersionKey, SearchArtifactLoader>;',
-      'export const catalogSearchArtifactLoaders: Record<ConcreteVersionKey, Record<"characters" | "lore" | "fortunes", Record<"orama" | "legacy", SearchArtifactLoader>>>;',
-      '',
-    ].join('\n'),
-    'utf8',
-  );
 }
 
 function writeDatasetIndexManifest(
@@ -828,9 +790,11 @@ export type BuildCatalogDataOptions = Readonly<{
  * every registered card and images-json snapshot, and the tracked shared
  * catalog inputs.
  */
-export function catalogTimestampInputs(): string[] {
+export function catalogTimestampInputs(
+  versionInputs = REGISTERED_VERSION_KEYS.flatMap(catalogVersionSourceInputs),
+): string[] {
   return [
-    ...REGISTERED_VERSION_KEYS.flatMap(catalogVersionSourceInputs),
+    ...versionInputs,
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
     ...(fs.existsSync(imageAssetManifestPath) && isGitTrackedSourceFile(imageAssetManifestPath) ? [imageAssetManifestPath] : []),
     ...(fs.existsSync(extractionSettingPath) && isGitTrackedSourceFile(extractionSettingPath) ? [extractionSettingPath] : []),
@@ -845,9 +809,11 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
     REGISTERED_VERSION_KEYS.map((version) => [version, readJson(getSourcePathForVersion(version))]),
   ) as Record<ConcreteVersionKey, unknown>;
   const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
+  const rawConfig = readJson(extractionSettingPath);
+  const configLabel = path.relative(packageRoot, extractionSettingPath);
   const extractionConfigs = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => (
-    [version, loadExtractionConfig(version, extractionSettingPath)]
-  ))) as Record<ConcreteVersionKey, ReturnType<typeof loadExtractionConfig>>;
+    [version, resolveExtractionConfig(rawConfig, version, configLabel)]
+  ))) as Record<ConcreteVersionKey, CompiledExtractionConfig>;
   const discoveredSourceImages = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => {
     const sourcePath = getSourcePathForVersion(version);
     const imagesPath = getImagesPathForVersion(version);
@@ -878,7 +844,9 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
     ];
   })) as Record<ConcreteVersionKey, SourceImageDomains>;
   const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
-  const generatedAt = getGeneratedAtForSourceFiles(catalogTimestampInputs());
+  const manifestUsageIndex = buildManifestUsageIndex(imageAssetManifest);
+  const versionInputs = REGISTERED_VERSION_KEYS.flatMap((version) => sourceInputsForExtraction(version, extractionConfigs[version]));
+  const generatedAt = getGeneratedAtForSourceFiles(catalogTimestampInputs(versionInputs));
   const datasets = {} as Record<ConcreteVersionKey, CatalogArtifactData>;
   const loreDatasets = {} as Record<ConcreteVersionKey, LoreData>;
   const fortuneDatasets = {} as Record<ConcreteVersionKey, FortuneData>;
@@ -925,6 +893,7 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
       loreData,
       sourceImages,
       imageAssetManifest,
+      manifestUsageIndex,
     );
     datasets[version] = imageProjection.characters;
     loreDatasets[version] = imageProjection.lore;
@@ -1001,7 +970,7 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
 
   writeDatasetIndexManifest(paths);
   writeDatasetManifest(paths, datasets, loreDatasets);
-  writeCatalogSearchGeneratedModules(paths, searchArtifacts);
+  writeCatalogSearchRevisions(paths, searchArtifacts);
   writeChangelog(paths, datasets);
 }
 

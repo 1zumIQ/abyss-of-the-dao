@@ -163,9 +163,8 @@ export function createProductionReadinessHandler(
     } catch (error) {
       try {
         rawOptions.onProbeFailure?.(error, request);
-      } catch {
-        // A diagnostic callback must not change readiness semantics.
-      }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- onProbeFailure is the reporter for this probe failure; its own failure has no channel left and must not change the 503 readiness answer.
+      } catch {}
       const response = emptyResponse(503, options);
       response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
       return response;

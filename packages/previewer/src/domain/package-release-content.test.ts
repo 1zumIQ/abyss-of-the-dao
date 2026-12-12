@@ -1,3 +1,5 @@
+import { localCardSnapshot } from '../../testing/card';
+import { emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
@@ -202,43 +204,7 @@ function snapshot(options: Readonly<{
     replaceString: `Privately modified ${'界'.repeat(2_000)} tail-secret`,
     localOnly: 'must stay local',
   })];
-  return {
-    format: 'sillytavern-character-card-json',
-    coverage: 'partial',
-    raw: {
-      data: {
-        name: 'Fixture card',
-        character_book: { entries: worldbooks },
-        extensions: { regex_scripts: regexes },
-      },
-    },
-    projection: {
-      cardName: 'Fixture card',
-      worldbooks: worldbooks.map((entry, sourceIndex) => ({
-        kind: 'worldbook' as const,
-        sourceIndex,
-        locator: { sourceId: entry.id, sourceName: entry.comment },
-        enabled: entry.enabled,
-        diagnostics: [],
-      })),
-      regexes: regexes.map((entry, sourceIndex) => ({
-        kind: 'regex' as const,
-        sourceIndex,
-        locator: { sourceId: entry.id, sourceName: entry.scriptName },
-        enabled: !entry.disabled,
-        diagnostics: [],
-      })),
-    },
-    resourceUsage: {
-      utf8Bytes: 1,
-      jsonDepth: 1,
-      jsonNodes: 1,
-      maxStringUtf8Bytes: 1,
-      worldbookEntries: 2,
-      regexEntries: 1,
-      localEntries: 3,
-    },
-  } as unknown as LocalSnapshotV1;
+  return localCardSnapshot('Fixture card', worldbooks, regexes);
 }
 
 function recognition(
@@ -312,6 +278,7 @@ function createTavernState(
   const marker = '[DLC][Content fixture][1.2.3]'
     + `[${PACKAGE_ID}#${HASH.slice(0, 16)}][${WORLDBOOK_ENTRY_ID}]`;
   const local = createLocalSnapshotFromWorkshopTavern({
+    ...emptyTavernSnapshot(),
     snapshotId: 'snapshot_0123456789',
     cardName: 'Fixture card',
     installation: ledgerRegexId === null ? null : {
@@ -337,8 +304,6 @@ function createTavernState(
         }],
       }],
     },
-    componentSelection: null,
-    diagnostics: [],
     worldbookEntries: [{
       sourceId: 'source_0123456789',
       source: 'managed-additional',
@@ -359,29 +324,6 @@ function createTavernState(
         true,
       ),
     }],
-    externalRegexes: [],
-    coverage: {
-      primaryWorldbook: true,
-      managedWorldbooks: true,
-      characterRegexes: true,
-      globalRegexes: true,
-      presetRegexes: true,
-      runtime: true,
-      extensions: true,
-      regexExecution: true,
-    },
-    environment: {
-      runtime: {
-        sillyTavernVersion: '1.18.0',
-        tavernHelperVersion: '4.8.19',
-      },
-      regexExecution: {
-        extensionEnabled: true,
-        characterAllowed: true,
-        activePreset: null,
-      },
-      extensions: [],
-    },
   });
   return createLocalPreviewPackageContentStateV1({
     snapshot: local,
@@ -893,21 +835,6 @@ describe('local PackageRelease controlled content', () => {
           body: { mode: 'preserve-current' },
         })));
 
-    const restored = restoreEntryOriginal(
-      createState(),
-      CHARACTER_ENTRY_ID,
-    );
-    const forged = {
-      ...restored,
-      entries: restored.entries.map((entry) => entry.entryId === CHARACTER_ENTRY_ID
-        ? { ...entry, proposedBodyMode: 'preserve-current' as const }
-        : entry),
-    };
-    expectInvariant(
-      () => projectLocalPreviewPackageBodyIntentV1(forged),
-      'BODY_INTENT_INVALID',
-    );
-
     expectInvariant(
       () => createLocalPreviewPackageContentStateV1({
         snapshot: snapshot(),
@@ -968,14 +895,9 @@ describe('local PackageRelease script content', () => {
   /** A Tavern capture whose installed script a running iframe has changed. */
   function scriptState(localScript: Readonly<Record<string, unknown>>) {
     const local = createLocalSnapshotFromWorkshopTavern({
+      ...emptyTavernSnapshot(),
       snapshotId: 'snapshot_0123456789',
       cardName: 'Fixture card',
-      installation: null,
-      componentSelection: null,
-      diagnostics: [],
-      worldbookEntries: [],
-      regexes: [],
-      externalRegexes: [],
       unusableItems: [],
       scripts: [{
         sourceId: 'script-source_0123456789',

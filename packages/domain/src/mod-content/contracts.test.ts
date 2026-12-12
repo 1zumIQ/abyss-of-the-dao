@@ -1,5 +1,3 @@
-import { createDymodTestWorldbook } from './testing/fixtures';
-
 import { describe, expect, it } from 'vitest';
 import { IMAGE_COMMENT_MAX_LENGTH, IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH } from '@daoyuan/content/workshop-identity';
@@ -7,12 +5,11 @@ import { WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH } from '@daoyuan/content/wor
 import { authoringDraftCodec, authoringDraftDataSchema, type AuthoringDraftData } from './draft';
 import { draftSourceImageSchemaV1 } from '@daoyuan/domain/entry-content/draft-content';
 import { worldbookEntrySchemaV1, type WorldbookEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
-import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestManifestV1, createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   dymodManifestSchemaV1,
   newPackageLocalNameSchema,
   packageLocalNameSchema,
-  type DymodManifestV1,
 } from './manifest';
 import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
@@ -65,50 +62,6 @@ function createDraft(): AuthoringDraftData {
     assets: {},
   };
 }
-function createManifest(): DymodManifestV1 {
-  const publisherId = `pub_v1_${'a'.repeat(32)}`;
-  const name = `${publisherId}.snow`;
-  return {
-    schemaVersion: 1,
-    payload: {
-      package: {
-        type: 'mod',
-        id: `mod:${name}`,
-        name,
-        version: '1.0.0',
-        displayName: 'Snow',
-        publisherId,
-      },
-      dependencies: { 'daoyuan.core': '^5.2.0' },
-      conflicts: {},
-      entries: {
-        [entryId]: {
-          type: 'worldbook',
-          path: `worldbooks/${entryId}.json`,
-          defaultEnabled: true,
-        },
-      },
-      ordering: {
-        worldbookOrder: [entryId],
-        regexOrder: [],
-        styleOrder: [],
-      },
-      files: [{
-        path: `worldbooks/${entryId}.json`,
-        sha256: 'b'.repeat(64),
-        byteLength: 12,
-      }],
-      assets: {},
-      blobs: [],
-    },
-    signature: {
-      algorithm: 'Ed25519',
-      keyId: 'workshop-v1',
-      value: 'A'.repeat(86),
-    },
-  };
-}
-
 describe('authoring draft codec', () => {
   it('keeps incomplete author input inside a versioned structure', () => {
     const draft = createDraft();
@@ -225,60 +178,39 @@ describe('authoring draft codec', () => {
       .toBe(false);
   });
 
-  it('keeps only explicit empty image inputs beyond the upstream metadata contract', () => {
-    const boundary = {
-      assetId: null,
-      theme: 't'.repeat(IMAGE_NAME_MAX_LENGTH),
-      tags: ['g'.repeat(IMAGE_NAME_MAX_LENGTH)],
-      comment: 'c'.repeat(IMAGE_COMMENT_MAX_LENGTH),
-    };
-    expect(draftSourceImageSchemaV1.safeParse(boundary).success).toBe(true);
-    expect(draftSourceImageSchemaV1.safeParse({
-      assetId: null,
-      theme: '',
-      tags: [''],
-      comment: '',
-    }).success).toBe(true);
-    expect(draftSourceImageSchemaV1.safeParse({
-      ...boundary,
-      theme: 't'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
-    }).success).toBe(false);
-    expect(draftSourceImageSchemaV1.safeParse({
-      ...boundary,
-      tags: ['duplicate', 'duplicate'],
-    }).success).toBe(false);
-    expect(draftSourceImageSchemaV1.safeParse({
-      ...boundary,
-      comment: ' trailing ',
-    }).success).toBe(false);
-    expect(draftSourceImageSchemaV1.safeParse({
-      ...boundary,
-      comment: 'c'.repeat(IMAGE_COMMENT_MAX_LENGTH + 1),
-    }).success).toBe(false);
+  const boundaryImage = {
+    assetId: null,
+    theme: 't'.repeat(IMAGE_NAME_MAX_LENGTH),
+    tags: ['g'.repeat(IMAGE_NAME_MAX_LENGTH)],
+    comment: 'c'.repeat(IMAGE_COMMENT_MAX_LENGTH),
+  };
+  it.each([
+    ['boundary', boundaryImage],
+    ['unfinished', { assetId: null, theme: '', tags: [''], comment: '' }],
+  ] as const)('accepts %s draft image metadata', (_name, image) => {
+    expect(draftSourceImageSchemaV1.safeParse(image).success).toBe(true);
   });
 
-  it('uses the same canonical entity name in unfinished drafts and releases', () => {
-    const boundary = createDraft();
-    const boundaryEntry = boundary.entries[entryId];
-    if (!boundaryEntry || boundaryEntry.type === 'regex' || boundaryEntry.type === 'script') {
-      throw new TypeError('Expected an entity entry fixture');
-    }
-    boundaryEntry.content.displayName = '名'.repeat(IMAGE_NAME_MAX_LENGTH);
-    expect(authoringDraftDataSchema.safeParse(boundary).success).toBe(true);
+  it.each([
+    ['overlong theme', { theme: 't'.repeat(IMAGE_NAME_MAX_LENGTH + 1) }],
+    ['duplicate tags', { tags: ['duplicate', 'duplicate'] }],
+    ['padded comment', { comment: ' trailing ' }],
+    ['overlong comment', { comment: 'c'.repeat(IMAGE_COMMENT_MAX_LENGTH + 1) }],
+  ] as const)('rejects invalid draft image metadata (%s)', (_name, invalid) => {
+    expect(draftSourceImageSchemaV1.safeParse({ ...boundaryImage, ...invalid }).success).toBe(false);
+  });
 
-    for (const displayName of [
-      '名'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
-      'e\u0301',
-      '名称\r别名',
-    ]) {
-      const invalid = structuredClone(boundary);
-      const invalidEntry = invalid.entries[entryId];
-      if (!invalidEntry || invalidEntry.type === 'regex' || invalidEntry.type === 'script') {
-        throw new TypeError('Expected an entity entry fixture');
-      }
-      invalidEntry.content.displayName = displayName;
-      expect(authoringDraftDataSchema.safeParse(invalid).success).toBe(false);
-    }
+  it.each([
+    ['at the name limit', '名'.repeat(IMAGE_NAME_MAX_LENGTH), true],
+    ['over the name limit', '名'.repeat(IMAGE_NAME_MAX_LENGTH + 1), false],
+    ['non-NFC', 'e\u0301', false],
+    ['with a carriage return', '名称\r别名', false],
+  ] as const)('checks the canonical entity display name %s', (_name, displayName, accepted) => {
+    const draft = createDraft();
+    const entry = draft.entries[entryId];
+    if (entry?.type !== 'worldbook') throw new TypeError('Expected a worldbook fixture');
+    entry.content.displayName = displayName;
+    expect(authoringDraftDataSchema.safeParse(draft).success).toBe(accepted);
   });
 
   it('bounds unfinished display fields without changing additive V1 decoding', () => {
@@ -333,16 +265,17 @@ describe('authoring draft codec', () => {
     }).success).toBe(false);
   });
 
-  it('requires exact content ordering and resolvable stable references', () => {
+  it.each([
+    ['missing', []],
+    ['duplicate', [entryId, entryId]],
+  ] as const)('rejects a %s entry in the draft worldbook order', (_name, worldbookOrder) => {
+    const draft = createDraft();
     expect(authoringDraftDataSchema.safeParse({
-      ...createDraft(),
-      ordering: { ...createDraft().ordering, worldbookOrder: [] },
+      ...draft, ordering: { ...draft.ordering, worldbookOrder },
     }).success).toBe(false);
-    expect(authoringDraftDataSchema.safeParse({
-      ...createDraft(),
-      ordering: { ...createDraft().ordering, worldbookOrder: [entryId, entryId] },
-    }).success).toBe(false);
+  });
 
+  it('rejects two draft assets with the same path', () => {
     const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
     const blobId = `sha256:${'d'.repeat(64)}`;
     const asset = {
@@ -363,7 +296,7 @@ describe('authoring draft codec', () => {
 
 describe('Dymod V1 manifest contracts', () => {
   it('bounds release display fields before artifact construction', () => {
-    const manifest = createManifest();
+    const manifest = createDymodTestManifestV1();
     expect(dymodManifestSchemaV1.safeParse({
       ...manifest,
       payload: {
@@ -409,7 +342,7 @@ describe('package local names', () => {
     const longer = 's'.repeat(WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH + 1);
     expect(packageLocalNameSchema.safeParse(longer).success).toBe(true);
     expect(packageLocalNameSchema.safeParse('snow-theme').success).toBe(false);
-    const manifest = createManifest();
+    const manifest = createDymodTestManifestV1();
     const name = `${manifest.payload.package.name.split('.')[0]}.${longer}`;
     expect(dymodManifestSchemaV1.safeParse({
       ...manifest,

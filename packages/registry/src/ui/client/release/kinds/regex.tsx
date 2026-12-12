@@ -9,7 +9,7 @@ import {
   regexPlacementLabelsForLocale,
 } from '@daoyuan/registry/domain/presentation';
 import { registryMessages } from '@daoyuan/registry/messages';
-import { entryEnabledBadgeVariant } from '@daoyuan/registry/ui/entry-badge-tones';
+import { entryEnabledBadgeVariant } from '@daoyuan/release-presentation/ui/entry-badge-tones';
 import { Badge } from '@daoyuan/ui/badge';
 
 import type { RegistryEntryKind, RegistryEntrySourceModalProps } from './behavior';

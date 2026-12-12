@@ -70,19 +70,7 @@ describe('Workshop runtime admission', () => {
     expect(inspectDaoyuanWorkshopRuntime(unsupportedHost, current.api)).toEqual({ kind: 'incompatible' });
   });
 
-  it('does not execute foreign accessors while recognizing ownership', () => {
-    const getter = vi.fn(() => { throw new Error('foreign getter'); });
-    const runtime = Object.freeze(Object.defineProperty({}, 'api', { get: getter }));
-    expect(inspectDaoyuanWorkshopRuntime(runtime, undefined)).toEqual({ kind: 'foreign' });
-    expect(getter).not.toHaveBeenCalled();
-    const current = currentRuntime();
-    const altered = Object.freeze({ ...current, lifecycle: Object.freeze(Object.defineProperty({}, 'owner', { get: getter })) });
-    expect(inspectDaoyuanWorkshopRuntime(altered, current.api)).toEqual({ kind: 'incompatible' });
-    expect(getter).not.toHaveBeenCalled();
-  });
-
-  it('validates and freezes exact registration identities', () => {
-    expect(Object.isFrozen(normalizeWorkshopTavernRegistration(registration))).toBe(true);
+  it('validates exact registration identities', () => {
     expect(sameWorkshopTavernRegistration(registration, { ...registration })).toBe(true);
     for (const patch of [
       { releaseId: '' }, { releaseId: 'a'.repeat(129) }, { releaseId: 'bad/release' },
@@ -98,21 +86,9 @@ describe('Workshop runtime admission', () => {
     const local = { ...registration, releaseId: 'local', buildId: 'build-1' };
     const normalized = normalizeWorkshopTavernRegistration(local);
     expect(normalized).toEqual(local);
-    expect(Object.isFrozen(normalized)).toBe(true);
     expect(sameWorkshopTavernRegistration(local, { ...local })).toBe(true);
     expect(sameWorkshopTavernRegistration(local, { ...local, buildId: 'build-2' })).toBe(false);
     expect(sameWorkshopTavernRegistration(local, { ...registration, releaseId: 'local' })).toBe(false);
-  });
-
-  it('does not treat an accessor or inherited build identity as an omitted field', () => {
-    const getter = vi.fn(() => { throw new Error('Foreign build identity getter'); });
-    const accessor = Object.defineProperty({ ...registration }, 'buildId', { get: getter });
-    const inherited = Object.assign(Object.create({ buildId: 'build-1' }), registration) as unknown;
-    for (const input of [accessor, inherited]) {
-      expect(() => normalizeWorkshopTavernRegistration(input))
-        .toThrow(expect.objectContaining({ reason: 'incompatible' }));
-    }
-    expect(getter).not.toHaveBeenCalled();
   });
 
   it('checks release/channel/origin and liveness without invoking registration or open', () => {

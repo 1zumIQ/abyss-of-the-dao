@@ -4,10 +4,10 @@ import {
   type AuthIdentitySnapshot,
 } from '@daoyuan/auth/contracts';
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 
 // The projection guard trigger RAISEs SQLSTATE 23514 without a constraint name;
 // CHECK violations carry their constraint name.
@@ -137,13 +137,11 @@ const projectionFixtures: readonly ProjectionFixture[] = [
 let testDatabase: WorkshopPGliteTestDatabase;
 let database: PGlite;
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-  database = testDatabase.database;
-});
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
+  database = testDatabase.database;
 });
 
 async function insertBaseProfile(): Promise<void> {
@@ -180,9 +178,10 @@ async function readPublicProjection(): Promise<{
 }
 
 describe('Workshop publisher public projection', () => {
-  it('keeps the final SQL Unicode projector equivalent to the shared TypeScript projector', async () => {
-    for (const fixture of projectionFixtures) {
-      const { displayName, username } = fixture.identitySnapshot;
+  it.each(projectionFixtures)(
+    'keeps the SQL Unicode projector equivalent to the shared TypeScript projector for $label',
+    async ({ identitySnapshot }) => {
+      const { displayName, username } = identitySnapshot;
       const result = await database.query<{
         display_name_utf16_length: number;
         public_display_name: string | null;
@@ -194,16 +193,14 @@ describe('Workshop publisher public projection', () => {
           ) as public_display_name
       `, [displayName, username]);
 
-      expect(
-        result.rows[0]?.display_name_utf16_length,
-        `${fixture.label} UTF-16 length`,
-      ).toBe(displayName.length);
-      expect(
-        result.rows[0]?.public_display_name,
-        `${fixture.label} public projection`,
-      ).toBe(deriveDiscordPublicDisplayName(fixture.identitySnapshot));
-    }
+      expect(result.rows).toEqual([{
+        display_name_utf16_length: displayName.length,
+        public_display_name: deriveDiscordPublicDisplayName(identitySnapshot),
+      }]);
+    },
+  );
 
+  it('rejects a public name one emoji past the UTF-16 limit in SQL and TypeScript', async () => {
     const boundary = await database.query<{
       accepted: string | null;
       utf16_length: number;

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import semver from 'semver';
+import { z } from 'zod';
 
 import { cardSourceNameSchema } from '@daoyuan/content/versioning/card-identity';
 import type { CardSourceType } from '@daoyuan/domain/card-manifest';
@@ -10,9 +11,9 @@ import {
   getCardManifestRegistration,
 } from '@daoyuan/content/versioning/cards';
 
-import { extractOpeningSourceData } from '@daoyuan/card-data/opening/build';
+import { extractOpeningSourceData, OPENING_CREATOR_GREETING } from '@daoyuan/card-data/opening/build';
 import { getReviewedBuiltinEntriesForCoreVersion } from '../manifests/build/builtin-entry-registry';
-import { createReviewedCardManifestSourcePlan } from '../manifests/build/reviewed-source-plan';
+import { planReviewedCardSource } from '../manifests/build/reviewed-source-plan';
 import { buildWorkshopCharacterPoolArtifacts, cardSourceJsonSchema, isBlankSourceWorldbookPlaceholder, readCardSourceScripts } from '../manifests/build/source-builder';
 
 /**
@@ -86,7 +87,8 @@ export function checkCardCompatibility(request: Readonly<{
     ? { name: 'formal-name', status: 'failed', detail: `data.name ${JSON.stringify(source.data.name)} is invalid or already identifies another card` }
     : { name: 'formal-name', status: 'passed', detail: `data.name ${JSON.stringify(source.data.name)} is a new exact identity` });
 
-  const parentPlan = createReviewedCardManifestSourcePlan(request.fromSource, from);
+  const parentSource = cardSourceJsonSchema.parse(request.fromSource);
+  const { plan: parentPlan, characterPoolArtifacts } = planReviewedCardSource(parentSource, from);
   const parentEntries = parentPlan.entries.flatMap((entry) => (entry.provenance === 'source-backed' ? [entry] : []));
 
   // The identities the new card resolves when it inherits from the parent.
@@ -152,12 +154,12 @@ export function checkCardCompatibility(request: Readonly<{
       }
     : { name: 'inherited-identities', status: 'passed', detail: `All ${parentEntries.length} ${from} identities survive with exact locators` });
 
-  if (parentCard.characterPools) {
+  if (parentCard.characterPools && characterPoolArtifacts) {
     const regexEntries = (entries: Iterable<Readonly<{ entryId: string; kind: string; sourceLocator: Locator }>>): SourceBackedRegex[] => [...entries]
       .filter((entry) => entry.kind === 'regex')
       .map((entry) => ({ entryId: entry.entryId, kind: 'regex', provenance: 'source-backed', sourceLocator: entry.sourceLocator }) as SourceBackedRegex);
-    const parentPools = buildWorkshopCharacterPoolArtifacts(request.fromSource, from, regexEntries(parentEntries)).legacyPools;
-    const pools = attempt(() => buildWorkshopCharacterPoolArtifacts(request.toSource, from, regexEntries(mapped.values())).legacyPools);
+    const parentPools = characterPoolArtifacts.legacyPools;
+    const pools = attempt(() => buildWorkshopCharacterPoolArtifacts(source, from, regexEntries(mapped.values())).legacyPools);
     checks.push(pools.error !== undefined
       ? { name: 'character-pools', status: 'failed', detail: `Character-pool injection Regexes cannot be inherited: ${pools.error}` }
       : isDeepStrictEqual(pools.value, parentPools)
@@ -173,8 +175,13 @@ export function checkCardCompatibility(request: Readonly<{
   if (parentCard.opening) {
     const parentOpening = extractOpeningSourceData(request.fromSource);
     const opening = attempt(() => extractOpeningSourceData(request.toSource));
+    // The Creator opens only in a card that lists its greeting exactly.
+    const greetings = z.object({ data: z.object({ alternate_greetings: z.array(z.unknown()) }) }).safeParse(request.toSource);
+    const greeting = greetings.success && greetings.data.data.alternate_greetings.includes(OPENING_CREATOR_GREETING);
     checks.push(opening.error !== undefined
       ? { name: 'opening', status: 'failed', detail: `Opening source data no longer satisfies its contract: ${opening.error}` }
+      : !greeting
+        ? { name: 'opening', status: 'failed', detail: `data.alternate_greetings no longer lists the Creator greeting ${OPENING_CREATOR_GREETING}` }
       : isDeepStrictEqual(opening.value, parentOpening)
         ? { name: 'opening', status: 'passed', detail: 'Opening source data parses and is unchanged' }
         : {
@@ -188,9 +195,8 @@ export function checkCardCompatibility(request: Readonly<{
           });
   }
 
-  const extensions = (value: unknown) => (cardSourceJsonSchema.parse(value).data.extensions as Readonly<Record<string, unknown>>);
-  const before = extensions(request.fromSource);
-  const after = extensions(request.toSource);
+  const before = parentSource.data.extensions;
+  const after = source.data.extensions;
   const runtimeChanges = [...new Set([...Object.keys(before), ...Object.keys(after)])]
     .filter((key) => key !== 'regex_scripts' && !isDeepStrictEqual(before[key], after[key]))
     .sort();
@@ -206,7 +212,7 @@ export function checkCardCompatibility(request: Readonly<{
   const executionModes = (scripts: readonly Readonly<Record<string, unknown>>[]) => new Set(scripts.map((script) => JSON.stringify([
     script.placement, script.promptOnly ?? false, script.markdownOnly ?? false, script.runOnEdit ?? false,
   ])));
-  const knownModes = executionModes(cardSourceJsonSchema.parse(request.fromSource).data.extensions.regex_scripts);
+  const knownModes = executionModes(parentSource.data.extensions.regex_scripts);
   const newModes = source.data.extensions.regex_scripts.filter((script) => !knownModes.has([...executionModes([script])][0]!))
     .map((script) => `${script.scriptName} (${script.id})`);
   checks.push(newModes.length > 0

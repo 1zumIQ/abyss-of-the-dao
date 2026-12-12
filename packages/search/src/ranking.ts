@@ -21,21 +21,30 @@ export function compareSearchRank<
 }
 
 
-export function rankCatalogSearchItems<T>(
-  items: readonly T[],
-  hits: readonly SearchHit<string, 'orama' | 'substring'>[],
-  getKey: (item: T) => string,
-): T[] {
-  const itemByKey = new Map(items.map((item) => [getKey(item), item]));
-  const sourceOrder = new Map(items.map((item, index) => [getKey(item), index]));
+/** `localeCompare(…, 'en')` as one collator instead of one per comparison. */
+const EN_COLLATOR = new Intl.Collator('en');
 
-  return [...hits]
+type CatalogHits = readonly SearchHit<string, 'orama' | 'substring'>[];
+
+export function createCatalogSearchRanker<T>(items: readonly T[], getKey: (item: T) => string) {
+  const byKey = new Map<string, { item: T; order: number }>();
+  items.forEach((item, order) => byKey.set(getKey(item), { item, order }));
+
+  return (hits: CatalogHits): T[] => [...hits]
     .sort((left, right) => (
       compareSearchRank(left, right)
-      || (sourceOrder.get(left.key) ?? Number.MAX_SAFE_INTEGER)
-        - (sourceOrder.get(right.key) ?? Number.MAX_SAFE_INTEGER)
-      || left.key.localeCompare(right.key, 'en')
+      || (byKey.get(left.key)?.order ?? Number.MAX_SAFE_INTEGER)
+        - (byKey.get(right.key)?.order ?? Number.MAX_SAFE_INTEGER)
+      || EN_COLLATOR.compare(left.key, right.key)
     ))
-    .map((hit) => itemByKey.get(hit.key))
+    .map((hit) => byKey.get(hit.key)?.item)
     .filter((item): item is T => item !== undefined);
+}
+
+export function rankCatalogSearchItems<T>(
+  items: readonly T[],
+  hits: CatalogHits,
+  getKey: (item: T) => string,
+): T[] {
+  return createCatalogSearchRanker(items, getKey)(hits);
 }

@@ -2,9 +2,26 @@ import { storedSubmissionContentDataSchema } from '@daoyuan/domain/submission/co
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
-import { createHash } from 'node:crypto';
+import { eq, sql } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  seedWorkshopPackage,
+  seedWorkshopProfileUsage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopReviewDecision,
+  seedWorkshopSubmission,
+  seedWorkshopValidationRun,
+  seedWorkshopValidationSnapshot,
+  seedWorkshopVersionWorkflow,
+} from '@daoyuan/database/testing/workshop/fixtures';
+import {
+  workshopAuthoringDrafts,
+  workshopDraftPrivateImageReferences,
+  workshopPackageAssetIdentities,
+  workshopPackageReleaseAuthoringSnapshots,
+  workshopValidationRuns,
+} from '@daoyuan/database/workshop/schema';
 
 import {
   authoringDraftDataSchema,
@@ -53,12 +70,9 @@ import {
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
@@ -66,6 +80,15 @@ import { encodeAuthoringDraftSliceForStorage } from '@daoyuan/editor/drafts/draf
 import type {
   AuthoringDraftSliceAddressV2,
 } from '@daoyuan/domain/mod-content/draft-slices';
+import {
+  seedAuthoringDraftSlice,
+  seedEncodedAuthoringDraft,
+  seedPackageRelease,
+  seedPrivateImageObject,
+  seedRows,
+  storeAuthoringDraft,
+  storeAuthoringDraftEnvelope,
+} from './__fixtures__/authoring-seed';
 import { readAuthoringDashboardPage } from './dashboard-query';
 import { DEFAULT_AUTHORING_DASHBOARD_QUERY } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import {
@@ -280,33 +303,23 @@ function inTransaction<Result>(
   return testDatabase.execute((db) => db.transaction(operation));
 }
 
-async function insertDraft(
+const emptyOrdering = {
+  openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [],
+};
+
+function insertDraft(
   draftId: string,
   workItemId: string,
   displayName: string,
   frozen: boolean,
-): Promise<void> {
-  const encoded = encodeAuthoringDraftForStorage({
-    ...createValidationFixtureDraft(),
-    displayName,
-    entries: {},
-    ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
-  });
-  await database.query(`
-    insert into workshop_authoring_drafts (
-      draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
-      base_content_hash, base_payload_bytes,
-      created_by_profile_id, updated_by_profile_id, frozen_at
-    ) values ($1, $2, $3::jsonb, $4, $5, $4, $5, $6, $6, $7)
-  `, [
+) {
+  return seedEncodedAuthoringDraft(testDatabase, {
     draftId,
     workItemId,
-    JSON.stringify(encoded.envelope),
-    encoded.contentHash,
-    encoded.payloadBytes,
-    ids.owner,
-    frozen ? '2026-07-19T01:00:00.000Z' : null,
-  ]);
+    createdByProfileId: ids.owner,
+    frozenAt: frozen ? new Date('2026-07-19T01:00:00.000Z') : null,
+    draft: { ...createValidationFixtureDraft(), displayName, entries: {}, ordering: emptyOrdering },
+  });
 }
 
 function privateDraftAsset(
@@ -324,38 +337,18 @@ function privateDraftAsset(
   };
 }
 
-async function replaceActiveDraftAssets(
-  assets: AuthoringDraftData['assets'],
-): Promise<void> {
-  const encoded = encodeAuthoringDraftForStorage(authoringDraftDataSchema.parse({
+function replaceActiveDraftAssets(assets: AuthoringDraftData['assets']): Promise<void> {
+  return withReplicaFixtureWrites(database, () => storeAuthoringDraft(testDatabase, ids.activeDraft, {
     ...createValidationFixtureDraft(),
     displayName: 'Active',
     assets,
   }));
-  await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      update workshop_authoring_drafts set
-        content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
-        base_content_hash = $2, base_payload_bytes = $3
-      where draft_id = $4
-    `, [
-      JSON.stringify(encoded.envelope),
-      encoded.contentHash,
-      encoded.payloadBytes,
-      ids.activeDraft,
-    ]);
-  });
 }
 
-async function replaceActiveDraftEnvelope(envelope: unknown, revision = 0): Promise<void> {
-  const canonical = requireCanonicalJson(envelope);
-  const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');
-  await withReplicaFixtureWrites(database, () => database.query(`
-    update workshop_authoring_drafts set
-      content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
-      base_content_hash = $2, base_payload_bytes = $3, revision = $4
-    where draft_id = $5
-  `, [JSON.stringify(envelope), hash, Buffer.byteLength(canonical), revision, ids.activeDraft]));
+function replaceActiveDraftEnvelope(envelope: unknown, revision = 0): Promise<void> {
+  return withReplicaFixtureWrites(database, () => (
+    storeAuthoringDraftEnvelope(testDatabase, ids.activeDraft, envelope, { revision })
+  ));
 }
 
 async function insertActiveDraftSliceEnvelope(
@@ -363,13 +356,9 @@ async function insertActiveDraftSliceEnvelope(
   envelope: unknown,
   revision = 1,
 ): Promise<void> {
-  const canonical = requireCanonicalJson(envelope);
-  const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');
-  await withReplicaFixtureWrites(database, () => database.query(`
-    insert into workshop_authoring_draft_slices
-      (draft_id, kind, item_key, draft_revision, value_envelope, value_hash, value_bytes)
-    values ($1, $2, $3, $4, $5::jsonb, $6, $7)
-  `, [ids.activeDraft, address.kind, address.itemKey, revision, JSON.stringify(envelope), hash, Buffer.byteLength(canonical)]));
+  await withReplicaFixtureWrites(database, () => seedAuthoringDraftSlice(testDatabase, {
+    draftId: ids.activeDraft, address, envelope, draftRevision: revision,
+  }));
 }
 
 async function submitActiveWorkflowWithCover(): Promise<void> {
@@ -418,14 +407,7 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
   });
 
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(
-      'delete from workshop_authoring_drafts where draft_id = $1',
-      [ids.activeDraft],
-    );
-    await database.query(
-      'delete from workshop_package_version_workflows where work_item_id = $1',
-      [ids.activeWorkItem],
-    );
+    await removeActiveWorkflow();
     await insertRejectedSubmissionEvidence({
       detailsEnvelope: rejection,
       detailsHash: sha256CanonicalJson(rejection).sha256,
@@ -446,6 +428,12 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
   });
 }
 
+/** Makes the rejected terminal workflow the package's current workflow. */
+async function removeActiveWorkflow(): Promise<void> {
+  await database.query('delete from workshop_authoring_drafts where draft_id = $1', [ids.activeDraft]);
+  await database.query('delete from workshop_package_version_workflows where work_item_id = $1', [ids.activeWorkItem]);
+}
+
 async function insertRejectedSubmissionEvidence(input: Readonly<{
   detailsEnvelope: unknown;
   detailsHash: string;
@@ -453,210 +441,156 @@ async function insertRejectedSubmissionEvidence(input: Readonly<{
   contentHash: string;
   payloadBytes?: number;
 }>): Promise<void> {
-  const frozenSnapshot = {
-    schemaVersion: 1,
-    data: {
-      catalogHash: input.contentHash,
-      trustedCatalog: { schemaVersion: 1, data: {} },
-      assetSources: {},
-    },
-  };
   const validationResult = { schemaVersion: 1, data: {} };
-  await database.query(`
-    insert into workshop_validation_snapshots (
-      snapshot_id, package_record_id, work_item_id, draft_id, revision,
-      source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-      created_by_profile_id, created_at
-    ) values (
-      $1, $2, $3, $4, 0, $5, $5, $6::jsonb, 1, $7,
-      '2026-07-19T02:00:00Z'
-    )
-  `, [
-    ids.snapshot,
-    ids.package,
-    ids.terminalWorkItem,
-    ids.terminalDraft,
-    input.contentHash,
-    JSON.stringify(frozenSnapshot),
-    ids.owner,
-  ]);
-  await database.query(`
-    insert into workshop_validation_runs (
-      validation_run_id, snapshot_id, ruleset_version, status,
-      report_envelope, report_hash,
-      error_count, warning_count, info_count,
-      submission_candidate_envelope, submission_content_hash,
-      submission_payload_bytes, created_by_profile_id, created_at, deadline_at,
-      started_at, completed_at, updated_at
-    ) values (
-      $1, $2, 'authoring-read-v1', 'completed', $3::jsonb, $4, 0, 0, 0,
-      $5::jsonb, $4, $6, $7, '2026-07-19T02:00:00Z',
-      '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
-      '2026-07-19T02:00:01Z', '2026-07-19T02:00:01Z'
-    )
-  `, [
-    ids.validationRun,
-    ids.snapshot,
-    JSON.stringify(validationResult),
-    input.contentHash,
-    JSON.stringify(input.contentEnvelope ?? validationResult),
-    input.payloadBytes ?? 1,
-    ids.owner,
-  ]);
-  await database.query(`
-    insert into workshop_submissions (
-      submission_id, package_record_id, package_id, work_item_id,
-      validation_run_id, content_hash, review_queue_summary_envelope,
-      version, submitted_by_profile_id, submitted_at
-    ) values (
-      $1, $2, $3, $4, $5, $6, $7::jsonb, '1.0.0', $8,
-      '2026-07-19T02:00:00Z'
-    )
-  `, [
-    ids.submission,
-    ids.package,
-    `mod:${ownerPublisherId}.snow`,
-    ids.terminalWorkItem,
-    ids.validationRun,
-    input.contentHash,
-    JSON.stringify(reviewQueueSummaryEnvelope),
-    ids.owner,
-  ]);
-  await database.query(`
-    insert into workshop_review_decisions (
-      decision_id, submission_id, package_record_id, outcome,
-      reviewer_profile_id, reviewer_effective_role, details_envelope,
-      details_hash, audit_event_id, decided_at
-    ) values (
-      $1, $2, $3, 'rejected', $4, 'admin', $5::jsonb, $6, $7,
-      '2026-07-19T02:30:00Z'
-    )
-  `, [
-    ids.decision,
-    ids.submission,
-    ids.package,
-    ids.admin,
-    JSON.stringify(input.detailsEnvelope),
-    input.detailsHash,
-    ids.auditEvent,
-  ]);
+  await seedWorkshopValidationSnapshot(testDatabase, {
+    snapshotId: ids.snapshot,
+    packageRecordId: ids.package,
+    workItemId: ids.terminalWorkItem,
+    draftId: ids.terminalDraft,
+    sourceDraftHash: input.contentHash,
+    snapshotHash: input.contentHash,
+    contentEnvelope: {
+      schemaVersion: 1,
+      data: {
+        catalogHash: input.contentHash,
+        trustedCatalog: { schemaVersion: 1, data: {} },
+        assetSources: {},
+      },
+    },
+    payloadBytes: 1,
+    createdByProfileId: ids.owner,
+    createdAt: new Date('2026-07-19T02:00:00Z'),
+  });
+  await seedWorkshopValidationRun(testDatabase, {
+    validationRunId: ids.validationRun,
+    snapshotId: ids.snapshot,
+    rulesetVersion: 'authoring-read-v1',
+    reportEnvelope: validationResult,
+    reportHash: input.contentHash,
+    submissionCandidateEnvelope: input.contentEnvelope ?? validationResult,
+    submissionContentHash: input.contentHash,
+    submissionPayloadBytes: input.payloadBytes ?? 1,
+    createdByProfileId: ids.owner,
+    createdAt: new Date('2026-07-19T02:00:00Z'),
+    deadlineAt: new Date('2026-07-19T02:01:00Z'),
+    startedAt: new Date('2026-07-19T02:00:00Z'),
+    completedAt: new Date('2026-07-19T02:00:01Z'),
+    updatedAt: new Date('2026-07-19T02:00:01Z'),
+  });
+  await seedWorkshopSubmission(testDatabase, {
+    submissionId: ids.submission,
+    packageRecordId: ids.package,
+    packageId: `mod:${ownerPublisherId}.snow`,
+    workItemId: ids.terminalWorkItem,
+    validationRunId: ids.validationRun,
+    contentHash: input.contentHash,
+    reviewQueueSummaryEnvelope,
+    version: '1.0.0',
+    submittedByProfileId: ids.owner,
+    submittedAt: new Date('2026-07-19T02:00:00Z'),
+  });
+  await seedWorkshopReviewDecision(testDatabase, {
+    decisionId: ids.decision,
+    submissionId: ids.submission,
+    packageRecordId: ids.package,
+    outcome: 'rejected',
+    reviewerProfileId: ids.admin,
+    reviewerEffectiveRole: 'admin',
+    detailsEnvelope: input.detailsEnvelope,
+    detailsHash: input.detailsHash,
+    auditEventId: ids.auditEvent,
+    decidedAt: new Date('2026-07-19T02:30:00Z'),
+  });
 }
 
 async function seedDashboard(): Promise<void> {
+  const removedContentHash = 'a'.repeat(64);
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, public_display_name
-      ) values
-        ($1, $2, $3, 'owner', 'Owner', 'Owner'),
-        ($4, $5, $6, 'admin', 'Admin', 'Admin')
-    `, [
-      ids.owner,
-      `dsk_v1_${'1'.repeat(64)}`,
-      ownerPublisherId,
-      ids.admin,
-      `dsk_v1_${'2'.repeat(64)}`,
-      adminPublisherId,
-    ]);
-    await database.query(`
-      insert into workshop_profile_usage (
-        profile_id, unpublished_content_bytes, unpublished_private_blob_bytes,
-        private_blob_reserved_bytes
-      ) values ($1, 4096, 8192, 1024), ($2, 0, 0, 0)
-    `, [ids.owner, ids.admin]);
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id
-      ) values ($1, 'mod', 'snow', $2, $3, $2)
-    `, [ids.package, ids.owner, ownerPublisherId]);
-    await database.query(`
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id,
-        created_at, updated_at, completed_at
-      ) values
-        ($1, $2, 'rejected', $3, '2026-07-19T02:00:00Z',
-          '2026-07-19T02:00:00Z', '2026-07-19T02:00:00Z'),
-        ($4, $2, 'draft', $3, '2026-07-19T01:00:00Z',
-          '2026-07-19T01:00:00Z', null)
-    `, [
-      ids.terminalWorkItem,
-      ids.package,
-      ids.owner,
-      ids.activeWorkItem,
-    ]);
+    for (const [profileId, publisherId, name, usage] of [
+      [ids.owner, ownerPublisherId, 'Owner', [4096, 8192, 1024]],
+      [ids.admin, adminPublisherId, 'Admin', [0, 0, 0]],
+    ] as const) {
+      await seedWorkshopPublisherProfile(testDatabase, {
+        profileId, publisherId, lastKnownUsername: name.toLowerCase(), lastKnownDisplayName: name,
+      });
+      await seedWorkshopProfileUsage(testDatabase, {
+        profileId,
+        unpublishedContentBytes: usage[0],
+        unpublishedPrivateBlobBytes: usage[1],
+        privateBlobReservedBytes: usage[2],
+      });
+    }
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: ids.package, slug: 'snow', ownerProfileId: ids.owner, publisherId: ownerPublisherId,
+    });
+    await seedWorkshopVersionWorkflow(testDatabase, {
+      workItemId: ids.terminalWorkItem,
+      packageRecordId: ids.package,
+      status: 'rejected',
+      createdByProfileId: ids.owner,
+      createdAt: new Date('2026-07-19T02:00:00Z'),
+      updatedAt: new Date('2026-07-19T02:00:00Z'),
+      completedAt: new Date('2026-07-19T02:00:00Z'),
+    });
+    await seedWorkshopVersionWorkflow(testDatabase, {
+      workItemId: ids.activeWorkItem,
+      packageRecordId: ids.package,
+      createdByProfileId: ids.owner,
+      createdAt: new Date('2026-07-19T01:00:00Z'),
+      updatedAt: new Date('2026-07-19T01:00:00Z'),
+    });
     await insertDraft(ids.terminalDraft, ids.terminalWorkItem, 'Terminal', true);
     await insertDraft(ids.activeDraft, ids.activeWorkItem, 'Active', false);
 
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id
-      ) values ($1, 'dlc', 'official', null, null, $2)
-    `, [ids.dlcPackage, ids.admin]);
-    await database.query(`
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id
-      ) values ($1, $2, 'draft', $3)
-    `, [ids.dlcWorkItem, ids.dlcPackage, ids.admin]);
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: ids.dlcPackage, type: 'dlc', slug: 'official', createdByProfileId: ids.admin,
+    });
+    await seedWorkshopVersionWorkflow(testDatabase, {
+      workItemId: ids.dlcWorkItem, packageRecordId: ids.dlcPackage, createdByProfileId: ids.admin,
+    });
     await insertDraft(ids.dlcDraft, ids.dlcWorkItem, 'Official', false);
 
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at, deleted_at,
-        deleted_by_profile_id, availability_revision,
-        availability_updated_at, created_at, updated_at
-      ) values (
-        $1, 'mod', 'removed', $2, $3, $2,
-        '2026-07-19T00:00:00Z', '2026-07-19T03:00:00Z', $2,
-        1, '2026-07-19T03:00:00Z', '2026-07-19T00:00:00Z',
-        '2026-07-19T03:00:00Z'
-      )
-    `, [ids.removedPackage, ids.owner, ownerPublisherId]);
-    await database.query(`
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id, completed_at
-      ) values ($1, $2, 'published', $3, '2026-07-19T01:00:00Z')
-    `, [ids.removedWorkItem, ids.removedPackage, ids.owner]);
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: ids.removedPackage,
+      slug: 'removed',
+      ownerProfileId: ids.owner,
+      publisherId: ownerPublisherId,
+      firstPublishedAt: new Date('2026-07-19T00:00:00Z'),
+      deletedAt: new Date('2026-07-19T03:00:00Z'),
+      deletedByProfileId: ids.owner,
+      availabilityRevision: 1,
+      availabilityUpdatedAt: new Date('2026-07-19T03:00:00Z'),
+      createdAt: new Date('2026-07-19T00:00:00Z'),
+      updatedAt: new Date('2026-07-19T03:00:00Z'),
+    });
+    await seedWorkshopVersionWorkflow(testDatabase, {
+      workItemId: ids.removedWorkItem,
+      packageRecordId: ids.removedPackage,
+      status: 'published',
+      createdByProfileId: ids.owner,
+      completedAt: new Date('2026-07-19T01:00:00Z'),
+    });
     await insertDraft(ids.removedDraft, ids.removedWorkItem, 'Removed', true);
-    await database.query(`
-      insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, tags, environment,
-        manifest_envelope, manifest_hash, manifest_byte_length,
-        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-        published_at
-      ) values (
-        $1, $2, $3, $4, $5, '1.0.0', 'Removed',
-        'A small Workshop test package.', array[]::text[], 'preview',
-        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $5, 1, 'Ed25519', 'test-key', 'preview', $6,
-        '2026-07-19T00:00:00Z'
-      )
-    `, [
-      ids.removedRelease,
-      ids.removedPublication,
-      ids.removedBuild,
-      ids.removedPackage,
-      'a'.repeat(64),
-      ids.removedArtifact,
-    ]);
-    await database.query(`
-      insert into workshop_submissions (
-        submission_id, package_record_id, package_id, work_item_id,
-        validation_run_id, content_hash, review_queue_summary_envelope,
-        version, submitted_by_profile_id, submitted_at
-      ) values ($1, $2, $3, $4, $5, $6, $7::jsonb, '1.0.0', $8, $9)
-    `, [
-      ids.removedSubmission,
-      ids.removedPackage,
-      `mod:${ownerPublisherId}.removed`,
-      ids.removedWorkItem,
-      ids.removedValidation,
-      'a'.repeat(64),
-      JSON.stringify({
+    await seedPackageRelease(testDatabase, {
+      releaseId: ids.removedRelease,
+      releasePublicationId: ids.removedPublication,
+      buildId: ids.removedBuild,
+      packageRecordId: ids.removedPackage,
+      contentHash: removedContentHash,
+      version: '1.0.0',
+      displayName: 'Removed',
+      summary: 'A small Workshop test package.',
+      artifactObjectId: ids.removedArtifact,
+      publishedAt: new Date('2026-07-19T00:00:00Z'),
+    });
+    await seedWorkshopSubmission(testDatabase, {
+      submissionId: ids.removedSubmission,
+      packageRecordId: ids.removedPackage,
+      packageId: `mod:${ownerPublisherId}.removed`,
+      workItemId: ids.removedWorkItem,
+      validationRunId: ids.removedValidation,
+      contentHash: removedContentHash,
+      reviewQueueSummaryEnvelope: {
         schemaVersion: 1,
         data: {
           packageId: `mod:${ownerPublisherId}.removed`,
@@ -664,39 +598,34 @@ async function seedDashboard(): Promise<void> {
           version: '1.0.0',
           displayName: 'Removed',
         },
-      }),
-      ids.owner,
-      '2026-07-19T00:00:00Z',
-    ]);
-    await database.query(`
-      insert into workshop_package_release_authoring_snapshots (
-        release_id, source_submission_id, source_content_hash,
-        snapshot_envelope, snapshot_hash
-      ) values ($1, $2, $3, $4::jsonb, $3)
-    `, [
-      ids.removedRelease,
-      ids.removedSubmission,
-      'a'.repeat(64),
-      JSON.stringify({
+      },
+      version: '1.0.0',
+      submittedByProfileId: ids.owner,
+      submittedAt: new Date('2026-07-19T00:00:00Z'),
+    });
+    await seedRows(testDatabase, workshopPackageReleaseAuthoringSnapshots, {
+      releaseId: ids.removedRelease,
+      sourceSubmissionId: ids.removedSubmission,
+      sourceContentHash: removedContentHash,
+      snapshotEnvelope: {
         schemaVersion: 1,
         data: {
           releaseId: ids.removedRelease,
           sourceSubmissionId: ids.removedSubmission,
-          sourceContentHash: 'a'.repeat(64),
+          sourceContentHash: removedContentHash,
         },
-      }),
-    ]);
+      },
+      snapshotHash: removedContentHash,
+    });
   });
 }
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
   await seedDashboard();
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('Workshop authoring private read models', () => {
@@ -705,14 +634,12 @@ describe('Workshop authoring private read models', () => {
     const foreignWorkflow = '019b1022-8a8e-7a86-96e8-3d458ac39062';
     const foreignDraft = '019b1022-8a8e-7a86-96e8-3d458ac39063';
     await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        insert into workshop_packages (package_record_id, type, slug, created_by_profile_id)
-        values ($1, 'dlc', 'another', $2)
-      `, [foreignPackage, ids.owner]);
-      await database.query(`
-        insert into workshop_package_version_workflows (work_item_id, package_record_id, status, created_by_profile_id)
-        values ($1, $2, 'draft', $3)
-      `, [foreignWorkflow, foreignPackage, ids.owner]);
+      await seedWorkshopPackage(testDatabase, {
+        packageRecordId: foreignPackage, type: 'dlc', slug: 'another', createdByProfileId: ids.owner,
+      });
+      await seedWorkshopVersionWorkflow(testDatabase, {
+        workItemId: foreignWorkflow, packageRecordId: foreignPackage, createdByProfileId: ids.owner,
+      });
       await insertDraft(foreignDraft, foreignWorkflow, 'active', false);
     });
 
@@ -978,6 +905,30 @@ describe('Workshop authoring private read models', () => {
       .toBeNull();
   });
 
+  it('renders a frozen card from its Submission when its unused Draft assets cannot decode', async () => {
+    await submitActiveWorkflowWithCover();
+    const address = { kind: 'assets', itemKey: '' } as const;
+    await withReplicaFixtureWrites(database, async () => {
+      await seedAuthoringDraftSlice(testDatabase, {
+        draftId: ids.terminalDraft,
+        address,
+        envelope: encodeAuthoringDraftSliceForStorage(address, { present: true, value: {} }).envelope,
+        draftRevision: 1,
+      });
+      await database.query(`
+        update workshop_authoring_draft_slices set value_hash = $1 where draft_id = $2 and kind = 'assets'
+      `, ['f'.repeat(64), ids.terminalDraft]);
+    });
+
+    const dashboard = await inTransaction(
+      (transaction) => readModel.readDashboard(transaction, owner),
+    );
+    expect(dashboard.packages.find(({ slug }) => slug === 'snow')).toMatchObject({
+      stage: 'awaiting_review',
+      thumbnailPreview: { kind: 'draft_asset', draftId: ids.terminalDraft, assetId: coverAssetId },
+    });
+  });
+
   it('reads frozen Submission card fields across shipped versions and rejects mismatched thumbnail sources', async () => {
     await submitActiveWorkflowWithCover();
     // Fixed fields from the shipped V1 Submission, independent of current encoders.
@@ -1105,40 +1056,31 @@ describe('Workshop authoring private read models', () => {
     });
 
     await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        insert into workshop_validation_snapshots (
-          snapshot_id, package_record_id, work_item_id, draft_id, revision,
-          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-          created_by_profile_id
-        ) values (
-          $1, $2, $3, $4, 0, $5, $5,
-          $6::jsonb, 1, $7
-        )
-      `, [
-        ids.snapshot,
-        ids.package,
-        ids.activeWorkItem,
-        ids.activeDraft,
-        'a'.repeat(64),
-        JSON.stringify({
+      await seedWorkshopValidationSnapshot(testDatabase, {
+        snapshotId: ids.snapshot,
+        packageRecordId: ids.package,
+        workItemId: ids.activeWorkItem,
+        draftId: ids.activeDraft,
+        sourceDraftHash: 'a'.repeat(64),
+        snapshotHash: 'a'.repeat(64),
+        contentEnvelope: {
           schemaVersion: 1,
           data: {
             catalogHash: 'a'.repeat(64),
             trustedCatalog: { schemaVersion: 1, data: {} },
             assetSources: {},
           },
-        }),
-        ids.owner,
-      ]);
-      await database.query(`
-        insert into workshop_validation_runs (
-          validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
-        ) values ($1, $2, 'authoring-read-v1', $3)
-      `, [
-        ids.newerValidation,
-        ids.snapshot,
-        ids.owner,
-      ]);
+        },
+        payloadBytes: 1,
+        createdByProfileId: ids.owner,
+      });
+      await seedWorkshopValidationRun(testDatabase, {
+        validationRunId: ids.newerValidation,
+        snapshotId: ids.snapshot,
+        rulesetVersion: 'authoring-read-v1',
+        status: 'queued',
+        createdByProfileId: ids.owner,
+      });
     });
     await expect(inTransaction(
       (transaction) => readModel.readDashboard(transaction, owner),
@@ -1201,15 +1143,7 @@ describe('Workshop authoring private read models', () => {
     const detailsHash = sha256CanonicalJson(details).sha256;
     const lineageHash = 'f'.repeat(64);
     await withReplicaFixtureWrites(database, async () => {
-      // Make the rejected terminal workflow the package current workflow.
-      await database.query(
-        'delete from workshop_authoring_drafts where draft_id = $1',
-        [ids.activeDraft],
-      );
-      await database.query(
-        'delete from workshop_package_version_workflows where work_item_id = $1',
-        [ids.activeWorkItem],
-      );
+      await removeActiveWorkflow();
       await insertRejectedSubmissionEvidence({
         detailsEnvelope: details,
         detailsHash,
@@ -1235,7 +1169,7 @@ describe('Workshop authoring private read models', () => {
     expect(removed.packages.find(({ slug }) => slug === 'removed')?.latestRejection).toBeNull();
   });
 
-  it('returns bounded editor sections, safe private assets and small validation metadata', async () => {
+  describe('editor sections of a validated Draft', () => {
     const finding = {
       source: 'validation' as const,
       ruleId: 'test.rule',
@@ -1248,16 +1182,7 @@ describe('Workshop authoring private read models', () => {
     };
     const draft = authoringDraftDataSchema.parse({
       ...createValidationFixtureDraft(),
-      entries: {
-        [entryId]: createValidationFixtureDraft().entries[entryId],
-      },
-      ordering: {
-        openingPresetOrder: [],
-        worldbookOrder: [entryId],
-        regexOrder: [],
-        styleOrder: ['assets/theme.css'],
-        scriptOrder: [],
-      },
+      ordering: { ...emptyOrdering, worldbookOrder: [entryId], styleOrder: ['assets/theme.css'] },
       readme: '# Snow\n',
       styles: { 'assets/theme.css': '.snow { color: white; }\n' },
       assets: {
@@ -1265,11 +1190,7 @@ describe('Workshop authoring private read models', () => {
           label: 'Snow portrait',
           path: 'assets/snow.webp',
           blobId: assetBlobId,
-          source: {
-            kind: 'draft_private',
-            privateObjectId: ids.privateObject,
-            blobId: assetBlobId,
-          },
+          source: { kind: 'draft_private', privateObjectId: ids.privateObject, blobId: assetBlobId },
         },
       },
     });
@@ -1314,466 +1235,18 @@ describe('Workshop authoring private read models', () => {
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'authoring-read-v1',
     };
-    const encodedReport = encodeValidationExecutionReport({
-      ...reportLineage,
-      status: 'completed',
-      findings: [finding],
-      summary: { errorCount: 1, warningCount: 0, infoCount: 0, gate: 'blocked' },
-    });
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        update workshop_authoring_drafts set
-          revision = 7, content_envelope = $1::jsonb, content_hash = $2,
-          payload_bytes = $3, base_content_hash = $2, base_payload_bytes = $3,
-          updated_at = '2026-07-19T04:00:00Z'
-        where draft_id = $4
-      `, [JSON.stringify(encoded.envelope), encoded.contentHash, encoded.payloadBytes, ids.activeDraft]);
-      await database.query(`
-        insert into workshop_package_asset_identities (asset_id, package_record_id)
-        values ($1, $2)
-      `, [ids.asset, ids.package]);
-      await database.query(`
-        insert into workshop_private_image_objects (
-          private_object_id, source_upload_intent_id, owner_profile_id,
-          package_record_id, environment, state, pathname, blob_url, blob_id,
-          sha256, mime_type, normalizer_version, width, height, byte_length,
-          blur_data_url, etag, reference_count, mutable_reference_count
-        ) values (
-          $1, $2, $3, $4, 'preview', 'active', $5, $6, $7, $8,
-          'image/webp', 'static-lossless-webp-v3', 64, 96, 4096,
-          'data:image/webp;base64,AAAA', 'private-etag', 1, 1
-        )
-      `, [
-        ids.privateObject,
-        ids.sourceIntent,
-        ids.owner,
-        ids.package,
-        `packages/${ids.package}/drafts/${ids.activeDraft}/assets/${ids.privateObject}/${assetSha256}.webp`,
-        'https://private.example/snow.webp',
-        assetBlobId,
-        assetSha256,
-      ]);
-      await database.query(`
-        insert into workshop_draft_private_image_references (
-          draft_id, asset_id, private_object_id, package_record_id
-        ) values ($1, $2, $3, $4)
-      `, [ids.activeDraft, ids.asset, ids.privateObject, ids.package]);
-
-      await database.query(`
-        insert into workshop_validation_snapshots (
-          snapshot_id, package_record_id, work_item_id, draft_id, revision,
-          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-          created_by_profile_id
-        ) values ($1, $2, $3, $4, 7, $5, $6, $7::jsonb, $8, $9)
-      `, [
-        ids.snapshot,
-        ids.package,
-        ids.activeWorkItem,
-        ids.activeDraft,
-        encoded.contentHash,
-        encodedSnapshot.snapshotHash,
-        JSON.stringify(encodedSnapshot.envelope),
-        Buffer.byteLength(encodedSnapshot.canonicalJson, 'utf8'),
-        ids.owner,
-      ]);
-      await database.query(`
-        insert into workshop_validation_runs (
-          validation_run_id, snapshot_id, ruleset_version, status,
-          report_envelope, report_hash,
-          error_count, warning_count, info_count, created_by_profile_id,
-          created_at, deadline_at, started_at, completed_at, updated_at
-        ) values (
-          $1, $2, 'authoring-read-v1', 'completed', $3::jsonb, $4,
-          1, 0, 0, $5, '2026-07-19T02:00:00Z',
-          '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
-          '2026-07-19T02:00:01Z', '2026-07-19T02:00:01Z'
-        )
-      `, [
-        ids.validationRun,
-        ids.snapshot,
-        JSON.stringify(encodedReport.envelope),
-        encodedReport.reportHash,
-        ids.owner,
-      ]);
-    });
-
-    const shellQueries: QueryLogEntry[] = [];
-    const shell = await inLoggedTransaction(
-      database,
-      shellQueries,
-      (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
-    );
-    // The editor asserts snapshot lineage without transferring the sealed
-    // snapshot: every reference to the envelope column is a JSON path projection.
-    expectValidationSnapshotEnvelopesAreProjected(shellQueries);
-    expect(shell).toMatchObject({
-      draft: {
-        draftId: ids.activeDraft,
-        revision: 7,
-        displayName: 'Snow',
-        frozen: false,
-      },
-      contentSummary: { entryCount: 1, assetCount: 1, styleCount: 1, hasReadme: true },
-      validation: { status: 'completed', summary: { errorCount: 1, gate: 'blocked' } },
-      permissions: { canEdit: true, canSubmit: true },
-    });
-    const sections = await inTransaction(async (transaction) => ({
-      basic: await readModel.readEditorBasic(transaction, owner, ids.activeDraft),
-      relations: await readModel.readEditorRelations(transaction, owner, ids.activeDraft),
-      entryList: await readModel.readEntryList(transaction, owner, ids.activeDraft),
-      entry: await readModel.readEntry(transaction, owner, { draftId: ids.activeDraft, entryId }),
-      readme: await readModel.readReadme(transaction, owner, ids.activeDraft),
-      styleList: await readModel.readStyleList(transaction, owner, ids.activeDraft),
-      style: await readModel.readStyle(transaction, owner, {
-        draftId: ids.activeDraft, path: 'assets/theme.css',
-      }),
-    }));
-    expect(sections).toMatchObject({
-      basic: { displayName: 'Snow', revision: 7 },
-      relations: { dependencies: { 'daoyuan.core': '^5.2.0' } },
-      entryList: { entries: [{ entryId, type: 'worldbook' }] },
-      entry: { entryId, entry: { type: 'worldbook' } },
-      readme: { readme: '# Snow\n' },
-      styleList: { styles: [{ path: 'assets/theme.css', order: 0 }] },
-      style: { content: '.snow { color: white; }\n' },
-    });
-    const assetQueries: QueryLogEntry[] = [];
-    const assets = await inLoggedTransaction(database, assetQueries, (transaction) => (
-      readModel.readAssets(transaction, owner, ids.activeDraft)
-    ));
-    expect(assets).toMatchObject({
-      assets: [{
-        assetId,
-        source: 'draft_private',
-        width: 64,
-        height: 96,
-        byteLength: 4096,
-        previewTarget: {
-          kind: 'draft_asset',
-          draftId: ids.activeDraft,
-          assetId,
-          contentVersion: assetSha256,
-        },
-      }],
-    });
-    const serializedAssets = JSON.stringify(assets);
-    expect(serializedAssets).not.toMatch(/privateObjectId|blobId|sha256|pathname|blob_url/iu);
-    const assetSelectQueries = assetQueries.filter(({ query }) => /^select\b/iu.test(query.trim()));
-    expect(assetSelectQueries.length).toBeLessThanOrEqual(3);
-    expect(assetSelectQueries.filter(({ query }) => (
-      query.includes('workshop_authoring_draft_slices')
-    )).length).toBeLessThanOrEqual(1);
-
-    const bundleQueries: QueryLogEntry[] = [];
-    const bundle = await inLoggedTransaction(database, bundleQueries, (transaction) => (
-      readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'basic' })
-    ));
-    if (!bundle) throw new Error('Expected an editor page bundle');
-    expect(bundle).toMatchObject({ packageId: `mod:${ownerPublisherId}.snow`, editable: true });
-    expect(bundle.basic).toEqual(sections.basic);
-    expect(bundle.assets).toEqual(assets);
-    expect(bundleQueries.filter(({ query }) => (
-      query.includes('"workshop_authoring_drafts"."content_envelope"')
-    )).length).toBeLessThanOrEqual(1);
-    const leafPages = await inTransaction(async (transaction) => ({
-      relations: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'relations' }),
-      entries: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'entries', entryId }),
-      readme: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'readme' }),
-      styles: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets', path: 'assets/theme.css' }),
-    }));
-    expect(leafPages.relations?.relations).toEqual(sections.relations);
-    expect(leafPages.entries?.entryList).toEqual(sections.entryList);
-    expect(leafPages.entries?.selectedEntry).toEqual(sections.entry);
-    expect(leafPages.readme?.readme).toEqual(sections.readme);
-    expect(leafPages.styles?.styleList).toEqual(sections.styleList);
-    expect(leafPages.styles?.selectedStyle).toEqual(sections.style);
-    expect(leafPages.entries?.assets).toEqual(assets);
-    expect(leafPages.relations).not.toHaveProperty('assets');
-
-    await expect(inTransaction(
-      (transaction) => readModel.readValidationFindings(
-        transaction,
-        owner,
-        { draftId: ids.activeDraft, offset: 0 },
-      ),
-    )).resolves.toMatchObject({ total: 1, findings: [finding], nextOffset: null });
-
-    const originalDraft = await database.query<{ content_envelope: Record<string, unknown> }>(`
-      select content_envelope from workshop_authoring_drafts where draft_id = $1
-    `, [ids.activeDraft]);
-    const envelope = originalDraft.rows[0]!.content_envelope;
-    const unreadableSummary = {
-      ...envelope,
-      data: { ...(envelope.data as Record<string, unknown>), readme: { invalid: true } },
-    };
-    await withReplicaFixtureWrites(database, () => database.query(`
-      update workshop_authoring_drafts set content_envelope = $1::jsonb where draft_id = $2
-    `, [JSON.stringify(unreadableSummary), ids.activeDraft]));
-    try {
-      await expect(inTransaction((transaction) => readModel.readValidationFindings(
-        transaction, owner, { draftId: ids.activeDraft, offset: 0 },
-      ))).resolves.toMatchObject({ total: 1, findings: [finding] });
-      await expect(inTransaction((transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft)))
-        .rejects.toBeDefined();
-    } finally {
-      await withReplicaFixtureWrites(database, () => database.query(`
-        update workshop_authoring_drafts set content_envelope = $1::jsonb where draft_id = $2
-      `, [JSON.stringify(envelope), ids.activeDraft]));
-    }
-
-    const largeReportData = {
+    const blockedReportData = {
       ...reportLineage,
       status: 'completed' as const,
-      findings: Array.from({ length: 1024 }, () => ({ ...finding, message: 'x'.repeat(1000) })),
-      summary: { errorCount: 1024, warningCount: 0, infoCount: 0, gate: 'blocked' as const },
+      findings: [finding],
+      summary: { errorCount: 1, warningCount: 0, infoCount: 0, gate: 'blocked' as const },
     };
-    const largeReport = encodeValidationExecutionReport(largeReportData);
-    expect(Buffer.byteLength(largeReport.canonicalJson)).toBeGreaterThan(1024 * 1024);
-    await withReplicaFixtureWrites(database, () => database.query(`
-      update workshop_validation_runs set report_envelope = $1::jsonb, report_hash = $2,
-        error_count = 1024 where validation_run_id = $3
-    `, [JSON.stringify(largeReport.envelope), largeReport.reportHash, ids.validationRun]));
-    const statusQueries: QueryLogEntry[] = [];
-    const largeShell = await inLoggedTransaction(database, statusQueries, (transaction) => (
-      readModel.readEditorShell(transaction, owner, ids.activeDraft)
-    ));
-    expect(largeShell?.validation).toMatchObject({ status: 'completed', summary: largeReportData.summary });
-    let statusWireBytes = 0;
-    for (const query of statusQueries.filter(({ query }) => /^select\b/iu.test(query.trim()))) {
-      const result = await database.query(query.query, [...query.params]);
-      statusWireBytes += Buffer.byteLength(JSON.stringify(result.rows));
-    }
-    expect(statusWireBytes).toBeGreaterThan(0);
-    expect(statusWireBytes).toBeLessThan(4096);
-
-    const replaceReport = (data: unknown) => withReplicaFixtureWrites(database, () => database.query(`
-      update workshop_validation_runs set report_envelope = $1::jsonb where validation_run_id = $2
-    `, [JSON.stringify({ schemaVersion: 1, data }), ids.validationRun]));
-    await replaceReport({ ...largeReportData, findings: [{ unrelatedInvalidFinding: true }] });
-    await expect(inTransaction((transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft)))
-      .resolves.toEqual(largeShell);
-    await expect(inTransaction((transaction) => readModel.readValidationFindings(transaction, owner, { draftId: ids.activeDraft, offset: 0 })))
-      .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
-    for (const invalidMetadata of [
-      { ...largeReportData, summary: { ...largeReportData.summary, gate: 'passed' } },
-      { ...largeReportData, summary: { ...largeReportData.summary, errorCount: 1023 } },
-      { ...largeReportData, draftId: ids.removedDraft },
-    ]) {
-      await replaceReport(invalidMetadata);
-      await expect(inTransaction((transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft)))
-        .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
-    }
-
     const passedReportData = {
       ...reportLineage,
       status: 'completed' as const,
       findings: [],
-      summary: {
-        errorCount: 0,
-        warningCount: 0,
-        infoCount: 0,
-        gate: 'passed' as const,
-      },
+      summary: { errorCount: 0, warningCount: 0, infoCount: 0, gate: 'passed' as const },
     };
-    const passedButOldRuleset = encodeValidationExecutionReport(passedReportData);
-    const submissionCandidate = encodeValidatedSnapshotSubmissionCandidate({
-      validationRunId: ids.validationRun,
-      snapshotId: ids.snapshot,
-      snapshotHash: encodedSnapshot.snapshotHash,
-      rulesetVersion: passedReportData.rulesetVersion,
-      snapshot,
-      report: passedReportData,
-    });
-    if (!submissionCandidate.success) {
-      throw new Error(`Expected a valid submission candidate: ${submissionCandidate.reason}`);
-    }
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        update workshop_validation_runs set
-          report_envelope = $1::jsonb, report_hash = $2,
-          error_count = 0, warning_count = 0, info_count = 0,
-          submission_candidate_envelope = $4::jsonb,
-          submission_content_hash = $5, submission_payload_bytes = $6
-        where validation_run_id = $3
-      `, [
-        JSON.stringify(passedButOldRuleset.envelope),
-        passedButOldRuleset.reportHash,
-        ids.validationRun,
-        JSON.stringify(submissionCandidate.envelope),
-        submissionCandidate.contentHash,
-        submissionCandidate.payloadBytes,
-      ]);
-    });
-    await expect(inTransaction(
-      (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
-    )).resolves.toMatchObject({
-      validation: {
-        status: 'completed',
-        matchesDraftRevision: true,
-        staleReasons: ['ruleset_changed'],
-        isStale: true,
-        canSubmit: false,
-      },
-    });
-
-    const newerUnboundReport = encodeValidationExecutionReport({
-      ...reportLineage,
-      validationRunId: ids.newerValidation,
-      rulesetVersion: 'authoring-read-v2',
-      status: 'failed',
-      failure: {
-        code: 'rule_execution_failed',
-        message: 'This newer run is intentionally not bound to the submission.',
-        retryable: false,
-      },
-    });
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        insert into workshop_validation_runs (
-          validation_run_id, snapshot_id, ruleset_version, status,
-          report_envelope, report_hash,
-          created_by_profile_id, created_at, started_at, completed_at, updated_at
-        ) values (
-          $1, $2, 'authoring-read-v2', 'failed', $3::jsonb, $4,
-          $5, statement_timestamp() + interval '1 second',
-          statement_timestamp() + interval '1 second',
-          statement_timestamp() + interval '1 second',
-          statement_timestamp() + interval '1 second'
-        )
-      `, [
-        ids.newerValidation,
-        ids.snapshot,
-        JSON.stringify(newerUnboundReport.envelope),
-        newerUnboundReport.reportHash,
-        ids.owner,
-      ]);
-      await database.query(`
-        insert into workshop_submissions (
-          submission_id, package_record_id, package_id, work_item_id,
-          validation_run_id, content_hash,
-          review_queue_summary_envelope, version, submitted_by_profile_id,
-          submitted_at
-        ) values (
-          $1, $2, $3, $4, $5, $6,
-          $7::jsonb, '1.0.0', $8, statement_timestamp()
-        )
-      `, [
-        ids.submission,
-        ids.package,
-        `mod:${ownerPublisherId}.snow`,
-        ids.activeWorkItem,
-        ids.validationRun,
-        submissionCandidate.contentHash,
-        JSON.stringify(reviewQueueSummaryEnvelope),
-        ids.owner,
-      ]);
-      await database.query(`
-        update workshop_package_version_workflows
-        set status = 'awaiting_review' where work_item_id = $1
-      `, [ids.activeWorkItem]);
-      await database.query(`
-        update workshop_authoring_drafts
-        set frozen_at = statement_timestamp() where draft_id = $1
-      `, [ids.activeDraft]);
-    });
-
-    const historicalReadModel = createReadModel({
-      validationCatalog: {
-        readCurrent: async () => {
-          throw new Error('Historical evidence must not read the current catalog');
-        },
-      },
-    });
-    await expect(inTransaction(
-      (transaction) => historicalReadModel.readEditorShell(
-        transaction,
-        owner,
-        ids.activeDraft,
-      ),
-    )).resolves.toMatchObject({
-      stage: 'awaiting_review',
-      validation: {
-        purpose: 'submission_evidence',
-        validationRunId: ids.validationRun,
-        status: 'completed',
-        staleReasons: [],
-        isStale: false,
-        canSubmit: false,
-      },
-    });
-
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(
-        'delete from workshop_submissions where submission_id = $1',
-        [ids.submission],
-      );
-      await database.query(
-        'delete from workshop_validation_runs where validation_run_id = $1',
-        [ids.newerValidation],
-      );
-      await database.query(`
-        update workshop_package_version_workflows
-        set status = 'draft' where work_item_id = $1
-      `, [ids.activeWorkItem]);
-      await database.query(`
-        update workshop_authoring_drafts
-        set frozen_at = null where draft_id = $1
-      `, [ids.activeDraft]);
-    });
-
-    const changedCatalogReadModel = createReadModel({
-      validationCatalog: createStaticWorkshopValidationCatalogPort({
-        ...createTrustedCatalogFixture(),
-        cardManifests: createTrustedCatalogFixture().cardManifests.map((manifest) => ({
-          ...manifest,
-          cardManifestHash: `sha256:${'b'.repeat(64)}`,
-        })),
-      }),
-    });
-    await expect(inTransaction(
-      (transaction) => changedCatalogReadModel.readEditorShell(
-        transaction,
-        owner,
-        ids.activeDraft,
-      ),
-    )).resolves.toMatchObject({
-      validation: {
-        staleReasons: ['ruleset_changed', 'catalog_changed'],
-        isStale: true,
-        canSubmit: false,
-      },
-    });
-
-    const edited = encodeAuthoringDraftForStorage({
-      ...draft,
-      summary: 'Edited after the latest validation run.',
-    });
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        update workshop_authoring_drafts set
-          revision = 8, content_envelope = $1::jsonb, content_hash = $2,
-          payload_bytes = $3, base_content_hash = $2, base_payload_bytes = $3,
-          updated_at = '2026-07-19T05:00:00Z'
-        where draft_id = $4
-      `, [
-        JSON.stringify(edited.envelope),
-        edited.contentHash,
-        edited.payloadBytes,
-        ids.activeDraft,
-      ]);
-    });
-
-    await expect(inTransaction(
-      (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
-    )).resolves.toMatchObject({
-      draft: { revision: 8 },
-      validation: {
-        status: 'completed',
-        revision: 7,
-        matchesDraftRevision: false,
-      },
-    });
-
     const failedReport = encodeValidationExecutionReport({
       ...reportLineage,
       status: 'failed',
@@ -1784,78 +1257,469 @@ describe('Workshop authoring private read models', () => {
         failedRuleId: 'test.rule',
       },
     });
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        update workshop_validation_runs set
-          status = 'failed', report_envelope = $1::jsonb, report_hash = $2,
-          error_count = null, warning_count = null, info_count = null,
-          submission_candidate_envelope = null, submission_content_hash = null,
-          submission_payload_bytes = null
-        where validation_run_id = $3
-      `, [
-        JSON.stringify(failedReport.envelope),
-        failedReport.reportHash,
-        ids.validationRun,
-      ]);
+
+    beforeEach(async () => {
+      const encodedReport = encodeValidationExecutionReport(blockedReportData);
+      await withReplicaFixtureWrites(database, async () => {
+        await storeAuthoringDraft(testDatabase, ids.activeDraft, draft, {
+          revision: 7, updatedAt: new Date('2026-07-19T04:00:00Z'),
+        });
+        await seedRows(testDatabase, workshopPackageAssetIdentities, {
+          assetId: ids.asset, packageRecordId: ids.package,
+        });
+        await seedPrivateImageObject(testDatabase, {
+          privateObjectId: ids.privateObject,
+          sourceUploadIntentId: ids.sourceIntent,
+          ownerProfileId: ids.owner,
+          packageRecordId: ids.package,
+          pathname: `packages/${ids.package}/drafts/${ids.activeDraft}/assets/${ids.privateObject}/${assetSha256}.webp`,
+          blobUrl: 'https://private.example/snow.webp',
+          sha256: assetSha256,
+          width: 64,
+          height: 96,
+          byteLength: 4096,
+          referenceCount: 1,
+          mutableReferenceCount: 1,
+        });
+        await seedRows(testDatabase, workshopDraftPrivateImageReferences, {
+          draftId: ids.activeDraft, assetId: ids.asset, privateObjectId: ids.privateObject, packageRecordId: ids.package,
+        });
+        await seedWorkshopValidationSnapshot(testDatabase, {
+          snapshotId: ids.snapshot,
+          packageRecordId: ids.package,
+          workItemId: ids.activeWorkItem,
+          draftId: ids.activeDraft,
+          revision: 7,
+          sourceDraftHash: encoded.contentHash,
+          snapshotHash: encodedSnapshot.snapshotHash,
+          contentEnvelope: encodedSnapshot.envelope,
+          payloadBytes: Buffer.byteLength(encodedSnapshot.canonicalJson, 'utf8'),
+          createdByProfileId: ids.owner,
+        });
+        await seedWorkshopValidationRun(testDatabase, {
+          validationRunId: ids.validationRun,
+          snapshotId: ids.snapshot,
+          rulesetVersion: 'authoring-read-v1',
+          reportEnvelope: encodedReport.envelope,
+          reportHash: encodedReport.reportHash,
+          errorCount: 1,
+          createdByProfileId: ids.owner,
+          createdAt: new Date('2026-07-19T02:00:00Z'),
+          deadlineAt: new Date('2026-07-19T02:01:00Z'),
+          startedAt: new Date('2026-07-19T02:00:00Z'),
+          completedAt: new Date('2026-07-19T02:00:01Z'),
+          updatedAt: new Date('2026-07-19T02:00:01Z'),
+        });
+      });
     });
-    await expect(inTransaction(
-      (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
-    )).resolves.toMatchObject({
-      validation: {
+
+    function readShell(model = readModel) {
+      return inTransaction((transaction) => model.readEditorShell(transaction, owner, ids.activeDraft));
+    }
+
+    function readFindings() {
+      return inTransaction((transaction) => (
+        readModel.readValidationFindings(transaction, owner, { draftId: ids.activeDraft, offset: 0 })
+      ));
+    }
+
+    function readSections() {
+      return inTransaction(async (transaction) => ({
+        basic: await readModel.readEditorBasic(transaction, owner, ids.activeDraft),
+        relations: await readModel.readEditorRelations(transaction, owner, ids.activeDraft),
+        entryList: await readModel.readEntryList(transaction, owner, ids.activeDraft),
+        entry: await readModel.readEntry(transaction, owner, { draftId: ids.activeDraft, entryId }),
+        readme: await readModel.readReadme(transaction, owner, ids.activeDraft),
+        styleList: await readModel.readStyleList(transaction, owner, ids.activeDraft),
+        style: await readModel.readStyle(transaction, owner, {
+          draftId: ids.activeDraft, path: 'assets/theme.css',
+        }),
+        assets: await readModel.readAssets(transaction, owner, ids.activeDraft),
+      }));
+    }
+
+    function updateValidationRun(
+      columns: Partial<typeof workshopValidationRuns.$inferInsert>,
+    ): Promise<void> {
+      return withReplicaFixtureWrites(database, () => testDatabase.execute(async (db) => {
+        await db.update(workshopValidationRuns).set(columns)
+          .where(eq(workshopValidationRuns.validationRunId, ids.validationRun));
+      }));
+    }
+
+    function storeReport(report: Readonly<{ envelope: unknown; reportHash: string }>, columns = {}) {
+      return updateValidationRun({ reportEnvelope: report.envelope, reportHash: report.reportHash, ...columns });
+    }
+
+    /** Stores a report envelope as is, leaving the run's hash and counts. */
+    function replaceReportData(data: unknown) {
+      return updateValidationRun({ reportEnvelope: { schemaVersion: 1, data } });
+    }
+
+    function storeFailedReport(report = failedReport) {
+      return storeReport(report, {
         status: 'failed',
-        failure: { failedRuleId: 'test.rule' },
-      },
+        errorCount: null,
+        warningCount: null,
+        infoCount: null,
+        submissionCandidateEnvelope: null,
+        submissionContentHash: null,
+        submissionPayloadBytes: null,
+      });
+    }
+
+    /** A passed report from the previous ruleset with its submission candidate. */
+    async function storePassedOldRulesetReport() {
+      const submissionCandidate = encodeValidatedSnapshotSubmissionCandidate({
+        validationRunId: ids.validationRun,
+        snapshotId: ids.snapshot,
+        snapshotHash: encodedSnapshot.snapshotHash,
+        rulesetVersion: passedReportData.rulesetVersion,
+        snapshot,
+        report: passedReportData,
+      });
+      if (!submissionCandidate.success) {
+        throw new Error(`Expected a valid submission candidate: ${submissionCandidate.reason}`);
+      }
+      await storeReport(encodeValidationExecutionReport(passedReportData), {
+        errorCount: 0,
+        warningCount: 0,
+        infoCount: 0,
+        submissionCandidateEnvelope: submissionCandidate.envelope,
+        submissionContentHash: submissionCandidate.contentHash,
+        submissionPayloadBytes: submissionCandidate.payloadBytes,
+      });
+      return submissionCandidate;
+    }
+
+    function editDraftAfterValidation() {
+      return withReplicaFixtureWrites(database, () => storeAuthoringDraft(testDatabase, ids.activeDraft, {
+        ...draft,
+        summary: 'Edited after the latest validation run.',
+      }, { revision: 8, updatedAt: new Date('2026-07-19T05:00:00Z') }));
+    }
+
+    it('reads the shell through projected snapshot envelopes', async () => {
+      const shellQueries: QueryLogEntry[] = [];
+      const shell = await inLoggedTransaction(
+        database,
+        shellQueries,
+        (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
+      );
+      // The editor asserts snapshot lineage without transferring the sealed
+      // snapshot: every reference to the envelope column is a JSON path projection.
+      expectValidationSnapshotEnvelopesAreProjected(shellQueries);
+      expect(shell).toMatchObject({
+        draft: {
+          draftId: ids.activeDraft,
+          revision: 7,
+          displayName: 'Snow',
+          frozen: false,
+        },
+        contentSummary: { entryCount: 1, assetCount: 1, styleCount: 1, hasReadme: true },
+        validation: { status: 'completed', summary: { errorCount: 1, gate: 'blocked' } },
+        permissions: { canEdit: true, canSubmit: true },
+      });
     });
 
-    await withReplicaFixtureWrites(database, () => database.query(`
-      update workshop_validation_runs set report_envelope = $1::jsonb
-      where validation_run_id = $2
-    `, [JSON.stringify({ schemaVersion: 1, data: {} }), ids.validationRun]));
-    await expect(inTransaction((transaction) => readModel.readEditorShell(
-      transaction, owner, ids.activeDraft,
-    ))).rejects.toMatchObject({
-      code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED', cause: expect.any(Error),
+    it('reads each editor section', async () => {
+      await expect(readSections()).resolves.toMatchObject({
+        basic: { displayName: 'Snow', revision: 7 },
+        relations: { dependencies: { 'daoyuan.core': '^5.2.0' } },
+        entryList: { entries: [{ entryId, type: 'worldbook' }] },
+        entry: { entryId, entry: { type: 'worldbook' } },
+        readme: { readme: '# Snow\n' },
+        styleList: { styles: [{ path: 'assets/theme.css', order: 0 }] },
+        style: { content: '.snow { color: white; }\n' },
+      });
     });
 
-    await withReplicaFixtureWrites(database, () => database.query(`
-      update workshop_validation_snapshots
-      set content_envelope = jsonb_set(content_envelope, '{data,revision}', 'null')
-      where snapshot_id = $1
-    `, [ids.snapshot]));
-    await expect(inTransaction((transaction) => readModel.readEditorShell(
-      transaction, owner, ids.activeDraft,
-    ))).rejects.toMatchObject({
-      code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
-      cause: { code: 'SNAPSHOT_LINEAGE_MISMATCH' },
+    it('reads private assets without storage identities in at most three selects', async () => {
+      const assetQueries: QueryLogEntry[] = [];
+      const assets = await inLoggedTransaction(database, assetQueries, (transaction) => (
+        readModel.readAssets(transaction, owner, ids.activeDraft)
+      ));
+      expect(assets).toMatchObject({
+        assets: [{
+          assetId,
+          source: 'draft_private',
+          width: 64,
+          height: 96,
+          byteLength: 4096,
+          previewTarget: {
+            kind: 'draft_asset',
+            draftId: ids.activeDraft,
+            assetId,
+            contentVersion: assetSha256,
+          },
+        }],
+      });
+      expect(JSON.stringify(assets)).not.toMatch(/privateObjectId|blobId|sha256|pathname|blob_url/iu);
+      const assetSelectQueries = assetQueries.filter(({ query }) => /^select\b/iu.test(query.trim()));
+      expect(assetSelectQueries.length).toBeLessThanOrEqual(3);
+      expect(assetSelectQueries.filter(({ query }) => (
+        query.includes('workshop_authoring_draft_slices')
+      )).length).toBeLessThanOrEqual(1);
     });
-    await withReplicaFixtureWrites(database, () => database.query(`
-      update workshop_validation_snapshots set content_envelope = $1::jsonb
-      where snapshot_id = $2
-    `, [JSON.stringify(encodedSnapshot.envelope), ids.snapshot]));
 
-    const mismatchedReport = encodeValidationExecutionReport({
-      ...failedReport.envelope.data,
-      catalogHash: 'a'.repeat(64),
+    it('bundles the basic page from its section reads with at most one Draft content load', async () => {
+      const sections = await readSections();
+      const bundleQueries: QueryLogEntry[] = [];
+      const bundle = await inLoggedTransaction(database, bundleQueries, (transaction) => (
+        readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'basic' })
+      ));
+      expect(bundle).toMatchObject({ packageId: `mod:${ownerPublisherId}.snow`, editable: true });
+      expect(bundle?.basic).toEqual(sections.basic);
+      expect(bundle?.assets).toEqual(sections.assets);
+      expect(bundleQueries.filter(({ query }) => (
+        query.includes('"workshop_authoring_drafts"."content_envelope"')
+      )).length).toBeLessThanOrEqual(1);
     });
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        update workshop_validation_runs
-        set report_envelope = $1::jsonb, report_hash = $2
-        where validation_run_id = $3
-      `, [
-        JSON.stringify(mismatchedReport.envelope),
-        mismatchedReport.reportHash,
-        ids.validationRun,
-      ]);
+
+    it('bundles each leaf page from its section reads', async () => {
+      const sections = await readSections();
+      const leafPages = await inTransaction(async (transaction) => ({
+        relations: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'relations' }),
+        entries: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'entries', entryId }),
+        readme: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'readme' }),
+        styles: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets', path: 'assets/theme.css' }),
+      }));
+      expect(leafPages.relations?.relations).toEqual(sections.relations);
+      expect(leafPages.entries?.entryList).toEqual(sections.entryList);
+      expect(leafPages.entries?.selectedEntry).toEqual(sections.entry);
+      expect(leafPages.readme?.readme).toEqual(sections.readme);
+      expect(leafPages.styles?.styleList).toEqual(sections.styleList);
+      expect(leafPages.styles?.selectedStyle).toEqual(sections.style);
+      expect(leafPages.entries?.assets).toEqual(sections.assets);
+      expect(leafPages.relations).not.toHaveProperty('assets');
     });
-    await expect(inTransaction(
-      (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
-    )).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
-    await expect(inTransaction(
-      (transaction) => readModel.readEditorBasic(transaction, owner, ids.activeDraft),
-    )).resolves.toMatchObject({
-      revision: 8,
-      summary: 'Edited after the latest validation run.',
+
+    it('pages the validation findings', async () => {
+      await expect(readFindings()).resolves.toMatchObject({ total: 1, findings: [finding], nextOffset: null });
+    });
+
+    it('reads findings but rejects the shell when the Draft summary is unreadable', async () => {
+      const unreadableSummary = { ...encoded.envelope, data: { ...encoded.envelope.data, readme: { invalid: true } } };
+      await withReplicaFixtureWrites(database, () => testDatabase.execute(async (db) => {
+        await db.update(workshopAuthoringDrafts).set({ contentEnvelope: unreadableSummary })
+          .where(eq(workshopAuthoringDrafts.draftId, ids.activeDraft));
+      }));
+
+      await expect(readFindings()).resolves.toMatchObject({ total: 1, findings: [finding] });
+      await expect(readShell()).rejects.toBeDefined();
+    });
+
+    describe('with a report over 1 MiB', () => {
+      const largeReportData = {
+        ...blockedReportData,
+        findings: Array.from({ length: 1024 }, () => ({ ...finding, message: 'x'.repeat(1000) })),
+        summary: { ...blockedReportData.summary, errorCount: 1024 },
+      };
+
+      beforeEach(async () => {
+        const largeReport = encodeValidationExecutionReport(largeReportData);
+        expect(Buffer.byteLength(largeReport.canonicalJson)).toBeGreaterThan(1024 * 1024);
+        await storeReport(largeReport, { errorCount: 1024 });
+      });
+
+      it('reads the shell status with under 4096 wire bytes', async () => {
+        const statusQueries: QueryLogEntry[] = [];
+        const shell = await inLoggedTransaction(database, statusQueries, (transaction) => (
+          readModel.readEditorShell(transaction, owner, ids.activeDraft)
+        ));
+        expect(shell?.validation).toMatchObject({ status: 'completed', summary: largeReportData.summary });
+        let statusWireBytes = 0;
+        for (const query of statusQueries.filter(({ query }) => /^select\b/iu.test(query.trim()))) {
+          const result = await database.query(query.query, [...query.params]);
+          statusWireBytes += Buffer.byteLength(JSON.stringify(result.rows));
+        }
+        expect(statusWireBytes).toBeGreaterThan(0);
+        expect(statusWireBytes).toBeLessThan(4096);
+      });
+
+      it('reads the shell without decoding findings, which fail closed when invalid', async () => {
+        const shell = await readShell();
+        await replaceReportData({ ...largeReportData, findings: [{ unrelatedInvalidFinding: true }] });
+
+        await expect(readShell()).resolves.toEqual(shell);
+        await expect(readFindings()).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+      });
+
+      it.each([
+        ['a gate', { ...largeReportData, summary: { ...largeReportData.summary, gate: 'passed' } }],
+        ['an error count', { ...largeReportData, summary: { ...largeReportData.summary, errorCount: 1023 } }],
+        ['a Draft', { ...largeReportData, draftId: ids.removedDraft }],
+      ])('rejects the shell when the report states %s its run does not', async (_mismatch, invalidMetadata) => {
+        await replaceReportData(invalidMetadata);
+
+        await expect(readShell()).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+      });
+    });
+
+    it('marks a passed report from an older ruleset stale', async () => {
+      await storePassedOldRulesetReport();
+
+      await expect(readShell()).resolves.toMatchObject({
+        validation: {
+          status: 'completed',
+          matchesDraftRevision: true,
+          staleReasons: ['ruleset_changed'],
+          isStale: true,
+          canSubmit: false,
+        },
+      });
+    });
+
+    it('reads submitted evidence without the current catalog or a newer unbound run', async () => {
+      const submissionCandidate = await storePassedOldRulesetReport();
+      const newerUnboundReport = encodeValidationExecutionReport({
+        ...reportLineage,
+        validationRunId: ids.newerValidation,
+        rulesetVersion: 'authoring-read-v2',
+        status: 'failed',
+        failure: {
+          code: 'rule_execution_failed',
+          message: 'This newer run is intentionally not bound to the submission.',
+          retryable: false,
+        },
+      });
+      const later = sql`statement_timestamp() + interval '1 second'`;
+      await withReplicaFixtureWrites(database, async () => {
+        await seedWorkshopValidationRun(testDatabase, {
+          validationRunId: ids.newerValidation,
+          snapshotId: ids.snapshot,
+          rulesetVersion: 'authoring-read-v2',
+          status: 'failed',
+          reportEnvelope: newerUnboundReport.envelope,
+          reportHash: newerUnboundReport.reportHash,
+          createdByProfileId: ids.owner,
+          createdAt: later,
+          startedAt: later,
+          completedAt: later,
+          updatedAt: later,
+        });
+        await seedWorkshopSubmission(testDatabase, {
+          submissionId: ids.submission,
+          packageRecordId: ids.package,
+          packageId: `mod:${ownerPublisherId}.snow`,
+          workItemId: ids.activeWorkItem,
+          validationRunId: ids.validationRun,
+          contentHash: submissionCandidate.contentHash,
+          reviewQueueSummaryEnvelope,
+          version: '1.0.0',
+          submittedByProfileId: ids.owner,
+          submittedAt: sql`statement_timestamp()`,
+        });
+        await database.query(`
+          update workshop_package_version_workflows
+          set status = 'awaiting_review' where work_item_id = $1
+        `, [ids.activeWorkItem]);
+        await database.query(`
+          update workshop_authoring_drafts
+          set frozen_at = statement_timestamp() where draft_id = $1
+        `, [ids.activeDraft]);
+      });
+      const historicalReadModel = createReadModel({
+        validationCatalog: {
+          readCurrent: async () => {
+            throw new Error('Historical evidence must not read the current catalog');
+          },
+        },
+      });
+
+      await expect(readShell(historicalReadModel)).resolves.toMatchObject({
+        stage: 'awaiting_review',
+        validation: {
+          purpose: 'submission_evidence',
+          validationRunId: ids.validationRun,
+          status: 'completed',
+          staleReasons: [],
+          isStale: false,
+          canSubmit: false,
+        },
+      });
+    });
+
+    it('marks an older-ruleset report stale for a changed catalog too', async () => {
+      await storePassedOldRulesetReport();
+      const changedCatalogReadModel = createReadModel({
+        validationCatalog: createStaticWorkshopValidationCatalogPort({
+          ...createTrustedCatalogFixture(),
+          cardManifests: createTrustedCatalogFixture().cardManifests.map((manifest) => ({
+            ...manifest,
+            cardManifestHash: `sha256:${'b'.repeat(64)}`,
+          })),
+        }),
+      });
+
+      await expect(readShell(changedCatalogReadModel)).resolves.toMatchObject({
+        validation: {
+          staleReasons: ['ruleset_changed', 'catalog_changed'],
+          isStale: true,
+          canSubmit: false,
+        },
+      });
+    });
+
+    it('reports a validation of an earlier Draft revision', async () => {
+      await editDraftAfterValidation();
+
+      await expect(readShell()).resolves.toMatchObject({
+        draft: { revision: 8 },
+        validation: {
+          status: 'completed',
+          revision: 7,
+          matchesDraftRevision: false,
+        },
+      });
+    });
+
+    it('reads a failed validation run with its failed rule', async () => {
+      await storeFailedReport();
+
+      await expect(readShell()).resolves.toMatchObject({
+        validation: {
+          status: 'failed',
+          failure: { failedRuleId: 'test.rule' },
+        },
+      });
+    });
+
+    it('fails closed on an undecodable report', async () => {
+      await replaceReportData({});
+
+      await expect(readShell()).rejects.toMatchObject({
+        code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED', cause: expect.any(Error),
+      });
+    });
+
+    it('fails closed when the snapshot lineage disagrees with its run', async () => {
+      await withReplicaFixtureWrites(database, () => database.query(`
+        update workshop_validation_snapshots
+        set content_envelope = jsonb_set(content_envelope, '{data,revision}', 'null')
+        where snapshot_id = $1
+      `, [ids.snapshot]));
+
+      await expect(readShell()).rejects.toMatchObject({
+        code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
+        cause: { code: 'SNAPSHOT_LINEAGE_MISMATCH' },
+      });
+    });
+
+    it('rejects the shell for a report of another catalog while sections stay readable', async () => {
+      await editDraftAfterValidation();
+      await storeFailedReport(encodeValidationExecutionReport({
+        ...failedReport.envelope.data,
+        catalogHash: 'a'.repeat(64),
+      }));
+
+      await expect(readShell()).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+      await expect(inTransaction(
+        (transaction) => readModel.readEditorBasic(transaction, owner, ids.activeDraft),
+      )).resolves.toMatchObject({
+        revision: 8,
+        summary: 'Edited after the latest validation run.',
+      });
     });
   });
 
@@ -1941,23 +1805,8 @@ describe('Workshop authoring private read models', () => {
   );
 
   it('fails closed on an invalid Draft payload even when its hash and size match', async () => {
-    const current = await database.query<{ content_envelope: unknown }>(`
-      select content_envelope from workshop_authoring_drafts where draft_id = $1
-    `, [ids.activeDraft], { rowMode: 'object' });
-    const invalidEnvelope = {
-      ...(current.rows[0]?.content_envelope as Record<string, unknown>),
-      data: {},
-    };
-    const canonical = requireCanonicalJson(invalidEnvelope);
-    const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        update workshop_authoring_drafts
-        set content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
-            base_content_hash = $2, base_payload_bytes = $3
-        where draft_id = $4
-      `, [invalidEnvelope, hash, Buffer.byteLength(canonical, 'utf8'), ids.activeDraft]);
-    });
+    const invalidEnvelope = { ...encodeAuthoringDraftForStorage(createValidationFixtureDraft()).envelope, data: {} };
+    await replaceActiveDraftEnvelope(invalidEnvelope);
 
     const failure = await inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
@@ -1968,26 +1817,12 @@ describe('Workshop authoring private read models', () => {
   });
 
   it('bounds the final serialized section response after JSON escaping', async () => {
-    const escapedDraft = authoringDraftDataSchema.parse({
+    await replaceActiveDraftEnvelope(encodeAuthoringDraftForStorage({
       ...createValidationFixtureDraft(),
       entries: {},
-      ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
+      ordering: emptyOrdering,
       readme: '"'.repeat(2 * 1024 * 1024),
-    });
-    const encoded = encodeAuthoringDraftForStorage(escapedDraft);
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        update workshop_authoring_drafts set
-          content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
-          base_content_hash = $2, base_payload_bytes = $3
-        where draft_id = $4
-      `, [
-        JSON.stringify(encoded.envelope),
-        encoded.contentHash,
-        encoded.payloadBytes,
-        ids.activeDraft,
-      ]);
-    });
+    }).envelope);
 
     await expect(inTransaction(
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),

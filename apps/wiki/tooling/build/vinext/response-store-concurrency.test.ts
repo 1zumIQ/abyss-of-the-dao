@@ -7,11 +7,14 @@ import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 import { Miniflare, Response as MiniflareResponse } from 'miniflare';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 // Each dispatch calls the installed public facade, which opens a new binding invocation.
 // A host-side barrier holds a real R2 snapshot (or a PUT before submission). The
-// response stream, conditional write, and SQLite reservation stay in workerd.
+// response stream, conditional write, and SQLite reservation stay in workerd. The
+// cases share one runtime, and each stores its own entry, which the dispatch names:
+// a key's revisions, R2 object and isolate read cache are its own, and every edge
+// purge is accepted, so no case leaves work queued for another.
 const PROBE = `
 import { createWorkersResponseStore } from '@cloudflare/workers-response-store';
 
@@ -46,8 +49,10 @@ export class ResponseStoreBinding extends store.entrypoints.ResponseStoreBinding
 
 export default {
   async fetch(request) {
-    const key = new Request('https://page/entry');
-    switch (new URL(request.url).pathname) {
+    const url = new URL(request.url);
+    const path = url.searchParams.get('entry');
+    const key = new Request('https://page' + path);
+    switch (url.pathname) {
       case '/read': return store.fetch(key);
       case '/put': {
         const headers = new Headers({ 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=3600' });
@@ -56,18 +61,22 @@ export default {
           coalesce: request.headers.has('X-Coalesce'),
         }));
       }
-      case '/invalidate': return Response.json(await store.invalidate({ pathPrefixes: ['/entry'], expire: 3600 }));
-      case '/purge': return Response.json(await store.purge({ pathPrefixes: ['/entry'] }));
+      case '/invalidate': return Response.json(await store.invalidate({ pathPrefixes: [path], expire: 3600 }));
+      case '/purge': return Response.json(await store.purge({ pathPrefixes: [path] }));
     }
   },
 };
 `;
 
-const activeKey = 'runtime-cache/probe-version/r2-v2/' + createHash('sha256').update('/entry').digest('hex') + '/active';
 const largeHeader = 'h'.repeat(7500);
 let bundle: string;
 let runtime: Miniflare;
 let barrier: { path: string; hold: () => Promise<void> } | undefined;
+/** The running case's entry, which no other case stores. */
+let entry: string;
+let cases = 0;
+
+const activeKey = () => 'runtime-cache/probe-version/r2-v2/' + createHash('sha256').update(entry).digest('hex') + '/active';
 
 beforeAll(async () => {
   const output = await build({
@@ -79,9 +88,6 @@ beforeAll(async () => {
     },
   });
   bundle = output.outputFiles[0]!.text;
-});
-
-beforeEach(async () => {
   runtime = new Miniflare({
     cf: false, telemetry: { enabled: false },
     workers: [{
@@ -117,12 +123,18 @@ beforeEach(async () => {
   await runtime.ready;
 });
 
-afterEach(async () => { await runtime.dispose(); });
+afterAll(async () => { await runtime?.dispose(); });
 
-const read = () => runtime.dispatchFetch('http://probe/read');
+beforeEach(() => {
+  cases += 1;
+  entry = `/case-${cases}/entry`;
+});
+
+const probeUrl = (path: string) => `http://probe/${path}?entry=${encodeURIComponent(entry)}`;
+const read = () => runtime.dispatchFetch(probeUrl('read'));
 
 async function mutate(path: string, body?: string, headers?: Record<string, string>) {
-  const response = await runtime.dispatchFetch('http://probe/' + path, { method: 'POST', body, headers });
+  const response = await runtime.dispatchFetch(probeUrl(path), { method: 'POST', body, headers });
   if (!response.ok) throw new Error(await response.text());
   return response.json();
 }
@@ -217,10 +229,10 @@ describe('Response Store invocation and revision ownership', () => {
     const payload = 'published'.repeat(32_768);
     await put(payload, { 'X-Large': largeHeader });
     const bucket = await runtime.getR2Bucket('CACHE_BODIES');
-    const fresh = await bucket.head(activeKey);
+    const fresh = await bucket.head(activeKey());
     await mutate('invalidate');
     const stale = await read();
-    expect((await bucket.head(activeKey))?.etag).not.toBe(fresh?.etag);
+    expect((await bucket.head(activeKey()))?.etag).not.toBe(fresh?.etag);
     expect(stale.headers.get('X-Workers-Response-Store')).toBe('BLOB-STALE');
     expect(stale.headers.get('X-Large')).toBe(largeHeader);
     expect(await stale.text()).toBe(payload);
@@ -229,15 +241,15 @@ describe('Response Store invocation and revision ownership', () => {
   it.each(['unmarked', 'truncated'])('treats %s R2 objects as refillable cache misses', async (condition) => {
     await put('original');
     const bucket = await runtime.getR2Bucket('CACHE_BODIES');
-    const customMetadata = { ...(await bucket.head(activeKey))!.customMetadata };
+    const customMetadata = { ...(await bucket.head(activeKey()))!.customMetadata };
     if (condition === 'unmarked') delete customMetadata.revisionPrefix;
-    await bucket.put(activeKey, condition === 'unmarked' ? 'unmarked payload' : new Uint8Array(7), { customMetadata });
+    await bucket.put(activeKey(), condition === 'unmarked' ? 'unmarked payload' : new Uint8Array(7), { customMetadata });
 
     expect((await read()).status).toBe(404);
     await mutate('invalidate');
-    expect((await bucket.head(activeKey))?.customMetadata?.tombstoned).toBe('1');
+    expect((await bucket.head(activeKey()))?.customMetadata?.tombstoned).toBe('1');
     await put('refilled');
-    expect((await bucket.head(activeKey))?.customMetadata?.revisionPrefix).toBe('1');
+    expect((await bucket.head(activeKey()))?.customMetadata?.revisionPrefix).toBe('1');
     expect(await (await read()).text()).toBe('refilled');
   });
 });

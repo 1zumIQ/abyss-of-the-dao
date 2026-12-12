@@ -25,7 +25,11 @@ const WIKI_SUMMARY_AGENT_DELIVERY: WikiSummaryAgentDelivery<CloudflareEnv> = Obj
   }),
 });
 
-/** Wiki Authoring's summary Agent in this Worker: its bindings, model access and failure reporting. */
+/**
+ * Wiki Authoring's summary Agent in this Worker: its bindings, model access and
+ * failure reporting. The Worker exports it through `workshopAgent`, which
+ * observes its alarm; the Agents SDK routes by this class's name.
+ */
 export class WorkshopWikiSummaryAgent extends WikiSummaryAgent<CloudflareEnv> {
   protected override readonly delivery = WIKI_SUMMARY_AGENT_DELIVERY;
 }

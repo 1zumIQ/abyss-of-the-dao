@@ -1,5 +1,7 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { DIRECTORY_TYPE_OPTIONS } from '@daoyuan/registry/ui/DirectoryFilters';
@@ -21,7 +23,7 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import {
   getWorkshopPackageTagDefinitions,
-} from '@daoyuan/registry/domain/package-tags';
+} from '@daoyuan/release-presentation/domain/package-tags';
 import {
   type WorkshopPackageTagId,
 } from '@daoyuan/domain/dymod/package-tags';
@@ -74,14 +76,15 @@ export function DirectoryMobileChrome({
     }
   }, [query.query]);
 
-  useEffect(() => {
+  // Typing pauses for 300 ms before the search reaches the URL; another key
+  // restarts the wait.
+  useScopedEffect(() => {
     const trimmed = searchDraft.trim();
-    if (trimmed === lastPushedQueryRef.current) return;
-    const timeout = window.setTimeout(() => {
+    if (trimmed === lastPushedQueryRef.current) return undefined;
+    return Effect.sleep(300).pipe(Effect.andThen(Effect.sync(() => {
       lastPushedQueryRef.current = trimmed;
       setQuery(trimmed === '' ? null : trimmed);
-    }, 300);
-    return () => window.clearTimeout(timeout);
+    })));
   }, [searchDraft, setQuery]);
 
   const activeFilterCount = (query.query ? 1 : 0)

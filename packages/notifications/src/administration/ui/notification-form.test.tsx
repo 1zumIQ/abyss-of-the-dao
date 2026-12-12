@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import {
   adminNotificationCodec,
   editNotificationCommandCodec,
@@ -21,7 +22,7 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 
 function NotificationForm(props: Parameters<typeof HostlessNotificationForm>[0]) {
-  return <AdministrationTestHost><HostlessNotificationForm {...props} /></AdministrationTestHost>;
+  return <AdministrationTestHost runner={test.runner}><HostlessNotificationForm {...props} /></AdministrationTestHost>;
 }
 
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
@@ -30,6 +31,16 @@ const first = 'c535f15a-3f42-4f9d-a917-44bbda1789c2';
 const second = 'c33a92bd-1957-410b-aa6e-a11d6ea70320';
 const notice = { id, title: 'Favorite theme', body: 'Vote below', polls: [{ id: pollId, question: 'Theme?', type: 'single' as const, options: [{ id: first, label: 'Night' }, { id: second, label: 'Day' }] }], closesAt: new Date('2020-01-01T00:00:01.123Z').getTime(), audience: 'global' as const, publishedAt: 1, contentRevision: 2 };
 afterEach(() => vi.unstubAllGlobals());
+
+/** The search delays run on this virtual clock. */
+let test: TestRunner;
+beforeEach(() => { test = makeTestRunner(); });
+// Unmount first: work the tree starts on its way out still needs the runtime.
+afterEach(async () => {
+  cleanup();
+  await test.dispose();
+});
+
 
 const QINGFENG = { discordId: '123456789012345678', publisherId: 'pub_v1_qingfeng', displayName: '清风', username: 'qingfeng' };
 
@@ -61,6 +72,8 @@ function sent(command: unknown): Response {
 async function pickRecipient() {
   fireEvent.click(screen.getByRole('radio', { name: /Specific people/u }));
   fireEvent.change(screen.getByRole('combobox', { name: t('addRecipient') }), { target: { value: '清' } });
+  // The directory is searched once typing pauses.
+  await act(() => test.advance('250 millis'));
   fireEvent.mouseDown(await screen.findByRole('option', { name: /清风/u }));
 }
 
@@ -217,9 +230,11 @@ describe('notification authoring', () => {
     expect(alert).toHaveTextContent(/couldn’t confirm publishing/i);
     fireEvent.click(within(alert).getByText('Diagnostics'));
     const report = within(alert).getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
-    expect(report).toHaveTextContent('Operation：publish_notification');
-    expect(report).toHaveTextContent('Outcome：unconfirmed');
-    expect(report).toHaveTextContent('HTTP status: 503');
+    expect(report.textContent?.split('\n')).toEqual(expect.arrayContaining([
+      'Operation: publish_notification',
+      'Outcome: unconfirmed',
+      'HTTP status: 503',
+    ]));
     expect(screen.getByRole('button', { name: t('retry') })).toBeEnabled();
   });
   it('preserves published IDs, structure and an unchanged past cutoff when correcting wording', async () => {

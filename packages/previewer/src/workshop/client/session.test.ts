@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { tavernApplyResponseFor } from '../../../testing/tavern-apply';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
@@ -281,44 +285,6 @@ function responseFor(
   };
 }
 
-function tavernApplyResponseFor(
-  request: WorkshopTavernApplyWorkerRequest,
-): WorkshopTavernApplyWorkerResponse {
-  return {
-    source: 'daoyuan-workshop-tavern-apply-worker',
-    type: 'apply-plan',
-    requestId: request.requestId,
-    sessionRevision: request.sessionRevision,
-    plan: {
-      kind: 'source-target',
-      snapshotId: request.snapshotId,
-      registry: {
-        trustDomain: 'preview',
-        generation: '1',
-        indexSha256: 'a'.repeat(64),
-      },
-      evidence: [],
-      source: {
-        componentSelection: null,
-        packages: [],
-        cardRegexes: [],
-        primaryWorldbooks: [],
-      },
-      target: {
-        componentSelection: {
-          coreVersion: '5.2.0',
-          cardManifestHash: `sha256:${'f'.repeat(64)}`,
-          selectedComponentIds: [],
-        },
-        packages: [],
-        cardRegexes: [],
-        primaryWorldbooks: [],
-      },
-    },
-    releaseDocuments: [],
-  };
-}
-
 async function nextMicrotask(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
@@ -348,6 +314,40 @@ function createSessionOptions(fake: ReturnType<typeof createFakeWorker>) {
       })(),
     },
   } as const;
+}
+
+async function answerEmptyHydrationPlan(fake: ReturnType<typeof createFakeWorker>, index: number) {
+  await vi.waitFor(() => expect(fake.requests[index]?.kind).toBe('prepare-actual-release-documents'));
+  const { sessionRevision, actionId } = fake.requests[index]!;
+  fake.emit({ kind: 'release-document-fetch-plan', sessionRevision, actionId, requestId: actionId, resources: [] });
+  await vi.waitFor(() => expect(fake.requests[index + 1]?.kind).toBe('complete-actual-release-documents'));
+}
+
+async function startSession() {
+  const fake = createFakeWorker();
+  const fixture = createSessionOptions(fake);
+  const session = new WorkshopPreviewSession({
+    ...fixture.options,
+    lifecycleTarget: null,
+  });
+  const start = session.start();
+  await nextMicrotask();
+  fake.emit(responseFor(fake.requests[0]!));
+  await start;
+  return { fake, session, fixture };
+}
+
+const runners: TestRunner[] = [];
+
+afterEach(async () => {
+  for (const test of runners.splice(0)) await test.dispose();
+});
+
+/** A virtual clock for one test; the test's end disposes it. */
+function testRunner(): TestRunner {
+  const test = makeTestRunner();
+  runners.push(test);
+  return test;
 }
 
 describe('Workshop preview client session', () => {
@@ -440,16 +440,7 @@ describe('Workshop preview client session', () => {
   });
 
   it('dispatches the atomic reset action', async () => {
-    const fake = createFakeWorker();
-    const fixture = createSessionOptions(fake);
-    const session = new WorkshopPreviewSession({
-      ...fixture.options,
-      lifecycleTarget: null,
-    });
-    const start = session.start();
-    await nextMicrotask();
-    fake.emit(responseFor(fake.requests[0]!));
-    await start;
+    const { fake, session } = await startSession();
 
     const reset = session.resetChanges();
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('reset-changes'));
@@ -460,16 +451,7 @@ describe('Workshop preview client session', () => {
   });
 
   it('dispatches component selection as a structural resolver action', async () => {
-    const fake = createFakeWorker();
-    const fixture = createSessionOptions(fake);
-    const session = new WorkshopPreviewSession({
-      ...fixture.options,
-      lifecycleTarget: null,
-    });
-    const start = session.start();
-    await nextMicrotask();
-    fake.emit(responseFor(fake.requests[0]!));
-    await start;
+    const { fake, session } = await startSession();
 
     const componentId = 'daoyuan.regex.workshop_character_injection';
     const selection = session.selectComponent(componentId);
@@ -632,16 +614,7 @@ describe('Workshop preview client session', () => {
   });
 
   it('reconciles staged package intent after the first card is hydrated', async () => {
-    const fake = createFakeWorker();
-    const fixture = createSessionOptions(fake);
-    const session = new WorkshopPreviewSession({
-      ...fixture.options,
-      lifecycleTarget: null,
-    });
-    const start = session.start();
-    await nextMicrotask();
-    fake.emit(responseFor(fake.requests[0]!));
-    await start;
+    const { fake, session } = await startSession();
 
     const packageId = 'dlc:daoyuan.staged';
     const packageIntents = [{
@@ -663,20 +636,7 @@ describe('Workshop preview client session', () => {
     const imported = session.importCardBytes(new Uint8Array([1]));
     await vi.waitFor(() => expect(fake.requests[2]?.kind).toBe('import-card'));
     fake.emit(responseFor(fake.requests[2]!, viewState({ card, packageIntents })));
-    await vi.waitFor(() => {
-      expect(fake.requests[3]?.kind).toBe('prepare-actual-release-documents');
-    });
-    const prepareActual = fake.requests[3]!;
-    fake.emit({
-      kind: 'release-document-fetch-plan',
-      sessionRevision: prepareActual.sessionRevision,
-      actionId: prepareActual.actionId,
-      requestId: prepareActual.actionId,
-      resources: [],
-    });
-    await vi.waitFor(() => {
-      expect(fake.requests[4]?.kind).toBe('complete-actual-release-documents');
-    });
+    await answerEmptyHydrationPlan(fake, 3);
     fake.emit(responseFor(fake.requests[4]!, viewState({ card, packageIntents })));
     await vi.waitFor(() => expect(fake.requests[5]?.kind).toBe('repair'));
     const repair = fake.requests[5]!;
@@ -690,16 +650,7 @@ describe('Workshop preview client session', () => {
   });
 
   it('reconciles current dependencies after an old-core component reset', async () => {
-    const fake = createFakeWorker();
-    const fixture = createSessionOptions(fake);
-    const session = new WorkshopPreviewSession({
-      ...fixture.options,
-      lifecycleTarget: null,
-    });
-    const start = session.start();
-    await nextMicrotask();
-    fake.emit(responseFor(fake.requests[0]!));
-    await start;
+    const { fake, session } = await startSession();
 
     const card = {
       status: 'exact' as const,
@@ -708,20 +659,7 @@ describe('Workshop preview client session', () => {
     const imported = session.importCardBytes(new Uint8Array([1]));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
     fake.emit(responseFor(fake.requests[1]!, viewState({ card })));
-    await vi.waitFor(() => {
-      expect(fake.requests[2]?.kind).toBe('prepare-actual-release-documents');
-    });
-    const prepareActual = fake.requests[2]!;
-    fake.emit({
-      kind: 'release-document-fetch-plan',
-      sessionRevision: prepareActual.sessionRevision,
-      actionId: prepareActual.actionId,
-      requestId: prepareActual.actionId,
-      resources: [],
-    });
-    await vi.waitFor(() => {
-      expect(fake.requests[3]?.kind).toBe('complete-actual-release-documents');
-    });
+    await answerEmptyHydrationPlan(fake, 2);
     const reset = viewState({
       card,
       projection: projectionWithComponentSelectionReset(),
@@ -740,16 +678,7 @@ describe('Workshop preview client session', () => {
   });
 
   it('does not run the automatic check after importing an unsupported card', async () => {
-    const fake = createFakeWorker();
-    const fixture = createSessionOptions(fake);
-    const session = new WorkshopPreviewSession({
-      ...fixture.options,
-      lifecycleTarget: null,
-    });
-    const start = session.start();
-    await nextMicrotask();
-    fake.emit(responseFor(fake.requests[0]!));
-    await start;
+    const { fake, session } = await startSession();
 
     const card = {
       status: 'unsupported-card' as const,
@@ -758,20 +687,7 @@ describe('Workshop preview client session', () => {
     const imported = session.importCardBytes(new Uint8Array([1]));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
     fake.emit(responseFor(fake.requests[1]!, viewState({ card })));
-    await vi.waitFor(() => {
-      expect(fake.requests[2]?.kind).toBe('prepare-actual-release-documents');
-    });
-    const prepareActual = fake.requests[2]!;
-    fake.emit({
-      kind: 'release-document-fetch-plan',
-      sessionRevision: prepareActual.sessionRevision,
-      actionId: prepareActual.actionId,
-      requestId: prepareActual.actionId,
-      resources: [],
-    });
-    await vi.waitFor(() => {
-      expect(fake.requests[3]?.kind).toBe('complete-actual-release-documents');
-    });
+    await answerEmptyHydrationPlan(fake, 2);
     const hydrated = viewState({
       card,
       projection: projectionWithComponentSelectionReset(),
@@ -783,16 +699,7 @@ describe('Workshop preview client session', () => {
   });
 
   it('loads only request-bound local node details from the shared Worker', async () => {
-    const fake = createFakeWorker();
-    const fixture = createSessionOptions(fake);
-    const session = new WorkshopPreviewSession({
-      ...fixture.options,
-      lifecycleTarget: null,
-    });
-    const start = session.start();
-    await nextMicrotask();
-    fake.emit(responseFor(fake.requests[0]!));
-    await start;
+    const { fake, session } = await startSession();
 
     const packageId = 'dlc:daoyuan.local_detail';
     const detail = session.loadLocalPreviewNodeDetail({
@@ -1128,16 +1035,7 @@ describe('Workshop preview client session', () => {
   });
 
   it('keeps one pinned Registry proof reusable across consecutive apply plans', async () => {
-    const fake = createFakeWorker();
-    const fixture = createSessionOptions(fake);
-    const session = new WorkshopPreviewSession({
-      ...fixture.options,
-      lifecycleTarget: null,
-    });
-    const start = session.start();
-    await nextMicrotask();
-    fake.emit(responseFor(fake.requests[0]!));
-    await start;
+    const { fake, session, fixture } = await startSession();
 
     fixture.descriptorBytes.fill(90);
     fixture.indexBytes.fill(91);
@@ -1483,12 +1381,16 @@ describe('Workshop preview client session', () => {
   it('aborts a document batch after ninety seconds', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
+    const test = testRunner();
     const cancelled = vi.fn();
+    const fetching = vi.fn();
     const session = new WorkshopPreviewSession({
       ...fixture.options,
       lifecycleTarget: null,
+      runner: test.runner,
       registryResources: {
         fetchReleaseDocuments: (_resources, { signal }) => {
+          fetching();
           return new Promise((_resolve, reject) => {
             signal.addEventListener('abort', () => {
               cancelled();
@@ -1509,7 +1411,6 @@ describe('Workshop preview client session', () => {
     );
     await nextMicrotask();
     const prepare = fake.requests[1]!;
-    vi.useFakeTimers();
     try {
       fake.emit({
         kind: 'release-document-fetch-plan',
@@ -1525,34 +1426,37 @@ describe('Workshop preview client session', () => {
         cause: expect.any(Error),
         failure: { code: 'RELEASE_DOCUMENT_CLOSURE_INVALID' },
       });
-      await vi.advanceTimersByTimeAsync(89_999);
+      // The deadline is armed before the batch starts.
+      await vi.waitFor(() => expect(fetching).toHaveBeenCalledOnce());
+      await test.advance(89_999);
       expect(cancelled).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
+      await test.advance(1);
       await outcome;
       expect(cancelled).toHaveBeenCalledOnce();
       expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
     } finally {
       session.dispose();
-      vi.useRealTimers();
     }
   });
 
   it('finishes queued document reads when the batch takes more than thirty seconds', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
+    const test = testRunner();
+    let reads = 0;
     const session = new WorkshopPreviewSession({
       ...fixture.options,
       lifecycleTarget: null,
+      runner: test.runner,
       registryResources: createWorkshopPreviewRegistryResourceBytesPort({
         assertResource: (resource) => resource,
-        readBytes: (_resource, { signal }) => new Promise((resolve, reject) => {
-          const timeout = setTimeout(() => resolve(new Uint8Array([1])), 20_000);
-          signal.addEventListener('abort', () => {
-            clearTimeout(timeout);
-            reject(signal.reason);
-          }, { once: true });
-        }),
-      }),
+        // Each read takes twenty seconds on the test's clock.
+        readBytes: async (_resource, { signal }) => {
+          reads += 1;
+          await runPromise(Effect.sleep(20_000), { runner: test.runner, signal });
+          return new Uint8Array([1]);
+        },
+      }, { runner: test.runner }),
     });
     const started = session.start();
     await nextMicrotask();
@@ -1562,7 +1466,6 @@ describe('Workshop preview client session', () => {
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('set-package-intent'));
     const request = fake.requests[1]!;
 
-    vi.useFakeTimers();
     try {
       fake.emit({
         kind: 'release-document-fetch-plan',
@@ -1573,18 +1476,72 @@ describe('Workshop preview client session', () => {
           url: `https://content.example/${index}.json`, byteLength: 1,
         })),
       });
-      await vi.advanceTimersByTimeAsync(40_000);
-      const completion = fake.requests[2]!;
-      expect(completion.kind).toBe('complete-release-documents');
-      fake.emit(responseFor(completion));
+      // Six reads run at a time; the queued six start as the first ones finish.
+      await vi.waitFor(() => expect(reads).toBe(6));
+      await test.advance(20_000);
+      await vi.waitFor(() => expect(reads).toBe(12));
+      await test.advance(20_000);
+      await vi.waitFor(() => expect(fake.requests[2]?.kind).toBe('complete-release-documents'));
+      fake.emit(responseFor(fake.requests[2]!));
       await resolving;
     } finally {
       session.dispose();
-      vi.useRealTimers();
     }
   });
 
   it('rejects closure bytes that arrive after the fetch deadline', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const test = testRunner();
+    let resolveFetch: ((documents: readonly Uint8Array[]) => void) | undefined;
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+      runner: test.runner,
+      registryResources: {
+        fetchReleaseDocuments: () => new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+      },
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const hydrate = session.setPackageIntent(
+      'dlc:daoyuan.fixture',
+      { operation: 'add-unlocked' },
+    );
+    await nextMicrotask();
+    const prepare = fake.requests[1]!;
+    fake.emit({
+      kind: 'release-document-fetch-plan',
+      sessionRevision: prepare.sessionRevision,
+      actionId: prepare.actionId,
+      requestId: prepare.actionId,
+      resources: [{
+        url: 'https://workshop-content.example/release-document.json',
+        byteLength: 4,
+      }],
+    });
+    await vi.waitFor(() => expect(resolveFetch).toBeDefined());
+
+    await test.advance(90_000);
+    resolveFetch!([new Uint8Array([1, 2, 3, 4])]);
+    await expect(hydrate).rejects.toMatchObject({
+      failure: expect.objectContaining({
+        code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
+      }),
+    });
+    expect(fake.requests).toHaveLength(2);
+    expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
+  });
+
+  it.each([
+    ['with its canceller', true],
+    ['alone, cancelled by the platform', false],
+  ])('runs the batch deadline on a deprecated scheduler passed %s', async (_label, withCanceller) => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
     const deadlines: Array<() => void> = [];
@@ -1601,7 +1558,7 @@ describe('Workshop preview client session', () => {
         deadlines.push(callback);
         return 1 as unknown as ReturnType<typeof setTimeout>;
       },
-      cancelTimeout: vi.fn(),
+      ...(withCanceller ? { cancelTimeout: vi.fn() } : {}),
     });
     const start = session.start();
     await nextMicrotask();
@@ -1638,16 +1595,7 @@ describe('Workshop preview client session', () => {
   });
 
   it('rejects and terminates on an unexpected state while awaiting a fetch plan', async () => {
-    const fake = createFakeWorker();
-    const fixture = createSessionOptions(fake);
-    const session = new WorkshopPreviewSession({
-      ...fixture.options,
-      lifecycleTarget: null,
-    });
-    const start = session.start();
-    await nextMicrotask();
-    fake.emit(responseFor(fake.requests[0]!));
-    await start;
+    const { fake, session } = await startSession();
 
     const imported = session.importCardBytes(new Uint8Array([1, 2, 3]));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
@@ -1726,20 +1674,7 @@ describe('Workshop preview client session', () => {
       WorkshopPreviewActionSupersededError,
     );
     fake.emit(responseFor(secondImportRequest));
-    await vi.waitFor(() => {
-      expect(fake.requests[2]?.kind).toBe('prepare-actual-release-documents');
-    });
-    const prepareActual = fake.requests[2]!;
-    fake.emit({
-      kind: 'release-document-fetch-plan',
-      sessionRevision: prepareActual.sessionRevision,
-      actionId: prepareActual.actionId,
-      requestId: prepareActual.actionId,
-      resources: [],
-    });
-    await vi.waitFor(() => {
-      expect(fake.requests[3]?.kind).toBe('complete-actual-release-documents');
-    });
+    await answerEmptyHydrationPlan(fake, 2);
     fake.emit(responseFor(fake.requests[3]!));
     await expect(second).resolves.toEqual(expect.any(Object));
     expect(fake.requests.filter(({ kind }) => kind === 'import-card')).toHaveLength(1);

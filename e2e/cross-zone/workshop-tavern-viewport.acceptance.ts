@@ -2,9 +2,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { installWorkshopBootstrap, type TavernFixture } from '../fixtures/workshop-tavern';
 import { startWorkshopViewportServer, type WorkshopViewportServer } from '../fixtures/workshop-viewport-server';
 import { tauriLayoutContractStyles } from '../fixtures/tavern-layout-contract';
-import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
-
-skipUnavailableCloudWebkit('Workshop runtime');
 
 let server: WorkshopViewportServer;
 type Insets = { top: number; right: number; bottom: number; left: number };
@@ -163,6 +160,9 @@ async function expectNavigation(page: Page, insets: Insets, mobile: boolean) {
 }
 
 test('controlled Tauri contract: safe area is consumed once through navigation, resize and reopening', async ({ page }, testInfo) => {
+  // Five layouts in sequence: 12 s alone in WebKit on a 4-core cloud VM, and
+  // past 30 s there while the pre-push gate runs four suites at once.
+  test.setTimeout(90_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.setViewportSize(portrait);

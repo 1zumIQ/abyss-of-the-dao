@@ -5,10 +5,13 @@ import { createRequire } from 'node:module';
 import { constants, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { finished } from 'node:stream/promises';
-import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+
 import { redactCliText } from '@daoyuan/cli/failure';
+import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import type { OperationReference, OperationResult, OperationStatus, StepRecord } from '@daoyuan/cli/operation';
 
 import type { LoadedDeclaration, RunTarget } from './declarations';
@@ -19,7 +22,7 @@ import { exitCodeFor } from './envelope';
 import { inputJsonSchema, parseFlags, renderCommandLine, renderReference } from './flags';
 import type { OperationContract } from './operation';
 import { implementationModule } from './operation';
-import type { WorkerMessage, WorkerStart } from './protocol';
+import type { ProbeBatch, WorkerMessage, WorkerStart } from './protocol';
 import type { CommandDefinition, CommandRegistry } from './registry';
 import { commandName, commandsUnder, resolveCommand } from './registry';
 import type { RunDirectory } from './run-directory';
@@ -45,6 +48,8 @@ export type CliOptions = Readonly<{
   declarations?: readonly LoadedDeclaration[];
   /** Absolute implementation module of a contract; tests point fixtures elsewhere. */
   moduleOf?: (contract: OperationContract) => string;
+  /** Runs the supervisor's timers; tests pass a virtual clock. */
+  runner?: EffectRunner;
 }>;
 
 const KILL_GRACE_MS = 5_000;
@@ -149,7 +154,10 @@ export async function runCli(argv: readonly string[], options: CliOptions): Prom
   let secretInput: string | undefined;
   if (command.contract.stdin === 'secret') {
     try {
-      secretInput = await readSecretStdin(options.stdin, { maxBytes: 8192, timeoutMs: 5_000 });
+      secretInput = await runPromise(
+        readSecretStdin(options.stdin, { maxBytes: 8192, timeoutMs: 5_000 }),
+        options.runner === undefined ? {} : { runner: options.runner },
+      );
     } catch (error) {
       return usageFailure(name, clock, (error as Error).message, { missing: ['stdin'], debugCommand: schemaCommand });
     }
@@ -185,6 +193,7 @@ type SupervisorOptions = Readonly<{
   repositoryRoot: string;
   environment: Readonly<Record<string, string | undefined>>;
   moduleOf?: (contract: OperationContract) => string;
+  runner?: EffectRunner;
 }>;
 
 /** Runs the worker inside the target's workspace, so its tsconfig paths and import conditions apply. */
@@ -213,51 +222,113 @@ function forkWorker(target: RunTarget, options: SupervisorOptions) {
 type WorkerChild = ReturnType<typeof forkWorker>;
 type ResultMessage = Extract<WorkerMessage, { type: 'result' }>;
 
-function killProcessGroup(child: WorkerChild): void {
+/** Signals the worker's process group; a group that already exited (ESRCH) is what a stop wants. */
+function signalProcessGroup(child: WorkerChild, signal: NodeJS.Signals): void {
   try {
-    if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
-  } catch {
-    // The process group already exited.
+    if (child.pid !== undefined) process.kill(-child.pid, signal);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+      process.stderr.write(`[warn] Could not send ${signal} to operation worker ${child.pid}: ${redactCliText((error as Error).message)}\n`);
+    }
   }
 }
+
+function killProcessGroup(child: WorkerChild): void {
+  signalProcessGroup(child, 'SIGKILL');
+}
+
+function hasExited(child: WorkerChild): boolean {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+/** Resolves once `child` has exited, or at once when it already has. */
+const workerExit = (child: WorkerChild) => Effect.callback<void>((resume) => {
+  if (hasExited(child)) {
+    resume(Effect.void);
+    return;
+  }
+  const onExit = () => { resume(Effect.void); };
+  child.once('exit', onExit);
+  return Effect.sync(() => { child.off('exit', onExit); });
+});
+
+/**
+ * A forked worker as a resource of the enclosing scope. Releasing it always
+ * kills the worker's process group, so descendants that outlive the worker
+ * cannot hold the log pipes open. With `graceMs`, a worker still running at
+ * release (its supervising fiber was interrupted) is asked to stop with
+ * SIGTERM first and killed when it has not exited within that time; without
+ * it, as for probes, the kill is immediate. No path leaves a worker or its
+ * timer behind.
+ */
+const scopedWorker = (spawn: () => WorkerChild, options: Readonly<{ graceMs?: number }> = {}) => Effect.acquireRelease(
+  Effect.sync(spawn),
+  (child) => (hasExited(child) || options.graceMs === undefined
+    ? Effect.void
+    : Effect.sync(() => { signalProcessGroup(child, 'SIGTERM'); }).pipe(
+      Effect.andThen(workerExit(child).pipe(Effect.timeoutOrElse({ duration: options.graceMs, orElse: () => Effect.void }))),
+    )).pipe(Effect.ensuring(Effect.sync(() => { killProcessGroup(child); }))),
+);
+
+/** Runs `effect` with a handler for every stop signal, removed when it ends. */
+const whileStopSignals = <A, E>(onSignal: () => void, effect: Effect.Effect<A, E>) => Effect.acquireUseRelease(
+  Effect.sync(() => { for (const signal of STOP_SIGNALS) process.once(signal, onSignal); }),
+  () => effect,
+  () => Effect.sync(() => { for (const signal of STOP_SIGNALS) process.off(signal, onSignal); }),
+);
 
 /**
  * Starts the worker and settles once it has exited and its IPC channel has
  * drained, so a result sent just before `process.exit` is never lost.
  */
-function runWorker(
+const runWorker = (
   child: WorkerChild,
-  start: WorkerStart,
+  start: () => WorkerStart | ProbeBatch,
   onMessage: (message: WorkerMessage) => void,
-): Promise<Readonly<{ exit: number | null; result?: ResultMessage }>> {
-  return new Promise((resolvePromise) => {
-    let result: ResultMessage | undefined;
-    let exit: number | null | undefined;
-    let drained = false;
-    const settle = () => {
-      if (exit !== undefined && drained) resolvePromise({ exit, ...(result ? { result } : {}) });
-    };
-    child.on('message', (message: WorkerMessage) => {
-      if (message.type === 'result') result = message;
-      onMessage(message);
-    });
-    child.once('disconnect', () => {
-      drained = true;
-      settle();
-    });
-    child.once('error', () => {
-      exit ??= null;
-      drained = true;
-      settle();
-    });
-    child.once('exit', (code) => {
-      exit = code;
-      if (!child.connected) drained = true;
-      settle();
-    });
-    child.send(start);
+) => Effect.callback<Readonly<{ exit: number | null; result?: ResultMessage }>>((resume) => {
+  let result: ResultMessage | undefined;
+  let exit: number | null | undefined;
+  let drained = false;
+  const settle = () => {
+    if (exit !== undefined && drained) resume(Effect.succeed({ exit, ...(result ? { result } : {}) }));
+  };
+  const onWorkerMessage = (message: WorkerMessage) => {
+    if (message.type === 'result') result = message;
+    onMessage(message);
+  };
+  const onDisconnect = () => {
+    drained = true;
+    settle();
+  };
+  const onError = () => {
+    exit ??= null;
+    drained = true;
+    settle();
+  };
+  const onExit = (code: number | null) => {
+    exit = code;
+    if (!child.connected) drained = true;
+    settle();
+  };
+  child.on('message', onWorkerMessage);
+  child.once('disconnect', onDisconnect);
+  child.once('error', onError);
+  child.once('exit', onExit);
+  child.send(start());
+  return Effect.sync(() => {
+    child.off('message', onWorkerMessage);
+    child.off('disconnect', onDisconnect);
+    child.off('error', onError);
+    child.off('exit', onExit);
   });
-}
+});
+
+/** Runs `effect` after `duration` in the enclosing scope; closing the scope cancels it. */
+const armTimer = (duration: number, effect: Effect.Effect<void>) => Effect.forkScoped(
+  Effect.sleep(duration).pipe(Effect.andThen(effect)),
+  // The timer is pending before the caller's next step, such as starting the worker.
+  { startImmediately: true },
+);
 
 /** The implementing module of a contract. */
 function implementationUrl(contract: OperationContract, options: SupervisorOptions): string {
@@ -271,30 +342,43 @@ function registeredContract(contract: OperationContract): WorkerStart['contract'
 
 const CLI_TARGET: RunTarget = { workspace: CLI_WORKSPACE, conditions: [], subject: { kind: 'cli' } };
 
-/** Loads a contract's implementation in the CLI workspace and checks it against the registered contract. */
+export async function probeOperations(
+  contracts: readonly OperationContract[],
+  options: SupervisorOptions,
+): Promise<Map<string, OperationResult>> {
+  const groups = new Map<string, { conditions: readonly string[]; contracts: OperationContract[] }>();
+  for (const contract of contracts) {
+    const conditions = contract.runsIn.kind === 'cli' ? contract.runsIn.conditions ?? [] : [];
+    const key = JSON.stringify(conditions);
+    const group = groups.get(key) ?? { conditions, contracts: [] };
+    group.contracts.push(contract);
+    groups.set(key, group);
+  }
+  const results = new Map<string, OperationResult>();
+  for (const group of groups.values()) {
+    const operations = group.contracts.map((contract) => ({
+      operationId: contract.id,
+      implementation: implementationUrl(contract, options),
+      contract: registeredContract(contract),
+    }));
+    await runPromise(Effect.scoped(Effect.gen(function* () {
+      const child = yield* scopedWorker(() => forkWorker({ ...CLI_TARGET, conditions: group.conditions }, options));
+      child.stdout!.resume();
+      child.stderr!.resume();
+      yield* armTimer(PROBE_TIMEOUT_MS, Effect.sync(() => { killProcessGroup(child); }));
+      yield* runWorker(child, () => ({ type: 'probe', operations }), (message) => {
+        if (message.type === 'probe-result') results.set(message.operationId, message.result);
+      });
+    })).pipe(Effect.withSpan('ops-cli.probe-operations')), options.runner === undefined ? {} : { runner: options.runner });
+    for (const { operationId } of operations) {
+      if (!results.has(operationId)) results.set(operationId, { status: 'failed', reason: 'Worker exited before reporting' });
+    }
+  }
+  return results;
+}
+
 export async function probeOperation(contract: OperationContract, options: SupervisorOptions): Promise<OperationResult> {
-  // App modules load only when a subject resolves, so every implementation loads in the CLI workspace.
-  const conditions = contract.runsIn.kind === 'cli' ? contract.runsIn.conditions ?? [] : [];
-  const child = forkWorker({ ...CLI_TARGET, conditions }, options);
-  child.stdout!.resume();
-  child.stderr!.resume();
-  const timer = setTimeout(() => killProcessGroup(child), PROBE_TIMEOUT_MS);
-  const { result } = await runWorker(child, {
-    type: 'start',
-    implementation: implementationUrl(contract, options),
-    operationId: contract.id,
-    input: {},
-    repositoryRoot: options.repositoryRoot,
-    runId: 'probe',
-    runDirectory: options.repositoryRoot,
-    deadline: Date.now() + PROBE_TIMEOUT_MS,
-    subject: CLI_TARGET.subject,
-    contract: registeredContract(contract),
-    probe: true,
-  }, () => undefined);
-  clearTimeout(timer);
-  killProcessGroup(child);
-  return result?.result ?? { status: 'failed', reason: 'Worker exited before reporting' };
+  return (await probeOperations([contract], options)).get(contract.id)!;
 }
 
 type TargetRun = Readonly<{
@@ -306,16 +390,21 @@ type TargetRun = Readonly<{
   interrupted?: true;
 }>;
 
-/** Runs one target's worker to completion, its output appended to the run log. */
-async function runTarget(
+/**
+ * Runs one target's worker to completion, its output appended to the run log.
+ * The worker aborts its own signal at the deadline; the supervisor kills its
+ * process group `KILL_GRACE_MS` later if it is still running, or at once on a
+ * stop signal.
+ */
+const runTarget = Effect.fn('ops-cli.run-target')(function* (
   contract: OperationContract,
   input: Readonly<Record<string, unknown>>,
   target: RunTarget,
   run: RunDirectory,
   options: SupervisorOptions & Readonly<{ secretInput?: string; timeoutMs: number }>,
   onProgress: (steps: readonly StepRecord[], currentStep?: string) => void,
-): Promise<TargetRun> {
-  const child = forkWorker(target, options);
+) {
+  const child = yield* scopedWorker(() => forkWorker(target, options), { graceMs: KILL_GRACE_MS });
   const label = target.name ? `${target.name}:` : '';
   const outputs = [child.stdout!.pipe(redactingLines(`${label}stdout`)), child.stderr!.pipe(redactingLines(`${label}stderr`))];
   for (const output of outputs) output.pipe(run.log, { end: false });
@@ -329,13 +418,6 @@ async function runTarget(
     interruption ??= reason;
     killProcessGroup(child);
   };
-  // The worker aborts its signal at `deadline`; the kill follows after a grace period.
-  const deadline = Date.now() + options.timeoutMs;
-  const timer = setTimeout(() => stop(`Deadline of ${options.timeoutMs} ms exceeded`), options.timeoutMs + KILL_GRACE_MS);
-  const onSignal = () => {
-    interrupted = true;
-    stop('Interrupted');
-  };
   const named = (step: StepRecord) => (target.name ? { ...step, name: `${target.name}/${step.name}` } : step);
   let current: string | undefined;
   // The started step is reported as current, not as its placeholder failure.
@@ -343,21 +425,7 @@ async function runTarget(
     [...steps.values()].filter((step) => step.name !== current).map(named),
     current && named({ name: current, status: 'failed', durationMs: 0 }).name,
   );
-  for (const signal of STOP_SIGNALS) process.once(signal, onSignal);
-
-  const { exit, result: message } = await runWorker(child, {
-    type: 'start',
-    implementation: implementationUrl(contract, options),
-    operationId: contract.id,
-    input,
-    repositoryRoot: options.repositoryRoot,
-    runId: run.id,
-    runDirectory: target.name ? join(run.path, target.name) : run.path,
-    deadline,
-    subject: target.subject,
-    contract: registeredContract(contract),
-    ...(options.secretInput === undefined ? {} : { secretInput: options.secretInput }),
-  }, (event) => {
+  const onEvent = (event: WorkerMessage) => {
     if (event.type === 'log') {
       const line = `[${label}${event.level}] ${redactCliText(event.message)}\n`;
       process.stderr.write(line);
@@ -374,13 +442,36 @@ async function runTarget(
         stepDebug = event.debug;
       }
     }
-  });
-  clearTimeout(timer);
-  for (const signal of STOP_SIGNALS) process.off(signal, onSignal);
+  };
+
+  // The deadline and the stop signals last exactly as long as the worker runs.
+  const { exit, result: message } = yield* Effect.scoped(Effect.gen(function* () {
+    const deadline = (yield* Clock.currentTimeMillis) + options.timeoutMs;
+    yield* armTimer(options.timeoutMs + KILL_GRACE_MS, Effect.sync(() => { stop(`Deadline of ${options.timeoutMs} ms exceeded`); }));
+    return yield* whileStopSignals(() => {
+      interrupted = true;
+      stop('Interrupted');
+    }, runWorker(child, () => ({
+      type: 'start',
+      implementation: implementationUrl(contract, options),
+      operationId: contract.id,
+      input,
+      repositoryRoot: options.repositoryRoot,
+      runId: run.id,
+      runDirectory: target.name ? join(run.path, target.name) : run.path,
+      deadline,
+      subject: target.subject,
+      contract: registeredContract(contract),
+      ...(options.secretInput === undefined ? {} : { secretInput: options.secretInput }),
+    }), onEvent));
+  }));
   // Descendants that outlive the worker would hold the log pipes open; one
   // that left the process group is cut off after a short drain.
   killProcessGroup(child);
-  await Promise.race([logged.catch(() => undefined), delay(LOG_DRAIN_MS)]);
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A worker killed at its deadline closes its pipes early, so the drain can end in a premature close; the target's outcome comes from the worker's messages, and this wait only bounds how long its last log lines may take.
+  yield* Effect.promise(() => logged.then(() => undefined, () => undefined)).pipe(
+    Effect.timeoutOrElse({ duration: LOG_DRAIN_MS, orElse: () => Effect.void }),
+  );
   child.stdout!.destroy();
   child.stderr!.destroy();
 
@@ -398,8 +489,8 @@ async function runTarget(
     ...(debug ? { debug } : {}),
     ...(interrupted ? { interrupted: true as const } : {}),
     ...(message?.missing?.length ? { missing: message.missing } : {}),
-  };
-}
+  } satisfies TargetRun;
+}, Effect.scoped);
 
 /**
  * Runs a streaming contract in the CLI workspace with the terminal's stdio,
@@ -425,7 +516,7 @@ async function streamRun(
     stopSignal ??= signal;
   });
   try {
-    const { result } = await runWorker(child, {
+    const { result } = await runPromise(runWorker(child, () => ({
       type: 'start',
       implementation: implementationUrl(contract, options),
       operationId: contract.id,
@@ -435,9 +526,9 @@ async function streamRun(
       runDirectory,
       subject: CLI_TARGET.subject,
       contract: registeredContract(contract),
-    }, (event) => {
+    }), (event) => {
       if (event.type === 'log') process.stderr.write(`[${event.level}] ${redactCliText(event.message)}\n`);
-    });
+    }), options.runner === undefined ? {} : { runner: options.runner });
     return {
       streamed: true,
       exitCode: result ? exitCodeFor(result.result.status) : 1,
@@ -494,9 +585,9 @@ async function superviseRun(
       continue;
     }
     const done = [...steps];
-    const targetRun = await runTarget(contract, input, target, run, options, (current, currentStep) => {
+    const targetRun: TargetRun = await runPromise(runTarget(contract, input, target, run, options, (current, currentStep) => {
       progress.update([...done, ...current], currentStep);
-    });
+    }), options.runner === undefined ? {} : { runner: options.runner });
     steps.push(...targetRun.steps);
     if (target.name) results[target.name] = targetRun.result;
     if (targetRun.result.status !== 'passed') first ??= { target, run: targetRun };
@@ -504,7 +595,6 @@ async function superviseRun(
     if (targetRun.interrupted) interrupted = true;
   }
   run.log.end();
-  await finished(run.log).catch(() => undefined);
 
   const status = fanOut
     ? worstStatus(Object.values(results).map((result) => result.status))
@@ -540,5 +630,9 @@ async function superviseRun(
     ...(fanOut ? { data: { targets: results } } : single?.data === undefined ? {} : { data: single.data }),
   };
   await progress.finish(envelope, interrupted);
+  // The run's outcome and envelope stand; a run log that could not be written is reported beside them.
+  await finished(run.log).catch((error: unknown) => {
+    process.stderr.write(`[warn] Could not write the run log ${run.logPath}: ${redactCliText(error instanceof Error ? error.message : String(error))}\n`);
+  });
   return envelope;
 }

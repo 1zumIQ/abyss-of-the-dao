@@ -2,13 +2,15 @@ export type {
   WorkshopHttpFailureOutcome,
   WorkshopHttpFailureReporter,
 } from './http';
-export { reportWorkshopHttpFailure, WorkshopHttpRejection } from './http';
+export { isWorkshopHttpRejection, reportWorkshopHttpFailure, WorkshopHttpRejection } from './http';
 export {
   createSanitizedWorkshopFailure,
   createWorkshopFailureId,
   markWorkshopErrorReported,
   normalizeSanitizedWorkshopError,
   projectWorkshopError,
+  recordedWorkshopFailureId,
+  rememberWorkshopFailureId,
   wasWorkshopErrorReported,
   workshopFailureFingerprint,
 } from './sanitizer';

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h } from 'vue';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import { createOpeningDraft, type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 import type { OpeningPresetData } from '@daoyuan/domain/opening/contracts';
@@ -9,11 +10,12 @@ import openingFixture from '../persistence/fixtures/chat-draft-v3-pending-5.3.0.
 import { OpeningStorageError } from '../persistence/chat-draft';
 import { CreatorError, type CreatorMessage } from '../i18n';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
+import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import { useCharacterCreator, type CharacterCreatorOptions } from './use-character-creator';
 
 const mounted: (() => void)[] = [];
-afterEach(() => { mounted.splice(0).forEach((dispose) => dispose()); vi.useRealTimers(); });
-function setup(initialDraft: OpeningChatDraft | null = null, initialError: CreatorMessage | null = null) {
+afterEach(() => { mounted.splice(0).forEach((dispose) => dispose()); });
+function setup(initialDraft: OpeningChatDraft | null = null, initialError: CreatorMessage | null = null, overrides: Partial<CharacterCreatorHost> = {}) {
   let listener: Parameters<CharacterCreatorHost['subscribe']>[0] | undefined;
   const host: CharacterCreatorHost = {
     target: { avatar: 'lin.png', chatId: 'chat-a', characterName: '道渊', coreVersion: '5.3.0', messageId: 0, swipeId: 0 },
@@ -22,10 +24,12 @@ function setup(initialDraft: OpeningChatDraft | null = null, initialError: Creat
     cancel: vi.fn(() => false), pending: () => initialDraft?.pending ?? null, inspectRecoveryAction: async () => 'continue', rawDraft: () => null, rawLegacyPresets: () => null, resetDraft: vi.fn(),
     reloadDraft: vi.fn(async () => initialDraft), maintainCompletedOpening: async () => {}, isCurrent: () => true, legacyPresets: () => ({ presets: [], warning: null }),
     subscribe: (next) => { listener = next; return () => { listener = undefined; }; }, dispose: vi.fn(),
+    ...overrides,
   };
   const directory: OpeningDirectoryV1 = { schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } };
+  const timers = createVirtualTimers();
   const options: CharacterCreatorOptions = {
-    host, workshopOrigin: 'https://example.test',
+    host, workshopOrigin: 'https://example.test', timers: timers.port,
     directoryClient: {
       getSnapshot: () => ({ status: 'ready', directory, error: null }), subscribe: () => () => undefined,
       mountAccess: () => () => undefined, load: async () => directory, refresh: async () => directory, dispose: () => undefined,
@@ -35,7 +39,7 @@ function setup(initialDraft: OpeningChatDraft | null = null, initialError: Creat
   const element = document.createElement('div'); document.body.append(element);
   const app = createApp({ setup() { state = useCharacterCreator(options); return () => h('div'); } });
   app.mount(element); mounted.push(() => { app.unmount(); element.remove(); });
-  return { host, state, notify: (event: Parameters<NonNullable<typeof listener>>[0]) => listener?.(event) };
+  return { host, state, timers, notify: (event: Parameters<NonNullable<typeof listener>>[0]) => listener?.(event) };
 }
 function preset(values: OpeningPresetData['values'], scope: 'complete' | 'partial' = 'partial'): OpeningPresetData {
   const identity = { entryId: 'entry_00000000-0000-7000-8000-000000000000', displayName: '青丘来客' };
@@ -43,30 +47,54 @@ function preset(values: OpeningPresetData['values'], scope: 'complete' | 'partia
   return { ...identity, scope, values };
 }
 
+describe('character creator recovery check', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  /** Rejects the background recovery check with `failure` and waits until the creator handled it. */
+  async function failRecoveryCheck(failure: Error) {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let reject!: (error: Error) => void;
+    const check = new Promise<never>((_, fail) => { reject = fail; });
+    setup(openingChatDraftCodec.decode(openingFixture).data, null, { inspectRecoveryAction: () => check });
+    reject(failure);
+    // The creator awaited the check first, so it has handled the rejection once this settles.
+    await check.catch(() => undefined);
+    return warn;
+  }
+  it('warns once when the recovery check fails', async () => {
+    const failure = new Error('chat read failed');
+    const warn = await failRecoveryCheck(failure);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(expect.any(String), failure);
+  });
+  it('stays quiet when the session ended during the recovery check', async () => {
+    const ended = new Error('chat read stopped', { cause: new HostOperationEndedError('session-invalid') });
+    const warn = await failRecoveryCheck(ended);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
 describe('character creator draft actions', () => {
   it('keeps the draft saved when navigating an unfinished opening', () => {
-    vi.useFakeTimers();
-    const { state, host } = setup(openingChatDraftCodec.decode(openingFixture).data);
+    const { state, host, timers } = setup(openingChatDraftCodec.decode(openingFixture).data);
     state.step.value = 1;
-    vi.advanceTimersByTime(500);
+    timers.advance(500);
     expect(state.saved.value).toBe(true);
     expect(host.saveDraft).not.toHaveBeenCalled();
   });
   it('debounces typing and reports saved only after the host accepts the current draft', () => {
-    vi.useFakeTimers();
-    const { state, host } = setup();
+    const { state, host, timers } = setup();
     state.edit((draft) => { draft.protagonist.name = '林青'; });
     state.edit((draft) => { draft.protagonist.race = '狐族'; });
     expect(state.saving.value).toBe(true);
     expect(state.saved.value).toBe(false);
-    vi.advanceTimersByTime(399); expect(host.saveDraft).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
+    timers.advance(399); expect(host.saveDraft).not.toHaveBeenCalled();
+    timers.advance(1);
     expect(host.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ protagonist: expect.objectContaining({ name: '林青', race: '狐族' }) }), 0);
     expect(state.saved.value).toBe(true);
     expect(state.saving.value).toBe(false);
     vi.mocked(host.saveDraft).mockImplementationOnce(() => { throw new OpeningStorageError('quota', 'Browser storage is full. Export the draft before retrying.'); });
     state.edit((draft) => { draft.protagonist.name = '林玄'; });
-    vi.advanceTimersByTime(400); expect(state.saved.value).toBe(false); expect(state.saveError.value?.key).toBe('Browser storage is full. Export the draft before retrying.');
+    timers.advance(400); expect(state.saved.value).toBe(false); expect(state.saveError.value?.key).toBe('Browser storage is full. Export the draft before retrying.');
   });
 
   it('keeps the entire proposal untouched until all name conflicts are resolved', () => {
@@ -113,22 +141,20 @@ describe('character creator draft actions', () => {
   });
 
   it('preserves unsaved edits on external storage change and only reloads on explicit action', async () => {
-    vi.useFakeTimers();
     const original = createOpeningDraft(); original.protagonist.name = '已保存的人物';
-    const { state, host, notify } = setup({ values: original, step: 1, pending: null });
+    const { state, host, notify, timers } = setup({ values: original, step: 1, pending: null });
     state.edit((draft) => { draft.protagonist.name = '本页编辑'; });
     notify({ type: 'storage-conflict', message: { key: 'Another window changed this draft. Your edits are preserved. Reload to continue.' } });
-    vi.advanceTimersByTime(500); expect(host.saveDraft).not.toHaveBeenCalled();
+    timers.advance(500); expect(host.saveDraft).not.toHaveBeenCalled();
     expect(state.draft.value.protagonist.name).toBe('本页编辑');
     await state.reload(); expect(state.draft.value.protagonist.name).toBe('已保存的人物');
     expect(state.externalChange.value).toBe(false);
   });
 
   it('does not overwrite unreadable persisted bytes and prevents an invalid start', async () => {
-    vi.useFakeTimers();
-    const { state, host } = setup(null, { key: 'This draft is from a newer version. Update the creator. Its original content is preserved.' });
+    const { state, host, timers } = setup(null, { key: 'This draft is from a newer version. Update the creator. Its original content is preserved.' });
     state.edit((draft) => { draft.protagonist.name = '可导出的编辑'; });
-    vi.advanceTimersByTime(500); await state.run('start');
+    timers.advance(500); await state.run('start');
     expect(host.saveDraft).not.toHaveBeenCalled(); expect(host.start).not.toHaveBeenCalled();
     const clean = setup(); await clean.state.run('start'); expect(clean.host.start).not.toHaveBeenCalled();
     expect(clean.state.issues.value.some((issue) => issue.field === 'protagonist.name')).toBe(true);
@@ -148,9 +174,19 @@ describe('character creator draft actions', () => {
     expect(state.draft.value.protagonist.name).toBe('林青');
     complete(); await running;
   });
+  it('keeps the refresh guidance when the saved opening could not be reloaded', async () => {
+    const { state, host, notify } = setup();
+    state.edit((draft) => { draft.protagonist.name = '林青'; draft.opening = { kind: 'fixed', text: '山门在望。' }; });
+    vi.mocked(host.start).mockImplementationOnce(async () => {
+      notify({ type: 'progress', message: { key: 'Opening saved. Refresh chat to see the first turn.' } });
+    });
+    await state.run('start');
+    expect(state.status.value).toEqual({ key: 'Opening saved. Refresh chat to see the first turn.' });
+    await state.run('start');
+    expect(state.status.value).toEqual({ key: 'Opening completed. You can continue the story.' });
+  });
   it('does not schedule a draft save when navigating during the first Start', async () => {
-    vi.useFakeTimers();
-    const { state, host } = setup();
+    const { state, host, timers } = setup();
     state.edit((draft) => { draft.protagonist.name = 'Lin'; });
     let finish!: () => void;
     vi.mocked(host.start).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
@@ -158,7 +194,7 @@ describe('character creator draft actions', () => {
     vi.mocked(host.saveDraft).mockClear();
     state.step.value = 1;
     expect(state.saving.value).toBe(false);
-    vi.advanceTimersByTime(500);
+    timers.advance(500);
     expect(host.saveDraft).not.toHaveBeenCalled();
     finish(); await running;
   });
@@ -204,14 +240,13 @@ describe('character creator failure outcomes', () => {
     expect(state.pending.value).toBe(pending);
   });
   it('separates unconfirmed draft writes from rejected ones and keeps their storage cause', () => {
-    vi.useFakeTimers();
-    const { state, host } = setup();
+    const { state, host, timers } = setup();
     const readback = new Error('Draft readback mismatch');
     vi.mocked(host.saveDraft).mockImplementationOnce(() => {
       throw new OpeningStorageError('unconfirmed', 'The browser did not confirm that the draft was saved. Export a backup before retrying.', { cause: readback });
     });
     state.edit((draft) => { draft.protagonist.name = '林青'; });
-    vi.advanceTimersByTime(400);
+    timers.advance(400);
     expect(state.saved.value).toBe(false);
     expect(state.saveError.value).toMatchObject({ operation: 'save-draft', reason: 'storage.unconfirmed', outcome: 'draft-unconfirmed' });
     expect(state.saveError.value && 'diagnostic' in state.saveError.value && state.saveError.value.diagnostic).toContain('cause.1: Error: Draft readback mismatch');

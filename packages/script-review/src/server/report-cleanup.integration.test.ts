@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readWorkshopCleanupOutboxPage } from '@daoyuan/database/workshop/cleanup-outbox';
 import { scriptReviewReportCleanupMessageCodec } from '@daoyuan/database/workshop/cleanup-outbox/messages';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
 
 import {
@@ -95,12 +95,10 @@ async function writeReport() {
   return { ...memory, report };
 }
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-});
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
 });
 
 describe('Script Review report cleanup ledger', () => {

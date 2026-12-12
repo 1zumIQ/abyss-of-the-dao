@@ -46,19 +46,21 @@ function roll() {
         aria-hidden="true"
       >{{ item }}</s></span>
     </p>
-    <RollMeter
-      :used="used"
-      :limit="limit"
-    />
-    <button
-      type="button"
-      class="cc-button cc-root-roll__button"
-      :class="used ? 'cc-button--outline' : 'cc-button--primary'"
-      :aria-label="used ? ccText('Reroll spirit root') : undefined"
-      :disabled="disabled || used >= limit"
-      @click="roll"
-    >
-      <CcIcon name="dice" />{{ used ? ccText('Reroll') : ccText('Roll spirit root') }}
-    </button>
+    <div class="cc-root-roll__actions">
+      <RollMeter
+        :used="used"
+        :limit="limit"
+      />
+      <button
+        type="button"
+        class="cc-button cc-root-roll__button"
+        :class="used ? 'cc-button--outline' : 'cc-button--primary'"
+        :aria-label="used ? ccText('Reroll spirit root') : undefined"
+        :disabled="disabled || used >= limit"
+        @click="roll"
+      >
+        <CcIcon name="dice" />{{ used ? ccText('Reroll') : ccText('Roll spirit root') }}
+      </button>
+    </div>
   </section>
 </template>

@@ -1,12 +1,43 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PageScrollProgress } from './page-scroll-progress';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
-afterEach(async () => {
-  await flushPendingUpdates();
+/**
+ * Animation frames the test paints by hand: the indicator measures
+ * to frames, and jsdom paints none a test could wait for deterministically.
+ */
+let frames = new Map<number, FrameRequestCallback>();
+let nextFrame = 1;
+
+beforeEach(() => {
+  frames = new Map();
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const id = nextFrame++;
+    frames.set(id, callback);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id); });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** Lets React commit what is queued and paints frames until none waits. */
+async function settle(): Promise<void> {
+  await act(async () => {
+    for (let painted = 0; painted < 20 && frames.size > 0; painted += 1) {
+      const due = frames;
+      frames = new Map();
+      for (const callback of due.values()) callback(painted * 16);
+      await Promise.resolve();
+    }
+  });
+}
+
+afterEach(() => {
   vi.restoreAllMocks();
   document.documentElement.scrollTop = 0;
 });
@@ -24,16 +55,20 @@ describe('PageScrollProgress', () => {
       document.documentElement.scrollTop = 400;
       fireEvent.scroll(window);
     });
-    await waitFor(() => expect(progress).toHaveAttribute('aria-valuenow', '50'));
-    fireEvent.scroll(screen.getByRole('complementary', { name: '分类' }));
-    await flushPendingUpdates();
+    await settle();
     expect(progress).toHaveAttribute('aria-valuenow', '50');
+    document.documentElement.scrollTop = 600;
+    fireEvent.scroll(screen.getByRole('complementary', { name: '分类' }));
+    await settle();
+    expect(progress).toHaveAttribute('aria-valuenow', '50');
+    document.documentElement.scrollTop = 400;
 
     act(() => {
       height = 600;
       fireEvent.resize(window);
     });
-    await waitFor(() => expect(progress).toHaveAttribute('aria-valuenow', '100'));
+    await settle();
+    expect(progress).toHaveAttribute('aria-valuenow', '100');
   });
 
   it('does not present a scroll indicator when all content fits', () => {

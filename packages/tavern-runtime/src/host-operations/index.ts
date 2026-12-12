@@ -61,3 +61,8 @@ export {
 } from './tavern-helper';
 export { readTavernStreamingMessageId } from './tavern-frame';
 export type { TavernChatMessageSummary } from './host-window';
+export {
+  createSurfaceFailureReporter,
+  forwardToWorkshopFailureReporter,
+  type ForwardedFailure,
+} from './failure-channel';

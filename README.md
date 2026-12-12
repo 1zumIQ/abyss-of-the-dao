@@ -14,11 +14,9 @@ Use the [Workshop CLI authoring guide](./docs/operations/workshop-cli-authoring.
 to create packages, import native entries (including Character Scripts),
 validate drafts and submit them for review as an operator.
 
-The repository uses pnpm workspaces, one lockfile and Turborepo. Cloudflare is
-the default development, build and verification target. Vercel deployments and
-the legacy `dev`/`main` branch workflow are pending retirement. Their existing
-commands and configuration remain temporarily available; routine changes are
-verified against Cloudflare. Workshop runs only on Cloudflare.
+The repository uses pnpm workspaces, one lockfile and Turborepo. Wiki, Workshop,
+Check IP and the Notification Worker build, run and are verified on Cloudflare
+Workers. Scripts is the one remaining Vercel project.
 
 ## Repository structure
 
@@ -53,8 +51,9 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
 | `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel and server failure logging; Workshop binds the Sentry SDK, and Workshop Client holds the route error screen's reporting hook |
 | `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
-| `packages/monitoring` | Neutral server health/readiness responses and Bearer semantics, browser-safe Sentry destination policy and request-lifetime facts, and shared operation tracing and failure-phase diagnostics; Apps supply the environment reader |
+| `packages/monitoring` | Neutral server health/readiness responses and Bearer semantics, browser-safe Sentry destination policy, the shared failure reference (ID, header, Ray ID and `daoyuan.*` tags) and request-lifetime facts, and shared operation tracing and failure-phase diagnostics; Apps supply the environment reader |
 | `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
+| `packages/effect-kit` | The boundaries between Effect and other code: Promise and callback runners that keep failure identity, span names and abort semantics, `Cause` flattening for reporters, scoped DOM listeners, the React hook for timed work, the `TimerPort` seam for Effect-free entries and virtual-clock test runners; see [writing code with Effect](./docs/development/effect.md) |
 | `packages/crypto` | Reusable SHA-256, Ed25519 verification and signing, and native P-256 operations with their native or fallback selection; see [compatibility](./docs/architecture/compatibility.md#cryptography-ownership) |
 | `apps/notification-worker` | Notification Worker at `/api/notifications*`: registers the Durable Objects and administration entrypoint; no SSR |
 | `packages/notifications` | Notification contracts, Worker backend, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop mount the center |
@@ -67,6 +66,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/agent-runtime` | Agent pieces shared by Script Review and Wiki summaries: the conversation runner with answer correction and turn restart, model retry, the settings policy, the Agent SDK definition and publication, and the workspace and sandbox contracts; Workshop binds Cloudflare |
 | `packages/wiki-authoring` | Wiki publication for the Workshop: reads current selections, projects Datasets and the catalog into Workers KV and retains keys; see the [Wiki Datasets design](./docs/architecture/wiki-datasets-and-workshop-publishing.md) |
 | `packages/registry` | Workshop Registry contracts and presentation, verified consumer client, materialized reads, private downloads, rankings, snapshot publication and browsing/release views; Workshop binds the configured origin and keys, Queue, CDN purge and HTTP adapters |
+| `packages/release-presentation` | Workshop release-content presentation shared by Registry's release pages and Review's submission views: safe Markdown and README rendering, image gallery and lightbox, package type badge and theme tags, script entry details, opening-preset values, inventory and source pagers, package-tag and opening-field labels, their messages and the release-content and Workshop modal stylesheets; Editor uses its opening-preset fields, values and package tags, and Script Review its safe Markdown |
 | `packages/review` | Workshop review contracts, diff and baseline reads, queue and submission reads, the atomic decision and publication admission, and review views; Workshop binds the validation catalog and Publication starter |
 | `packages/script-review` | Advisory script analysis: attempt, failure and report contracts, attempt admission and private report storage, the analysis Workflow core and its JS-X-Ray, webcrack, classification and Agent review stages, and the report and review-page analysis views |
 | `packages/assets`, `packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration; Workshop binds the R2 buckets |
@@ -75,7 +75,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 Important data paths:
 
 - Exact cards: `packages/data/data/cards/<coreVersion>/source.json`; see
-  [card provenance and maintenance](./packages/data/data/cards/README.md).
+  [card provenance](./packages/data/data/cards/README.md).
 - Wiki series: `packages/data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`.
 - Shared catalog inputs: `packages/data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`.
 - Permanent applause identity: `packages/content/src/character/registry/character-registry.json`.
@@ -102,11 +102,16 @@ Wiki's tasks.
 ## Local development
 
 Use the pnpm version in root `package.json`; `devEngines.runtime` pins the Node.js
-runtime. Install the declared dependencies from the repository root:
+runtime. Bootstrap the declared dependencies, resolver toolchain, browsers and
+public Tavern test fixtures from the repository root:
 
 ```bash
-pnpm install --frozen-lockfile
+pnpm bootstrap
 ```
+
+Rerun bootstrap after branch, dependency or toolchain changes. For cloud
+bootstrap, platform setup, caches and CI, follow the
+[cloud development runbook](./docs/operations/cloud-development.md).
 
 `pnpm exec node --version` reports the Node.js version used by workspace scripts.
 CI uses `--no-runtime` after provisioning that version separately. If a local
@@ -128,23 +133,36 @@ describes the Preview inputs. The Notification Worker's local development reads
 Wiki's `.env.local`; its deployments read
 [`.env.cloudflare.<target>`](./apps/notification-worker/.env.cloudflare.example).
 Example files contain placeholders that must be filled with development/Preview
-values.
+values. Where one of these files is missing, development reads the template's
+empty names from same-named environment variables; cloud setup writes the files
+from them (see [cloud development](./docs/operations/cloud-development.md#full-five-zone-development)).
+The launcher gives every zone one local Worker registry, `.wrangler/dev-registry`
+in the checkout (or `CLOUDFLARE_DEV_REGISTRY_PATH` when set): `wrangler dev` and
+the Cloudflare Vite plugin otherwise register in different directories, and
+Workshop's service binding would not find the Notification Worker.
 
 ```bash
-pnpm dev                                    # All Cloudflare zones; ports 3000–3004
-pnpm -s daoyuan dev start --zone wiki       # Wiki only (repeat --zone for several)
-pnpm -s daoyuan dev start --zone workshop   # Workshop Cloudflare runtime
-pnpm -s daoyuan dev start --clean           # Free the ports and clear .next/dev first
-pnpm dev:vercel                             # Linked Wiki, Scripts and Check IP Vercel zones
+pnpm start                                  # Background: all zones plus readiness; ports 3000–3004
+pnpm start -- --zone=wiki                   # Background: Wiki only (repeat --zone for several)
+pnpm dev                                    # Foreground: all Cloudflare zones
+pnpm -s daoyuan dev start --zone workshop   # Foreground: Workshop Cloudflare runtime
+pnpm start -- --clean                       # Free the ports and clear .next/dev first
+pnpm services status                        # Launcher and zone readiness
+pnpm services logs                          # Tail the managed development log
+pnpm services stop                          # Stop only this checkout's managed launcher
 # Optional: DAOYUAN_DEV_PORT_OFFSET=1000 shifts all dev ports/origins (all Cloudflare zones)
 ```
 
 Reuse matching listeners before startup; `X-Daoyuan-Zone` identifies zone/port
-ownership. `dev:vercel` uses each app's linked Project and `vercel dev`. See the
-[remote development runbook](./docs/operations/cloud-development.md) for
-cloud container tooling and Preview configuration. `dev start` streams the
+ownership. `dev start` streams the
 servers' output instead of writing a JSON envelope. A single zone still gets the
 local origins of all five, so its rewrites to zones that are not running fail.
+
+Turbo passes the standard proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`,
+`ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`) through `globalPassThroughEnv`; never
+commit proxy values or credentials. It also passes `PLAYWRIGHT_BROWSERS_PATH`, so
+browser tasks find browsers that an environment installed outside Playwright's
+default cache.
 
 Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App
@@ -158,14 +176,13 @@ Secrets belong to the owning provider or ignored local files.
 | --- | --- | --- |
 | Wiki public/auth/canonical | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
 | Workshop `PUBLIC_SITE_ORIGIN` | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Historical Vercel `WORKSHOP_ZONE_ORIGIN` | `https://preview.workshop.example.com` | `https://workshop.daoyuan.mayuworld.com` |
 | Scripts public/canonical | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Historical Vercel Scripts asset upstream | `https://preview.scripts.example.com` | `https://scripts.daoyuan.mayuworld.com` |
+| Scripts asset upstream (Vercel) | `https://preview.scripts.example.com` | `https://scripts.daoyuan.mayuworld.com` |
 | Scripts CDN | `https://cdn.daoyuan.mayuworld.com/scripts/preview/` | `https://cdn.daoyuan.mayuworld.com/scripts/prod/` |
 
 Cloudflare Production ingress routes `/workshop*` directly to Workshop. Wiki has
-no Production `WORKSHOP_ZONE_ORIGIN`; that variable is for loopback composition
-and historical Vercel. Wiki on Cloudflare composes Scripts the same way: only a
+no Production `WORKSHOP_ZONE_ORIGIN`; that variable is for loopback
+composition. Wiki composes Scripts the same way: only a
 loopback `SCRIPTS_ZONE_ORIGIN` in local development, so deployed Wikis serve no
 Scripts paths and published scripts load from the Scripts CDN. Each deployed
 Workshop/Scripts unit enables its own flag.
@@ -187,10 +204,8 @@ overwrite matching files. Production requires the Production origin. Use
 assets and requires no Scripts zone. The command only builds locally. See the
 [creator release runbook](./docs/operations/character-creator-release.md).
 
-`pnpm build` and `pnpm build:cloudflare` build the Cloudflare target;
-`pnpm build:vercel` builds the Wiki, Scripts and Check IP Vercel counterparts. They do not connect Redis, write R2
-or release CDN assets. Vercel Wiki requires explicit nonempty
-`NEXT_PUBLIC_ASSET_CDN_BASE_URL`, including each Preview/Production Project.
+`pnpm build` and `pnpm build:cloudflare` build the Cloudflare target. They do
+not connect Redis, write R2 or release CDN assets.
 
 Before actual Wiki deployment, run `pnpm -s daoyuan verify env`. It follows
 Production-build loading order, without `.env.development.local`; local dev can
@@ -209,7 +224,7 @@ KV_REST_API_URL=<HTTPS Redis REST URL>
 KV_REST_API_TOKEN=<Redis REST token>
 ```
 
-Historical Vercel uses `VERCEL_ENV`. Each app additionally configures public/
+The Scripts build on Vercel reads `VERCEL_ENV`. Each app additionally configures public/
 canonical origins, flags and upstreams from its own template. The explicitly
 opt-in `pnpm test:redis:provider` runs the Auth, Redis, Registry, Applause and Sharing
 provider suites using authorized disposable namespaces.
@@ -231,29 +246,31 @@ The existing `typecheck` commands use the native tsrs checker. The JavaScript
 `typescript` package remains available to ESLint, Vue, Next.js and repository
 tooling. See
 [native typechecking](./docs/development/native-typechecking.md) for the
-compatibility choices and measured performance.
+compatibility choices.
 
 The existing `lint` commands use Oxlint for syntax rules and its tsgolint backend
 for type-aware rules, followed by the residual custom cause and Vue ESLint checks.
 tsrs owns type correctness and unused TypeScript bindings. File targets and the
 zero-warning threshold remain in place; see
-[native linting](./docs/development/native-linting.md) for the rule split and
-combined measurements.
+[native linting](./docs/development/native-linting.md) for the rule split.
 
-Verification's suites run as four cached Turbo tasks, one Vitest project each,
+Verification's suites run as five cached Turbo tasks, one Vitest project each,
 grouped in `tooling/verification/vitest.config.ts` by the repository files they
 read: `test:unit` (its own modules and the E2E and development helpers it loads
 by path), `test:repo-config` (workspace manifests, boundary registries and
 TypeScript and ESLint configuration), `test:repo-tasks` (package scripts, hooks
-and Turbo's resolved task graph, which lists every workspace file) and
+and Turbo's resolved task graph, which lists every workspace file),
 `test:repo-sources` (non-test sources: the import graph, lint resolution, codec
-scans against each workspace's `frozen-fixtures.ts` and tooling scans). Each
-task's inputs name exactly those files, so an edit to a package's source or
-tests reruns only the tasks that read it. `pnpm check`,
-`pnpm test` and `pnpm check:affected` run all four.
+scans against each workspace's `frozen-fixtures.ts` and tooling scans) and
+`test:repo-docs` (every Markdown link and heading anchor, the documents that
+sources name, the `pnpm` scripts that current instructions name, and the agent
+command hook). Each task's inputs name exactly those files, so an edit to a
+package's source or tests reruns only the tasks that read it. `pnpm check`,
+`pnpm test` and `pnpm check:affected` run all five.
 
-`pnpm test:smoke:native-lint` checks the installed lint and compiler tools.
-It runs serially at the end of `pnpm verify:local` in the pre-push hook, after
+`pnpm verify` runs the complete local acceptance gate, also available as
+`pnpm verify:local`. `pnpm test:smoke:native-lint` checks the installed lint and
+compiler tools. It runs serially at the end of that gate, after
 the other checks and tests have finished. `pnpm check` and the CI unit suites
 exclude this smoke test so its temporary source fixtures cannot interfere with
 parallel tests.
@@ -264,7 +281,7 @@ It remains the final serial stage; `TURBO_FORCE=true` reruns it too.
 Capability browser suites run through `pnpm test:e2e:capabilities`; their tests,
 fixtures and Playwright configurations live in the owning packages.
 `pnpm test:e2e:workshop-navigation` runs navigation, motion and preview coverage
-through their Editor, Previewer, Registry and Workshop owners, and
+through their Editor, Previewer, Release Presentation and Workshop owners, and
 `pnpm test:e2e:workshop-composition` runs Workshop component compositions.
 `pnpm test:e2e:wiki-built-cache` runs the Wiki prefetch suite's response-cache
 cases against the built Preview Worker with a local published Catalog fixture.
@@ -273,22 +290,30 @@ It is one Turbo run: Wiki's `test:built-cache` depends on
 `CLOUDFLARE_ENV`, so an unchanged Worker and suite replay from cache. It first
 clears `apps/wiki/dist`, because a cache hit restores files without removing
 others and `pnpm build` writes the default-target Worker there.
-The pre-push gate runs this without an opt-in flag.
+The full gate runs this without an opt-in flag.
 `pnpm test:e2e:wiki-apps` runs the Wiki suite in `e2e/`, Playwright's
-`chromium-mobile` project, as E2E's cached `test:wiki-apps` task against every
-zone the development launcher starts. It hashes those zones' sources and
-stylesheets, the launcher, `e2e/` and `playwright.config.ts`, so an unchanged
-branch replays it from cache. Arguments after the command reach Playwright.
+`chromium-mobile` project and then its `@performance-budget` tests in
+`chromium-mobile-performance` on one worker, as E2E's cached `test:wiki-apps`
+task against every zone the development launcher starts. It hashes those
+zones' sources and stylesheets, the launcher, `e2e/` and `playwright.config.ts`,
+so an unchanged branch replays it from cache. Arguments after the command reach Playwright.
 The task always starts its own servers; to test another server, run
 `pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
-The local suite includes development environment files in its cache key. Its Wiki
+The local suite includes development environment files in its cache key.
+These projects check behavior, geometry, visible pixels and valid sampling.
+Elapsed milliseconds do not decide correctness. To measure speed, use
+`pnpm benchmark` through the verification slot on an idle machine. It measures
+both Wiki and Registry independently of Turbo and the local release gate.
+See [browser benchmarks](./docs/operations/ci.md#browser-benchmarks) for comparisons and reports.
+CI starts an isolated Workshop Worker for this suite without provider credentials. Its Wiki
 generates and serves the fixture's modal manifest from the ignored `apps/wiki/.tmp/` directory.
-Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
+Root `pnpm test:e2e` runs the capability and Workshop composition suites, then
+App acceptance and cross-zone flows;
 `pnpm test:e2e:apps` runs just the latter with normal Playwright filters.
 Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run.
 `pnpm test:e2e:character-creator` builds the creator into a temporary
 directory and runs its HTTP and visual suites as Scripts' cached
-`test:character-creator-artifact` task; the pre-push gate runs it.
+`test:character-creator-artifact` task. The full gate runs it.
 Character Creator's native opening suite and Tavern Runtime's install
 suites keep their explicit Tavern fixture setup.
 
@@ -297,9 +322,7 @@ elements by role and catalog text, assert outcomes rather than wiring, one
 behaviour per test, and keep every browser suite in a gate.
 
 Vitest configurations choose isolated pools and Node/jsdom environments per
-workspace. See [Vitest performance](./docs/development/vitest-performance.md)
-for all 19 execution-entry comparisons, compatibility decisions and memory
-recycling evidence.
+workspace.
 
 `pnpm validate:unused` runs Knip across the workspace graph and fails on unused
 files, exports, types, dependencies and catalog entries; `pnpm check` runs it
@@ -320,8 +343,11 @@ skips generated output, tests and immutable published manifests.
 
 ### Checks by change
 
-Run the narrowest row that matches, then let the hooks run: pre-commit runs
-`pnpm check:affected` and pre-push runs `pnpm verify:local`. Run repository-wide
+Run the narrowest row that matches, then let the hooks run: `commit-msg` checks
+the subject format and pre-commit checks staged files. Run `pnpm check:quick`
+for affected typechecks and changed-file Oxlint. Push starts no local gate.
+See [continuous integration](./docs/operations/ci.md) for automatic checks.
+Run repository-wide
 commands through the worktree slot when one is configured (below).
 
 Before a focused package command, run `pnpm verify:runtime` once.
@@ -332,7 +358,7 @@ Before a focused package command, run `pnpm verify:runtime` once.
 | Route wiring, barrels, runtime composition or public entries | Add `pnpm validate:module-boundaries` ([why](./CONTRIBUTING.md#workshop-import-boundaries)) |
 | Added or removed exports, files or dependencies | Add `pnpm validate:unused` |
 | Workspace, build, runtime or deployment boundaries | `pnpm check` and `pnpm build:cloudflare` |
-| Database schema or migrations | `pnpm --filter @daoyuan/database test:unit`, `pnpm --filter @daoyuan/database db:check` and `pnpm --filter @daoyuan/database db:verify-current-lineage`; read [schema evolution](./docs/architecture/schema-evolution.md) first |
+| Database schema or migrations | `pnpm --filter @daoyuan/database test:unit` (its ledger test fails when a merged migration's bytes change, and prints the line a new migration appends to `tooling/workshop/migration-ledger.json`), `pnpm --filter @daoyuan/database db:check` and `pnpm --filter @daoyuan/database db:verify-current-lineage`; read [schema evolution](./docs/architecture/schema-evolution.md) first |
 | Persisted or cross-process JSON/API contracts | The focused tests of every reader and writer; read [schema evolution](./docs/architecture/schema-evolution.md) first and update the lineage row under "Wire lineages" in the owning workspace's `README.md` ([index](./docs/architecture/schema-evolution.md#3-registered-wire-lineages)) |
 | UI in a package with capability browser suites | Add `pnpm test:e2e:capabilities` |
 | Character Creator source or its Scripts build | Add `pnpm test:e2e:character-creator` |
@@ -340,7 +366,7 @@ Before a focused package command, run `pnpm verify:runtime` once.
 | Wiki pages, modals or cross-zone routing | Add `pnpm test:e2e:wiki-apps` (starts every zone; free ports 3000–3004 first) |
 | Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
 | Game version data | The [game version maintenance guide](./docs/operations/maintenance.md) |
-| Any workspace or root `README.md`, `AGENTS.md` or `.claude/` only | Nothing; Turbo task inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
+| Markdown only (`docs/`, any `README.md` or `AGENTS.md`, skills) | `pnpm --filter @daoyuan/verification test:repo-docs`. Every other task's inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
 
 Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,
@@ -351,30 +377,50 @@ E2E and database tasks through it:
 `"$(git rev-parse --git-common-dir)/daoyuan-slot" run <name> -- <command>`.
 For `daoyuan verify suite`, set `DAOYUAN_SLOT` to the slot script instead of
 wrapping the suite: it acquires the slot only for its test step.
-Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
+Use `pnpm setup:solver` or `pnpm setup:e2e` to add optional cloud toolchains.
 `check:affected` runs both `pnpm check` stages on the workspaces changed since
-the merge base with `dev-cf` (`origin/dev-cf` without a local branch; it fails
-when neither exists), uncommitted changes included, and their dependents. It
+the newest trunk commit the branch contains, uncommitted changes included, and
+their dependents. That commit is the merge base with the local `dev-cf` or with
+`origin/dev-cf`, whichever descends from the other; the gate fails when neither
+exists. It
 always includes Verification, whose module-boundary, unused-code and repository
 tasks read every workspace and replay from cache unless their inputs changed.
-It runs every workspace instead, and prints why, when a changed file lies
-outside all workspaces, such as `.oxlintrc.json`, or is in the cache key of a
-task the filter would skip, such as `tooling/verification/lint.mjs`, which
-every workspace's `lint` hashes. A deleted file counts when a task's declared
+It runs every workspace instead, and prints why, when a changed file is in
+every task's cache key (the root `package.json`, `pnpm-lock.yaml`,
+`pnpm-workspace.yaml`, `turbo.json` or a Turbo global input) or in the cache
+key of a task the filter would skip, such as `.oxlintrc.json` or
+`tooling/verification/lint.mjs`, which every workspace's `lint` hashes. A file
+outside the workspaces that no task hashes, such as documentation, widens
+nothing. A deleted file counts when a task's declared
 inputs outside its workspace match it, such as `apps/wiki/daoyuan.config.ts`
 for the CLI's unit tests. Unaffected tasks still replay from cache.
-GitHub runs `pnpm check` for pull requests to `dev-cf`.
-The default gate runs full checks, database/schema verification, Cloudflare
-builds and artifact constraints, the capability browser suites, the Tavern
-transport regression, and Cloudflare HTTP and production browser
-regressions. Wait for final hook exit status; truncated output is not success.
-Its database, resolver and local browser stages are Turbo tasks keyed on the
+`check:related` runs the same static stage, then only the test files whose
+imports reach a changed file (`vitest related`). It runs a suite whole when the change includes a
+file of that workspace the import graph cannot follow (a fixture, a migration,
+a snapshot, its configuration) and falls back to all of `check:affected` when
+the change widens the gate to every workspace. Use `pnpm check:affected` to run whole suites locally.
+The complete `pnpm verify:local` command includes database verification,
+Cloudflare builds, artifact constraints, browser suites and native lint smoke.
+The gate is built to fail only on real faults. `check:static` defaults to
+`DAOYUAN_CHECK_STATIC_CONCURRENCY=100%`; `test` and `check:test` default to
+`DAOYUAN_CHECK_TEST_CONCURRENCY=8`. Set these to smaller values on constrained
+VMs without changing the checks. `pnpm test` runs `check:test`, which caps each
+of its parallel Vitest runs at a third of the cores and at least two
+(`VITEST_MAX_WORKERS`, which a caller may set), since one worker per core each
+oversubscribed the machine until 30 s tests timed out. `check:affected` and
+`check:related` use the same cap. To measure a suite's time, see
+[profiling test time](./docs/development/writing-tests.md#profiling-test-time).
+Full CI sets `DAOYUAN_BROWSER_RETRIES=1` for ordinary browser tests. Playwright
+reports a test that passes on retry as flaky. The isolated Wiki interaction
+job and benchmarks run once per sample without retries. Reproduce failures
+individually through the slot.
+The database, resolver and local browser stages are Turbo tasks keyed on the
 sources they exercise, so a stage replays from the shared worktree cache when
 those sources already passed. Shared verification transit keys exclude upstream
 tests and stylesheets; builds and browser suites hash upstream stylesheets
 through the `stylesheets` chain. Task inputs exclude README files and agent
-instructions (`AGENTS.md`, `CLAUDE.md`, `.claude/`); product Markdown remains
-an input. App builds, and the Workshop Cloudflare preview suite that builds its
+instructions (`AGENTS.md`, `CLAUDE.md`, `.claude/`), except those of
+`test:repo-docs`; product Markdown remains an input. App builds, and the Workshop Cloudflare preview suite that builds its
 Worker, hash their App's ignored env files, which their build tools load:
 `.env*` except the checked-in `.env*.example` templates, plus `.dev.vars*` for
 the Wiki and Workshop Workers. The shared worktree cache therefore never replays
@@ -391,24 +437,8 @@ common directory, sharing native compilation across linked worktrees. An explici
 task hashes. The reproducible WASM build retains its explicit `solver/target`
 output directory.
 
-Vercel build and artifact checks are retained for explicitly requested legacy
-work during retirement; do not add them to routine change acceptance. Set
-`DAOYUAN_VERIFY_VERCEL=true` in the repository root `.env.local` to append them to local verification;
-missing values and values other than `true` leave them disabled. Shell values
-override the file, including `false`. Only this switch is read from the root
-file; unrelated variables are not exported to application commands.
-
-```bash
-pnpm verify:local                          # Common and Cloudflare verification
-DAOYUAN_VERIFY_VERCEL=true pnpm verify:local # Also verify Vercel artifacts
-pnpm verify:vercel                         # Explicit Vercel build/artifact checks
-pnpm build:vercel                          # Explicit Vercel build only
-```
-
-Explicit Vercel commands always run regardless of the switch. Run them only
-when legacy Vercel work is explicitly requested. This local preference does
-not change remote deployment configuration. Pushes, releases, remote writes
-and paid operations require explicit authorization.
+Pushes, releases, remote writes and paid operations require explicit
+authorization.
 
 ## Agent-friendly Markdown
 
@@ -440,8 +470,7 @@ selected target's configuration and deployed result. Within that target, keep
 the migration and reader/writer ordering required by the affected contracts.
 
 Application builds and deployments do not publish Scripts CDN assets. Use the
-[Cloudflare deployment specification](./docs/architecture/cloudflare-git-deployment-spec.md)
-and the [Workers Builds runtime](./docs/architecture/cloudflare-workers-builds-runtime.md)
+[Workers Builds runtime](./docs/architecture/cloudflare-workers-builds-runtime.md)
 for app-specific build/deploy ownership and target configuration. The
 [character creator runbook](./docs/operations/character-creator-release.md) owns
 creator publication, and the Script Review
@@ -544,8 +573,7 @@ according to their watch paths. GitHub's default branch and Cloudflare's
 deployment branches are configured independently.
 
 Resolve live deployment topology from checked-in architecture/configuration
-and provider readback before acting. The Vercel deployment path and its legacy
-`dev`/`main` branch workflow are pending retirement. Retained app configuration
+and provider readback before acting. Scripts' retained Vercel configuration
 allows only `dev` automatic Preview builds and disables `main` automatic
 Production deployment; this does not establish live branch or deployment state.
 
@@ -562,9 +590,9 @@ historical readers.
 - [Compatibility matrix and verification limits](./docs/architecture/compatibility.md)
 - [Schema evolution and historical readers](./docs/architecture/schema-evolution.md)
 - [Wiki Cloudflare runtime](./docs/architecture/wiki-cloudflare-runtime.md)
-- [Unified Wiki Datasets and Workshop publishing (accepted design)](./docs/architecture/wiki-datasets-and-workshop-publishing.md)
+- [Unified Wiki Datasets and Workshop publishing](./docs/architecture/wiki-datasets-and-workshop-publishing.md)
 - [Workshop Cloudflare runtime](./docs/architecture/workshop-cloudflare-runtime.md)
-- [Cloudflare Git deployment](./docs/architecture/cloudflare-git-deployment-spec.md)
+- [Workers Builds runtime](./docs/architecture/cloudflare-workers-builds-runtime.md)
 - [Route-owned App Router boundaries](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
 - [Monorepo, Turborepo and Multi-Zone ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
 - [Historical modular-monolith ADR](./docs/decisions/2026-07-15-modular-monolith.md)
@@ -582,9 +610,9 @@ historical readers.
 - [Production status monitoring](./docs/operations/status-monitoring.md)
 - [Sentry source maps for Workers Builds and Scripts releases](./docs/operations/sentry-source-maps.md)
 - [Application errors and Workers logs, traces and issues](./docs/operations/observability.md)
+- [Effect for time, lifecycle and failure ADR](./docs/decisions/2026-12-09-effect-for-time-lifecycle-and-failure.md) and [writing code with Effect](./docs/development/effect.md)
 - [Response Store retention](./docs/operations/response-store-retention.md)
 - [Wiki Dataset operations](./docs/operations/wiki-datasets.md)
-- [Workshop Regex/script resource backfill](./docs/operations/workshop-entry-content-backfill.md)
 
 ### Find the current owner
 
@@ -596,8 +624,6 @@ historical readers.
 | [Development](./docs/development) | Repeatable local and Preview testing workflows |
 | [Feature specifications](./docs/compose/spec) | Retained feature contracts and acceptance boundaries, including completed features |
 | [Decisions](./docs/decisions) | Design rationale, alternatives and amendments; read each status and successor link before applying an older decision |
-| [Open acceptance work](./docs/todos) | Outstanding verification that local tests have not established |
-| [Retained historical evidence](./docs/archive) | Evidence with explicit limitations, rather than current implementation instructions |
 
 A completed implementation does not make its contract obsolete. Older filenames
 may still own current behavior or shipped compatibility. Superseded ADRs retain
@@ -607,7 +633,8 @@ supersedes earlier pre-launch reset and reader-removal allowances.
 
 Remove obsolete task checklists and execution records once their useful
 requirements, rationale and verification evidence live with the current owner.
-Repair inbound links when removing or moving a document. Preserve unresolved
+`test:repo-docs` fails on a link, heading anchor or source reference that a
+removed or moved document leaves behind. Preserve unresolved
 acceptance gaps; a local test or build does not establish deployment or device
 acceptance.
 

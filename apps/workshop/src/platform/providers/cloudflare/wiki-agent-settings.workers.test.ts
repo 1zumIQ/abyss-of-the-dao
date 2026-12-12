@@ -27,7 +27,7 @@ function sqliteStorage() {
 
 it('keeps the WikiSummaryAgent\'s own rows under its own defaults and key prefix', async () => {
   const { database, storage } = sqliteStorage();
-  const settings = new WorkshopWikiAgentSettings({ storage } as never, {} as never);
+  const settings = new WorkshopWikiAgentSettings({ storage, waitUntil: () => undefined } as never, {} as never);
   await expect(settings.readAgentSettings()).resolves.toEqual({ agent: null, providers: [] });
 
   database.exec(`INSERT INTO providers (provider, access, api_key_secret)
@@ -46,7 +46,7 @@ it('keeps the WikiSummaryAgent\'s own rows under its own defaults and key prefix
 
 it('reports the deployed Wiki gateway when a stored provider row names an older route', async () => {
   const { database, storage } = sqliteStorage();
-  const settings = new WorkshopWikiAgentSettings({ storage } as never, {} as never);
+  const settings = new WorkshopWikiAgentSettings({ storage, waitUntil: () => undefined } as never, {} as never);
   database.exec(`INSERT INTO providers (provider, access, gateway) VALUES ('opus', 'ai-gateway-anthropic', 'old-route')`);
   database.exec(`INSERT INTO agent (id, provider, model, sdk_revision)
     VALUES (1, 'opus', 'claude-opus-5-5', 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8')`);

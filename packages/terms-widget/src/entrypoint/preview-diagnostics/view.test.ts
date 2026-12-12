@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { within } from '@testing-library/react';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import {
   createPreviewDiagnosticsState,
   readPreviewDiagnosticsEnvironment,
@@ -22,7 +23,58 @@ afterEach(() => {
   Reflect.deleteProperty(document, 'execCommand');
 });
 
+/** Runs `run` while the page has no body element, as during head parsing; restores it after. */
+async function withoutDocumentBody(run: (restore: () => void) => Promise<void>): Promise<void> {
+  const body = document.body;
+  body.remove();
+  const restore = (): void => {
+    if (!body.isConnected) document.documentElement.append(body);
+  };
+  try {
+    await run(restore);
+  } finally {
+    restore();
+  }
+}
+
 describe('preview diagnostics view', () => {
+  it('mounts once the parser inserts the page body', async () => {
+    const clock = createVirtualTimers();
+    await withoutDocumentBody(async (restore) => {
+      const mounting = mountPreviewDiagnosticsView({
+        targetWindow: window,
+        onRetry: vi.fn(),
+        onRefresh: vi.fn(),
+        timers: clock.port,
+      });
+      expect(clock.pending()).toBe(1);
+
+      restore();
+      mountedView = await mounting;
+    });
+
+    expect(document.body).toContainElement(mountedView!.bubble);
+    expect(clock.pending()).toBe(0);
+  });
+
+  it('gives up when the page body does not appear within 10 seconds', async () => {
+    const clock = createVirtualTimers();
+    await withoutDocumentBody(async () => {
+      const mounting = mountPreviewDiagnosticsView({
+        targetWindow: window,
+        onRetry: vi.fn(),
+        onRefresh: vi.fn(),
+        timers: clock.port,
+      });
+      const rejection = expect(mounting).rejects.toThrow('within 10000ms');
+
+      clock.advance(9_999);
+      expect(clock.pending()).toBe(1);
+      clock.advance(1);
+      await rejection;
+    });
+  });
+
   it('restores only finite numeric coordinates from storage', async () => {
     localStorage.setItem(
       '__daoyuan_term_widget_preview_diagnostics_position_v1__',

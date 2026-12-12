@@ -1,6 +1,5 @@
 import {
   encodeExternalAuthAttemptCreateResponse,
-  externalAuthAttemptCreateResponseCodec,
 } from '@daoyuan/auth/contracts';
 import {
   createExternalEmbedAuthAttempt,
@@ -35,6 +34,6 @@ export const POST = defineAuthRoute({
     );
     stage('response');
     const body = encodeExternalAuthAttemptCreateResponse(attempt);
-    return Response.json(externalAuthAttemptCreateResponseCodec.currentSchema.parse(body), { status: 201 });
+    return Response.json(body, { status: 201 });
   },
 });

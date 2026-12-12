@@ -6,9 +6,9 @@ import {
   verifyLegacyEntryContentRecord,
 } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
@@ -18,9 +18,6 @@ import {
 import { buildDymodArchive, rebuildSignedDymodArchive, decodeDymodArchiveVerificationContext, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
 import { requireSignedCompiledDymodContent, compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
-import {
-  dymodManifestCodec,
-} from '@daoyuan/domain/dymod/manifest-codec';
 import {
   type DymodManifestWire,
 } from '@daoyuan/domain/dymod/manifest-wire';
@@ -53,6 +50,7 @@ import type {
 export { PublicationArtifactInputError } from './artifact-input-error';
 import { PublicationArtifactInputError } from './artifact-input-error';
 
+const legacySubmissionVersionSchema = z.object({ schemaVersion: z.union([z.literal(1), z.literal(2)]) });
 const utf8Encoder = new TextEncoder();
 
 type PlannedPublicationAsset = Readonly<{
@@ -90,14 +88,6 @@ function sha256(bytes: Uint8Array | string): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-function sameHash(left: string, right: string): boolean {
-  try {
-    return timingSafeEqual(Buffer.from(left, 'hex'), Buffer.from(right, 'hex'));
-  } catch {
-    return false;
-  }
-}
-
 function matchesSourceMetadata(
   content: StoredSubmissionContentData,
   assetId: string,
@@ -111,7 +101,6 @@ function matchesSourceMetadata(
 function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
   buildPlan: FrozenPublicationPlan;
   submissionContent: StoredSubmissionContentData;
-  trustedCatalog: TrustedCatalogSnapshotDataV2;
   assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV1;
 }> {
@@ -127,26 +116,26 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     const trustedCatalog = input.trustedCatalog;
     const verificationContext = decodeDymodArchiveVerificationContext(
       input.verificationContext,
+      { freeze: true },
     );
     // The caller's planner builds this typed list from the validated planning
     // read. Checks below verify its binding to the frozen submission without
     // cloning each asset record through Zod.
     const assets = input.assets;
     const lineage = buildPlan.sourceLineage;
-    const approvalCatalog = trustedCatalogSnapshotCodec.decode(
-      buildPlan.approvalCatalog,
-    ).data;
+    const approvalCatalog = buildPlan.approvalCatalog.schemaVersion === 2
+      ? buildPlan.approvalCatalog.data
+      : trustedCatalogSnapshotCodec.decode(buildPlan.approvalCatalog).data;
     if (
       lineage.packageId !== submissionContent.package.id
       || lineage.version !== submissionContent.package.version
       || verificationContext.packageRecordId !== lineage.packageRecordId
       || verificationContext.publicBlobOrigin !== buildPlan.publicOrigin
-      || requireCanonicalJson(verificationContext.expectedPackage)
-        !== requireCanonicalJson(submissionContent.package)
+      || !canonicalJsonEquals(verificationContext.expectedPackage, submissionContent.package)
       || input.submissionContent.hash !== lineage.contentHash
-      || requireCanonicalJson(trustedCatalog) !== requireCanonicalJson(approvalCatalog)
-      || requireCanonicalJson(verificationContext.trustedCatalog)
-        !== requireCanonicalJson(trustedCatalog)
+      || (trustedCatalog !== approvalCatalog && !canonicalJsonEquals(trustedCatalog, approvalCatalog))
+      || (verificationContext.trustedCatalog !== trustedCatalog
+        && !canonicalJsonEquals(verificationContext.trustedCatalog, trustedCatalog))
     ) {
       throw new PublicationArtifactInputError();
     }
@@ -178,7 +167,6 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     return Object.freeze({
       buildPlan,
       submissionContent,
-      trustedCatalog,
       assets,
       verificationContext,
     });
@@ -226,7 +214,7 @@ export async function buildPublicationArtifact(
   // Profile v1 followed its frozen source envelope and profile v2 has one
   // output; profiles v3 and v4 emit their lowest representable Manifest.
   const manifestVersion = profile.schemaVersion === 1
-    ? z.object({ schemaVersion: z.union([z.literal(1), z.literal(2)]) })
+    ? legacySubmissionVersionSchema
       .parse(input.submissionContent.envelope).schemaVersion
     : profile.schemaVersion === 2 ? 2 : undefined;
   // Archive assembly needs only the file bytes, not the compiled entry objects.
@@ -247,21 +235,21 @@ export async function buildPublicationArtifact(
     )
     : await rebuildSignedDymodArchive({ manifest: sealed.signedManifest.manifest, files }, verificationOptions);
   const artifactBytes = built.sharedArtifactBytes;
-  const manifestBytes = utf8Encoder.encode(
-    requireCanonicalJson(dymodManifestCodec.decodeWire(built.manifest)),
-  );
-  if (!sameHash(sha256(artifactBytes), built.artifactSha256)
-    || (sealed !== undefined && (sealed.artifact.sha256 !== built.artifactSha256
-      || sealed.artifact.byteLength !== artifactBytes.byteLength
-      || sealed.signedManifest.sha256 !== sha256(manifestBytes)
-      || sealed.signedManifest.byteLength !== manifestBytes.byteLength))) {
+  const manifestBytes = utf8Encoder.encode(requireCanonicalJson(built.manifest));
+  const manifestSha256 = sha256(manifestBytes);
+  if (sealed !== undefined && (
+    sealed.artifact.sha256 !== built.artifactSha256
+    || sealed.artifact.byteLength !== artifactBytes.byteLength
+    || sealed.signedManifest.sha256 !== manifestSha256
+    || sealed.signedManifest.byteLength !== manifestBytes.byteLength
+  )) {
     throw new PublicationArtifactInputError();
   }
   return Object.freeze({
     artifactSha256: built.artifactSha256,
     artifactByteLength: artifactBytes.byteLength,
     manifest: built.manifest,
-    manifestSha256: sha256(manifestBytes),
+    manifestSha256,
     manifestByteLength: manifestBytes.byteLength,
     get artifactBytes() {
       return Uint8Array.from(artifactBytes);

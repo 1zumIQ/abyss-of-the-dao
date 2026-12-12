@@ -12,6 +12,10 @@ export type WorkshopDatabaseTransaction = Parameters<
   Parameters<WorkshopDatabase['transaction']>[0]
 >[0];
 
+export type WorkshopTransactionRunner<Transaction = WorkshopDatabaseTransaction> = <Result>(
+  operation: (transaction: Transaction) => Promise<Result>,
+) => Promise<Result>;
+
 export type WorkshopDatabaseSession = Readonly<{
   db: WorkshopDatabase;
   close: () => Promise<void>;
@@ -71,7 +75,7 @@ export function resolveWorkshopDatabaseEnvironment(
 ): WorkshopDatabaseEnvironment {
   try {
     return resolveWorkshopDeploymentEnvironment(environment);
-  } catch {
-    throw new WorkshopDatabaseConfigurationError('preview', 'WORKSHOP_DATABASE');
+  } catch (error) {
+    throw new WorkshopDatabaseConfigurationError('preview', 'WORKSHOP_DATABASE', { cause: error });
   }
 }

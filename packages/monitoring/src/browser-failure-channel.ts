@@ -1,3 +1,5 @@
+import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+
 /**
  * The delivery evidence for one captured failure: the destination accepted
  * it, refused it or the request failed (`rejected`), or no response arrived
@@ -47,6 +49,8 @@ export type BrowserFailureChannelOptions = Readonly<{
   isRecordedElsewhere?: (error: unknown) => boolean;
   /** Covers loading the consented SDK chunk, then confirming delivery. */
   reporterTimeoutMs?: number;
+  /** The clock of the reporter wait; tests pass virtual timers. */
+  timers?: TimerPort;
 }>;
 
 const DEFAULT_REPORTER_TIMEOUT_MS = 15_000;
@@ -61,6 +65,7 @@ export function createBrowserFailureChannel<Failure>(
   options: BrowserFailureChannelOptions = {},
 ): BrowserFailureChannel<Failure> {
   const reporterTimeoutMs = options.reporterTimeoutMs ?? DEFAULT_REPORTER_TIMEOUT_MS;
+  const timers = options.timers ?? systemTimers;
   const deliveries = new WeakMap<object, Promise<BrowserFailureDelivery>>();
   const reporterWaiters = new Set<() => void>();
   let reporter: BrowserFailureReporter<Failure> | undefined;
@@ -76,12 +81,12 @@ export function createBrowserFailureChannel<Failure>(
   const waitForReporter = (): Promise<boolean> => {
     if (reporter !== undefined) return Promise.resolve(true);
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
+      const timer = timers.setTimeout(() => {
         reporterWaiters.delete(notify);
         resolve(false);
       }, reporterTimeoutMs);
       const notify = () => {
-        clearTimeout(timer);
+        timers.clearTimeout(timer);
         resolve(true);
       };
       reporterWaiters.add(notify);

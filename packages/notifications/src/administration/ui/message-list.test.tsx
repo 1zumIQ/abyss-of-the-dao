@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   adminMessageListCodec,
@@ -9,6 +9,7 @@ import {
   retractNotificationsResultCodec,
   type AdminMessageList,
 } from '@daoyuan/notifications/contracts';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { ADMINISTRATION_TEST_API_PATH, administrationTestSession, AdministrationTestHost } from '../../../testing/administration-host';
 import { NotificationAdministrationPage } from './administration-page';
 import { messages } from './messages';
@@ -47,7 +48,7 @@ function serve(respond: (call: Call) => Response | Promise<Response> | undefined
 }
 
 function mount(searchParams = '?tab=personal') {
-  return render(<AdministrationTestHost searchParams={searchParams}><NotificationAdministrationPage /></AdministrationTestHost>);
+  return render(<AdministrationTestHost searchParams={searchParams} runner={test.runner}><NotificationAdministrationPage /></AdministrationTestHost>);
 }
 
 /** The cell of `row` under the column headed `column`. */
@@ -76,6 +77,16 @@ const detail = (call: Call) => (call.url.pathname.endsWith(approved.id)
 const lists = (calls: readonly Call[]) => calls.filter((call) => call.method === 'GET' && call.url.pathname.endsWith('/messages'));
 
 beforeEach(() => { administrationTestSession.key = 'admin-first-session'; });
+
+/** The search delays run on this virtual clock. */
+let test: TestRunner;
+beforeEach(() => { test = makeTestRunner(); });
+// Unmount first: work the tree starts on its way out still needs the runtime.
+afterEach(async () => {
+  cleanup();
+  await test.dispose();
+});
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('personal notifications', () => {
@@ -141,6 +152,8 @@ describe('personal notifications', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: chip(t('readColumn'), t('any')) }), { button: 0, ctrlKey: false });
     fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: t('readState.unread') }));
     fireEvent.change(screen.getByRole('searchbox', { name: t('searchPersonal') }), { target: { value: '@qingfeng' } });
+    // The search commits once typing pauses.
+    await act(() => test.advance('300 millis'));
     await waitFor(() => expect(Object.fromEntries(lists(calls).at(-1)!.url.searchParams))
       .toEqual({ sent: '7d', sender: review.key, read: 'unread', q: '@qingfeng' }));
     expect(screen.getByRole('button', { name: chip(t('senderColumn'), review.name) })).toBeVisible();

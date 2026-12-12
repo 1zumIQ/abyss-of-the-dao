@@ -8,7 +8,8 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
     },
@@ -16,7 +17,8 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
     },
@@ -26,7 +28,8 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -34,11 +37,11 @@
         "turbo.json",
         "tsconfig.json",
         "auth/cookie-flow.playwright.config.ts",
+        "$TURBO_ROOT$/packages/config/testing/playwright.ts",
         "auth/cookie-flow.acceptance.ts",
         "fixtures/cookie-auth-server.ts",
         "fixtures/cookie-auth-browser.ts",
         "fixtures/dpop-auth-repositories.ts",
-        "fixtures/cloud-browser-coverage.ts",
         "$TURBO_ROOT$/tsconfig.json"
       ],
       "outputs": []
@@ -52,7 +55,8 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -60,6 +64,7 @@
         "turbo.json",
         "tsconfig.json",
         "auth/dpop.playwright.config.ts",
+        "$TURBO_ROOT$/packages/config/testing/playwright.ts",
         "auth/embedded-consumer.acceptance.ts",
         "auth/http-host-consumer.acceptance.ts",
         "auth/workshop-login.acceptance.ts",
@@ -68,7 +73,8 @@
         "fixtures/cookie-auth-server.ts",
         "fixtures/dpop-browser-acceptance.ts",
         "fixtures/dpop-auth-repositories.ts",
-        "fixtures/cloud-browser-coverage.ts",
+        "fixtures/host-document.ts",
+        "fixtures/weekly-rankings.ts",
         "$TURBO_ROOT$/apps/workshop/tooling/testing/browser-fixtures/auth/**",
         "$TURBO_ROOT$/tsconfig.json"
       ],
@@ -82,7 +88,8 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -90,6 +97,7 @@
         "turbo.json",
         "tsconfig.json",
         "workshop-runtime.playwright.config.ts",
+        "$TURBO_ROOT$/packages/config/testing/playwright.ts",
         "cross-zone/workshop-runtime-upgrade.acceptance.ts",
         "cross-zone/workshop-tavern-viewport.acceptance.ts",
         "cross-zone/workshop-tavern-connection.acceptance.ts",
@@ -98,8 +106,24 @@
         "fixtures/workshop-historical-runtime.ts",
         "fixtures/workshop-viewport-server.ts",
         "fixtures/tavern-layout-contract.ts",
-        "fixtures/cloud-browser-coverage.ts",
         "$TURBO_ROOT$/apps/workshop/tooling/testing/e2e/workshop-viewport-fixture.tsx",
+        "$TURBO_ROOT$/tsconfig.json"
+      ],
+      "outputs": []
+    },
+    "test:wiki-interactions": {
+      "dependsOn": ["@daoyuan/wiki#build:cloudflare:compile"],
+      "env": ["CI", "DAOYUAN_CI_TOOLCHAIN", "NODE_ENV"],
+      "inputs": [
+        "package.json",
+        "tsconfig.json",
+        "**/*.spec.ts",
+        "fixtures/**",
+        "android/modal-display-analysis.ts",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
+        "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/tsconfig.json"
       ],
       "outputs": []
@@ -122,7 +146,32 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
+        "DAOYUAN_E2E_LOCAL_WORKSHOP",
         "NODE_ENV"
+      ],
+      "passThroughEnv": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "CONSUMER_SUBJECT_HMAC_SECRET",
+        "DAOYUAN_AUTH_ORIGIN",
+        "DAOYUAN_AUTH_SESSION_SECRET",
+        "DAOYUAN_DISCORD_CLIENT_ID",
+        "DAOYUAN_DISCORD_CLIENT_SECRET",
+        "DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING",
+        "DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING",
+        "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
+        "DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET",
+        "DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN",
+        "DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY",
+        "DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID",
+        "DAOYUAN_WORKSHOP_R2_ACCOUNT_ID",
+        "DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY",
+        "KV_REST_API_TOKEN",
+        "KV_REST_API_URL",
+        "PUBLIC_SITE_ORIGIN",
+        "STORAGE_PREVIEW_DATABASE_URL"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -131,9 +180,10 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "!turbo.json",
-        "!android/**",
+        "!android/modal-display-runner.ts",
         "!**/*.acceptance.ts",
         "!**/*.playwright.config.ts",
         "$TURBO_ROOT$/apps/*/.env",
@@ -143,7 +193,14 @@
         "$TURBO_ROOT$/apps/*/.env.cloudflare.preview",
         "$TURBO_ROOT$/apps/workshop/.env.cloudflare.development",
         "$TURBO_ROOT$/apps/*/.dev.vars*",
+        "$TURBO_ROOT$/apps/workshop/tooling/testing/browser-fixtures/cloudflare-preview/{run-preview,fixture-contract}.ts",
+        "$TURBO_ROOT$/apps/workshop/tooling/testing/http/**",
+        "!$TURBO_ROOT$/apps/workshop/tooling/testing/http/**/*.test.*",
         "$TURBO_ROOT$/patches/**",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/turbo.json"

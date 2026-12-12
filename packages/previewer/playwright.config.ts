@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
+import { fixtureDefaults } from '@daoyuan/config/testing/playwright';
 
 export default defineConfig({
+  ...fixtureDefaults,
   testDir: './e2e',
   outputDir: '/tmp/daoyuan-previewer-playwright-results',
   timeout: 30_000,

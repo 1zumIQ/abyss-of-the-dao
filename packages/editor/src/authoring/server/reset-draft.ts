@@ -27,18 +27,10 @@ export async function resetWorkshopDraftToRelease(
 ) {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   const { draftId, packageRecordId, expectedRevision, expectedReleaseId } = command.data;
-  // Preserve the common package -> usage -> workflow -> draft -> object lock order.
-  const preliminary = await transaction.select({
-    assetId: workshopDraftPrivateImageReferences.assetId,
-    privateObjectId: workshopDraftPrivateImageReferences.privateObjectId,
-    ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
-  }).from(workshopDraftPrivateImageReferences).innerJoin(workshopPrivateImageObjects,
-    eq(workshopPrivateImageObjects.privateObjectId, workshopDraftPrivateImageReferences.privateObjectId),
-  ).where(eq(workshopDraftPrivateImageReferences.draftId, draftId));
   const cleanupOutboxIds: string[] = [];
+  // Removing references changes no billed bytes: GC releases them after deletion.
   const result = await applyDraftUpdate(transaction, {
     actor, draftId, expectedRevision,
-    requiredPrivateUsageProfileIds: preliminary.map(row => row.ownerProfileId),
   }, async ({ transaction: readTransaction, lockedDraft }) => {
     if (lockedDraft.packageRecordId !== packageRecordId) return { ok: false, code: 'DRAFT_NOT_FOUND' };
     const [lineage] = await readTransaction.select({
@@ -71,12 +63,6 @@ export async function resetWorkshopDraftToRelease(
     });
     if (!restored) return { ok: false, code: 'PACKAGE_RELEASE_DATA_INVALID' };
 
-    const objectIds = [...new Set(preliminary.map(row => row.privateObjectId))].sort();
-    const objects = objectIds.length === 0 ? [] : await readTransaction.select({
-      privateObjectId: workshopPrivateImageObjects.privateObjectId,
-      ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
-    }).from(workshopPrivateImageObjects).where(inArray(workshopPrivateImageObjects.privateObjectId, objectIds))
-      .orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
     const references = await readTransaction.select({
       assetId: workshopDraftPrivateImageReferences.assetId,
       privateObjectId: workshopDraftPrivateImageReferences.privateObjectId,
@@ -84,18 +70,17 @@ export async function resetWorkshopDraftToRelease(
       eq(workshopDraftPrivateImageReferences.draftId, draftId),
       eq(workshopDraftPrivateImageReferences.packageRecordId, packageRecordId),
     )).orderBy(asc(workshopDraftPrivateImageReferences.assetId)).for('update');
-    const expectedReferences = new Map(preliminary.map(ref => [ref.assetId, ref]));
-    const lockedOwners = new Map(objects.map(object => [object.privateObjectId, object.ownerProfileId]));
+    const objectIds = [...new Set(references.map(ref => ref.privateObjectId))].sort();
+    if (objectIds.length > 0) {
+      await readTransaction.select({ privateObjectId: workshopPrivateImageObjects.privateObjectId })
+        .from(workshopPrivateImageObjects).where(inArray(workshopPrivateImageObjects.privateObjectId, objectIds))
+        .orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
+    }
     const privateAssets = new Map(Object.entries(lockedDraft.draft.assets).flatMap(([assetId, asset]) => (
       asset.source.kind === 'draft_private' ? [[assetId.slice('asset_'.length), asset.source.privateObjectId] as const] : []
     )));
-    if (references.length !== expectedReferences.size || references.length !== privateAssets.size
-      || references.some(ref => {
-        const before = expectedReferences.get(ref.assetId);
-        return !before || ref.privateObjectId !== before.privateObjectId
-          || lockedOwners.get(ref.privateObjectId) !== before.ownerProfileId
-          || privateAssets.get(ref.assetId) !== ref.privateObjectId;
-      })) {
+    if (references.length !== privateAssets.size
+      || references.some(ref => privateAssets.get(ref.assetId) !== ref.privateObjectId)) {
       return { ok: false, code: 'DRAFT_DATA_INVALID' };
     }
 

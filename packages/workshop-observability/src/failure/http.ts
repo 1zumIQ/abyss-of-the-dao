@@ -4,13 +4,25 @@ import type {
   WorkshopFailureSubsystem,
 } from './contract';
 import { sanitizedWorkshopFailureSchema } from './contract';
-import { readWorkshopFailureId, WORKSHOP_FAILURE_ID_HEADER } from './support';
+import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
+
+import { recordedWorkshopFailureId } from './sanitizer';
+import { readWorkshopFailureId } from './support';
 
 /** A completed HTTP rejection crossing a use-case boundary before any work begins. */
 export class WorkshopHttpRejection extends Error {
   constructor(readonly response: Response, options?: ErrorOptions) {
     super('Workshop request was rejected before the operation', options);
     this.name = 'WorkshopHttpRejection';
+  }
+}
+
+/** Whether a thrown value is a completed rejection; a value whose prototype lookup throws is not. */
+export function isWorkshopHttpRejection(error: unknown): error is WorkshopHttpRejection {
+  try {
+    return error instanceof WorkshopHttpRejection;
+  } catch {
+    return false;
   }
 }
 
@@ -47,7 +59,7 @@ export function reportWorkshopHttpFailure(
   outcome: WorkshopHttpFailureOutcome,
   request?: Request,
 ): Response {
-  if (error instanceof WorkshopHttpRejection) return error.response;
+  if (isWorkshopHttpRejection(error)) return error.response;
   try {
     const method = sanitizedWorkshopFailureSchema.shape.method.safeParse(request?.method);
     const result = reporter(error, {
@@ -64,9 +76,11 @@ export function reportWorkshopHttpFailure(
         : { errorProjection: outcome.errorProjection }),
     }, request);
     const reported = sanitizedWorkshopFailureSchema.safeParse(result);
-    if (reported.success) {
+    // An error an inner owner already logged keeps that record's ID.
+    const failureId = reported.success ? reported.data.failureId : recordedWorkshopFailureId(error);
+    if (failureId !== null) {
       const headers = new Headers(outcome.response.headers);
-      headers.set(WORKSHOP_FAILURE_ID_HEADER, reported.data.failureId);
+      setFailureIdHeaders(headers, failureId, { legacyWorkshop: true });
       if (readWorkshopFailureId(headers) !== null) {
         return new Response(outcome.response.body, {
           status: outcome.response.status,
@@ -75,8 +89,7 @@ export function reportWorkshopHttpFailure(
         });
       }
     }
-  } catch {
-    // Reporter dependencies are user-provided seams and remain best-effort.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The reporter callback is the channel this failure would go through; when it throws, the mapped response still goes out, only without a failure ID header.
+  } catch {}
   return outcome.response;
 }

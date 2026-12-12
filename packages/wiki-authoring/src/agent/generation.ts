@@ -1,6 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import { z } from 'zod';
+
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   agentBudgetExhausted,
@@ -261,6 +265,19 @@ export type WikiGenerationStartRuntime = Readonly<{
 /** How often a start asks for a lane's Workflow before it records the lane as not started. */
 const LANE_START_ATTEMPTS = 3;
 
+/** One lane start under its retry budget: the stable instance ID makes a repeated start safe. */
+const startLaneWithinBudget = Effect.fn('wiki-authoring.start_lane')(function* (
+  input: WikiGenerationWorkflowInput,
+  settings: AgentSettings | null,
+  runtime: Pick<WikiGenerationStartRuntime, 'startLane'>,
+) {
+  return yield* Effect.tryPromise({
+    try: () => runtime.startLane(input, settings),
+    // The last start's failure is reported as raised.
+    catch: (cause) => cause,
+  }).pipe(Effect.retry(Schedule.recurs(LANE_START_ATTEMPTS - 1)));
+});
+
 /** Tries the stable instance ID through its configured startup retry budget. */
 export async function dispatchWikiGenerationLane(
   input: WikiGenerationWorkflowInput,
@@ -268,16 +285,12 @@ export async function dispatchWikiGenerationLane(
   runtime: Pick<WikiGenerationStartRuntime, 'startLane' | 'reportStartFailure'>,
 ): Promise<string | null> {
   const { runId, lane } = input;
-  let failure: unknown;
-  for (let attempt = 1; attempt <= LANE_START_ATTEMPTS; attempt += 1) {
-    try {
-      return await runtime.startLane(input, settings);
-    } catch (error) {
-      failure = error;
-    }
+  try {
+    return await runPromise(startLaneWithinBudget(input, settings, runtime));
+  } catch (failure) {
+    runtime.reportStartFailure(failure, { runId, lane });
+    return null;
   }
-  runtime.reportStartFailure(failure, { runId, lane });
-  return null;
 }
 
 export function withWikiGenerationLaneFailures(
@@ -563,7 +576,7 @@ export type WikiGenerationLaneRuntime = Readonly<{
   failPending(input: Readonly<{ runId: string; lane: number; reason: string }>): Promise<unknown>;
   /** Releases the Agent, its workspace and its sandbox. */
   release(): Promise<void>;
-  reportWarning(error: unknown, phase: 'model_usage' | 'release' | 'conversation_budget'): void;
+  reportWarning(error: unknown, phase: 'model_usage' | 'release' | 'conversation_budget' | 'record_interruption'): void;
   now(): number;
 }>;
 
@@ -630,9 +643,15 @@ export type WikiGenerationLaneInterruption = Readonly<{
   finishedAt: number;
 }>;
 
-/** A lane's Workflow input is not one this version reads; retrying cannot change that. */
+/**
+ * A lane's Workflow input is not one this version reads; retrying cannot
+ * change that. Its tag and reason name the run's failure record; the
+ * decoder's issues are its cause.
+ */
 export class WikiGenerationInputError extends Error {
   override readonly name = 'WikiGenerationInputError';
+  readonly _tag = 'WikiGenerationInputError';
+  readonly reason = 'input_invalid';
 }
 
 const POLICIES = {
@@ -702,7 +721,9 @@ export async function runWikiGenerationLane(
   runtime: WikiGenerationLaneRuntime,
 ): Promise<WikiGenerationLaneResult> {
   const decoded = wikiGenerationWorkflowInputCodec.safeDecode(payload);
-  if (!decoded.success) throw new WikiGenerationInputError('Wiki generation Workflow input is invalid');
+  if (!decoded.success) {
+    throw new WikiGenerationInputError('Wiki generation Workflow input is invalid', { cause: decoded.error });
+  }
   const input = decoded.data.data;
   const identity = { runId: input.runId, lane: input.lane, packageId: input.packageId, version: input.version };
   const release = { packageId: input.packageId, version: input.version };
@@ -1039,8 +1060,10 @@ export async function runWikiGenerationLane(
         await runtime.failPending({ runId: input.runId, lane: input.lane, reason: 'interrupted' });
         return null;
       });
-    } catch {
-      // The original failure is what the Workflow reports.
+    } catch (recordError) {
+      // The original failure is what the Workflow reports; the lane's entries
+      // stay pending for the scheduled reconciliation, which operators see here.
+      runtime.reportWarning(recordError, 'record_interruption');
     }
     // Turns the lane already ran were billed whether or not it completes.
     const spent = await step.do('read usage after interruption', POLICIES.persistence, async () => (

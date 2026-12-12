@@ -15,6 +15,7 @@ import {
   workshopDymodManifestPayloadSchemaV3,
   workshopDymodManifestPayloadSchemaV4,
 } from '@daoyuan/domain/dymod/contracts';
+import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import { workshopNormalizedImageMediaTypeSchema } from '@daoyuan/domain/normalized-image';
 
 import {
@@ -41,9 +42,7 @@ export const newPackageLocalNameSchema = z.string()
   .max(WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH)
   .regex(WORKSHOP_PACKAGE_LOCAL_NAME_PATTERN);
 
-export const packageVersionSchema = z.string()
-  .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
-  .refine((value) => semver.valid(value) === value, 'Expected a canonical release SemVer');
+export const packageVersionSchema = workshopDymodVersionSchemaV1;
 
 export const semverRangeSchema = z.string().min(1).refine(
   (value) => semver.validRange(value) !== null,
@@ -146,5 +145,10 @@ export const dymodManifestSchemaV4 = z.strictObject({ schemaVersion: z.literal(4
 export type DymodManifestV4 = z.infer<typeof dymodManifestSchemaV4>;
 export type ManifestPayloadV4 = z.infer<typeof workshopDymodManifestPayloadSchemaV4>;
 
-export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3, dymodManifestSchemaV4]);
+export const dymodManifestWireSchema = z.discriminatedUnion('schemaVersion', [
+  dymodManifestSchemaV1,
+  dymodManifestSchemaV2,
+  dymodManifestSchemaV3,
+  dymodManifestSchemaV4,
+]);
 export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;

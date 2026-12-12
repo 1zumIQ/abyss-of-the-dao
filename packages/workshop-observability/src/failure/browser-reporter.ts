@@ -1,3 +1,4 @@
+import { readRenderDigest } from '@daoyuan/monitoring/failure-reference';
 import {
   createBrowserFailureChannel,
   type BrowserFailureReporter,
@@ -27,13 +28,17 @@ type WorkshopClientWatermarkReporter = (watermark: SanitizedWorkshopFailure) => 
 /** `recorded`: a server-rendered failure the server reported instead of the browser. */
 type WorkshopClientFailureUpload = BrowserFailureUpload;
 
-/** Failures with a server digest were already reported by the server. */
+/** A server-rendered failure's record holds its render digest; the browser sends no second event. */
 const failureChannel = createBrowserFailureChannel<SanitizedWorkshopFailure>({
-  isRecordedElsewhere: (error) => error instanceof Error && hasServerDigest(error),
+  isRecordedElsewhere: (error) => readRenderDigest(error) !== null,
 });
 // Explicit capture projections share delivery with their local wrapper, including
 // a later send-now action. Causes alone do not establish this relationship.
 const capturedErrors = new WeakMap<object, Error>();
+// Errors a reporting rule chose to report. Only these can be sent on request:
+// a failure its owner deliberately leaves unreported, such as a 4xx rejection,
+// never reaches the remote reporter, even with diagnostics on.
+const reportedErrors = new WeakSet<object>();
 let watermarkReporter: WorkshopClientWatermarkReporter | undefined;
 
 export function setWorkshopClientRemoteReporter(
@@ -59,16 +64,16 @@ type WorkshopClientWatermarkContext = Readonly<{
   counters: Readonly<Record<string, number>>;
 }>;
 
-function hasServerDigest(error: Error): boolean {
+export type WorkshopClientFailureContext = Omit<WorkshopFailureContext, 'boundary' | 'level'>;
+
+/** A value whose prototype lookup throws (a hostile Proxy) is not an Error. */
+function isError(value: unknown): value is Error {
   try {
-    const digest: unknown = Reflect.get(error, 'digest');
-    return typeof digest === 'string' && digest.length > 0;
+    return value instanceof Error;
   } catch {
     return false;
   }
 }
-
-type WorkshopClientFailureContext = Omit<WorkshopFailureContext, 'boundary' | 'level'>;
 
 function capturedErrorFor(error: unknown): unknown {
   return typeof error === 'object' && error !== null ? capturedErrors.get(error) ?? error : error;
@@ -83,8 +88,9 @@ export function reportWorkshopClientFailure(
   options: WorkshopClientFailureReportOptions = {},
 ): string | null {
   const localFailureId = reportCaughtWorkshopBrowserFailure(error, context, options.logToConsole !== false);
+  if (typeof error === 'object' && error !== null) reportedErrors.add(error);
   const capturedError = capturedErrorFor(options.capture ?? error);
-  if (typeof error === 'object' && error !== null && capturedError instanceof Error && capturedError !== error) {
+  if (typeof error === 'object' && error !== null && capturedError !== error && isError(capturedError)) {
     capturedErrors.set(error, capturedError);
   }
   void failureChannel.capture(
@@ -123,6 +129,55 @@ export function sendWorkshopClientFailure(
 }
 
 /**
+ * The reference a failure surface shows and the send that uploads it: the
+ * upload carries the same diagnostic ID, which is the server failure ID when
+ * the context supplies one. `upload` is null until `reportWorkshopClientFailure`
+ * has reported the error, so a failure its owner leaves unreported stays
+ * copy-only, and for a server-rendered failure, which the server recorded.
+ */
+export type WorkshopClientFailureHandle = Readonly<{
+  failureId: string | null;
+  /** When the surface first described this failure, in epoch milliseconds. */
+  occurredAt: number;
+  upload: (() => Promise<WorkshopClientFailureUpload>) | null;
+}>;
+
+type ReportedFailureHandle = WorkshopClientFailureHandle & Readonly<{
+  upload: () => Promise<WorkshopClientFailureUpload>;
+}>;
+
+const failureHandles = new WeakMap<object, Readonly<{
+  reported: ReportedFailureHandle;
+  unreported: WorkshopClientFailureHandle;
+}>>();
+
+/**
+ * One handle per error, so a surface that re-derives its details on every
+ * render keeps one diagnostic ID, time and upload identity for the failure.
+ * Nothing is sent until `upload` runs under the user's consent.
+ */
+export function workshopClientFailureHandle(
+  error: unknown,
+  context: WorkshopClientFailureContext,
+): WorkshopClientFailureHandle {
+  if (typeof error !== 'object' || error === null) {
+    return { failureId: reportCaughtWorkshopBrowserFailure(error, context, false), occurredAt: Date.now(), upload: null };
+  }
+  let handles = failureHandles.get(error);
+  if (handles === undefined) {
+    const reported: ReportedFailureHandle = {
+      failureId: reportCaughtWorkshopBrowserFailure(error, context, false),
+      occurredAt: Date.now(),
+      upload: () => sendWorkshopClientFailure(error, context),
+    };
+    handles = { reported, unreported: { ...reported, upload: null } };
+    failureHandles.set(error, handles);
+  }
+  // A server-rendered failure is already recorded under its render digest.
+  return reportedErrors.has(error) && readRenderDigest(error) === null ? handles.reported : handles.unreported;
+}
+
+/**
  * Reports that a check is close to a client profile limit. This is a warning
  * fact about capacity, not a failure: it carries only the owner-provided
  * operation label and safe integer counters, so no user content can travel.
@@ -149,7 +204,6 @@ export function reportWorkshopClientWatermark(
     });
     if (!watermark.success) return;
     watermarkReporter?.(watermark.data);
-  } catch {
-    // A water level is diagnostics; it must never break the preview.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A capacity watermark is a warning about the reporter's own inputs; a failure to send it has no channel left and must never break the preview.
+  } catch {}
 }

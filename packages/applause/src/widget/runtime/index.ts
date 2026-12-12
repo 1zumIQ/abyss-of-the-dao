@@ -1,3 +1,4 @@
+import { windowTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { applauseWidgetText } from '../messages';
 import type {
   ApplauseVersionKey as VersionKey,
@@ -141,6 +142,8 @@ type SurfaceRuntimeWindow = Window & {
 export function installApplauseSurfaceRuntime(
   surfaceWindow: Window,
   appOrigin: string = DEFAULT_APPLAUSE_APP_ORIGIN,
+  /** The runtime's timers; tests pass virtual ones. Defaults to the page window's. */
+  timers?: TimerPort,
 ): ApplauseSurfaceRuntimeHost {
   const normalizedOrigin = normalizeHttpOrigin(appOrigin)
     ?? DEFAULT_APPLAUSE_APP_ORIGIN;
@@ -155,7 +158,7 @@ export function installApplauseSurfaceRuntime(
 
   const host: ApplauseSurfaceRuntimeHost = {
     appOrigin: normalizedOrigin,
-    runtime: new ApplauseSurfaceRuntime(normalizedOrigin, surfaceWindow),
+    runtime: new ApplauseSurfaceRuntime(normalizedOrigin, surfaceWindow, timers),
   };
   Object.defineProperty(runtimeWindow, SURFACE_RUNTIME_KEY, {
     configurable: true,
@@ -192,14 +195,24 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private pending?: PendingApplauseGesture;
   private preparation?: Preparation;
   private passiveRetryAt = 0;
-  private readyTimer?: number;
+  /** The page window's own timers: the runtime lives in that window, and loads no Effect. */
+  private readonly timers: TimerPort;
+  /**
+   * Timers for the shared regional probe, only when a caller chose them. By
+   * default the probe keeps the timers of the window that owns it.
+   */
+  private readonly probeTimers: TimerPort | undefined;
+  private readyTimer: TimerHandle | undefined;
   private restoreFocusTo?: DaoyuanApplauseElementPort;
   private state: ApplauseRuntimeState = 'idle';
 
   constructor(
     readonly appOrigin: string,
     private readonly surfaceWindow: Window,
+    timers?: TimerPort,
   ) {
+    this.timers = timers ?? windowTimers(surfaceWindow);
+    this.probeTimers = timers;
     this.surfaceDocument = surfaceWindow.document;
   }
 
@@ -270,7 +283,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       return;
     }
 
-    this.pending = new PendingApplauseGesture(intent);
+    this.pending = new PendingApplauseGesture(intent, () => this.timers.now());
     element.dataset.holdState = 'arming';
     this.prepare('active');
   }
@@ -327,7 +340,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     const cached = readCachedRegionalAvailability(this.surfaceWindow, this.appOrigin);
     if (mode === 'passive') {
       if (cached && cached.state !== 'available') return;
-      if (now() < this.passiveRetryAt) return;
+      if (this.timers.now() < this.passiveRetryAt) return;
     }
     const inFlight = this.preparation;
     const attempt = inFlight ?? { mode };
@@ -344,7 +357,8 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       this.startReadyDeadline();
     }
     if (inFlight) return;
-    void probeRegionalAvailability(this.surfaceWindow, this.appOrigin).then((state) => {
+    const probeOptions = this.probeTimers === undefined ? {} : { timers: this.probeTimers };
+    void probeRegionalAvailability(this.surfaceWindow, this.appOrigin, probeOptions).then((state) => {
       if (this.preparation !== attempt) return;
       if (!this.hasEligibleElement() || (attempt.mode === 'passive' && state !== 'available')) {
         this.teardownFrame();
@@ -430,7 +444,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
 
   private startReadyDeadline(): void {
     this.clearReadyTimer();
-    this.readyTimer = this.surfaceWindow.setTimeout(() => {
+    this.readyTimer = this.timers.setTimeout(() => {
       // Browsers fire `load` for network, CSP and error pages too, so this is
       // a raw fact, not proof that the applause page arrived.
       this.failRuntime('ready-timeout', 'The applause frame connection timed out.', true, {
@@ -537,6 +551,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private hideSurface(): void {
     try {
       this.host?.hidePopover();
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- hidePopover throws for a host that is disconnected or no longer a popover, and such a host is already not showing.
     } catch {
       // A hidden manual popover is already in the requested state.
     }
@@ -649,7 +664,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     evidence?: ApplauseErrorEvidence,
   ): void {
     const passive = this.preparation?.mode === 'passive';
-    this.passiveRetryAt = now() + PASSIVE_FAILURE_COOLDOWN_MS;
+    this.passiveRetryAt = this.timers.now() + PASSIVE_FAILURE_COOLDOWN_MS;
     this.releaseActive(false);
     this.teardownFrame();
     if (passive) {
@@ -728,7 +743,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
 
   private clearReadyTimer(): void {
     if (this.readyTimer === undefined) return;
-    this.surfaceWindow.clearTimeout(this.readyTimer);
+    this.timers.clearTimeout(this.readyTimer);
     this.readyTimer = undefined;
   }
 
@@ -899,8 +914,4 @@ function describeApplauseMessageEnvelope(value: unknown): {
   return data
     ? { messageVersion: envelopeLabel(record.schemaVersion), messageType: envelopeLabel(data.type) }
     : { messageVersion: envelopeLabel(record.version), messageType: envelopeLabel(record.type) };
-}
-
-function now(): number {
-  return typeof performance === 'undefined' ? Date.now() : performance.now();
 }

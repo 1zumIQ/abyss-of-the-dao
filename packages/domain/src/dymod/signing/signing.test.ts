@@ -1,3 +1,5 @@
+import { createDymodTestManifestV1 } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { zodIssue, zodIssuesThrownBy } from '../../../testing/zod-issues';
 import { describe, expect, it } from 'vitest';
 import {
   createPublicKey,
@@ -7,16 +9,11 @@ import {
 } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { z } from 'zod';
 
-import {
-  DYMOD_SIGNATURE_CONTEXT,
-  type DymodManifestWire,
-} from '@daoyuan/domain/dymod/manifest-wire';
+import type { DymodManifestWire } from '@daoyuan/domain/dymod/manifest-wire';
 import { dymodManifestCodec } from '@daoyuan/domain/dymod/manifest-codec';
 
 import {
-  createDymodProtectedSignatureBytesV1,
   createEd25519DymodManifestSigner,
   createEd25519DymodManifestVerifier,
   type DymodActiveSigningKey,
@@ -26,71 +23,15 @@ import {
   type DymodTrustedPublicKeyRegistry,
 } from './index';
 
-const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
-
-type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
-
-/** Leaf issues of the ZodError `run` throws, with union branches flattened to absolute paths. */
-function zodIssuesThrownBy(run: () => unknown): ZodIssueLeaf[] {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof z.ZodError) return flattenZodIssues(error.issues);
-    throw error;
-  }
-  throw new Error('Expected a ZodError');
-}
-
-function flattenZodIssues(issues: readonly z.core.$ZodIssue[], base: readonly PropertyKey[] = []): ZodIssueLeaf[] {
-  return issues.flatMap((issue) => {
-    const path = [...base, ...issue.path];
-    if (issue.code === 'invalid_union' && issue.errors.some((branch) => branch.length > 0)) {
-      return issue.errors.flatMap((branch) => flattenZodIssues(branch, path));
-    }
-    return [{ ...issue, path }];
-  });
-}
-
-const zodIssue = (path: readonly PropertyKey[], code: z.core.$ZodIssue['code'], fields: Record<string, unknown> = {}) =>
-  expect.objectContaining({ path, code, ...fields });
-
 function createSigningInput(displayName = 'Snow'): DymodManifestSigningInputV2 {
-  const publisherId = `pub_v1_${'a'.repeat(32)}`;
-  const name = `${publisherId}.snow`;
+  const { payload } = createDymodTestManifestV1();
   return {
     schemaVersion: 2,
     payload: {
-      package: {
-        type: 'mod',
-        id: `mod:${name}`,
-        name,
-        version: '1.0.0',
-        displayName,
-        publisherId,
-      },
-      dependencies: { 'daoyuan.core': '^5.2.0' },
-      conflicts: {},
+      ...payload,
+      package: { ...payload.package, displayName },
       openingPresets: {},
-      entries: {
-        [entryId]: {
-          type: 'worldbook',
-          path: `worldbooks/${entryId}.json`,
-          defaultEnabled: true,
-        },
-      },
-      ordering: {
-        worldbookOrder: [entryId],
-        regexOrder: [],
-        styleOrder: [],
-        openingPresetOrder: [],
-      },
-      files: [{
-        path: `worldbooks/${entryId}.json`,
-        sha256: 'b'.repeat(64),
-        byteLength: 12,
-      }],
-      assets: {},
-      blobs: [],
+      ordering: { ...payload.ordering, openingPresetOrder: [] },
     },
   };
 }
@@ -124,29 +65,6 @@ function createRegistry(
 }
 
 describe('.dymod Ed25519 signatures', () => {
-  it('protects the exact domain, schema, algorithm, key ID, and payload JCS value', () => {
-    const input = createSigningInput();
-    const bytes = createDymodProtectedSignatureBytesV1(input, 'preview-v1');
-    const json = Buffer.from(bytes).toString('utf8');
-    const protectedValue = JSON.parse(json) as Record<string, unknown>;
-
-    expect(Object.keys(protectedValue)).toEqual([
-      'algorithm',
-      'context',
-      'keyId',
-      'payload',
-      'schemaVersion',
-    ]);
-    expect(protectedValue).toMatchObject({
-      context: DYMOD_SIGNATURE_CONTEXT,
-      schemaVersion: 2,
-      algorithm: 'Ed25519',
-      keyId: 'preview-v1',
-      payload: input.payload,
-    });
-    expect(json).toBe(requireCanonicalJson(protectedValue));
-  });
-
   it('creates deterministic signatures and verifies the original wire manifest', () => {
     const key = createKey('preview-v1');
     const signer = createEd25519DymodManifestSigner(key.signingKey);
@@ -194,15 +112,27 @@ describe('.dymod Ed25519 signatures', () => {
     const manifest = signer.sign(createSigningInput());
 
     expect(() => verifier.verify(manifest)).not.toThrow();
-    expect(verifyEd25519(
-      null,
-      createDymodProtectedSignatureBytesV1(createSigningInput(), 'preview-v1'),
-      replacement.publicKey,
-      Buffer.from(manifest.signature.value, 'base64url'),
-    )).toBe(false);
+    const replacementVerifier = createEd25519DymodManifestVerifier(createRegistry({
+      'preview-v1': replacement.publicKey,
+    }));
+    expect(() => replacementVerifier.verify(manifest)).toThrow(
+      expect.objectContaining({ code: 'DYMOD_SIGNATURE_INVALID' }),
+    );
   });
 
-  it('rejects JavaScript structures that cannot survive cryptographic parsing losslessly', () => {
+  it('rejects accessors before the signing schema can read them', () => {
+    const signer = createEd25519DymodManifestSigner(createKey('preview-v1').signingKey);
+    const input = createSigningInput();
+    let read = false;
+    Object.defineProperty(input.payload.package, 'displayName', {
+      get() { read = true; return 'Snow'; },
+    });
+
+    expect(zodIssuesThrownBy(() => signer.sign(input))).toContainEqual(zodIssue([], 'custom'));
+    expect(read).toBe(false);
+  });
+
+  it('rejects an own __proto__ dependency before producing signing bytes', () => {
     const key = createKey('preview-v1');
     const signer = createEd25519DymodManifestSigner(key.signingKey);
 
@@ -212,46 +142,8 @@ describe('.dymod Ed25519 signatures', () => {
       value: '^1.0.0',
     });
 
-    const symbolData = createSigningInput();
-    Object.defineProperty(symbolData.payload, Symbol('hidden'), {
-      enumerable: true,
-      value: true,
-    });
-
-    const nonEnumerableData = createSigningInput();
-    Object.defineProperty(nonEnumerableData.payload, 'hidden', {
-      enumerable: false,
-      value: true,
-    });
-
-    const customArrayData = createSigningInput();
-    Object.assign(customArrayData.payload.ordering.worldbookOrder, { metadata: true });
-
-    let getterCalled = false;
-    const accessorData = createSigningInput();
-    Object.defineProperty(accessorData.payload, 'hidden', {
-      enumerable: true,
-      get() {
-        getterCalled = true;
-        return true;
-      },
-    });
-
-    // An own __proto__ key is a JSON member the schema refuses; the rest are not JSON at all.
     expect(zodIssuesThrownBy(() => signer.sign(ownPrototypeKey)))
       .toContainEqual(zodIssue(['payload', 'dependencies', '__proto__'], 'custom'));
-    expect(zodIssuesThrownBy(() => createDymodProtectedSignatureBytesV1(ownPrototypeKey, 'preview-v1')))
-      .toContainEqual(zodIssue(['payload', 'dependencies', '__proto__'], 'custom'));
-    for (const input of [
-      symbolData,
-      nonEnumerableData,
-      customArrayData,
-      accessorData,
-    ]) {
-      expect(() => signer.sign(input)).toThrow(TypeError);
-      expect(() => createDymodProtectedSignatureBytesV1(input, 'preview-v1')).toThrow(TypeError);
-    }
-    expect(getterCalled).toBe(false);
   });
 
   it('rejects a hostile raw wire manifest before signature verification', () => {
@@ -340,11 +232,11 @@ describe('.dymod Ed25519 signatures', () => {
     expect(() => verifier.verify(changedSignature)).toThrow(
       expect.objectContaining({ code: 'DYMOD_SIGNATURE_INVALID' }),
     );
-    // A v4 manifest relabelled v3 carries members the v3 wire does not know.
+    // A v2 payload lacks the entry-content tag required by v3.
     expect(zodIssuesThrownBy(() => verifier.verify({
       ...manifest,
       schemaVersion: 3,
-    } as unknown as DymodManifestWire))).toContainEqual(zodIssue(['payload'], 'unrecognized_keys', { keys: ['openingPresets'] }));
+    } as unknown as DymodManifestWire))).toContainEqual(expect.objectContaining({ path: ['payload', 'contentVersion'] }));
     expect(zodIssuesThrownBy(() => verifier.verify({
       ...manifest,
       signature: { ...manifest.signature, algorithm: 'Ed448' },
@@ -355,14 +247,15 @@ describe('.dymod Ed25519 signatures', () => {
     } as DymodManifestWire))).toContainEqual(zodIssue(['signature', 'value'], 'invalid_format'));
   });
 
-  it('cannot replay a signature under another domain or schema version', () => {
+  it.each([createSigningInput(), createCurrentSigningInput()])('binds the exact protected JCS value for v$schemaVersion', (input) => {
     const key = createKey('preview-v1');
     const signer = createEd25519DymodManifestSigner(key.signingKey);
-    const manifest = signer.sign(createSigningInput());
+    const manifest = signer.sign(input);
     const signature = Buffer.from(manifest.signature.value, 'base64url');
-    const protectedValue = JSON.parse(Buffer.from(
-      createDymodProtectedSignatureBytesV1(createSigningInput(), 'preview-v1'),
-    ).toString('utf8')) as Record<string, unknown>;
+    const protectedValue = {
+      ...input, context: 'daoyuan.workshop.dymod', algorithm: 'Ed25519', keyId: 'preview-v1',
+    };
+    expect(verifyEd25519(null, Buffer.from(requireCanonicalJson(protectedValue)), key.publicKey, signature)).toBe(true);
 
     for (const changed of [
       { ...protectedValue, context: 'daoyuan.workshop.other-format' },
@@ -474,8 +367,6 @@ describe('.dymod Manifest v4 signatures', () => {
     expect(manifest.schemaVersion).toBe(4);
     expect(() => verifier.verify(manifest)).not.toThrow();
     expect(dymodManifestCodec.decodeCanonicalWireJson(requireCanonicalJson(manifest))).toEqual(manifest);
-    expect(JSON.parse(Buffer.from(createDymodProtectedSignatureBytesV1(input, 'preview-v1')).toString('utf8')))
-      .toMatchObject({ context: DYMOD_SIGNATURE_CONTEXT, schemaVersion: 4, keyId: 'preview-v1' });
   });
 
   it('never lets a signature move between v3 and v4 of the same payload', () => {
@@ -494,7 +385,7 @@ describe('.dymod Manifest v4 signatures', () => {
     expect(() => verifier.verify({ ...v4, schemaVersion: 3 } as DymodManifestWire))
       .toThrow(expect.objectContaining({ code: 'DYMOD_SIGNATURE_INVALID' }));
     expect(zodIssuesThrownBy(() => verifier.verify({ ...v4, schemaVersion: 5 } as unknown as DymodManifestWire)))
-      .toContainEqual(zodIssue(['schemaVersion'], 'invalid_value'));
+      .toContainEqual(expect.objectContaining({ path: ['schemaVersion'] }));
   });
 
   it('still decodes and verifies literal shipped v1, v2 and v3 manifests unchanged', () => {

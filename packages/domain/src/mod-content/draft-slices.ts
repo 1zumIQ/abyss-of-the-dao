@@ -25,7 +25,7 @@ import {
 import { entryIdSchema } from './primitives';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 
-export const AuthoringDraftSliceSchemaVersion = 4 as const;
+const AuthoringDraftSliceSchemaVersion = 4 as const;
 export type AuthoringDraftSlicePersistedSchemaVersion = 1 | 2 | 3 | 4;
 
 const fixedDraftSliceKindSchema = z.enum([
@@ -155,19 +155,8 @@ export function parseAuthoringDraftSlice(
   schemaVersion: AuthoringDraftSlicePersistedSchemaVersion = AuthoringDraftSliceSchemaVersion,
 ) {
   if (!data.present) {
-    if (address.kind === 'entry') {
-      return Object.freeze({
-        kind: 'entry',
-        itemKey: address.itemKey,
-        present: false,
-      });
-    }
-    if (address.kind === 'style') {
-      return Object.freeze({
-        kind: 'style',
-        itemKey: address.itemKey,
-        present: false,
-      });
+    if (address.kind === 'entry' || address.kind === 'style') {
+      return Object.freeze({ kind: address.kind, itemKey: address.itemKey, present: false as const });
     }
     throw new TypeError(`Workshop Draft ${address.kind} slice cannot be absent`);
   }
@@ -267,7 +256,6 @@ export function readAuthoringDraftSlice(
       return { present: true, value: draft.readme };
     case 'ordering': {
       const { openingPresetOrder: ignoredOpeningPresetOrder, ...ordering } = draft.ordering;
-      void ignoredOpeningPresetOrder;
       return { present: true, value: { contentVersion: draft.contentVersion, ...ordering } };
     }
     case 'opening_presets':

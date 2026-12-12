@@ -2,18 +2,25 @@
   "$schema": "https://turborepo.com/schema.json",
   "cacheMaxAge": "7d",
   "cacheMaxSize": "10GB",
+  "futureFlags": {
+    "affectedUsingTaskInputs": true
+  },
   "remoteCache": {
     "signature": true
   },
   "globalPassThroughEnv": [
     "ALL_PROXY",
+    "DAOYUAN_BROWSER_RETRIES",
+    "DAOYUAN_TEST_PROFILE_DIR",
     "HTTP_PROXY",
     "HTTPS_PROXY",
     "NODE_EXTRA_CA_CERTS",
     "NO_PROXY",
+    "PLAYWRIGHT_BROWSERS_PATH",
     "SSL_CERT_DIR",
     "SSL_CERT_FILE",
     "TMPDIR",
+    "VITEST_MAX_WORKERS",
     "all_proxy",
     "http_proxy",
     "https_proxy",
@@ -32,6 +39,7 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",
@@ -49,6 +57,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV",
         "SOURCE_DATE_EPOCH",
         "VERCEL_ENV"
@@ -107,6 +116,7 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts"
       ],
       "env": [
@@ -121,7 +131,6 @@
     "dev:cloudflare": {
       "cache": false,
       "passThroughEnv": [
-        "DAOYUAN_WIKI_FIXTURE_MANIFEST",
         "DAOYUAN_ASSET_ORIGIN",
         "DAOYUAN_DEV_PORT_OFFSET",
         "DAOYUAN_ENABLE_AGENT_FRIENDLY",
@@ -132,6 +141,7 @@
         "DAOYUAN_SCRIPTS_PORT",
         "DAOYUAN_CHECK_IP_PORT",
         "DAOYUAN_NOTIFICATIONS_PORT",
+        "CLOUDFLARE_DEV_REGISTRY_PATH",
         "NOTIFICATIONS_ZONE_ORIGIN",
         "DAOYUAN_AUTH_ORIGIN",
         "DAOYUAN_AUTH_SESSION_SECRET",
@@ -164,59 +174,26 @@
         "VERCEL_BRANCH_URL",
         "VERCEL_PROJECT_PRODUCTION_URL",
         "VERCEL_URL",
-        "WORKSHOP_ZONE_ORIGIN"
-      ],
-      "persistent": true
-    },
-    "dev:vercel": {
-      "cache": false,
-      "passThroughEnv": [
-        "DAOYUAN_DEV_PORT_OFFSET",
-        "DAOYUAN_ENABLE_AGENT_FRIENDLY",
-        "DAOYUAN_SCRIPTS_ZONE_ENABLED",
-        "DAOYUAN_WORKSHOP_ZONE_ENABLED",
-        "DAOYUAN_WIKI_PORT",
-        "DAOYUAN_WORKSHOP_PORT",
-        "DAOYUAN_SCRIPTS_PORT",
-        "DAOYUAN_CHECK_IP_PORT",
-        "DAOYUAN_NOTIFICATIONS_PORT",
-        "NOTIFICATIONS_ZONE_ORIGIN",
-        "DAOYUAN_AUTH_ORIGIN",
-        "DAOYUAN_AUTH_SESSION_SECRET",
-        "DAOYUAN_PRODUCTION_READINESS_SECRET",
-        "DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING",
-        "DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING",
-        "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
-        "DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN",
-        "DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY",
-        "DAOYUAN_WORKSHOP_SENTRY_ENABLED",
-        "CRON_SECRET",
-        "DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET",
-        "DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID",
-        "DAOYUAN_WORKSHOP_OPERATOR_TOKEN",
-        "NEXT_PUBLIC_CANONICAL_ORIGIN",
-        "NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED",
-        "NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED",
-        "NEXT_PUBLIC_LEGACY_ORIGINS",
-        "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
-        "NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN",
-        "NEXT_PUBLIC_SITE_URL",
-        "NEXT_PUBLIC_SENTRY_DSN",
-        "PUBLIC_SITE_ORIGIN",
-        "SCRIPTS_ZONE_ORIGIN",
-        "SENTRY_DSN",
-        "STORAGE_PREVIEW_DATABASE_URL",
-        "STORAGE_PROD_DATABASE_URL",
-        "VERCEL_BRANCH_URL",
-        "VERCEL_PROJECT_PRODUCTION_URL",
-        "VERCEL_URL",
-        "WORKSHOP_ZONE_ORIGIN"
+        "WORKSHOP_ZONE_ORIGIN",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "CONSUMER_SUBJECT_HMAC_SECRET",
+        "DAOYUAN_DISCORD_CLIENT_ID",
+        "DAOYUAN_DISCORD_CLIENT_SECRET",
+        "DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID",
+        "DAOYUAN_WORKSHOP_R2_ACCOUNT_ID",
+        "DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY",
+        "KV_REST_API_TOKEN",
+        "KV_REST_API_URL"
       ],
       "persistent": true
     },
     "transit": {
       "dependsOn": [
         "^transit"
+      ],
+      "env": [
+        "!NEXT_PUBLIC_*"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -226,6 +203,7 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",
@@ -252,19 +230,22 @@
       ]
     },
     "boundaries": {
+      "env": [
+        "!NEXT_PUBLIC_*"
+      ],
       "inputs": [
         "module-boundaries.ts",
         "package.json"
       ]
     },
     "lint": {
+      "passThroughEnv": ["DAOYUAN_STATIC_WORKERS"],
       "dependsOn": [
         "transit",
         "^boundaries"
       ],
       "env": [
-        "CI",
-        "NODE_ENV"
+        "!NEXT_PUBLIC_*"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -278,14 +259,18 @@
         "$TURBO_ROOT$/tooling/verification/lint.mjs",
         "$TURBO_ROOT$/tooling/verification/oxlint-boundaries.mjs",
         "$TURBO_ROOT$/tooling/verification/oxlint-compat.mjs",
-        "$TURBO_ROOT$/tooling/verification/eslint.config.mjs",
+        "$TURBO_ROOT$/tooling/verification/eslint-config.mjs",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/entry-selection.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/workspaces.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs",
         "$TURBO_ROOT$/tooling/verification/error-causes/eslint-plugin.mjs",
-        "$TURBO_ROOT$/tooling/verification/error-causes/parser.mjs",
+        "$TURBO_ROOT$/tooling/verification/effect-rules/oxlint-plugin.mjs",
+        "$TURBO_ROOT$/tooling/verification/lint-baseline/baseline.mjs",
+        "$TURBO_ROOT$/lint-baseline.json",
+        "$TURBO_ROOT$/tooling/verification/isolate-state/eslint-plugin.mjs",
+        "$TURBO_ROOT$/tooling/verification/typed-rule-parser.mjs",
         "$TURBO_ROOT$/tooling/verification/host-access/restrictions.mjs",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts",
         "$TURBO_ROOT$/tooling/build-analysis/src/module-resolver.ts",
@@ -294,12 +279,12 @@
       ]
     },
     "typecheck": {
+      "passThroughEnv": ["DAOYUAN_STATIC_WORKERS"],
       "dependsOn": [
         "transit"
       ],
       "env": [
-        "CI",
-        "NODE_ENV"
+        "!NEXT_PUBLIC_*"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -309,6 +294,7 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]
@@ -329,9 +315,36 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "$TURBO_ROOT$/packages/config/testing/**",
-        "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "!$TURBO_ROOT$/packages/config/testing/benchmark.ts",
+        "!$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
+      ]
+    },
+    "test:probes": {
+      "dependsOn": [
+        "transit"
+      ],
+      "env": [
+        "CI",
+        "NODE_ENV"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
+        "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
+        "!lint-baseline.json",
+        "!module-boundaries.ts",
+        "$TURBO_ROOT$/packages/config/testing/**",
+        "!$TURBO_ROOT$/packages/config/testing/benchmark.ts",
+        "!$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
@@ -343,7 +356,8 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
+        "DAOYUAN_BROWSER_RETRIES",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [
@@ -354,6 +368,7 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",
@@ -363,7 +378,7 @@
         "!vitest*.config.*",
         "!vitest*setup.*",
         "!tsconfig.test.json",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "!tooling/testing/**"
       ],
       "outputs": []
@@ -375,7 +390,7 @@
       ],
       "env": [
         "CI",
-        "DAOYUAN_CLOUD_SKIP_WEBKIT",
+        "DAOYUAN_BROWSER_RETRIES",
         "NODE_ENV"
       ],
       "inputs": [
@@ -387,7 +402,7 @@
         "!src/**/*.test.*",
         "!src/**/*.spec.*",
         "!**/README.md",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "!**/.claude/**",
         "!**/AGENTS.md",
         "!**/CLAUDE.md"
@@ -407,6 +422,7 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",
@@ -434,6 +450,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV",
         "SOURCE_DATE_EPOCH",
         "WORKERS_BUILD_TOOLCHAIN",

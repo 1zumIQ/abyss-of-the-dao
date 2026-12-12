@@ -6,7 +6,6 @@ import {
 } from '@daoyuan/domain/dymod/media-types';
 import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
-  packageListResponseDataSchemaV1,
   publicExactReleaseDetailSchema,
   publicPackageDetailSchema,
   publicReleaseAssetsProjectionSchemaV1,
@@ -37,7 +36,7 @@ import {
   releaseDocumentAssetEntries,
   type ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
-import { createReadmePreview } from '@daoyuan/registry/domain/readme-preview';
+import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
 import { WORKSHOP_ENTRY_ORDERING_KEYS } from '@daoyuan/domain/entry-content/facts';
@@ -344,10 +343,7 @@ export function createMaterializedRegistryPublicReader(
 
     async listPublisherPackages(publisherId, query) {
       const snapshot = await options.loadSnapshot();
-      return packageListResponseDataSchemaV1.parse(
-        await createMaterializedRegistryQuery(snapshot)
-          .listPublisherPackages(publisherId, query),
-      );
+      return createMaterializedRegistryQuery(snapshot).listPublisherPackages(publisherId, query);
     },
 
     async listTargets(query) {

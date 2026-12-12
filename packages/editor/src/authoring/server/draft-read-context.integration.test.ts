@@ -1,16 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
-import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
+import {
+  seedWorkshopPackage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopVersionWorkflow,
+} from '@daoyuan/database/testing/workshop/fixtures';
 
+import { seedEncodedAuthoringDraft, seedPackageRelease } from './__fixtures__/authoring-seed';
 import { loadAuthoringDraftContext } from './draft-read-context';
 
 const ids = {
@@ -53,12 +56,13 @@ async function insertPackage(
   slug: string,
   firstPublishedAt: string | null,
 ): Promise<void> {
-  await database.query(`
-    insert into workshop_packages (
-      package_record_id, type, slug, owner_profile_id, publisher_id,
-      created_by_profile_id, first_published_at
-    ) values ($1, 'mod', $2, $3, $4, $3, $5)
-  `, [packageRecordId, slug, ids.owner, publisherId, firstPublishedAt]);
+  await seedWorkshopPackage(testDatabase, {
+    packageRecordId,
+    slug,
+    ownerProfileId: ids.owner,
+    publisherId,
+    firstPublishedAt: firstPublishedAt === null ? null : new Date(firstPublishedAt),
+  });
 }
 
 async function insertDraftWorkflow(
@@ -67,40 +71,29 @@ async function insertDraftWorkflow(
   draftId: string,
   baseReleaseId: string | null,
 ): Promise<void> {
-  await database.query(`
-    insert into workshop_package_version_workflows (
-      work_item_id, package_record_id, status, base_release_id, created_by_profile_id
-    ) values ($1, $2, 'draft', $3, $4)
-  `, [workItemId, packageRecordId, baseReleaseId, ids.owner]);
-  const encoded = encodeAuthoringDraftForStorage(authoringDraftDataSchema.parse({
-    contentVersion: dymodTestContentVersion,
-    openingPresets: {},
-    version: '2.0.0',
-    displayName: 'Snow',
-    summary: 'A small Workshop test package.',
-    tags: [],
-    dependencies: {},
-    conflicts: {},
-    entries: {},
-    ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
-    readme: null,
-    styles: {},
-    assets: {},
-  }));
-  await database.query(`
-    insert into workshop_authoring_drafts (
-      draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
-      base_content_hash, base_payload_bytes,
-      created_by_profile_id, updated_by_profile_id
-    ) values ($1, $2, $3::jsonb, $4, $5, $4, $5, $6, $6)
-  `, [
+  await seedWorkshopVersionWorkflow(testDatabase, {
+    workItemId, packageRecordId, status: 'draft', baseReleaseId, createdByProfileId: ids.owner,
+  });
+  await seedEncodedAuthoringDraft(testDatabase, {
     draftId,
     workItemId,
-    JSON.stringify(encoded.envelope),
-    encoded.contentHash,
-    encoded.payloadBytes,
-    ids.owner,
-  ]);
+    createdByProfileId: ids.owner,
+    draft: authoringDraftDataSchema.parse({
+      contentVersion: dymodTestContentVersion,
+      openingPresets: {},
+      version: '2.0.0',
+      displayName: 'Snow',
+      summary: 'A small Workshop test package.',
+      tags: [],
+      dependencies: {},
+      conflicts: {},
+      entries: {},
+      ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
+      readme: null,
+      styles: {},
+      assets: {},
+    }),
+  });
 }
 
 const releaseColumns = `
@@ -121,14 +114,16 @@ function fixtureUuidSql(kind: number, index: string): string {
   return `('019b2000-0000-7000-8${kind}00-' || lpad(to_hex(${index}), 12, '0'))::uuid`;
 }
 
+/** The id `fixtureUuidSql` gives one row. */
+function fixtureUuid(kind: number, index: number): string {
+  return `019b2000-0000-7000-8${kind}00-${index.toString(16).padStart(12, '0')}`;
+}
+
 async function seed(): Promise<void> {
   await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, public_display_name
-      ) values ($1, $2, $3, 'owner', 'Owner', 'Owner')
-    `, [ids.owner, `dsk_v1_${'1'.repeat(64)}`, publisherId]);
+    await seedWorkshopPublisherProfile(testDatabase, {
+      profileId: ids.owner, publisherId, lastKnownUsername: 'owner', lastKnownDisplayName: 'Owner',
+    });
 
     await insertPackage(ids.unpublishedPackage, 'unpublished', null);
     await insertDraftWorkflow(
@@ -146,13 +141,18 @@ async function seed(): Promise<void> {
       latestOwnRelease.releaseId,
     );
     for (const [index, release] of ownReleases.entries()) {
-      await database.query(`
-        insert into workshop_package_releases (${releaseColumns})
-        values (
-          $1, ${fixtureUuidSql(6, '$4::int')}, ${fixtureUuidSql(7, '$4::int')}, $2,
-          repeat('a', 64), $3, ${releaseConstants}, ${fixtureUuidSql(8, '$4::int')}, $5
-        )
-      `, [release.releaseId, ids.publishedPackage, release.version, index, release.at]);
+      await seedPackageRelease(testDatabase, {
+        releaseId: release.releaseId,
+        releasePublicationId: fixtureUuid(6, index),
+        buildId: fixtureUuid(7, index),
+        packageRecordId: ids.publishedPackage,
+        contentHash: 'a'.repeat(64),
+        version: release.version,
+        displayName: 'Snow',
+        summary: 'A small Workshop test package.',
+        artifactObjectId: fixtureUuid(8, index),
+        publishedAt: new Date(release.at),
+      });
     }
 
     // Site-wide history of unrelated packages: the release table is the only
@@ -215,14 +215,12 @@ async function loadWithPlan(draftId: string) {
   };
 }
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
   await seed();
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('loadAuthoringDraftContext release ranking', () => {

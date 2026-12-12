@@ -28,7 +28,11 @@ const SCRIPT_REVIEW_AGENT_DELIVERY: ScriptReviewAgentDelivery<CloudflareEnv> = O
   }),
 });
 
-/** Script Review's attempt Agent in this Worker: its bindings, model access and failure reporting. */
+/**
+ * Script Review's attempt Agent in this Worker: its bindings, model access and
+ * failure reporting. The Worker exports it through `workshopAgent`, which
+ * observes its alarm; the Agents SDK routes by this class's name.
+ */
 export class WorkshopScriptReviewAgent extends ScriptReviewAgent<CloudflareEnv> {
   protected override readonly delivery = SCRIPT_REVIEW_AGENT_DELIVERY;
 }

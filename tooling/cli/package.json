@@ -20,8 +20,8 @@
   },
   "dependencies": {
     "@daoyuan/monitoring": "workspace:*",
-    "@sentry/cli": "catalog:",
     "dotenv": "catalog:",
+    "sentry": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -31,6 +31,7 @@
     "eslint": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "fast-check": "catalog:"
   }
 }

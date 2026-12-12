@@ -28,10 +28,16 @@ export function formatRelativeTime(value: string, now: Date = new Date(), locale
   return shortDateFormatters[locale].format(date);
 }
 
+const absoluteDateOptions = {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+} as const;
+const absoluteDateFormatters = {
+  en: new Intl.DateTimeFormat('en-US', absoluteDateOptions),
+  zh: new Intl.DateTimeFormat('zh-CN', absoluteDateOptions),
+};
+
 /** Absolute timestamp for `title` tooltips, in the reader's locale. */
 export function formatAbsoluteTime(value: string, locale: Locale = DEFAULT_LOCALE): string {
-  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value));
+  return absoluteDateFormatters[locale].format(new Date(value));
 }

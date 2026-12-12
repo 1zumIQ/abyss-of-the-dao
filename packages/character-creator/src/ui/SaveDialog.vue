@@ -11,6 +11,7 @@ import { computed, ref, useId, watch } from 'vue';
 import type { z } from 'zod';
 import { openingSchemaIssueCode } from '@daoyuan/domain/opening/issues';
 import { v7 as uuidv7 } from 'uuid';
+import { systemTimers } from '@daoyuan/effect-kit/timer-port';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import { encodeOpeningPreset, encodeOpeningPresetCollection, type OpeningPresetData } from '@daoyuan/domain/opening/contracts';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
@@ -34,7 +35,14 @@ const backupText = computed(() => {
   return ccText('The unreadable draft’s original content is preserved. Export a backup before confirming a reset.');
 });
 const emit = defineEmits<{ close: []; select: [preset: OpeningPresetData]; reset: []; save: [] }>();
-const label = ref(props.draft.protagonist.name ? `${props.draft.protagonist.name}${ccText('’s opening')}` : ccText('My opening'));
+/** A default preset name the preset contract accepts: normalized, trimmed and within the limit with its suffix. */
+function defaultLabel(name: string): string {
+  const suffix = ccText('’s opening');
+  let base = name.normalize('NFC').trim();
+  while (base && base.length + suffix.length > IMAGE_NAME_MAX_LENGTH) base = Array.from(base).slice(0, -1).join('').trimEnd();
+  return base ? `${base}${suffix}` : ccText('My opening');
+}
+const label = ref(defaultLabel(props.draft.protagonist.name));
 const imported = ref<OpeningPresetData[]>([]);
 const error = ref<CreatorFeedback | null>(null);
 const resetRequested = ref(false);
@@ -43,7 +51,8 @@ const legacy = props.host.legacyPresets();
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
   const link = document.createElement('a'); link.href = url; link.download = name; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  // Revoke after the click's download has taken the URL.
+  systemTimers.setTimeout(() => { URL.revokeObjectURL(url); }, 0);
 }
 function report(errorValue: unknown) {
   if (errorValue instanceof SyntaxError) error.value = { key: 'The file is not readable JSON. Select an exported preset file.' };

@@ -32,6 +32,20 @@ const WIKI_MEMBERSHIP_REQUEST_KINDS: ReadonlySet<string> = new Set([
   'release_restored',
 ]);
 
+/**
+ * A delivery whose body this version cannot decode. Its tag and reason name
+ * the delivery's failure record; the decoder's issues are its cause.
+ */
+class RegistryMetadataQueueMessageRejected extends Error {
+  readonly _tag = 'RegistryMetadataQueueMessageRejected';
+  readonly reason = 'message_invalid';
+
+  constructor(options?: ErrorOptions) {
+    super('Registry metadata Queue message is invalid', options);
+    this.name = 'RegistryMetadataQueueMessageRejected';
+  }
+}
+
 /** A delivered Registry Queue message, settled by acknowledging it or redelivering it later. */
 type RegistryMetadataQueueDelivery = Readonly<{
   body: unknown;
@@ -132,7 +146,9 @@ async function consumeMessage(
 
   let failure: Readonly<{ operation: string; error: unknown }> | undefined;
   try {
-    const { data } = registryMetadataQueueMessageCodec.decode(message.body);
+    const decoded = registryMetadataQueueMessageCodec.safeDecode(message.body);
+    if (!decoded.success) throw new RegistryMetadataQueueMessageRejected({ cause: decoded.error });
+    const { data } = decoded.data;
     requestId = data.kind === 'request_committed' ? data.requestId : undefined;
     const writer = bindings.getWriter();
     operation = 'consume_registry_recover_snapshot';

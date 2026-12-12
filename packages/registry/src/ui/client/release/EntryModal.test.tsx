@@ -13,14 +13,15 @@ import {
 } from '@daoyuan/domain/dymod/contracts';
 
 import { modalMessages } from '@daoyuan/modal/messages';
+import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
 import {
   entryKindLabelForLocale,
-  formatBytes,
   regexPlacementLabelsForLocale,
 } from '@daoyuan/registry/domain/presentation';
 import type {
   ConsumerReleaseEntryDetailPageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { EntryModal } from './EntryModal';
@@ -34,12 +35,11 @@ const modalT = (key: keyof typeof modalMessages.en, parameters?: MessageParamete
 // Presentation labels come through the domain's public lookups; their catalog is not a package entry.
 const scriptKindLabel = entryKindLabelForLocale('script', 'en');
 const userInputPlacement = regexPlacementLabelsForLocale('en')[1]!;
-// The pager's labels come from @daoyuan/workshop-client's shell catalog, which the package does not export.
-const NEXT_SECTION = 'Next section';
+const NEXT_SECTION = translate(workshopShellMessages, 'en', 'pagerlabels.nextSection');
 
 beforeAll(async () => {
   // Compile the real Markdown renderer before DOM wait timers start.
-  await import('@daoyuan/registry/ui/SafeMarkdown');
+  await import('@daoyuan/release-presentation/ui/SafeMarkdown');
 });
 
 afterEach(() => { act(() => setClientLocale('en')); });

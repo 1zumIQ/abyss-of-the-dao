@@ -17,9 +17,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { scheduleAssetExpiryCleanup, scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import {
-  workshopAuthoringDrafts,
   workshopImageUploadIntents,
-  workshopPackageVersionWorkflows,
   workshopPackages,
   workshopPrivateImageObjects,
   workshopProfileUsage,
@@ -34,6 +32,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
+import type { WorkshopAssetDraftPort } from './draft-port';
 import type {
   AttachImageRecord,
   BeginImageUploadRecord,
@@ -120,30 +119,12 @@ type AfterPackageLock = (scope: EditableDraftScope) => Promise<boolean>;
 
 /** Reads an authorized package scope without taking mutation locks. */
 export async function readAuthorizedDraftPackageScope(
-  transaction: Pick<WorkshopDatabaseTransaction, 'select'>,
+  transaction: WorkshopDatabaseTransaction,
+  drafts: WorkshopAssetDraftPort,
   actor: WorkshopActor,
   draftId: string,
 ): Promise<EditableDraftScope | null> {
-  const [scope] = await transaction
-    .select({
-      packageRecordId: workshopPackages.packageRecordId,
-      packageType: workshopPackages.type,
-      ownerProfileId: workshopPackages.ownerProfileId,
-    })
-    .from(workshopAuthoringDrafts)
-    .innerJoin(
-      workshopPackageVersionWorkflows,
-      eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
-    )
-    .innerJoin(
-      workshopPackages,
-      eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
-    )
-    .where(and(
-      eq(workshopAuthoringDrafts.draftId, draftId),
-      isNull(workshopPackages.deletedAt),
-    ))
-    .limit(1);
+  const scope = await drafts.readDraftPackage(transaction, draftId);
   return scope && hasWorkshopPackageMutationCapability(
     actor,
     scope.packageType,
@@ -152,43 +133,21 @@ export async function readAuthorizedDraftPackageScope(
   ) ? scope : null;
 }
 
+/**
+ * Locks an editable Draft the actor may mutate, in the package -> workflow ->
+ * Draft order; afterPackageLock takes the caller's locks between package and
+ * workflow.
+ */
 export async function lockEditableDraftScope(
   transaction: WorkshopDatabaseTransaction,
+  drafts: WorkshopAssetDraftPort,
   actor: WorkshopActor,
   draftId: string,
   afterPackageLock?: AfterPackageLock,
 ): Promise<EditableDraftScope | null> {
-  const [lookup] = await transaction
-    .select({
-      packageRecordId: workshopPackages.packageRecordId,
-      packageType: workshopPackages.type,
-      ownerProfileId: workshopPackages.ownerProfileId,
-      workItemId: workshopPackageVersionWorkflows.workItemId,
-    })
-    .from(workshopAuthoringDrafts)
-    .innerJoin(
-      workshopPackageVersionWorkflows,
-      eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
-    )
-    .innerJoin(
-      workshopPackages,
-      eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
-    )
-    .where(eq(workshopAuthoringDrafts.draftId, draftId))
-    .limit(1);
-  if (!lookup) return null;
-  const [lockedPackage] = await transaction
-    .select({
-      packageRecordId: workshopPackages.packageRecordId,
-      packageType: workshopPackages.type,
-      ownerProfileId: workshopPackages.ownerProfileId,
-    })
-    .from(workshopPackages)
-    .where(and(
-      eq(workshopPackages.packageRecordId, lookup.packageRecordId),
-      isNull(workshopPackages.deletedAt),
-    ))
-    .for('update');
+  const located = await drafts.locateDraft(transaction, draftId);
+  if (!located) return null;
+  const lockedPackage = await drafts.lockDraftPackage(transaction, located);
   if (
     !lockedPackage
     || !hasWorkshopPackageMutationCapability(
@@ -201,26 +160,7 @@ export async function lockEditableDraftScope(
     return null;
   }
   if (afterPackageLock && !await afterPackageLock(lockedPackage)) return null;
-  const [workflow] = await transaction
-    .select({ workItemId: workshopPackageVersionWorkflows.workItemId })
-    .from(workshopPackageVersionWorkflows)
-    .where(and(
-      eq(workshopPackageVersionWorkflows.workItemId, lookup.workItemId),
-      eq(workshopPackageVersionWorkflows.packageRecordId, lockedPackage.packageRecordId),
-      eq(workshopPackageVersionWorkflows.status, 'draft'),
-    ))
-    .for('update');
-  if (!workflow) return null;
-  const [draft] = await transaction
-    .select({ draftId: workshopAuthoringDrafts.draftId })
-    .from(workshopAuthoringDrafts)
-    .where(and(
-      eq(workshopAuthoringDrafts.draftId, draftId),
-      eq(workshopAuthoringDrafts.workItemId, workflow.workItemId),
-      isNull(workshopAuthoringDrafts.frozenAt),
-    ))
-    .for('update');
-  if (!draft) return null;
+  if (!await drafts.lockEditableDraftWorkItem(transaction, located, lockedPackage)) return null;
   return lockedPackage;
 }
 
@@ -306,11 +246,13 @@ type ReservedUploadIntent = Readonly<{
  */
 export async function reserveUploadIntent(
   transaction: WorkshopDatabaseTransaction,
+  drafts: WorkshopAssetDraftPort,
   record: UploadIntentReservationRecord,
 ): Promise<WorkshopImagePersistenceResult<ReservedUploadIntent>> {
   let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
   const scope = await lockEditableDraftScope(
     transaction,
+    drafts,
     record.actor,
     record.draftId,
     async (lockedScope) => {
@@ -421,55 +363,44 @@ export function sameObjectPlan(
     && sameNormalizedPrivateImageMetadata(object.metadata, record.metadata);
 }
 
+/**
+ * Locks an upload claim's package and then its still-editable Draft's
+ * workflow and Draft; afterPackageLock takes the caller's locks between them.
+ */
 export async function lockClaimLineage(
   transaction: WorkshopDatabaseTransaction,
+  drafts: WorkshopAssetDraftPort,
   claim: UploadClaim,
   afterPackageLock?: () => Promise<boolean>,
 ): Promise<boolean> {
-  const [lockedPackage] = await transaction
-    .select({ packageRecordId: workshopPackages.packageRecordId })
-    .from(workshopPackages)
-    .where(and(
-      eq(workshopPackages.packageRecordId, claim.packageRecordId),
-      isNull(workshopPackages.deletedAt),
-    ))
-    .for('update');
-  if (!lockedPackage) return false;
+  if (!await drafts.lockDraftPackage(transaction, claim)) return false;
   if (afterPackageLock && !await afterPackageLock()) return false;
-  const [workflow] = await transaction
-    .select({ workItemId: workshopPackageVersionWorkflows.workItemId })
-    .from(workshopPackageVersionWorkflows)
-    .innerJoin(
-      workshopAuthoringDrafts,
-      eq(workshopAuthoringDrafts.workItemId, workshopPackageVersionWorkflows.workItemId),
-    )
-    .where(and(
-      eq(workshopPackageVersionWorkflows.packageRecordId, claim.packageRecordId),
-      eq(workshopPackageVersionWorkflows.status, 'draft'),
-      eq(workshopAuthoringDrafts.draftId, claim.draftId),
-      isNull(workshopAuthoringDrafts.frozenAt),
-    ))
-    .for('update', { of: workshopPackageVersionWorkflows });
-  if (!workflow) return false;
-  const [draft] = await transaction
-    .select({ draftId: workshopAuthoringDrafts.draftId })
-    .from(workshopAuthoringDrafts)
-    .where(and(
-      eq(workshopAuthoringDrafts.draftId, claim.draftId),
-      eq(workshopAuthoringDrafts.workItemId, workflow.workItemId),
-      isNull(workshopAuthoringDrafts.frozenAt),
-    ))
-    .for('update');
-  return draft !== undefined;
+  return await drafts.lockEditableDraftOfPackage(transaction, claim);
 }
 
+/**
+ * Locks a claim's lineage with its owner's usage ledger between the package
+ * and Draft locks. Null means the lineage or ledger is no longer lockable.
+ */
+export async function lockClaimLineageAndUsage(
+  transaction: WorkshopDatabaseTransaction,
+  drafts: WorkshopAssetDraftPort,
+  claim: UploadClaim,
+) {
+  let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
+  const locked = await lockClaimLineage(transaction, drafts, claim, async () => {
+    usage = await lockUsage(transaction, claim.ownerProfileId);
+    return usage !== undefined;
+  });
+  return locked && usage ? usage : null;
+}
+
+/** Locks the claim's exact processing upload; the caller holds its lineage from lockClaimLineage. */
 export async function lockClaimIntent(
   transaction: WorkshopDatabaseTransaction,
   claim: UploadClaim,
-  lineageAlreadyLocked = false,
   validAt?: Date,
 ): Promise<UploadIntentRow | null> {
-  if (!lineageAlreadyLocked && !await lockClaimLineage(transaction, claim)) return null;
   const [intent] = await transaction
     .select()
     .from(workshopImageUploadIntents)
@@ -536,7 +467,7 @@ type LockedUsageLedger = Readonly<{
   privateBlobReservedBytes: number;
 }>;
 
-async function lockUsageLedgers(
+export async function lockUsageLedgers(
   transaction: WorkshopDatabaseTransaction,
   profileIds: readonly string[],
 ): Promise<Map<string, LockedUsageLedger>> {
@@ -709,16 +640,10 @@ export function classifyPrivateImageGc(
   record: PrivateImageGcRecord,
 ): Extract<PrivateImageGcResult, Readonly<{ status: 'terminal' | 'not_due' }>>
   | Readonly<{ status: 'due' }> {
-  if (
-    object.environment !== record.environment
-    || sourceIntent.environment !== record.environment
-    || sourceIntent.uploadIntentId !== object.sourceUploadIntentId
-    || object.referenceCount !== 0
-    || object.quotaReleasedAt !== null
-    || object.state !== 'pending_delete'
-  ) {
-    return Object.freeze({ status: 'terminal' });
-  }
+  // The caller reads the object in the record's environment and its source
+  // intent by the object's lineage. A pending_delete row has no references,
+  // unreleased quota and a pending-delete time by its CHECK constraints.
+  if (object.state !== 'pending_delete') return Object.freeze({ status: 'terminal' });
   if (
     sourceIntent.state === 'processing'
     && sourceIntent.uploadDeadlineAt > record.now
@@ -737,9 +662,7 @@ export function classifyPrivateImageGc(
       ? Object.freeze({ status: 'not_due', retryAt: sourceIntent.uploadDeadlineAt })
       : Object.freeze({ status: 'terminal' });
   }
-  return object.pendingDeleteAt !== null
-    ? Object.freeze({ status: 'due' })
-    : Object.freeze({ status: 'terminal' });
+  return Object.freeze({ status: 'due' });
 }
 
 export function mapAuthoringFailure(
@@ -766,6 +689,7 @@ export function hasSameReferenceOwner(
 
 export async function readAttachmentReplay(
   transaction: WorkshopDatabaseTransaction,
+  drafts: WorkshopAssetDraftPort,
   record: AttachImageRecord,
 ): Promise<WorkshopImagePersistenceResult<PersistedAttachedImage> | null> {
   const [intent] = await transaction
@@ -785,7 +709,7 @@ export async function readAttachmentReplay(
       eq(workshopImageUploadIntents.environment, record.environment),
     ));
   if (!intent?.draftId || intent.state !== 'attached') return null;
-  const scope = await readAuthorizedDraftPackageScope(transaction, record.actor, intent.draftId);
+  const scope = await readAuthorizedDraftPackageScope(transaction, drafts, record.actor, intent.draftId);
   if (!scope || scope.packageRecordId !== intent.packageRecordId
     || intent.ownerProfileId !== effectivePrivateResourceOwner(record.actor, scope)) return null;
   if (

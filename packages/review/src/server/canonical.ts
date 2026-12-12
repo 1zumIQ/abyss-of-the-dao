@@ -1,9 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-
 import {
   reviewDecisionDetailsCodec,
   reviewFeedbackCodec,
@@ -14,18 +10,18 @@ import {
   type FrozenPublicationPlan,
 } from '@daoyuan/publication/domain/build-plan';
 import type { ReviewFeedbackV1 } from '@daoyuan/review/domain/feedback';
-import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
 function encodeCanonicalEnvelope<Envelope>(envelope: Envelope): Readonly<{
   envelope: Envelope;
   canonicalJson: string;
   sha256: string;
 }> {
-  const canonicalJson = requireCanonicalJson(envelope);
+  const { canonicalJson, sha256 } = canonicalJsonIdentity(envelope);
   return Object.freeze({
     envelope,
     canonicalJson,
-    sha256: createHash('sha256').update(canonicalJson, 'utf8').digest('hex'),
+    sha256,
   });
 }
 

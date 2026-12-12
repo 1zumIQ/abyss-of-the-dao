@@ -3,6 +3,7 @@ import { ccText, changeCreatorLocale, CreatorError } from '../i18n';
 import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import { createApp, nextTick, type Component } from 'vue';
 import { fireEvent, waitFor, within } from '@testing-library/react';
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 import PresetGallery from './PresetGallery.vue';
 import AtomicPicker from './AtomicPicker.vue';
@@ -71,6 +72,15 @@ describe('character creator accessible controls', () => {
     expect(view.getByRole('button', { name: '应用组合' })).toBeTruthy();
   });
 
+  it('finds a partial preset by its single companion', async () => {
+    const companionOnly: OpeningDirectoryV1 = { schemaVersion: 1, data: { ...directory.data, presets: [...directory.data.presets,
+      { source: 1, entryId: 'entry_00000000-0000-7000-8000-000000000003', displayName: '海边相遇', scope: 'partial', values: { companion: { name: '明月', backstory: '渔村长大' } } }] } };
+    const view = render(PresetGallery, { state: { status: 'ready', directory: companionOnly, error: null }, disabled: false, sourceUrl, onSelect: vi.fn() });
+    fireEvent.click(view.getByRole('button', { name: '局部组合' }));
+    fireEvent.input(view.getByRole('searchbox'), { target: { value: '渔村' } }); await nextTick();
+    expect(view.getByRole('heading', { name: '海边相遇' })).toBeTruthy();
+  });
+
   it('keeps restricted atomic candidates visible and emits the real resolved value', () => {
     const select = vi.fn();
     const view = render(AtomicPicker, { state: { status: 'ready', directory, error: null }, step: 0, mode: 'normal', field: 'protagonist.spiritRoot', disabled: false, sourceUrl, onSelect: select });
@@ -108,7 +118,7 @@ describe('character creator accessible controls', () => {
 });
 
 function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides: Partial<CharacterCreatorHost> = {},
-  connection?: Pick<CharacterCreatorOptions, 'workshopOrigin' | 'directoryClient'>) {
+  connection?: Pick<CharacterCreatorOptions, 'workshopOrigin' | 'directoryClient' | 'timers'>) {
   const scrollIntoView = Element.prototype.scrollIntoView;
   const scrollTo = window.scrollTo;
   Element.prototype.scrollIntoView = () => undefined;
@@ -119,6 +129,7 @@ function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides:
     host: {
       target: null, initialDraft: draft ? { values: draft, step: 0, pending: null } : null, initialError: null, initialSaveError: null,
       cancel: vi.fn(() => false), saveDraft: vi.fn(), pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
+      inspectRecoveryAction: async () => 'continue',
       ...hostOverrides,
     },
     directoryClient: {
@@ -138,15 +149,16 @@ async function clickAndRender(element: HTMLElement) {
 
 describe('character creator preset connection', () => {
   const workshopOrigin = 'https://daoyuan.mayuworld.com';
+  /** One virtual clock times the creator's autosave and its directory client. */
   function renderConnected(host: Partial<CharacterCreatorHost> = {}) {
-    const directoryClient = createOpeningDirectoryClient({ workshopOrigin, frameWindow: window });
+    const timers = createVirtualTimers();
+    const directoryClient = createOpeningDirectoryClient({ workshopOrigin, frameWindow: window, timers: timers.port });
     cleanup.push(() => directoryClient.dispose());
-    return renderCreator(undefined, directory, host, { workshopOrigin, directoryClient });
+    return { ...renderCreator(undefined, directory, host, { workshopOrigin, directoryClient, timers: timers.port }), timers };
   }
   afterEach(() => {
     invalidateRegionalAvailability(window, workshopOrigin);
     vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 
   it('lets restored creators edit and save locally before either picker is opened', async () => {
@@ -159,9 +171,12 @@ describe('character creator preset connection', () => {
     const name = first.getByRole('textbox', { name: ccText('Name') });
     renderConnected();
     fireEvent.input(name, { target: { value: '青禾' } });
-    await waitFor(() => expect(saveDraft).toHaveBeenCalledWith(expect.objectContaining({
+    first.timers.advance(399);
+    expect(saveDraft).not.toHaveBeenCalled();
+    first.timers.advance(1);
+    expect(saveDraft).toHaveBeenCalledWith(expect.objectContaining({
       protagonist: expect.objectContaining({ name: '青禾' }),
-    }), 0));
+    }), 0);
     expect(document.querySelector('iframe[src$="/workshop/embed/opening-presets"]')).toBeNull();
     expect(marker).not.toHaveBeenCalled();
   });
@@ -185,7 +200,6 @@ describe('character creator preset connection', () => {
   });
 
   it('reopens a fresh document after an unanswered handshake and displays the recovered presets', async () => {
-    vi.useFakeTimers();
     vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
     const view = renderConnected();
     const name = view.getByRole('textbox', { name: ccText('Name') });
@@ -194,20 +208,22 @@ describe('character creator preset connection', () => {
     const closePicker = () => clickAndRender(view.getByRole('button', { name: ccText('Return to editor') }));
     const accessFrame = () => view.getByTitle<HTMLIFrameElement>(ccText('Workshop preset access'));
     await openPicker();
-    await vi.advanceTimersByTimeAsync(0);
-    const dead = accessFrame();
+    const dead = await view.findByTitle<HTMLIFrameElement>(ccText('Workshop preset access'));
     await closePicker();
     await openPicker();
     expect(accessFrame()).toBe(dead);
-    await vi.advanceTimersByTimeAsync(12_000);
+    view.timers.advance(11_999);
+    await nextTick();
+    expect(view.queryByText(ccText('The preset directory is temporarily unavailable. Try again later.'))).toBeNull();
+    view.timers.advance(1);
+    await nextTick();
     expect(view.getByText(ccText('The preset directory is temporarily unavailable. Try again later.'))).toBeTruthy();
     expect(dead.isConnected).toBe(false);
     await closePicker();
     expect(name).toHaveProperty('value', '青禾');
 
     await openPicker();
-    await vi.advanceTimersByTimeAsync(0);
-    const source = accessFrame().contentWindow!;
+    const source = (await view.findByTitle<HTMLIFrameElement>(ccText('Workshop preset access'))).contentWindow!;
     const send = (data: unknown) => window.dispatchEvent(new MessageEvent('message', { data, source, origin: workshopOrigin }));
     const reply = vi.spyOn(source, 'postMessage').mockImplementation((message) => {
       const { data } = openingDirectoryBridgeMessageSchemaV1.parse(message);
@@ -232,23 +248,24 @@ describe('character creator opening recovery', () => {
     let finish!: () => void;
     let stop!: (error: HostOperationEndedError) => void;
     const held = new Promise<void>((resolve, reject) => { finish = resolve; stop = reject; });
+    const cancel = vi.fn(() => { stop(new HostOperationEndedError('cancelled')); return true; });
     const view = renderCreator(values, directory, {
       target: record.target, initialDraft: { values, step: 0, pending: record }, pending: () => pending,
       subscribe: (listener) => { notify = listener; return () => undefined; },
-      cancel: () => { stop(new HostOperationEndedError('cancelled')); return true; },
+      cancel,
       inspectRecoveryAction: async () => pending?.firstText === null ? 'generate' : 'continue',
       resume: async () => { await held; pending = null; },
       reloadDraft: async () => { await held; return { values, step: 0, pending }; },
     });
     const banner = within(view.getByRole('region', { name: ccText('The previous opening is incomplete') }));
-    return { view, banner, notify, finish, saveFirstTurn() {
+    return { view, banner, notify, finish, cancel, saveFirstTurn() {
       pending = { ...record, firstText: 'The gate opens.' };
       notify({ type: 'pending-changed' });
     } };
   }
 
   it('shows progress and lets the user stop regeneration inside the recovery banner', async () => {
-    const { view, banner, notify } = renderRecovery();
+    const { view, banner, notify, cancel } = renderRecovery();
     await clickAndRender(await banner.findByRole('button', { name: ccText('Regenerate first turn') }));
     notify({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
     notify({ type: 'operation-state', cancellable: true });
@@ -256,7 +273,10 @@ describe('character creator opening recovery', () => {
     expect(banner.getByRole('button', { name: ccText('Regenerating first turn…') }).hasAttribute('disabled')).toBe(true);
     expect(banner.getByRole('status').textContent).toBe(ccText('Preparing the first story turn.'));
     expect(view.getAllByText(ccText('Preparing the first story turn.'))).toHaveLength(1);
-    await clickAndRender(banner.getByRole('button', { name: ccText('Stop') }));
+    const stop = banner.getByRole('button', { name: ccText('Stop') });
+    fireEvent.click(stop, { detail: 2 });
+    expect(cancel).not.toHaveBeenCalled();
+    await clickAndRender(stop);
     expect(await banner.findByText(ccText('The operation was stopped.'))).toBeTruthy();
     expect((await banner.findByRole('button', { name: ccText('Regenerate first turn') })).hasAttribute('disabled')).toBe(false);
     expect(banner.queryByRole('button', { name: ccText('Stop') })).toBeNull();
@@ -750,22 +770,109 @@ describe('character creator redesigned workspace', () => {
     expect(document.activeElement).toBe(last);
   });
 
-  it('closes the sheet when Start begins and moves focus to a Start failure', async () => {
+  it.each([
+    ['wide overview', 1], ['wide overview', 0],
+    ['narrow dock', 1], ['narrow dock', 0],
+    ['overview sheet', 1],
+  ] as const)('ignores a repeated Start click in the %s and accepts deliberate Stop (detail %i)', async (surface, detail) => {
+    if (surface !== 'wide overview') useNarrowFrame();
+    const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    let notify!: Parameters<CharacterCreatorHost['subscribe']>[0];
+    let rejectStart!: (error: HostOperationEndedError) => void;
+    const start = vi.fn(() => new Promise<void>((_, reject) => {
+      rejectStart = reject;
+      queueMicrotask(() => notify({ type: 'operation-state', cancellable: true }));
+    }));
+    const cancel = vi.fn(() => { rejectStart(new HostOperationEndedError('cancelled')); return true; });
+    const view = renderCreator(values, directory, {
+      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 3, pending: null },
+      start, cancel, subscribe: (listener) => { notify = listener; return () => {}; },
+    });
+    await nextTick();
+    let controls = view;
+    if (surface === 'wide overview') controls = within(view.getByRole('complementary'));
+    if (surface === 'overview sheet') {
+      await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
+      controls = within(view.getByRole('dialog'));
+    }
+    fireEvent.click(controls.getByRole('button', { name: ccText('Start game') }), { detail: 1 });
+    await Promise.resolve();
+    await nextTick();
+    const starting = controls.getByRole('button', { name: ccText('Starting story…') });
+    const stop = controls.getByRole('button', { name: ccText('Stop') });
+    expect(view.getAllByRole('button', { name: ccText('Stop'), hidden: true })).toHaveLength(1);
+    fireEvent.click(starting, { detail: 2 });
+    fireEvent.click(stop, { detail: 2 });
+    expect(start).toHaveBeenCalledOnce();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(starting.hasAttribute('disabled')).toBe(true);
+
+    fireEvent.click(stop, { detail });
+    expect(cancel).toHaveBeenCalledOnce();
+    await waitFor(() => expect(view.getByRole('button', { name: ccText('Start game') }).hasAttribute('disabled')).toBe(false));
+  });
+
+  it.each([
+    ['wide overview', 1], ['narrow dock', 0], ['overview sheet', 1],
+  ] as const)('ignores the second click after a fast refusal in the %s and allows a deliberate retry', async (surface, retryDetail) => {
+    if (surface !== 'wide overview') useNarrowFrame();
+    const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    const refusal = 'The initial message cannot be replaced safely. The opening was stopped.';
+    const start = vi.fn().mockRejectedValue(new CreatorError(refusal));
+    const view = renderCreator(values, directory, {
+      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 3, pending: null }, start,
+    });
+    await nextTick();
+    let controls = view;
+    if (surface === 'overview sheet') {
+      await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
+      controls = within(view.getByRole('dialog'));
+    }
+    const name = ccText('Start game');
+    fireEvent.click(controls.getByRole('button', { name }), { detail: 1 });
+    const error = await view.findByText(ccText(refusal));
+    if (surface === 'overview sheet') {
+      await waitFor(() => expect(error.closest(':focus')).toBeTruthy());
+      expect(view.queryByRole('dialog')).toBeNull();
+    }
+    const retry = view.getByRole('button', { name });
+    expect(retry.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(retry, { detail: 2 });
+    expect(start).toHaveBeenCalledOnce();
+    fireEvent.click(retry, { detail: retryDetail });
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it('announces Start progress in the open sheet until a failure takes focus', async () => {
     useNarrowFrame();
     const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    const record = openingPendingSchema.parse({ ...openingFixture.data.pending, layout: 'two-message', values, firstText: null, setupText: 'Lin' });
+    let pending: ReturnType<CharacterCreatorHost['pending']> = null;
+    let notify!: Parameters<CharacterCreatorHost['subscribe']>[0];
     const refusal = 'The initial message cannot be replaced safely. The opening was stopped.';
     let refuse!: (error: unknown) => void;
     const view = renderCreator(values, directory, {
-      target: openingTargetSchema.parse(openingFixture.data.pending.target), initialDraft: { values, step: 3, pending: null },
+      target: record.target, initialDraft: { values, step: 3, pending }, pending: () => pending,
+      subscribe: (listener) => { notify = listener; return () => {}; },
       start: () => new Promise((_, reject) => { refuse = reject; }),
     });
     await nextTick();
     await clickAndRender(view.getByRole('button', { name: ccText('Open opening overview') }));
-    await clickAndRender(within(view.getByRole('dialog')).getByRole('button', { name: ccText('Start game') }));
-    await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
-    expect(within(view.getByRole('banner')).getAllByRole('status')[0]!.textContent).toBe(ccText('Starting story…'));
+    const sheet = within(view.getByRole('dialog'));
+    await clickAndRender(sheet.getByRole('button', { name: ccText('Start game') }));
+    pending = record; notify({ type: 'pending-changed' });
+    notify({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
+    notify({ type: 'operation-state', cancellable: true });
+    await nextTick();
+    expect(sheet.getByRole('status').textContent).toBe(ccText('Preparing the first story turn.'));
+    expect(sheet.queryByText(ccText('Complete the unfinished opening above before editing or starting again.'))).toBeNull();
+    expect(sheet.getByRole('button', { name: ccText('Starting story…') }).hasAttribute('disabled')).toBe(true);
+    expect(sheet.getByRole('button', { name: ccText('Stop') })).toBeTruthy();
     refuse(new CreatorError(refusal));
-    await waitFor(() => expect(document.activeElement?.textContent).toContain(ccText(refusal)));
+    const recovery = within(await view.findByRole('region', { name: ccText('The previous opening is incomplete') }));
+    await waitFor(() => expect(document.activeElement).toBe(recovery.getByRole('status')));
+    expect(recovery.getByRole('status').textContent).toContain(ccText(refusal));
+    expect(view.queryByRole('dialog')).toBeNull();
   });
 
   it('closes the sheet on Escape after a tap outside it has moved focus to the page', async () => {
@@ -805,6 +912,20 @@ describe('character creator failure diagnostics', () => {
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith(failure.diagnostic);
     expect(view.getByText('诊断信息已复制。')).toBeTruthy();
+  });
+  it('shows a reported defect\'s failure ID without opening the details', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failure = creatorFailureOf(new Error('Unexpected creator state'), 'The operation did not complete. Retry.',
+      { operation: 'edit-draft', outcome: 'draft-unchanged' });
+    const view = renderCreator(undefined, directory, { initialError: failure });
+    const label = view.getByText(ccText('Failure ID'));
+    expect(label.nextElementSibling?.textContent).toBe(failure.failureId);
+    expect(view.getByText(failure.failureId!)).toBeTruthy();
+    errors.mockRestore();
+  });
+  it('shows no failure ID for an expected outcome', () => {
+    const view = renderCreator(undefined, directory, { initialError: unreadable() });
+    expect(view.queryByText(ccText('Failure ID'))).toBeNull();
   });
   it('offers an explicit reload after an unconfirmed draft write', async () => {
     changeCreatorLocale('en');
@@ -866,6 +987,20 @@ describe('character creator fixed first turn corrections', () => {
     const alert = view.getByRole('alert').textContent;
     expect(alert).toContain(ccText('Scene and opening'));
     expect(alert).toContain(ccText('fixedOpeningFormat'));
+  });
+
+  it('prefills a preset name the preset contract accepts from a long or unnormalized protagonist name', async () => {
+    enableDialogs();
+    const files = captureDownloads();
+    const host = { target: null, legacyPresets: () => ({ presets: [], warning: null }), rawDraft: () => null, rawLegacyPresets: () => null };
+    const values = createOpeningDraft(); values.protagonist.name = ` ${'林'.repeat(254)}e\u0301`;
+    const view = render(SaveDialog, { draft: values, host, disabled: false, hasError: false });
+    await clickAndRender(view.getByRole('button', { name: ccText('Export current configuration') }));
+    expect(view.queryByRole('alert')?.textContent ?? '').toBe('');
+    expect(files).toHaveLength(1);
+    const preset = JSON.parse(await files[0]!.text()) as { data: { displayName: string; values: { protagonist: { name: string } } } };
+    expect(preset.data.displayName.endsWith(ccText('’s opening'))).toBe(true);
+    expect(preset.data.values.protagonist.name).toBe(values.protagonist.name.trim());
   });
 
   /** Files the dialog hands to the browser to download, as Blobs. */

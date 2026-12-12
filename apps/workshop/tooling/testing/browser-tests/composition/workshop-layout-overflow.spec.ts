@@ -137,29 +137,32 @@ async function expectApprovalConfirmationFits(page: Page, drawer: Locator) {
   await expect(confirmation).toHaveCount(0);
 }
 
-// Phones truncate the entry ID beside the name; wider rows have room for it.
-for (const { width, truncatesId } of [{ width: 320, truncatesId: true }, { width: 1280, truncatesId: false }]) {
-  test(`review entry names take priority over long identifiers at ${width}px`, async ({ page }) => {
+// On phones the English badges wrap, while the shorter Chinese badges share a row with the ID.
+for (const { width, locale } of [
+  { width: 320, locale: 'en' },
+  { width: 320, locale: 'zh' },
+  { width: 1280, locale: 'zh' },
+] as const) {
+  test(`review entry names take priority over long identifiers at ${width}px in ${locale}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await open(page, width, '/review-feedback?long-entries&locale=zh');
+    await open(page, width, `/review-feedback?long-entries&locale=${locale}`);
     const entries = page.getByRole('region', {
-      name: translate(reviewDataMessages, 'zh', 'reviewentriessectiondata.entry'),
+      name: translate(reviewDataMessages, locale, 'reviewentriessectiondata.entry'),
       exact: true,
     });
-    await entries.scrollIntoViewIfNeeded();
     // A name that fits shows whole; the unbroken one truncates instead of widening its row.
     await expectNoOverflow(entries.getByText(longEntryNames[0]!, { exact: true }));
     for (const name of longEntryNames) {
       const row = entries.getByRole('button').filter({ hasText: name });
       await expectNoOverflow(row);
       const label = row.getByText(name, { exact: true });
-      await expect(label).toBeVisible();
       const id = row.getByTitle(/^entry_/u);
       for (const text of [label, id]) {
+        await expect(text).toBeVisible();
         const lineHeight = await text.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
         expect((await box(text)).height, 'stays on one line').toBeLessThanOrEqual(lineHeight + 1);
       }
-      if (truncatesId) expect(await id.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+      expect(await id.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(width === 320);
     }
     await expectNoPageScroll(page);
   });
@@ -615,8 +618,12 @@ for (const locale of ['en', 'zh'] as const) {
     // The short and tall phone-sized heights at the narrowest wide width, and a tall desktop.
     for (const viewportSize of [{ width: 1220, height: 640 }, { width: 1440, height: 900 }, { width: 1440, height: 640 }]) {
       await page.setViewportSize(viewportSize);
+      const screen = await viewport(page);
       for (const section of [risk, checks]) {
-        await expect(section).toBeInViewport({ ratio: 1 });
+        // Fractional card edges can round the intersection ratio below one.
+        // Measure each edge in CSS pixels and keep the content checks below exact.
+        await expect(section).toBeInViewport({ ratio: 0.999 });
+        await expectContained(section, screen);
         await expectNoOverflow(section);
       }
       await expectNoOverflow(risk.getByRole('group'));

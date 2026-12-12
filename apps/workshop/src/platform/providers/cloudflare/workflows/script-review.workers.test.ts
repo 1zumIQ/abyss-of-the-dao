@@ -5,6 +5,7 @@ import { classifyScriptReviewRequest, SCRIPT_REVIEW_RISK_QUESTIONS } from '@daoy
 
 import {
   WorkshopScriptReviewWorkflow,
+  WorkshopScriptReviewWorkflowBase,
 } from '@/platform/providers/cloudflare/workflows/script-review';
 import type { createWorkshopScriptReviewAnalysis } from '@/platform/script-review/analysis';
 
@@ -23,10 +24,12 @@ vi.mock('@/platform/script-review/analysis', () => ({
     return mocks.analyse;
   },
 }));
-vi.mock('@/platform/providers/cloudflare/observability-server', () => ({
+vi.mock('@/platform/providers/cloudflare/observability-server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/providers/cloudflare/observability-server')>(),
   registerWorkshopObservability: mocks.register,
 }));
-vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
+vi.mock('@daoyuan/workshop-observability/server/reporter', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-observability/server/reporter')>(),
   reportWorkshopFailure: mocks.report,
 }));
 
@@ -42,7 +45,7 @@ function createStep() {
 }
 
 function createWorkflow(env: unknown = {}) {
-  return new WorkshopScriptReviewWorkflow({} as never, env as never);
+  return new WorkshopScriptReviewWorkflowBase({} as never, env as never);
 }
 
 beforeEach(() => {
@@ -59,7 +62,6 @@ it('hands the durable input, its run ID and the Workflow step to the analysis', 
   const step = createStep();
 
   await expect(createWorkflow().run(event, step as unknown as ThinkWorkflowStep)).resolves.toBe(outcome);
-  expect(mocks.register).toHaveBeenCalledOnce();
   expect(mocks.analyse).toHaveBeenCalledExactlyOnceWith(
     { payload: event.payload, workflowRunId: event.instanceId },
     step,

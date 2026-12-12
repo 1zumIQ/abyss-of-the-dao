@@ -203,6 +203,19 @@ function implementationGroupKey(
     : `${implementation.sourceComponentId}\u0000${implementation.generatedComponentId}`;
 }
 
+/** The first component of each implementation group, in map order. */
+function componentsByImplementationGroup(
+  nodes: ReadonlyMap<string, ComparableNode>,
+): ReadonlyMap<string, ComparableNode> {
+  const byGroup = new Map<string, ComparableNode>();
+  for (const node of nodes.values()) {
+    if (node.kind !== 'component') continue;
+    const key = implementationGroupKey(node.implementation);
+    if (key !== null && !byGroup.has(key)) byGroup.set(key, node);
+  }
+  return byGroup;
+}
+
 function replacementEntryDiff(
   beforeNode: ComparableNode | undefined,
   afterNode: ComparableNode,
@@ -240,6 +253,8 @@ export function createLocalPreviewDiffV1(
   const exclusions = new Set(state.hardExclusions);
   const keys = [...new Set([...before.keys(), ...after.keys()])]
     .sort(compareUtf16CodeUnits);
+  const beforeByGroup = componentsByImplementationGroup(before);
+  const afterByGroup = componentsByImplementationGroup(after);
   const nodes = Object.freeze(keys.map((key): LocalPreviewNodeDiffV1 => {
     const beforeNode = before.get(key);
     const afterNode = after.get(key);
@@ -257,17 +272,11 @@ export function createLocalPreviewDiffV1(
     const afterGroupKey = implementationGroupKey(afterNode?.implementation ?? null);
     const replacementFrom = beforeNode === undefined
       && afterGroupKey !== null
-      ? [...before.values()].find((candidate) => (
-          candidate.kind === 'component'
-          && implementationGroupKey(candidate.implementation) === afterGroupKey
-        ))
+      ? beforeByGroup.get(afterGroupKey)
       : undefined;
     const replacementTo = afterNode === undefined
       && beforeGroupKey !== null
-      ? [...after.values()].find((candidate) => (
-          candidate.kind === 'component'
-          && implementationGroupKey(candidate.implementation) === beforeGroupKey
-        ))
+      ? afterByGroup.get(beforeGroupKey)
       : undefined;
     return Object.freeze({
       kind,
@@ -296,22 +305,24 @@ export function createLocalPreviewDiffV1(
     });
   }));
 
-  const result: LocalPreviewDiffV1 = {
-    nodes,
-    summary: {
-      addedNodes: nodes.filter(({ change }) => change === 'added').length,
-      removedNodes: nodes.filter(({ change }) => change === 'removed').length,
-      versionChangedNodes: nodes.filter(({ change }) => change === 'version-changed').length,
-      runtimeStatusChangedNodes: nodes.filter(({ runtimeStatusChanged }) => (
-        runtimeStatusChanged
-      )).length,
-      installationOwnershipChangedNodes: nodes.filter(
-        ({ installationOwnershipChanged }) => installationOwnershipChanged,
-      ).length,
-      changedEntries: nodes.reduce((count, node) => count + node.entries.filter(
-        ({ change }) => change !== 'unchanged',
-      ).length, 0),
-    },
+  const summary = {
+    addedNodes: 0,
+    removedNodes: 0,
+    versionChangedNodes: 0,
+    runtimeStatusChangedNodes: 0,
+    installationOwnershipChangedNodes: 0,
+    changedEntries: 0,
   };
+  for (const node of nodes) {
+    if (node.change === 'added') summary.addedNodes += 1;
+    else if (node.change === 'removed') summary.removedNodes += 1;
+    else if (node.change === 'version-changed') summary.versionChangedNodes += 1;
+    if (node.runtimeStatusChanged) summary.runtimeStatusChangedNodes += 1;
+    if (node.installationOwnershipChanged) summary.installationOwnershipChangedNodes += 1;
+    for (const { change } of node.entries) {
+      if (change !== 'unchanged') summary.changedEntries += 1;
+    }
+  }
+  const result: LocalPreviewDiffV1 = { nodes, summary };
   return deepFreezeLocalPreviewValue(result) as LocalPreviewDiffV1;
 }

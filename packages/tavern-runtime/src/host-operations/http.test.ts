@@ -13,12 +13,19 @@ function streamedResponse(
   meta: Readonly<{ status?: number; redirected?: boolean }> = {},
 ) {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
+  let readerWaiting: (() => void) | undefined;
+  // With no queue, the stream pulls only when the reader asks for a chunk it
+  // does not have: the reader has taken everything pushed so far and waits.
   const body = new ReadableStream<Uint8Array>({
     start: (started) => {
       controller = started;
       signal?.addEventListener('abort', () => started.error(signal.reason), { once: true });
     },
-  });
+    pull: () => {
+      readerWaiting?.();
+      readerWaiting = undefined;
+    },
+  }, { highWaterMark: 0 });
   const response = {
     ok: true,
     status: meta.status ?? 200,
@@ -29,13 +36,13 @@ function streamedResponse(
   };
   return {
     response,
+    /** Resolves once the reader has consumed every pushed chunk and asks for more. */
+    readerWaiting: () => new Promise<void>((resolve) => { readerWaiting = resolve; }),
     push: (bytes: Uint8Array | string) => controller.enqueue(typeof bytes === 'string' ? encoder.encode(bytes) : bytes),
     end: () => controller.close(),
     fail: (reason: unknown) => controller.error(reason),
   };
 }
-
-const tick = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
 describe('Tavern persistence diagnostics', () => {
   it.each([
@@ -97,13 +104,15 @@ describe('Tavern persistence diagnostics', () => {
     it('shows the bytes that arrived while a download has not ended', async () => {
       const download = streamedResponse({ 'content-length': '40', 'content-encoding': 'gzip' });
       let progress: TavernBodyProgress | undefined;
+      const waiting = download.readerWaiting();
       const read = post(download.response, (observed) => { progress = observed; });
-      await tick();
+      await waiting;
       // Headers have arrived and no byte has: a stall before the first chunk.
       expect(progress).toEqual({ declaredBytes: 40, encoding: 'gzip', receivedBytes: 0 });
 
+      const consumed = download.readerWaiting();
       download.push('{"entries":');
-      await tick();
+      await consumed;
       expect(progress).toMatchObject({ receivedBytes: 11, lastChunkAt: expect.any(Number) });
       expect(progress).not.toHaveProperty('downloadedAt');
 
@@ -143,8 +152,9 @@ describe('Tavern persistence diagnostics', () => {
       const download = streamedResponse({ 'content-length': '90' });
       let progress: TavernBodyProgress | undefined;
       const read = post(download.response, (observed) => { progress = observed; });
+      const consumed = download.readerWaiting();
       download.push('{"a":');
-      await tick();
+      await consumed;
       download.fail(new TypeError('network error'));
       await expect(read).rejects.toMatchObject({
         reason: 'host-request-failed',
@@ -200,8 +210,9 @@ describe('Tavern persistence diagnostics', () => {
       const cancellation = new AbortController();
       const download = streamedResponse({}, cancellation.signal);
       const read = post(download.response, undefined, cancellation.signal);
+      const consumed = download.readerWaiting();
       download.push('{"a":');
-      await tick();
+      await consumed;
       const reason = new Error('wait expired');
       cancellation.abort(reason);
       await expect(read).rejects.toBe(reason);

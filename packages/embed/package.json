@@ -25,6 +25,7 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "zod": "catalog:"
   },
@@ -32,6 +33,7 @@
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",

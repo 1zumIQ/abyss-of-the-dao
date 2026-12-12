@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { render, screen, within, waitFor, type RenderResult } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
-import { act, useState } from 'react';
+import { act, useState, type ReactElement } from 'react';
 import { GRID_REFLOW_DURATION } from '@daoyuan/ui/live-grid-reflow';
 import { AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain';
 import { VirtualizedCharacterGrid } from "./VirtualizedCharacterGrid";
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 
@@ -50,6 +49,16 @@ function createMockWindowVirtualizer(
       scrollMargin: options.scrollMargin ?? 0,
     },
   };
+}
+
+/** Renders inside an async act so the window virtualizer's enable, queued one
+ * microtask after mount, commits before the test goes on. */
+async function renderSettled(ui: ReactElement): Promise<RenderResult> {
+  let view: RenderResult | undefined;
+  await act(async () => {
+    view = render(ui);
+  });
+  return view!;
 }
 
 function makeCharacter(index: number): GalleryCharacter {
@@ -339,13 +348,13 @@ describe('VirtualizedCharacterGrid', () => {
       <VirtualizedCharacterGrid characters={characters} source={{ kind: 'builtin', version: 'v52' }}
         favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />
     );
-    const view = render(grid());
-    await flushPendingUpdates();
+    const view = await renderSettled(grid());
     const staticCard = screen.getByRole('link', { name: 'View 测试角色01 details' });
 
     mockUseWindowVirtualizer.mockImplementation(createMockWindowVirtualizer);
-    view.rerender(grid());
-    await flushPendingUpdates();
+    await act(async () => {
+      view.rerender(grid());
+    });
 
     // The same element: the card was neither unmounted nor recreated.
     expect(screen.getByRole('link', { name: 'View 测试角色01 details' })).toBe(staticCard);
@@ -364,12 +373,12 @@ describe('VirtualizedCharacterGrid', () => {
       <VirtualizedCharacterGrid characters={characters} source={{ kind: 'builtin', version: 'v52' }}
         favoriteIds={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />
     </>;
-    const view = render(content());
-    await flushPendingUpdates();
+    const view = await renderSettled(content());
     expect(document.documentElement).toHaveAttribute('data-app-entrance', 'pending');
     mockUseWindowVirtualizer.mockImplementation(createMockWindowVirtualizer);
-    view.rerender(content());
-    await flushPendingUpdates();
+    await act(async () => {
+      view.rerender(content());
+    });
     expect(document.documentElement).toHaveAttribute('data-app-entrance', 'entering');
     expect(screen.getByRole('link', { name: 'View 测试角色01 details' })).toBeInTheDocument();
   });
@@ -400,15 +409,17 @@ describe('VirtualizedCharacterGrid', () => {
       const recorder = installAnimationRecorder();
       document.documentElement.setAttribute('data-app-entrance', 'entering');
       const characters = makeCharacters(24);
-      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
-      await flushPendingUpdates();
+      const view = await renderSettled(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
       const reordered = permutedHead(characters);
       view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={reordered} />);
       expect(firstCardName()).toBe(reordered[0].name);
       expect(recorder.cardAnimations()).toHaveLength(0);
 
-      document.documentElement.removeAttribute('data-app-entrance');
-      await flushPendingUpdates();
+      // Clearing the entrance state lets the grid capture its baseline from a
+      // mutation observer, which delivers on the next microtask.
+      await act(async () => {
+        document.documentElement.removeAttribute('data-app-entrance');
+      });
       view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
       expect(recorder.cardAnimations().length).toBeGreaterThan(0);
     });
@@ -419,8 +430,7 @@ describe('VirtualizedCharacterGrid', () => {
       installCardBoxes({ orderAware: true });
       const recorder = installAnimationRecorder({ playing: true });
       const characters = makeCharacters(24);
-      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
-      await flushPendingUpdates();
+      const view = await renderSettled(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
 
       recorder.animations.length = 0;
       const once = permutedHead(characters);
@@ -439,8 +449,7 @@ describe('VirtualizedCharacterGrid', () => {
       installCardBoxes();
       const recorder = installAnimationRecorder();
       const characters = makeCharacters(24);
-      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
-      await flushPendingUpdates();
+      const view = await renderSettled(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
 
       recorder.animations.length = 0;
       // Favorites rebuild candidates and sorting results without changing their order.
@@ -456,10 +465,9 @@ describe('VirtualizedCharacterGrid', () => {
       installCardBoxes();
       const recorder = installAnimationRecorder();
       const characters = makeCharacters(24);
-      const view = render(
+      const view = await renderSettled(
         <VirtualizedCharacterGrid {...gridProps} characters={characters} freezeMeasurements />,
       );
-      await flushPendingUpdates();
 
       recorder.animations.length = 0;
       const reordered = permutedHead(characters);
@@ -477,8 +485,7 @@ describe('VirtualizedCharacterGrid', () => {
       installCardBoxes();
       const recorder = installAnimationRecorder();
       const characters = makeCharacters(24);
-      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
-      await flushPendingUpdates();
+      const view = await renderSettled(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
 
       recorder.animations.length = 0;
       const reordered = permutedHead(characters);

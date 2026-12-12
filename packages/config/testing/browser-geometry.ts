@@ -26,7 +26,10 @@ export async function settleAnimations(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await Promise.all(document.getAnimations()
       .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
-      .map((animation) => animation.finished.catch(() => undefined)));
+      // A canceled animation rejects `finished` with an AbortError; it has settled all the same.
+      .map((animation) => animation.finished.catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
+      })));
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
 }
@@ -71,6 +74,14 @@ export async function expectContainedHorizontally(inner: Locator | Box, outer: L
   const [child, container] = await Promise.all([boxOf(inner), boxOf(outer)]);
   expect(child.x, 'left edge inside').toBeGreaterThanOrEqual(container.x - tolerance);
   expect(child.x + child.width, 'right edge inside').toBeLessThanOrEqual(container.x + container.width + tolerance);
+}
+
+/** Two elements can sit beside or below one another without overlapping. */
+export async function expectDisjoint(first: Locator | Box, second: Locator | Box): Promise<void> {
+  const [a, b] = await Promise.all([boxOf(first), boxOf(second)]);
+  const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  expect(Math.min(overlapX, overlapY), 'overlap on both axes').toBeLessThanOrEqual(0);
 }
 
 /** Two boxes share an edge or axis within a pixel. */

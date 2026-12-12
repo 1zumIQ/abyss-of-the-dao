@@ -1,15 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
-import {
-  createCardManifestExactNameIndex,
-  type CardManifestExactNameIndex,
-} from '@daoyuan/rules/card-manifest-integrity';
+import { createCardManifestExactNameIndex } from '@daoyuan/rules/card-manifest-integrity';
 import {
   WORKSHOP_CHARACTER_POOL_SLOTS,
   type CardManifestEnvelopeV1,
+  type WorkshopLegacyCharacterPools,
 } from '@daoyuan/domain/card-manifest';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -20,11 +19,11 @@ import {
 } from '@daoyuan/content/versioning/cards';
 
 import {
-  buildCardManifestFromSource,
-  buildWorkshopCharacterPoolArtifacts,
+  buildCardManifestFromParsedSource,
+  cardSourceJsonSchema,
 } from './source-builder';
 import {
-  createReviewedCardManifestSourcePlan,
+  planReviewedCardSource,
 } from './reviewed-source-plan';
 
 const OUTPUT_DIRECTORY = fileURLToPath(
@@ -34,6 +33,75 @@ const CHARACTER_POOLS_OUTPUT_PATH = fileURLToPath(
   new URL('../character-pools.ts', import.meta.url),
 );
 const LOADERS_OUTPUT_PATH = fileURLToPath(new URL('../published-loaders.ts', import.meta.url));
+const MAX_DELTA_CHAIN_LENGTH = 10;
+
+type PlainObject = Record<string, unknown>;
+
+function isPlainObject(value: unknown): value is PlainObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function computeObjectPatch(base: unknown, target: unknown): unknown {
+  if (!isPlainObject(base) || !isPlainObject(target)) return target;
+  if (Object.hasOwn(target, '$del')) {
+    throw new Error('CardManifest delta patch cannot encode reserved $del key');
+  }
+  const patch: PlainObject = {};
+  const removed = Object.keys(base).filter((key) => !Object.hasOwn(target, key));
+  if (removed.length > 0) patch.$del = removed;
+  for (const [key, value] of Object.entries(target)) {
+    if (!Object.hasOwn(base, key)) {
+      patch[key] = value;
+    } else if (!isDeepStrictEqual(base[key], value)) {
+      patch[key] = computeObjectPatch(base[key], value);
+    }
+  }
+  return patch;
+}
+
+function computeManifestDelta(
+  base: CardManifestEnvelopeV1,
+  target: CardManifestEnvelopeV1,
+): PlainObject {
+  const baseData = base.data;
+  const targetData = target.data;
+  const delta: PlainObject = {};
+  const deletedTopLevel: string[] = [];
+
+  for (const key of ['coreVersion', 'contentVersion', 'source'] as const) {
+    const inBase = baseData[key] !== undefined;
+    const inTarget = targetData[key] !== undefined;
+    if (!inTarget && inBase) {
+      deletedTopLevel.push(key);
+    } else if (inTarget && (!inBase || !isDeepStrictEqual(baseData[key], targetData[key]))) {
+      delta[key] = inBase ? computeObjectPatch(baseData[key], targetData[key]) : targetData[key];
+    }
+  }
+  if (deletedTopLevel.length > 0) delta.$del = deletedTopLevel;
+
+  function diffItems<T>(
+    items: 'components' | 'entries',
+    order: 'componentOrder' | 'entryOrder',
+    before: readonly T[],
+    after: readonly T[],
+    idOf: (item: T) => string,
+  ) {
+    const byId = new Map(before.map((item) => [idOf(item), item]));
+    const targetOrder = after.map(idOf);
+    if (!isDeepStrictEqual(before.map(idOf), targetOrder)) delta[order] = targetOrder;
+    const patches: PlainObject = {};
+    for (const item of after) {
+      const id = idOf(item);
+      const previous = byId.get(id);
+      if (!isDeepStrictEqual(previous, item)) patches[id] = computeObjectPatch(previous, item);
+    }
+    if (Object.keys(patches).length > 0) delta[items] = patches;
+  }
+
+  diffItems('components', 'componentOrder', baseData.components, targetData.components, (item) => item.id);
+  diffItems('entries', 'entryOrder', baseData.entries, targetData.entries, (item) => item.entryId);
+  return delta;
+}
 
 function renderPublishedCardManifestLoaders(): string {
   return [
@@ -61,23 +129,18 @@ function readSource(coreVersion: CardManifestCoreVersion): unknown {
 export function buildReviewedCardManifestEnvelope(
   coreVersion: CardManifestCoreVersion,
 ): CardManifestEnvelopeV1 {
-  const source = readSource(coreVersion);
-  const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
-  return buildCardManifestFromSource(source, plan);
+  return buildReviewedCardArtifacts(coreVersion).envelope;
 }
 
-export function buildReviewedCardManifestExactNameIndex(): CardManifestExactNameIndex {
-  return createCardManifestExactNameIndex(
-    CARD_MANIFEST_CORE_VERSIONS.map(
-      (coreVersion) => buildReviewedCardManifestEnvelope(coreVersion).data,
-    ),
-  );
+function buildReviewedCardArtifacts(coreVersion: CardManifestCoreVersion) {
+  const source = cardSourceJsonSchema.parse(readSource(coreVersion));
+  const { plan, characterPoolArtifacts } = planReviewedCardSource(source, coreVersion);
+  return { coreVersion, envelope: buildCardManifestFromParsedSource(source, plan), pools: characterPoolArtifacts?.legacyPools };
 }
 
 function renderPublishedCardManifestModule(
-  coreVersion: CardManifestCoreVersion,
+  envelope: CardManifestEnvelopeV1,
 ): string {
-  const envelope = buildReviewedCardManifestEnvelope(coreVersion);
   return [
     '/* This file is generated from reviewed built-in identity facts and source.json. */',
     '/* Run the card-data CardManifest generator; do not edit this projection. */',
@@ -88,23 +151,45 @@ function renderPublishedCardManifestModule(
   ].join('\n');
 }
 
-function renderPublishedWorkshopCharacterPoolsModule(): string {
-  const uniquePools = new Map<string, string>();
+function renderPublishedCardManifestDeltaModule(
+  baseCoreVersion: CardManifestCoreVersion,
+  delta: PlainObject,
+): string {
+  return [
+    '/* This file is generated from reviewed built-in identity facts and source.json. */',
+    '/* Run the card-data CardManifest generator; do not edit this projection. */',
+    `import base from './${baseCoreVersion}';`,
+    "import { applyManifestDelta } from './_delta';",
+    '',
+    `const manifest: unknown = applyManifestDelta(base, ${JSON.stringify(delta, null, 2)});`,
+    '',
+    'export default manifest;',
+    '',
+  ].join('\n');
+}
+
+function renderPublishedWorkshopCharacterPoolsModule(poolsByVersion: ReadonlyMap<CardManifestCoreVersion, WorkshopLegacyCharacterPools | undefined>): string {
+  const uniqueSlots = new Map<string, string>();
+  const uniqueTuples = new Map<string, string>();
   const versionPools = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.map((coreVersion) => {
-    const source = readSource(coreVersion);
-    const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
-    const sourceRegexEntries = plan.entries.filter((entry): entry is Extract<
-      typeof entry,
-      { kind: 'regex'; provenance: 'source-backed' }
-    > => entry.kind === 'regex' && entry.provenance === 'source-backed');
-    const { legacyPools } = buildWorkshopCharacterPoolArtifacts(source, plan.coreVersion, sourceRegexEntries);
-    const serialized = JSON.stringify(legacyPools, null, 2);
-    let name = uniquePools.get(serialized);
-    if (name === undefined) {
-      name = `pools${uniquePools.size}`;
-      uniquePools.set(serialized, name);
+    const legacyPools = poolsByVersion.get(coreVersion);
+    if (!legacyPools) throw new Error(`Missing character pools for ${coreVersion}`);
+    const slotNames = legacyPools.map((slot) => {
+      const serializedSlot = JSON.stringify(slot, null, 2);
+      let slotName = uniqueSlots.get(serializedSlot);
+      if (slotName === undefined) {
+        slotName = `slot${uniqueSlots.size}`;
+        uniqueSlots.set(serializedSlot, slotName);
+      }
+      return slotName;
+    });
+    const tupleExpression = `[${slotNames.join(', ')}]`;
+    let tupleName = uniqueTuples.get(tupleExpression);
+    if (tupleName === undefined) {
+      tupleName = `pools${uniqueTuples.size}`;
+      uniqueTuples.set(tupleExpression, tupleName);
     }
-    return `  '${coreVersion}': ${name},`;
+    return `  '${coreVersion}': ${tupleName},`;
   });
   return [
     '/* This file is generated from reviewed character-pool Regex sources. */',
@@ -119,12 +204,17 @@ function renderPublishedWorkshopCharacterPoolsModule(): string {
     '  readonly string[], readonly string[], readonly string[], readonly string[],',
     '];',
     '',
+    'function freezeSlot(slot: readonly string[]): readonly string[] {',
+    '  return Object.freeze(slot);',
+    '}',
+    '',
     'function freezePools(pools: WorkshopLegacyCharacterPools): WorkshopLegacyCharacterPools {',
-    '  for (const pool of pools) Object.freeze(pool);',
     '  return Object.freeze(pools);',
     '}',
     '',
-    ...Array.from(uniquePools, ([pools, name]) => `const ${name} = freezePools(${pools});`),
+    ...Array.from(uniqueSlots, ([slot, name]) => `const ${name} = freezeSlot(${slot});`),
+    '',
+    ...Array.from(uniqueTuples, ([tuple, name]) => `const ${name} = freezePools(${tuple});`),
     '',
     'export const WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION = Object.freeze({',
     ...versionPools,
@@ -153,16 +243,45 @@ export type PublishedCardManifestArtifact = Readonly<{
 
 /** Every CardManifest projection with the bytes generation would write. */
 export function renderPublishedCardManifestArtifacts(): readonly PublishedCardManifestArtifact[] {
-  buildReviewedCardManifestExactNameIndex();
+  const cards = CARD_MANIFEST_CORE_VERSIONS.map(buildReviewedCardArtifacts);
+  createCardManifestExactNameIndex(cards.map(({ envelope }) => envelope.data));
+  const pools = new Map(cards.map(({ coreVersion, pools }) => [coreVersion, pools]));
+  // _delta.ts is shared source alongside the generated version modules.
+  const manifestArtifacts: PublishedCardManifestArtifact[] = [];
+  let previousCard: (typeof cards)[number] | undefined;
+  let chainLength = 0;
+  let cumulativeDeltaChars = 0;
+
+  for (const card of cards) {
+    const fullContents = renderPublishedCardManifestModule(card.envelope);
+    let contents = fullContents;
+    if (previousCard !== undefined && chainLength < MAX_DELTA_CHAIN_LENGTH) {
+      const delta = computeManifestDelta(previousCard.envelope, card.envelope);
+      const deltaContents = renderPublishedCardManifestDeltaModule(previousCard.coreVersion, delta);
+      const nextCumulativeDeltaChars = cumulativeDeltaChars + deltaContents.length;
+      if (nextCumulativeDeltaChars * 10 <= fullContents.length * 3) {
+        contents = deltaContents;
+        chainLength += 1;
+        cumulativeDeltaChars = nextCumulativeDeltaChars;
+      }
+    }
+    if (contents === fullContents) {
+      chainLength = 0;
+      cumulativeDeltaChars = 0;
+    }
+    manifestArtifacts.push({
+      path: manifestOutputPath(card.coreVersion),
+      label: `manifest:${card.coreVersion}`,
+      coreVersion: card.coreVersion,
+      contents,
+    });
+    previousCard = card;
+  }
+
   return [
     { path: LOADERS_OUTPUT_PATH, label: 'published-loaders', contents: renderPublishedCardManifestLoaders() },
-    { path: CHARACTER_POOLS_OUTPUT_PATH, label: 'character-pools', contents: renderPublishedWorkshopCharacterPoolsModule() },
-    ...CARD_MANIFEST_CORE_VERSIONS.map((coreVersion) => ({
-      path: manifestOutputPath(coreVersion),
-      label: `manifest:${coreVersion}`,
-      coreVersion,
-      contents: renderPublishedCardManifestModule(coreVersion),
-    })),
+    { path: CHARACTER_POOLS_OUTPUT_PATH, label: 'character-pools', contents: renderPublishedWorkshopCharacterPoolsModule(pools) },
+    ...manifestArtifacts,
   ];
 }
 

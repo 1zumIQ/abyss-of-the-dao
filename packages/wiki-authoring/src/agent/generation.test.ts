@@ -256,6 +256,17 @@ describe('startWikiGeneration', () => {
     expect(deps.failLane).not.toHaveBeenCalled();
   });
 
+  it('asks for a lane at most three times and reports the last failure once', async () => {
+    const deps = runtime();
+    const failures = [new Error('first'), new Error('second'), new Error('third')];
+    for (const failure of failures) deps.startLane.mockRejectedValueOnce(failure);
+
+    await startWikiGeneration(request, deps);
+
+    expect(deps.startLane).toHaveBeenCalledTimes(3);
+    expect(deps.reportStartFailure).toHaveBeenCalledExactlyOnceWith(failures[2], { runId: RUN, lane: 0 });
+  });
+
   it('fails only the lane that never starts, starts the rest and returns the recorded run', async () => {
     const deps = runtime({ readTargets: async () => wide });
     deps.startLane.mockImplementation(async (input) => {
@@ -671,6 +682,19 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.failPending).toHaveBeenCalledWith({ runId: RUN, lane: 0, reason: 'interrupted' });
   });
 
+  it('reports a lost interruption record as a warning and surfaces the generation error', async () => {
+    const storageError = new Error('Source storage unavailable');
+    const recordError = new Error('Lane record unavailable');
+    const { run, runtime } = lane([], {
+      overrides: {
+        loadRelease: async () => { throw storageError; },
+        failPending: async () => { throw recordError; },
+      },
+    });
+    await expect(run()).rejects.toBe(storageError);
+    expect(runtime.reportWarning).toHaveBeenCalledWith(recordError, 'record_interruption');
+  });
+
   it('selects the accepted document at once and returns only the refused one to the Agent', async () => {
     const { run, runtime, messages } = lane([
       { entries: [document(A), document(B, { category: undefined })] },
@@ -975,10 +999,16 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.prepareAgent).not.toHaveBeenCalled();
   });
 
-  it('refuses unreadable Workflow input before running any step', async () => {
+  it('refuses unreadable Workflow input before running any step, under its tag and reason with the decoder issues', async () => {
     const { runtime } = lane([]);
     const step = { do: vi.fn(), prompt: vi.fn(), sleep: vi.fn() };
-    await expect(runWikiGenerationLane({ schemaVersion: 2, data: {} }, step, runtime)).rejects.toBeInstanceOf(WikiGenerationInputError);
+    const refused = runWikiGenerationLane({ schemaVersion: 2, data: {} }, step, runtime);
+    await expect(refused).rejects.toBeInstanceOf(WikiGenerationInputError);
+    await expect(refused).rejects.toMatchObject({
+      _tag: 'WikiGenerationInputError',
+      reason: 'input_invalid',
+      cause: { issues: expect.arrayContaining([expect.objectContaining({ path: expect.arrayContaining(['data']) })]) },
+    });
     expect(step.do).not.toHaveBeenCalled();
   });
 });

@@ -27,7 +27,8 @@ import {
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@daoyuan/domain/mod-content/primitives';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, type WorkshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
+import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { createWorkshopPackage } from '../api/create-package';
 import {
   WorkshopAuthoringApiError,
@@ -54,7 +55,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<FailureMessage | null>(null);
   const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
-  const [failure, setFailure] = useState<WorkshopAuthoringFailureDetails | null>(null);
+  const [failure, setFailure] = useState<WorkshopFailureDetailsData | null>(null);
   const displayNameResult = packageTitleSchema.safeParse(displayName);
   const slugResult = newPackageLocalNameSchema.safeParse(slug);
   // The created package's ID derives the same way. This format preview elides
@@ -92,7 +93,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
         }),
       );
     } catch (error) {
-      setFailure(getWorkshopAuthoringFailureDetails(error));
+      setFailure(workshopAuthoringFailureDetails(error, 'authoring_create_package'));
       if (
         error instanceof WorkshopAuthoringApiError
         && error.code === 'PACKAGE_SLUG_CONFLICT'
@@ -150,7 +151,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
               {publicIdPreview ? <>{translateCopy("packageIdentifier2")}<code className="c-mono">{publicIdPreview}</code></> : translateCopy("packagecreateform.enterAValidPackageIdToPreviewItsIdentifier")}
             </HelpHint>
           </div>
-          <InputFeedback label={translateCopy("packagecreateform.packageId")} message={slugError} descriptionId="package-slug-conflict" details={slugConflict && failure ? <FailureDetails {...failure} operation="authoring_create_package" /> : null}>
+          <InputFeedback label={translateCopy("packagecreateform.packageId")} message={slugError} descriptionId="package-slug-conflict" details={slugConflict && failure ? <FailureDetails {...failure} /> : null}>
             <InputGroupInput
               ref={slugInput}
               id="package-slug"
@@ -181,7 +182,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
           <Button type="submit" size="lg" disabled={pending}>
             {pending ? translateCopy("charactercreateform.creating") : translateCopy(type === 'dlc' ? 'packagecreateform.createOfficialDlc' : 'packagecreateform.createMod')}
           </Button>
-          <FeedbackHint label={translateCopy("packagecreateform.workCreation")} message={renderedMessage}>{failure ? <FailureDetails {...failure} operation="authoring_create_package" /> : null}</FeedbackHint>
+          <FeedbackHint label={translateCopy("packagecreateform.workCreation")} message={renderedMessage}>{failure ? <FailureDetails {...failure} /> : null}</FeedbackHint>
         </div>
       </div>
     </form>

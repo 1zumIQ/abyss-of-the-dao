@@ -1,5 +1,7 @@
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
@@ -36,6 +38,8 @@ const queueListResponseSchema = z.looseObject({
   }).optional(),
 });
 const queuePushResponseSchema = z.looseObject({ success: z.literal(true) });
+/** One Cloudflare API exchange, its response body included. */
+const REQUEST_TIMEOUT_MS = 30_000;
 
 type WorkshopCloudflareQueueApiConfiguration = z.output<
   typeof configurationSchema
@@ -120,12 +124,50 @@ function parseConfiguration(
   return parsed.data;
 }
 
-async function cloudflareApiJson(
+/**
+ * One exchange under a deadline on the runner's clock, from sending the
+ * request to reading its body: when the deadline passes, the request's signal
+ * aborts the fetch or the stalled body, and the caller sees what the platform
+ * timeout gave: the phase's request failure before the response arrived, its
+ * invalid-response failure while the body was being read.
+ */
+function cloudflareApiJson(
   url: URL,
   init: RequestInit,
   apiToken: string,
   phase: 'inventory' | 'push',
   fetchImplementation: typeof fetch,
+  runner: EffectRunner,
+): Promise<Readonly<{ data: unknown; providerStatus: number }>> {
+  const requestFailed = () => queueApiError(
+    phase === 'inventory'
+      ? 'QUEUE_INVENTORY_REQUEST_FAILED'
+      : 'QUEUE_PUSH_REQUEST_FAILED',
+    phase,
+  );
+  const progress: { responseStatus?: number } = {};
+  const exchange = Effect.tryPromise({
+    try: (signal) => readCloudflareApiJson(url, init, apiToken, phase, fetchImplementation, signal, requestFailed, progress),
+    // Every rejection is already the phase's Queue API error.
+    catch: (error) => error,
+  }).pipe(Effect.timeoutOrElse({
+    duration: REQUEST_TIMEOUT_MS,
+    orElse: () => Effect.fail(progress.responseStatus === undefined
+      ? requestFailed()
+      : responseInvalid(phase, progress.responseStatus)),
+  }));
+  return runPromise(exchange, { runner });
+}
+
+async function readCloudflareApiJson(
+  url: URL,
+  init: RequestInit,
+  apiToken: string,
+  phase: 'inventory' | 'push',
+  fetchImplementation: typeof fetch,
+  signal: AbortSignal,
+  requestFailed: () => WorkshopCloudflareQueueApiError,
+  progress: { responseStatus?: number },
 ): Promise<Readonly<{ data: unknown; providerStatus: number }>> {
   let response: Response;
   try {
@@ -135,15 +177,10 @@ async function cloudflareApiJson(
       ...init,
       redirect: 'error',
       headers,
-      signal: AbortSignal.timeout(30_000),
+      signal,
     });
   } catch {
-    throw queueApiError(
-      phase === 'inventory'
-        ? 'QUEUE_INVENTORY_REQUEST_FAILED'
-        : 'QUEUE_PUSH_REQUEST_FAILED',
-      phase,
-    );
+    throw requestFailed();
   }
   if (!response.ok || response.redirected) {
     throw queueApiError(
@@ -156,26 +193,32 @@ async function cloudflareApiJson(
       response.status,
     );
   }
+  progress.responseStatus = response.status;
   try {
     return Object.freeze({
       data: await response.json(),
       providerStatus: response.status,
     });
   } catch {
-    throw queueApiError(
-      phase === 'inventory'
-        ? 'QUEUE_INVENTORY_RESPONSE_INVALID'
-        : 'QUEUE_PUSH_RESPONSE_INVALID',
-      phase,
-      response.status,
-    );
+    throw responseInvalid(phase, response.status);
   }
+}
+
+function responseInvalid(phase: 'inventory' | 'push', providerStatus: number): WorkshopCloudflareQueueApiError {
+  return queueApiError(
+    phase === 'inventory'
+      ? 'QUEUE_INVENTORY_RESPONSE_INVALID'
+      : 'QUEUE_PUSH_RESPONSE_INVALID',
+    phase,
+    providerStatus,
+  );
 }
 
 export async function resolveWorkshopCloudflareQueueId(
   configurationInput: WorkshopCloudflareQueueApiConfiguration,
   queueNameInput: string,
   fetchImplementation: typeof fetch = fetch,
+  runner: EffectRunner = liveRunner,
 ): Promise<string> {
   const configuration = parseConfiguration(configurationInput);
   const queueName = queueNameSchema.parse(queueNameInput);
@@ -189,6 +232,7 @@ export async function resolveWorkshopCloudflareQueueId(
     configuration.apiToken,
     'inventory',
     fetchImplementation,
+    runner,
   );
   const parsed = queueListResponseSchema.safeParse(response.data);
   if (!parsed.success) {
@@ -223,6 +267,7 @@ export async function pushWorkshopCloudflareQueueMessage(
   payload: unknown,
   options: WorkshopCloudflareQueueSendOptions = {},
   fetchImplementation: typeof fetch = fetch,
+  runner: EffectRunner = liveRunner,
 ): Promise<void> {
   const configuration = parseConfiguration(configurationInput);
   const queueId = queueResourceIdSchema.parse(queueIdInput);
@@ -240,7 +285,7 @@ export async function pushWorkshopCloudflareQueueMessage(
         ? {}
         : { delay_seconds: options.delaySeconds }),
     }),
-  }, configuration.apiToken, 'push', fetchImplementation);
+  }, configuration.apiToken, 'push', fetchImplementation, runner);
   if (!queuePushResponseSchema.safeParse(response.data).success) {
     throw queueApiError(
       'QUEUE_PUSH_RESPONSE_INVALID',
@@ -256,11 +301,13 @@ export async function sendWorkshopCloudflareQueueMessage(
   payload: unknown,
   options: WorkshopCloudflareQueueSendOptions = {},
   fetchImplementation: typeof fetch = fetch,
+  runner: EffectRunner = liveRunner,
 ): Promise<void> {
   const queueId = await resolveWorkshopCloudflareQueueId(
     configuration,
     queueName,
     fetchImplementation,
+    runner,
   );
   await pushWorkshopCloudflareQueueMessage(
     configuration,
@@ -268,5 +315,6 @@ export async function sendWorkshopCloudflareQueueMessage(
     payload,
     options,
     fetchImplementation,
+    runner,
   );
 }

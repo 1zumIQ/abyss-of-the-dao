@@ -3,7 +3,6 @@ import 'server-only';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-  WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   isAuthenticWorkshopImageError,
   normalizedImageUploadSchemaV1,
@@ -24,6 +23,13 @@ import {
 } from '@daoyuan/blob/workshop';
 import { v7 as uuidV7 } from 'uuid';
 
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+
+import {
+  runWorkshopAssetCallWithin,
+  runWorkshopAssetWorkWithDeadlineSignal,
+  WorkshopAssetDeadlineExceeded,
+} from './deadline';
 import { WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS } from './image-normalization-policy';
 import type {
   NormalizedWorkshopImage,
@@ -133,6 +139,8 @@ type CreateWorkshopImageNormalizationOperationsOptions<Transaction> = Readonly<{
   normalizationComputeTimeoutMs?: number;
   runStage?: WorkshopImageNormalizationStageRunner;
   reportSupersededFailure?: WorkshopImageSupersededFailureReporter;
+  /** Runs the upload deadlines; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 }>;
 
 function requireNormalizationComputeTimeout(timeoutMs: number): number {
@@ -187,22 +195,17 @@ function isConcurrentIntentSettlement(error: unknown): boolean {
     );
 }
 
-function normalizationSignal(
-  callerSignal: AbortSignal,
-  uploadDeadlineAt: Date,
-  currentTime: Date,
-): AbortSignal {
-  const remainingMs = uploadDeadlineAt.getTime() - currentTime.getTime();
-  if (remainingMs <= 0) {
-    return AbortSignal.abort(markExpectedRejection(new WorkshopImageError(
-      'UPLOAD_INTENT_EXPIRED',
-      'The image upload deadline has expired',
-    )));
-  }
-  return AbortSignal.any([
-    callerSignal,
-    AbortSignal.timeout(Math.min(remainingMs, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS)),
-  ]);
+function uploadIntentExpired(message: string): WorkshopImageError {
+  return markExpectedRejection(new WorkshopImageError('UPLOAD_INTENT_EXPIRED', message));
+}
+
+/**
+ * The time left to finish under an intent's upload deadline. An intent
+ * deadline never exceeds one upload window; the bound also keeps a stored
+ * deadline from extending the wait.
+ */
+function remainingUploadWindowMs(uploadDeadlineAt: Date, currentTime: Date): number {
+  return Math.min(uploadDeadlineAt.getTime() - currentTime.getTime(), WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS);
 }
 
 export function createWorkshopImageNormalizationOperations<Transaction>(
@@ -221,6 +224,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
     runStage = runUntracedStage,
     reportSupersededFailure = () => undefined,
+    runner = liveRunner,
   } = options;
 
   /** Keeps the original failure when terminalizing the intent fails as well. */
@@ -239,9 +243,8 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         && settlementError.code === 'DRAFT_NOT_EDITABLE') return;
       try {
         reportSupersededFailure(primary, stage, request);
-      } catch {
-        // Reporting must not replace the settlement outcome.
-      }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The reporter must not throw; if it does, the settlement failure stays the thrown outcome.
+      } catch {}
       throw settlementError;
     }
   }
@@ -292,16 +295,8 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       signal: operationSignal,
     }));
     operationSignal.throwIfAborted();
-    if (
-      written.pathname !== pathname
-      || written.contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
-      || written.url.length === 0
-      || written.etag.length === 0
-      || (
-        written.verifiedSha256 !== undefined
-        && written.verifiedSha256 !== normalized.metadata.sha256
-      )
-    ) {
+    // The integrity-checked put already proved the pathname, bytes and ETag.
+    if (written.contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
       throw new WorkshopImageError(
         'NORMALIZATION_FAILED',
         'The canonical private image write metadata is invalid',
@@ -363,27 +358,13 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     uploadDeadlineAt: Date,
     callerSignal: AbortSignal,
   ): Promise<Uint8Array> {
-    const remainingMs = uploadDeadlineAt.getTime() - now().getTime();
-    if (remainingMs <= 0) {
-      throw markExpectedRejection(new WorkshopImageError(
-        'UPLOAD_INTENT_EXPIRED',
-        'The image upload deadline has expired',
-      ));
-    }
-    const deadline = new AbortController();
-    // An intent deadline never exceeds one upload window; the bound also keeps
-    // the timer inside the runtime's 32-bit delay range.
-    const timeoutId = setTimeout(() => {
-      deadline.abort(markExpectedRejection(new WorkshopImageError(
-        'UPLOAD_INTENT_EXPIRED',
-        'The image upload exceeded its deadline',
-      )));
-    }, Math.min(remainingMs, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS));
-    try {
-      return await source.readBytes(AbortSignal.any([callerSignal, deadline.signal]));
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const remainingMs = remainingUploadWindowMs(uploadDeadlineAt, now());
+    if (remainingMs <= 0) throw uploadIntentExpired('The image upload deadline has expired');
+    return runWorkshopAssetCallWithin((signal) => source.readBytes(signal), {
+      operation: 'image_source_read',
+      durationMs: remainingMs,
+      expired: () => uploadIntentExpired('The image upload exceeded its deadline'),
+    }, { signal: callerSignal, runner });
   }
 
   /** Accepts only the body the intent declared, read before the intent deadline. */
@@ -404,13 +385,8 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         'The source body does not match its upload intent declaration',
       );
     }
+    // The reader returns exactly the declared length, which admission bounded.
     const bytes = await readBeforeDeadline(source, admission.uploadDeadlineAt, callerSignal);
-    if (bytes.byteLength <= 0 || bytes.byteLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-      throw new WorkshopImageError(
-        'SOURCE_SIZE_EXCEEDED',
-        'The source image exceeds its accepted size',
-      );
-    }
     return Object.freeze({ bytes, mediaType: source.mediaType });
   }
 
@@ -465,26 +441,29 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       }
 
       try {
-        const operationSignal = normalizationSignal(
-          request.signal,
-          claim.uploadDeadlineAt,
-          now(),
-        );
-        operationSignal.throwIfAborted();
-        const normalized = await runStage('image_normalize', () => normalizeImage({
-          bytes: source.bytes,
-          declaredMediaType: claim.declaredMediaType,
+        const remainingMs = remainingUploadWindowMs(claim.uploadDeadlineAt, now());
+        if (remainingMs <= 0) throw uploadIntentExpired('The image upload deadline has expired');
+        request.signal.throwIfAborted();
+        // Normalizing and storing finish within the intent's upload deadline. The
+        // deadline aborts their signal but the work is awaited: the plan
+        // transaction takes no signal, and the failure settlement below must
+        // run only after the plan and the put have stopped.
+        const prepared = await runWorkshopAssetWorkWithDeadlineSignal(async (operationSignal) => {
+          const normalized = await runStage('image_normalize', () => normalizeImage({
+            bytes: source.bytes,
+            declaredMediaType: claim.declaredMediaType,
+          }, {
+            signal: operationSignal,
+            timeoutMs: normalizationComputeTimeoutMs,
+          }));
+          operationSignal.throwIfAborted();
+          return putNormalizedImage(claim, normalized, operationSignal);
         }, {
-          signal: operationSignal,
-          timeoutMs: normalizationComputeTimeoutMs,
-        }));
-        operationSignal.throwIfAborted();
-        const prepared = await putNormalizedImage(
-          claim,
-          normalized,
-          operationSignal,
-        );
-        operationSignal.throwIfAborted();
+          operation: 'image_upload_deadline',
+          durationMs: remainingMs,
+          expired: () => new WorkshopAssetDeadlineExceeded({ operation: 'image_upload_deadline', durationMs: remainingMs }),
+        }, { signal: request.signal, runner });
+        request.signal.throwIfAborted();
         const completedAt = now();
         const finalized = await runStage('image_finalize', async () => unwrap(
           await runTransaction((transaction) => persistence.finalizeNormalization(transaction, {

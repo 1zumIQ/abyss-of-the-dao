@@ -95,10 +95,13 @@ describe('unusable published bytes', () => {
 describe('catalog requests', () => {
   it('answer a failed response of a marked request with the 503 and its failure ID', async () => {
     const answered = captureRecords('warn');
+    let current = Date.UTC(2026, 10, 18, 22, 4, 5);
     const response = await serveCatalogRequest(documentRequest('/changelog'), async () => {
+      // The reader gave up after a slow read.
+      current = Date.UTC(2026, 10, 18, 22, 4, 28, 235);
       markCatalogRequestUnavailable({ failureId: 'failure-2', key: `wiki:entry:${'e'.repeat(64)}` });
       return new Response('framework error page', { status: 500 });
-    });
+    }, () => current);
     expectRetryable(response);
     expect(response.headers.get('X-DaoYuan-Failure-Id')).toBe('failure-2');
     expect(await response.text()).toContain('Temporarily unavailable');
@@ -110,6 +113,7 @@ describe('catalog requests', () => {
       path: '/changelog',
       resource: 'entry',
       key: `wiki:entry:${'e'.repeat(64)}`,
+      elapsedMs: 23_235,
     }]);
   });
 

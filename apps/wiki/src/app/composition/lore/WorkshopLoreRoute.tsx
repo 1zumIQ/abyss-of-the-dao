@@ -13,9 +13,8 @@ import { LoreRouteFrame } from './LoreRouteFrame';
  * `/lore/workshop`: the Lore pages over the catalog's Workshop Lore index and
  * its Workshop search session. It renders no Suspense boundary, so these
  * reads fail the response status on unusable published bytes. A catalog
- * without Workshop Lore renders the overview's empty state; deployment assets
- * answer a 404 that is never stored. The stored page is the same for every
- * query string.
+ * without Workshop Lore renders the overview's empty state. The stored page
+ * is the same for every query string.
  */
 export async function WorkshopLoreRoute({ params }: { params: Promise<WorkshopListRouteParams> }) {
   if (!parseLocale((await params).locale)) notFound();

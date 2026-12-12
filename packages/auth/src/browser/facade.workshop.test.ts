@@ -14,22 +14,24 @@ import {
   UNAUTHENTICATED_SESSION,
   WORKSHOP_EXTERNAL_AUTH_START_URL,
   createHarness,
-  flushMicrotasks,
-  startFacade,
+    startFacade,
   stopStartedFacades,
   success,
+  advance,
+  fixtureNow,
+  settle,
+  startAuthTestClock,
+  stopAuthTestClock,
 } from './__fixtures__/browser-auth-fake';
 
 describe('browser Auth facade Workshop iframe login', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-23T08:00:00.000Z'));
+  beforeEach(async () => {
+    await startAuthTestClock('2026-07-23T08:00:00.000Z');
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     stopStartedFacades();
-    vi.clearAllTimers();
-    vi.useRealTimers();
+    await stopAuthTestClock();
     vi.restoreAllMocks();
   });
 
@@ -37,7 +39,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     const harness = createHarness();
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
-    await vi.advanceTimersByTimeAsync(500);
+    await advance(500);
     expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
     expect(harness.requests('embed-probe')).toEqual([]);
   });
@@ -49,7 +51,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     const first = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     expect(await first.facade.loadSession()).toMatchObject({ kind: 'unauthenticated' });
     first.facade.startLogin('settings', { returnTo: '/workshop/configurations' });
-    await flushMicrotasks();
+    await settle();
     expect(first.results).toMatchObject([{ kind: 'authenticated' }]);
     first.facade.stop();
 
@@ -69,7 +71,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     harness.fail('embed-sync', { kind: 'retryable', stage: 'credential-establishment', reason: 'server-unavailable' });
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
-    await flushMicrotasks();
+    await settle();
     expect(results).toMatchObject([{
       kind: 'failure',
       failure: { kind: 'retryable', stage: 'credential-establishment', reason: 'server-unavailable' },
@@ -84,11 +86,11 @@ describe('browser Auth facade Workshop iframe login', () => {
     const persisted = harness.hold('embed-sync');
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
-    await flushMicrotasks();
+    await settle();
     expect(results).toEqual([]);
     harness.signIn(REPLACEMENT_SESSION);
     persisted.resolve(success(undefined));
-    await flushMicrotasks();
+    await settle();
     expect(results).toMatchObject([{ kind: 'authenticated', session: REPLACEMENT_SESSION }]);
     expect(harness.requests('embed-probe')).toEqual([]);
   });
@@ -99,7 +101,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     harness.sessionAfter('embed-sync', UNAUTHENTICATED_SESSION);
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
-    await flushMicrotasks();
+    await settle();
     expect(results).toMatchObject([{
       kind: 'failure',
       failure: { kind: 'terminal', stage: 'session-confirmation', reason: 'cookie-missing' },
@@ -115,17 +117,17 @@ describe('browser Auth facade Workshop iframe login', () => {
     const persisted = harness.hold('embed-sync');
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
-    await flushMicrotasks();
+    await settle();
     const finalRead = harness.hold('session');
     harness.signIn(REPLACEMENT_SESSION);
     persisted.resolve(success(undefined));
-    await flushMicrotasks();
+    await settle();
     expect(results).toEqual([]);
     expect(await facade.loadSession({ force: true })).toMatchObject({
       kind: 'authenticated', session: REPLACEMENT_SESSION,
     });
     finalRead.resolve(success(AUTHENTICATED_SESSION));
-    await flushMicrotasks();
+    await settle();
     expect(results).toMatchObject([{
       kind: 'failure', failure: { reason: 'session-superseded' },
     }]);
@@ -139,12 +141,12 @@ describe('browser Auth facade Workshop iframe login', () => {
     const persisted = harness.hold('embed-sync');
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
-    await flushMicrotasks();
+    await settle();
     expect(persisted.signal?.aborted).toBe(false);
     facade.cancelLogin();
     expect(persisted.signal?.aborted).toBe(true);
     persisted.resolve(success(undefined));
-    await flushMicrotasks();
+    await settle();
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow.phase).toBe('cancelled');
     expect(harness.navigationsOf('auth-attempt')).toEqual([]);
@@ -156,15 +158,15 @@ describe('browser Auth facade Workshop iframe login', () => {
     const oldPersistence = harness.hold('embed-sync');
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
-    await flushMicrotasks();
+    await settle();
     harness.signIn(REPLACEMENT_SESSION);
     facade.startLogin('prompt', { returnTo: '/workshop/drafts/active' });
-    await flushMicrotasks();
+    await settle();
     expect(results.some((result) => result.kind === 'authenticated')).toBe(false);
     // The older write lands last and stores the session it saw.
     harness.setFallbackSession(AUTHENTICATED_SESSION);
     oldPersistence.resolve(success(undefined));
-    await flushMicrotasks();
+    await settle();
     expect(results.filter((result) => result.kind === 'authenticated')).toMatchObject([{
       kind: 'authenticated', intent: 'prompt', session: REPLACEMENT_SESSION,
     }]);
@@ -182,7 +184,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     harness.answerStorageAccess({ attempted: true, granted: false });
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', { adoptGrantedStorageAccessOnStart: false });
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
-    await flushMicrotasks();
+    await settle();
     expect(results).toMatchObject([{ kind: 'authenticated', session: AUTHENTICATED_SESSION }]);
     expect(harness.requests('embed-sync')).toEqual([]);
     expect(harness.requests('embed-probe')).toEqual([]);
@@ -194,7 +196,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     harness.blockEmbedCookies();
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
-    await flushMicrotasks();
+    await settle();
     expect(results[0]).toMatchObject({
       kind: 'failure',
       failure: { kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed' },
@@ -222,15 +224,15 @@ describe('browser Auth facade Workshop iframe login', () => {
       returnTo: '/workshop/drafts/active',
       ...(consumerPolicyId ? { consumerPolicyId } : {}),
     });
-    await flushMicrotasks();
+    await settle();
 
     expect(harness.navigations).toEqual([]);
     expect(harness.requests('external-poll')).toEqual([]);
     expect(facade.getSnapshot().flow.continuation).toBe('authorize');
     facade.continueLogin();
     expect(harness.navigations).toEqual([{ kind: 'auth-attempt', href: WORKSHOP_EXTERNAL_AUTH_START_URL }]);
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await advance(500);
+    await settle();
 
     expect(results[0]).toMatchObject({
       kind: 'authenticated',
@@ -242,7 +244,7 @@ describe('browser Auth facade Workshop iframe login', () => {
   });
 
   describe.each([false, true])('exact start URL binding (URLSearchParams.size missing: %s)', (sizeMissing) => {
-    beforeEach(() => {
+    beforeEach(async () => {
       // Chrome/Edge before 113 have no URLSearchParams.size.
       if (sizeMissing) {
         vi.spyOn(URLSearchParams.prototype, 'size', 'get').mockReturnValue(undefined as unknown as number);
@@ -256,7 +258,7 @@ describe('browser Auth facade Workshop iframe login', () => {
       harness.setExternalStartUrl(startUrl);
       const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
       facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
-      await flushMicrotasks();
+      await settle();
       facade.continueLogin();
       return { facade, harness, results };
     }
@@ -271,13 +273,13 @@ describe('browser Auth facade Workshop iframe login', () => {
         change(url);
         return success({
           attempt, pollSecret: 'p'.repeat(43),
-          expiresAt: new Date(Date.now() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
+          expiresAt: new Date(fixtureNow() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
           startUrl: url.href,
         });
       });
       const { facade, results } = startFacade(harness, 'wiki-iframe');
       facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-      await flushMicrotasks();
+      await settle();
       facade.continueLogin();
       return { facade, harness, results };
     }
@@ -364,14 +366,14 @@ describe('browser Auth facade Workshop iframe login', () => {
     harness.setExternalStartUrl(WORKSHOP_EXTERNAL_AUTH_START_URL);
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
     facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot().flow.continuation).toBe('authorize');
     if (ending === 'cancel') facade.cancelLogin();
     else if (ending === 'replace') {
       harness.signIn();
       facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
-      await flushMicrotasks();
-    } else await vi.advanceTimersByTimeAsync(AUTH_ATTEMPT_TIMEOUT_MS);
+      await settle();
+    } else await advance(AUTH_ATTEMPT_TIMEOUT_MS);
     facade.continueLogin();
     expect(harness.navigationsOf('auth-attempt')).toEqual([]);
     expect(harness.requests('external-poll')).toEqual([]);
@@ -390,12 +392,12 @@ describe('browser Auth facade Workshop iframe login', () => {
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
     const earlierLoad = facade.loadSession();
     facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
-    await flushMicrotasks();
+    await settle();
     facade.continueLogin();
-    await vi.advanceTimersByTimeAsync(500);
+    await advance(500);
     oldSession.resolve(success(AUTHENTICATED_SESSION));
     await earlierLoad;
-    await flushMicrotasks();
+    await settle();
     expect(results[0]).toMatchObject({ kind: 'failure', failure: { stage: 'session-confirmation' } });
     expect(facade.getSnapshot().session).toBeUndefined();
     expect(facade.getSnapshot().status).toBe('unauthenticated');
@@ -413,17 +415,17 @@ describe('browser Auth facade Workshop iframe login', () => {
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt', { returnTo: '/embed/applause' });
-    await flushMicrotasks();
+    await settle();
     // OAuth completes; its confirmation read stalls while a refresh reads `refreshed`.
     const confirmation = harness.hold('session');
     harness.signIn(refreshed);
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await advance(500);
+    await settle();
     expect(facade.getSnapshot().flow.phase).toBe('verifying-session');
     harness.emitSessionBroadcast();
-    await flushMicrotasks();
+    await settle();
     confirmation.resolve(success(AUTHENTICATED_SESSION));
-    await flushMicrotasks();
+    await settle();
 
     expect(results).toMatchObject([expected]);
     expect(facade.getSnapshot().session?.sessionKey).toBe(refreshed.sessionKey);
@@ -441,7 +443,7 @@ describe('browser Auth facade Workshop iframe login', () => {
     );
 
     facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
-    await flushMicrotasks();
+    await settle();
 
     expect(harness.requests('session')).toHaveLength(1);
     expect(harness.requests('embed-probe')).toHaveLength(1);
@@ -451,8 +453,8 @@ describe('browser Auth facade Workshop iframe login', () => {
       { kind: 'external-browser', bridge: EXTERNAL_BRIDGE, href: WORKSHOP_EXTERNAL_AUTH_START_URL },
     ]);
 
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await advance(500);
+    await settle();
 
     expect(harness.requests('external-poll')).toHaveLength(1);
     expect(results[0]).toMatchObject({
@@ -472,81 +474,36 @@ describe('browser Auth facade Workshop iframe login', () => {
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
 
     facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
-    await flushMicrotasks();
+    await settle();
     expect(harness.navigations).toEqual([
       { kind: 'external-browser', bridge: EXTERNAL_BRIDGE, href: WORKSHOP_EXTERNAL_AUTH_START_URL },
     ]);
     harness.reportHostOpenFailure();
-    await flushMicrotasks();
+    await settle();
 
     expect(results[0]).toMatchObject({
       kind: 'failure',
       failure: { stage: 'navigation', reason: 'navigation-unavailable' },
     });
     expect(harness.openFailureListenerCount()).toBe(0);
-    await vi.advanceTimersByTimeAsync(500);
+    await advance(500);
     expect(harness.requests('external-poll')).toEqual([]);
   });
 
+  /** Starts a signed-out relayed Workshop login, optionally with blocked embed Cookies. */
+  async function startRelayedLogin(setup: (harness: ReturnType<typeof createHarness>) => void) {
+    const harness = createHarness();
+    harness.setExternalBridge(EXTERNAL_BRIDGE);
+    harness.signOut();
+    setup(harness);
+    const started = startFacade(harness, 'workshop-tavern-iframe');
+    started.facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
+    await settle();
+    return { harness, ...started };
+  }
+
   it('stops a relayed Workshop login before OAuth when the embed Cookie probe fails', async () => {
-    const harness = createHarness();
-    harness.setExternalBridge(EXTERNAL_BRIDGE);
-    harness.signOut();
-    harness.blockEmbedCookies();
-    const { facade, results } = startFacade(
-      harness,
-      'workshop-tavern-iframe',
-    );
-
-    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
-    await flushMicrotasks();
-
-    expect(results[0]).toMatchObject({
-      kind: 'failure',
-      failure: {
-        kind: 'capability-unavailable',
-        reason: 'cookie-roundtrip-missed',
-      },
-    });
-    expect(harness.navigations).toEqual([]);
-    expect(harness.requests('external-create')).toEqual([]);
-  });
-
-  it('does not fall back to a Workshop popup after a verified external attempt fails', async () => {
-    const harness = createHarness();
-    harness.setExternalBridge(EXTERNAL_BRIDGE);
-    harness.signOut();
-    harness.fail('external-create', { kind: 'terminal', stage: 'attempt-create', reason: 'unauthorized' });
-    const { facade, results } = startFacade(
-      harness,
-      'workshop-tavern-iframe',
-    );
-
-    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
-    await flushMicrotasks();
-
-    expect(results[0]).toMatchObject({
-      kind: 'failure',
-      failure: {
-        stage: 'attempt-create',
-        reason: 'unauthorized',
-      },
-    });
-    expect(harness.navigationsOf('login-form')).toEqual([]);
-  });
-
-  it('stops before OAuth on explicit Cookie unavailability and does not cache it', async () => {
-    const harness = createHarness();
-    harness.setExternalBridge(EXTERNAL_BRIDGE);
-    harness.signOut();
-    harness.blockEmbedCookies();
-    const { facade, results } = startFacade(
-      harness,
-      'workshop-tavern-iframe',
-    );
-
-    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
-    await flushMicrotasks();
+    const { harness, results } = await startRelayedLogin((target) => target.blockEmbedCookies());
 
     expect(results[0]).toMatchObject({
       kind: 'failure',
@@ -558,12 +515,33 @@ describe('browser Auth facade Workshop iframe login', () => {
         actions: ['open-top-level-workshop'],
       },
     });
+    expect(harness.navigations).toEqual([]);
+    expect(harness.requests('external-create')).toEqual([]);
+  });
+
+  it('does not fall back to a Workshop popup after a verified external attempt fails', async () => {
+    const { harness, results } = await startRelayedLogin((target) => target.fail(
+      'external-create',
+      { kind: 'terminal', stage: 'attempt-create', reason: 'unauthorized' },
+    ));
+
+    expect(results[0]).toMatchObject({
+      kind: 'failure',
+      failure: {
+        stage: 'attempt-create',
+        reason: 'unauthorized',
+      },
+    });
     expect(harness.navigationsOf('login-form')).toEqual([]);
+  });
+
+  it('does not cache explicit Cookie unavailability', async () => {
+    const { harness, facade, results } = await startRelayedLogin((target) => target.blockEmbedCookies());
     expect(facade.getSnapshot().flow.continuation).toBeUndefined();
 
     harness.popup.closed = false;
     facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
-    await flushMicrotasks();
+    await settle();
 
     expect(harness.requests('embed-probe')).toHaveLength(2);
     expect(results).toHaveLength(2);
@@ -589,7 +567,7 @@ describe('browser Auth facade Workshop iframe login', () => {
       } else {
         facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
       }
-      await flushMicrotasks();
+      await settle();
 
       expect(results).toMatchObject([{ kind: 'failure', failure }]);
       expect(harness.requests('dpop-create')).toEqual([]);

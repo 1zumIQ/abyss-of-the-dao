@@ -102,31 +102,30 @@ function isLocalDevHostname(hostname: string): boolean {
 }
 
 function addOrigin(origins: Set<string>, value: string): void {
-  const safeOrigin = tryHttpOrigin(value);
-  if (!safeOrigin) {
+  const url = tryHttpUrl(value);
+  if (!url) {
     return;
   }
 
-  origins.add(safeOrigin);
-  addLocalDevCompanionOrigins(origins, safeOrigin);
+  origins.add(url.origin);
+  addLocalDevCompanionOrigins(origins, url);
 }
 
-function addLocalDevCompanionOrigins(origins: Set<string>, origin: string): void {
-  try {
-    const url = new URL(origin);
-    if (!isLocalDevHostname(url.hostname)) {
-      return;
-    }
-    const port = url.port ? `:${url.port}` : '';
-    for (const host of ['localhost', '127.0.0.1']) {
-      origins.add(`${url.protocol}//${host}${port}`);
-    }
-  } catch {
-    // `origin` was normalized before this helper; keep the policy fail-closed.
+function addLocalDevCompanionOrigins(origins: Set<string>, url: URL): void {
+  if (!isLocalDevHostname(url.hostname)) {
+    return;
+  }
+  const port = url.port ? `:${url.port}` : '';
+  for (const host of ['localhost', '127.0.0.1']) {
+    origins.add(`${url.protocol}//${host}${port}`);
   }
 }
 
 function tryHttpOrigin(value: string | undefined): string | undefined {
+  return tryHttpUrl(value)?.origin;
+}
+
+function tryHttpUrl(value: string | undefined): URL | undefined {
   const trimmed = value?.trim();
   if (!trimmed) {
     return undefined;
@@ -136,7 +135,7 @@ function tryHttpOrigin(value: string | undefined): string | undefined {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       return undefined;
     }
-    return url.origin;
+    return url;
   } catch {
     return undefined;
   }

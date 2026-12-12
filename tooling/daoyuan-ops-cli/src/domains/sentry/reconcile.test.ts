@@ -14,14 +14,16 @@ const input = {
   deployedAt: '2026-10-22T15:03:44.097Z',
   apply: false,
 };
-const deployedAtSeconds = String(Math.floor(Date.parse(input.deployedAt) / 1000));
 
 let invocations: string;
 
-/** A stand-in `sentry-cli` binary that records each invocation's project, credential presence and arguments. */
+/**
+ * A stand-in `sentry` executable, run in place of the `sentry` package's CLI,
+ * that records each invocation's project, credential presence and arguments.
+ */
 beforeEach(async () => {
   const directory = await mkdtemp(join(tmpdir(), 'sentry-cli-'));
-  const binary = join(directory, 'sentry-cli');
+  const binary = join(directory, 'sentry');
   invocations = join(directory, 'invocations');
   await writeFile(invocations, '');
   await writeFile(binary, [
@@ -66,11 +68,12 @@ describe('sentry.reconcile', () => {
 
     expect(applied).toMatchObject({ status: 'passed', data: { applied: true, version: input.version } });
     expect(JSON.stringify(applied)).not.toContain('sentry-test-token');
+    const release = `mayuworld/${input.version}`;
     expect(await sentryInvocations()).toEqual([
-      `mayuworld/daoyuan-workshop-preview token releases new ${input.version}`,
-      `mayuworld/daoyuan-workshop-preview token releases set-commits ${input.version} --commit 1zumIQ/abyss-of-the-dao@${input.commit}`,
-      `mayuworld/daoyuan-workshop-preview token releases finalize ${input.version} --released ${deployedAtSeconds}`,
-      `mayuworld/daoyuan-workshop-preview token deploys new --release ${input.version} --env preview --finished ${deployedAtSeconds}`,
+      `mayuworld/daoyuan-workshop-preview token release create ${release} --project daoyuan-workshop-preview`,
+      `mayuworld/daoyuan-workshop-preview token release set-commits ${release} --commit 1zumIQ/abyss-of-the-dao@${input.commit}`,
+      `mayuworld/daoyuan-workshop-preview token release finalize ${release} --released ${input.deployedAt}`,
+      `mayuworld/daoyuan-workshop-preview token release deploy ${release} preview --finished ${input.deployedAt}`,
     ]);
   });
 });

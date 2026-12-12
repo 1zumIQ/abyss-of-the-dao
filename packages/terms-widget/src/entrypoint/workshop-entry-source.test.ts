@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
 
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
-import { createHostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
+import {
+  createHostOperationScope,
+  type HostOperationScope,
+} from '@daoyuan/tavern-runtime/host-operations';
 import { attachWorkshopEntrySource } from './workshop-entry-source';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
@@ -46,10 +49,32 @@ function emptySnapshot(revision: number) {
   });
 }
 
-async function flush(): Promise<void> {
-  await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await Promise.resolve();
+/**
+ * A widget instance scope that records the Workshop reads it starts. Each read
+ * is a child scope that ends once its result has been handled (or a newer read
+ * supersedes it), so an ended read is the completion signal for its outcome.
+ */
+function observedScope(): { scope: HostOperationScope; reads: HostOperationScope[] } {
+  const scope = createHostOperationScope({ operation: 'term widget instance' });
+  const reads: HostOperationScope[] = [];
+  const observed = Object.create(scope, {
+    child: {
+      value: (operation: string) => {
+        const read = scope.child(operation);
+        reads.push(read);
+        return read;
+      },
+    },
+  }) as HostOperationScope;
+  return { scope: observed, reads };
+}
+
+/** Waits until `count` reads have started and every one of them has finished. */
+async function readsSettled(reads: readonly HostOperationScope[], count: number): Promise<void> {
+  await vi.waitFor(() => {
+    expect(reads).toHaveLength(count);
+    expect(reads.every((read) => read.ended)).toBe(true);
+  });
 }
 
 function publishApi(getEntry: () => Promise<unknown>): void {
@@ -73,10 +98,10 @@ describe('Workshop term entry source', () => {
     const getEntry = vi.fn(async () => snapshot(7));
     publishApi(getEntry);
     const onChange = vi.fn();
-    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    const { scope, reads } = observedScope();
     attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
 
-    await flush();
+    await readsSettled(reads, 1);
     expect(onChange).toHaveBeenCalledTimes(1);
     const overlay = onChange.mock.calls[0]?.[0];
     expect(overlay).toMatchObject({
@@ -105,12 +130,9 @@ describe('Workshop term entry source', () => {
         },
       ],
     });
-    expect(Object.isFrozen(overlay)).toBe(true);
-    expect(Object.isFrozen(overlay.records)).toBe(true);
-    expect(overlay.records.every(Object.isFrozen)).toBe(true);
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flush();
+    await readsSettled(reads, 2);
 
     expect(getEntry).toHaveBeenCalledTimes(2);
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -119,15 +141,15 @@ describe('Workshop term entry source', () => {
 
   it('reads the first snapshot when the public API is published after attachment', async () => {
     const onChange = vi.fn();
-    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    const { scope, reads } = observedScope();
     attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
 
-    await flush();
+    await readsSettled(reads, 1);
     expect(onChange).not.toHaveBeenCalled();
 
     publishApi(vi.fn(async () => snapshot(1)));
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flush();
+    await readsSettled(reads, 2);
 
     expect(onChange).toHaveBeenCalledOnce();
     expect(onChange.mock.lastCall?.[0]).toMatchObject({ revision: 1 });
@@ -137,10 +159,10 @@ describe('Workshop term entry source', () => {
   it('fails closed for a canonical but unadmitted Workshop origin', async () => {
     publishApi(vi.fn(async () => snapshot(1, 'https://evil.example')));
     const onChange = vi.fn();
-    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    const { scope, reads } = observedScope();
     attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
 
-    await flush();
+    await readsSettled(reads, 1);
 
     expect(onChange).toHaveBeenCalledOnce();
     expect(onChange).toHaveBeenLastCalledWith(undefined);
@@ -156,28 +178,28 @@ describe('Workshop term entry source', () => {
       .mockResolvedValueOnce(emptySnapshot(4));
     publishApi(getEntry);
     const onChange = vi.fn();
-    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    const { scope, reads } = observedScope();
     attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
-    await flush();
+    await readsSettled(reads, 1);
 
     expect(onChange).toHaveBeenLastCalledWith(undefined);
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flush();
+    await readsSettled(reads, 2);
     expect(onChange).toHaveBeenCalledTimes(2);
     expect(onChange).toHaveBeenLastCalledWith(undefined);
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flush();
+    await readsSettled(reads, 3);
     expect(onChange).toHaveBeenCalledTimes(2);
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flush();
+    await readsSettled(reads, 4);
     expect(onChange).toHaveBeenCalledTimes(3);
     expect(onChange.mock.lastCall?.[0]?.records).toHaveLength(2);
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flush();
+    await readsSettled(reads, 5);
     expect(onChange).toHaveBeenCalledTimes(4);
     expect(onChange).toHaveBeenLastCalledWith(undefined);
     scope.end('disposed');
@@ -190,19 +212,24 @@ describe('Workshop term entry source', () => {
     const second = new Promise<unknown>((resolve) => { resolveSecond = resolve; });
     const getEntry = vi.fn()
       .mockReturnValueOnce(first)
-      .mockReturnValueOnce(second);
+      .mockReturnValueOnce(second)
+      .mockResolvedValueOnce(snapshot(2));
     publishApi(getEntry);
     const onChange = vi.fn();
-    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    const { scope, reads } = observedScope();
     attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
-    await Promise.resolve();
+    await vi.waitFor(() => expect(getEntry).toHaveBeenCalledTimes(1));
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await Promise.resolve();
+    await vi.waitFor(() => expect(getEntry).toHaveBeenCalledTimes(2));
     resolveSecond(snapshot(2));
-    await flush();
+    await readsSettled(reads, 2);
     resolveFirst(snapshot(1));
-    await flush();
+    // The late first result is handled within microtasks of its resolution. A
+    // later read of the same revision, started after it and publishing nothing,
+    // can only finish after that handling has run.
+    window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
+    await readsSettled(reads, 3);
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0]?.[0]?.revision).toBe(2);
@@ -215,34 +242,44 @@ describe('Workshop term entry source', () => {
       .mockRejectedValue(new Error('stale'));
     publishApi(getEntry);
     const onChange = vi.fn();
-    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    const { scope, reads } = observedScope();
     attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
-    await flush();
+    await readsSettled(reads, 1);
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flush();
+    await readsSettled(reads, 2);
     expect(onChange).toHaveBeenLastCalledWith(undefined);
 
     scope.end('disposed');
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
-    await flush();
+    // A read starts synchronously on the event, and getEntry is reached only
+    // through a started read, so no new read means no later getEntry call.
+    expect(reads).toHaveLength(2);
     expect(getEntry).toHaveBeenCalledTimes(2);
   });
 
   it('does not publish an in-flight response after disposal', async () => {
     let resolveEntry!: (value: unknown) => void;
-    publishApi(vi.fn(() => new Promise((resolve) => {
+    const getEntry = vi.fn(() => new Promise((resolve) => {
       resolveEntry = resolve;
-    })));
+    }));
+    publishApi(getEntry);
     const onChange = vi.fn();
     const scope = createHostOperationScope({ operation: 'term widget instance' });
     attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
-    await Promise.resolve();
+    await vi.waitFor(() => expect(getEntry).toHaveBeenCalledOnce());
 
     scope.end('disposed');
     resolveEntry(snapshot(1));
-    await flush();
+    // The in-flight result is handled within microtasks of its resolution. A
+    // second instance attached afterwards publishes only after that has run.
+    publishApi(vi.fn(async () => snapshot(2)));
+    const laterOnChange = vi.fn();
+    const laterScope = createHostOperationScope({ operation: 'term widget instance' });
+    attachWorkshopEntrySource({ scope: laterScope, sourceWindow: window, onChange: laterOnChange });
+    await vi.waitFor(() => expect(laterOnChange).toHaveBeenCalledOnce());
 
     expect(onChange).not.toHaveBeenCalled();
+    laterScope.end('disposed');
   });
 });

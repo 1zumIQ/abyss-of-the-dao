@@ -1,13 +1,11 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 
 import { subscribeHostEvent, watchHostEvent, type HostEventListener, type HostEventSource } from './events';
 import { createHostOperationScope } from './scope';
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 function hostEmitter() {
   const listeners = new Map<string, Set<HostEventListener>>();
@@ -49,16 +47,18 @@ describe('host events', () => {
   });
 
   it('stops waiting at the deadline and leaves no timer or listener once the operation ends', async () => {
-    vi.useFakeTimers();
+    const timers = createVirtualTimers();
     const host = hostEmitter();
-    const scope = createHostOperationScope({ operation: 'binding confirmation' });
+    const scope = createHostOperationScope({ operation: 'binding confirmation', timers: timers.port });
     const watch = watchHostEvent(scope, host.source, 'settings_updated');
-    const next = watch.next(performance.now() + 5_000);
-    await vi.advanceTimersByTimeAsync(5_000);
+    const next = watch.next(timers.port.now() + 5_000);
+    timers.advance(4_999);
+    const early = timers.pending();
+    timers.advance(1);
     await expect(next).resolves.toBeNull();
     scope.end();
-    expect(host.count('settings_updated')).toBe(0);
-    expect(vi.getTimerCount()).toBe(0);
+    expect({ early, listeners: host.count('settings_updated'), timers: timers.pending() })
+      .toEqual({ early: 1, listeners: 0, timers: 0 });
   });
 
   it('rejects a pending wait with the ending of its operation', async () => {

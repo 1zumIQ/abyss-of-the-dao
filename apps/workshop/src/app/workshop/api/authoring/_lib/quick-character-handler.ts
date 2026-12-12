@@ -9,7 +9,6 @@ import {
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
@@ -18,6 +17,7 @@ import {
 } from './http';
 import { readAuthoringCommand, type WorkshopEnvironment } from './mutation-http';
 import { WORKSHOP_API_NO_STORE_HEADERS } from '../../_lib/http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 export function createWorkshopQuickCharacterHttpHandler(dependencies: Readonly<{
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
@@ -28,7 +28,7 @@ export function createWorkshopQuickCharacterHttpHandler(dependencies: Readonly<{
       request, 'POST', createQuickCharacterCommandSchemaV1, dependencies.environment, 'create_mod',
     );
     if (!parsed.ok) return parsed.response;
-    try {
+    return respondWorkshopRoute('authoring', async () => {
       const created = await runCommittedWorkshopMutation(
         dependencies.requestIdentity,
         request,
@@ -39,11 +39,12 @@ export function createWorkshopQuickCharacterHttpHandler(dependencies: Readonly<{
         schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
         data: created,
       }, { status: 201, headers: WORKSHOP_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error, 'authoring', 'create_mod', projectWorkshopAuthoringHttpError, request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'authoring',
+      operation: 'create_mod',
+      project: projectWorkshopAuthoringHttpError,
+    });
   };
 }
 

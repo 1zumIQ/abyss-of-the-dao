@@ -64,7 +64,7 @@ import type {
 } from './persistence';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
-  decodePersistedPublicationBuild,
+  verifyPublicationBuildIdentities,
   publicationCanonicalIdentity,
 } from './canonical';
 
@@ -98,17 +98,17 @@ function encodePublicationBuildWithVerifiedPlan(
   data: PublicationBuildData,
   buildPlanEnvelope: unknown,
 ): VerifiedPublicationEnvelope<PublicationBuildData> {
-  const normalizedEnvelope = publicationBuildCodec.encode(data);
   const envelope = Object.freeze({
-    ...normalizedEnvelope,
+    schemaVersion: publicationBuildCodec.schemaVersion,
     data: Object.freeze({
-      ...normalizedEnvelope.data,
+      ...data,
       buildPlan: buildPlanEnvelope,
     }),
   });
+  verifyPublicationBuildIdentities(envelope);
   const identity = publicationCanonicalIdentity(envelope);
   return Object.freeze({
-    data: decodePersistedPublicationBuild(envelope, identity.sha256).data,
+    data,
     envelope,
     hash: identity.sha256,
   });

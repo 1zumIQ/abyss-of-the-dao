@@ -183,55 +183,77 @@ const legacyOpeningSchema = z.object({
   companionAbilities: legacyText, companionBackstory: legacyText,
 }).refine((value) => Object.keys(value).length > 0, 'Unrecognized built-in opening preset');
 
-/** Read-only legacy import. It returns shareable values and never grants draw eligibility. */
+/**
+ * Read-only legacy import. It returns shareable values and never grants draw
+ * eligibility. The original card's local archive had no size limit, so each
+ * save is recovered on its own and an unusable one is skipped.
+ */
 export function decodeLegacyOpeningPresets(input: unknown): OpeningPresetContent[] {
   createUnversionedLegacySchema(z.unknown()).parse(input);
   const single = legacyOpeningSchema.safeParse(input);
   const entries: [string, unknown][] = single.success ? [['原版开局', input]]
     : Array.isArray(input) ? input.map((value, index) => [`原版开局 ${index + 1}`, value])
       : Object.entries(z.record(z.string(), z.unknown()).parse(input));
-  if (!entries.length || entries.length > OPENING_PRESETS_PER_PACKAGE) throw new Error('The built-in preset collection is empty or exceeds 64 presets');
-  return entries.map(([displayName, raw]) => {
-    const legacy = legacyOpeningSchema.parse(raw);
-    const protagonist: ProtagonistFields = {};
-    const companion: CompanionFields = {};
-    const protagonistMappings = {
-      charName: 'name', charGender: 'gender', charRace: 'race', charAppearance: 'appearance',
-      charIdentity: 'identity', charSpiritRoot: 'spiritRoot',
-    } as const;
-    const companionMappings = {
-      companionName: 'name', companionGender: 'gender', companionRace: 'race', companionAppearance: 'appearance',
-      companionClothing: 'clothing', companionClass: 'realm', companionPersonality: 'personality',
-      companionAge: 'age', companionAbilities: 'abilities', companionBackstory: 'backstory',
-    } as const;
-    for (const [key, field] of Object.entries(protagonistMappings)) {
-      const value = legacy[key as keyof typeof protagonistMappings];
-      if (value !== undefined && (field !== 'name' || value.trim())) protagonist[field] = value;
-    }
-    for (const [key, field] of Object.entries(companionMappings)) {
-      const value = legacy[key as keyof typeof companionMappings];
-      if (value !== undefined && (field !== 'name' || value.trim())) companion[field] = value;
-    }
-    const mode = legacy.currentMode ?? 'simple';
-    const realm = mode === 'normal' ? legacy.charRealmSelect : legacy.charRealm;
-    if (realm !== undefined) protagonist.realm = realm;
-    // The historical result may be viewed as text but importing it never restores the local draw state.
-    if (!protagonist.spiritRoot && legacy.hardModeSpiritRootValue) protagonist.spiritRoot = legacy.hardModeSpiritRootValue;
-    if (legacy.charTechnique?.trim()) protagonist.techniques = [{ name: '自定义功法', description: legacy.charTechnique }];
-    const fortunes: Fortune[] = [];
-    if (legacy.fortuneNameDisplay?.trim() && legacy.charFortune?.trim()) {
-      fortunes.push({ name: legacy.fortuneNameDisplay.trim().replace(/^【([^【】]+)】$/u, '$1'), description: legacy.charFortune });
-    }
-    const custom = legacy.customFortunes?.length ? legacy.customFortunes
-      : legacy.customFortuneName?.trim() ? [{ name: legacy.customFortuneName, desc: legacy.customFortuneDesc ?? '' }] : [];
-    for (const fortune of custom) if (fortune.name.trim()) fortunes.push({ name: fortune.name, description: fortune.desc });
-    if (fortunes.length) protagonist.fortunes = fortunes;
-    const values: OpeningPartialValues = { protagonist };
-    if (companion.name) values.companions = [companionSchema.parse(companion)];
-    else if (Object.keys(companion).length) values.companion = companion;
-    if (protagonist.name && !values.companion) {
-      return openingPresetContentSchema.parse({ displayName: displayName.trim(), scope: 'complete', values: { ...values, mode } });
-    }
-    return openingPresetContentSchema.parse({ displayName: displayName.trim(), scope: 'partial', values });
-  });
+  if (!entries.length) throw new Error('The built-in preset collection is empty');
+  const presets: OpeningPresetContent[] = [];
+  let firstError: unknown;
+  for (const [displayName, raw] of entries) {
+    try { presets.push(decodeLegacyOpeningPreset(displayName, raw)); }
+    catch (error) { firstError ??= error; }
+  }
+  if (!presets.length) throw firstError;
+  return presets;
+}
+
+/** The original card writes several drawn fortunes as `【A】 & 【B】`, with their descriptions joined by blank lines. */
+function legacyDrawnFortunes(names: string, descriptions: string): Fortune[] {
+  const drawn = [...names.matchAll(/【([^【】]+)】/gu)].map(([, name]) => name!.trim()).filter(Boolean);
+  if (drawn.length < 2) return [{ name: names.trim().replace(/^【([^【】]+)】$/u, '$1'), description: descriptions }];
+  const parts = descriptions.split('\n\n');
+  return drawn.map((name, index) => ({ name, description: parts.length === drawn.length ? parts[index]! : index ? '' : descriptions }));
+}
+
+function decodeLegacyOpeningPreset(displayName: string, raw: unknown): OpeningPresetContent {
+  const legacy = legacyOpeningSchema.parse(raw);
+  const protagonist: ProtagonistFields = {};
+  const companion: CompanionFields = {};
+  const protagonistMappings = {
+    charName: 'name', charGender: 'gender', charRace: 'race', charAppearance: 'appearance',
+    charIdentity: 'identity', charSpiritRoot: 'spiritRoot',
+  } as const;
+  const companionMappings = {
+    companionName: 'name', companionGender: 'gender', companionRace: 'race', companionAppearance: 'appearance',
+    companionClothing: 'clothing', companionClass: 'realm', companionPersonality: 'personality',
+    companionAge: 'age', companionAbilities: 'abilities', companionBackstory: 'backstory',
+  } as const;
+  for (const [key, field] of Object.entries(protagonistMappings)) {
+    const value = legacy[key as keyof typeof protagonistMappings];
+    if (value !== undefined && (field !== 'name' || value.trim())) protagonist[field] = value;
+  }
+  // The original form saves every companion field, blank when there is no companion.
+  for (const [key, field] of Object.entries(companionMappings)) {
+    const value = legacy[key as keyof typeof companionMappings];
+    if (value?.trim()) companion[field] = value;
+  }
+  const mode = legacy.currentMode ?? 'simple';
+  const realm = mode === 'normal' ? legacy.charRealmSelect : legacy.charRealm;
+  if (realm !== undefined) protagonist.realm = realm;
+  // The historical result may be viewed as text but importing it never restores the local draw state.
+  if (!protagonist.spiritRoot && legacy.hardModeSpiritRootValue) protagonist.spiritRoot = legacy.hardModeSpiritRootValue;
+  if (legacy.charTechnique?.trim()) protagonist.techniques = [{ name: '自定义功法', description: legacy.charTechnique }];
+  // As in the original card, custom fortunes replace the drawn ones.
+  const custom = (legacy.customFortunes?.length ? legacy.customFortunes
+    : [{ name: legacy.customFortuneName ?? '', desc: legacy.customFortuneDesc ?? '' }])
+    .filter((fortune) => fortune.name.trim() || fortune.desc.trim())
+    .map((fortune) => ({ name: fortune.name.trim() || '未名气运', description: fortune.desc.trim() }));
+  const fortunes: Fortune[] = custom.length ? custom
+    : legacy.fortuneNameDisplay?.trim() && legacy.charFortune?.trim() ? legacyDrawnFortunes(legacy.fortuneNameDisplay, legacy.charFortune) : [];
+  if (fortunes.length) protagonist.fortunes = fortunes;
+  const values: OpeningPartialValues = { protagonist };
+  if (companion.name) values.companions = [companionSchema.parse(companion)];
+  else if (Object.keys(companion).length) values.companion = companion;
+  if (protagonist.name && !values.companion) {
+    return openingPresetContentSchema.parse({ displayName: displayName.trim(), scope: 'complete', values: { ...values, mode } });
+  }
+  return openingPresetContentSchema.parse({ displayName: displayName.trim(), scope: 'partial', values });
 }

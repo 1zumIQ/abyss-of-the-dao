@@ -22,7 +22,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "!solver/**",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
@@ -31,7 +31,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "!solver/**",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
@@ -46,6 +46,7 @@
       ]
     },
     "build:resolver-wasm": {
+      "env": ["DAOYUAN_CI_TOOLCHAIN"],
       "passThroughEnv": [
         "CARGO_TARGET_DIR"
       ],
@@ -62,6 +63,7 @@
       ]
     },
     "test:resolver-wasm": {
+      "env": ["DAOYUAN_CI_TOOLCHAIN"],
       "passThroughEnv": [
         "CARGO_TARGET_DIR"
       ],
@@ -76,6 +78,7 @@
     "test:e2e": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/workshop/public/daoyuan-logo.png",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]

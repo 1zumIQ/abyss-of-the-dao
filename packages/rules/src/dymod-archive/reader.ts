@@ -1,8 +1,10 @@
 import 'server-only';
 
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
+
 import { createHash } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   Uint8ArrayReader,
   Uint8ArrayWriter,
@@ -30,6 +32,7 @@ import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 
 import {
   assertDymodArchiveClosure,
+  parseVerificationContext,
   type DymodArchiveContentFile,
   type DymodArchiveVerificationContextV1,
 } from './closure';
@@ -55,15 +58,6 @@ export type VerifiedDymodArchive = Readonly<{
   manifest: DymodManifestWire;
   files: readonly VerifiedDymodArchiveFile[];
 }>;
-
-function deepFreeze<Value>(value: Value, visited = new WeakSet<object>()): Value {
-  if (typeof value !== 'object' || value === null || visited.has(value)) return value;
-  visited.add(value);
-  for (const child of Object.values(value as Readonly<Record<string, unknown>>)) {
-    deepFreeze(child, visited);
-  }
-  return Object.freeze(value);
-}
 
 /** Takes ownership of freshly extracted bytes; readers only receive copies. */
 function immutableVerifiedFile(
@@ -167,7 +161,7 @@ async function extractStoredEntry(
   return bytes;
 }
 
-function decodeCanonicalManifest(bytes: Uint8Array): DymodManifestWire {
+function decodeCanonicalManifest(bytes: Uint8Array, expectedCanonical?: string): DymodManifestWire {
   if (
     bytes.byteLength >= 3
     && bytes[0] === 0xef
@@ -197,11 +191,14 @@ function decodeCanonicalManifest(bytes: Uint8Array): DymodManifestWire {
       { cause: error },
     );
   }
-  if (requireCanonicalJson(wireManifest) !== json) {
+  if (json !== expectedCanonical && requireCanonicalJson(wireManifest) !== json) {
     throw new DymodArchiveError(
       'MANIFEST_NOT_CANONICAL',
       'manifest.json must use RFC 8785 canonical JSON bytes',
     );
+  }
+  if (expectedCanonical !== undefined && json !== expectedCanonical) {
+    throw new DymodArchiveError('MANIFEST_INVALID', 'Readback manifest differs from the signed build');
   }
   return wireManifest;
 }
@@ -243,8 +240,6 @@ export async function readOwnedDymodArchive(
   ownedArtifact: Uint8Array,
   options: ReadDymodArchiveOptions,
 ): Promise<VerifiedDymodArchive> {
-  options.signal?.throwIfAborted();
-  assertArtifactSize(ownedArtifact);
   return verifyDymodArchiveSnapshot(ownedArtifact, options);
 }
 
@@ -261,10 +256,13 @@ function assertArtifactSize(artifact: Uint8Array): void {
   }
 }
 
-async function verifyDymodArchiveSnapshot(
+export async function verifyDymodArchiveSnapshot(
   snapshot: Uint8Array,
   options: ReadDymodArchiveOptions,
+  build?: Readonly<{ canonical: string; context: DymodArchiveVerificationContextV1 }>,
 ): Promise<VerifiedDymodArchive> {
+  options.signal?.throwIfAborted();
+  assertArtifactSize(snapshot);
   const artifactSha256 = sha256(snapshot);
   assertExpectedArtifactHash(artifactSha256, options.expectedArtifactSha256);
   const rawProfile = inspectDymodRawZipProfile(snapshot);
@@ -308,7 +306,7 @@ async function verifyDymodArchiveSnapshot(
       rawProfile.entries[0],
       options.signal,
     );
-    const wireManifest = deepFreeze(decodeCanonicalManifest(manifestBytes));
+    const wireManifest = deepFreeze(decodeCanonicalManifest(manifestBytes, build?.canonical));
     if (
       options.expectedSigningKeyId !== undefined
       && wireManifest.signature.keyId !== dymodKeyIdSchema.parse(options.expectedSigningKeyId)
@@ -329,12 +327,21 @@ async function verifyDymodArchiveSnapshot(
     }
     // Closure is dispatched on the verified historical wire version. Only
     // after those bytes pass do we migrate to the current in-memory model.
-    assertDymodArchiveClosure(
-      wireManifest,
-      extracted,
-      options.verificationContext,
-    );
+    const context = parseVerificationContext(options.verificationContext);
+    if (!build || (build.context !== context && !canonicalJsonEquals(build.context, context))) {
+      assertDymodArchiveClosure(wireManifest, extracted, context);
+    }
     const files = extracted.map(({ path, bytes }) => immutableVerifiedFile(path, bytes));
+    if (build) {
+      // The pre-sign closure proved the exact inventory whose hashes these signed bytes bind.
+      const declared = wireManifest.payload.files;
+      if (files.length !== declared.length || files.some((file, i) => file.path !== declared[i].path)) {
+        throw new DymodArchiveError('FILE_INVENTORY_INVALID', 'Readback file inventory differs from the signed build');
+      }
+      if (files.some((file, i) => file.sha256 !== declared[i].sha256 || extracted[i].bytes.byteLength !== declared[i].byteLength)) {
+        throw new DymodArchiveError('FILE_INTEGRITY_INVALID', 'Readback file bytes differ from the signed build');
+      }
+    }
     const verifiedManifest = migrateVerifiedDymodManifest(wireManifest);
     return Object.freeze({
       artifactSha256,
@@ -349,6 +356,7 @@ async function verifyDymodArchiveSnapshot(
       { cause: error },
     );
   } finally {
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasing a reader whose result or verification failure is already decided above
     await zipReader.close().catch(() => undefined);
   }
 }

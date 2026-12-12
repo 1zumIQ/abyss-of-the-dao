@@ -4,6 +4,10 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
+import type { TimerHandle } from '@daoyuan/effect-kit/timer-port';
+import { runnerTimers } from '@daoyuan/effect-kit/timers';
+
 import {
   APP_ENTRANCE_TIMEOUT_MS,
   APP_ENTRANCE_WINDOW_MS,
@@ -31,12 +35,50 @@ function entranceState(): string | null {
   return document.documentElement.getAttribute('data-app-entrance');
 }
 
+/** One virtual clock per test moves the overlay's timers and the parser bootstrap's alike. */
+const clock = installEffectTestClock();
+
+/**
+ * The page as the bootstrap sees it: the real window, with its timers on the
+ * test's virtual clock. The bootstrap is inline script text that runs before
+ * any bundle, so it reads the window's own timers and takes no port.
+ */
+function pageWindow(): Window {
+  const timers = runnerTimers(clock.runner());
+  const intervals = new Map<number, TimerHandle>();
+  let nextInterval = 1;
+  const pageTimers: Partial<Record<PropertyKey, unknown>> = {
+    setTimeout: (callback: () => void, delayMs = 0) => timers.setTimeout(callback, delayMs),
+    clearTimeout: (handle: TimerHandle) => { timers.clearTimeout(handle); },
+    setInterval: (callback: () => void, delayMs = 0) => {
+      const id = nextInterval++;
+      const schedule = () => {
+        intervals.set(id, timers.setTimeout(() => { schedule(); callback(); }, delayMs));
+      };
+      schedule();
+      return id;
+    },
+    clearInterval: (id: number) => {
+      const handle = intervals.get(id);
+      if (handle !== undefined) timers.clearTimeout(handle);
+      intervals.delete(id);
+    },
+  };
+  return new Proxy(window, {
+    get(target, property) {
+      if (property in pageTimers) return pageTimers[property];
+      const value: unknown = Reflect.get(target, property);
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+}
+
 function runBootstrap(component = <AppEntranceBootstrap />): void {
   // The script arrives in server markup; the browser parser executes it before first paint.
   const markup = document.createElement('template');
   markup.innerHTML = renderToStaticMarkup(component);
   const source = markup.content.querySelector('script')?.textContent ?? '';
-  new Function(source)();
+  new Function('window', source)(pageWindow());
 }
 
 function appendStylesheet(media?: string, disabled = false): HTMLLinkElement {
@@ -72,11 +114,11 @@ function Page({ holds = 0, reporters = [] }: Readonly<{
   reporters?: readonly AppEntranceReadiness[];
 }>) {
   return (
-    <>
+    <clock.Provider>
       <AppEntranceOverlay brand="Daoyuan" label={LABEL} stages={STAGES} />
       {reporters.map((reporter, index) => <Reporter key={index} {...reporter} />)}
       {Array.from({ length: holds }, (_, index) => <AppEntranceHold key={index} />)}
-    </>
+    </clock.Provider>
   );
 }
 
@@ -86,14 +128,8 @@ async function flushEvaluation(): Promise<void> {
   });
 }
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
-});
-
 afterEach(() => {
   cleanup();
-  vi.runOnlyPendingTimers();
-  vi.useRealTimers();
   vi.restoreAllMocks();
   document.dispatchEvent(new Event('readystatechange'));
   document.head.querySelectorAll('link[data-app-entrance-test]').forEach(link => link.remove());
@@ -156,15 +192,15 @@ describe('AppEntranceBootstrap', () => {
   it('dismisses after the timeout, releases input and clears its state once the layout has entered', async () => {
     runBootstrap();
 
-    vi.advanceTimersByTime(APP_ENTRANCE_TIMEOUT_MS - 1);
+    await clock.advance(APP_ENTRANCE_TIMEOUT_MS - 1);
     expect(entranceState()).toBe('pending');
 
-    vi.advanceTimersByTime(1);
+    await clock.advance(1);
     expect(entranceState()).toBe('dismissed');
     await flushEvaluation();
     expect(dispatchWheel()).toBe(false);
 
-    vi.runOnlyPendingTimers();
+    await clock.advance(APP_ENTRANCE_WINDOW_MS);
     expect(entranceState()).toBeNull();
     expect(document.documentElement.style.length).toBe(0);
   });
@@ -173,9 +209,10 @@ describe('AppEntranceBootstrap', () => {
 describe('AppEntranceStylesBootstrap', () => {
   beforeEach(() => {
     vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(
-      callback => window.setTimeout(() => callback(performance.now()), 16),
-    );
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      runnerTimers(clock.runner()).setTimeout(() => { callback(performance.now()); }, 16);
+      return 0;
+    });
   });
 
   it('keeps failed content covered until its stylesheet settles', async () => {
@@ -190,7 +227,7 @@ describe('AppEntranceStylesBootstrap', () => {
 
     stylesheet.dispatchEvent(new Event('error'));
     expect(stylesheet.hasAttribute('media')).toBe(false);
-    vi.advanceTimersByTime(32);
+    await clock.advance(32);
     await flushEvaluation();
     expect(entranceState()).toBe('dismissed');
     expect(dispatchWheel()).toBe(false);
@@ -227,7 +264,22 @@ describe('useAppEntranceReadiness', () => {
     expect(entranceState()).toBe('entering');
     expect(dispatchWheel()).toBe(false);
 
-    vi.advanceTimersByTime(APP_ENTRANCE_WINDOW_MS);
+    await clock.advance(APP_ENTRANCE_WINDOW_MS);
+    expect(entranceState()).toBeNull();
+    expect(document.documentElement.style.length).toBe(0);
+  });
+
+  it('clears the entered state after its window even when the layout remounts within it', async () => {
+    runBootstrap();
+    const { unmount } = render(<Page reporters={[{ ready: true }]} />);
+    await flushEvaluation();
+    expect(entranceState()).toBe('entering');
+
+    unmount();
+    render(<Page reporters={[{ ready: true }]} />);
+    await flushEvaluation();
+    await clock.advance(APP_ENTRANCE_WINDOW_MS);
+
     expect(entranceState()).toBeNull();
     expect(document.documentElement.style.length).toBe(0);
   });
@@ -338,7 +390,7 @@ describe('useAppEntranceReadiness', () => {
 
     render(<Page />);
     await flushEvaluation();
-    vi.advanceTimersByTime(APP_ENTRANCE_WINDOW_MS);
+    await clock.advance(APP_ENTRANCE_WINDOW_MS);
 
     expect(document.documentElement.style.getPropertyValue('--app-entrance-card-delay')).toBe('');
     expect(document.documentElement.style.getPropertyValue('--app-entrance-card')).toBe('');
@@ -351,7 +403,7 @@ describe('useAppEntranceReadiness', () => {
     cleanup();
 
     runBootstrap();
-    vi.advanceTimersByTime(APP_ENTRANCE_TIMEOUT_MS);
+    await clock.advance(APP_ENTRANCE_TIMEOUT_MS);
     render(<Page reporters={[{ ready: true }]} />);
     await flushEvaluation();
     expect(entranceState()).toBe('dismissed');

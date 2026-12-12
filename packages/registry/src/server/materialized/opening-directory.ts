@@ -16,6 +16,8 @@ import type {
   MaterializedRegistrySnapshot,
 } from './registry-reader';
 
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+
 import { createColdReadLeases } from './cold-read-lease';
 
 export type MaterializedOpeningDirectoryByteFetcher = (
@@ -67,13 +69,15 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
   loadSnapshot: MaterializedRegistryReader;
   fetchBytes: MaterializedOpeningDirectoryByteFetcher;
   now?: () => number;
+  /** Runs the cold-read leases; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 }>): MaterializedOpeningDirectoryReader {
   const now = options.now ?? Date.now;
   // Isolate scope holds only settled values: verified directories and the
   // leases of directories being read cold. Each request reads and verifies with
   // its own I/O, so a canceled request cannot strand another.
   const verifiedDirectories = new Map<string, VerifiedOpeningDirectoryV1>();
-  const coldReads = createColdReadLeases();
+  const coldReads = createColdReadLeases({ runner: options.runner });
 
   function remember(sha256: string, directory: VerifiedOpeningDirectoryV1): void {
     verifiedDirectories.delete(sha256);

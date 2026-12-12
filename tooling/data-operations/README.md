@@ -11,11 +11,11 @@ for them, so a change to the manifest contract does not rerun the data closure.
 declaration by path and forks each operation's worker in this workspace, with
 the provision's import conditions.
 
-| Provision | Module | Commands | Conditions |
-| --- | --- | --- | --- |
-| `images` | `src/catalog-images.ts` | `daoyuan assets images sync\|verify\|clean` | `react-server` |
-| `catalogVersions` | `src/catalog-versions.ts` | `daoyuan version inspect\|extract\|diff\|register\|images refresh\|summaries`, and the build's timestamp inputs | `react-server` |
-| `cardVersions` | `src/card-versions.ts` | `daoyuan version compatibility check\|generate\|validate` | none |
+| Provision | Commands |
+| --- | --- |
+| `images` | `daoyuan assets images sync\|verify\|clean` |
+| `catalogVersions` | `daoyuan version inspect\|extract\|diff\|register\|images refresh\|summaries`, and the build's timestamp inputs |
+| `cardVersions` | `daoyuan version compatibility check\|generate\|validate` |
 
 ## Rules
 

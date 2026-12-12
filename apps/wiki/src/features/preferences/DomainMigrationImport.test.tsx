@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { DomainMigrationImport } from "./DomainMigrationImport";
 import { localizeMigrationError } from './messages';
@@ -11,6 +12,7 @@ import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferenc
 import { favoriteListStorageCodec, versionStorageCodec } from '@/features/preferences/preference-storage-codecs';
 
 const replaceMock = vi.hoisted(() => vi.fn());
+const clock = installEffectTestClock();
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ replace: replaceMock }),
@@ -25,11 +27,13 @@ function expectOk<T>(result: { ok: true; value: T } | { ok: false; error: string
 
 function renderImporter() {
   return render(
-    <LocaleProvider>
-      <UserPreferencesProvider initialVersion="v51">
-        <DomainMigrationImport />
-      </UserPreferencesProvider>
-    </LocaleProvider>,
+    <clock.Provider>
+      <LocaleProvider>
+        <UserPreferencesProvider initialVersion="v51">
+          <DomainMigrationImport />
+        </UserPreferencesProvider>
+      </LocaleProvider>
+    </clock.Provider>,
   );
 }
 
@@ -59,12 +63,10 @@ describe('DomainMigrationImport', () => {
 
   afterEach(() => {
     act(() => setClientLocale('en'));
-    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
   it('imports hash payloads, clears the hash, and navigates after the success state', async () => {
-    vi.useFakeTimers();
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['乔梦玉']));
     window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
     const code = expectOk(buildMigrationCode({
@@ -76,38 +78,32 @@ describe('DomainMigrationImport', () => {
     window.history.replaceState(null, '', `/migrate#import=${code}`);
 
     renderImporter();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
 
-    const successBanner = screen.getByLabelText("Migration success notice");
+    const successBanner = await screen.findByLabelText("Migration success notice");
     expect(successBanner).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Migration complete' })).toBeInTheDocument();
     expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent(/10 seconds/);
     expect(window.location.hash).toBe('');
-    expect(readStoredFavorites()).toEqual(['wiki:139', 'wiki:251']);
-    expect(readStoredVersion()).toBe('v52');
-    expect(document.cookie).toContain('default-version=v52');
+    // The preferences provider persists its own state after the banner renders; wait for what it settles on.
+    await waitFor(() => {
+      expect(readStoredFavorites()).toEqual(['wiki:139', 'wiki:251']);
+      expect(readStoredVersion()).toBe('v52');
+      expect(document.cookie).toContain('default-version=v52');
+    });
     expect(JSON.parse(window.localStorage.getItem(MIGRATION_IMPORTED_STORAGE_KEY) ?? 'null')).toEqual({
       schemaVersion: 1,
       data: expect.any(String),
     });
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000);
-    });
+    await clock.advance('1 second');
 
     expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent(/9 seconds/);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
+    await clock.advance('200 millis');
 
     expect(replaceMock).not.toHaveBeenCalled();
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8800);
-    });
+    await clock.advance('8800 millis');
 
     expect(replaceMock).toHaveBeenCalledWith('/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female');
   });
@@ -128,8 +124,10 @@ describe('DomainMigrationImport', () => {
     renderImporter();
 
     expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
-    expect(readStoredFavorites()).toEqual(['wiki:251']);
-    expect(readStoredVersion()).toBe('v49');
+    await waitFor(() => {
+      expect(readStoredFavorites()).toEqual(['wiki:251']);
+      expect(readStoredVersion()).toBe('v49');
+    });
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -165,7 +163,7 @@ describe('DomainMigrationImport', () => {
 
     const successBanner = await screen.findByLabelText("Migration success notice");
     expect(successBanner).toBeInTheDocument();
-    expect(readStoredFavorites()).toEqual(['wiki:139']);
+    await waitFor(() => expect(readStoredFavorites()).toEqual(['wiki:139']));
   });
 
   it('shows a persistence error and does not navigate when required writes fail', async () => {
@@ -190,8 +188,10 @@ describe('DomainMigrationImport', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Favorites could not be saved');
     expect(screen.queryByLabelText('Migration success notice')).not.toBeInTheDocument();
-    expect(readStoredFavorites()).toEqual(['wiki:251']);
-    expect(readStoredVersion()).toBe('v49');
+    await waitFor(() => {
+      expect(readStoredFavorites()).toEqual(['wiki:251']);
+      expect(readStoredVersion()).toBe('v49');
+    });
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
@@ -213,6 +213,6 @@ describe('DomainMigrationImport', () => {
     renderImporter();
 
     expect(await screen.findByLabelText("Migration success notice")).toBeInTheDocument();
-    expect(readStoredFavorites()).toEqual(['wiki:139']);
+    await waitFor(() => expect(readStoredFavorites()).toEqual(['wiki:139']));
   });
 });

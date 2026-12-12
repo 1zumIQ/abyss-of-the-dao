@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 import { Miniflare, type StructuredLogsHandler, type WebSocket as MiniflareWebSocket } from 'miniflare';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { NOTIFICATION_SHARED_FEED_NAME } from '@daoyuan/notifications/contracts';
-import { AUTH_SESSION_TTL_SECONDS, createDiscordSessionToken } from '@daoyuan/auth/session/server';
+import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 
 const COMPATIBILITY_DATE = '2026-10-12';
@@ -16,9 +16,18 @@ const VARIABLES = {
   DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
 };
 
+// Miniflare cannot advance workerd's clock. Age only the persisted times
+// needed by a probe, leaving admission, storage reads and frame handling live.
 const WORKER_ENTRY = `
-  export { NotificationAdministration, NotificationFeed, NotificationUser } from '@daoyuan/notifications/worker';
-  import { handleNotificationRequest } from '@daoyuan/notifications/worker';
+  export { NotificationAdministration, NotificationFeed } from '@daoyuan/notifications/worker';
+  import { handleNotificationRequest, NotificationUser as User } from '@daoyuan/notifications/worker';
+  export class NotificationUser extends User {
+    expireSessions() {
+      for (const socket of this.ctx.getWebSockets()) {
+        socket.serializeAttachment({ ...socket.deserializeAttachment(), expiresAt: Date.now() - 1 });
+      }
+    }
+  }
   export default { fetch: (request, environment) => handleNotificationRequest(request, environment) };
 `;
 
@@ -68,6 +77,9 @@ async function bundleWorker(): Promise<string> {
   return output.text;
 }
 
+// The bundle's inputs are the same for every harness a test file starts, so it builds once per file.
+let workerBundle: Promise<string> | undefined;
+
 type Frame = Readonly<Record<string, unknown>>;
 
 /** One browser socket, with frames queued for sequential assertions. */
@@ -75,7 +87,7 @@ export class TestSocket {
   private readonly frames: Frame[] = [];
   private readonly waiters: ((frame: Frame) => void)[] = [];
   private nextId = 1;
-  closeCode: number | null = null;
+  readonly closed: Promise<number>;
 
   constructor(readonly socket: MiniflareWebSocket) {
     socket.addEventListener('message', (event) => {
@@ -85,7 +97,9 @@ export class TestSocket {
       if (waiter) waiter(frame);
       else this.frames.push(frame);
     });
-    socket.addEventListener('close', (event) => { this.closeCode = event.code; });
+    this.closed = new Promise((resolve) => {
+      socket.addEventListener('close', (event) => resolve(event.code), { once: true });
+    });
     socket.accept();
   }
 
@@ -101,11 +115,15 @@ export class TestSocket {
   async request(op: string, fields: Frame = {}): Promise<Frame> {
     const id = this.nextId++;
     this.socket.send(JSON.stringify({ id, op, ...fields }));
+    // Events that arrive first stay queued, in order, for the test to read next.
+    const earlier: Frame[] = [];
     for (;;) {
       const frame = await this.next();
-      if (frame.type === 'res' && frame.id === id) return frame;
-      this.frames.push(frame);
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      if (frame.type === 'res' && frame.id === id) {
+        this.frames.unshift(...earlier);
+        return frame;
+      }
+      earlier.push(frame);
     }
   }
 
@@ -121,6 +139,7 @@ export class NotificationWorkerHarness {
   static async start(handleStructuredLogs?: StructuredLogsHandler): Promise<NotificationWorkerHarness> {
     const miniflare = new Miniflare({
       handleStructuredLogs,
+      unsafeInspectDurableObjects: true,
       workers: [
         {
           config: {
@@ -129,7 +148,7 @@ export class NotificationWorkerHarness {
             compatibilityFlags: ['nodejs_compat'],
             manifest: {
               mainModule: 'notification-worker.mjs',
-              modules: { 'notification-worker.mjs': { type: 'esm', contents: await bundleWorker() } },
+              modules: { 'notification-worker.mjs': { type: 'esm', contents: await (workerBundle ??= bundleWorker()) } },
             },
             exports: {
               NotificationFeed: { type: 'durable-object', storage: 'sqlite' },
@@ -171,14 +190,28 @@ export class NotificationWorkerHarness {
     });
   }
 
-  async sessionCookie(discordId: string, expiresInSeconds = AUTH_SESSION_TTL_SECONDS): Promise<string> {
+  async ageNotice(id: string, ms: number): Promise<void> {
+    const feed = await this.miniflare.unsafeGetDurableObjectStorage('notifications', 'NotificationFeed', {
+      name: NOTIFICATION_SHARED_FEED_NAME,
+    });
+    await feed.exec(
+      'UPDATE notifications SET published_at = published_at - ?1, closes_at = closes_at - ?1, sort_at = sort_at - ?1 WHERE id = ?2',
+      ms, id,
+    );
+  }
+
+  async expireSessions(discordId: string): Promise<void> {
+    const users = await this.miniflare.getDurableObjectNamespace('NOTIFICATION_USER');
+    const user = users.getByName(`discord:${discordId}`) as unknown as { expireSessions(): Promise<void> };
+    await user.expireSessions();
+  }
+
+  async sessionCookie(discordId: string): Promise<string> {
     const config = readAuthSessionRuntimeConfig(VARIABLES);
     const { token } = await createDiscordSessionToken(
       { id: discordId, username: 'tester', displayName: 'Tester', avatarHash: null },
       config,
       DAOYUAN_WIKI_LEGAL_VERSION,
-      // Sessions have one fixed lifetime, so a shorter one is issued in the past.
-      new Date(Date.now() - (AUTH_SESSION_TTL_SECONDS - expiresInSeconds) * 1_000),
     );
     return `${config.primaryCookieName}=${token}`;
   }

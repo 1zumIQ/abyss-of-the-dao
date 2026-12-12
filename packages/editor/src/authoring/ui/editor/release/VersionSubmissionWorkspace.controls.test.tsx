@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
+import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { messages as dashboardMessages } from '../../dashboard/messages';
 import { messages as authoringMessages } from '../../messages';
 import { DraftEditorShell } from '../DraftEditorShell';
@@ -144,6 +145,21 @@ function editorModel(overrides: Partial<Editor> = {}): Editor {
   };
 }
 
+const passingEditor = () => editorModel({ validation: passedValidation });
+
+type Publication = NonNullable<Editor['publication']>;
+
+function publication(status: Publication['status'], failure: Publication['failure'] = null): Publication {
+  return {
+    releasePublicationId: nextDraftId,
+    version: '1.2.0',
+    status,
+    failure,
+    createdAt: submittedAt,
+    updatedAt: submittedAt,
+  };
+}
+
 function frozenEditor(): Editor {
   return editorModel({
     stage: 'awaiting_review',
@@ -228,6 +244,8 @@ function createWorkshopServer(initial: Editor) {
   const holds = new Map<RouteName, Promise<void>>();
   const writes: Array<Readonly<{ route: RouteName; data: unknown }>> = [];
   let inFlight = 0;
+  let started = 0;
+  let answered = 0;
 
   function recordValidation(validation: EditorValidation) {
     editor = { ...editor, validation };
@@ -321,6 +339,7 @@ function createWorkshopServer(initial: Editor) {
     const method = init?.method ?? 'GET';
     const match = routes.find(([, routeMethod, pattern]) => routeMethod === method && pattern.test(url.pathname));
     if (!match) throw new Error(`Unhandled Workshop request ${method} ${url.pathname}`);
+    started += 1;
     const [route] = match;
     const data = typeof init?.body === 'string'
       ? (JSON.parse(init.body) as { data: { expectedRevision?: number } }).data
@@ -332,6 +351,7 @@ function createWorkshopServer(initial: Editor) {
     if (hold) {
       holds.delete(route);
       await hold;
+      answered += 1;
       return deliver(response);
     }
     inFlight += 1;
@@ -340,6 +360,7 @@ function createWorkshopServer(initial: Editor) {
       return deliver(response);
     } finally {
       inFlight -= 1;
+      answered += 1;
     }
   });
 
@@ -351,6 +372,8 @@ function createWorkshopServer(initial: Editor) {
   return {
     fetch: fetchStub,
     get inFlight() { return inFlight; },
+    /** Requests received and responses delivered so far, held ones included once released. */
+    get activity() { return { started, answered }; },
     get editor() { return editor; },
     update(change: (current: Editor) => Editor) { editor = change(editor); },
     /** Stores a run state as the Draft's current validation, as the runner or another page would. */
@@ -371,21 +394,38 @@ function createWorkshopServer(initial: Editor) {
 }
 
 let server: ReturnType<typeof createWorkshopServer>;
+const clock = installEffectTestClock();
 
-/** Lets the reads a render or click started reach the screen. */
-async function settle() {
+type Activity = ReturnType<typeof createWorkshopServer>['activity'];
+
+/**
+ * Lets the requests an action started answer and reach the screen: waits until
+ * a request started or a held response arrived since `before`, the activity
+ * taken before the action, and no response is still on its way. A held request
+ * waits for its release.
+ */
+async function settle(before: Activity) {
   await act(async () => {
-    for (let tick = 0; tick < 5 || server.inFlight > 0; tick += 1) {
-      if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
-      else await new Promise((resolve) => { setTimeout(resolve, 0); });
-    }
+    await vi.waitFor(() => {
+      const { started, answered } = server.activity;
+      if (started === before.started && answered === before.answered) {
+        throw new Error('No request has started or answered since the action');
+      }
+      if (server.inFlight > 0) throw new Error(`${server.inFlight} requests are still in flight`);
+    });
   });
 }
 
 /** Clicks like a person and lets the requests it started answer. */
 async function click(element: HTMLElement) {
+  const before = server.activity;
   fireEvent.click(element);
-  await settle();
+  await settle(before);
+}
+
+/** Clicks a control that only changes the page, such as one opening a dialog. */
+async function clickLocal(element: HTMLElement) {
+  await act(async () => { fireEvent.click(element); });
 }
 
 async function renderWorkspace(
@@ -396,13 +436,15 @@ async function renderWorkspace(
   prepare?.(server);
   vi.stubGlobal('fetch', server.fetch);
   render(
-    <WorkshopDataProvider>
-      <DraftEditorShell editor={editor}>
-        <VersionSubmissionWorkspace editor={editor} />
-      </DraftEditorShell>
-    </WorkshopDataProvider>,
+    <clock.Provider>
+      <WorkshopDataProvider>
+        <DraftEditorShell editor={editor}>
+          <VersionSubmissionWorkspace editor={editor} />
+        </DraftEditorShell>
+      </WorkshopDataProvider>
+    </clock.Provider>,
   );
-  await settle();
+  await settle({ started: 0, answered: 0 });
 }
 
 const validateButton = () => screen.getByRole('button', { name: t('versionsubmissionworkspace.startValidation') });
@@ -410,7 +452,7 @@ const retryValidationButton = () => screen.getByRole('button', { name: t('versio
 const submitButton = () => screen.getByRole('button', { name: t('versionsubmissionworkspace.submitForReview') });
 const noticeName = t('releasecard.publicationActions');
 const openNoticeDetails = async () => {
-  await click(await screen.findByRole('button', {
+  await clickLocal(await screen.findByRole('button', {
     name: ui('viewFeedback', { label: noticeName, tone: ui('error') }),
   }));
   return screen.getByRole('dialog', { name: ui('feedbackDetails', { label: noticeName, tone: ui('error') }) });
@@ -418,8 +460,10 @@ const openNoticeDetails = async () => {
 // The phone top bar and the sidebar footer both carry the save status; CSS shows one per breakpoint.
 const openSaveFailureDetails = async () => {
   const [viewDetails] = await screen.findAllByRole('button', { name: t('autosavestatus.viewFailureDetails') });
-  await click(viewDetails!);
+  await clickLocal(viewDetails!);
 };
+/** The diagnostics report inside `container` that names the failure ID. */
+const failureReport = (container: HTMLElement) => within(container).getByText(new RegExp(failureId, 'u'));
 const releaseAction = {
   Validate: { button: validateButton, route: 'startValidation', operation: 'validate_draft' },
   Submit: { button: submitButton, route: 'submit', operation: 'submit_draft' },
@@ -431,7 +475,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -443,16 +486,7 @@ describe('VersionSubmissionWorkspace publication progress', () => {
       retryable: true,
       safeMessage: 'PRIVATE_PROVIDER_MARKER',
     } as const;
-    await renderWorkspace(editorModel({
-      publication: {
-        releasePublicationId: nextDraftId,
-        version: '1.2.0',
-        status: 'failed',
-        failure,
-        createdAt: submittedAt,
-        updatedAt: submittedAt,
-      },
-    }));
+    await renderWorkspace(editorModel({ publication: publication('failed', failure) }));
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(presentPublicationFailure(failure, 'en'));
@@ -460,19 +494,11 @@ describe('VersionSubmissionWorkspace publication progress', () => {
   });
 
   it('shows the published stage once the lifecycle poll sees publication succeed', async () => {
-    vi.useFakeTimers();
     const publishing = editorModel({
       stage: 'publishing',
       draft: { ...editorModel().draft, frozen: true },
       submission: { submissionId, version: '1.2.0', submittedAt },
-      publication: {
-        releasePublicationId: nextDraftId,
-        version: '1.2.0',
-        status: 'running',
-        failure: null,
-        createdAt: submittedAt,
-        updatedAt: submittedAt,
-      },
+      publication: publication('running'),
       permissions: {
         ...basePermissions,
         canEdit: false,
@@ -493,10 +519,9 @@ describe('VersionSubmissionWorkspace publication progress', () => {
       stage: 'published',
       publication: { ...editor.publication!, status: 'succeeded' },
     }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
-    await settle();
+    const before = server.activity;
+    await clock.advance('5 seconds');
+    await settle(before);
 
     expect(screen.getByRole('list', progress('dashboardStatItems.published'))).toBeVisible();
     expect(screen.queryByRole('list', progress('dashboardStageCopy.publishing'))).not.toBeInTheDocument();
@@ -540,12 +565,18 @@ describe('VersionSubmissionWorkspace package actions', () => {
     expect(screen.getByRole('button', { name: t('versionsubmissionworkspace.edit') })).toBeEnabled();
   });
 
+  async function openDeleteDialog() {
+    await clickLocal(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
+    return screen.getByRole('dialog', { name: t('versionsubmissionworkspace.deleteWork') });
+  }
+  const permanentlyDelete = (dialog: HTMLElement) => click(
+    within(dialog).getByRole('button', { name: t('versionsubmissionworkspace.permanentlyDelete') }),
+  );
+
   it('asks for confirmation before deleting the work', async () => {
     await renderWorkspace();
 
-    await click(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
-
-    expect(screen.getByRole('dialog', { name: t('versionsubmissionworkspace.deleteWork') })).toBeVisible();
+    expect(await openDeleteDialog()).toBeVisible();
     expect(server.writesTo('deletePackage')).toEqual([]);
   });
 
@@ -553,9 +584,8 @@ describe('VersionSubmissionWorkspace package actions', () => {
     await renderWorkspace();
     server.hold('deletePackage');
 
-    await click(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
-    const dialog = screen.getByRole('dialog', { name: t('versionsubmissionworkspace.deleteWork') });
-    await click(within(dialog).getByRole('button', { name: t('versionsubmissionworkspace.permanentlyDelete') }));
+    const dialog = await openDeleteDialog();
+    await permanentlyDelete(dialog);
 
     expect(within(dialog).getByRole('button', { name: t('styleeditor.deleting') })).toBeDisabled();
     expect(server.writesTo('deletePackage')).toHaveLength(1);
@@ -564,10 +594,7 @@ describe('VersionSubmissionWorkspace package actions', () => {
   it('returns to the dashboard after the package is deleted', async () => {
     await renderWorkspace();
 
-    await click(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
-    await click(within(screen.getByRole('dialog')).getByRole('button', {
-      name: t('versionsubmissionworkspace.permanentlyDelete'),
-    }));
+    await permanentlyDelete(await openDeleteDialog());
 
     await waitFor(() => {
       expect(navigation.push).toHaveBeenCalledWith('/workshop/dashboard');
@@ -586,22 +613,18 @@ describe('VersionSubmissionWorkspace release gate', () => {
   });
 
   it('enables both release actions for a completed passing validation', async () => {
-    await renderWorkspace(editorModel({ validation: passedValidation }));
+    await renderWorkspace(passingEditor());
 
     expect(await screen.findByText(t('validationstatus.validationPassed'))).toBeInTheDocument();
     expect(validateButton()).toBeEnabled();
     expect(submitButton()).toBeEnabled();
   });
 
-  it('disables the release actions while the draft is frozen', async () => {
-    await renderWorkspace(frozenEditor());
-
-    expect(validateButton()).toBeDisabled();
-    expect(submitButton()).toBeDisabled();
-  });
-
-  it('locks both release actions while a validation run is running', async () => {
-    await renderWorkspace(editorModel({ validation: runningValidation }));
+  it.each([
+    ['the draft is frozen', frozenEditor],
+    ['a validation run is running', () => editorModel({ validation: runningValidation })],
+  ] as const)('locks both release actions while %s', async (_state, editor) => {
+    await renderWorkspace(editor());
 
     expect(validateButton()).toBeDisabled();
     expect(submitButton()).toBeDisabled();
@@ -660,35 +683,34 @@ describe('VersionSubmissionWorkspace validation', () => {
   });
 
   it('keeps a completed run when a slower shell read that saw it queued arrives later', async () => {
-    vi.useFakeTimers();
     await renderWorkspace();
     const releaseShellRead = server.hold('editor');
     await click(validateButton());
 
     server.recordValidation(passedValidation);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500);
-    });
+    const before = server.activity;
+    await clock.advance(1_500);
     await releaseShellRead();
-    await settle();
+    await settle(before);
 
     expect(screen.getByText(t('validationstatus.validationPassed'))).toBeInTheDocument();
     expect(submitButton()).toBeEnabled();
   });
 
   it('adopts a new run that a later shell read reports', async () => {
-    await renderWorkspace(editorModel({ validation: passedValidation }));
+    await renderWorkspace(passingEditor());
     server.recordValidation({ ...queuedValidation, validationRunId: laterRunId });
 
+    const before = server.activity;
     window.dispatchEvent(new Event('focus'));
-    await settle();
+    await settle(before);
 
     expect(screen.getByText(t('validationstatus.queued'))).toBeInTheDocument();
     expect(submitButton()).toBeDisabled();
   });
 
   it('lists findings from a completed report with localized copy and a locator link', async () => {
-    await renderWorkspace(editorModel({ validation: passedValidation }), (workshop) => {
+    await renderWorkspace(passingEditor(), (workshop) => {
       workshop.setFindings([summaryFinding]);
     });
 
@@ -700,7 +722,7 @@ describe('VersionSubmissionWorkspace validation', () => {
   });
 
   it('shows a safe findings error when the findings cannot be loaded', async () => {
-    await renderWorkspace(editorModel({ validation: passedValidation }), (workshop) => {
+    await renderWorkspace(passingEditor(), (workshop) => {
       workshop.fail('findings', 'network');
     });
 
@@ -709,19 +731,20 @@ describe('VersionSubmissionWorkspace validation', () => {
   });
 
   it('exposes stopped polling diagnostics with the read operation after repeated failures', async () => {
-    vi.useFakeTimers();
     await renderWorkspace(editorModel({ validation: queuedValidation }), (workshop) => {
       workshop.fail('run', { status: 503, code: 'SERVICE_UNAVAILABLE', failureId });
     });
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000);
-    });
-    await settle();
+    // The poll reads after 1.5, 2.25 and 3.375 seconds and stops after the third failure.
+    for (const delay of [1_500, 2_250, 3_375]) {
+      const before = server.activity;
+      await clock.advance(delay);
+      await settle(before);
+    }
 
     const pollAlert = screen.getByRole('alert');
     expect(pollAlert).toHaveTextContent(t('versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly'));
-    const report = within(pollAlert).getByText(new RegExp(failureId, 'u'));
+    const report = failureReport(pollAlert);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
     expect(report).toHaveTextContent('read_validation_run');
     expect(within(pollAlert).getByRole('button', { name: t('commonrelationshortcut.retry') })).toBeEnabled();
@@ -731,7 +754,7 @@ describe('VersionSubmissionWorkspace validation', () => {
 
 describe('VersionSubmissionWorkspace submission', () => {
   async function renderAndSubmit() {
-    await renderWorkspace(editorModel({ validation: passedValidation }));
+    await renderWorkspace(passingEditor());
     await click(submitButton());
   }
 
@@ -758,7 +781,7 @@ describe('VersionSubmissionWorkspace submission', () => {
   });
 
   it('reports a submission whose validation could not finish as an error notice', async () => {
-    await renderWorkspace(editorModel({ validation: passedValidation }));
+    await renderWorkspace(passingEditor());
     server.failValidationService();
 
     await click(submitButton());
@@ -772,7 +795,7 @@ describe('VersionSubmissionWorkspace submission', () => {
 describe('VersionSubmissionWorkspace release command failures', () => {
   describe.each(Object.entries(releaseAction))('%s', (_label, { button, route, operation }) => {
     async function renderAndFail(failure: Failure) {
-      await renderWorkspace(editorModel({ validation: passedValidation }));
+      await renderWorkspace(passingEditor());
       server.fail(route, failure);
       await click(button());
     }
@@ -790,7 +813,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     it('carries the rate-limited admission diagnostics in the notice details', async () => {
       await renderAndFail(rateLimited);
 
-      const report = within(await openNoticeDetails()).getByText(new RegExp(failureId, 'u'));
+      const report = failureReport(await openNoticeDetails());
       expect(report).toHaveTextContent('VALIDATION_RATE_LIMITED');
       expect(report).toHaveTextContent(operation);
     });
@@ -807,7 +830,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     it('carries the integrity failure id in the notice details', async () => {
       await renderAndFail(integrity);
 
-      expect(within(await openNoticeDetails()).getByText(new RegExp(failureId, 'u'))).toBeInTheDocument();
+      expect(failureReport(await openNoticeDetails())).toBeInTheDocument();
     });
 
     it('sends the command again on retry and keeps the integrity guidance', async () => {
@@ -839,7 +862,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     committed: boolean,
     recovery: 'network' | null,
   ) {
-    await renderWorkspace(editorModel({ validation: passedValidation }));
+    await renderWorkspace(passingEditor());
     server.fail(action.route, { status: 503, code: 'SERVICE_UNAVAILABLE', failureId, committed });
     if (recovery) server.fail('editor', recovery);
     await click(action.button());
@@ -849,7 +872,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
   it.each(unconfirmed)('keeps the original 503 diagnostics in the save failure dialog for %s', async (_label, action, { committed }, recovery) => {
     await failUnconfirmed(action, committed, recovery);
 
-    const report = within(screen.getByRole('dialog')).getByText(new RegExp(failureId, 'u'));
+    const report = failureReport(screen.getByRole('dialog'));
     expect(report).toHaveTextContent(action.operation);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
     expect(screen.queryByText(`private ${action.route} detail`)).not.toBeInTheDocument();
@@ -858,9 +881,9 @@ describe('VersionSubmissionWorkspace release command failures', () => {
 
   it.each(unconfirmed)('keeps the original 503 diagnostics in the notice details for %s', async (_label, action, { committed }, recovery) => {
     await failUnconfirmed(action, committed, recovery);
-    await click(screen.getByRole('button', { name: t('autosavestatus.returnToDraft') }));
+    await clickLocal(screen.getByRole('button', { name: t('autosavestatus.returnToDraft') }));
 
-    const report = within(await openNoticeDetails()).getByText(new RegExp(failureId, 'u'));
+    const report = failureReport(await openNoticeDetails());
     expect(report).toHaveTextContent(action.operation);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
   });
@@ -896,8 +919,9 @@ describe('VersionSubmissionWorkspace release command failures', () => {
         },
       }));
 
+      const before = server.activity;
       await releaseValidationResponse();
-      await settle();
+      await settle(before);
       await openSaveFailureDetails();
 
       expect(screen.getByRole('dialog', { name: t('autosavestatus.reloadTheDraft') })).toBeVisible();
@@ -912,7 +936,7 @@ describe('VersionSubmissionWorkspace release command failures', () => {
     await openSaveFailureDetails();
 
     const dialog = screen.getByRole('dialog');
-    const report = within(dialog).getByText(new RegExp(failureId, 'u'));
+    const report = failureReport(dialog);
     expect(report).toHaveTextContent('SERVICE_UNAVAILABLE');
     expect(report).toHaveTextContent('validate_draft');
     expect(dialog).toHaveTextContent(authoring('failure.reloadAfterCommit'));

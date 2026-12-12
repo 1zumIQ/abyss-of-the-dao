@@ -34,12 +34,13 @@ function signedUrlFailure(): Error {
 }
 
 async function invoke(fetch: () => Promise<Response>): Promise<void> {
+  // SDK 11 types the result as a handler or an entrypoint class; this one is a handler.
   const worker = Sentry.withSentry<CloudflareEnv>(workshopCloudflareSentryOptions, {
     fetch() {
       registerWorkshopObservability();
       return fetch();
     },
-  } satisfies ExportedHandler<CloudflareEnv>);
+  } satisfies ExportedHandler<CloudflareEnv>) as ExportedHandler<CloudflareEnv>;
   const waits: Promise<unknown>[] = [];
   await Promise.resolve(worker.fetch!(
     new Request('https://daoyuan.example/workshop') as Parameters<NonNullable<typeof worker.fetch>>[0],
@@ -61,6 +62,26 @@ function expectRedacted(event: ErrorEvent | undefined): void {
     diagnostics: { status: 503, url: redactedUrl, accessToken: '[Redacted]' },
   });
 }
+
+describe('Cloudflare Sentry delivery', () => {
+  // LogTape's Sentry sink sends every record it accepts to Sentry Logs too, and SDK 11 sends Logs without `enableLogs`.
+  it('sends a reported failure as an error event only, never as a Sentry Log', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events, itemTypes } = recordWorkflowSentryEvents();
+
+    await invoke(async () => {
+      reportWorkshopServerFailure(new Error('Storage unavailable'), 'cloudflare-worker', {
+        boundary: 'http', subsystem: 'registry', operation: 'get_package_count',
+      });
+      return new Response(null, { status: 503 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(itemTypes).toEqual(['event']);
+    expect(events[0]?.user).toBeUndefined();
+    expect(events[0]?.request).toBeUndefined();
+  });
+});
 
 describe('Cloudflare Sentry URL query redaction', () => {
   it('redacts a signed URL in a reported failure, its cause and its properties', async () => {
@@ -238,6 +259,79 @@ describe('Cloudflare framework request diagnostics', () => {
     },
   );
 
+  describe('server-rendered errors', () => {
+    // vinext stamps the render digest on the error before calling onRequestError;
+    // apps/wiki/tooling/build/vinext/render-digest.test.ts holds that contract.
+    const renderDigest = '3985550598';
+    const request = { path: '/workshop/drafts/example', method: 'GET', headers: { 'cf-ray': 'abcdef0123456789-LAX' } };
+    const context = {
+      routerKind: 'App Router', routePath: '/workshop/drafts/[draftId]', routeType: 'render',
+      renderSource: 'react-server-components', revalidateReason: undefined,
+    } as const;
+
+    it('records the render digest the error screen shows on the server record and its Sentry event', async () => {
+      const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { events } = recordWorkflowSentryEvents();
+
+      await invoke(async () => {
+        await onWorkshopRequestError(Object.assign(new Error('Draft render failed'), { digest: renderDigest }), request, context);
+        return new Response(null, { status: 500 });
+      });
+
+      await vi.waitFor(() => expect(events).toHaveLength(1));
+      const [record] = output.mock.calls.map(([line]) => JSON.parse(String(line)) as { failureId?: string });
+      expect(record).toMatchObject({ event: 'workshop.failure', operation: 'handle_next_request', renderDigest });
+      expect(events[0]?.contexts?.workshop).toMatchObject({ failureId: record?.failureId, renderDigest });
+      expect(events[0]?.tags).toMatchObject({
+        'daoyuan.render_digest': renderDigest,
+        'daoyuan.failure_id': record?.failureId,
+      });
+    });
+
+    it('links the digest to the record of an owner that reported the error first', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const link = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const { events } = recordWorkflowSentryEvents();
+      const error = new Error('Draft storage unavailable');
+
+      await invoke(async () => {
+        const owner = reportWorkshopServerFailure(error, 'cloudflare-worker', {
+          boundary: 'http', subsystem: 'authoring', operation: 'get_draft',
+        });
+        // The renderer gives the error its digest only after the owner reported it.
+        Object.assign(error, { digest: renderDigest });
+        await onWorkshopRequestError(error, request, context);
+        expect(link.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown)).toEqual([{
+          schemaVersion: 1,
+          event: 'workshop.render_digest',
+          operation: 'handle_next_request',
+          failureId: owner?.failureId,
+          renderDigest,
+          requestId: 'abcdef0123456789-LAX',
+        }]);
+        return new Response(null, { status: 503 });
+      });
+
+      await vi.waitFor(() => expect(events).toHaveLength(1));
+      expect(events[0]?.contexts?.workshop).toMatchObject({ operation: 'get_draft' });
+    });
+
+    it('writes no link when the framework reports its own record again', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const link = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      recordWorkflowSentryEvents();
+      const error = Object.assign(new Error('Draft render failed'), { digest: renderDigest });
+
+      await invoke(async () => {
+        await onWorkshopRequestError(error, request, context);
+        await onWorkshopRequestError(error, request, context);
+        return new Response(null, { status: 500 });
+      });
+
+      expect(link.mock.calls.filter(([line]) => String(line).includes('workshop.render_digest'))).toEqual([]);
+    });
+  });
+
   it('keeps the original business owner when the framework reports the same error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { events } = recordWorkflowSentryEvents();
@@ -308,7 +402,7 @@ describe('Cloudflare framework request cancellation', () => {
           }), { status: 200, headers: { 'Content-Type': 'text/x-component' } })
         ));
       },
-    } satisfies ExportedHandler<CloudflareEnv>);
+    } satisfies ExportedHandler<CloudflareEnv>) as ExportedHandler<CloudflareEnv>;
     const response = await worker.fetch!(
       prefetch.clone() as Parameters<NonNullable<typeof worker.fetch>>[0],
       env,

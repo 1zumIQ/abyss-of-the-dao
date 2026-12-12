@@ -32,6 +32,7 @@ import {
   authorRejectionCasTokenMatches,
   projectAuthorRejectedRevisionTransport,
 } from '@daoyuan/review/server/transport';
+import { lockSubmissionReviewDecision } from '@daoyuan/review/server/drizzle-decision-lock';
 import {
   submissionContentCodec,
   type StoredSubmissionContentData,
@@ -45,11 +46,9 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
-  workshopReviewDecisions,
   workshopSubmissionPrivateImageReferences,
   workshopSubmissionLineage,
   workshopSubmissions,
-  workshopUnpublishedPrivateImageAllocations,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -62,7 +61,7 @@ import {
 } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
 
-import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
+import { lockWorkshopProfileUsage } from './drizzle-package-usage-lock';
 
 type RejectedRevisionFailureCode =
   | 'SUBMISSION_NOT_FOUND'
@@ -73,7 +72,6 @@ type RejectedRevisionFailureCode =
   | 'SUBMISSION_DATA_INVALID'
   | 'PROFILE_USAGE_NOT_FOUND'
   | 'MUTABLE_DRAFT_QUOTA_EXCEEDED'
-  | 'PRIVATE_BLOB_QUOTA_EXCEEDED'
   | 'REJECTED_REVISION_INFRASTRUCTURE_FAILED';
 
 type CreateDraftFromRejectedSubmissionRecord = Readonly<{
@@ -220,14 +218,14 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     return failure('REJECTED_REVISION_FORBIDDEN');
   }
 
-  // Reuse the package-wide owner discovery and lexical usage lock order used by deletion.
-  // The database reference trigger remains authoritative for the actual quota transfer.
-  const usageByProfileId = await lockWorkshopPackageUsage(
-    transaction,
-    lockedPackage.packageRecordId,
-    lockedPackage.ownerProfileId === null ? [] : [lockedPackage.ownerProfileId],
-  );
-  if (!usageByProfileId) return failure('PROFILE_USAGE_NOT_FOUND');
+  // Only a MOD owner's content allocation changes; private references move
+  // reference counts, not billed bytes.
+  if (
+    lockedPackage.ownerProfileId !== null
+    && !await lockWorkshopProfileUsage(transaction, lockedPackage.ownerProfileId)
+  ) {
+    return failure('PROFILE_USAGE_NOT_FOUND');
+  }
 
   const [sourceWorkflow] = await transaction.select({
     workItemId: workshopPackageVersionWorkflows.workItemId,
@@ -278,15 +276,10 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     || submission.payloadBytes === null
   ) return failure('SUBMISSION_NOT_FOUND');
 
-  const [decision] = await transaction.select({
-    decisionId: workshopReviewDecisions.decisionId,
-    submissionId: workshopReviewDecisions.submissionId,
-    packageRecordId: workshopReviewDecisions.packageRecordId,
-    outcome: workshopReviewDecisions.outcome,
-  }).from(workshopReviewDecisions).where(and(
-    eq(workshopReviewDecisions.submissionId, submission.submissionId),
-    eq(workshopReviewDecisions.packageRecordId, lockedPackage.packageRecordId),
-  )).for('update');
+  const decision = await lockSubmissionReviewDecision(transaction, {
+    submissionId: submission.submissionId,
+    packageRecordId: lockedPackage.packageRecordId,
+  });
   if (
     sourceWorkflow.status !== 'rejected'
     || sourceWorkflow.completedAt === null
@@ -485,21 +478,6 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       return failure('SUBMISSION_DATA_INVALID');
     }
   }
-  const allocatedPrivateObjects = await transaction.select({
-    privateObjectId: workshopUnpublishedPrivateImageAllocations.privateObjectId,
-  }).from(workshopUnpublishedPrivateImageAllocations).where(eq(
-    workshopUnpublishedPrivateImageAllocations.packageRecordId,
-    lockedPackage.packageRecordId,
-  )).orderBy(asc(workshopUnpublishedPrivateImageAllocations.privateObjectId)).for('update');
-  if (
-    allocatedPrivateObjects.length !== privateSources.length
-    || allocatedPrivateObjects.some((allocated, index) => (
-      allocated.privateObjectId !== privateSources[index]?.privateObjectId
-    ))
-  ) {
-    return failure('SUBMISSION_DATA_INVALID');
-  }
-
   const [createdWorkflow] = await transaction.insert(
     workshopPackageVersionWorkflows,
   ).values({
@@ -646,7 +624,6 @@ export async function createAuthorRejectedRevision(
       code === 'SUBMISSION_NOT_REJECTED'
       || code === 'REJECTED_REVISION_CONFLICT'
       || code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED'
-      || code === 'PRIVATE_BLOB_QUOTA_EXCEEDED'
     ) {
       throw reviewFailure('REVIEW_REVISION_CONFLICT');
     }

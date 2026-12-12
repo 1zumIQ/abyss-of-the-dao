@@ -28,15 +28,33 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import {
   submissionContentEnvelopeSchemaV1,
 } from '@daoyuan/domain/submission/content';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { sql } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import {
+  seedWorkshopAuthoringDraft,
+  seedWorkshopPackage,
+  seedWorkshopProfileUsage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopReviewDecision,
+  seedWorkshopSubmission,
+  seedWorkshopUnpublishedQuotaAllocation,
+  seedWorkshopValidationRun,
+  seedWorkshopValidationSnapshot,
+  seedWorkshopVersionWorkflow,
+} from '@daoyuan/database/testing/workshop/fixtures';
+import {
+  workshopImageUploadIntents,
+  workshopPackageAssetIdentities,
+  workshopPackageEntryIdentities,
+  workshopSubmissionPrivateImageReferences,
+} from '@daoyuan/database/workshop/schema';
 
 import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
+import { seedPackageRelease, seedPrivateImageObject, seedRows } from './__fixtures__/authoring-seed';
 import { createDraftFromRejectedSubmission } from './rejected-revision';
 
 const ownerProfileId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -87,39 +105,33 @@ const foreignActor: WorkshopActor = {
 
 async function seedUploadReservations(totalReservedBytes: number): Promise<void> {
   if (totalReservedBytes === 0) return;
-  const intentCount = 8;
-  if (totalReservedBytes % intentCount !== 0) {
-    throw new RangeError('Upload reservation fixture must divide into equal intents');
-  }
-  const reservedBytes = totalReservedBytes / intentCount;
-  const declaredByteLength = reservedBytes - WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-  if (declaredByteLength < 1 || declaredByteLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-    throw new RangeError('Upload reservation fixture exceeds one intent budget');
+  // Intents begun before the output-only reservation also hold their source
+  // bytes, so each can reserve up to the source and output limits together.
+  const intentCount = Math.ceil(
+    totalReservedBytes / (WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + WORKSHOP_RAW_IMAGE_MAX_BYTES),
+  );
+  const declaredTotal = totalReservedBytes - intentCount * WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+  if (declaredTotal < intentCount || intentCount > 100) {
+    throw new RangeError('Upload reservation fixture cannot divide into valid intents');
   }
   for (let index = 0; index < intentCount; index += 1) {
-    const uploadIntentId = `01890d57-02d8-7cc1-98a1-123456789b0${index}`;
-    const clientRequestId = `01890d57-02d8-7cc1-98a1-123456789c0${index}`;
-    const reservedObjectId = `01890d57-02d8-7cc1-98a1-123456789d0${index}`;
-    await testDatabase.database.query(`
-      insert into workshop_image_upload_intents (
-        upload_intent_id, client_request_id, owner_profile_id,
-        package_record_id, draft_id, environment, declared_byte_length,
-        declared_media_type, reserved_bytes, private_object_id,
-        upload_deadline_at
-      ) values (
-        $1, $2, $3, $4, $5, 'preview', $6, 'image/png', $7, $8,
-        now() + interval '3 minutes'
-      )
-    `, [
-      uploadIntentId,
-      clientRequestId,
+    const declaredByteLength = Math.floor(declaredTotal / intentCount)
+      + (index < declaredTotal % intentCount ? 1 : 0);
+    const reservedBytes = declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+    const suffix = String(index).padStart(2, '0');
+    await seedRows(testDatabase, workshopImageUploadIntents, {
+      uploadIntentId: `01890d57-02d8-7cc1-98a1-123456789b${suffix}`,
+      clientRequestId: `01890d57-02d8-7cc1-98a1-123456789c${suffix}`,
       ownerProfileId,
       packageRecordId,
-      sourceDraftId,
+      draftId: sourceDraftId,
+      environment: 'preview',
       declaredByteLength,
+      declaredMediaType: 'image/png',
       reservedBytes,
-      reservedObjectId,
-    ]);
+      privateObjectId: `01890d57-02d8-7cc1-98a1-123456789d${suffix}`,
+      uploadDeadlineAt: sql`now() + interval '3 minutes'`,
+    });
   }
 }
 
@@ -276,206 +288,139 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     : { schemaVersion: 1, data: { outcome: decisionOutcome, note: null } };
 
   await withReplicaFixtureWrites(testDatabase.database, async () => {
-    await testDatabase.database.query(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, public_display_name
-      ) values
-        ($1, $2, $3, 'owner', 'Owner', 'Owner'),
-        ($4, $5, $6, 'other', 'Other', 'Other'),
-        ($7, $8, $9, 'reviewer', 'Reviewer', 'Reviewer')
-    `, [
-      ownerProfileId,
-      `dsk_v1_${'a'.repeat(64)}`,
-      publisherId,
-      otherProfileId,
-      `dsk_v1_${'b'.repeat(64)}`,
-      otherPublisherId,
-      reviewerProfileId,
-      `dsk_v1_${'c'.repeat(64)}`,
-      reviewerPublisherId,
-    ]);
-    await testDatabase.database.query(`
-      insert into workshop_profile_usage (
-        profile_id, unpublished_content_bytes, unpublished_private_blob_bytes, private_blob_reserved_bytes
-      ) values
-        ($1, $2, $3, $4), ($5, 0, 0, 0), ($6, 0, 0, 0)
-    `, [
-      ownerProfileId,
-      unpublishedContentBytes,
-      privateByteLength,
-      options.privateBlobReservedBytes ?? 0,
-      otherProfileId,
-      reviewerProfileId,
-    ]);
-    await seedUploadReservations(options.privateBlobReservedBytes ?? 0);
-    await testDatabase.database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at, authoring_mode
-      ) values (
-        $1, $2::workshop_package_type, 'snow',
-        case when $2 = 'mod' then $3::uuid else null end,
-        case when $2 = 'mod' then $4 else null end,
-        $3, '2026-07-18T00:00:00Z', $5
-      )
-    `, [packageRecordId, packageType, ownerProfileId, publisherId, options.authoringMode ?? 'full']);
-    await testDatabase.database.query(`
-      insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, tags, environment,
-        manifest_envelope, manifest_hash, manifest_byte_length,
-        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-        published_at
-      ) values (
-        $1, '01890d57-02d8-7cc1-98a1-123456789a23',
-        '01890d57-02d8-7cc1-98a1-123456789a24',
-        $2, $3, '1.0.0', 'Snow Workshop', 'A released Snow package.',
-        $4::text[], 'preview',
-        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $5, 1,
-        'Ed25519', 'preview-key', 'preview',
-        '01890d57-02d8-7cc1-98a1-123456789a26', '2026-07-18T00:00:00Z'
-      )
-    `, [
-      baseReleaseId,
-      packageRecordId,
-      encoded.contentHash,
-      envelope.data.tags,
-      '6'.repeat(64),
-    ]);
-    await testDatabase.database.query(`
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, base_release_id,
-        status, created_by_profile_id, completed_at
-      ) values (
-        $1, $2, $3, $4::workshop_work_item_status, $5,
-        case when $4 = 'rejected' then statement_timestamp() else null end
-      )
-    `, [
-      sourceWorkItemId,
-      packageRecordId,
-      baseReleaseId,
-      workItemStatus,
-      ownerProfileId,
-    ]);
-    if (fillerContentBytes > 0) {
-      await testDatabase.database.query(`
-        insert into workshop_packages (
-          package_record_id, type, slug, owner_profile_id, publisher_id,
-          created_by_profile_id
-        ) values (
-          '01890d57-02d8-7cc1-98a1-123456789a30', 'mod', 'quota_filler',
-          $1, $2, $1
-        )
-      `, [ownerProfileId, publisherId]);
-      await testDatabase.database.query(`
-        insert into workshop_package_version_workflows (
-          work_item_id, package_record_id, status, created_by_profile_id
-        ) values (
-          '01890d57-02d8-7cc1-98a1-123456789a31',
-          '01890d57-02d8-7cc1-98a1-123456789a30',
-          'draft', $1
-        )
-      `, [ownerProfileId]);
-      await testDatabase.database.query(`
-        insert into workshop_authoring_drafts (
-          draft_id, work_item_id, content_envelope, content_hash,
-          payload_bytes, base_content_hash, base_payload_bytes,
-          created_by_profile_id, updated_by_profile_id
-        ) values (
-          '01890d57-02d8-7cc1-98a1-123456789a32',
-          '01890d57-02d8-7cc1-98a1-123456789a31',
-          '{"schemaVersion":1,"data":{}}'::jsonb, $2, $3, $2, $3, $1, $1
-        )
-      `, [ownerProfileId, '3'.repeat(64), fillerContentBytes]);
-      await testDatabase.database.query(`
-        insert into workshop_unpublished_quota_allocations (
-          package_record_id, work_item_id, content_owner_profile_id, content_bytes
-        ) values (
-          '01890d57-02d8-7cc1-98a1-123456789a30',
-          '01890d57-02d8-7cc1-98a1-123456789a31', $1, $2
-        )
-      `, [ownerProfileId, fillerContentBytes]);
+    for (const [profileId, profilePublisherId, name] of [
+      [ownerProfileId, publisherId, 'Owner'],
+      [otherProfileId, otherPublisherId, 'Other'],
+      [reviewerProfileId, reviewerPublisherId, 'Reviewer'],
+    ] as const) {
+      await seedWorkshopPublisherProfile(testDatabase, {
+        profileId,
+        publisherId: profilePublisherId,
+        lastKnownUsername: name.toLowerCase(),
+        lastKnownDisplayName: name,
+      });
     }
-    await testDatabase.database.query(`
-      insert into workshop_package_entry_identities (entry_id, package_record_id)
-      values ($1, $2)
-    `, [entryId.slice('entry_'.length), packageRecordId]);
-    await testDatabase.database.query(`
-      insert into workshop_package_asset_identities (asset_id, package_record_id)
-      values ($1, $3), ($2, $3)
-    `, [
-      privateAssetId.slice('asset_'.length),
-      inheritedAssetId.slice('asset_'.length),
+    await seedWorkshopProfileUsage(testDatabase, {
+      profileId: ownerProfileId,
+      unpublishedContentBytes,
+      unpublishedPrivateBlobBytes: privateByteLength,
+      privateBlobReservedBytes: options.privateBlobReservedBytes ?? 0,
+    });
+    await seedWorkshopProfileUsage(testDatabase, { profileId: otherProfileId });
+    await seedWorkshopProfileUsage(testDatabase, { profileId: reviewerProfileId });
+    await seedUploadReservations(options.privateBlobReservedBytes ?? 0);
+    await seedWorkshopPackage(testDatabase, {
       packageRecordId,
+      slug: 'snow',
+      firstPublishedAt: new Date('2026-07-18T00:00:00Z'),
+      authoringMode: options.authoringMode ?? 'full',
+      ...(packageType === 'mod'
+        ? { ownerProfileId, publisherId }
+        : { type: 'dlc', createdByProfileId: ownerProfileId }),
+    });
+    await seedPackageRelease(testDatabase, {
+      releaseId: baseReleaseId,
+      releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a23',
+      buildId: '01890d57-02d8-7cc1-98a1-123456789a24',
+      packageRecordId,
+      contentHash: encoded.contentHash,
+      version: '1.0.0',
+      displayName: 'Snow Workshop',
+      summary: 'A released Snow package.',
+      tags: [...envelope.data.tags],
+      manifestHash: '6'.repeat(64),
+      signingKeyId: 'preview-key',
+      artifactObjectId: '01890d57-02d8-7cc1-98a1-123456789a26',
+      publishedAt: new Date('2026-07-18T00:00:00Z'),
+    });
+    await seedWorkshopVersionWorkflow(testDatabase, {
+      workItemId: sourceWorkItemId,
+      packageRecordId,
+      baseReleaseId,
+      status: workItemStatus,
+      createdByProfileId: ownerProfileId,
+      completedAt: workItemStatus === 'rejected' ? sql`statement_timestamp()` : null,
+    });
+    if (fillerContentBytes > 0) {
+      const fillerPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789a30';
+      const fillerWorkItemId = '01890d57-02d8-7cc1-98a1-123456789a31';
+      await seedWorkshopPackage(testDatabase, {
+        packageRecordId: fillerPackageRecordId,
+        slug: 'quota_filler',
+        ownerProfileId,
+        publisherId,
+      });
+      await seedWorkshopVersionWorkflow(testDatabase, {
+        workItemId: fillerWorkItemId,
+        packageRecordId: fillerPackageRecordId,
+        createdByProfileId: ownerProfileId,
+      });
+      await seedWorkshopAuthoringDraft(testDatabase, {
+        draftId: '01890d57-02d8-7cc1-98a1-123456789a32',
+        workItemId: fillerWorkItemId,
+        contentEnvelope: { schemaVersion: 1, data: {} },
+        contentHash: '3'.repeat(64),
+        payloadBytes: fillerContentBytes,
+        createdByProfileId: ownerProfileId,
+      });
+      await seedWorkshopUnpublishedQuotaAllocation(testDatabase, {
+        packageRecordId: fillerPackageRecordId,
+        workItemId: fillerWorkItemId,
+        contentOwnerProfileId: ownerProfileId,
+        contentBytes: fillerContentBytes,
+      });
+    }
+    await seedRows(testDatabase, workshopPackageEntryIdentities, {
+      entryId: entryId.slice('entry_'.length), packageRecordId,
+    });
+    await seedRows(testDatabase, workshopPackageAssetIdentities, [
+      { assetId: privateAssetId.slice('asset_'.length), packageRecordId },
+      { assetId: inheritedAssetId.slice('asset_'.length), packageRecordId },
     ]);
-    await testDatabase.database.query(`
-      insert into workshop_validation_snapshots (
-        snapshot_id, package_record_id, work_item_id, draft_id, revision,
-        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-        created_by_profile_id, created_at
-      ) values (
-        $1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8,
-        '2026-07-18T01:00:00Z'
-      )
-    `, [
+    await seedWorkshopValidationSnapshot(testDatabase, {
       snapshotId,
       packageRecordId,
-      sourceWorkItemId,
-      sourceDraftId,
-      encoded.contentHash,
+      workItemId: sourceWorkItemId,
+      draftId: sourceDraftId,
+      revision: 7,
+      sourceDraftHash: encoded.contentHash,
       snapshotHash,
-      JSON.stringify({
+      contentEnvelope: {
         schemaVersion: 1,
         data: {
           catalogHash: snapshotHash,
           trustedCatalog: { schemaVersion: 1, data: {} },
           assetSources: {},
         },
-      }),
-      ownerProfileId,
-    ]);
-    await testDatabase.database.query(`
-      insert into workshop_validation_runs (
-        validation_run_id, snapshot_id, ruleset_version, status,
-        report_envelope, report_hash,
-        error_count, warning_count, info_count, submission_candidate_envelope,
-        submission_content_hash, submission_payload_bytes,
-        created_by_profile_id, created_at, deadline_at, started_at,
-        completed_at, updated_at
-      ) values (
-        $1, $2, 'workshop-v1', 'completed',
-        $3::jsonb, $4, 0, 0, 0, $5::jsonb, $6, $7, $8,
-        '2026-07-18T01:00:00Z', '2026-07-18T01:01:00Z',
-        '2026-07-18T01:00:00Z', '2026-07-18T01:00:01Z',
-        '2026-07-18T01:00:01Z'
-      )
-    `, [
+      },
+      payloadBytes: 1,
+      createdByProfileId: ownerProfileId,
+      createdAt: new Date('2026-07-18T01:00:00Z'),
+    });
+    await seedWorkshopValidationRun(testDatabase, {
       validationRunId,
       snapshotId,
-      JSON.stringify({ schemaVersion: 1, data: {} }),
+      rulesetVersion: 'workshop-v1',
+      reportEnvelope: { schemaVersion: 1, data: {} },
       reportHash,
-      JSON.stringify(envelope),
-      encoded.contentHash,
-      encoded.payloadBytes,
-      ownerProfileId,
-    ]);
-    await testDatabase.database.query(`
-      insert into workshop_submissions (
-        submission_id, package_record_id, package_id, work_item_id,
-        validation_run_id, content_hash, review_queue_summary_envelope,
-        version, submitted_by_profile_id
-      ) values (
-        $1, $2, $3, $4, $5, $6, $7::jsonb, '1.2.3', $8
-      )
-    `, [
+      submissionCandidateEnvelope: envelope,
+      submissionContentHash: encoded.contentHash,
+      submissionPayloadBytes: encoded.payloadBytes,
+      createdByProfileId: ownerProfileId,
+      createdAt: new Date('2026-07-18T01:00:00Z'),
+      deadlineAt: new Date('2026-07-18T01:01:00Z'),
+      startedAt: new Date('2026-07-18T01:00:00Z'),
+      completedAt: new Date('2026-07-18T01:00:01Z'),
+      updatedAt: new Date('2026-07-18T01:00:01Z'),
+    });
+    await seedWorkshopSubmission(testDatabase, {
       submissionId,
       packageRecordId,
       packageId,
-      sourceWorkItemId,
+      workItemId: sourceWorkItemId,
       validationRunId,
-      encoded.contentHash,
-      JSON.stringify({
+      contentHash: encoded.contentHash,
+      reviewQueueSummaryEnvelope: {
         schemaVersion: 1,
         data: {
           packageId: envelope.data.package.id,
@@ -483,82 +428,49 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
           version: envelope.data.package.version,
           displayName: envelope.data.package.displayName,
         },
-      }),
-      ownerProfileId,
-    ]);
-    await testDatabase.database.query(`
-      insert into workshop_review_decisions (
-        decision_id, submission_id, package_record_id, outcome,
-        reviewer_profile_id, reviewer_effective_role,
-        details_envelope, details_hash, audit_event_id
-      ) values (
-        $1, $2, $3, $4::workshop_review_decision_outcome,
-        $5, 'admin', $6::jsonb, $7, $8
-      )
-    `, [
+      },
+      version: '1.2.3',
+      submittedByProfileId: ownerProfileId,
+    });
+    await seedWorkshopReviewDecision(testDatabase, {
       decisionId,
       submissionId,
       packageRecordId,
-      decisionOutcome,
+      outcome: decisionOutcome,
       reviewerProfileId,
-      JSON.stringify(decisionDetails),
+      reviewerEffectiveRole: 'admin',
+      detailsEnvelope: decisionDetails,
       detailsHash,
       auditEventId,
-    ]);
-    await testDatabase.database.query(`
-      insert into workshop_private_image_objects (
-        private_object_id, source_upload_intent_id, owner_profile_id,
-        package_record_id, environment, state, pathname, blob_url, blob_id,
-        sha256, mime_type, normalizer_version, width, height, byte_length,
-        blur_data_url, etag, reference_count, mutable_reference_count, quota_released_at
-      ) values (
-        $1, $2, $3, $4, 'preview', 'active', $5,
-        'https://private.example/portrait.webp', $6, $7, 'image/webp',
-        'static-lossless-webp-v3', 64, 96, $8, 'data:image/webp;base64,AAAA',
-        'portrait-etag', 1, 0, null
-      )
-    `, [
+    });
+    await seedPrivateImageObject(testDatabase, {
       privateObjectId,
       sourceUploadIntentId,
       ownerProfileId,
       packageRecordId,
-      `packages/${packageRecordId}/drafts/${sourceDraftId}/assets/${privateObjectId}/${objectSha256}.webp`,
-      `sha256:${objectSha256}`,
-      objectSha256,
-      privateByteLength,
-    ]);
-    await testDatabase.database.query(`
-      insert into workshop_submission_private_image_references (
-        submission_id, asset_id, private_object_id, blob_id
-      ) values ($1, $2, $3, $4)
-    `, [
+      pathname: `packages/${packageRecordId}/drafts/${sourceDraftId}/assets/${privateObjectId}/${objectSha256}.webp`,
+      blobUrl: 'https://private.example/portrait.webp',
+      sha256: objectSha256,
+      width: 64,
+      height: 96,
+      byteLength: privateByteLength,
+      etag: 'portrait-etag',
+      referenceCount: 1,
+      mutableReferenceCount: 0,
+      quotaReleasedAt: null,
+    });
+    await seedRows(testDatabase, workshopSubmissionPrivateImageReferences, {
       submissionId,
-      privateAssetId.slice('asset_'.length),
+      assetId: privateAssetId.slice('asset_'.length),
       privateObjectId,
-      privateBlobId,
-    ]);
-    await testDatabase.database.query(`
-      insert into workshop_unpublished_quota_allocations (
-        package_record_id, work_item_id, content_owner_profile_id, content_bytes
-      ) values (
-        $1, $2, case when $3 = 'mod' then $4::uuid else null end,
-        case when $3 = 'mod' then $5::bigint else 0 end
-      )
-    `, [
+      blobId: privateBlobId,
+    });
+    await seedWorkshopUnpublishedQuotaAllocation(testDatabase, {
       packageRecordId,
-      sourceWorkItemId,
-      packageType,
-      ownerProfileId,
-      encoded.payloadBytes,
-    ]);
-    await testDatabase.database.query(`
-      insert into workshop_unpublished_private_image_allocations (
-        package_record_id, private_object_id
-      ) values ($1, $2)
-    `, [
-      packageRecordId,
-      privateObjectId,
-    ]);
+      workItemId: sourceWorkItemId,
+      contentOwnerProfileId: packageType === 'mod' ? ownerProfileId : null,
+      contentBytes: packageType === 'mod' ? encoded.payloadBytes : 0,
+    });
   });
   return envelope;
 }
@@ -653,12 +565,10 @@ async function readCreationState() {
   };
 }
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-});
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
 });
 
 describe('rejected submission authoring revision persistence', () => {

@@ -7,16 +7,23 @@
     "typecheck": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts"
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts"
       ]
     },
     "lint": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts"
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts"
       ]
     },
     "test:unit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!e2e/**",
+        "!playwright*.config.*"
+      ]
+    },
+    "test:probes": {
       "inputs": [
         "$TURBO_EXTENDS$",
         "!e2e/**",

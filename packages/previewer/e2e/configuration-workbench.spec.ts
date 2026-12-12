@@ -290,7 +290,12 @@ test('the Tavern task steps through the command bar, each busy step in its place
     await page.goto(`${fixture.origin}/?page=1&mode=tavern&step=${step}`);
     const task = commandBarTask(page);
     await expect(task).toBeVisible();
-    widths.set(step, (await bounds(task.getByRole('button').first())).width);
+    // Wider fallback fonts can make the idle label exceed the button's minimum width.
+    const read = task.getByRole('button').first();
+    if (step === 'read' || step === 'reading') {
+      await read.evaluate((button) => { button.style.letterSpacing = '0.12em'; });
+    }
+    widths.set(step, (await bounds(read)).width);
     if (step === 'confirm') {
       await expect(task.getByRole('button', { name: tavern('cancel_apply') })).toBeVisible();
       await expect(task.getByRole('button', { name: tavern('confirm_apply_to_sillytavern') })).toBeEnabled();
@@ -327,14 +332,22 @@ test('the Tavern task steps through the command bar, each busy step in its place
   }
 });
 
-test('between 40rem and 64rem the desktop workbench keeps one line with the rail folded', async ({ page }) => {
-  await page.setViewportSize({ width: 768, height: 1024 });
+test('the tablet file controls fit with the browse rail folded', async ({ page }) => {
+  await page.setViewportSize({ width: 641, height: 1024 });
   await page.goto(`${fixture.origin}/?page=1&mode=file`);
-  await expect(page.getByRole('complementary', { name: browseName })).toHaveAttribute('data-expanded', 'false');
-  const bar = page.locator('[class*="commandBar_"]').first();
-  expect(await bar.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  const browse = page.getByRole('complementary', { name: browseName });
+  await expect(browse.getByRole('button', { name: startingWith(searchName) })).toBeVisible();
+  await expect(page.getByRole('main').getByText(workspace('replace_json_file'), { exact: true })).toBeInViewport({ ratio: 1 });
   await expectFlatAndStill(page);
-  await shot(page, 'tablet-768');
+  await shot(page, 'tablet-641');
+});
+
+test('the tablet workbench keeps the Tavern confirmation on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto(`${fixture.origin}/?page=1&mode=tavern&step=confirm`);
+  await expect(page.getByRole('button', { name: tavern('confirm_apply_to_sillytavern') }))
+    .toBeInViewport({ ratio: 1 });
+  await expectNoPageOverflow(page);
 });
 
 // A laptop, where a long name once pushed the strip and its way back past the map's clipped edge.

@@ -64,6 +64,21 @@ import {
   type ScriptReviewStages,
 } from './stages';
 
+/**
+ * A durable Workflow input this version cannot read; retrying cannot change
+ * that. Its tag and reason name the run's failure record; the decoder's
+ * issues are its cause.
+ */
+class ScriptReviewWorkflowInputError extends Error {
+  readonly _tag = 'ScriptReviewWorkflowInputError';
+  readonly reason = 'input_invalid';
+
+  constructor(options?: ErrorOptions) {
+    super('Script Review analysis Workflow input is invalid', options);
+    this.name = 'ScriptReviewWorkflowInputError';
+  }
+}
+
 export type ScriptReviewStepPolicy = Readonly<{
   retries: Readonly<{ limit: number; delay: AgentDuration; backoff: 'exponential' }>;
   timeout: AgentDuration;
@@ -303,7 +318,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
   return async (run, step) => {
     const input = scriptReviewWorkflowInputCodec.safeDecode(run.payload);
     if (!input.success) {
-      throw new Error('Script Review analysis Workflow input is invalid', { cause: input.error });
+      throw new ScriptReviewWorkflowInputError({ cause: input.error });
     }
     const analysisRun: ScriptReviewAnalysisRun = Object.freeze({
       attemptId: input.data.data.attemptId,
@@ -386,8 +401,9 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       let accepted: StageAttempt<Accepted> | null = null;
       try {
         accepted = acceptStageResult(result, accept);
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a check that throws on malformed output rejects that output too, and the rejection is reported below under its stage
       } catch {
-        // A check that throws on malformed output rejects that output too.
+        // See the directive above.
       }
       if (accepted === null) {
         reportFailure(new Error('Script Review stage output is invalid'), stage);

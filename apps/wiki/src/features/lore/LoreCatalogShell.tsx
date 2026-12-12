@@ -27,7 +27,7 @@ import {
 import { ReaderPendingSkeleton, RegionPendingOverlay } from '@/shared/shell/RegionPendingOverlay';
 import { LoreShellNavigationContext } from './lore-shell-navigation';
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
-import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
+import { createCatalogSearchRanker } from '@daoyuan/search/ranking';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
 import { replaceCatalogSearchQuery, SearchHighlightProvider, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';
 import {
@@ -91,15 +91,15 @@ export function LoreCatalogShell({
   const searchState: LoreSearchState = !isSearching
     ? 'idle'
     : searchIndex.state.status;
+  const rankEntries = useMemo(
+    () => createCatalogSearchRanker(baseEntries, loreEntrySearchKey),
+    [baseEntries],
+  );
   const filteredEntries = useMemo(
     () => searchIndex.state.status === 'ready'
-      ? rankCatalogSearchItems(
-        baseEntries,
-        searchIndex.state.hits,
-        loreEntrySearchKey,
-      )
+      ? rankEntries(searchIndex.state.hits)
       : baseEntries,
-    [baseEntries, searchIndex.state],
+    [baseEntries, rankEntries, searchIndex.state],
   );
   const filteredGroups = useMemo(
     () => searchState === 'ready'

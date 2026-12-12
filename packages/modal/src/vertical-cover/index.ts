@@ -9,9 +9,10 @@ import {
   useSyncExternalStore,
 } from 'react';
 
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { syncModalSummaryHeight } from '@daoyuan/modal/layout';
 import { isModalMediaTouchGestureClaimed } from '@daoyuan/modal/media';
-import { animateCoverMotion, captureCoverLayout, type CoverLayout } from './cover-motion';
+import { animateCoverMotion, captureCoverLayout, ignoreCancelledMotion, type CoverLayout } from './cover-motion';
 
 const MOBILE_MODAL_QUERY = '(max-width: 45rem)';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -104,7 +105,7 @@ export function useModalVerticalCover({
     direction: -1 | 1;
     startScrollTop: number;
   } | null>(null);
-  const wheelGestureTimeoutRef = useRef<number | null>(null);
+  const wheelGestureIdle = useTimerSlot();
   const touchStartRef = useRef<{
     x: number;
     y: number;
@@ -203,27 +204,20 @@ export function useModalVerticalCover({
   }, [clearTransition, scheduleLayoutSync, syncCurrentLayout, updatePhase]);
 
   const resetWheelGesture = useCallback(() => {
-    if (wheelGestureTimeoutRef.current !== null) {
-      window.clearTimeout(wheelGestureTimeoutRef.current);
-      wheelGestureTimeoutRef.current = null;
-    }
+    wheelGestureIdle.clear();
     wheelGestureRef.current = null;
-  }, []);
+  }, [wheelGestureIdle]);
 
   const trackWheelGesture = useCallback((scrollTop: number, deltaY: number) => {
     const direction = deltaY < 0 ? -1 : 1;
     if (wheelGestureRef.current?.direction !== direction) {
       wheelGestureRef.current = { direction, startScrollTop: scrollTop };
     }
-    if (wheelGestureTimeoutRef.current !== null) {
-      window.clearTimeout(wheelGestureTimeoutRef.current);
-    }
-    wheelGestureTimeoutRef.current = window.setTimeout(() => {
-      wheelGestureTimeoutRef.current = null;
+    wheelGestureIdle.arm(WHEEL_GESTURE_IDLE_MS, () => {
       wheelGestureRef.current = null;
-    }, WHEEL_GESTURE_IDLE_MS);
+    });
     return wheelGestureRef.current.startScrollTop;
-  }, []);
+  }, [wheelGestureIdle]);
 
   const focusDialogBeforeHidingContent = useCallback((mode: ModalVerticalCoverMode) => {
     const activeElement = document.activeElement;
@@ -492,7 +486,7 @@ export function useModalVerticalCover({
       if (coverAnimationRef.current !== animation) return;
       coverAnimationRef.current = null;
       updatePhase(mode);
-    }).catch(() => undefined);
+    }, ignoreCancelledMotion);
   }, [isCollapsed, isCoverViewport, phase, snapToCompactAnchor, snapToExpandedAnchor, updatePhase, writeSummaryAnchor]);
 
   const isCollapsing = phase === 'collapsing';

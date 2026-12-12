@@ -1,5 +1,7 @@
 'use client';
 
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import type {
   ApplauseCounts,
   ApplausePeriodKey,
@@ -119,8 +121,6 @@ export type ApplauseLongPressUpdate = ApplauseLongPressSession & {
   accepted: number;
 };
 
-type Timer = ReturnType<typeof globalThis.setTimeout>;
-
 export type ApplauseSessionStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export type ApplauseBroadcastChannel = Pick<
@@ -130,10 +130,24 @@ export type ApplauseBroadcastChannel = Pick<
 
 export type ApplauseClientEnvironment = {
   fetch: typeof globalThis.fetch;
-  wallNow: () => number;
-  monoNow: () => number;
-  setTimeout: (callback: () => void, delayMs: number) => Timer;
-  clearTimeout: (timer: Timer) => void;
+  /** Runs the store's timers and, unless given below, its clocks; tests pass a virtual clock. */
+  runner?: EffectRunner;
+  /**
+   * The wall clock week boundaries and response freshness are judged by; it
+   * can move apart from the timers, as on a skewed machine. Defaults to the
+   * runner's Clock.
+   */
+  wallNow?: () => number;
+  /** @deprecated Pass a `runner` instead. Still used as the monotonic clock when given. */
+  monoNow?: () => number;
+  /**
+   * @deprecated Pass a `runner` instead. Given together with `clearTimeout`
+   * and no `runner`, these timers still run the store's timers and request
+   * deadlines, measured on `monoNow`.
+   */
+  setTimeout?: TimerPort['setTimeout'];
+  /** @deprecated See `setTimeout`. */
+  clearTimeout?: TimerPort['clearTimeout'];
   sessionStorage?: ApplauseSessionStorage;
   createBroadcastChannel?: (name: string) => ApplauseBroadcastChannel;
 };

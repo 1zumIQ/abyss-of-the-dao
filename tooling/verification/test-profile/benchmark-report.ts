@@ -1,0 +1,93 @@
+import { z } from 'zod';
+
+// A run must contain every interaction, even when none of them produced a long task.
+const suites = {
+  'wiki-portrait-layout': ['first-layout-frame', 'longest-frame', 'longest-task'],
+  'wiki-presented-portrait': [
+    'first-presented-frame-gap', 'returning-frame-gap',
+    'warm-first-target', 'warm-stable', 'warm-frame-gap',
+  ],
+  'wiki-gallery-reorder': ['sort-long-task', 'filter-long-task', 'scroll-frame-gap'],
+  'registry-directory': ['sort-latest-long-task', 'sort-random-long-task', 'filter-toggle-long-task', 'scroll-frame-gap'],
+};
+
+const observation = z.object({
+  suite: z.enum(Object.keys(suites) as (keyof typeof suites)[]),
+  browserVersion: z.string().regex(/^\d+(?:\.\d+)+$/u),
+  metrics: z.array(z.object({
+    name: z.string(),
+    unit: z.literal('ms'),
+    value: z.number().nonnegative(),
+    targetMs: z.number().positive(),
+    throttle: z.number().positive(),
+  })),
+});
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+}
+
+/** Read only the samples emitted by this invocation of Playwright. */
+export function benchmarkRound(files: unknown[]) {
+  const reports = files.map((file) => observation.parse(file));
+  const browserVersion = reports[0]?.browserVersion;
+  if (reports.some((item) => item.browserVersion !== browserVersion)) throw new Error('Different Chromium versions in a round.');
+  const metrics = Object.entries(suites).flatMap(([suite, names]) => {
+    const matching = reports.filter((item) => item.suite === suite);
+    if (matching.length !== 1) throw new RangeError(`Expected one report for ${suite}, got ${matching.length}.`);
+    const rows = matching[0]!.metrics;
+    if (rows.some((row) => !names.includes(row.name))) throw new Error(`Unexpected metric in ${suite}.`);
+    return names.map((name) => {
+      const samples = rows.filter((row) => row.name === name);
+      const first = samples[0];
+      const expected = suite === 'wiki-portrait-layout' ? 4 : suite === 'wiki-presented-portrait' ? 1 : undefined;
+      if (!first || (expected !== undefined && samples.length !== expected)) {
+        throw new RangeError(`Incomplete samples for ${suite}/${name}.`);
+      }
+      const { throttle, targetMs } = first;
+      if (samples.some((row) => row.throttle !== throttle || row.targetMs !== targetMs)) {
+        throw new Error(`Inconsistent measurements for ${suite}/${name}.`);
+      }
+      const values = samples.map((row) => row.value);
+      // Keep the original per-interaction statistic. A slower browser can
+      // produce fewer frames, so each round gets equal weight in the summary.
+      const value = suite === 'wiki-portrait-layout' ? median(values) : Math.max(...values);
+      return { suite, name, throttle, targetMs, values, value };
+    });
+  });
+  return { browserVersion, metrics };
+}
+
+export type Round = ReturnType<typeof benchmarkRound> & { revision: 'base' | 'candidate'; round: number };
+
+function stats(values: number[], target: number) {
+  return {
+    median: median(values), min: Math.min(...values), max: Math.max(...values),
+    aboveTarget: values.filter((value) => value > target).length,
+  };
+}
+
+export function benchmarkSummary(rounds: Round[]) {
+  const firstCandidate = rounds.find((run) => run.revision === 'candidate')!;
+  const firstBase = rounds.find((run) => run.revision === 'base');
+  if (rounds.some((item) => item.browserVersion !== firstCandidate.browserVersion)) {
+    throw new Error('Use the same Chromium version for every round and revision.');
+  }
+  return firstCandidate.metrics.map(({ suite, name, throttle, targetMs }, index) => {
+    const targets = { candidate: targetMs, base: firstBase?.metrics[index]?.targetMs ?? targetMs };
+    const samples = { base: [] as number[], candidate: [] as number[] };
+    for (const run of rounds) {
+      const measurement = run.metrics[index]!;
+      if (measurement.throttle !== throttle || measurement.targetMs !== targets[run.revision]) {
+        throw new Error(`Different throttle or target for ${suite}/${name} across rounds.`);
+      }
+      if (run.round > 0) samples[run.revision].push(measurement.value);
+    }
+    const candidate = stats(samples.candidate, targetMs);
+    const base = samples.base.length > 0 ? stats(samples.base, targets.base) : null;
+    const deltaPercent = base?.median ? 100 * (candidate.median - base.median) / base.median : null;
+    return { suite, name, throttle, targetMs, base, candidate, deltaPercent };
+  });
+}

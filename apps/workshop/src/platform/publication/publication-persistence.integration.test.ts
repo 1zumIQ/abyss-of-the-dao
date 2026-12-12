@@ -1,4 +1,14 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import {
+  createDrizzleWorkshopImageMaintenancePersistence,
+} from '@daoyuan/assets/server/drizzle-maintenance-persistence';
+import { workshopMigrationsFolder } from '@daoyuan/database/tooling/workshop/migration-contract';
+import { DEFAULT_AUTHORING_DASHBOARD_QUERY } from '@daoyuan/editor/authoring/domain/dashboard-page';
+import { readAuthoringDashboardPage } from '@daoyuan/editor/authoring/server/dashboard-query';
+import { readAuthoringAssets } from '@daoyuan/editor/authoring/server/section-read-query';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
@@ -37,6 +47,7 @@ import {
 import {
   createDrizzleRegistryPublicationPersistence,
 } from '@daoyuan/registry/server/publication/drizzle-persistence';
+import { registryPublicationHandoff } from '@daoyuan/registry/server/publication/handoff';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import {
   completeCleanupItemRowsRead,
@@ -72,6 +83,7 @@ import { startCommittedPublicationWorkflow } from '@/platform/publication/workfl
 import {
   testDatabase,
   seedPublicationAsset,
+  seedRejectedRevisionSource,
   createStepService,
   createObservableStepService,
   entryId,
@@ -98,6 +110,7 @@ import {
   actor,
   publisherId,
   openPublicationDatabase,
+  sharePublicationDatabaseAcrossFile,
   closePublicationDatabase,
   fixtureEntryContentBytes,
 } from '@daoyuan/publication/testing/persistence-fixture';
@@ -105,7 +118,7 @@ import {
 const startWorkflow = vi.hoisted(() => vi.fn());
 
 async function settleUnstartedPublication() {
-  const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction);
+  const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction, registryPublicationHandoff);
   const [pending] = await recovery.listUnsettled();
   assert(pending);
   await expect(recovery.settleTerminal(pending)).resolves.toBe('settled');
@@ -113,8 +126,8 @@ async function settleUnstartedPublication() {
 
 async function prepareCurrentEligibilityFixture() {
   await seedPackageRelationPublication();
-  const services = createStepService();
-  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const services = createStepService(registryPublicationHandoff);
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
   const fence = initialPublicationAddress();
   await services.registerAndClaimAttempt(initialPublicationAddress());
   await services.buildAndPublishArtifact(fence);
@@ -352,13 +365,17 @@ async function prepareRegistrySnapshotFixture() {
  * Publishes the fixture release with its one Submission private image and
  * finalizes it twice, so the second pass changes nothing.
  */
-async function publishFixtureRelease() {
+async function publishFixtureRelease(revisedImage?: 'same' | 'changed') {
   const facts = await seedPublicationAsset();
+  const rejected = revisedImage === undefined
+    ? null
+    : await seedRejectedRevisionSource(facts, revisedImage);
   const services = createStepService(
+    registryPublicationHandoff,
     [ids.assetObject, ids.artifactObject, ids.build],
     { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
   );
-  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
   const fence = initialPublicationAddress();
   await expect(services.registerAndClaimAttempt(initialPublicationAddress())).resolves.toEqual({ status: 'acquired' });
   await services.buildAndPublishArtifact(fence);
@@ -387,16 +404,101 @@ async function publishFixtureRelease() {
     changed: false,
     cleanupOutboxIds: [],
   });
-  return Object.freeze({ facts, completed });
+  return Object.freeze({ facts, completed, rejected });
 }
 
-function readDraftAssetPreview(assetId: string, run: typeof inTransaction = inTransaction) {
+function readDraftAssetPreview(
+  assetId: string,
+  run: typeof inTransaction = inTransaction,
+  draftId: string = ids.draft,
+) {
   return run((transaction) => (
     createDrizzleWorkshopImagePreviewPersistence().getDraftAssetPreviewDescriptor(
       transaction,
-      { actor, environment: 'preview', draftId: ids.draft, assetId },
+      { actor, environment: 'preview', draftId, assetId },
     )
   ));
+}
+
+function readSubmissionImage(submissionId: string, assetId: string) {
+  return inTransaction(async (transaction) => {
+    const access = await createDrizzleWorkshopReviewReadPersistence().readSubmissionAccess(
+      transaction,
+      submissionId,
+    );
+    if (!access.ok) return access;
+    return createDrizzleWorkshopReviewAssetPersistence().readSubmissionAsset(
+      transaction,
+      access.value,
+      assetId,
+    );
+  });
+}
+
+async function readPrivateImageRetention(submissionId: string, privateObjectId: string) {
+  const { rows } = await testDatabase.database.query<{
+    reference_count: number;
+    state: string;
+    private_usage_bytes: number;
+    gc_outbox_count: number;
+  }>(`
+    select (
+        select count(*)::int
+        from workshop_submission_private_image_references
+        where submission_id = $1
+      ) reference_count,
+      object.state,
+      usage.unpublished_private_blob_bytes::int private_usage_bytes,
+      (
+        select count(*)::int
+        from workshop_cleanup_outbox
+        where topic = 'asset_gc' and aggregate_id = $2
+      ) gc_outbox_count
+    from workshop_private_image_objects object
+    inner join workshop_profile_usage usage
+      on usage.profile_id = object.owner_profile_id
+    where object.private_object_id = $2
+  `, [submissionId, privateObjectId]);
+  return rows;
+}
+
+async function readEntryContentRetention() {
+  const { rows } = await testDatabase.database.query<{
+    retained_count: number;
+    unretained_count: number;
+    private_usage_bytes: number;
+  }>(`
+    select count(*) filter (where object.release_retained_at is not null)::int retained_count,
+      count(*) filter (where object.release_retained_at is null)::int unretained_count,
+      (
+        select unpublished_private_blob_bytes::int
+        from workshop_profile_usage
+        where profile_id = $1
+      ) private_usage_bytes
+    from workshop_private_image_objects object
+    where object.resource_kind <> 'image'
+  `, [ids.profile]);
+  return rows;
+}
+
+function collectPrivateObject(privateObjectId: string) {
+  return inTransaction((transaction) => (
+    createDrizzleWorkshopImageMaintenancePersistence().deletePrivateImage(
+      transaction,
+      { environment: 'preview', privateObjectId, now: new Date() },
+      async () => null,
+      () => new Date(),
+    )
+  ));
+}
+
+/** The forward reconciliation, applied as the migration runner would: one transaction. */
+async function applyReleaseRetentionBackfill(): Promise<void> {
+  const migration = await readFile(join(
+    workshopMigrationsFolder,
+    '20261210022053_backfill_release_retained_private_quota.sql',
+  ), 'utf8');
+  await testDatabase.database.transaction((transaction) => transaction.exec(migration));
 }
 
 vi.mock('@/platform/database', () => ({
@@ -407,6 +509,7 @@ vi.mock('#workshop/provider/workflow-start', () => ({
   startWorkshopWorkflow: startWorkflow,
 }));
 
+sharePublicationDatabaseAcrossFile();
 beforeEach(openPublicationDatabase);
 afterEach(async () => {
   startWorkflow.mockReset();
@@ -416,8 +519,8 @@ afterEach(async () => {
 
 describe('Workshop publication composition', () => {
   it('publishes worldbook, Regex and script entries to a verified artifact, ReleaseDocument, Index and release rows', async () => {
-    const { services, blobPlatform, signatureVerifier, signingKeyId } = createObservableStepService();
-    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const { services, blobPlatform, signatureVerifier, signingKeyId } = createObservableStepService({ registryHandoff: registryPublicationHandoff });
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
     const fence = initialPublicationAddress();
     await expect(services.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await services.buildAndPublishArtifact(fence);
@@ -586,9 +689,9 @@ describe('Workshop publication composition', () => {
     );
     await seedMaximumInventoryAssetIdentities();
     await expect(inTransaction((transaction) => (
-      createDrizzleWorkshopPublicationPersistence().sealBuild(transaction, record)
+      createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff).sealBuild(transaction, record)
     ))).resolves.toMatchObject({ ok: true });
-    await createStepService().recordExecutionFailure({
+    await createStepService(registryPublicationHandoff).recordExecutionFailure({
       phase: 'build_artifact',
       address: record.fence,
       failure: {
@@ -693,7 +796,7 @@ describe('Workshop publication composition', () => {
   });
 
   it('lists only authorized active publication operations with a stable cursor', async () => {
-    const publication = createDrizzleWorkshopPublicationPersistence();
+    const publication = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
     const first = await readPublicationOperations();
     expect(first).toMatchObject({
       ok: true,
@@ -864,7 +967,7 @@ describe('Workshop publication composition', () => {
     expect(startWorkflow).not.toHaveBeenCalled();
 
     await expect(inTransaction((transaction) => (
-      createDrizzleWorkshopPublicationPersistence().readStatus(
+      createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff).readStatus(
         transaction,
         ids.publication,
       )
@@ -897,7 +1000,6 @@ describe('Workshop publication composition', () => {
       object_reference_count: number;
       quota_released: boolean;
       private_usage_bytes: number;
-      private_allocation_count: number;
       outbox_count: number;
       outbox_id: string | null;
     }>(`
@@ -910,11 +1012,6 @@ describe('Workshop publication composition', () => {
         object.reference_count object_reference_count,
         object.quota_released_at is not null quota_released,
         usage.unpublished_private_blob_bytes::int private_usage_bytes,
-        (
-          select count(*)::int
-          from workshop_unpublished_private_image_allocations
-          where private_object_id = $2
-        ) private_allocation_count,
         (
           select count(*)::int
           from workshop_cleanup_outbox
@@ -935,8 +1032,7 @@ describe('Workshop publication composition', () => {
       state: 'pending_delete',
       object_reference_count: 0,
       quota_released: false,
-      private_usage_bytes: facts.metadata.byteLength + fixtureEntryContentBytes(),
-      private_allocation_count: 0,
+      private_usage_bytes: facts.metadata.byteLength,
       outbox_count: 1,
       outbox_id: completed.cleanupOutboxIds[0],
     }]);
@@ -1060,28 +1156,13 @@ describe('Workshop publication composition', () => {
       .resolves.toEqual({ ok: false, code: 'ASSET_NOT_FOUND' });
   });
 
-  it('blocks Registry preparation after the MOD owner is banned', async () => {
-    const fixture = await prepareCurrentEligibilityFixture();
-    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
-      ok: true,
-      value: { state: 'eligible' },
-    });
-
-    await testDatabase.database.query(`
+  it.each([
+    ['the MOD owner is banned', () => testDatabase.database.query(`
       update workshop_publisher_profiles
       set status = 'banned', updated_at = statement_timestamp()
       where profile_id = $1
-    `, [ids.profile]);
-
-    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
-      ok: false,
-      code: 'state_conflict',
-    });
-  });
-
-  it('blocks Registry preparation after a dependency package is withdrawn', async () => {
-    const fixture = await prepareCurrentEligibilityFixture();
-    await testDatabase.database.query(`
+    `, [ids.profile])],
+    ['a dependency package is withdrawn', () => testDatabase.database.query(`
       update workshop_packages
       set deleted_at = statement_timestamp(),
         deleted_by_profile_id = $2,
@@ -1089,7 +1170,15 @@ describe('Workshop publication composition', () => {
         availability_updated_at = statement_timestamp(),
         updated_at = statement_timestamp()
       where package_record_id = $1
-    `, [relationTargetPackageRecordId, ids.profile]);
+    `, [relationTargetPackageRecordId, ids.profile])],
+  ])('blocks Registry preparation after %s', async (_change, change) => {
+    const fixture = await prepareCurrentEligibilityFixture();
+    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
+      ok: true,
+      value: { state: 'eligible' },
+    });
+
+    await change();
 
     await expect(readCurrentEligibility(fixture)).resolves.toEqual({
       ok: false,
@@ -1131,6 +1220,7 @@ describe('Workshop publication composition', () => {
   it('keeps a prepared Registry snapshot building when eligibility drifts before seal', async () => {
     const publication = await prepareCurrentEligibilityFixture();
     const registry = await prepareRegistrySnapshotFixture();
+    const eligibilityChanged = new Error('Publication eligibility changed before Registry seal');
     await testDatabase.database.query(`
       update workshop_package_releases
       set yanked_at = statement_timestamp(),
@@ -1151,15 +1241,13 @@ describe('Workshop publication composition', () => {
         publication.fence,
         read.value,
       );
-      if (!eligibility.ok) {
-        throw new Error('Publication eligibility changed before Registry seal');
-      }
+      if (!eligibility.ok) throw eligibilityChanged;
       await registry.persistence.recordSnapshotReady(transaction, {
         requestId: registry.requestId,
         snapshotId: registryFixture.snapshot,
         descriptorEnvelope: registry.descriptor,
       });
-    })).rejects.toThrow('Publication eligibility changed before Registry seal');
+    })).rejects.toBe(eligibilityChanged);
 
     await expect(inTransaction((transaction) => registry.persistence.readSnapshot(
       transaction,
@@ -1173,6 +1261,7 @@ describe('Workshop publication composition', () => {
   it('rolls Registry ready back with its eligibility lock transaction', async () => {
     const publication = await prepareCurrentEligibilityFixture();
     const registry = await prepareRegistrySnapshotFixture();
+    const postSealFailure = new Error('injected post-seal transaction failure');
 
     await expect(inTransaction(async (transaction) => {
       const read = await publication.persistence.readFinalization(
@@ -1191,8 +1280,8 @@ describe('Workshop publication composition', () => {
         snapshotId: registryFixture.snapshot,
         descriptorEnvelope: registry.descriptor,
       });
-      throw new Error('injected post-seal transaction failure');
-    })).rejects.toThrow('injected post-seal transaction failure');
+      throw postSealFailure;
+    })).rejects.toBe(postSealFailure);
 
     await expect(inTransaction((transaction) => registry.persistence.readSnapshot(
       transaction,
@@ -1244,8 +1333,8 @@ describe('Workshop publication composition', () => {
   ] as const)(
     'retains finalization $source decode causes and the non-retryable integrity boundary',
     async ({ source, corrupt, act }) => {
-      const services = createStepService();
-      const persistence = createDrizzleWorkshopPublicationPersistence();
+      const services = createStepService(registryPublicationHandoff);
+      const persistence = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
       const fence = initialPublicationAddress();
       await services.registerAndClaimAttempt(fence);
       await services.buildAndPublishArtifact(fence);
@@ -1282,7 +1371,7 @@ describe('Workshop publication composition', () => {
   );
 
   it('settles only an unchanged terminal candidate and fences the previous attempt after retry', async () => {
-    const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction);
+    const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction, registryPublicationHandoff);
     const [pending] = await recovery.listUnsettled();
     assert(pending);
     expect(pending).toEqual({
@@ -1292,7 +1381,7 @@ describe('Workshop publication composition', () => {
     });
 
     const fence = initialPublicationAddress();
-    const service = createStepService();
+    const service = createStepService(registryPublicationHandoff);
     await expect(service.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
     await expect(recovery.settleTerminal(pending)).resolves.toBe('stale');
     await expect(service.recordExecutionFailure({
@@ -1344,13 +1433,13 @@ describe('Workshop publication composition', () => {
 
   it('leaves a Registry handoff committed after the terminal scan for the Queue to settle', async () => {
     const publication = await prepareCurrentEligibilityFixture();
-    const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction);
+    const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction, registryPublicationHandoff);
     const [running] = await recovery.listUnsettled();
     assert(running);
     await prepareRegistryRequestFixture();
     await expect(recovery.listUnsettled()).resolves.toEqual([]);
     await expect(recovery.settleTerminal(running)).resolves.toBe('handed_off');
-    await expect(createStepService().recordExecutionFailure({
+    await expect(createStepService(registryPublicationHandoff).recordExecutionFailure({
       address: publication.fence,
       phase: 'build_artifact',
       failure: {
@@ -1414,7 +1503,7 @@ describe('Workshop publication manual retry', () => {
       releasePublicationId: ids.publication,
       attemptId: ids.retryAttempt,
     }]);
-    await createStepService().registerAndClaimAttempt({
+    await createStepService(registryPublicationHandoff).registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.retryAttempt,
     });
@@ -1473,3 +1562,233 @@ describe('Workshop publication manual retry', () => {
   });
 });
 import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
+
+describe('Workshop publication private quota', () => {
+  it('takes released Regex and script objects out of the author quota once', async () => {
+    const { facts } = await publishFixtureRelease();
+
+    await expect(readEntryContentRetention()).resolves.toMatchObject([{
+      unretained_count: 0,
+      private_usage_bytes: facts.metadata.byteLength,
+    }]);
+    await expect(inTransaction((transaction) => (
+      readAuthoringDashboardPage(transaction, actor, DEFAULT_AUTHORING_DASHBOARD_QUERY)
+    ))).resolves.toMatchObject({
+      usage: {
+        unpublishedPrivateBlobBytes: facts.metadata.byteLength,
+        privateBlobUsedBytes: facts.metadata.byteLength,
+      },
+    });
+  });
+
+  it('lets only a formal release take over a Regex/script object, once', async () => {
+    const retainEntryContent = (assignment: string) => testDatabase.database.query(`
+      update workshop_private_image_objects
+      set release_retained_at = ${assignment}
+      where resource_kind <> 'image'
+    `);
+    await expect(retainEntryContent('now()')).rejects.toMatchObject({ code: '23514' });
+
+    await publishFixtureRelease();
+    await expect(retainEntryContent(`release_retained_at + interval '1 second'`))
+      .rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('charges nothing again when GC collects a release-retained object', async () => {
+    const { facts } = await publishFixtureRelease();
+    const { rows: [collected] } = await testDatabase.database.query<{ private_object_id: string }>(`
+      select private_object_id
+      from workshop_private_image_objects
+      where resource_kind <> 'image'
+      order by private_object_id
+      limit 1
+    `);
+    assert(collected);
+    // As package deletion leaves it: unreferenced and handed to GC.
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      for (const table of [
+        'workshop_release_entry_content_references',
+        'workshop_submission_entry_content_references',
+        'workshop_validation_snapshot_entry_content_references',
+        'workshop_draft_entry_content_references',
+      ]) {
+        await testDatabase.database.query(
+          `delete from ${table} where private_object_id = $1`,
+          [collected.private_object_id],
+        );
+      }
+      await testDatabase.database.query(`
+        update workshop_private_image_objects
+        set state = 'pending_delete', reference_count = 0, mutable_reference_count = 0,
+          unreferenced_at = now(), pending_delete_at = now(), updated_at = now()
+        where private_object_id = $1
+      `, [collected.private_object_id]);
+    });
+
+    await expect(collectPrivateObject(collected.private_object_id))
+      .resolves.toEqual({ status: 'completed' });
+    await expect(readEntryContentRetention()).resolves.toMatchObject([{
+      private_usage_bytes: facts.metadata.byteLength,
+    }]);
+  });
+
+  it('releases a rejected Submission image owner once its revision publishes the same image', async () => {
+    const { facts, completed, rejected } = await publishFixtureRelease('same');
+    assert(rejected);
+
+    await expect(readPrivateImageRetention(rejected.submissionId, ids.privateObject)).resolves.toEqual([{
+      reference_count: 0,
+      state: 'pending_delete',
+      private_usage_bytes: facts.metadata.byteLength,
+      gc_outbox_count: 1,
+    }]);
+    expect(completed.cleanupOutboxIds).toHaveLength(1);
+  });
+
+  it('serves a rejected Submission image from the release of its revision', async () => {
+    const { facts, rejected } = await publishFixtureRelease('same');
+    assert(rejected);
+
+    await expect(readSubmissionImage(rejected.submissionId, facts.assetId)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        submissionId: rejected.submissionId,
+        source: {
+          kind: 'release_asset',
+          access: 'public',
+          releaseId: ids.plannedRelease,
+          sha256: facts.metadata.sha256,
+        },
+      },
+    });
+    await expect(readDraftAssetPreview(facts.assetId, inTransaction, rejected.draftId)).resolves.toMatchObject({
+      ok: true,
+      value: { store: 'public', sha256: facts.metadata.sha256 },
+    });
+    await expect(inTransaction((transaction) => (
+      readAuthoringAssets(transaction, actor, rejected.draftId)
+    ))).resolves.toMatchObject({
+      assets: [{ assetId: facts.assetId, byteLength: facts.metadata.byteLength }],
+    });
+  });
+
+  it('settles a released rejected image charge exactly once', async () => {
+    const { facts, rejected } = await publishFixtureRelease('same');
+    assert(rejected);
+
+    await expect(collectPrivateObject(ids.privateObject)).resolves.toEqual({ status: 'completed' });
+    await expect(collectPrivateObject(ids.privateObject)).resolves.toEqual({ status: 'terminal' });
+    await expect(readPrivateImageRetention(rejected.submissionId, ids.privateObject)).resolves.toEqual([{
+      reference_count: 0,
+      state: 'deleted',
+      private_usage_bytes: 0,
+      gc_outbox_count: 1,
+    }]);
+    await expect(readSubmissionImage(rejected.submissionId, facts.assetId)).resolves.toMatchObject({
+      ok: true,
+      value: { source: { kind: 'release_asset' } },
+    });
+  });
+
+  it('keeps the image a revision replaced under the same asset ID', async () => {
+    const { facts, rejected } = await publishFixtureRelease('changed');
+    assert(rejected);
+
+    await expect(readPrivateImageRetention(rejected.submissionId, rejected.privateObjectId)).resolves.toEqual([{
+      reference_count: 1,
+      state: 'active',
+      private_usage_bytes: facts.metadata.byteLength + rejected.metadata.byteLength,
+      gc_outbox_count: 0,
+    }]);
+    await expect(readSubmissionImage(rejected.submissionId, facts.assetId)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        source: {
+          access: 'private',
+          privateObjectId: rejected.privateObjectId,
+          sha256: rejected.metadata.sha256,
+        },
+      },
+    });
+    await expect(testDatabase.database.query(`
+      delete from workshop_submission_private_image_references
+      where submission_id = $1
+    `, [rejected.submissionId])).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('refuses to release a rejected Submission image before its revision publishes', async () => {
+    const facts = await seedPublicationAsset();
+    const rejected = await seedRejectedRevisionSource(facts, 'same');
+
+    await expect(testDatabase.database.query(`
+      delete from workshop_submission_private_image_references
+      where submission_id = $1
+    `, [rejected.submissionId])).rejects.toMatchObject({ code: '23514' });
+  });
+});
+
+describe('Workshop private quota reconciliation', () => {
+  it('reconciles a release finalized before the fix, and a retry changes nothing', async () => {
+    const { facts, rejected } = await publishFixtureRelease('same');
+    assert(rejected);
+    // What finalization left before the fix: credit withheld, rejected owner kept.
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_private_image_objects
+        set release_retained_at = null
+        where resource_kind <> 'image'
+      `);
+      await testDatabase.database.query(`
+        update workshop_profile_usage
+        set unpublished_private_blob_bytes = unpublished_private_blob_bytes + $2
+        where profile_id = $1
+      `, [ids.profile, fixtureEntryContentBytes()]);
+      await testDatabase.database.query(`
+        delete from workshop_cleanup_outbox
+        where topic = 'asset_gc' and aggregate_id = $1
+      `, [ids.privateObject]);
+      await testDatabase.database.query(`
+        update workshop_private_image_objects
+        set state = 'active', pending_delete_at = null, reference_count = 1, unreferenced_at = null
+        where private_object_id = $1
+      `, [ids.privateObject]);
+      await testDatabase.database.query(`
+        insert into workshop_submission_private_image_references (
+          submission_id, asset_id, private_object_id, blob_id
+        ) values ($1, $2, $3, $4)
+      `, [rejected.submissionId, ids.asset, ids.privateObject, facts.metadata.blobId]);
+    });
+    const reconciled = [{
+      reference_count: 0,
+      state: 'pending_delete',
+      private_usage_bytes: facts.metadata.byteLength,
+      gc_outbox_count: 1,
+    }];
+
+    await applyReleaseRetentionBackfill();
+    await expect(readPrivateImageRetention(rejected.submissionId, ids.privateObject))
+      .resolves.toEqual(reconciled);
+    await expect(readEntryContentRetention()).resolves.toMatchObject([{ unretained_count: 0 }]);
+    await applyReleaseRetentionBackfill();
+    await expect(readPrivateImageRetention(rejected.submissionId, ids.privateObject))
+      .resolves.toEqual(reconciled);
+  });
+
+  it('keeps unpublished Regex and script objects charged', async () => {
+    await applyReleaseRetentionBackfill();
+
+    await expect(readEntryContentRetention()).resolves.toMatchObject([{
+      retained_count: 0,
+      private_usage_bytes: fixtureEntryContentBytes(),
+    }]);
+  });
+
+  it('keeps the image a revision replaced', async () => {
+    const { rejected } = await publishFixtureRelease('changed');
+    assert(rejected);
+
+    await applyReleaseRetentionBackfill();
+    await expect(readPrivateImageRetention(rejected.submissionId, rejected.privateObjectId))
+      .resolves.toMatchObject([{ reference_count: 1, state: 'active', gc_outbox_count: 0 }]);
+  });
+});

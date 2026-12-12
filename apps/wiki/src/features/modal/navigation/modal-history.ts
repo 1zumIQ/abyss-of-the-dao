@@ -143,9 +143,8 @@ function parseModalNavigationSession(value: string | null): {
 function persistNormalizedHistoryValue(key: string, value: string): void {
   try {
     window.sessionStorage.setItem(key, value);
-  } catch {
-    // Valid stored history remains usable when lazy normalization cannot persist.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Valid stored history remains usable when lazy normalization cannot persist.
+  } catch {}
 }
 
 export function readModalNavigationState(): { depth: number; session: ModalNavigationSession | null } {
@@ -231,10 +230,11 @@ function readModalNavigationPendingAt(): number | null {
   }
 }
 
-export function isModalNavigationPendingStale(): boolean {
+/** Whether the pending navigation was written too long before `now`, the wall clock in milliseconds. */
+export function isModalNavigationPendingStale(now: number = Date.now()): boolean {
   const pendingAt = readModalNavigationPendingAt();
   if (pendingAt === null) return true;
-  return Date.now() - pendingAt > MODAL_NAVIGATION_PENDING_STALE_MS;
+  return now - pendingAt > MODAL_NAVIGATION_PENDING_STALE_MS;
 }
 
 function writeModalNavigationPendingPath(pendingPath: string) {
@@ -255,9 +255,8 @@ function writeModalNavigationPendingPath(pendingPath: string) {
       MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY,
       nonNegativeSafeIntegerStorageCodec.encodeJson(parsedTimestamp.data),
     );
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Session storage can be unavailable in private or constrained browser contexts.
+  } catch {}
 }
 
 export function clearModalNavigationPendingPath() {
@@ -266,9 +265,8 @@ export function clearModalNavigationPendingPath() {
   try {
     window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
     window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY);
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Session storage can be unavailable in private or constrained browser contexts.
+  } catch {}
 }
 
 export function clearModalNavigationState() {
@@ -279,9 +277,8 @@ export function clearModalNavigationState() {
     window.sessionStorage.removeItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY);
     window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY);
     window.sessionStorage.removeItem(MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY);
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Session storage can be unavailable in private or constrained browser contexts.
+  } catch {}
 }
 
 export function writeModalNavigationState(depth: number, session?: ModalNavigationSession, pendingPath?: string) {
@@ -311,9 +308,8 @@ export function writeModalNavigationState(depth: number, session?: ModalNavigati
       return;
     }
     clearModalNavigationState();
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Session storage can be unavailable in private or constrained browser contexts.
+  } catch {}
 }
 
 export function readModalCloseToPath(): import('next').Route | undefined {
@@ -344,9 +340,8 @@ export function writeModalCloseToPath(path: import('next').Route | undefined) {
       MODAL_CLOSE_TO_PATH_STORAGE_KEY,
       internalRoutePathStorageCodec.encodeJson(parsedPath.data),
     );
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Session storage can be unavailable in private or constrained browser contexts.
+  } catch {}
 }
 
 export function clearModalCloseToPath() {
@@ -354,9 +349,8 @@ export function clearModalCloseToPath() {
 
   try {
     window.sessionStorage.removeItem(MODAL_CLOSE_TO_PATH_STORAGE_KEY);
-  } catch {
-    // Session storage can be unavailable in private or constrained browser contexts.
-  }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Session storage can be unavailable in private or constrained browser contexts.
+  } catch {}
 }
 
 export function reconcileStaleModalNavigationPendingState(): number {

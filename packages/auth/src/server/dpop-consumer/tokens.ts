@@ -111,10 +111,24 @@ export function dpopTokenIssuer(environment: AuthEnvironment): string {
   return `daoyuan:${runtimeEnvironmentSchema.parse(environment)}`;
 }
 
+/**
+ * Keys derived from each session secret by salt and environment. A secret is
+ * immutable process configuration read on every token verification, so HKDF
+ * runs once per secret, salt and environment.
+ */
+const derivedTokenKeys = new WeakMap<Uint8Array, Map<string, Uint8Array>>();
+
 function deriveDpopTokenKey(
   config: DpopTokenKeyConfig,
   salt: string,
 ): Uint8Array {
+  const cacheKey = `${salt}\0${config.environment}`;
+  const cached = ArrayBuffer.isView(config.sessionSecret)
+    ? derivedTokenKeys.get(config.sessionSecret)?.get(cacheKey)
+    : undefined;
+  // Only a secret of the right length and a valid environment ever derived a key.
+  if (cached) return new Uint8Array(cached);
+
   runtimeEnvironmentSchema.parse(config.environment);
   if (
     !ArrayBuffer.isView(config.sessionSecret)
@@ -127,13 +141,21 @@ function deriveDpopTokenKey(
     config.sessionSecret.byteOffset,
     config.sessionSecret.byteLength,
   );
-  return new Uint8Array(hkdfSync(
+  const key = new Uint8Array(hkdfSync(
     'sha256',
     sessionSecret,
     Buffer.from(salt, 'utf8'),
     Buffer.from(`environment:${config.environment}`, 'utf8'),
     32,
   ));
+  let keys = derivedTokenKeys.get(config.sessionSecret);
+  if (!keys) {
+    keys = new Map();
+    derivedTokenKeys.set(config.sessionSecret, keys);
+  }
+  // Callers receive copies, so none can change the cached key.
+  keys.set(cacheKey, Uint8Array.from(key));
+  return key;
 }
 
 export function deriveDpopGrantKey(config: DpopTokenKeyConfig): Uint8Array {

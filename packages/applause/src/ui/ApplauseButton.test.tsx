@@ -1,5 +1,9 @@
-import { describe, expect, it, vi, type Mock } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { act, fireEvent, render as renderTree, screen, waitFor, type RenderOptions } from '@testing-library/react';
+import * as Clock from 'effect/Clock';
+import * as TestClock from 'effect/testing/TestClock';
+import { EffectRunnerProvider } from '@daoyuan/effect-kit/react';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { useState, type ReactNode } from 'react';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
 import type { ApplauseClientEnvironment } from '@daoyuan/applause/client/store-contract';
@@ -15,14 +19,55 @@ import {
 import {
   getBeijingPeriods,
 } from '@daoyuan/applause/domain';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import {
   ApplauseButton, ApplauseControl, type ApplauseTriggerRenderState, } from './ApplauseButton';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
 import type { ApplauseGestureController } from './useApplauseLongPress';
+import { messages } from './messages';
+
+const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
+  translate(messages, 'en', key, parameters);
+const applaudLinRuoyou = t('applaudCharacter', { p0: '林若悠' });
+
+/** The store's and the button's timers run on this virtual clock. */
+let test: TestRunner;
+
+beforeEach(async () => {
+  test = makeTestRunner();
+  await test.runner.runPromiseExit(TestClock.setTime(Date.parse('2026-07-10T12:00:00.000Z')));
+});
+
+const frozenClocks: TestRunner[] = [];
+
+afterEach(async () => {
+  await test.dispose();
+  for (const clock of frozenClocks.splice(0)) await clock.dispose();
+});
+
+function frozenClock() {
+  const clock = makeTestRunner();
+  frozenClocks.push(clock);
+  return clock.runner;
+}
+
+function render(ui: ReactNode, options: Omit<RenderOptions, 'wrapper'> = {}) {
+  return renderTree(ui, {
+    ...options,
+    wrapper: ({ children }: { children: ReactNode }) => <EffectRunnerProvider runner={test.runner}>{children}</EffectRunnerProvider>,
+  });
+}
+
+/** Moves the virtual clock inside act, then lets what it set off settle without time passing. */
+async function advance(ms: number) {
+  await act(async () => {
+    await test.advance(ms);
+    await test.advance(0);
+  });
+}
 
 function feedback(): HTMLElement | null {
-  const trigger = screen.queryAllByRole('button', { name: /^Applaud .*$/, expanded: true })[0];
+  const trigger = screen.queryAllByRole('button', { name: new RegExp(`^${t('applaudCharacter', { p0: '.*' })}$`), expanded: true })[0];
   const id = trigger?.getAttribute('aria-controls');
   return id ? document.getElementById(id) : null;
 }
@@ -41,10 +86,9 @@ function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
 function createIdleStore(): ApplauseStore {
   const env: ApplauseClientEnvironment = {
     fetch: pendingFetch(),
+    // The store's own clock never moves, so its batching never runs; only the button's timers do.
+    runner: frozenClock(),
     wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-    monoNow: () => 0,
-    setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
-    clearTimeout: () => undefined,
   };
   return authenticatedStore(env);
 }
@@ -107,10 +151,7 @@ function applausePostResponse(
 function createGestureStore(fetchMock: Mock): ApplauseStore {
   return authenticatedStore({
     fetch: fetchMock as unknown as typeof fetch,
-    wallNow: Date.now,
-    monoNow: Date.now,
-    setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-    clearTimeout: (timer) => clearTimeout(timer),
+    runner: test.runner,
   });
 }
 
@@ -146,12 +187,15 @@ function NoticeBoundApplauseProvider({
 function createTimedWeeklyStore(): {
   store: ApplauseStore;
   fetchMock: Mock;
-  advance: (ms: number) => void;
+  advance: (ms: number) => Promise<void>;
 } {
-  let mono = 0;
+  // The store's own clock; the button's timers stay on the test's clock.
+  const clock = makeTestRunner();
+  frozenClocks.push(clock);
+  const mono = () => Number(clock.runner.runSync(Clock.monotonicTimeNanos)) / 1_000_000;
   const wallStart = Date.parse('2026-07-10T12:00:00.000Z');
   const fetchMock = vi.fn(async () => {
-    const asOf = new Date(wallStart + mono).toISOString();
+    const asOf = new Date(wallStart + mono()).toISOString();
     const weekId = getBeijingPeriods(new Date(asOf)).week;
     return new Response(JSON.stringify({
       schemaVersion: 3,
@@ -171,17 +215,13 @@ function createTimedWeeklyStore(): {
   });
   const env: ApplauseClientEnvironment = {
     fetch: fetchMock as unknown as typeof fetch,
-    wallNow: () => wallStart + mono,
-    monoNow: () => mono,
-    setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
-    clearTimeout: () => undefined,
+    runner: clock.runner,
+    wallNow: () => wallStart + mono(),
   };
   return {
     store: authenticatedStore(env),
     fetchMock,
-    advance: (ms: number) => {
-      mono += ms;
-    },
+    advance: (ms: number) => clock.advance(ms),
   };
 }
 
@@ -205,7 +245,7 @@ describe('ApplauseButton', () => {
         </div>
       </ApplauseProvider>,
     );
-    const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+    const button = screen.getByRole('button', { name: applaudLinRuoyou });
     expect(button).toHaveAccessibleDescription(/Hold \(or Space\/Enter\) for continuous applause/i);
     expect(button.textContent).toBe('');
 
@@ -222,14 +262,12 @@ describe('ApplauseButton', () => {
 
     // Settle the debounced feedback announcement inside act instead of in the
     // gap after the test ends.
-    await flushPendingUpdates(400);
+    await advance(400);
     expect(screen.getByRole('status')).toHaveTextContent('1');
   });
 
   it('keeps an exhausted character inspectable without incrementing or auto-closing', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
-    try {
+    {
       const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (isQuotaRequest(input)) return quotaResponse(150, 0);
         if (init?.method === 'POST') throw new Error('Exhausted quota must not post');
@@ -242,7 +280,7 @@ describe('ApplauseButton', () => {
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+      const button = screen.getByRole('button', { name: applaudLinRuoyou });
       expect(button).not.toBeDisabled();
       expect(button).not.toHaveAttribute('aria-disabled');
 
@@ -253,15 +291,13 @@ describe('ApplauseButton', () => {
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
       expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
 
-      act(() => vi.advanceTimersByTime(2_000));
+      await advance(2_000);
       expect(feedback())
         .toBeInTheDocument();
 
       fireEvent.keyDown(document, { key: 'Escape' });
-      act(() => vi.advanceTimersByTime(100));
+      await advance(100);
       expect(feedback()).toBeNull();
-    } finally {
-      vi.useRealTimers();
     }
   });
 
@@ -292,7 +328,7 @@ describe('ApplauseButton', () => {
         />
       </ApplauseProvider>,
     );
-    const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+    const button = screen.getByRole('button', { name: applaudLinRuoyou });
     expect(button).toBeEmptyDOMElement();
 
     fireEvent.click(button);
@@ -340,21 +376,25 @@ describe('ApplauseButton', () => {
     act(() => controller?.endPointer(1));
   });
 
-  it('keeps a pointer short press at exactly one increment and suppresses its trailing click', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
-    try {
-      const fetchMock = vi.fn(async (
-        _input: RequestInfo | URL,
-        _init?: RequestInit,
-      ) => quotaResponse(200));
+  describe('gestures', () => {
+
+    /** Renders 林若悠's button over a store whose network answers through `fetchMock`. */
+    function renderGestureButton(fetchMock: Mock) {
       const store = createGestureStore(fetchMock);
       render(
         <ApplauseProvider store={store} enableLifecycle={false}>
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+      return { store, button: screen.getByRole('button', { name: applaudLinRuoyou }) };
+    }
+
+    it('keeps a pointer short press at exactly one increment and suppresses its trailing click', async () => {
+      const fetchMock = vi.fn(async (
+        _input: RequestInfo | URL,
+        _init?: RequestInit,
+      ) => quotaResponse(200));
+      const { store, button } = renderGestureButton(fetchMock);
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -362,34 +402,22 @@ describe('ApplauseButton', () => {
         pointerId: 1,
         pointerType: 'mouse',
       });
-      await act(async () => Promise.resolve());
+      await advance(0);
       expect(fetchMock.mock.calls.filter(([input]) => isQuotaRequest(input))).toHaveLength(1);
 
-      act(() => vi.advanceTimersByTime(399));
+      await advance(399);
       fireEvent.pointerUp(button, { pointerId: 1, pointerType: 'mouse' });
       fireEvent.click(button);
 
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    });
 
-  it('cancels the arming gesture after pointer movement without creating an increment', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
-    try {
+    it('cancels the arming gesture after pointer movement without creating an increment', async () => {
       const fetchMock = vi.fn(async (
         _input: RequestInfo | URL,
         _init?: RequestInit,
       ) => quotaResponse(200));
-      const store = createGestureStore(fetchMock);
-      render(
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
-        </ApplauseProvider>,
-      );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+      const { store, button } = renderGestureButton(fetchMock);
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -405,28 +433,16 @@ describe('ApplauseButton', () => {
         pointerId: 3,
         pointerType: 'touch',
       });
-      act(() => vi.advanceTimersByTime(500));
+      await advance(500);
       fireEvent.pointerUp(button, { pointerId: 3, pointerType: 'touch' });
       fireEvent.click(button);
 
       expect(feedback()).toBeNull();
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    });
 
-  it('still cancels a touch gesture that leaves before pointerup', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
-    try {
-      const store = createGestureStore(vi.fn(async () => quotaResponse(200)));
-      render(
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
-        </ApplauseProvider>,
-      );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+    it('still cancels a touch gesture that leaves before pointerup', () => {
+      const { store, button } = renderGestureButton(vi.fn(async () => quotaResponse(200)));
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -440,36 +456,24 @@ describe('ApplauseButton', () => {
 
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
       expect(feedback()).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    });
 
-  it('takes over keyboard repeat and stops at the 80-click character quota', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
-    try {
+    it('takes over keyboard repeat and stops at the 80-click character quota', async () => {
       const fetchMock = vi.fn((
         _input: RequestInfo | URL,
         _init?: RequestInit,
       ) => new Promise<Response>(() => undefined));
-      const store = createGestureStore(fetchMock);
-      render(
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
-        </ApplauseProvider>,
-      );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+      const { store, button } = renderGestureButton(fetchMock);
 
       fireEvent.keyDown(button, { key: ' ', repeat: false });
       fireEvent.keyDown(button, { key: ' ', repeat: true });
-      act(() => vi.advanceTimersByTime(400));
+      await advance(400);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
 
-      act(() => vi.advanceTimersByTime(3_120));
+      await advance(3_120);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(79);
 
-      act(() => vi.advanceTimersByTime(40));
+      await advance(40);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
 
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
@@ -477,26 +481,14 @@ describe('ApplauseButton', () => {
       fireEvent.keyUp(button, { key: ' ' });
       fireEvent.click(button);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    });
 
-  it('caps a long press to the authoritative remaining quota and flushes that partial batch', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
-    try {
+    it('caps a long press to the authoritative remaining quota and flushes that partial batch', async () => {
       const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
         if (isQuotaRequest(input)) return quotaResponse(200, 50);
         return new Promise<Response>(() => undefined);
       });
-      const store = createGestureStore(fetchMock);
-      render(
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
-        </ApplauseProvider>,
-      );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+      const { store, button } = renderGestureButton(fetchMock);
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -504,23 +496,17 @@ describe('ApplauseButton', () => {
         pointerId: 2,
         pointerType: 'touch',
       });
-      await act(async () => Promise.resolve());
-      act(() => vi.advanceTimersByTime(400 + 8_000));
+      await advance(0);
+      await advance(400 + 8_000);
 
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(50);
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
       expect(applausePostRequestCodec.decode(
         JSON.parse(String(post?.[1]?.body)) as unknown,
       ).data.increments).toEqual([{ characterId: 2, delta: 50 }]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    });
 
-  it('starts the close delay only after the long-press POST has settled', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
-    try {
+    it('starts the close delay only after the long-press POST has settled', async () => {
       let resolvePost: ((response: Response) => void) | undefined;
       let postInit: RequestInit | undefined;
       const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -531,13 +517,7 @@ describe('ApplauseButton', () => {
         }
         return new Promise<Response>(() => undefined);
       });
-      const store = createGestureStore(fetchMock);
-      render(
-        <ApplauseProvider store={store} enableLifecycle={false}>
-          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
-        </ApplauseProvider>,
-      );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+      const { store, button } = renderGestureButton(fetchMock);
 
       fireEvent.pointerDown(button, {
         button: 0,
@@ -545,34 +525,30 @@ describe('ApplauseButton', () => {
         pointerId: 4,
         pointerType: 'mouse',
       });
-      await act(async () => Promise.resolve());
-      act(() => vi.advanceTimersByTime(400 + 1_960));
-      await act(async () => Promise.resolve());
+      await advance(0);
+      await advance(400 + 1_960);
+      await advance(0);
 
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(50);
-      act(() => vi.advanceTimersByTime(2_000));
+      await advance(2_000);
       expect(feedback()).toBeInTheDocument();
       expect(resolvePost).toBeDefined();
       await act(async () => {
         resolvePost?.(applausePostResponse(postInit, 0, 0));
-        await vi.advanceTimersByTimeAsync(0);
+        await test.advance(0);
       });
       expect(store.getCharacterSnapshot(2)).toMatchObject({
         confirmedWeek: 50,
         optimisticDelta: 0,
       });
-      await act(async () => vi.advanceTimersByTimeAsync(1_499));
+      await advance(1_499);
       expect(feedback()).toBeInTheDocument();
-      await act(async () => vi.advanceTimersByTimeAsync(1));
+      await advance(1);
       expect(feedback()).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    });
   });
 
   it('rolls downward without a success pulse when a failed write is discarded', async () => {
-    let timerId = 0;
-    const timers = new Map<number, { callback: () => void; delayMs: number }>();
     const env: ApplauseClientEnvironment = {
       fetch: vi.fn(async (_input, init) => {
         // Keep weekly ranking unresolved (loading) so discarded writes settle to "…",
@@ -582,32 +558,16 @@ describe('ApplauseButton', () => {
         }
         return new Promise<Response>(() => undefined);
       }) as unknown as typeof fetch,
-      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-      monoNow: () => 0,
-      setTimeout: (callback, delayMs) => {
-        timerId += 1;
-        timers.set(timerId, { callback, delayMs });
-        return timerId as unknown as ReturnType<typeof setTimeout>;
-      },
-      clearTimeout: (timer) => {
-        timers.delete(timer as unknown as number);
-      },
+      runner: test.runner,
     };
     render(
       <NoticeBoundApplauseProvider store={authenticatedStore(env)}>
         <ApplauseButton character={{ id: 2, name: '林若悠' }} />
       </NoticeBoundApplauseProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: "Applaud 林若悠" }));
-    const idleTimer = [...timers.entries()].find(([, timer]) => timer.delayMs === 1000);
-    if (!idleTimer) throw new Error('Expected the client batch idle timer');
-
-    await act(async () => {
-      timers.delete(idleTimer[0]);
-      idleTimer[1].callback();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    fireEvent.click(screen.getByRole('button', { name: applaudLinRuoyou }));
+    // The client sends the batch once clicking has been idle for a second.
+    await advance(1_000);
 
     await waitFor(() => {
       expect(feedback()).toHaveTextContent('…');
@@ -623,16 +583,16 @@ describe('ApplauseButton', () => {
         <ApplauseButton character={{ id: 2, name: '林若悠' }} />
       </ApplauseProvider>,
     );
-    const buttons = screen.getAllByRole('button', { name: "Applaud 林若悠" });
+    const buttons = screen.getAllByRole('button', { name: applaudLinRuoyou });
 
     fireEvent.click(buttons[0]);
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: "Applaud 林若悠", expanded: true })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: applaudLinRuoyou, expanded: true })).toHaveLength(1);
     });
     fireEvent.click(buttons[1]);
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: "Applaud 林若悠", expanded: true })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: applaudLinRuoyou, expanded: true })).toHaveLength(1);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(2);
     });
     expect(buttons[0]).toHaveAttribute('aria-expanded', 'false');
@@ -648,7 +608,7 @@ describe('ApplauseButton', () => {
         <ApplauseButton character={{ id: first.characterId, name: first.name }} />
       </ApplauseProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: `Applaud ${first.name}` }));
+    fireEvent.click(screen.getByRole('button', { name: t('applaudCharacter', { p0: first.name }) }));
     await waitFor(() => {
       expect(feedback()).toBeInTheDocument();
     });
@@ -660,29 +620,26 @@ describe('ApplauseButton', () => {
     );
 
     expect(feedback()).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Applaud ${second.name}` })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: t('applaudCharacter', { p0: second.name }) })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('closes 1.5 seconds after the last click', () => {
-    vi.useFakeTimers();
-    try {
+  it('closes 1.5 seconds after the last click', async () => {
+    {
       const store = createIdleStore();
       render(
         <ApplauseProvider store={store} enableLifecycle={false}>
           <ApplauseButton character={{ id: 2, name: '林若悠' }} />
         </ApplauseProvider>,
       );
-      const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+      const button = screen.getByRole('button', { name: applaudLinRuoyou });
       fireEvent.click(button);
       expect(feedback()).toBeInTheDocument();
 
-      act(() => vi.advanceTimersByTime(350));
+      await advance(350);
       expect(screen.getByText("1 applause this session; confirming weekly total")).toBeInTheDocument();
 
-      act(() => vi.advanceTimersByTime(1_150));
+      await advance(1_150);
       expect(feedback()).not.toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
     }
   });
 
@@ -694,7 +651,7 @@ describe('ApplauseButton', () => {
         <button type="button" onClick={outsideAction}>继续浏览</button>
       </ApplauseProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: "Applaud 林若悠" }));
+    fireEvent.click(screen.getByRole('button', { name: applaudLinRuoyou }));
     await waitFor(() => {
       expect(feedback()).toBeInTheDocument();
     });
@@ -723,10 +680,10 @@ describe('ApplauseButton', () => {
         </ToggleMount>
       </ApplauseProvider>,
     );
-    expect(screen.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('applaudCharacter', { p0: character.name }) })).toBeInTheDocument();
     expect(weeklyFetchCount(fetchMock)).toBe(1);
 
-    advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
+    await advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
     await act(async () => {
       view.getByRole('button', { name: 'toggle' }).click();
     });
@@ -736,7 +693,7 @@ describe('ApplauseButton', () => {
 
     expect(weeklyFetchCount(fetchMock)).toBe(1);
     expect(store.getWeeklyRankingSnapshot().state).toBe('ready');
-    expect(screen.getByRole('button', { name: `Applaud ${character.name}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('applaudCharacter', { p0: character.name }) })).toBeInTheDocument();
   });
 
   it('consumes Escape without moving focus away from the button', async () => {
@@ -748,7 +705,7 @@ describe('ApplauseButton', () => {
         </div>
       </ApplauseProvider>,
     );
-    const button = screen.getByRole('button', { name: "Applaud 林若悠" });
+    const button = screen.getByRole('button', { name: applaudLinRuoyou });
     button.focus();
     fireEvent.click(button);
     await waitFor(() => {

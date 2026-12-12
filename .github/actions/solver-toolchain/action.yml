@@ -1,0 +1,24 @@
+# The Rust toolchain and compilation cache for the resolver's solver test,
+# set up only in the job whose shard runs that test.
+name: Solver toolchain
+description: Restore Cargo's caches and install the solver's Rust toolchain.
+runs:
+  using: composite
+  steps:
+    # Saved once per toolchain and lockfile. CARGO_TARGET_DIR keeps native
+    # compilation outside the workspace, where the workflow's `env` points it.
+    - name: Restore Cargo caches
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          /home/runner/cargo-target
+        key: cargo-${{ runner.os }}-${{ hashFiles('packages/previewer/solver/rust-toolchain.toml', 'packages/previewer/solver/Cargo.lock') }}
+
+    # rustup 1.28 and later install the rust-toolchain.toml toolchain with no
+    # argument; older versions install it in `rustup show`.
+    - name: Install the solver Rust toolchain
+      shell: bash
+      working-directory: packages/previewer/solver
+      run: rustup toolchain install || rustup show

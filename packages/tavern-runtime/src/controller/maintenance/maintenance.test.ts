@@ -1,6 +1,6 @@
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernHostMessageDataSchemaV6,
+  workshopTavernHostMessageDataSchemaV7,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
@@ -81,10 +81,6 @@ function rawFingerprint(entries: readonly WorkshopTavernHostWorldbookEntry[]): s
   });
 }
 
-function clone<Value>(value: Value): Value {
-  return structuredClone(value);
-}
-
 /** A Tavern host holding Workshop books, the current card's links and other cards' saved links. */
 class MaintenanceAdapter implements WorkshopTavernAdapter {
   characterId = 'alice.png';
@@ -95,6 +91,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   cards = new Map<string, Readonly<{ name: string; links: string[] }>>([['bob.png', { name: 'Bob', links: [] }]]);
   installationMaintenance = { characterLinks: true, detachWorldbookBinding: true, deleteWorldbook: true };
   readonly calls: string[] = [];
+  checkWorldbookCache?: WorkshopTavernAdapter['checkWorldbookCache'];
   onWrite: ((call: string) => Promise<void> | void) | null = null;
   failRebind = false;
   ignoreRebind = false;
@@ -117,7 +114,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
     return {
       characterId: this.characterId,
       cardName: 'Alice',
-      bindings: clone(this.bindings),
+      bindings: structuredClone(this.bindings),
       worldbookNames: [...this.books.keys()],
       ownershipWorldbooks: [],
     };
@@ -127,7 +124,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
     return {
       characterId: this.characterId,
       cardName: 'Alice',
-      bindings: clone(this.bindings),
+      bindings: structuredClone(this.bindings),
       workshopWorldbookNames: [...this.books.keys()],
       books: [...this.books].map(([name, entries]) => (this.unreadable.has(name)
         ? {
@@ -146,7 +143,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
               const kind = entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
                 ? 'binding' as const
                 : entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? 'ledger' as const : null;
-              return kind === null ? [] : [{ kind, status: 'valid' as const, entry: clone(entry) }];
+              return kind === null ? [] : [{ kind, status: 'valid' as const, entry: structuredClone(entry) }];
             }),
           })),
       omittedBookCount: 0,
@@ -177,7 +174,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
     if (options?.fingerprintOnly !== true) throw new Error('Maintenance read a projected Worldbook');
     const entries = this.books.get(name);
     if (entries === undefined) throw new Error('Fixture Worldbook is unavailable');
-    return { name, entries: clone(entries), rawFingerprint: rawFingerprint(entries), unusableItems: [] };
+    return { name, entries: structuredClone(entries), rawFingerprint: rawFingerprint(entries), unusableItems: [] };
   }
 
   /** Removes only the Binding entries, as the owner does on the raw book. */
@@ -212,7 +209,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
       expectedCharacterId !== this.characterId
       || JSON.stringify(expectedBindings) !== JSON.stringify(this.bindings)
     ) throw new WorkshopTavernMutationConflictError();
-    if (!this.ignoreRebind) this.bindings = clone(targetBindings);
+    if (!this.ignoreRebind) this.bindings = structuredClone(targetBindings);
   }
 
   async deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection) {
@@ -247,7 +244,7 @@ function frame() {
   return { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
 }
 
-async function connect(adapter: MaintenanceAdapter) {
+async function connect(adapter: WorkshopTavernAdapter) {
   let next = 0;
   const controller = new WorkshopTavernController({
     adapter,
@@ -260,7 +257,7 @@ async function connect(adapter: MaintenanceAdapter) {
   });
   const emitted: WorkshopTavernHostMessage[] = [];
   const emit = (message: WorkshopTavernHostMessage) => {
-    emitted.push(workshopTavernHostMessageDataSchemaV6.parse(message));
+    emitted.push(workshopTavernHostMessageDataSchemaV7.parse(message));
   };
   const send = async (message: FrameBody) => {
     await controller.handle({ ...frame(), ...message } as WorkshopTavernFrameMessage, emit);
@@ -273,7 +270,16 @@ async function connect(adapter: MaintenanceAdapter) {
     if (message.type !== 'installations') throw new TypeError(`Expected installations, got ${JSON.stringify(message)}`);
     return message.inspection;
   };
-  return { controller, emitted, emit, send, inspect };
+  function apply(prepared: { previewId: string; planHash: string }, actionId: string) {
+    return send({ type: 'apply-maintenance', actionId, previewId: prepared.previewId, planHash: prepared.planHash });
+  }
+  return { controller, emitted, emit, send, inspect, apply };
+}
+
+async function prepareRepairs(...args: Parameters<typeof requestRepairs>) {
+  const result = await requestRepairs(...args);
+  if (result.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(result));
+  return result;
 }
 
 function recordOf(inspection: WorkshopTavernInstallationInspectionV1, worldbookName: string) {
@@ -291,7 +297,7 @@ function twoClaimants(): MaintenanceAdapter {
   return adapter;
 }
 
-async function prepareRepairs(
+async function requestRepairs(
   harness: Awaited<ReturnType<typeof connect>>,
   inspection: WorkshopTavernInstallationInspectionV1,
   repairs: readonly RepairByName[],
@@ -456,7 +462,7 @@ describe('Workshop Tavern installation maintenance', () => {
       expect(inspectCurrentCardOwnership(await adapter.scanInstallations()).healthy)
         .toBe(scenario.sets.length === 0);
       for (const repairs of scenario.refused ?? []) {
-        expect(await prepareRepairs(harness, inspection, repairs)).toMatchObject({
+        expect(await requestRepairs(harness, inspection, repairs)).toMatchObject({
           type: 'failure',
           code: 'input-invalid',
           diagnostic: { reason: 'repair-postcondition' },
@@ -471,13 +477,8 @@ describe('Workshop Tavern installation maintenance', () => {
         scenario.setup(adapter);
         const harness = await connect(adapter);
         const prepared = await prepareRepairs(harness, await harness.inspect(), repairs);
-        if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
-        expect(await harness.send({
-          type: 'apply-maintenance',
-          actionId: 'action_apply_0001',
-          previewId: prepared.previewId,
-          planHash: prepared.planHash,
-        })).toMatchObject({ type: 'maintenance-result' });
+
+        expect(await harness.apply(prepared, 'action_apply_0001')).toMatchObject({ type: 'maintenance-result' });
         expect(inspectCurrentCardOwnership(await adapter.scanInstallations()).healthy).toBe(true);
       },
     );
@@ -651,13 +652,13 @@ describe('Workshop Tavern installation maintenance', () => {
     const harness = await connect(adapter);
     const first = await harness.inspect();
     await harness.inspect('action_inspect_0002');
-    expect(await prepareRepairs(harness, first, [{ op: 'detach', worldbookName: names.b }])).toMatchObject({
+    expect(await requestRepairs(harness, first, [{ op: 'detach', worldbookName: names.b }])).toMatchObject({
       type: 'failure',
       code: 'stale',
       diagnostic: { stage: 'installation-maintenance', field: 'inspection', reason: 'inspection-expired' },
     });
     const current = await harness.inspect('action_inspect_0003');
-    expect(await prepareRepairs(harness, current, [{ op: 'unbind', worldbookName: names.a }])).toMatchObject({
+    expect(await requestRepairs(harness, current, [{ op: 'unbind', worldbookName: names.a }])).toMatchObject({
       type: 'failure',
       code: 'input-invalid',
       diagnostic: { field: 'repair-selection', reason: 'repair-unsupported' },
@@ -675,13 +676,13 @@ describe('Workshop Tavern installation maintenance', () => {
       [{ op: 'bind', worldbookName: names.b }],
       [{ op: 'detach', worldbookName: names.a }],
     ] as const) {
-      expect(await prepareRepairs(harness, inspection, repairs)).toMatchObject({
+      expect(await requestRepairs(harness, inspection, repairs)).toMatchObject({
         type: 'failure',
         code: 'input-invalid',
         diagnostic: { stage: 'installation-maintenance', field: 'repair-selection', reason: 'repair-postcondition' },
       });
     }
-    expect(await prepareRepairs(harness, inspection, [{ op: 'detach', worldbookName: names.b }])).toMatchObject({
+    expect(await requestRepairs(harness, inspection, [{ op: 'detach', worldbookName: names.b }])).toMatchObject({
       type: 'maintenance-prepared',
       inspectionId: inspection.inspectionId,
       summary: { bind: 0, unbind: 0, detach: 1, delete: 0 },
@@ -699,16 +700,11 @@ describe('Workshop Tavern installation maintenance', () => {
       { op: 'bind', worldbookName: names.b },
       { op: 'detach', worldbookName: names.a },
     ]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+
     expect(prepared.summary).toEqual({ bind: 1, unbind: 0, detach: 1, delete: 1 });
 
     const start = harness.emitted.length;
-    const result = await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0001',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    });
+    const result = await harness.apply(prepared, 'action_apply_0001');
     expect(adapter.calls).toEqual([`detach:${names.a}`, 'rebind', `delete:${names.e}`]);
     expect(harness.emitted.slice(start).map((message) => (
       message.type === 'apply-state' ? message.state : message.type
@@ -726,14 +722,77 @@ describe('Workshop Tavern installation maintenance', () => {
     });
 
     // A lost terminal is replayed exactly, without writing again.
-    const replay = await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0001',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    });
+    const replay = await harness.apply(prepared, 'action_apply_0001');
     expect(replay).toEqual(result);
     expect(adapter.calls).toHaveLength(3);
+  });
+
+  it.each([
+    { failure: 'the book to delete has a local edit', code: 'stale', reason: 'conflict-cache-diverged' },
+    { failure: 'the detach loses its World Info loader', code: 'write-failed', reason: 'host-capability-unavailable' },
+  ])('refuses a multi-book repair before any writes when $failure', async ({ code, reason }) => {
+    const errors = captureConsoleErrors();
+    const adapter = twoClaimants();
+    adapter.books.set(names.e, [ledger(ids.e)]);
+    const host = createOwnerHost();
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
+    adapter.checkWorldbookCache = owner.checkWorldbookCache;
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [
+      { op: 'detach', worldbookName: names.a }, { op: 'bind', worldbookName: names.b }, { op: 'delete', worldbookName: names.e },
+    ]);
+    if (reason === 'host-capability-unavailable') delete host.context.loadWorldInfo;
+    else host.worldInfoCache.set(names.e, { entries: { 1: { content: 'Local edit' } } });
+
+    expect(await harness.apply(prepared, 'action_repair_cache_conflict')).toMatchObject({
+      type: 'failure', code, partial: false,
+      diagnostic: { stage: 'apply-preflight', field: 'worldbook', reason },
+      evidence: { persistence: { completion: 'not-submitted', writes: [] } },
+    });
+    expect(adapter.calls).toEqual([]);
+    expect(errors).toHaveBeenCalledTimes(reason === 'host-capability-unavailable' ? 1 : 0);
+  });
+
+  it('inspects, prepares and verifies a Helper deletion on a host without the World Info loader', async () => {
+    const host = createOwnerHost();
+    const character = { avatar: 'alice.png', name: 'Alice', data: { extensions: {} } };
+    host.page.characterId = character.avatar;
+    host.page.characterName = character.name;
+    host.page.bindings = { primary: null, additional: [] };
+    Object.assign(host.context, { characterId: 0, characters: [character] });
+    delete host.context.loadWorldInfo;
+    const reload = async () => { host.page.listedWorldbooks = [...host.server.worldbooks.keys()]; };
+    host.hooks.reloadWorldbookList = reload;
+    const load = host.loadWorldInfoModule;
+    host.loadWorldInfoModule = async () => ({ ...await load(), updateWorldInfoList: reload });
+    host.hooks.respond = ({ pathname }) => {
+      if (pathname === '/api/characters/all') return jsonResponse([character]);
+      if (pathname === '/api/characters/get') return jsonResponse(character);
+    };
+    host.server.worldbooks.set(names.e, { entries: {} });
+    host.page.listedWorldbooks = [names.e];
+    host.globals.deleteWorldbook = (name: string) => host.server.worldbooks.delete(name);
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
+    const harness = await connect(owner);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'delete', worldbookName: names.e }]);
+
+    expect(await harness.apply(prepared, 'action_delete_without_loader')).toMatchObject({
+      type: 'maintenance-result', inspection: { records: [] },
+    });
+    expect(host.server.worldbooks.has(names.e)).toBe(false);
+  });
+
+  it('repairs a binding without reading a Worldbook cache', async () => {
+    const adapter = new MaintenanceAdapter();
+    adapter.books.set(names.b, [binding(ids.b, 'alice.png'), ledger(ids.b)]);
+    const check = vi.fn(async () => { throw new WorkshopTavernMutationConflictError({ conflict: 'cache-diverged' }); });
+    adapter.checkWorldbookCache = check;
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'bind', worldbookName: names.b }]);
+
+    expect(await harness.apply(prepared, 'action_repair_binding_only')).toMatchObject({ type: 'maintenance-result' });
+    expect(adapter.bindings.additional).toEqual([names.b]);
+    expect(check).not.toHaveBeenCalled();
   });
 
   it('refuses a changed preflight before any write', async () => {
@@ -741,24 +800,14 @@ describe('Workshop Tavern installation maintenance', () => {
     const harness = await connect(adapter);
     const inspection = await harness.inspect();
     const prepared = await prepareRepairs(harness, inspection, [{ op: 'detach', worldbookName: names.b }]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+
     adapter.books.get(names.b)!.push(userEntry(9, 'edited in another tab'));
 
-    expect(await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0001',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    })).toMatchObject({ type: 'failure', code: 'stale', partial: false });
+    expect(await harness.apply(prepared, 'action_apply_0001')).toMatchObject({ type: 'failure', code: 'stale', partial: false });
     expect(adapter.calls).toEqual([]);
     // The prepared plan is spent and the handles are gone.
-    expect(await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0002',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    })).toMatchObject({ type: 'failure', code: 'stale' });
-    expect(await prepareRepairs(harness, inspection, [{ op: 'detach', worldbookName: names.b }]))
+    expect(await harness.apply(prepared, 'action_apply_0002')).toMatchObject({ type: 'failure', code: 'stale' });
+    expect(await requestRepairs(harness, inspection, [{ op: 'detach', worldbookName: names.b }]))
       .toMatchObject({ type: 'failure', code: 'stale', diagnostic: { reason: 'inspection-expired' } });
   });
 
@@ -766,7 +815,7 @@ describe('Workshop Tavern installation maintenance', () => {
     const adapter = twoClaimants();
     const harness = await connect(adapter);
     const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'detach', worldbookName: names.b }]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+
     expect(await harness.send({
       type: 'apply-maintenance',
       actionId: 'action_apply_0001',
@@ -785,13 +834,8 @@ describe('Workshop Tavern installation maintenance', () => {
       { op: 'detach', worldbookName: names.a },
       { op: 'bind', worldbookName: names.b },
     ]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
-    const failure = await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0001',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    });
+
+    const failure = await harness.apply(prepared, 'action_apply_0001');
     expect(failure).toMatchObject({
       type: 'failure',
       code: 'partial-apply',
@@ -820,13 +864,8 @@ describe('Workshop Tavern installation maintenance', () => {
       { op: 'detach', worldbookName: names.a },
       { op: 'bind', worldbookName: names.b },
     ]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
-    expect(await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0001',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    })).toMatchObject({
+
+    expect(await harness.apply(prepared, 'action_apply_0001')).toMatchObject({
       type: 'failure',
       code: 'verification-failed',
       partial: true,
@@ -844,13 +883,8 @@ describe('Workshop Tavern installation maintenance', () => {
       { op: 'detach', worldbookName: names.a },
       { op: 'bind', worldbookName: names.b },
     ]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
-    expect(await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0001',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    })).toMatchObject({
+
+    expect(await harness.apply(prepared, 'action_apply_0001')).toMatchObject({
       type: 'failure',
       code: 'verification-failed',
       partial: true,
@@ -871,18 +905,13 @@ describe('Workshop Tavern installation maintenance', () => {
       { op: 'detach', worldbookName: names.a },
       { op: 'bind', worldbookName: names.b },
     ]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+
     adapter.onWrite = async (call) => {
       if (!call.startsWith('detach:')) return;
       adapter.characterId = 'bob.png';
       await harness.controller.handleCharacterChange(harness.emit);
     };
-    expect(await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0001',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    })).toMatchObject({ type: 'session-invalidated', reason: 'character-changed' });
+    expect(await harness.apply(prepared, 'action_apply_0001')).toMatchObject({ type: 'session-invalidated', reason: 'character-changed' });
     expect(adapter.calls).toEqual([`detach:${names.a}`]);
     expect(harness.emitted).toContainEqual(expect.objectContaining({
       type: 'failure',
@@ -898,7 +927,7 @@ describe('Workshop Tavern installation maintenance', () => {
     adapter.books.set(names.b, [binding(ids.b, 'alice.png'), ledger(ids.b)]);
     const harness = await connect(adapter);
     const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op, worldbookName: names.b }]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+
 
     const host = createOwnerHost();
     const raw: unknown = JSON.parse(adapter.rawFingerprintOf(names.b)!);
@@ -919,15 +948,10 @@ describe('Workshop Tavern installation maintenance', () => {
         host.page.listedWorldbooks = [names.b];
       };
     }
-    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window));
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
     adapter.deleteWorldbook = owner.deleteWorldbook;
     adapter.rebindCurrentCharacter = owner.rebindCurrentCharacter;
-    expect(await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_repair_before_close',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    })).toMatchObject({
+    expect(await harness.apply(prepared, 'action_repair_before_close')).toMatchObject({
       type: 'failure', code: 'session-invalid', partial: false,
       evidence: { persistence: { writes: [{
         target: op === 'delete' ? 'worldbook-deletion' : 'character-binding',
@@ -942,7 +966,7 @@ describe('Workshop Tavern installation maintenance', () => {
     const adapter = twoClaimants();
     const harness = await connect(adapter);
     const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'detach', worldbookName: names.b }]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+
     let release!: () => void;
     const released = new Promise<void>((resolve) => { release = resolve; });
     let started!: () => void;
@@ -951,12 +975,7 @@ describe('Workshop Tavern installation maintenance', () => {
       started();
       await released;
     };
-    const pending = harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0001',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    });
+    const pending = harness.apply(prepared, 'action_apply_0001');
     await writeStarted;
     for (const message of [
       { type: 'capture-snapshot', actionId: 'action_capture_0001' },
@@ -974,7 +993,7 @@ describe('Workshop Tavern installation maintenance', () => {
     const adapter = twoClaimants();
     const harness = await connect(adapter);
     const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'detach', worldbookName: names.b }]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+
     let release!: () => void;
     const released = new Promise<void>((resolve) => { release = resolve; });
     const scan = adapter.scanInstallations.bind(adapter);
@@ -983,46 +1002,48 @@ describe('Workshop Tavern installation maintenance', () => {
       return scan();
     };
     const pendingInspect = harness.send({ type: 'inspect-installations', actionId: 'action_inspect_0002' });
-    expect(await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0001',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    })).toMatchObject({ type: 'failure', code: 'busy' });
+    expect(await harness.apply(prepared, 'action_apply_0001')).toMatchObject({ type: 'failure', code: 'busy' });
     release();
     await pendingInspect;
     expect(adapter.calls).toEqual([]);
   });
 
   it('blocks deleting a book another card links', async () => {
-    const adapter = new MaintenanceAdapter();
-    adapter.books.set(names.e, [ledger(ids.e)]);
-    adapter.cards.set('bob.png', { name: 'Bob', links: [names.e] });
-    adapter.bindings = { primary: null, additional: [names.e] };
-    const harness = await connect(adapter);
+    const host = createOwnerHost();
+    const alice = { avatar: 'alice.png', name: 'Alice', data: { extensions: {} } };
+    const bob = { avatar: 'bob.png', name: 'Bob', data: { extensions: { world: '' } } };
+    let primary = names.e;
+    Object.assign(host.context, { characterId: 0, characters: [alice, bob] });
+    Object.assign(host.page, { characterId: alice.avatar, characterName: alice.name, bindings: { primary: null, additional: [names.e] } });
+    host.setPersistedAdditional([names.e]);
+    host.hooks.respond = ({ pathname }) => {
+      if (pathname === '/api/characters/all') return jsonResponse([alice, { ...bob, data: { extensions: { world: primary } } }]);
+      if (pathname === '/api/characters/get') return jsonResponse(alice);
+    };
+    const remove = vi.fn((name: string) => host.server.worldbooks.delete(name));
+    host.globals.deleteWorldbook = remove;
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
+    await owner.replaceWorldbook(names.e, null, [ledger(ids.e)]);
+    const harness = await connect(owner);
     const inspection = await harness.inspect();
     expect(recordOf(inspection, names.e)).toMatchObject({
       status: 'detached',
       owner: { linkedByCurrentCard: true, linkingCardCount: 2 },
       actions: ['unbind'],
     });
-    expect(await prepareRepairs(harness, inspection, [{ op: 'delete', worldbookName: names.e }]))
+    expect(await requestRepairs(harness, inspection, [{ op: 'delete', worldbookName: names.e }]))
       .toMatchObject({ type: 'failure', code: 'input-invalid', diagnostic: { reason: 'repair-unsupported' } });
 
     // Once only this card links it, deleting also unlinks it here.
-    adapter.cards.set('bob.png', { name: 'Bob', links: [] });
+    primary = '';
     const deletable = await harness.inspect('action_inspect_0002');
     const prepared = await prepareRepairs(harness, deletable, [{ op: 'delete', worldbookName: names.e }]);
-    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+
     // Another card links it after preparation: the fresh preflight refuses.
-    adapter.cards.set('bob.png', { name: 'Bob', links: [names.e] });
-    expect(await harness.send({
-      type: 'apply-maintenance',
-      actionId: 'action_apply_0001',
-      previewId: prepared.previewId,
-      planHash: prepared.planHash,
-    })).toMatchObject({ type: 'failure', code: 'stale' });
-    expect(adapter.calls).toEqual([]);
+    primary = names.e;
+    expect(await harness.apply(prepared, 'action_apply_0001')).toMatchObject({ type: 'failure', code: 'stale' });
+    expect(remove).not.toHaveBeenCalled();
+    expect(host.server.worldbooks.has(names.e)).toBe(true);
   });
 
   it('answers maintenance commands as unsupported without the capability', async () => {

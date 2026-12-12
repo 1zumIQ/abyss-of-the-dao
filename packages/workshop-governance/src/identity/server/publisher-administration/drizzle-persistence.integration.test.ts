@@ -7,12 +7,18 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import {
+  seedWorkshopPackage,
+  seedWorkshopProfileUsage,
+  seedWorkshopPublisherProfile,
+  seedWorkshopRoleGrant,
+} from '@daoyuan/database/testing/workshop/fixtures';
 
 import { createDrizzlePublisherAdministrationPersistence } from './drizzle-persistence';
 import { createDrizzleAdminBootstrapPersistence } from '../drizzle-rbac-persistence';
@@ -45,59 +51,38 @@ type Harness = Readonly<{
   service: ReturnType<typeof createWorkshopPublisherAdministrationService>;
 }>;
 
-const openDatabases: WorkshopPGliteTestDatabase[] = [];
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 async function seedProfile(
-  database: PGlite,
+  testDatabase: WorkshopPGliteTestDatabase,
   profileId: string,
   publisherId: string,
-  subjectKey: string,
   username: string,
 ) {
-  await database.query(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values ($1, $2, $3, $4, $4)
-  `, [profileId, `dsk_v1_${subjectKey.repeat(64)}`, publisherId, username]);
-  await database.query(
-    'insert into workshop_profile_usage (profile_id) values ($1)',
-    [profileId],
-  );
+  await seedWorkshopPublisherProfile(testDatabase, {
+    profileId,
+    publisherId,
+    lastKnownUsername: username,
+    lastKnownDisplayName: username,
+  });
+  await seedWorkshopProfileUsage(testDatabase, { profileId });
 }
 
 async function createHarness(
   options: Readonly<{ withAdmin?: boolean }> = {},
 ): Promise<Harness> {
-  const testDatabase = await createWorkshopPGliteTestDatabase();
-  openDatabases.push(testDatabase);
-  await seedProfile(
-    testDatabase.database,
-    adminProfileId,
-    adminPublisherId,
-    'a',
-    'admin-user',
-  );
-  await seedProfile(
-    testDatabase.database,
-    targetProfileId,
-    targetPublisherId,
-    'b',
-    'target-user',
-  );
-  await seedProfile(
-    testDatabase.database,
-    secondAdminProfileId,
-    secondAdminPublisherId,
-    'c',
-    'second-admin',
-  );
+  const testDatabase = await fileDatabase.reset();
+  await seedProfile(testDatabase, adminProfileId, adminPublisherId, 'admin-user');
+  await seedProfile(testDatabase, targetProfileId, targetPublisherId, 'target-user');
+  await seedProfile(testDatabase, secondAdminProfileId, secondAdminPublisherId, 'second-admin');
   if (options.withAdmin ?? true) {
-    await testDatabase.database.query(`
-      insert into workshop_role_grants (
-        role_grant_id, profile_id, role, grant_source
-      ) values ($1, $2, 'admin', 'bootstrap')
-    `, [bootstrapGrantId, adminProfileId]);
+    await seedWorkshopRoleGrant(testDatabase, {
+      roleGrantId: bootstrapGrantId,
+      profileId: adminProfileId,
+      role: 'admin',
+      grantSource: 'bootstrap',
+      grantedByProfileId: null,
+    });
   }
   return {
     database: testDatabase.database,
@@ -121,28 +106,46 @@ function releaseHistoryId(value: number): string {
   return `0198a111-2222-7333-8444-${value.toString(16).padStart(12, '0')}`;
 }
 
-async function seedReleaseHistoryPackage(database: PGlite): Promise<void> {
-  await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at,
-        availability_revision, availability_updated_at, created_at, updated_at
-      ) values (
-        $1, 'mod', 'release_history', $2, $3, $2,
-        '2026-07-18T00:00:00.000Z', 2, '2026-07-19T01:00:00.000Z',
-        '2026-07-18T00:00:00.000Z', '2026-07-19T02:00:00.000Z'
-      )
-    `, [releaseHistoryPackageRecordId, targetProfileId, targetPublisherId]);
-  });
+async function seedReleaseHistoryPackage(
+  { database, execute }: Pick<Harness, 'database' | 'execute'>,
+  input: Readonly<{
+    packageRecordId: string;
+    slug: string;
+    availabilityRevision: number;
+    availabilityUpdatedAt: string;
+    updatedAt: string;
+  }> = {
+    packageRecordId: releaseHistoryPackageRecordId,
+    slug: 'release_history',
+    availabilityRevision: 2,
+    availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+    updatedAt: '2026-07-19T02:00:00.000Z',
+  },
+): Promise<void> {
+  const createdAt = new Date('2026-07-18T00:00:00.000Z');
+  await withReplicaFixtureWrites(database, () => seedWorkshopPackage({ execute }, {
+    packageRecordId: input.packageRecordId,
+    slug: input.slug,
+    ownerProfileId: targetProfileId,
+    publisherId: targetPublisherId,
+    firstPublishedAt: createdAt,
+    availabilityRevision: input.availabilityRevision,
+    availabilityUpdatedAt: new Date(input.availabilityUpdatedAt),
+    createdAt,
+    updatedAt: new Date(input.updatedAt),
+  }));
 }
 
+/** A release row; `workshop_package_releases` has no shared seeder. */
 async function seedReleaseHistoryRelease(
   database: PGlite,
   input: Readonly<{
     idBase: number;
     version: string;
     publishedAt: string;
+    packageRecordId?: string;
+    displayName?: string;
+    summary?: string;
   }>,
 ): Promise<void> {
   const hash = input.idBase.toString(16).padStart(64, '0');
@@ -155,8 +158,8 @@ async function seedReleaseHistoryRelease(
         signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
         published_at
       ) values (
-        $1, $2, $3, $4, $5, $6, 'Release history',
-        'Release history package', array[]::text[], 'preview',
+        $1, $2, $3, $4, $5, $6, $9,
+        $10, array[]::text[], 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
         $5, 1, 'Ed25519', 'preview-key', 'preview', $7, $8
       )
@@ -164,18 +167,16 @@ async function seedReleaseHistoryRelease(
       releaseHistoryId(input.idBase),
       releaseHistoryId(input.idBase + 1),
       releaseHistoryId(input.idBase + 2),
-      releaseHistoryPackageRecordId,
+      input.packageRecordId ?? releaseHistoryPackageRecordId,
       hash,
       input.version,
       releaseHistoryId(input.idBase + 8),
       input.publishedAt,
+      input.displayName ?? 'Release history',
+      input.summary ?? 'Release history package',
     ]);
   });
 }
-
-afterEach(async () => {
-  await Promise.all(openDatabases.splice(0).map((database) => database.close()));
-});
 
 describe('Drizzle Workshop publisher administration', () => {
   it('grants a role with CAS, immutable before/after audit, and exact idempotency', async () => {
@@ -716,7 +717,7 @@ describe('Drizzle Workshop publisher administration', () => {
 
   it('lists each published work once, named and counted by its latest release', async () => {
     const { database, execute, service } = await createHarness();
-    await seedReleaseHistoryPackage(database);
+    await seedReleaseHistoryPackage({ database, execute });
     await seedReleaseHistoryRelease(database, {
       idBase: 0x100,
       version: '1.0.0',
@@ -754,46 +755,27 @@ describe('Drizzle Workshop publisher administration', () => {
 
   it('pages works by their latest publication with a stable cursor', async () => {
     const { database, execute, service } = await createHarness();
-    await seedReleaseHistoryPackage(database);
+    await seedReleaseHistoryPackage({ database, execute });
     await seedReleaseHistoryRelease(database, {
       idBase: 0x100,
       version: '1.0.0',
       publishedAt: '2026-07-19T02:00:00.000Z',
     });
     const secondRecordId = '0198a111-2222-7333-8444-555555555561';
-    await withReplicaFixtureWrites(database, async () => {
-      await database.query(`
-        insert into workshop_packages (
-          package_record_id, type, slug, owner_profile_id, publisher_id,
-          created_by_profile_id, first_published_at,
-          availability_revision, availability_updated_at, created_at, updated_at
-        ) values (
-          $1, 'mod', 'second_work', $2, $3, $2,
-          '2026-07-18T00:00:00.000Z', 0, '2026-07-18T00:00:00.000Z',
-          '2026-07-18T00:00:00.000Z', '2026-07-18T00:00:00.000Z'
-        )
-      `, [secondRecordId, targetProfileId, targetPublisherId]);
-      await database.query(`
-        insert into workshop_package_releases (
-          release_id, release_publication_id, build_id, package_record_id,
-          content_hash, version, display_name, summary, tags, environment,
-          manifest_envelope, manifest_hash, manifest_byte_length,
-          signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-          published_at
-        ) values (
-          $1, $2, $3, $4, $5, '0.1.0', '第二部作品',
-          'Second work', array[]::text[], 'preview',
-          '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-          $5, 1, 'Ed25519', 'preview-key', 'preview', $6, '2026-07-19T05:00:00.000Z'
-        )
-      `, [
-        releaseHistoryId(0x300),
-        releaseHistoryId(0x301),
-        releaseHistoryId(0x302),
-        secondRecordId,
-        (0x300).toString(16).padStart(64, '0'),
-        releaseHistoryId(0x308),
-      ]);
+    await seedReleaseHistoryPackage({ database, execute }, {
+      packageRecordId: secondRecordId,
+      slug: 'second_work',
+      availabilityRevision: 0,
+      availabilityUpdatedAt: '2026-07-18T00:00:00.000Z',
+      updatedAt: '2026-07-18T00:00:00.000Z',
+    });
+    await seedReleaseHistoryRelease(database, {
+      idBase: 0x300,
+      version: '0.1.0',
+      publishedAt: '2026-07-19T05:00:00.000Z',
+      packageRecordId: secondRecordId,
+      displayName: '第二部作品',
+      summary: 'Second work',
     });
 
     const first = await execute((db) => db.transaction(

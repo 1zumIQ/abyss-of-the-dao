@@ -19,8 +19,19 @@ export default {
       'embed.protocol',
       'monitoring.failure-limits',
       'tavern-runtime.host-operations',
+      'effect-kit.timer-port',
     ],
   },
+  entryClosures: [
+    // The loaders and the runtime are CDN scripts that load no Effect: their
+    // timers are TimerPorts over the page windows. The package's entries are
+    // one area, so this closure covers every export.
+    {
+      entry: 'terms-widget',
+      allowedRoots: ['packages'],
+      forbiddenPackages: ['effect'],
+    },
+  ],
   entryFamilies: {
     'ui-entry-family': ['terms-widget'],
     'schema-entry-family': ['terms-widget'],

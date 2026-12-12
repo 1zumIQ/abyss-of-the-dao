@@ -208,55 +208,113 @@ function assetTask(pathname: string = destinationPathname): PublicationAssetTask
   };
 }
 
+/** Persistence over one in-memory ledger row; every unlisted operation fails the test. */
+function ledgerPersistence(task: PublicationAssetTask, options: Readonly<{
+  reusable: boolean;
+}>) {
+  let status: 'planned' | 'verified' = 'planned';
+  const transactions: unknown[] = [];
+  const unsupported = async (): Promise<never> => {
+    throw new Error('Unexpected publication persistence operation');
+  };
+  const reuseVerifiedSharedAssets = vi.fn(async (used: typeof transaction) => {
+    transactions.push(used);
+    const reusedCount = options.reusable && status === 'planned' ? 1 : 0;
+    if (reusedCount === 1) status = 'verified';
+    return { ok: true as const, value: { reusedCount } };
+  });
+  const listUnverifiedAssetObjectIds = vi.fn(async (used: typeof transaction) => {
+    transactions.push(used);
+    return { ok: true as const, value: status === 'verified' ? [] : [task.ledger.objectId] };
+  });
+  const listAssetTasks = vi.fn(async (
+    _transaction: typeof transaction,
+    _fence: PublicationFence,
+    objectIds?: readonly string[],
+  ) => ({
+    ok: true as const,
+    value: status === 'verified' || objectIds?.[0] !== task.ledger.objectId ? [] : [task],
+  }));
+  const recordPublishedObject = vi.fn(async () => {
+    status = 'verified';
+    return { ok: true as const, value: task.ledger };
+  });
+  const persistence = {
+    readStatementTimestamp: unsupported,
+    readStatus: unsupported,
+    listOperations: unsupported,
+    claimAttempt: unsupported,
+    readRegistryHandoffFence: unsupported,
+    assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
+    readPlanning: unsupported,
+    readSealedBuild: unsupported,
+    sealBuild: unsupported,
+    reuseVerifiedSharedAssets,
+    listUnverifiedAssetObjectIds,
+    listAssetTasks,
+    recordPublishedObject,
+    readFinalization: unsupported,
+    lockCurrentEligibility: unsupported,
+    lockFinalization: unsupported,
+    relockFinalization: unsupported,
+    finalizeReleasePostCas: unsupported,
+    finalize: unsupported,
+    recordFailure: unsupported,
+  } as WorkshopPublicationPersistence<typeof transaction>;
+  return {
+    persistence,
+    reuseVerifiedSharedAssets,
+    listUnverifiedAssetObjectIds,
+    recordPublishedObject,
+    transactions,
+  };
+}
+
+/** Records every full image decode the service asks the platform for. */
+function imageDecoder(verdict: () => Promise<void> = async () => undefined) {
+  const decoded: Uint8Array[] = [];
+  const verifyImage: PublicationImageVerifier = async (input) => {
+    decoded.push(Uint8Array.from(input));
+    return verdict();
+  };
+  return { verifyImage, decoded };
+}
+
+function stepService(
+  persistence: WorkshopPublicationPersistence<typeof transaction>,
+  blobs: ReturnType<typeof blobPlatform>,
+  verifyImage: PublicationImageVerifier = imageDecoder().verifyImage,
+) {
+  let transactionCount = 0;
+  const runTransaction = async <Result>(
+    operation: (used: typeof transaction) => Promise<Result>,
+  ): Promise<Result> => {
+    transactionCount += 1;
+    return operation(transaction);
+  };
+  const service = createWorkshopPublicationStepService({
+    persistence,
+    runTransaction,
+    blobPlatform: blobs.platform,
+    crypto: { resolve: () => { throw new Error('Unexpected crypto'); } },
+    verifyImage,
+  });
+  return { service, transactionCount: () => transactionCount };
+}
+
+function expectNoBlobAccess(blobs: ReturnType<typeof blobPlatform>) {
+  for (const operation of [
+    blobs.privateHead, blobs.privateGet, blobs.publicHead, blobs.publicGet, blobs.publicPut,
+  ]) {
+    expect(operation).not.toHaveBeenCalled();
+  }
+}
+
 describe('publication asset work', () => {
   it('does no Blob work when a lost step response replays after ledger verification', async () => {
-    let verified = false;
-    const task = assetTask();
-    const listAssetTasks = vi.fn(async (
-      _transaction: typeof transaction,
-      _fence: PublicationFence,
-      objectIds?: readonly string[],
-    ) => ({
-      ok: true as const,
-      value: verified || objectIds?.[0] !== objectId ? [] : [task],
-    }));
-    const recordPublishedObject = vi.fn(async () => {
-      verified = true;
-      return { ok: true as const, value: task.ledger };
-    });
-    const unsupported = async (): Promise<never> => {
-      throw new Error('Unexpected publication persistence operation');
-    };
-    const persistence = {
-      readStatementTimestamp: unsupported,
-      readStatus: unsupported,
-      listOperations: unsupported,
-      claimAttempt: unsupported,
-      readRegistryHandoffFence: unsupported,
-      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
-      readPlanning: unsupported,
-      readSealedBuild: unsupported,
-      sealBuild: unsupported,
-      reuseVerifiedSharedAssets: unsupported,
-      listUnverifiedAssetObjectIds: unsupported,
-      listAssetTasks,
-      recordPublishedObject,
-      readFinalization: unsupported,
-      lockCurrentEligibility: unsupported,
-      lockFinalization: unsupported,
-      relockFinalization: unsupported,
-      finalizeReleasePostCas: unsupported,
-      finalize: unsupported,
-      recordFailure: unsupported,
-    } as WorkshopPublicationPersistence<typeof transaction>;
+    const ledger = ledgerPersistence(assetTask(), { reusable: false });
     const blobs = blobPlatform();
-    const service = createWorkshopPublicationStepService({
-      persistence,
-      runTransaction: async (operation) => operation(transaction),
-      blobPlatform: blobs.platform,
-      crypto: { resolve: () => { throw new Error('Unexpected crypto'); } },
-      verifyImage: async () => undefined,
-    });
+    const { service } = stepService(ledger.persistence, blobs);
 
     await expect(service.publishAsset(fence, objectId)).resolves.toEqual({
       verifiedCount: 1,
@@ -268,106 +326,8 @@ describe('publication asset work', () => {
     expect(blobs.privateGet).toHaveBeenCalledTimes(1);
     expect(blobs.publicGet).toHaveBeenCalledTimes(1);
     expect(blobs.publicPut).toHaveBeenCalledTimes(1);
-    expect(verified).toBe(true);
+    expect(ledger.recordPublishedObject).toHaveBeenCalledTimes(1);
   });
-
-  /** Persistence over one in-memory ledger row; every unlisted operation fails the test. */
-  function ledgerPersistence(task: PublicationAssetTask, options: Readonly<{
-    reusable: boolean;
-  }>) {
-    let status: 'planned' | 'verified' = 'planned';
-    const transactions: unknown[] = [];
-    const unsupported = async (): Promise<never> => {
-      throw new Error('Unexpected publication persistence operation');
-    };
-    const reuseVerifiedSharedAssets = vi.fn(async (used: typeof transaction) => {
-      transactions.push(used);
-      const reusedCount = options.reusable && status === 'planned' ? 1 : 0;
-      if (reusedCount === 1) status = 'verified';
-      return { ok: true as const, value: { reusedCount } };
-    });
-    const listUnverifiedAssetObjectIds = vi.fn(async (used: typeof transaction) => {
-      transactions.push(used);
-      return { ok: true as const, value: status === 'verified' ? [] : [task.ledger.objectId] };
-    });
-    const listAssetTasks = vi.fn(async () => ({
-      ok: true as const,
-      value: status === 'verified' ? [] : [task],
-    }));
-    const recordPublishedObject = vi.fn(async () => {
-      status = 'verified';
-      return { ok: true as const, value: task.ledger };
-    });
-    const persistence = {
-      readStatementTimestamp: unsupported,
-      readStatus: unsupported,
-      listOperations: unsupported,
-      claimAttempt: unsupported,
-      readRegistryHandoffFence: unsupported,
-      assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
-      readPlanning: unsupported,
-      readSealedBuild: unsupported,
-      sealBuild: unsupported,
-      reuseVerifiedSharedAssets,
-      listUnverifiedAssetObjectIds,
-      listAssetTasks,
-      recordPublishedObject,
-      readFinalization: unsupported,
-      lockCurrentEligibility: unsupported,
-      lockFinalization: unsupported,
-      relockFinalization: unsupported,
-      finalizeReleasePostCas: unsupported,
-      finalize: unsupported,
-      recordFailure: unsupported,
-    } as WorkshopPublicationPersistence<typeof transaction>;
-    return {
-      persistence,
-      reuseVerifiedSharedAssets,
-      listUnverifiedAssetObjectIds,
-      recordPublishedObject,
-      transactions,
-    };
-  }
-
-  /** Records every full image decode the service asks the platform for. */
-  function imageDecoder(verdict: () => Promise<void> = async () => undefined) {
-    const decoded: Uint8Array[] = [];
-    const verifyImage: PublicationImageVerifier = async (input) => {
-      decoded.push(Uint8Array.from(input));
-      return verdict();
-    };
-    return { verifyImage, decoded };
-  }
-
-  function stepService(
-    persistence: WorkshopPublicationPersistence<typeof transaction>,
-    blobs: ReturnType<typeof blobPlatform>,
-    verifyImage: PublicationImageVerifier = imageDecoder().verifyImage,
-  ) {
-    let transactionCount = 0;
-    const runTransaction = async <Result>(
-      operation: (used: typeof transaction) => Promise<Result>,
-    ): Promise<Result> => {
-      transactionCount += 1;
-      return operation(transaction);
-    };
-    const service = createWorkshopPublicationStepService({
-      persistence,
-      runTransaction,
-      blobPlatform: blobs.platform,
-      crypto: { resolve: () => { throw new Error('Unexpected crypto'); } },
-      verifyImage,
-    });
-    return { service, transactionCount: () => transactionCount };
-  }
-
-  function expectNoBlobAccess(blobs: ReturnType<typeof blobPlatform>) {
-    for (const operation of [
-      blobs.privateHead, blobs.privateGet, blobs.publicHead, blobs.publicGet, blobs.publicPut,
-    ]) {
-      expect(operation).not.toHaveBeenCalled();
-    }
-  }
 
   it('lists no asset work for an image another release of the package already verified', async () => {
     const task = assetTask(sharedDestinationPathname);

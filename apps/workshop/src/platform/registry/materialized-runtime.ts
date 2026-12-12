@@ -53,9 +53,10 @@ function decodeRawPublicKey(value: string): Uint8Array {
     const bytes = Buffer.from(value, 'base64url');
     if (bytes.byteLength !== 32) throw new TypeError('Invalid public key');
     return Uint8Array.from(bytes);
-  } catch {
+  } catch (error) {
     throw new WorkshopMaterializedRegistryRuntimeConfigurationError(
       WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES.publicKeyRegistry,
+      { cause: error },
     );
   }
 }
@@ -67,9 +68,10 @@ export function resolveWorkshopMaterializedRegistryConfiguration(
   let trustDomain: RegistryTrustDomain;
   try {
     trustDomain = requireWorkshopDeploymentEnvironment(environment);
-  } catch {
+  } catch (error) {
     throw new WorkshopMaterializedRegistryRuntimeConfigurationError(
       WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES.deployment,
+      { cause: error },
     );
   }
   const publicBlobVariable = WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES

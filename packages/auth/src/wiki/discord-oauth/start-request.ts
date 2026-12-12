@@ -10,6 +10,9 @@ import {
 import { contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, readBoundedRequestBody } from '@daoyuan/http/request-body';
 import { normalizeAuthReturnTo } from './oauth-state';
 
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
+const UTF8_ENCODER = new TextEncoder();
+
 const MAX_DISCORD_AUTH_START_BODY_BYTES = 4_096;
 // Percent encoding can expand every UTF-8 byte to three ASCII bytes.
 const MAX_DISCORD_AUTH_START_FORM_BYTES = MAX_DISCORD_AUTH_START_BODY_BYTES * 3 + 8;
@@ -37,13 +40,13 @@ export function isDiscordOAuthStartFormRequest(request: Request): boolean {
 }
 
 function parseFormRequest(body: Uint8Array): unknown {
-  const encoded = new TextDecoder('utf-8', { fatal: true }).decode(body);
+  const encoded = UTF8_DECODER.decode(body);
   // URLSearchParams tolerates malformed percent escapes and UTF-8. Reject
   // those before its standard form decoding can replace the invalid bytes.
   decodeURIComponent(encoded.replaceAll('+', ' '));
   const params = new URLSearchParams(encoded);
   if (params.size !== 1 || !params.has('request')) return null;
-  const decoded = new TextEncoder().encode(params.get('request')!);
+  const decoded = UTF8_ENCODER.encode(params.get('request')!);
   if (decoded.byteLength > MAX_DISCORD_AUTH_START_BODY_BYTES) return null;
   return parseUtf8Json(decoded);
 }

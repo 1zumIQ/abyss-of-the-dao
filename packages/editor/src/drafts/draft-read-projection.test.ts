@@ -1,12 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { withReplicaFixtureWrites, createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import type { AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
-import { workshopAuthoringDrafts } from '@daoyuan/database/workshop/schema';
+import { seedWorkshopAuthoringDraft } from '@daoyuan/database/testing/workshop/fixtures';
+import { workshopAuthoringDrafts, workshopAuthoringDraftSlices } from '@daoyuan/database/workshop/schema';
 import { eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -24,8 +26,10 @@ const stylePath = 'assets/theme.css';
 let testDatabase: WorkshopPGliteTestDatabase;
 let draft: AuthoringDraftData;
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   draft = {
     ...createDraftEntry(createBlankAuthoringDraft('Snow'), { type: 'worldbook', label: '雪境' }, {
       entryId: () => entryId, regexId: () => '',
@@ -34,14 +38,11 @@ beforeEach(async () => {
     ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [stylePath], openingPresetOrder: [], scriptOrder: [] },
   };
   const encoded = encodeAuthoringDraftForStorage(draft);
-  await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
-    insert into workshop_authoring_drafts (draft_id, work_item_id, revision, content_envelope,
-      content_hash, payload_bytes, base_content_hash, base_payload_bytes, created_by_profile_id, updated_by_profile_id)
-    values ($1, $2, 0, $3::jsonb, $4, $5, $4, $5, $6, $6)
-  `, [draftId, workItemId, JSON.stringify(encoded.envelope), encoded.contentHash, encoded.payloadBytes, profileId]));
+  await withReplicaFixtureWrites(testDatabase.database, () => seedWorkshopAuthoringDraft(testDatabase, {
+    draftId, workItemId, revision: 0, contentEnvelope: encoded.envelope,
+    contentHash: encoded.contentHash, payloadBytes: encoded.payloadBytes, createdByProfileId: profileId,
+  }));
 });
-
-afterEach(async () => { await testDatabase.close(); });
 
 function read(selection: AuthoringDraftReadSelection) {
   return testDatabase.execute((db) => db.transaction(async (transaction) => (
@@ -58,6 +59,17 @@ async function replaceBaseData(data: unknown) {
       content_hash = $2, base_content_hash = $2, payload_bytes = $3, base_payload_bytes = $3
     where draft_id = $4
   `, [JSON.stringify(envelope), hash, Buffer.byteLength(canonical, 'utf8'), draftId]));
+}
+
+/** Stores an encoded slice at the Draft's revision 1. */
+function insertSlice(
+  address: Parameters<typeof encodeAuthoringDraftSliceForStorage>[0],
+  slice: ReturnType<typeof encodeAuthoringDraftSliceForStorage>,
+) {
+  return testDatabase.execute((db) => db.insert(workshopAuthoringDraftSlices).values({
+    draftId, draftRevision: 1, kind: address.kind, itemKey: address.itemKey,
+    valueEnvelope: slice.envelope, valueHash: slice.contentHash, valueBytes: slice.payloadBytes,
+  }));
 }
 
 describe('selective persisted Draft reads', () => {
@@ -80,10 +92,7 @@ describe('selective persisted Draft reads', () => {
     const entrySlice = encodeAuthoringDraftSliceForStorage({ kind: 'entry', itemKey: entryId }, { present: false });
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query('update workshop_authoring_drafts set revision = 1 where draft_id = $1', [draftId]);
-      await testDatabase.database.query(`insert into workshop_authoring_draft_slices
-        (draft_id, draft_revision, kind, item_key, value_envelope, value_hash, value_bytes)
-        values ($1, 1, 'entry', $2, $3::jsonb, $4, $5)`,
-      [draftId, entryId, JSON.stringify(entrySlice.envelope), entrySlice.contentHash, entrySlice.payloadBytes]);
+      await insertSlice({ kind: 'entry', itemKey: entryId }, entrySlice);
     });
     await expect(read({ entryId })).resolves.toMatchObject({ entry: null });
     await expect(read({ entryList: true })).rejects.toMatchObject({ code: 'PROJECTION_ORDER_INVALID' });
@@ -118,10 +127,7 @@ describe('selective persisted Draft reads', () => {
     const slice = encodeAuthoringDraftSliceForStorage({ kind: 'readme', itemKey: '' }, { present: true, value: 'Changed' });
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query('update workshop_authoring_drafts set revision = 1 where draft_id = $1', [draftId]);
-      await testDatabase.database.query(`insert into workshop_authoring_draft_slices
-        (draft_id, draft_revision, kind, item_key, value_envelope, value_hash, value_bytes)
-        values ($1, 1, 'readme', '', $2::jsonb, $3, $4)`,
-      [draftId, JSON.stringify(slice.envelope), slice.contentHash, slice.payloadBytes]);
+      await insertSlice({ kind: 'readme', itemKey: '' }, slice);
     });
     await expect(read({ fixed: ['readme'] })).resolves.toMatchObject({ readme: 'Changed' });
     await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
@@ -143,10 +149,7 @@ describe('selective persisted Draft reads', () => {
       await testDatabase.database.query(`update workshop_authoring_drafts set
         revision = 1, content_hash = $1, payload_bytes = $2 where draft_id = $3`,
       [current.contentHash, current.payloadBytes, draftId]);
-      await testDatabase.database.query(`insert into workshop_authoring_draft_slices
-        (draft_id, draft_revision, kind, item_key, value_envelope, value_hash, value_bytes)
-        values ($1, 1, 'readme', '', $2::jsonb, $3, $4)`,
-      [draftId, JSON.stringify(slice.envelope), slice.contentHash, slice.payloadBytes]);
+      await insertSlice({ kind: 'readme', itemKey: '' }, slice);
     });
     const queries: QueryLogEntry[] = [];
     const result = await inLoggedTransaction(testDatabase.database, queries, (transaction) => (

@@ -33,6 +33,7 @@ export default {
       'schema.text',
     ],
     'validation.server': [
+      'schema.deep-freeze',
       'content.workshop-identity',
       'domain.entry-content.resource',
       'assets.server',
@@ -44,6 +45,8 @@ export default {
       'domain.mod-content',
       'domain.resolution',
       'domain.submission',
+      // Rule deadlines and execution time run on an injected Effect runner's clock.
+      'effect-kit.run',
       'monitoring.failure-phase',
       'rule-engine.engine',
       'rules.findings',

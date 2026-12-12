@@ -1,2 +1,1 @@
-unset GIT_DIR
-pnpm check:affected
+node tooling/verification/commit-message/check-staged.ts

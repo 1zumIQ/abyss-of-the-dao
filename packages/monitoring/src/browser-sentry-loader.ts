@@ -24,6 +24,7 @@ export function loadConsentedBrowserSentry(
     const loadIfConsented = () => {
       if (!preference.readErrorReportingPreference().enabled || initialized || loading !== null) return;
       let skippedForNoConsent = false;
+      // eslint-disable-next-line daoyuan-isolate/settled-isolate-state -- runs only in a browser document, which has no request lifetime.
       loading = loadInitializer()
         .then((initialize) => {
           if (!preference.readErrorReportingPreference().enabled) {
@@ -32,9 +33,8 @@ export function loadConsentedBrowserSentry(
           }
           initialized = initialize();
         })
-        .catch(() => {
-          // Optional reporting must never affect application behavior.
-        })
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The Sentry bootstrap failed to load or start, so no client exists to send this through, and optional reporting must never affect the page.
+        .catch(() => {})
         .finally(() => {
           loading = null;
           if (skippedForNoConsent) loadIfConsented();
@@ -43,9 +43,8 @@ export function loadConsentedBrowserSentry(
 
     preference.subscribeErrorReportingPreference(loadIfConsented);
     loadIfConsented();
-  }).catch(() => {
-    // Browser instrumentation must never prevent application hydration.
-  }).finally(() => {
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The consent store chunk failed to load, so reporting cannot start and has no client to send this; hydration must go on without it.
+  }).catch(() => {}).finally(() => {
     starting = false;
   });
 }

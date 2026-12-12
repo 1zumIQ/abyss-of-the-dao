@@ -1,3 +1,5 @@
+import { Minimatch } from 'minimatch';
+
 /**
  * The paths that are inputs of a workspace's `transit` task, as Turbo
  * resolves them from the root turbo.json and the workspace's own turbo.json.
@@ -8,9 +10,9 @@
 export type TransitInputs = Readonly<{
   /** `$TURBO_DEFAULT$`: every file Git tracks in the workspace, which includes every path a diff names. */
   tracked: boolean;
-  include: readonly RegExp[];
+  include: readonly Minimatch[];
   /** `!` patterns, which remove matching paths whatever includes them. */
-  exclude: readonly RegExp[];
+  exclude: readonly Minimatch[];
 }>;
 
 const defaultInputs = '$TURBO_DEFAULT$';
@@ -43,8 +45,8 @@ export function workspaceTransitInputs(
 
 /** Whether a path, relative to the workspace directory, is one of the inputs. */
 export function isTransitInput(inputs: TransitInputs, relativePath: string): boolean {
-  return (inputs.tracked || inputs.include.some((glob) => glob.test(relativePath)))
-    && !inputs.exclude.some((glob) => glob.test(relativePath));
+  return (inputs.tracked || inputs.include.some((glob) => glob.match(relativePath)))
+    && !inputs.exclude.some((glob) => glob.match(relativePath));
 }
 
 function transitInputList(text: string, source: string): readonly string[] | undefined {
@@ -57,21 +59,10 @@ function transitInputList(text: string, source: string): readonly string[] | und
   return inputs;
 }
 
-/**
- * Turbo's glob semantics for the syntax transit inputs use: `*` matches
- * within one path segment and `**` any number of whole segments, and neither
- * treats a leading dot specially. Anything else, such as `$TURBO_ROOT$`
- * inputs outside the workspace, is rejected rather than misread.
- */
-function turboGlob(pattern: string, source: string): RegExp {
-  const segments = pattern.split('/');
-  if (/[$?[\]{}\\]/u.test(pattern) || segments.some((segment) => segment.includes('**') && segment !== '**')) {
-    throw new Error(`${source}: the change-surface report models only * and ** in transit inputs, not ${pattern}.`);
+/** Turbo includes dotfiles and handles exclusions separately from matching. */
+function turboGlob(pattern: string, source: string): Minimatch {
+  if (pattern.startsWith('$TURBO_ROOT$/')) {
+    throw new RangeError(`${source}: the change-surface report requires workspace-relative transit inputs, got ${pattern}.`);
   }
-  const body = segments.map((segment, index) => {
-    const last = index === segments.length - 1;
-    if (segment === '**') return last ? '.*' : '(?:[^/]*/)*';
-    return segment.split('*').map((literal) => literal.replace(/[.+^()|]/gu, '\\$&')).join('[^/]*') + (last ? '' : '/');
-  });
-  return new RegExp(`^${body.join('')}$`, 'u');
+  return new Minimatch(pattern, { dot: true, nonegate: true, nocomment: true, noext: true });
 }

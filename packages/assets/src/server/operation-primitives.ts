@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
 import { isExpectedRejection, markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WorkshopImageError,
@@ -75,9 +76,7 @@ export async function runCommittedImageMutation<Transaction, Result>(
   );
 }
 
-export type WorkshopImageTransactionRunner<Transaction> = <Result>(
-  operation: (transaction: Transaction) => Promise<Result>,
-) => Promise<Result>;
+export type WorkshopImageTransactionRunner<Transaction> = WorkshopTransactionRunner<Transaction>;
 
 export type WorkshopImageClock = () => Date;
 export type WorkshopImageIdGenerator = () => string;

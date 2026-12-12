@@ -1,4 +1,5 @@
 import { registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
+import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
@@ -92,17 +93,6 @@ export const MAX_REGISTRY_SEARCH_QUERY_CHARS = 256;
 export const MAX_REGISTRY_CURSOR_CHARS = 1_024;
 export const MAX_PUBLIC_RELEASE_ASSET_ITEMS = 100;
 export const MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS = 50;
-/**
- * UTF-8 byte budget of a README Markdown preview rendered by `SafeReadme`: the
- * public release preview and Review's submission preview. Public previews of
- * published releases have used 64 KiB since launch; less would cut them.
- */
-export const MAX_README_PREVIEW_BYTES = 64 * 1024;
-/**
- * Node budget of the parsed tree of untrusted Markdown that `SafeMarkdown`
- * renders; README previews are cut at whole blocks within it.
- */
-export const MAX_SAFE_MARKDOWN_AST_NODES = 2_000;
 
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/u;
 const REGISTRY_SEARCH_WHITESPACE_PATTERN = /\s+/gu;
@@ -139,29 +129,20 @@ const addDescendingVersionIssues = <Value>(
   });
 };
 
-function compareIsoInstants(left: string, right: string): number {
-  const leftMilliseconds = Date.parse(left);
-  const rightMilliseconds = Date.parse(right);
-  if (leftMilliseconds !== rightMilliseconds) {
-    return leftMilliseconds < rightMilliseconds ? -1 : 1;
-  }
+export function isoInstantSortKey(value: string) {
+  return {
+    milliseconds: Date.parse(value),
+    fraction: (value.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/u)?.[1].slice(3) ?? '').replace(/0+$/u, ''),
+  };
+}
 
-  // Date truncates ISO fractions to milliseconds. Preserve PostgreSQL's
-  // microsecond precision so cursor ordering remains exact for releases that
-  // land inside the same millisecond.
-  const fraction = (value: string) => (
-    value.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/u)?.[1].slice(3) ?? ''
-  );
-  const leftFraction = fraction(left);
-  const rightFraction = fraction(right);
-  const width = Math.max(leftFraction.length, rightFraction.length);
-  const normalizedLeft = leftFraction.padEnd(width, '0');
-  const normalizedRight = rightFraction.padEnd(width, '0');
-  return normalizedLeft < normalizedRight
-    ? -1
-    : normalizedLeft > normalizedRight
-      ? 1
-      : 0;
+export function compareIsoInstantKeys(left: ReturnType<typeof isoInstantSortKey>, right: ReturnType<typeof isoInstantSortKey>): number {
+  if (left.milliseconds !== right.milliseconds) return left.milliseconds < right.milliseconds ? -1 : 1;
+  return left.fraction < right.fraction ? -1 : Number(left.fraction > right.fraction);
+}
+
+export function compareIsoInstants(left: string, right: string): number {
+  return compareIsoInstantKeys(isoInstantSortKey(left), isoInstantSortKey(right));
 }
 
 const validatePackageType = (

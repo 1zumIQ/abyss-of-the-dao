@@ -40,9 +40,38 @@ type ReportedErrorGlobal = typeof globalThis & {
   [reportedErrorLevelsSymbol]?: WeakMap<object, number>;
 };
 
+const PROJECTED_LABEL = /^[A-Za-z0-9_.:-]{1,128}$/u;
+
+function ownLabel(error: object, key: string): string | undefined {
+  try {
+    const value: unknown = Object.getOwnPropertyDescriptor(error, key)?.value;
+    return typeof value === 'string' && PROJECTED_LABEL.test(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The projection of a failure its owner did not project. A tagged error (an
+ * Effect `Data.TaggedError` with a `_tag`) is specific by construction, so
+ * its tag, `reason` and `code` are the projection; any other value stays the
+ * generic `UnknownFailure`, whose events group by their exception.
+ */
 export function projectWorkshopError(
-  _error: unknown,
+  error: unknown,
 ): SanitizedWorkshopError {
+  if (typeof error === 'object' && error !== null) {
+    const kind = ownLabel(error, '_tag');
+    if (kind !== undefined) {
+      const reason = ownLabel(error, 'reason');
+      const code = ownLabel(error, 'code');
+      return Object.freeze({
+        kind,
+        ...(reason === undefined ? {} : { reason }),
+        ...(code === undefined ? {} : { code }),
+      });
+    }
+  }
   return Object.freeze({ kind: 'UnknownFailure' });
 }
 
@@ -101,7 +130,7 @@ export function createWorkshopFailureId(): string {
   }
 }
 
-function correlationField<Key extends 'executionId' | 'workItemId' | 'attempt'>(
+function correlationField<Key extends 'executionId' | 'workItemId' | 'attempt' | 'endpoint' | 'renderDigest' | 'stage'>(
   key: Key,
   value: unknown,
 ): Partial<Record<Key, SanitizedWorkshopFailure[Key]>> {
@@ -143,6 +172,9 @@ export function createSanitizedWorkshopFailure(
       ...correlationField('executionId', context.executionId),
       ...correlationField('workItemId', context.workItemId),
       ...correlationField('attempt', context.attempt),
+      ...correlationField('endpoint', context.endpoint?.split('?', 1)[0]),
+      ...correlationField('renderDigest', context.renderDigest),
+      ...correlationField('stage', context.stage),
       ...(context.retryable === undefined ? {} : { retryable: context.retryable }),
       ...(context.outcome === undefined ? {} : { outcome: context.outcome }),
       error: context.errorProjection === undefined
@@ -184,6 +216,40 @@ export function markWorkshopErrorReported(
     return false;
   } catch {
     return false;
+  }
+}
+
+const reportedFailureIdsSymbol = Symbol.for('daoyuan.workshop.reported-failure-ids');
+
+type ReportedFailureIdGlobal = typeof globalThis & {
+  [reportedFailureIdsSymbol]?: WeakMap<object, string>;
+};
+
+function reportedFailureIds(): WeakMap<object, string> {
+  const scope = globalThis as ReportedFailureIdGlobal;
+  return scope[reportedFailureIdsSymbol] ??= new WeakMap<object, string>();
+}
+
+/** Remembers the record an error was logged under, for responses mapped from it later. */
+export function rememberWorkshopFailureId(error: unknown, failureId: string): void {
+  if (typeof error !== 'object' || error === null) return;
+  try {
+    reportedFailureIds().set(error, failureId);
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Remembering the record ID only lets a later mapped response reuse it; when the WeakMap refuses the key, that response gets its own record instead.
+  } catch {}
+}
+
+/**
+ * The failure ID an error was already logged under in this isolate. A response
+ * mapped from an error an inner owner reported carries that record's ID instead
+ * of none, so the ID a user sees always resolves to a record.
+ */
+export function recordedWorkshopFailureId(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) return null;
+  try {
+    return reportedFailureIds().get(error) ?? null;
+  } catch {
+    return null;
   }
 }
 

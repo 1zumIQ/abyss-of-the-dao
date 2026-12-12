@@ -1,4 +1,5 @@
 'use client';
+import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { messages } from './messages';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 
@@ -249,36 +250,30 @@ export function ApplauseControl({
   const quotaInspectionRef = useRef(false);
   const longPressActiveRef = useRef(false);
   const longPressSettlingRef = useRef(false);
-  const closeTimerRef = useRef<number | undefined>(undefined);
-  const exitTimerRef = useRef<number | undefined>(undefined);
-  const announcementTimerRef = useRef<number | undefined>(undefined);
+  const closeTimer = useTimerSlot();
+  const exitTimer = useTimerSlot();
+  const announcementTimer = useTimerSlot();
   const [open, setOpen] = useState(false);
   const [rendered, setRendered] = useState(false);
   const [longPressSettling, setLongPressSettling] = useState(false);
   const [transition, setTransition] = useState<ApplauseCountTransition>(() => staticTransition(display, 0));
 
   const clearCloseTimer = useCallback(() => {
-    if (closeTimerRef.current === undefined) return;
-    window.clearTimeout(closeTimerRef.current);
-    closeTimerRef.current = undefined;
-  }, []);
+    closeTimer.clear();
+  }, [closeTimer]);
 
   const clearExitTimer = useCallback(() => {
-    if (exitTimerRef.current === undefined) return;
-    window.clearTimeout(exitTimerRef.current);
-    exitTimerRef.current = undefined;
-  }, []);
+    exitTimer.clear();
+  }, [exitTimer]);
 
   const beginFeedbackExit = useCallback(() => {
-    clearExitTimer();
     openRef.current = false;
     quotaInspectionRef.current = false;
     setOpen(false);
-    exitTimerRef.current = window.setTimeout(() => {
-      exitTimerRef.current = undefined;
+    exitTimer.arm(FEEDBACK_EXIT_MS, () => {
       setRendered(false);
-    }, FEEDBACK_EXIT_MS);
-  }, [clearExitTimer]);
+    });
+  }, [exitTimer]);
 
   const closeFeedback = useCallback(() => {
     if (!openRef.current) return;
@@ -297,26 +292,18 @@ export function ApplauseControl({
   }, [clearCloseTimer, clearExitTimer, rendered]);
 
   const scheduleClose = useCallback(() => {
-    clearCloseTimer();
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = undefined;
-      beginFeedbackExit();
-    }, FEEDBACK_AUTO_CLOSE_MS);
-  }, [beginFeedbackExit, clearCloseTimer]);
+    closeTimer.arm(FEEDBACK_AUTO_CLOSE_MS, beginFeedbackExit);
+  }, [beginFeedbackExit, closeTimer]);
 
   const scheduleAnnouncement = useCallback((
     nextDisplay: ApplauseDisplayValue,
     nextQuota = quotaRef.current,
   ) => {
     if (!announceFeedback) return;
-    if (announcementTimerRef.current !== undefined) {
-      window.clearTimeout(announcementTimerRef.current);
-    }
-    announcementTimerRef.current = window.setTimeout(() => {
-      announcementTimerRef.current = undefined;
+    announcementTimer.arm(ANNOUNCEMENT_DEBOUNCE_MS, () => {
       announceApplauseFeedback(formatApplauseAnnouncement(nextDisplay, nextQuota, locale));
-    }, ANNOUNCEMENT_DEBOUNCE_MS);
-  }, [announceFeedback, locale]);
+    });
+  }, [announceFeedback, announcementTimer, locale]);
 
   useLayoutEffect(() => {
     if (characterIdRef.current !== character.id) {
@@ -327,10 +314,7 @@ export function ApplauseControl({
       quotaInspectionRef.current = false;
       clearCloseTimer();
       clearExitTimer();
-      if (announcementTimerRef.current !== undefined) {
-        window.clearTimeout(announcementTimerRef.current);
-        announcementTimerRef.current = undefined;
-      }
+      announcementTimer.clear();
       setOpen(false);
       setRendered(false);
       longPressActiveRef.current = false;
@@ -498,13 +482,6 @@ export function ApplauseControl({
     };
   }, [closeFeedbackImmediately, ownerId]);
 
-  useEffect(() => () => {
-    clearCloseTimer();
-    clearExitTimer();
-    if (announcementTimerRef.current !== undefined) {
-      window.clearTimeout(announcementTimerRef.current);
-    }
-  }, [clearCloseTimer, clearExitTimer]);
 
   useEffect(() => {
     onStateChange?.({

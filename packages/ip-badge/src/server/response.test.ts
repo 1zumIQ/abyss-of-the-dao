@@ -109,10 +109,13 @@ describe('IP badge response', () => {
     expect(line).not.toContain('not-an-address');
     expect(JSON.parse(line)).toEqual({
       event: 'check_ip_detection_failure',
+      app: 'check-ip',
       operation: 'resolve_client_network',
       provider: 'cloudflare',
       sources: { 'cf-connecting-ipv6': 'missing', 'cf-connecting-ip': 'invalid', 'x-real-ip': 'missing' },
       rayId: '0123456789abcdef-NRT',
+      failureId: response.headers.get('X-DaoYuan-Failure-Id'),
     });
+    expect(response.headers.get('X-DaoYuan-Failure-Id')).toMatch(/^[0-9a-f-]{36}$/u);
   });
 });

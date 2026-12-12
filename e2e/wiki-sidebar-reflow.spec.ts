@@ -35,8 +35,7 @@ for (const [catalog, path, emptyTitle, contentName] of [
   test(`empty ${catalog} results fill the desktop content area`, async ({ page }) => {
     await page.goto(`${path}?q=zz-no-matching-entry-zz`);
     const emptyState = page.getByRole('status', { name: emptyTitle });
-    // A development server compiles a version's search index on first use.
-    await expect(emptyState).toBeVisible({ timeout: 30_000 });
+    await expect(emptyState).toBeVisible();
     const sidebar = contentName === null
       ? page.getByRole('region', { name: gallery('characterFilters') })
       : page.getByRole('complementary').filter({ has: page.getByRole('searchbox') });
@@ -81,12 +80,16 @@ test('Tab skips a filter group while it fades out', async ({ page }) => {
   const panel = page.locator(`id=${await toggle.getAttribute('aria-controls')}`);
   await toggle.press('Tab');
   expect(await panel.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  // Pause the exit in the commit that starts it. `animationstart` arrives a
+  // frame later, and on a loaded machine the short fade can end before then.
   await panel.evaluate((element) => {
-    element.addEventListener('animationstart', function pauseExit(event) {
-      if (event.target !== element) return;
-      element.removeEventListener('animationstart', pauseExit);
-      for (const animation of element.getAnimations()) animation.pause();
+    const observer = new MutationObserver(() => {
+      const animations = element.getAnimations();
+      if (animations.length === 0) return;
+      observer.disconnect();
+      for (const animation of animations) animation.pause();
     });
+    observer.observe(element, { attributeFilter: ['class'] });
   });
   await toggle.press('Enter');
   await expect.poll(() => panel.evaluate((element) => (
@@ -146,6 +149,9 @@ test('Wiki uses the same delayed live reflow without losing visible characters',
 
 for (const top of [0, 1800]) {
   test(`Wiki accepts every rapid click at scroll ${top} and releases the scroll guard`, async ({ page }) => {
+    // Thirteen clicks at 4x slowdown against the development server took 35–49 s
+    // on a 4-core cloud VM.
+    test.setTimeout(90_000);
     const toggle = await openGallery(page);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });

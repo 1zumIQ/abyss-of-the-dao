@@ -97,46 +97,22 @@ describe('Workshop publication HTTP contracts', () => {
     })).toEqual(failed);
   });
 
-  it('enforces terminal release identity and retry state invariants', () => {
+  it.each([
+    ['a retryable running publication', { status: 'running', canRetry: true }],
+    ['a succeeded publication without a release', { status: 'succeeded', canRetry: false, releaseId: null }],
+    ['a retryable succeeded publication', { status: 'succeeded', canRetry: true, releaseId: ids.attempt }],
+    ['duplicate attempt summaries', {
+      attemptCount: 2,
+      attempts: [pendingStatus().data.attempts[0], pendingStatus().data.attempts[0]],
+    }],
+  ] as const)('rejects %s', (_name, data) => {
     expect(workshopPublicationStatusResponseSchemaV1.safeParse({
       ...pendingStatus(),
-      data: {
-        ...pendingStatus().data,
-        status: 'running',
-        canRetry: true,
-      },
+      data: { ...pendingStatus().data, ...data },
     }).success).toBe(false);
-    expect(workshopPublicationStatusResponseSchemaV1.safeParse({
-      ...pendingStatus(),
-      data: {
-        ...pendingStatus().data,
-        status: 'succeeded',
-        canRetry: false,
-        releaseId: null,
-      },
-    }).success).toBe(false);
-    expect(workshopPublicationStatusResponseSchemaV1.safeParse({
-      ...pendingStatus(),
-      data: {
-        ...pendingStatus().data,
-        status: 'succeeded',
-        canRetry: true,
-        releaseId: ids.attempt,
-      },
-    }).success).toBe(false);
-
   });
 
-  it('requires canonical unique attempt summaries and rejects future envelopes', () => {
-    const duplicateAttempt = pendingStatus().data.attempts[0];
-    expect(workshopPublicationStatusResponseSchemaV1.safeParse({
-      ...pendingStatus(),
-      data: {
-        ...pendingStatus().data,
-        attemptCount: 2,
-        attempts: [duplicateAttempt, duplicateAttempt],
-      },
-    }).success).toBe(false);
+  it('rejects a future status envelope', () => {
     expect(workshopPublicationStatusResponseSchemaV1.safeParse({
       ...pendingStatus(),
       schemaVersion: 99,

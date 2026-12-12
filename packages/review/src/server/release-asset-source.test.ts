@@ -154,19 +154,20 @@ describe('inherited PackageRelease review asset source', () => {
     });
   });
 
-  it('fails closed when the stored pathname is not the layout of the frozen profile', () => {
-    // A release-keyed release never names the shared key, and the reverse.
-    expect(project({}, 2)).toBeNull();
-    expect(project({}, 1, sharedPersisted)).toBeNull();
-    // Another package's shared key is never this release's image.
-    const otherPathname = buildPackageImageBlobPathname({
-      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37899',
-      sha256: frozen.sha256,
-    });
-    expect(project({
-      pathname: otherPathname,
-      url: `${publicOrigin}/${otherPathname}`,
-      downloadUrl: `${publicOrigin}/${otherPathname}?download=1`,
-    }, 2, sharedPersisted)).toBeNull();
+  const otherPackagePathname = buildPackageImageBlobPathname({
+    packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37899',
+    sha256: frozen.sha256,
+  });
+
+  it.each([
+    ['a release-keyed pathname under the shared layout', {}, 2, persisted],
+    ['a shared pathname under the release-keyed layout', {}, 1, sharedPersisted],
+    ["another package's shared pathname", {
+      pathname: otherPackagePathname,
+      url: `${publicOrigin}/${otherPackagePathname}`,
+      downloadUrl: `${publicOrigin}/${otherPackagePathname}?download=1`,
+    }, 2, sharedPersisted],
+  ] as const)('fails closed on %s', (_case, overrides, pathnameVersion, base) => {
+    expect(project(overrides, pathnameVersion, base)).toBeNull();
   });
 });

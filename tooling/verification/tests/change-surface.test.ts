@@ -6,12 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { classifyFile } from '../change-surface/classify';
 import {
   changedFilesBetween,
+  changedPathsSince,
   commitsBroughtIn,
   commitsInRange,
   commitsInWindow,
   firstParentMerges,
   listFiles,
   readFiles,
+  verificationCheckout,
 } from '../change-surface/git';
 import {
   buildWorkspaceGraph,
@@ -52,6 +54,7 @@ describe('change surface classification', () => {
     ['packages/notifications/vitest.config.ts', 'configuration', undefined],
     ['apps/workshop/vitest.workers.config.ts', 'configuration', undefined],
     ['apps/workshop/wrangler.jsonc', 'configuration', undefined],
+    ['packages/config/tsconfig/cloudflare-runtime.d.ts', 'configuration', undefined],
     ['.github/workflows/check.yml', 'configuration', undefined],
     ['tooling/verification/module-boundaries/config.ts', 'registration', undefined],
     ['apps/workshop/module-boundaries.ts', 'registration', undefined],
@@ -188,7 +191,7 @@ const withoutStylesheets = [...rootInputs, '!src/**/*.css'];
 const transitConfig = (inputs: readonly string[]) => JSON.stringify({ tasks: { transit: { dependsOn: ['^transit'], inputs } } });
 /** Schema extends the root's inputs, as Config does; Domain replaces them. */
 const turboConfigs: Readonly<Record<string, string>> = {
-  'packages/schema': transitConfig(['$TURBO_EXTENDS$', '!testing/browser-fixture.ts']),
+  'packages/schema': transitConfig(['$TURBO_EXTENDS$', '!testing/{browser-fixture,playwright}.ts']),
   'packages/domain': transitConfig(['src/**', '!**/*.test.*']),
 };
 const treeFiles = [
@@ -276,6 +279,7 @@ describe('change surface invalidation', () => {
     ['packages/schema/turbo.json', false], // packages/ui/turbo.json
     ['packages/schema/testing/vitest-setup.ts', true], // packages/config/testing/vitest-setup.ts
     ['packages/schema/testing/browser-fixture.ts', false], // packages/config/testing/text-contrast.ts
+    ['packages/schema/testing/playwright.ts', false],
     ['packages/schema/src/.cache/codec.test.ts', false], // an untracked packages/schema/src/.probe-dir/x.test.ts
     ['packages/schema/src/module-boundaries.ts', true],
     ['packages/schema/tests/codec.ts', false],
@@ -306,13 +310,10 @@ describe('change surface invalidation', () => {
     expect(reached('packages/ui/package.json')).toEqual(['apps/wiki', 'packages/ui']);
   });
 
-  it.each([
-    ['$TURBO_ROOT$/packages/config/testing/**', '$TURBO_ROOT$/packages/config/testing/**'],
-    ['!.github/*.{yml,yaml}', '.github/*.{yml,yaml}'],
-    ['!src/**.css', 'src/**.css'],
-  ])('rejects a transit input it would misread: %s', (input, pattern) => {
-    expect(() => graphOf(undefined, { workspaceTurbo: { 'packages/ui': transitConfig(['$TURBO_DEFAULT$', input]) } }))
-      .toThrow(`packages/ui/turbo.json: the change-surface report models only * and ** in transit inputs, not ${pattern}.`);
+  it('rejects a transit input outside the workspace the report models', () => {
+    expect(() => graphOf(undefined, { workspaceTurbo: {
+      'packages/ui': transitConfig(['$TURBO_DEFAULT$', '$TURBO_ROOT$/packages/config/testing/**']),
+    } })).toThrow(RangeError);
   });
 
   it('rejects transit inputs that are not a list of strings', () => {
@@ -445,6 +446,23 @@ describe('change surface replay', () => {
 });
 
 describe('change surface history', () => {
+  it('compares a PR merge with its actual first parent when the event base is stale', () => {
+    usingRepository((repository, commit, git) => {
+      const original = commit({ README: 'initial' }, '2026-07-01T12:00:00Z');
+      git(['checkout', '-qb', 'feature']);
+      const head = commit({ 'packages/ui/change.ts': 'feature' }, '2026-07-02T12:00:00Z');
+      git(['checkout', '-q', 'main']);
+      const base = commit({ 'packages/database/trunk.sql': 'base' }, '2026-07-03T12:00:00Z');
+      const merge = git(['merge', '--no-edit', 'feature']);
+      const event = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_SHA: merge, PR_HEAD: head, PR_BASE: original };
+      const checkout = verificationCheckout(repository, event);
+      expect(checkout).toEqual({ revision: merge, base });
+      expect(changedPathsSince(repository, checkout.base!)).toEqual(['packages/ui/change.ts']);
+      expect(() => verificationCheckout(repository, { ...event, PR_HEAD: original })).toThrow();
+      expect(() => verificationCheckout(repository, { ...event, GITHUB_SHA: head })).toThrow();
+    });
+  });
+
   it('reads changed files and detects entry map changes in package manifests', () => {
     usingRepository((repository, commit) => {
       const base = commit({

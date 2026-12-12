@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
+import { expectPrivateNoStore } from '@/app/workshop/api/_lib/__tests__/handler-http';
+
 import { createWorkshopAdministrationNavigationHttpHandlers } from './handlers';
 
 const environment = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' };
@@ -20,7 +22,7 @@ describe('administration navigation GET', () => {
     const response = await handlers.getNavigation(new Request(url));
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expectPrivateNoStore(response);
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: view });
     expect(readNavigation).toHaveBeenCalledWith(expect.any(Request), environment);
   });

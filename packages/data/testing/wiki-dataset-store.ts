@@ -97,3 +97,14 @@ export function listProducedWikiDatasets(
     manifest: manifestRevision,
   }));
 }
+
+/** Stores one canonical JSON value under its content-derived key and returns its revision. */
+export function putCanonicalWikiDatasetValue(
+  store: MemoryWikiDatasetStore,
+  key: (revision: string) => string,
+  value: unknown,
+): string {
+  const { canonicalJson, sha256 } = canonicalJsonIdentity(value);
+  store.values.set(key(sha256), canonicalJson);
+  return sha256;
+}

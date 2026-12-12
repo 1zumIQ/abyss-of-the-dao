@@ -1,5 +1,8 @@
 import type { WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
-import { describe, expect, it, vi } from 'vitest';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopTavernBridgeActionError } from '@daoyuan/previewer/workshop/client/errors';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
@@ -11,9 +14,18 @@ import type {
 
 import { createWorkshopTavernMaintenanceStore } from './maintenance-store';
 
-vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
-  reportWorkshopClientFailure: vi.fn(() => 'failure_0123456789'),
-}));
+/** The consented remote destination; it captures nothing until a test says so. */
+let reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>('not-captured');
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>('not-captured');
+  setWorkshopClientRemoteReporter(reporter);
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+const FAILURE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 function inspection(inspectionId = 'inspection_0123456789'): WorkshopTavernInstallationInspectionV1 {
   return {
@@ -35,6 +47,7 @@ function createBridge() {
   };
   const listeners = new Set<() => void>();
   const terminals = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
+  const cancellations = new Set<() => void>();
   const bridge = {
     getSnapshot: () => state,
     subscribe: (listener: () => void) => {
@@ -44,6 +57,10 @@ function createBridge() {
     subscribeMutationTerminals: (listener: (terminal: WorkshopTavernMutationTerminal) => void) => {
       terminals.add(listener);
       return () => terminals.delete(listener);
+    },
+    subscribeCancellations: (listener: () => void) => {
+      cancellations.add(listener);
+      return () => cancellations.delete(listener);
     },
     inspectInstallations: vi.fn(async () => inspection()),
     prepareMaintenance: vi.fn(async (inspectionId: string) => ({
@@ -62,6 +79,9 @@ function createBridge() {
   return {
     bridge: bridge as unknown as WorkshopTavernBridgeClient,
     fake: bridge,
+    cancel() {
+      for (const listener of cancellations) listener();
+    },
     publish(next: WorkshopTavernBridgeState) {
       state = next;
       for (const listener of listeners) listener();
@@ -116,8 +136,72 @@ describe('Workshop Tavern maintenance store', () => {
     expect(store.getSnapshot().inspection).toBeNull();
   });
 
+  const repair = { kind: 'repair', keepHandle: 'record_0123456789' } as const;
+  const repairs = [{ op: 'bind', handle: repair.keepHandle }] as const;
+
+  it.each(['inspect', 'prepare-maintenance'] as const)('clears a previous %s failure on cancellation', async (action) => {
+    const { bridge, fake, cancel } = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    const error = new WorkshopTavernBridgeActionError('stale', false);
+    if (action === 'inspect') {
+      fake.inspectInstallations.mockRejectedValueOnce(error);
+      await store.inspect();
+    } else {
+      await store.inspect();
+      fake.prepareMaintenance.mockRejectedValueOnce(error);
+      await store.prepare(repair, repairs);
+    }
+    expect(store.getSnapshot().failure?.action).toBe(action);
+
+    cancel();
+
+    expect(store.getSnapshot()).toMatchObject({ inspection: null, failure: null });
+  });
+
+  it('drops a prepared repair and its inspection when the host accepts a cancel', async () => {
+    const { bridge, cancel } = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    await store.prepare(repair, repairs);
+
+    cancel();
+
+    expect(store.getSnapshot()).toMatchObject({ operation: { status: 'idle' }, inspection: null });
+  });
+
+  it.each(['inspect', 'prepare'] as const)('ignores a late %s result after cancellation', async (action) => {
+    const { bridge, cancel } = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    const pending = action === 'inspect' ? store.inspect() : store.prepare(repair, repairs);
+
+    cancel();
+    expect(store.getSnapshot()).toMatchObject({ operation: { status: 'idle' }, inspection: null });
+    await pending;
+    expect(store.getSnapshot()).toMatchObject({ operation: { status: 'idle' }, inspection: null });
+  });
+
+  it('keeps an applying repair until its verifying inspection arrives despite cancellation', async () => {
+    const { bridge, cancel } = createBridge();
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    await store.prepare(repair, repairs);
+    const applying = store.apply();
+
+    cancel();
+    expect(store.getSnapshot().operation.status).toBe('applying');
+    await applying;
+    expect(store.getSnapshot()).toMatchObject({
+      completed: repair, inspection: { inspectionId: 'inspection_after_0123456789' },
+    });
+  });
+
   it('records a reportable failure with its diagnostic and drops handles after a failed repair', async () => {
-    const { bridge, fake } = createBridge();
+    const { bridge, fake, cancel } = createBridge();
     fake.applyMaintenance.mockRejectedValueOnce(new WorkshopTavernBridgeActionError('partial-apply', true, {
       stage: 'apply-write',
     }, 'action_0123456789', null));
@@ -137,11 +221,13 @@ describe('Workshop Tavern maintenance store', () => {
       action: 'apply-maintenance',
       diagnostic: {
         code: 'partial-apply',
-        failureId: 'failure_0123456789',
+        failureId: expect.stringMatching(FAILURE_ID),
         operation: 'tavern_apply_maintenance',
         outcome: 'possibly-partial',
       },
     });
+    cancel();
+    expect(store.getSnapshot().failure).toEqual(failure);
   });
 
   it('copies the comparison that refused a repair, its write and the Scripts release', async () => {
@@ -167,10 +253,42 @@ describe('Workshop Tavern maintenance store', () => {
     await store.apply();
 
     const report = formatWorkshopLocalPreviewFailureDetails([store.getSnapshot().failure!.diagnostic]);
-    expect(report).toContain('Error code：stale');
-    expect(report).toContain('Reason：conflict-target-changed');
+    expect(report).toContain('Code: stale');
+    expect(report).toContain('Reason: conflict-target-changed');
     expect(report).toContain('Tavern write 1: worldbook-deletion conflict-not-applied (2 ms)');
     expect(report).toContain('Tavern Scripts release: release-1');
+  });
+
+  async function failedRepair(error: Error) {
+    const { bridge, fake } = createBridge();
+    fake.applyMaintenance.mockRejectedValueOnce(error);
+    const store = createWorkshopTavernMaintenanceStore(bridge);
+    store.activate();
+    await store.inspect();
+    await store.prepare(repair, repairs);
+    await store.apply();
+    return store.getSnapshot().failure!.diagnostic;
+  }
+
+  it('sends a reported failure on request under the diagnostic ID its copied report shows', async () => {
+    const diagnostic = await failedRepair(new WorkshopTavernBridgeActionError('write-failed', false, {
+      stage: 'apply-write', field: 'worldbook',
+    }, 'action_0123456789'));
+    reporter.settleAs('accepted');
+
+    await expect(diagnostic.upload?.()).resolves.toBe('sent');
+
+    expect(formatWorkshopLocalPreviewFailureDetails([diagnostic])).toContain(`Diagnostic ID: ${diagnostic.failureId}`);
+    expect(reporter.reports.at(-1)?.failure).toMatchObject({
+      failureId: diagnostic.failureId, subsystem: 'session', operation: 'tavern_apply_maintenance',
+    });
+  });
+
+  it('offers no send for a failure it does not report', async () => {
+    const diagnostic = await failedRepair(new WorkshopTavernBridgeActionError('stale', false));
+
+    expect(diagnostic).toMatchObject({ failureId: null, upload: null });
+    expect(reporter.reports).toHaveLength(0);
   });
 
   it('forgets a prepared repair locally without contacting the host', async () => {

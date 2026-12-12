@@ -17,13 +17,8 @@ export function installNeverFiringIntersectionObserver(): void {
     readonly rootMargin = '0px';
     readonly thresholds: readonly number[] = [];
 
-    constructor(
-      callback: IntersectionObserverCallback,
-      _options?: IntersectionObserverInit,
-    ) {
-      void callback;
-    }
-
+    // The observer never reports, so it keeps neither its callback nor its
+    // options and needs no constructor of its own.
     observe(): void {}
     unobserve(): void {}
     disconnect(): void {}

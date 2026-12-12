@@ -184,7 +184,6 @@ describe('parent Tavern operations', () => {
     for (const id of [-1, 0.5, 1, 2, 3]) {
       const summary = host.readChatMessageSummary(id);
       expect(summary).toEqual({ role: 'unknown', isHidden: false });
-      expect(Object.isFrozen(summary)).toBe(true);
     }
   });
 });

@@ -77,6 +77,7 @@ import {
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
 } from '@daoyuan/domain/registry/snapshot-limits';
 import {
+  authenticateRegistryVersionedCanonicalWireBytes,
   identifyRegistryCanonicalJson,
   UnsupportedRegistryWireSchemaVersionError,
   type RegistryCanonicalIdentity,
@@ -374,7 +375,6 @@ export const registryIndexWireSchemaV3 = createRegistryLosslessCanonicalWireSche
 );
 export type RegistryAvailablePackageV3 = z.infer<typeof registryAvailablePackageSchemaV3>;
 export type RegistryPackageV3 = z.infer<typeof registryPackageSchemaV3>;
-type RegistryIndexWireV3 = z.infer<typeof registryIndexWireSchemaV3>;
 
 /**
  * Current release counts: one `<kind>Entries` count per current kind, and the
@@ -485,7 +485,6 @@ export const registryIndexWireSchemaV2 = createRegistryLosslessCanonicalWireSche
 export type RegistryAvailablePackageReleaseV2 = z.infer<typeof registryAvailablePackageReleaseSchemaV2>;
 export type RegistryAvailablePackageV2 = z.infer<typeof registryAvailablePackageSchemaV2>;
 type RegistryPackageV2 = z.infer<typeof registryPackageSchemaV2>;
-type RegistryIndexWireV2 = z.infer<typeof registryIndexWireSchemaV2>;
 export function normalizeRegistryPackageV1(pkg: RegistryPackageV1): RegistryPackageV2 {
   return pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map(release => ({ ...release, counts: {...release.counts, openingPresets: 0} })) };
 }
@@ -856,44 +855,60 @@ const registryIndexCompactSchemaV6 = registryIndexCompactSchemaV5.extend({
   packages: z.array(registryPackageCompactSchemaV6).max(REGISTRY_INDEX_MAX_PACKAGES),
 });
 
-function expandRegistryIndexV6(index: z.infer<typeof registryIndexCompactSchemaV6>): RegistryIndexCurrentObject {
-  const expanded = expandRegistryIndexV5({
-    ...index,
-    schemaVersion: 5,
-    packages: index.packages.map((pkg) => (pkg.availability === 'withdrawn' ? pkg : {
-      ...pkg,
-      releases: pkg.releases.map((release) => {
-        if (!release.thumbnail) return release;
-        const { pathnameVersion: ignoredPathnameVersion, ...thumbnail } = release.thumbnail;
-        void ignoredPathnameVersion;
-        return { ...release, thumbnail };
-      }),
-    })),
-  });
+type CompactRegistryIndex = z.infer<typeof registryIndexCompactSchemaV6>
+  | z.infer<typeof registryIndexCompactSchemaV5> | z.infer<typeof registryIndexCompactSchemaV4>;
+
+const emptyEntryCounts = currentEntryCounts({});
+
+function expandRegistryIndexV6(index: CompactRegistryIndex): RegistryIndexCurrentObject {
   return {
-    ...expanded,
     schemaVersion: RegistryIndexSchemaVersion,
-    packages: expanded.packages.map((pkg, packageIndex) => {
-      const compact = index.packages[packageIndex]!;
-      if (pkg.availability === 'withdrawn' || compact.availability === 'withdrawn') return pkg;
-      return {
-        ...pkg,
-        releases: pkg.releases.map((release, releaseIndex) => {
-          const thumbnail = compact.releases[releaseIndex]!.thumbnail;
-          return release.thumbnail === null || thumbnail?.pathnameVersion !== 2 ? release : {
-            ...release,
-            thumbnail: {
-              ...release.thumbnail,
-              pathname: buildWorkshopDymodReleaseAssetPathnameV2({
-                packageRecordId: compact.packageRecordId,
-                sha256: release.thumbnail.sha256,
-              }),
-            },
-          };
-        }),
-      };
+    openingDirectory: { ...index.openingDirectory, pathname: registryOpeningDirectoryPathnameV1(index.openingDirectory.sha256) },
+    cardManifests: index.cardManifests.map(expandRegistryCardManifest),
+    packages: index.packages.map((pkg): RegistryPackageV6 => {
+      if (pkg.availability === 'withdrawn') {
+        return { ...pkg, releases: pkg.releases.map(release => ({
+          ...release, dependencies: release.dependencies ?? {}, conflicts: release.conflicts ?? {},
+        })) };
+      }
+      const releases = pkg.releases.map((release): RegistryAvailablePackageReleaseV6 => {
+        const dependencies = release.dependencies ?? {};
+        const conflicts = release.conflicts ?? {};
+        const thumbnail = release.thumbnail;
+        const releaseDirectory = `packages/${pkg.packageRecordId}/releases/${release.version}`;
+        return {
+          version: release.version, displayName: release.displayName, summary: release.summary,
+          availability: release.availability ?? 'available', publishedAt: release.publishedAt,
+          tags: release.tags ?? [], dependencies, conflicts,
+          contentVersion: 'contentVersion' in release ? release.contentVersion ?? 1 : 1,
+          counts: {
+            ...emptyEntryCounts,
+            ...Object.fromEntries(Object.entries(release.counts).filter(([key]) => registryEntryCountKeyPattern.test(key))),
+            styles: release.counts.styles ?? 0, assets: release.counts.assets ?? 0,
+            openingPresets: release.counts.openingPresets ?? 0,
+            dependencies: Object.keys(dependencies).length, conflicts: Object.keys(conflicts).length,
+          },
+          artifact: { ...release.artifact, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
+          releaseDocument: {
+            ...release.releaseDocument, mediaType: 'application/json', pathname: `${releaseDirectory}/release-document.json`,
+          },
+          thumbnail: thumbnail ? {
+            sha256: thumbnail.sha256, byteLength: thumbnail.byteLength,
+            width: thumbnail.width, height: thumbnail.height, blurDataURL: thumbnail.blurDataURL,
+            mediaType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+            pathname: 'pathnameVersion' in thumbnail && thumbnail.pathnameVersion === 2
+              ? buildWorkshopDymodReleaseAssetPathnameV2({ packageRecordId: pkg.packageRecordId, sha256: thumbnail.sha256 })
+              : `${releaseDirectory}/assets/${thumbnail.sha256}.webp`,
+          } : null,
+        };
+      });
+      return 'publisher' in pkg ? {
+        availability: 'available', type: 'mod', packageId: pkg.packageId, releases,
+        publisher: { publisherId: workshopPublisherIdOf(pkg.packageId),
+          currentDisplayName: pkg.publisher.currentDisplayName, currentAvatarUrl: pkg.publisher.currentAvatarUrl ?? null },
+      } : { availability: 'available', type: 'dlc', packageId: pkg.packageId, publisher: null, releases };
     }),
-  } as RegistryIndexCurrentObject;
+  };
 }
 
 const registryIndexObjectSchemaV6 = registryIndexCompactSchemaV6.superRefine((index, context) => {
@@ -1027,10 +1042,19 @@ type RegistryIndexEncodedWire = RegistryIndexWireV4 | RegistryIndexWireV5 | Regi
  * verifier to reject. Historical identities are never re-encoded.
  */
 export function encodeRegistryIndexWire(index: RegistryIndex): RegistryIndexEncodedWire {
-  const current = encodeCurrentRegistryIndexWire(index);
+  const currentWire = compactRegistryIndexWire(index, RegistryIndexSchemaVersion);
+  let versions: readonly (typeof registryIndexDownlevelV4 | typeof registryIndexDownlevelV5)[] = [registryIndexDownlevelV4, registryIndexDownlevelV5];
+  for (const pkg of currentWire.packages) {
+    if (!('packageRecordId' in pkg)) continue;
+    for (const release of pkg.releases) {
+      if (release.thumbnail?.pathnameVersion === 2) return currentWire as RegistryIndexEncodedWire;
+      if (release.contentVersion !== undefined) versions = [registryIndexDownlevelV5];
+    }
+  }
+  const current = { wire: currentWire, reference: readBackRegistryIndex(currentWire) };
   if (!current.reference.success) return current.wire as RegistryIndexEncodedWire;
   const lowered = lowestRepresentableDownlevel<RegistryIndex, RegistryIndexWireV4 | RegistryIndexWireV5>(
-    [registryIndexDownlevelV4, registryIndexDownlevelV5],
+    versions,
     index,
     readBackRegistryIndex,
     current.reference.data,
@@ -1079,7 +1103,6 @@ export type RegistryAvailablePackageV1 = z.infer<
   typeof registryAvailablePackageSchemaV1
 >;
 export type RegistryPackageV1 = z.infer<typeof registryPackageSchemaV1>;
-type RegistryIndexWireV1 = z.infer<typeof registryIndexWireSchemaV1>;
 export type RegistryIndexWireSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6;
 export type RegistryIndex = Omit<RegistryIndexCurrentObject, 'openingDirectory'> & { openingDirectory: RegistryIndexCurrentObject['openingDirectory'] | null };
 type DecodedRegistryIndex = Readonly<{
@@ -1114,47 +1137,102 @@ export function decodeRegistryAvailablePackage(
     : normalizeRegistryPackageV1(registryAvailablePackageSchemaV1.parse(input)) as RegistryAvailablePackageV2) as RegistryAvailablePackageV6;
 }
 
+const indexVersionProbe = z.object({
+  schemaVersion: z.number().int().positive(),
+});
+
 function requireRegistryIndexSchemaVersion(input: unknown): number {
   assertStrictJson(input);
-  const probe = z.object({
-    schemaVersion: z.number().int().positive(),
-  }).parse(input);
+  const probe = indexVersionProbe.parse(input);
   return probe.schemaVersion;
 }
 
-function decodeRegistryIndexPersistedWire(input: unknown): RegistryIndexWireV1 | RegistryIndexWireV2 | RegistryIndexWireV3 | RegistryIndexWireV4 | RegistryIndexWireV5 | RegistryIndexWireV6 {
-  const parsed = registryIndexPersistedWireSchema.safeParse(input);
-  if (parsed.success) return parsed.data;
+// On read, expand compact packages once and check their catalog semantics
+// on the result. The compact schemas have already validated their fields.
+const indexReadShape = z.discriminatedUnion('schemaVersion', [
+  registryIndexObjectSchemaV1,
+  registryIndexObjectSchemaV2,
+  registryIndexObjectSchemaV3,
+  registryIndexCompactSchemaV4.extend({
+    packages: z.array(z.union([registryPackageSchemaV4.options[1], registryPackageSchemaV4.options[0], registryPackageSchemaV4.options[2]])).max(REGISTRY_INDEX_MAX_PACKAGES),
+  }),
+  registryIndexCompactSchemaV5.extend({
+    packages: z.array(z.union([registryPackageCompactSchemaV5.options[1], registryPackageCompactSchemaV5.options[0], registryPackageCompactSchemaV5.options[2]])).max(REGISTRY_INDEX_MAX_PACKAGES),
+  }),
+  registryIndexCompactSchemaV6,
+]);
 
-  const schemaVersion = requireRegistryIndexSchemaVersion(input);
-  if (
-    schemaVersion !== 1 && schemaVersion !== 2 && schemaVersion !== 3 && schemaVersion !== 4
-    && schemaVersion !== 5 && schemaVersion !== RegistryIndexSchemaVersion
-  ) {
-    throw new UnsupportedRegistryWireSchemaVersionError(
-      'registry-index',
-      schemaVersion,
-    );
+const compactCatalogSemantics = z.custom<RegistryIndexCurrentObject>().superRefine((index, context) => {
+  for (const pkg of index.packages) {
+    if (pkg.availability === 'withdrawn') {
+      if (!registryWithdrawnPackageSchemaV2.safeParse(pkg).success) {
+        context.addIssue({ code: 'custom', message: 'Invalid withdrawn package' });
+      }
+    } else {
+      if (pkg.releases.some(release => release.counts.openingPresets > OPENING_PRESETS_PER_PACKAGE)) {
+        context.addIssue({ code: 'custom', message: 'Invalid opening preset count' });
+      }
+      addAvailablePackageIssues(pkg, context, true);
+      if (pkg.type === 'mod' && !isWorkshopPackageIdOfPublisher(pkg.packageId, pkg.publisher.publisherId)) {
+        context.addIssue({ code: 'custom', message: 'Invalid publisher identity' });
+      }
+    }
   }
-  return registryIndexPersistedWireSchema.parse(input);
+  addRegistryIndexIssues(index, context);
+});
+
+const indexReadSchema = createRegistryLosslessCanonicalWireSchema(
+  indexReadShape, { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+);
+
+// Both operands have passed strict JSON admission; Zod has detached the right
+// side. Compare their members without repeating descriptor/Unicode validation.
+function sameParsedJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every(key =>
+    Object.hasOwn(right, key) && sameParsedJson(Reflect.get(left, key), Reflect.get(right, key)));
+}
+
+export function authenticateRegistryIndexCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{ byteLength: number; sha256: string }>) {
+  return authenticateRegistryVersionedCanonicalWireBytes({
+    lineage: 'registry-index', bytes, expectedIdentity, maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+    decode: input => decodeRegistryIndex(input, true),
+  });
 }
 
 export function decodeRegistryIndexVersionedWire(
   input: unknown,
 ): DecodedRegistryIndex {
-  const persisted = decodeRegistryIndexPersistedWire(input);
-  if (persisted.schemaVersion === RegistryIndexSchemaVersion) {
-    return Object.freeze({ sourceSchemaVersion: persisted.schemaVersion, current: expandRegistryIndexV6(persisted) });
+  return decodeRegistryIndex(input, false);
+}
+
+function decodeRegistryIndex(input: unknown, canonicalBytesVerified: boolean): DecodedRegistryIndex {
+  const parsed = (canonicalBytesVerified ? indexReadShape : indexReadSchema).safeParse(input);
+  if (!parsed.success) {
+    const version = requireRegistryIndexSchemaVersion(input);
+    if (version > RegistryIndexSchemaVersion) {
+      throw new UnsupportedRegistryWireSchemaVersionError('registry-index', version);
+    }
+    throw parsed.error;
   }
-  if (persisted.schemaVersion === 5) {
-    return Object.freeze({
-      sourceSchemaVersion: persisted.schemaVersion,
-      current: { ...expandRegistryIndexV5(persisted), schemaVersion: RegistryIndexSchemaVersion },
-    });
+  const persisted = parsed.data;
+  if (canonicalBytesVerified && !sameParsedJson(input, persisted)) {
+    throw new z.ZodError([{ code: 'custom', path: [], message: 'Registry wire decoding must preserve every JSON member' }]);
   }
-  const historical = persisted.schemaVersion === 4 ? expandRegistryIndexV4(persisted)
-    : persisted.schemaVersion === 1 ? { ...persisted, schemaVersion: 3 as const, packages: persisted.packages.map(normalizeRegistryPackageV1), openingDirectory: null }
-      : { ...persisted, schemaVersion: 3 as const };
+  if (persisted.schemaVersion === 4 || persisted.schemaVersion === 5 || persisted.schemaVersion === 6) {
+    const current = expandRegistryIndexV6(persisted);
+    // Only v4 predates the compact CardManifest's expanded-form validation.
+    if (persisted.schemaVersion === 4) {
+      for (const card of current.cardManifests) registryCardManifestSchemaV1.parse(card);
+    }
+    compactCatalogSemantics.parse(current);
+    return Object.freeze({ sourceSchemaVersion: persisted.schemaVersion, current });
+  }
+  const historical = persisted.schemaVersion === 1
+    ? { ...persisted, packages: persisted.packages.map(normalizeRegistryPackageV1), openingDirectory: null }
+    : persisted;
   return Object.freeze({
     sourceSchemaVersion: persisted.schemaVersion,
     current: {

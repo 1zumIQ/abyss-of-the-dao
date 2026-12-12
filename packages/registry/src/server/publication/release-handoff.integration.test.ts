@@ -10,6 +10,7 @@ import {
   initialPublicationAddress,
   inTransaction,
   openPublicationDatabase,
+  sharePublicationDatabaseAcrossFile,
   packageId,
   sourceLineage,
 } from '@daoyuan/publication/testing/persistence-fixture';
@@ -18,22 +19,29 @@ import {
 } from '@daoyuan/registry/domain/snapshot-publication';
 
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
+import { registryPublicationHandoff } from './handoff';
+import { registryPublicationFailureCodec } from './persistence';
 
+sharePublicationDatabaseAcrossFile();
 beforeEach(openPublicationDatabase);
 afterEach(closePublicationDatabase);
 
-it('protects the committed release handoff before its Queue send and lets redrive find it', async () => {
-  const publication = createDrizzleWorkshopPublicationPersistence();
-  const registry = createDrizzleRegistryPublicationPersistence();
-  const fence = initialPublicationAddress();
-  const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction);
-  const workflow = createStepService();
+const registry = createDrizzleRegistryPublicationPersistence();
+const requestId = '019b1022-8a8e-7a86-96e8-3d458ac38501';
 
-  await expect(workflow.registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
+/** Claims the initial attempt and returns the running candidate a scan took before the handoff. */
+async function claimAndScan() {
+  const fence = initialPublicationAddress();
+  const recovery = createWorkshopPublicationReconciliationService('preview', inTransaction, registryPublicationHandoff);
+  await expect(createStepService(registryPublicationHandoff).registerAndClaimAttempt(fence)).resolves.toEqual({ status: 'acquired' });
   const [candidate] = await recovery.listUnsettled();
   expect(candidate).toEqual({ ...fence, attemptStatus: 'running' });
+  return Object.freeze({ fence, recovery, candidate: candidate! });
+}
 
-  const requestId = '019b1022-8a8e-7a86-96e8-3d458ac38501';
+/** Commits Registry's release request for the running attempt; no Queue send follows. */
+async function prepareReleaseRequest(fence: ReturnType<typeof initialPublicationAddress>) {
+  const publication = createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff);
   const releaseDocumentObjectId = '019b1022-8a8e-7a86-96e8-3d458ac38502';
   const publishedAt = '2026-07-20T00:00:00.000Z';
   await inTransaction(async transaction => {
@@ -67,13 +75,37 @@ it('protects the committed release handoff before its Queue send and lets redriv
       }),
     });
   });
+  return publication;
+}
+
+it('protects the committed release handoff before its Queue send and lets redrive find it', async () => {
+  const { fence, recovery, candidate } = await claimAndScan();
+  const publication = await prepareReleaseRequest(fence);
 
   // A reconciliation scan started before the handoff; no Queue send took place.
   await expect(recovery.listUnsettled()).resolves.toEqual([]);
-  await expect(recovery.settleTerminal(candidate!)).resolves.toBe('handed_off');
+  await expect(recovery.settleTerminal(candidate)).resolves.toBe('handed_off');
   await expect(inTransaction(transaction => registry.readPendingRequestIds(transaction, 'preview')))
     .resolves.toEqual([requestId]);
   await expect(inTransaction(transaction => publication.readRegistryHandoffFence(transaction, {
     releasePublicationId: fence.releasePublicationId, attemptId: fence.attemptId,
   }))).resolves.toEqual({ ok: true, value: fence });
+});
+
+it('returns the attempt to Publication once Registry fails its release request', async () => {
+  const { fence, recovery } = await claimAndScan();
+  await prepareReleaseRequest(fence);
+  await inTransaction(async transaction => {
+    await registry.startRequest(transaction, requestId);
+    await registry.recordPreCasFailure(transaction, {
+      requestId,
+      failureEnvelope: registryPublicationFailureCodec.encode({
+        code: 'INDEX_WRITE_FAILED',
+        phase: 'publish_objects',
+        retryable: true,
+      }),
+    });
+  });
+
+  await expect(recovery.listUnsettled()).resolves.toEqual([{ ...fence, attemptStatus: 'running' }]);
 });

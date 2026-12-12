@@ -9,11 +9,13 @@ import {
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import {
+  withWorkshopFailureUpload,
   workshopMutationFailureFactsDetails,
   presentWorkshopMutationFailureFacts,
   type WorkshopMutationFailureFacts,
   type WorkshopMutationFailureStage,
 } from '@daoyuan/workshop-client/shell/client-http';
+import type { WorkshopClientFailureContext } from '@daoyuan/workshop-observability/browser-reporter';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 export type DraftMutationObservationErrorCode =
@@ -102,7 +104,7 @@ export class WorkshopAuthoringValidationError extends Error {
 export type WorkshopAuthoringValidationErrorCode =
   | 'IMAGE_EMPTY' | 'IMAGE_TOO_LARGE' | 'IMAGE_TYPE_UNSUPPORTED'
   | 'IMAGE_DIMENSIONS_UNREADABLE' | 'IMAGE_EDGE_TOO_LARGE'
-  | 'IMAGE_PIXEL_COUNT_TOO_LARGE' | 'IMAGE_METADATA_INVALID';
+  | 'IMAGE_PIXEL_COUNT_TOO_LARGE';
 
 function presentImageValidationFailure(code: WorkshopAuthoringValidationErrorCode, locale: Locale): string {
   const keyByCode = {
@@ -112,7 +114,6 @@ function presentImageValidationFailure(code: WorkshopAuthoringValidationErrorCod
     IMAGE_DIMENSIONS_UNREADABLE: 'failure.imageDimensionsUnreadable',
     IMAGE_EDGE_TOO_LARGE: 'failure.imageEdgeTooLarge',
     IMAGE_PIXEL_COUNT_TOO_LARGE: 'failure.imagePixelCountTooLarge',
-    IMAGE_METADATA_INVALID: 'failure.imageMetadataInvalid',
   } as const;
   const params = code === 'IMAGE_TOO_LARGE' ? { value1: WORKSHOP_RAW_IMAGE_MAX_BYTES / (1024 * 1024) }
     : code === 'IMAGE_EDGE_TOO_LARGE' ? { value1: WORKSHOP_SOURCE_IMAGE_MAX_EDGE }
@@ -327,13 +328,59 @@ export function getWorkshopAuthoringFailureDetails(error: unknown): WorkshopAuth
   };
 }
 
+/** The context the authoring request client reports each failed request under. */
+const requestReports = new WeakMap<object, WorkshopClientFailureContext>();
+
+/**
+ * Keeps the context a failed authoring request is reported under, so a
+ * surface that later sends the failure files it under the same operation,
+ * endpoint and Ray ID.
+ */
+export function recordAuthoringRequestFailure(error: unknown, report: WorkshopClientFailureContext): void {
+  if (typeof error === 'object' && error !== null) requestReports.set(error, report);
+}
+
+/** Whether the authoring request client saw this failure and applied its own reporting rule to it. */
+export function authoringRequestFailureRecorded(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && requestReports.has(error);
+}
+
+/**
+ * Adds the per-failure send to copyable authoring details. Only a failed
+ * request can be sent: local checks and a committed action whose refresh
+ * failed have no request of their own, so their details stay copy-only. The
+ * same error must be passed on every render; its send is kept per error.
+ */
+export function withAuthoringFailureUpload(
+  details: WorkshopFailureDetailsData,
+  error: unknown,
+): WorkshopFailureDetailsData {
+  if (authoringFailureFacts(error) === null) return { ...details, error: details.error ?? error };
+  return withWorkshopFailureUpload(details, error, authoringFailureReport(error, details.operation ?? 'authoring_request'));
+}
+
+function authoringFailureReport(error: unknown, operation: string): WorkshopClientFailureContext {
+  const recorded = typeof error === 'object' && error !== null ? requestReports.get(error) : undefined;
+  if (recorded !== undefined) return recorded;
+  // A read through the shared Workshop data client is reported there under these labels.
+  if (error instanceof WorkshopDataError && error.request !== undefined) {
+    return {
+      subsystem: 'observability', operation: 'request_data', endpoint: error.request.endpoint,
+      ...(error.request.requestId === undefined ? {} : { requestId: error.request.requestId }),
+    };
+  }
+  // Requests outside the request client, such as the image upload, file under the surface's operation.
+  return { subsystem: 'authoring', operation };
+}
+
 /**
  * Copyable facts for an authoring action, or null for local validation and
- * stale-editor checks, which stay plain messages.
+ * stale-editor checks, which stay plain messages. A failed request also
+ * carries its send.
  */
 export function workshopAuthoringFailureDetails(error: unknown, operation: string): WorkshopFailureDetailsData | null {
   const details = getWorkshopAuthoringFailureDetails(error);
   return details.code === null && details.failureId === null && details.stage === null
     ? null
-    : { ...details, operation };
+    : withAuthoringFailureUpload({ ...details, operation }, error);
 }

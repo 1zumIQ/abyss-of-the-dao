@@ -8,6 +8,8 @@ import {
   cardManifestCodec,
   computeCardManifestHash,
 } from '@daoyuan/domain/card-manifest';
+import { createCardManifestExactNameIndex } from '@daoyuan/rules/card-manifest-integrity';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import {
   isPublishedCardCoreVersion,
   loadPublishedCardManifestSnapshot,
@@ -21,10 +23,17 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
-import {
-  buildReviewedCardManifestEnvelope,
-  buildReviewedCardManifestExactNameIndex,
-} from './generate-published-manifests';
+import { buildReviewedCardManifestEnvelope } from './generate-published-manifests';
+
+// Each reviewed envelope is built once in this module: the exact-name index
+// and the per-version checks read the same frozen value.
+const reviewedEnvelopes = new Map<CardManifestCoreVersion, ReturnType<typeof buildReviewedCardManifestEnvelope>>();
+function reviewedEnvelope(coreVersion: CardManifestCoreVersion) {
+  if (!reviewedEnvelopes.has(coreVersion)) {
+    reviewedEnvelopes.set(coreVersion, deepFreeze(buildReviewedCardManifestEnvelope(coreVersion)));
+  }
+  return reviewedEnvelopes.get(coreVersion)!;
+}
 
 const EXPECTED_PUBLICATIONS = {
   '4.9.0': {
@@ -174,7 +183,10 @@ describe('published built-in CardManifests', () => {
   });
 
   it('publishes only the reviewed, conflict-free exact source names', () => {
-    const index = buildReviewedCardManifestExactNameIndex();
+    // Generation rejects any name conflict when it builds this same index.
+    const index = createCardManifestExactNameIndex(
+      CARD_MANIFEST_CORE_VERSIONS.map((coreVersion) => reviewedEnvelope(coreVersion).data),
+    );
 
     expect(index.entries).toEqual(expect.arrayContaining(
       Object.entries(EXPECTED_PUBLICATIONS).flatMap(([coreVersion, expected]) => [
@@ -203,7 +215,7 @@ describe('published built-in CardManifests', () => {
 
   it.each(CARD_MANIFEST_CORE_VERSIONS)('loads generated core %s from its registered source', async (coreVersion) => {
     const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
-    expect(snapshot.manifest).toEqual(buildReviewedCardManifestEnvelope(coreVersion).data);
+    expect(snapshot.manifest).toEqual(reviewedEnvelope(coreVersion).data);
   });
 
   it.each(Object.entries(EXPECTED_PUBLICATIONS))(

@@ -6,6 +6,7 @@
   "exports": {
     "./sentry": "./src/sentry.ts",
     "./sentry-error-data": "./src/sentry-error-data.ts",
+    "./sentry-collection": "./src/sentry-collection.ts",
     "./cloudflare-sentry": "./src/cloudflare-sentry.ts",
     "./browser-sentry": "./src/browser-sentry.ts",
     "./browser-sentry-loader": "./src/browser-sentry-loader.ts",
@@ -16,10 +17,16 @@
     "./expected-rejection": "./src/expected-rejection.ts",
     "./tracing": "./src/tracing/index.ts",
     "./failure-limits": "./src/failure-limits.ts",
+    "./failure-reference": "./src/failure-reference.ts",
+    "./failure-report": "./src/failure-report.ts",
     "./failure-phase": "./src/failure-phase.ts",
+    "./failure-record": "./src/failure-record.ts",
+    "./effect": "./src/effect.ts",
+    "./entry": "./src/entry.ts",
     "./response-lifecycle": "./src/response-lifecycle.ts",
     "./redaction": "./src/redaction.ts",
     "./request-lifetime": "./src/request-lifetime.ts",
+    "./invocation": "./src/invocation.ts",
     "./testing/browser-failure-reporter": "./testing/browser-failure-reporter.ts"
   },
   "scripts": {
@@ -29,22 +36,26 @@
   },
   "dependencies": {
     "@daoyuan/crypto": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@sentry/browser": "catalog:",
     "@sentry/cloudflare": "catalog:",
     "@sentry/core": "catalog:",
+    "effect": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@daoyuan/config": "workspace:*",
+    "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "@cloudflare/workers-types": "catalog:"
+    "vitest": "catalog:"
   },
   "imports": {
     "#monitoring/control-flow": "./src/tracing/control-flow.ts",

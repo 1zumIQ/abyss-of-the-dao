@@ -70,10 +70,21 @@ function workspaces(): string[] {
     .map((entry) => `${parent}/${entry.name}`));
 }
 
+const factsByFile = new Map<string, ReturnType<typeof readModuleFacts>>();
+
+function moduleFacts(file: string) {
+  let facts = factsByFile.get(file);
+  if (!facts) {
+    facts = readModuleFacts(join(root, file));
+    factsByFile.set(file, facts);
+  }
+  return facts;
+}
+
 /** Every import specifier, resolved to a repository path when it is relative or a tooling alias. */
 function importsOf(file: string): readonly Readonly<{ specifier: string; target: string | null }>[] {
   const app = file.match(/^apps\/([^/]+)\//u)?.[1];
-  return readModuleFacts(join(root, file)).references.map(({ specifier }) => {
+  return moduleFacts(file).references.map(({ specifier }) => {
     if (specifier.startsWith('.')) return { specifier, target: relative(root, resolve(root, dirname(file), specifier)) };
     if (app && specifier.startsWith('@/tooling/')) {
       return { specifier, target: `apps/${app}/tooling/${specifier.slice('@/tooling/'.length)}` };
@@ -105,7 +116,7 @@ describe('App tooling layout', () => {
     const entrypoints = appsWithTooling().flatMap((app) => DOMAIN_LIBRARIES[app]!.flatMap((domain) => (
       sourceFiles(`apps/${app}/tooling/${domain}`)
         .filter((file) => !isTestPath(file))
-        .filter((file) => readModuleFacts(join(root, file)).readsProcessArgv)
+        .filter((file) => moduleFacts(file).readsProcessArgv)
     )));
     expect(entrypoints).toEqual([]);
   });
@@ -157,8 +168,8 @@ describe('Capabilities', () => {
 
   it('lets only tests import a declaration; the CLI loads them by path', () => {
     const files = [...sourceFiles('apps'), ...sourceFiles('packages'), ...sourceFiles('tooling'), ...sourceFiles('e2e')];
-    expect(violations(files, (file, _specifier, target) => (
-      !target || !target.endsWith(`/${DECLARATION.replace(/\.ts$/u, '')}`) || isTestPath(file)
+    expect(violations(files.filter((file) => !isTestPath(file)), (_file, _specifier, target) => (
+      !target || !target.endsWith(`/${DECLARATION.replace(/\.ts$/u, '')}`)
     ))).toEqual([]);
   }, 120_000);
 });
@@ -177,8 +188,8 @@ describe('Tooling imports', () => {
   ];
 
   it('keeps test infrastructure out of non-test code', () => {
-    expect(violations(consumers, (file, _specifier, target) => (
-      !target || !/^apps\/[^/]+\/tooling\/testing\//u.test(target) || isTestPath(file) || FIXTURE_VIEWERS.has(file)
+    expect(violations(consumers.filter((file) => !isTestPath(file) && !FIXTURE_VIEWERS.has(file)), (_file, _specifier, target) => (
+      !target || !/^apps\/[^/]+\/tooling\/testing\//u.test(target)
     ))).toEqual([]);
   });
 

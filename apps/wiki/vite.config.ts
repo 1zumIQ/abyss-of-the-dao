@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseEnv } from 'node:util';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
-import { developmentInspectorPort } from '@daoyuan/config/development-ports';
+import { developmentInspectorPort, developmentPortOffset } from '@daoyuan/config/development-ports';
+import { readLocalEnvironmentFile } from '@daoyuan/config/local-environment';
 import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { defineConfig } from 'vite';
@@ -14,27 +13,43 @@ import { wikiResponseStoreAdapter } from './tooling/build/response-store-adapter
 import { workshopDevelopmentProxy } from './tooling/build/platform/workshop-development-proxy';
 import { notificationDevelopmentProxy, notificationDevelopmentSockets } from './tooling/build/platform/notification-development-proxy';
 import { wikiCloudflareBuildBoundaries } from './tooling/build/performance/cloudflare-build-boundaries';
-import { catalogServerChunkName } from './tooling/build/catalog/server-data-chunks';
 
-const serverBuild = {
-  sourcemap: true,
-  rolldownOptions: {
-    output: {
-      codeSplitting: { groups: [{ name: catalogServerChunkName }] },
-    },
-  },
-};
+const serverBuild = { sourcemap: true };
+
+const developmentServer = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV === 'true';
+const localEnvironment = (file: string) => fileURLToPath(new URL(file, import.meta.url));
+// `node --env-file-if-exists=.env.local` has loaded the file when there is
+// one. A cloud session without it reads its environment variables through the
+// checked-in template; cloud setup writes the same values to the file.
+const local = developmentServer
+  ? readLocalEnvironmentFile(localEnvironment('./.env.local'), localEnvironment('./.env.example'))
+  : {};
+if (developmentServer) {
+  for (const [name, value] of Object.entries(local)) process.env[name] ??= value;
+  // A cloud environment names the Preview deployment's origins. Sign-in and
+  // links belong to this listener: the local file's, unless the launcher
+  // shifted every port and set them itself.
+  if (developmentPortOffset(process.env) === 0) {
+    for (const name of ['DAOYUAN_AUTH_ORIGIN', 'NEXT_PUBLIC_SITE_URL', 'NEXT_PUBLIC_CANONICAL_ORIGIN']) {
+      if (local[name]) process.env[name] = local[name];
+    }
+  }
+  // Wiki's local Worker holds no Cloudflare account credentials; Workshop's
+  // development runtime alone receives them, and only in its own process.
+  delete process.env.CLOUDFLARE_ACCOUNT_ID;
+  delete process.env.CLOUDFLARE_API_TOKEN;
+}
 
 // The browser suite serves catalog images from its own origin; a process value
 // replaces the file's asset origin and nothing else.
 const processAssetOrigin = process.env.DAOYUAN_ASSET_ORIGIN;
-const localCloudflareVariables = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV === 'true'
+const localCloudflareVariables = developmentServer
   ? {
-    ...Object.fromEntries(Object.entries(parseEnv(
-      readFileSync(new URL('./.env.cloudflare.preview', import.meta.url), 'utf8'),
-    )).filter((entry): entry is [string, string] => (
-      entry[0] !== 'CLOUDFLARE_ACCOUNT_ID' && entry[1] !== undefined
-    ))),
+    ...Object.fromEntries(Object.entries(readLocalEnvironmentFile(
+      localEnvironment('./.env.cloudflare.preview'),
+      localEnvironment('./.env.cloudflare.example'),
+      { local },
+    )).filter(([name]) => name !== 'CLOUDFLARE_ACCOUNT_ID')),
     ...(processAssetOrigin ? { DAOYUAN_ASSET_ORIGIN: processAssetOrigin } : {}),
   }
   : undefined;
@@ -72,12 +87,7 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: {
-      ...cloudflareProviderAliases,
-      ...(process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST ? {
-        '@/features/modal/assets/generated/manifest': fileURLToPath(new URL(process.env.DAOYUAN_WIKI_FIXTURE_MANIFEST, import.meta.url)),
-      } : {}),
-    },
+    alias: cloudflareProviderAliases,
   },
   plugins: [
     notificationDevelopmentSockets(process.env),

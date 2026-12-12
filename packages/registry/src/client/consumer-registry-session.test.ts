@@ -1,11 +1,12 @@
+import * as TestClock from 'effect/testing/TestClock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import * as publicIndexQuery from '@daoyuan/registry/domain/public-index-query';
 
 import {
   decodeRegistryIndexWire,
-  migrateRegistrySnapshotDescriptorWireToCurrent,
 } from '@daoyuan/domain/registry/snapshot';
-import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
+import { createdAt, expiresAt, snapshotHandle } from '../../testing/snapshot-handle';
 
 import {
   WorkshopConsumerReleaseContentError,
@@ -19,7 +20,6 @@ import type {
 } from './consumer-release-content-session';
 import type {
   WorkshopRegistrySnapshotAcceptance,
-  WorkshopRegistrySnapshotHandle,
 } from './snapshot-client';
 
 import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
@@ -31,56 +31,13 @@ afterEach(() => vi.restoreAllMocks());
 
 const descriptorBytes = new Uint8Array([1, 2, 3]);
 const indexBytes = new Uint8Array([4, 5, 6]);
-const createdAt = Date.parse('2026-07-20T00:00:00.000Z');
-const expiresAt = Date.parse('2026-07-27T00:00:00.000Z');
 
 function acceptance(
   source: WorkshopRegistrySnapshotAcceptance['source'] = 'current',
   generation = '1',
 ): WorkshopRegistrySnapshotAcceptance {
-  const descriptor = migrateRegistrySnapshotDescriptorWireToCurrent(
-    registrySnapshotDescriptorWireSchemaV1.parse({
-      schemaVersion: 1,
-      trustDomain: 'preview',
-      generation,
-      createdAt: new Date(createdAt).toISOString(),
-      expiresAt: new Date(expiresAt).toISOString(),
-      contentBaseUrl: 'https://workshop-content.example/',
-      indexPath:
-        `workshop-static/registry/v1/indexes/${'a'.repeat(64)}.json`,
-      indexSha256: 'a'.repeat(64),
-      indexByteLength: indexBytes.byteLength,
-      signature: {
-        algorithm: 'Ed25519',
-        keyId: 'preview-registry-v1',
-        value: 'A'.repeat(86),
-      },
-    }),
-  );
-  const handle = Object.freeze({
-    identity: Object.freeze({
-      trustDomain: descriptor.trustDomain,
-      generation: descriptor.generation,
-      indexSha256: descriptor.indexSha256,
-    }),
-    descriptor,
-    index: decodeRegistryIndexWire({
-      schemaVersion: 1,
-      cardManifests: [],
-      packages: [],
-    }),
-    expiresAtEpochMilliseconds: expiresAt,
-    copyDescriptorBytes: () => Uint8Array.from(descriptorBytes),
-    copyIndexBytes: () => Uint8Array.from(indexBytes),
-    isFreshAt: (observedAt: number) => (
-      observedAt >= createdAt && observedAt < expiresAt
-    ),
-    assertFreshAt(observedAt: number): void {
-      if (observedAt < createdAt || observedAt >= expiresAt) {
-        throw new Error('snapshot expired');
-      }
-    },
-  }) satisfies WorkshopRegistrySnapshotHandle;
+  const index = decodeRegistryIndexWire({ schemaVersion: 1, cardManifests: [], packages: [] });
+  const handle = snapshotHandle(index, generation, 'a'.repeat(64), descriptorBytes, indexBytes);
   return Object.freeze({ handle, source });
 }
 
@@ -171,6 +128,22 @@ describe('WorkshopConsumerRegistrySession', () => {
     });
     expect(load).toHaveBeenCalledTimes(1);
     disconnect();
+  });
+
+  it('turns read-only when the signed expiry passes', async () => {
+    const clock = makeTestRunner();
+    await clock.runner.runPromiseExit(TestClock.setTime(createdAt + 1));
+    const session = createWorkshopConsumerRegistrySession({
+      createSnapshotClient: () => ({ load: async () => acceptance() }),
+      runner: clock.runner,
+    });
+    expect(await session.retry()).toBe(true);
+
+    await clock.advance(expiresAt - createdAt - 2);
+    expect(session.getSnapshot()).toMatchObject({ status: 'ready', readOnly: false });
+    await clock.advance(1);
+    expect(session.getSnapshot()).toMatchObject({ status: 'expired', readOnly: true });
+    await clock.dispose();
   });
 
   it('retries a failed bootstrap but never drifts after the first success', async () => {

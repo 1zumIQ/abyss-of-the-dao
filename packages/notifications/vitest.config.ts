@@ -5,4 +5,6 @@ export default defineDaoyuanVitestConfig({
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
+}, {
+  probes: ['src/worker/worker.workerd.test.ts'],
 });

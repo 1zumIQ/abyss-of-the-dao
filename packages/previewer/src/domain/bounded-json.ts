@@ -26,6 +26,14 @@ interface LocalJsonArray extends ReadonlyArray<LocalJsonValue> {
 
 export type LocalJsonResourceUsage = WorkshopBoundedJsonUsage;
 
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isLocalJsonObject(value: unknown): value is LocalJsonObject {
+  return isRecord(value);
+}
+
 export type BoundedLocalJsonDocument = Readonly<{
   value: unknown;
   resourceUsage: LocalJsonResourceUsage;

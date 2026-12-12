@@ -1,24 +1,31 @@
 import { messages } from './publisher-messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 
+const dateFormats = new Map<Locale, Intl.DateTimeFormat>();
+const dateTimeFormats = new Map<Locale, Intl.DateTimeFormat>();
+
 /** Administration times read in one zone, so every list and detail agrees on the day. */
-function administrationDateFormat(
-  locale: Locale,
-  options: Pick<Intl.DateTimeFormatOptions, 'dateStyle' | 'timeStyle'>,
-): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
-    ...options,
-    timeZone: 'Asia/Shanghai',
-  });
+function administrationDateFormat(locale: Locale, withTime: boolean): Intl.DateTimeFormat {
+  const formats = withTime ? dateTimeFormats : dateFormats;
+  let format = formats.get(locale);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+      dateStyle: 'medium',
+      timeStyle: withTime ? 'short' : undefined,
+      timeZone: 'Asia/Shanghai',
+    });
+    formats.set(locale, format);
+  }
+  return format;
 }
 
 export function formatAdministrationDateTime(value: string, locale: Locale = DEFAULT_LOCALE): string {
-  return administrationDateFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  return administrationDateFormat(locale, true)
     .format(new Date(value));
 }
 
 export function formatAdministrationDate(value: string, locale: Locale = DEFAULT_LOCALE): string {
-  return administrationDateFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
+  return administrationDateFormat(locale, false).format(new Date(value));
 }
 
 /** An account's roles as lists show them: the administrator role before the reviewer role. */

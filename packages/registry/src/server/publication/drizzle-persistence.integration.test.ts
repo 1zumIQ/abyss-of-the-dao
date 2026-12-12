@@ -1,17 +1,21 @@
+import { sql } from 'drizzle-orm';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { createHash } from 'node:crypto';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
+import {
+  seedWorkshopPackage,
+  seedWorkshopPublisherProfile,
+} from '@daoyuan/database/testing/workshop/fixtures';
+import { requestSourceRowsRead } from '../../../testing/publication-query-log';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import {
-  withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import {
   inRowCountedTransaction,
   type ReturnedRowsEntry,
@@ -179,36 +183,25 @@ async function inTransaction<Value>(
   return testDatabase.execute((database) => database.transaction(operation));
 }
 
-beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
-});
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
-afterEach(async () => {
-  await testDatabase.close();
+beforeEach(async () => {
+  testDatabase = await fileDatabase.reset();
 });
 
 async function seedReleasePublication(): Promise<void> {
   await withReplicaFixtureWrites(testDatabase.database, async () => {
+    const observed = new Date('2026-07-20T00:00:00.000Z');
+    await seedWorkshopPublisherProfile(testDatabase, {
+      profileId: ids.profile, publisherId, discordSubjectKey: `dsk_v1_${'d'.repeat(64)}`,
+      lastKnownUsername: 'registry-adapter',
+      lastKnownDisplayName: 'Registry Adapter', publicProjectionChangedAt: observed,
+      identitySnapshotObservedAt: observed, createdAt: observed, updatedAt: observed, lastSeenAt: observed,
+    });
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId: ids.packageRecord, slug: 'registry_adapter', ownerProfileId: ids.profile, publisherId,
+    });
     await testDatabase.database.exec(`
-      insert into workshop_publisher_profiles (
-        profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, public_display_name,
-        public_projection_changed_at, identity_snapshot_observed_at,
-        created_at, updated_at, last_seen_at
-      ) values (
-        '${ids.profile}', 'dsk_v1_${'d'.repeat(64)}', '${publisherId}',
-        'registry-adapter', 'Registry Adapter', 'Registry Adapter',
-        '2026-07-20T00:00:00.000Z', '2026-07-20T00:00:00.000Z',
-        '2026-07-20T00:00:00.000Z', '2026-07-20T00:00:00.000Z',
-        '2026-07-20T00:00:00.000Z'
-      );
-      insert into workshop_packages (
-        package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id
-      ) values (
-        '${ids.packageRecord}', 'mod', 'registry_adapter', '${ids.profile}',
-        '${publisherId}', '${ids.profile}'
-      );
       insert into workshop_release_publications (
         release_publication_id, approval_decision_id, submission_id,
         package_record_id, version, planned_release_id,
@@ -224,13 +217,14 @@ async function seedReleasePublication(): Promise<void> {
 }
 
 async function seedRelationPackages(): Promise<void> {
-  await testDatabase.database.query(`
-    insert into workshop_packages (
-      package_record_id, type, slug, created_by_profile_id, first_published_at
-    ) values
-      ($1, 'dlc', 'registry_alpha', $3, statement_timestamp() - interval '1 day'),
-      ($2, 'dlc', 'registry_beta', $3, statement_timestamp() - interval '1 day')
-  `, [ids.relationAlpha, ids.relationBeta, ids.profile]);
+  for (const [packageRecordId, slug] of [
+    [ids.relationAlpha, 'registry_alpha'], [ids.relationBeta, 'registry_beta'],
+  ] as const) {
+    await seedWorkshopPackage(testDatabase, {
+      packageRecordId, slug, type: 'dlc', createdByProfileId: ids.profile,
+      firstPublishedAt: sql`statement_timestamp() - interval '1 day'`,
+    });
+  }
 }
 
 function releaseRequestInput(
@@ -325,16 +319,6 @@ async function readyGlobalSnapshot(): Promise<void> {
 }
 
 /** Rows returned by selects that transfer a Registry request's frozen source. */
-function requestSourceRowsRead(entries: readonly ReturnedRowsEntry[]): number {
-  return entries
-    .filter(({ query }) => (
-      query.startsWith('select ')
-      && query.includes('"workshop_registry_publication_requests"')
-      && query.includes('"source_envelope"')
-    ))
-    .reduce((total, { rowCount }) => total + rowCount, 0);
-}
-
 async function publishObject(
   requestId: string,
   objectId: string,

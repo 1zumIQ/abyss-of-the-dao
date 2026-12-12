@@ -22,13 +22,13 @@ import {
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { parseWorkshopPublicationOperationsQuery } from './query';
 import {
   projectWorkshopPublicationHttpError,
   workshopPublicationHttpError,
 } from './http';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
@@ -65,7 +65,7 @@ export async function getWorkshopPublicationStatusHttpHandler(
   ) {
     return workshopPublicationHttpError('INVALID_REQUEST');
   }
-  try {
+  return respondWorkshopRoute('publication', async () => {
     const actor = await workshopReadOnlyRequestIdentity.readActor(request, process.env);
     if (!actor) throw authenticationRequired();
     const status = await readWorkshopPublicationStatus(
@@ -76,18 +76,15 @@ export async function getWorkshopPublicationStatusHttpHandler(
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: status,
     }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'publication',
-      'get_publication_status',
-      (caught) => ({
-        ...projectWorkshopPublicationHttpError(caught),
-        workItemId: parameters.releasePublicationId,
-      }),
-      request,
-    );
-  }
+  }, {
+    request,
+    subsystem: 'publication',
+    operation: 'get_publication_status',
+    project: (caught) => ({
+      ...projectWorkshopPublicationHttpError(caught),
+      workItemId: parameters.releasePublicationId,
+    }),
+  });
 }
 
 export async function listWorkshopPublicationOperationsHttpHandler(
@@ -99,7 +96,7 @@ export async function listWorkshopPublicationOperationsHttpHandler(
   if (request.method !== 'GET' || !hasNoRequestBody(request) || !query) {
     return workshopPublicationHttpError('INVALID_REQUEST');
   }
-  try {
+  return respondWorkshopRoute('publication', async () => {
     const actor = await workshopReadOnlyRequestIdentity.readActor(request, process.env);
     if (!actor) throw authenticationRequired();
     const operations = await listWorkshopPublicationOperations(actor, query);
@@ -107,13 +104,10 @@ export async function listWorkshopPublicationOperationsHttpHandler(
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: operations,
     }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'publication',
-      'list_publication_operations',
-      projectWorkshopPublicationHttpError,
-      request,
-    );
-  }
+  }, {
+    request,
+    subsystem: 'publication',
+    operation: 'list_publication_operations',
+    project: projectWorkshopPublicationHttpError,
+  });
 }

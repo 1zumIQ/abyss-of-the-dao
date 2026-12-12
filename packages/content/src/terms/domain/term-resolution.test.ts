@@ -97,3 +97,92 @@ describe('term resolution', () => {
     expect(matcher.getCandidate('character:林雪')?.terms).toEqual(['林雪', '雪儿']);
   });
 });
+
+describe('term matcher exclusions and lookups', () => {
+  const matcher = createResolvedTermMatcher([
+    candidate({ id: 'lore:境界体系', kind: 'lore', title: '境界体系', terms: ['境界体系'] }),
+    candidate({ id: 'lore:境界', kind: 'lore', title: '境界', terms: ['境界'] }),
+    candidate({ id: 'character:林雪', kind: 'character', title: '林雪', terms: ['林雪', '雪儿'] }),
+  ]);
+
+  it('matches the shorter term inside an excluded one', () => {
+    const matches = matcher.findMatches('境界体系与林雪', { excludeTerms: new Set(['境界体系']) });
+
+    expect(matches.map(({ start, end, text }) => ({ start, end, text }))).toEqual([
+      { start: 0, end: 2, text: '境界' },
+      { start: 5, end: 7, text: '林雪' },
+    ]);
+  });
+
+  it('matches what a matcher built without the excluded terms matches', () => {
+    const text = '雪儿说境界体系里林雪的境界最高，雪儿也懂境界体系。';
+    const excluded = new Set(['境界体系', '雪儿']);
+    const withoutExcluded = createResolvedTermMatcher([
+      candidate({ id: 'lore:境界', kind: 'lore', title: '境界', terms: ['境界'] }),
+      candidate({ id: 'character:林雪', kind: 'character', title: '林雪', terms: ['林雪'] }),
+    ]);
+
+    const spans = (items: ReturnType<typeof matcher.findMatches>) => items.map(({ start, end, text: term, primary }) => [start, end, term, primary.id]);
+    expect(spans(matcher.findMatches(text, { excludeTerms: excluded }))).toEqual(spans(withoutExcluded.findMatches(text)));
+  });
+
+  it('resolves a term as matches resolve it', () => {
+    const [match] = matcher.findMatches('雪儿');
+
+    expect(matcher.resolveTerm(' 雪儿 ')).toMatchObject({
+      term: '雪儿',
+      primary: match.primary,
+      candidates: match.candidates,
+    });
+    expect(matcher.resolveTerm('无此词')).toBeUndefined();
+    expect(matcher.resolveTerm('  ')).toBeUndefined();
+  });
+});
+
+describe('term matcher against a longest-alternation oracle', () => {
+  // The matcher's former regex: at each position the longest term starting
+  // there, then the longest (earliest on ties) of overlapping candidates.
+  function oracleMatches(text: string, terms: readonly string[], maxMatches = Number.POSITIVE_INFINITY) {
+    const sorted = [...new Set(terms)].sort((a, b) => b.length - a.length);
+    const accepted: Array<[number, number]> = [];
+    let best: [number, number] | undefined;
+    for (let position = 0; position < text.length; position += 1) {
+      if (best && position >= best[1]) {
+        accepted.push(best);
+        best = undefined;
+        if (accepted.length >= maxMatches) return accepted;
+      }
+      const term = sorted.find((item) => text.startsWith(item, position));
+      if (!term) continue;
+      if (!best || term.length > best[1] - best[0]) best = [position, position + term.length];
+    }
+    if (best && accepted.length < maxMatches) accepted.push(best);
+    return accepted;
+  }
+
+  it.each([
+    { seed: 1, maxMatches: undefined },
+    { seed: 2, maxMatches: undefined },
+    { seed: 3, maxMatches: 3 },
+    { seed: 4, maxMatches: 1 },
+  ])('matches the oracle on random text (seed $seed)', ({ seed, maxMatches }) => {
+    let state = seed;
+    const next = (bound: number) => {
+      state = (state * 1103515245 + 12345) % 2147483648;
+      return state % bound;
+    };
+    const alphabet = ['甲', '乙', '丙', 'a', 'b', '\u{1F600}'];
+    const word = (length: number) => Array.from({ length }, () => alphabet[next(alphabet.length)]).join('');
+    const terms = Array.from({ length: 12 }, () => word(1 + next(4)));
+    const text = word(400);
+    const matcher = createResolvedTermMatcher(terms.map((term, index) => candidate({
+      id: `lore:${index}`,
+      kind: 'lore',
+      title: term,
+      terms: [term],
+    })));
+
+    expect(matcher.findMatches(text, { maxMatches }).map(({ start, end }) => [start, end]))
+      .toEqual(oracleMatches(text, terms, maxMatches));
+  });
+});

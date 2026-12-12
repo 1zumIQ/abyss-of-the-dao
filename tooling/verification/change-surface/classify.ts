@@ -75,6 +75,7 @@ const configurationNames = new Set([
   'components.json',
   'vercel.json',
   'worker-configuration.d.ts',
+  'cloudflare-runtime.d.ts',
 ]);
 
 const configurationPattern = /^(?:tsconfig(?:\.[\w-]+)?\.json|wrangler(?:\.[\w-]+)?\.(?:jsonc?|toml)|[\w.-]+\.config\.[cm]?[jt]s|\.env[\w.-]*\.example)$/u;

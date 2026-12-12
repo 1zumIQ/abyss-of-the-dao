@@ -17,26 +17,39 @@ import {
   EXTERNAL_BRIDGE,
   REQUEST_ID,
   createHarness,
-  flushMicrotasks,
-  startFacade,
+    startFacade,
   stopStartedFacades,
+  advance,
+  settle,
+  startAuthTestClock,
+  stopAuthTestClock,
 } from './__fixtures__/browser-auth-fake';
 
 const POLL_UNAVAILABLE = {
   kind: 'retryable', stage: 'result-poll', reason: 'server-unavailable',
 } as const satisfies AuthAdapterFailure;
 
+
+/** Starts a prompt login and returns from the OAuth popup with an embed grant. */
+async function loginThroughEmbedPopup(
+  harness: ReturnType<typeof createHarness>,
+  facade: ReturnType<typeof startFacade>['facade'],
+): Promise<void> {
+  facade.startLogin('prompt');
+  await settle();
+  harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
+  await settle();
+}
 describe('browser Auth facade login', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-23T08:00:00.000Z'));
+  beforeEach(async () => {
+    await startAuthTestClock('2026-07-23T08:00:00.000Z');
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     stopStartedFacades();
-    vi.clearAllTimers();
-    vi.useRealTimers();
+    await stopAuthTestClock();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('allows initially blocked Safari storage to reach login and submits immediately after its grant', async () => {
@@ -51,7 +64,7 @@ describe('browser Auth facade login', () => {
     expect(harness.navigations).toEqual([]);
     harness.hang('session');
     storage.resolve({ attempted: true, granted: true });
-    await flushMicrotasks();
+    await settle();
     expect(harness.navigations).toEqual([{ kind: 'login-form', request: {
       surface: 'embed', mode: 'popup', requestId: REQUEST_ID,
       returnTo: '/v52?tab=auth#account', legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
@@ -98,7 +111,7 @@ describe('browser Auth facade login', () => {
     const { facade, results } = startFacade(harness, surface);
 
     facade.startLogin(intent, { consumerPolicyId, returnTo });
-    await flushMicrotasks();
+    await settle();
 
     expect(harness.pendingRedirects).toEqual([{
       surface: intent,
@@ -137,11 +150,11 @@ describe('browser Auth facade login', () => {
     harness.signOut();
     const { facade, results } = startFacade(harness);
     facade.startLogin('settings');
-    await vi.advanceTimersByTimeAsync(1000);
+    await advance(1000);
     expect(results).toEqual([]);
     harness.signIn();
     facade.continueLogin();
-    await flushMicrotasks();
+    await settle();
     expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'primary-cookie' } });
     expect(harness.navigationsOf('login-form')).toHaveLength(1);
   });
@@ -154,7 +167,7 @@ describe('browser Auth facade login', () => {
       consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       returnTo: '/workshop/packages/example',
     });
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advance(10_000);
     expect(harness.navigationsOf('login-form')).toHaveLength(1);
     expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
     expect(results).toEqual([]);
@@ -167,11 +180,11 @@ describe('browser Auth facade login', () => {
     await facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
     facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
+    await settle();
     expect(facade.getSnapshot().flow.continuation).toBe('authorize');
     facade.continueLogin();
     facade.continueLogin();
-    await flushMicrotasks();
+    await settle();
     expect(harness.navigationsOf('login-form')).toHaveLength(1);
     expect(harness.requests('embed-probe')).toHaveLength(1);
     expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
@@ -187,7 +200,7 @@ describe('browser Auth facade login', () => {
     facade.startLogin('settings', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
     harness.signIn();
     facade.continueLogin();
-    await flushMicrotasks();
+    await settle();
     expect(results[0]).toMatchObject({ kind: 'authenticated' });
   });
 
@@ -197,7 +210,7 @@ describe('browser Auth facade login', () => {
     harness.answerStorageAccess({ attempted: true, granted: false });
     const { facade } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await flushMicrotasks();
+    await settle();
     expect(harness.navigationsOf('login-form')).toEqual([]);
     expect(facade.getSnapshot().flow.continuation).toBe('authorize');
     facade.continueLogin();
@@ -212,12 +225,12 @@ describe('browser Auth facade login', () => {
     const { facade } = startFacade(harness, 'wiki-iframe');
 
     const result = facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-    await flushMicrotasks();
+    await settle();
     if (ending === 'cancel') {
       facade.cancelLogin();
       await expect(result).resolves.toEqual({ kind: 'superseded' });
     } else {
-      await vi.advanceTimersByTimeAsync(10_000);
+      await advance(10_000);
       await expect(result).resolves.toMatchObject({
         kind: 'failure',
         failure: { stage: 'capability-probe', reason: 'deadline-exceeded' },
@@ -232,7 +245,7 @@ describe('browser Auth facade login', () => {
     harness.answerStorageAccess({ attempted: true, granted: false });
     const { facade } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt');
-    await flushMicrotasks();
+    await settle();
     facade.cancelLogin();
     facade.continueLogin();
     expect(harness.navigationsOf('login-form')).toEqual([]);
@@ -276,7 +289,7 @@ describe('browser Auth facade login', () => {
     ]) {
       harness.emitWindowMessage({ data: invalid, origin: 'https://wiki.example', source: harness.popup });
     }
-    await flushMicrotasks();
+    await settle();
     expect(harness.requests('session')).toEqual([]);
     expect(results).toEqual([]);
 
@@ -285,7 +298,7 @@ describe('browser Auth facade login', () => {
       origin: 'https://wiki.example',
       source: harness.popup,
     });
-    await flushMicrotasks();
+    await settle();
 
     expect(harness.requests('session')).toHaveLength(1);
     expect(results[0]).toMatchObject({
@@ -303,13 +316,13 @@ describe('browser Auth facade login', () => {
     const { facade, results, failures } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt');
-    await flushMicrotasks();
+    await settle();
     expect(harness.requests('storage-access')).toHaveLength(1);
     expect(harness.navigationsOf('login-form')).toHaveLength(1);
     expect(harness.requests('embed-bootstrap')).toEqual([]);
 
     harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await settle();
 
     expect(harness.requests('embed-bootstrap').map(([grant]) => grant)).toEqual(['embed-grant']);
     expect(results[0]).toMatchObject({
@@ -323,10 +336,7 @@ describe('browser Auth facade login', () => {
     const harness = createHarness();
     harness.answerStorageAccess({ attempted: true, granted: true });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
-    facade.startLogin('prompt');
-    await flushMicrotasks();
-    harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await loginThroughEmbedPopup(harness, facade);
     expect(harness.requests('embed-sync')).toHaveLength(1);
     expect(harness.requests('embed-bootstrap')).toEqual([]);
     expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
@@ -337,16 +347,13 @@ describe('browser Auth facade login', () => {
     harness.signOut();
     harness.fail('embed-bootstrap', { kind: 'terminal', stage: 'credential-establishment', reason: 'invalid-credential' });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
-    facade.startLogin('prompt');
-    await flushMicrotasks();
-    harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await loginThroughEmbedPopup(harness, facade);
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow.continuation).toBe('confirm-session');
     harness.answerStorageAccess({ attempted: true, granted: true });
     harness.signIn();
     facade.continueLogin();
-    await flushMicrotasks();
+    await settle();
     expect(results[0]).toMatchObject({ kind: 'authenticated' });
     expect(harness.navigationsOf('login-form')).toHaveLength(1);
     expect(harness.requests('embed-bootstrap')).toHaveLength(1);
@@ -367,17 +374,14 @@ describe('browser Auth facade login', () => {
     } satisfies AuthAdapterFailure;
     harness.respondOnce('embed-bootstrap', async () => ({ kind: 'failure', failure }));
     const { facade, results, failures } = startFacade(harness, 'wiki-iframe');
-    facade.startLogin('prompt');
-    await flushMicrotasks();
-    harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await loginThroughEmbedPopup(harness, facade);
 
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow).toMatchObject({ continuation: 'confirm-session', noticeKey });
     expect(failures).toEqual([failure]);
 
     facade.continueLogin();
-    await flushMicrotasks();
+    await settle();
     expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
     expect(harness.requests('embed-bootstrap')).toHaveLength(1);
     expect(failures).toHaveLength(1);
@@ -387,10 +391,7 @@ describe('browser Auth facade login', () => {
     const harness = createHarness();
     harness.signOut();
     const { facade, results } = startFacade(harness, 'wiki-iframe');
-    facade.startLogin('prompt');
-    await flushMicrotasks();
-    harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await loginThroughEmbedPopup(harness, facade);
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow).toMatchObject({
       continuation: 'confirm-session', noticeKey: 'browserSessionStorageFailed',
@@ -407,11 +408,10 @@ describe('browser Auth facade login', () => {
     } satisfies AuthAdapterFailure;
     harness.answerStorageAccess({ attempted: true, granted: true });
     harness.respondOnce('embed-sync', async () => ({ kind: 'failure', failure }));
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
     const { facade, results, failures } = startFacade(harness, 'wiki-iframe', { reporterThrows: true });
-    facade.startLogin('prompt');
-    await flushMicrotasks();
-    harness.completePopup({ surface: 'embed', grant: 'embed-grant' });
-    await flushMicrotasks();
+    await loginThroughEmbedPopup(harness, facade);
 
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow).toMatchObject({
@@ -419,6 +419,10 @@ describe('browser Auth facade login', () => {
     });
     expect(failures).toEqual([failure]);
     expect(harness.requests('embed-bootstrap')).toEqual([]);
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      message: 'Browser Auth failure reporter threw',
+      cause: expect.objectContaining({ message: 'reporter failed' }),
+    }));
   });
 
   it('keeps failed manual confirmation bounded by the original login deadline', async () => {
@@ -427,15 +431,15 @@ describe('browser Auth facade login', () => {
     harness.answerStorageAccess({ attempted: true, granted: false });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt');
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(60_000);
+    await settle();
+    await advance(60_000);
     facade.continueLogin();
-    await flushMicrotasks();
+    await settle();
     facade.continueLogin();
-    await flushMicrotasks();
+    await settle();
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow.continuation).toBe('confirm-session');
-    await vi.advanceTimersByTimeAsync(AUTH_ATTEMPT_TIMEOUT_MS - 60_000);
+    await advance(AUTH_ATTEMPT_TIMEOUT_MS - 60_000);
     expect(results).toMatchObject([{ kind: 'failure', failure: { reason: 'deadline-exceeded' } }]);
     facade.continueLogin();
     expect(harness.navigationsOf('login-form')).toHaveLength(1);
@@ -449,9 +453,9 @@ describe('browser Auth facade login', () => {
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt', { returnTo: '/embed/applause' });
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(500);
-    await flushMicrotasks();
+    await settle();
+    await advance(500);
+    await settle();
 
     expect(harness.requests('storage-access')).toEqual([]);
     expect(harness.requests('external-create')).toHaveLength(1);
@@ -475,8 +479,8 @@ describe('browser Auth facade login', () => {
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt', { returnTo: '/embed/applause' });
-    await vi.advanceTimersByTimeAsync(500 + 1_000);
-    await flushMicrotasks();
+    await advance(500 + 1_000);
+    await settle();
 
     expect(harness.requests('external-poll')).toHaveLength(2);
     expect(results).toMatchObject([{ kind: 'authenticated', context: { transport: 'embed-cookie' } }]);
@@ -494,10 +498,10 @@ describe('browser Auth facade login', () => {
     const { facade } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt', { returnTo: '/embed/applause' });
-    await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(nextPollAt - 1);
+    await settle();
+    await advance(nextPollAt - 1);
     expect(harness.requests('external-poll')).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(1);
+    await advance(1);
     expect(harness.requests('external-poll')).toHaveLength(2);
   });
 
@@ -509,8 +513,8 @@ describe('browser Auth facade login', () => {
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt', { returnTo: '/embed/applause' });
-    await vi.advanceTimersByTimeAsync(500 + 2_000);
-    await flushMicrotasks();
+    await advance(500 + 2_000);
+    await settle();
 
     expect(harness.requests('external-poll')).toHaveLength(1);
     expect(results).toMatchObject([{ kind: 'failure', failure: { kind: 'terminal', reason: 'unauthorized' } }]);
@@ -524,8 +528,8 @@ describe('browser Auth facade login', () => {
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt', { returnTo: '/embed/applause' });
-    await vi.advanceTimersByTimeAsync(AUTH_ATTEMPT_TIMEOUT_MS);
-    await flushMicrotasks();
+    await advance(AUTH_ATTEMPT_TIMEOUT_MS);
+    await settle();
 
     expect(harness.requests('external-poll').length).toBeGreaterThan(1);
     expect(results).toEqual([expect.objectContaining({ kind: 'failure', failure: POLL_UNAVAILABLE })]);
@@ -538,7 +542,7 @@ describe('browser Auth facade login', () => {
 
     facade.cancelLogin();
     harness.completePopup({ surface: 'embed', grant: 'late-grant' });
-    await flushMicrotasks();
+    await settle();
 
     expect(facade.getSnapshot().flow.continuation).toBeUndefined();
     expect(harness.requests('embed-bootstrap')).toEqual([]);
@@ -552,8 +556,8 @@ describe('browser Auth facade login', () => {
     const { facade, results } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt');
 
-    await vi.advanceTimersByTimeAsync(AUTH_ATTEMPT_TIMEOUT_MS);
-    await flushMicrotasks();
+    await advance(AUTH_ATTEMPT_TIMEOUT_MS);
+    await settle();
 
     expect(results[0]).toMatchObject({
       kind: 'failure',
@@ -566,7 +570,7 @@ describe('browser Auth facade login', () => {
     expect(facade.getSnapshot().flow.continuation).toBeUndefined();
 
     harness.completePopup({ surface: 'embed', grant: 'too-late' });
-    await flushMicrotasks();
+    await settle();
     expect(results).toHaveLength(1);
   });
 
@@ -603,13 +607,13 @@ describe('browser Auth facade login', () => {
     harness.signOut();
     const { facade, results } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('settings', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
-    await vi.advanceTimersByTimeAsync(20_000);
+    await advance(20_000);
     expect(results).toEqual([]);
     permission.resolve({ attempted: true, granted: true });
-    await flushMicrotasks();
+    await settle();
     harness.signIn();
     facade.continueLogin();
-    await flushMicrotasks();
+    await settle();
     expect(results[0]).toMatchObject({ kind: 'authenticated', intent: 'settings' });
   });
 
@@ -620,7 +624,7 @@ describe('browser Auth facade login', () => {
     facade.startLogin('prompt');
     facade.cancelLogin();
     storage.resolve({ attempted: true, granted: true });
-    await flushMicrotasks();
+    await settle();
     expect(harness.navigationsOf('login-form')).toEqual([]);
     expect(facade.getSnapshot().flow.phase).toBe('cancelled');
   });

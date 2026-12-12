@@ -24,11 +24,13 @@ import {
   WorkshopConsumerReleaseContentError as ReleaseContentError,
   type WorkshopConsumerReleaseContentClient,
 } from '@daoyuan/registry/client';
-import { formatBytes, regexPlacementLabelsForLocale } from '@daoyuan/registry/domain/presentation';
+import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
+import { regexPlacementLabelsForLocale } from '@daoyuan/registry/domain/presentation';
 import type {
   ConsumerReleaseContentV1,
   ConsumerReleaseEntryDetailPageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
+import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
 import {
   WorkshopConsumerRegistryContext,
@@ -44,10 +46,9 @@ const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters
 const modalT = (key: keyof typeof modalMessages.en) => translate(modalMessages, 'en', key);
 // Presentation labels come through the domain's public lookups; their catalog is not a package entry.
 const userInputPlacement = regexPlacementLabelsForLocale('en')[1]!;
-// The pager's labels come from @daoyuan/workshop-client's shell catalog, which the package does not export.
-const NEXT_PAGE = 'Next page';
-const NEXT_SECTION = 'Next section';
-const PREVIOUS_SECTION = 'Previous section';
+const NEXT_PAGE = translate(workshopShellMessages, 'en', 'pagerlabels.nextPage');
+const NEXT_SECTION = translate(workshopShellMessages, 'en', 'pagerlabels.nextSection');
+const PREVIOUS_SECTION = translate(workshopShellMessages, 'en', 'pagerlabels.previousSection');
 
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';
@@ -309,7 +310,7 @@ async function waitForNoDialog(): Promise<void> {
 
 beforeAll(async () => {
   // Compile the real Markdown renderer before DOM wait timers start.
-  await import('@daoyuan/registry/ui/SafeReadme');
+  await import('@daoyuan/release-presentation/ui/SafeReadme');
 });
 
 beforeEach(() => {
@@ -390,9 +391,12 @@ describe('ReleaseShowcase loading', () => {
 
 describe('ReleaseShowcase image assets', () => {
   it('completes the image inventory past the overview so the lightbox reaches the last image', async () => {
-    // JSDOM has no layout; give the virtual gallery a visible viewport.
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1024);
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(160);
+    // JSDOM has no layout; give the virtual gallery a visible viewport. The
+    // virtualizer measures its scroll element's client box and each item's
+    // offset box.
+    for (const [property, size] of [['offsetWidth', 1024], ['offsetHeight', 160], ['clientWidth', 1024], ['clientHeight', 160]] as const) {
+      vi.spyOn(HTMLElement.prototype, property, 'get').mockReturnValue(size);
+    }
     renderShowcase();
     const assets = await section('image_assets');
 

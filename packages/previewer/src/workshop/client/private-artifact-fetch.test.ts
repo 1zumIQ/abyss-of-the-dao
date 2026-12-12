@@ -1,6 +1,7 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
@@ -478,7 +479,7 @@ describe('Workshop private artifact client', () => {
 
   it('keeps one deadline across capability headers, body, and Blob fetch', async () => {
     const data = await fixture();
-    vi.useFakeTimers();
+    const test = makeTestRunner();
     try {
       const capabilityHeaders = deferred<Response>();
       const capabilityResponse = controlledBodyResponse({
@@ -502,6 +503,7 @@ describe('Workshop private artifact client', () => {
         fetchCapability,
         now: () => Date.parse('2026-07-24T12:00:00.000Z'),
         origin,
+        runner: test.runner,
       });
       let settled = false;
       const outcome = client.download({
@@ -515,31 +517,31 @@ describe('Workshop private artifact client', () => {
         settled = true;
       });
       await capabilityFetchStarted.promise;
+      await test.nextWakeUp();
 
-      await vi.advanceTimersByTimeAsync(40);
+      await test.advance(40);
       capabilityHeaders.resolve(capabilityResponse.response);
       await capabilityResponse.readStarted;
-      await vi.advanceTimersByTimeAsync(40);
+      await test.advance(40);
       capabilityResponse.controller.enqueue(data.capabilityBytes);
       capabilityResponse.controller.close();
       await blobFetchStarted.promise;
-      await vi.advanceTimersByTimeAsync(19);
+      await test.advance(19);
       expect(settled).toBe(false);
 
-      await vi.advanceTimersByTimeAsync(1);
+      await test.advance(1);
       await expect(outcome)
         .resolves.toBeInstanceOf(WorkshopPrivateArtifactReadError);
       expect(fetchCapability).toHaveBeenCalledOnce();
       expect(fetch).toHaveBeenCalledOnce();
     } finally {
-      vi.clearAllTimers();
-      vi.useRealTimers();
+      await test.dispose();
     }
   });
 
   it('allows a delayed capability response within the download budget', async () => {
     const data = await fixture();
-    vi.useFakeTimers();
+    const test = makeTestRunner();
     try {
       const capabilityHeaders = deferred<Response>();
       const capabilityFetchStarted = deferred<void>();
@@ -556,14 +558,16 @@ describe('Workshop private artifact client', () => {
         fetchCapability,
         now: () => Date.parse('2026-07-24T12:00:00.000Z'),
         origin,
+        runner: test.runner,
       });
       const pending = client.download({
         release: data.release,
         releaseDocumentBytes: data.releaseDocumentBytes,
       });
       await capabilityFetchStarted.promise;
+      await test.nextWakeUp();
 
-      await vi.advanceTimersByTimeAsync(35_000);
+      await test.advance(35_000);
       capabilityHeaders.resolve(response(data.capabilityBytes, 'application/json'));
       await expect(pending).resolves.toEqual({
         release: data.release,
@@ -572,14 +576,13 @@ describe('Workshop private artifact client', () => {
       });
       expect(fetch).toHaveBeenCalledOnce();
     } finally {
-      vi.clearAllTimers();
-      vi.useRealTimers();
+      await test.dispose();
     }
   });
 
   it('enforces the deadline while a response stream read is hung', async () => {
     const data = await fixture();
-    vi.useFakeTimers();
+    const test = makeTestRunner();
     try {
       const artifactResponse = controlledBodyResponse({
         contentLength: data.artifactBytes.byteLength,
@@ -596,6 +599,7 @@ describe('Workshop private artifact client', () => {
         fetchCapability,
         now: () => Date.parse('2026-07-24T12:00:00.000Z'),
         origin,
+        runner: test.runner,
       });
       const caller = new AbortController();
       const outcome = client.download({
@@ -607,10 +611,11 @@ describe('Workshop private artifact client', () => {
         (error: unknown) => error,
       );
       await artifactResponse.readStarted;
+      await test.nextWakeUp();
 
-      await vi.advanceTimersByTimeAsync(24);
+      await test.advance(24);
       expect(artifactResponse.cancel).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
+      await test.advance(1);
 
       await expect(outcome)
         .resolves.toBeInstanceOf(WorkshopPrivateArtifactReadError);
@@ -636,8 +641,7 @@ describe('Workshop private artifact client', () => {
         expect.stringContaining(failure.failureId!), failure,
       );
     } finally {
-      vi.clearAllTimers();
-      vi.useRealTimers();
+      await test.dispose();
     }
   });
 });

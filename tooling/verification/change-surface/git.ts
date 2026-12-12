@@ -23,6 +23,19 @@ function gitText(repository: GitRepository, args: readonly string[]): string {
   return git(repository, args).toString('utf8').trim();
 }
 
+/** A PR's merge tree can include base changes newer than the event's base SHA. */
+export function verificationCheckout(repository: GitRepository, env: NodeJS.ProcessEnv) {
+  const [revision, base, head] = gitText(repository, ['rev-list', '--parents', '-1', 'HEAD']).split(' ');
+  if (env.GITHUB_SHA && revision !== env.GITHUB_SHA) {
+    throw new Error(`Checked out ${revision}, expected workflow revision ${env.GITHUB_SHA}.`);
+  }
+  if (env.GITHUB_EVENT_NAME !== 'pull_request') return { revision, base: env.PR_BASE };
+  if (!head || head !== env.PR_HEAD) {
+    throw new Error(`Merge ${revision} has second parent ${head ?? 'missing'}, expected PR head ${env.PR_HEAD}.`);
+  }
+  return { revision, base };
+}
+
 function revisionExists(repository: GitRepository, revision: string): boolean {
   try {
     git(repository, ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`]);
@@ -43,6 +56,31 @@ export function trunk(repository: GitRepository): string {
 
 export function mergeBase(repository: GitRepository, left: string, right: string): string {
   return gitText(repository, ['merge-base', left, right]);
+}
+
+function isAncestor(repository: GitRepository, ancestor: string, descendant: string): boolean {
+  try {
+    git(repository, ['merge-base', '--is-ancestor', ancestor, descendant]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The newest trunk commit `head` contains: its merge base with the local
+ * `dev-cf` or with `origin/dev-cf`, whichever descends from the other. A
+ * linked worktree's local `dev-cf` often trails the remote one its branch
+ * was cut from, and a local merge can lead it. The local one decides when
+ * the two have diverged.
+ */
+export function trunkBase(repository: GitRepository, head: string): string {
+  const bases = ['dev-cf', 'origin/dev-cf']
+    .filter((revision) => revisionExists(repository, revision))
+    .map((revision) => mergeBase(repository, revision, head));
+  if (bases.length === 0) return mergeBase(repository, trunk(repository), head);
+  const [local, remote] = bases;
+  return remote !== undefined && isAncestor(repository, local, remote) ? remote : local;
 }
 
 export function shortRevision(repository: GitRepository, revision: string): string {

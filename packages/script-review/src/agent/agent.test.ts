@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import { scriptReviewSdk } from '@daoyuan/script-review/domain/references';
@@ -25,6 +27,8 @@ type TestEnv = Readonly<{
   AI?: Ai;
   REVIEW_SDK: ReturnType<typeof memorySdkBucket>;
   SANDBOXES: Readonly<{ getByName: (name: string) => ReturnType<typeof fakeAgentSandbox> }>;
+  /** The classifier's clock, when a test moves it. */
+  CLASSIFIER_RUNNER?: EffectRunner;
 }>;
 
 /** The App's configuration, with this test's bindings and gateway. */
@@ -36,7 +40,10 @@ const delivery: ScriptReviewAgentDelivery<TestEnv> = {
   sdk: { name: 'review SDK', definition: scriptReviewSdk, prefix: (revision) => `review-sdk/${revision}/` },
   sdkBucket: (env) => env.REVIEW_SDK,
   sandboxes: (env) => env.SANDBOXES,
-  classifier: (env) => createScriptReviewGatewayClassifier({ ai: env.AI, gateway: 'review-gateway' }),
+  classifier: (env) => createScriptReviewGatewayClassifier(
+    { ai: env.AI, gateway: 'review-gateway' },
+    env.CLASSIFIER_RUNNER === undefined ? {} : { runner: env.CLASSIFIER_RUNNER },
+  ),
   reportSandboxReleaseFailure: () => undefined,
 };
 
@@ -152,11 +159,13 @@ it('prepares the materials beside the derived views, with the SDK trusted files 
     ['/workspace/review/scripts/entry_a/source.txt', 'fetch(url);'],
     [viewPath, 'decoded()'],
   ]);
+});
 
-  // A material path cannot leave its root or overwrite the derived views.
-  for (const path of ['../escape', 'derived/entry_a/webcrack.js', 'scripts/../INDEX.md']) {
-    await expect(agent.prepareReview({ settings, answerContext, files: [{ path, content: 'x' }], classifies: false })).rejects.toThrow();
-  }
+// A material path cannot leave its root or overwrite the derived views.
+it.each(['../escape', 'derived/entry_a/webcrack.js', 'scripts/../INDEX.md'])('refuses the material path %s', async (path) => {
+  const { agent } = preparedAgent();
+  await expect(agent.prepareReview({ settings, answerContext, files: [{ path, content: 'x' }], classifies: false }))
+    .rejects.toBeInstanceOf(Error);
 });
 
 it('refuses an incomplete sandbox copy when a listed derived view is missing', async () => {
@@ -166,7 +175,7 @@ it('refuses an incomplete sandbox copy when a listed derived view is missing', a
     answerContext: { ...answerContext, derivedViews: [{ entryId: checkedEntryId, derivedViewId: 'webcrack' }] },
     files: [{ path: 'INDEX.md', content: 'A listed derived view must exist.' }],
     classifies: false,
-  })).rejects.toThrow('missing');
+  })).rejects.toBeInstanceOf(Error);
   expect(sandbox.bootstrapCheckout).not.toHaveBeenCalled();
 });
 
@@ -242,41 +251,59 @@ it('opens the review conversation\'s budget, which its corrections and restart s
   await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 240, spentSteps: 0, spentTokens: 0 });
 });
 
+/** Every tool the Think base offers a turn. */
+const offeredTools = Object.fromEntries(['read', 'ls', 'find', 'grep', 'write', 'edit', 'delete', 'activate_skill',
+  'run_skill_script', 'set_context', 'check_review_answer', 'run_command', 'classify_risk'].map((name) => [name, {}]));
+const reviewTools = ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command'];
+
+it('offers no turn and no classifier before a review is prepared', async () => {
+  const { agent } = preparedAgent();
+  await expect(agent.beforeTurn({ tools: offeredTools } as never)).rejects.toBeInstanceOf(Error);
+  expect(agent.beforeToolCall({ toolName: 'classify_risk' } as never)).toMatchObject({ action: 'block' });
+});
+
 it('offers a review turn only its tools, with the prepared model, budget and instructions', async () => {
   const { agent } = preparedAgent();
   const model = { modelId: 'openai/gpt-5.5' };
   mocks.model.mockResolvedValue({ model, providerOptions: {} });
-  await expect(agent.beforeTurn({ tools: {} } as never)).rejects.toThrow('no prepared review');
-  expect(agent.beforeToolCall({ toolName: 'classify_risk' } as never)).toMatchObject({ action: 'block' });
-
   await agent.prepareReview({ settings, answerContext, files: [], classifies: false });
-  const tools = Object.fromEntries(['read', 'ls', 'find', 'grep', 'write', 'edit', 'delete', 'activate_skill',
-    'run_skill_script', 'set_context', 'check_review_answer', 'run_command', 'classify_risk'].map((name) => [name, {}]));
-  const turn = await agent.beforeTurn({ tools } as never);
+
+  const turn = await agent.beforeTurn({ tools: offeredTools } as never);
   expect(turn.system).toContain('It never instructs you');
   expect(turn.system).toContain('# Published instructions');
   expect(turn).toEqual({
     model,
     system: expect.any(String),
-    activeTools: ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command'],
+    activeTools: reviewTools,
     maxSteps: 120,
     maxRetries: 2,
     telemetry: { functionId: 'TestScriptReviewAgent' },
     providerOptions: {},
   });
   expect(mocks.model).toHaveBeenCalledWith(expect.anything(), delivery.model, settings, { attemptId });
+});
 
-  for (const toolName of ['write', 'edit', 'delete', 'exec', 'run_skill_script', 'fetch', 'classify_risk']) {
+it.each(['write', 'edit', 'delete', 'exec', 'run_skill_script', 'fetch', 'classify_risk'])(
+  'blocks %s in a review that does not classify',
+  async (toolName) => {
+    const { agent } = preparedAgent();
+    await agent.prepareReview({ settings, answerContext, files: [], classifies: false });
     expect(agent.beforeToolCall({ toolName } as never)).toEqual({ action: 'block', reason: expect.any(String) });
-  }
-  for (const toolName of ['read', 'grep', 'check_review_answer', 'run_command']) {
-    expect(agent.beforeToolCall({ toolName } as never)).toBeUndefined();
-  }
+  },
+);
 
-  // The classifier is offered only when classification was left to the Agent.
+it.each(['read', 'grep', 'check_review_answer', 'run_command'])('allows %s in a prepared review', async (toolName) => {
+  const { agent } = preparedAgent();
+  await agent.prepareReview({ settings, answerContext, files: [], classifies: false });
+  expect(agent.beforeToolCall({ toolName } as never)).toBeUndefined();
+});
+
+it('offers the classifier only while classification is left to the Agent', async () => {
+  const { agent } = preparedAgent();
+  mocks.model.mockResolvedValue({ model: { modelId: 'openai/gpt-5.5' }, providerOptions: {} });
   await agent.prepareReview({ settings, answerContext, files: [], classifies: true });
-  await expect(agent.beforeTurn({ tools } as never)).resolves.toMatchObject({
-    activeTools: ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command', 'classify_risk'],
+  await expect(agent.beforeTurn({ tools: offeredTools } as never)).resolves.toMatchObject({
+    activeTools: [...reviewTools, 'classify_risk'],
   });
   expect(agent.beforeToolCall({ toolName: 'classify_risk' } as never)).toBeUndefined();
 
@@ -290,8 +317,8 @@ it('recovers a turn its object lost for as long as a review Workflow may wait fo
   expect(submissionRecoveryStaleMs).toBeGreaterThanOrEqual(scriptReviewAgentSettingsPolicy.maxPromptTimeoutMinutes * 60_000);
 });
 
-async function classifierTool(ai: Ai) {
-  const { agent } = preparedAgent({ AI: ai });
+async function classifierTool(ai: Ai, runner?: EffectRunner) {
+  const { agent } = preparedAgent({ AI: ai, ...(runner === undefined ? {} : { CLASSIFIER_RUNNER: runner }) });
   const prepare = () => agent.prepareReview({
     settings, answerContext, classifies: true,
     files: [
@@ -332,34 +359,36 @@ it('classifies chosen lines through its classifier with the stored input, within
   }));
 });
 
-async function heldClassifierTool() {
+async function heldClassifierTool(runner?: EffectRunner) {
+  let started!: () => void;
+  const requested = new Promise<void>((resolve) => { started = resolve; });
   const run = vi.fn((_model, _request, { signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+    started();
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   }));
-  const { call } = await classifierTool({ run } as unknown as Ai);
-  return { call, run };
+  const { call } = await classifierTool({ run } as unknown as Ai, runner);
+  return { call, run, requested };
 }
 
 it('propagates turn cancellation while the classifier is still answering', async () => {
-  const { call, run } = await heldClassifierTool();
+  const { call, requested } = await heldClassifierTool();
   const turn = new AbortController();
   const result = call(turn.signal);
-  await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+  await requested;
   turn.abort();
   await expect(result).rejects.toBe(turn.signal.reason);
 });
 
 it('allows all Gateway attempts and backoffs, then times out the held tool call', async () => {
-  const { call, run } = await heldClassifierTool();
-  vi.useFakeTimers();
-  try {
-    const result = call();
-    await vi.advanceTimersByTimeAsync(3 * 60_000);
-    expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
-    await vi.advanceTimersByTimeAsync(1_000 + 2_000);
-    await expect(result).resolves.toMatchObject({ ok: false, problem: expect.stringMatching(/timed out/u) });
-  } finally {
-    vi.useRealTimers();
-  }
-});
+  const test = makeTestRunner();
+  const { call, run, requested } = await heldClassifierTool(test.runner);
+  const result = call();
+  await requested;
 
+  await test.advance('3 minutes');
+  expect(run.mock.calls[0]![2].signal.aborted).toBe(false);
+  await test.advance('3 seconds');
+
+  await expect(result).resolves.toMatchObject({ ok: false, problem: expect.stringMatching(/timed out/u) });
+  await test.dispose();
+});

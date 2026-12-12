@@ -30,6 +30,7 @@ import {
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
+import { createMemoryDraftPort } from '../../testing/memory-draft-port';
 import { createDrizzleWorkshopImageAttachmentPersistence } from './drizzle-attachment-persistence';
 import { createDrizzleWorkshopImageMaintenancePersistence } from './drizzle-maintenance-persistence';
 import { createDrizzleWorkshopImageNormalizationPersistence } from './drizzle-normalization-persistence';
@@ -77,9 +78,12 @@ const canonicalPathname = buildPrivateImageBlobPathname({
 });
 
 let testDatabase: WorkshopPGliteTestDatabase;
+let drafts: ReturnType<typeof createMemoryDraftPort>;
 
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
+  drafts = createMemoryDraftPort();
+  drafts.add({ draftId, workItemId, packageRecordId, packageType: 'mod', ownerProfileId: profileId });
   await inTransaction(async (database) => {
     await database.insert(workshopPublisherProfiles).values({
       profileId,
@@ -360,7 +364,7 @@ async function seedActiveIntent(state: 'ready' | 'attached'): Promise<void> {
 }
 
 async function cancelSeededProcessingIntent(cancelledAt: Date) {
-  const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence({
+  const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence(drafts.port, {
     apply: async () => { throw new Error('Draft updates are not used by cancellation'); },
   });
   return inTransaction(async (transaction) => unwrapImagePersistenceResult(
@@ -375,7 +379,7 @@ async function cancelSeededProcessingIntent(cancelledAt: Date) {
 }
 
 async function failSeededProcessingIntent(failedAt: Date) {
-  const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence();
+  const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence(drafts.port);
   return inTransaction(async (transaction) => unwrapImagePersistenceResult(
     await normalizationPersistence.failNormalization(transaction, {
       claim: {

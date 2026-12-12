@@ -21,12 +21,15 @@ import {
   decodeValidationExecutionReportMetadata,
   decodeValidationSnapshotIdentity,
   sha256CanonicalJson,
-  validationSnapshotIdentitySelection,
   validationExecutionReportMetadataProjection,
   type ValidationExecutionReportMetadata,
   type ValidationSnapshotIdentity,
   type ValidationSnapshotIdentityRow,
 } from '@daoyuan/validation/server/canonical';
+import {
+  validationSnapshotEvidenceIdentitySelection,
+  validationSnapshotEvidenceSubquery,
+} from '@daoyuan/validation/server/snapshot-evidence';
 import type {
   WorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server/catalog';
@@ -38,11 +41,15 @@ import {
   workshopPackageVersionWorkflows,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
-import { workshopReleasePublications } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionLineage } from '@daoyuan/database/workshop/schema';
-import { workshopReviewDecisions } from '@daoyuan/database/workshop/schema';
-import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  latestPublicationAttemptSubquery,
+  publicationEvidenceSelection,
+  releasePublicationEvidenceSubquery,
+  type PublicationEvidenceRow,
+} from '@daoyuan/publication/server/publication-evidence';
+import { reviewDecisionEvidenceSubquery } from '@daoyuan/review/decision-evidence';
 import { and, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
@@ -57,14 +64,11 @@ import {
   type LoadedAuthoringDraftContext as LoadedDraftContext,
 } from './draft-read-context';
 import {
-  authoringPublicationEvidenceSelection as publicationEvidenceSelection,
-  latestAuthoringPublicationAttemptSubquery as latestAttemptSubquery,
   latestAuthoringValidationSubquery as latestValidationSubquery,
   projectAuthoringPublication as projectPublication,
-  type AuthoringPublicationEvidenceRow as PublicationEvidenceRow,
 } from './publication-read-evidence';
 import { projectAuthorPublicationStage } from './publication-projection';
-import { decodeAuthoringRejection as decodeRejection } from './rejection-read-evidence';
+import { decodeAuthoringRejection } from './rejection-read-evidence';
 import {
   projectAuthoringAssets as readAssets,
   projectAuthoringEditorBasic as readEditorBasic,
@@ -332,6 +336,14 @@ function decodeValidation(
 
 type AuthoringRejection = ReturnType<typeof projectRejection>;
 
+// The editor response carries only the rejection text.
+function decodeRejection(
+  evidence: Parameters<typeof decodeAuthoringRejection>[0],
+) {
+  const { reason, feedback } = decodeAuthoringRejection(evidence);
+  return { reason, feedback };
+}
+
 function projectRejection(row: EditorContextRow) {
   if (row.revisedFromSubmissionId) {
     if (row.revisedSubmissionId !== row.revisedFromSubmissionId) {
@@ -442,9 +454,12 @@ async function loadEditorEvidence(
   includeFindings: boolean,
 ): Promise<EditorEvidenceRow> {
   const revisedSubmission = alias(workshopSubmissionLineage, 'authoring_revised_submission');
-  const revisedDecision = alias(workshopReviewDecisions, 'authoring_revised_decision');
+  const decision = reviewDecisionEvidenceSubquery(transaction, 'authoring_review_decision');
+  const revisedDecision = reviewDecisionEvidenceSubquery(transaction, 'authoring_revised_decision');
   const latestValidation = latestValidationSubquery(transaction);
-  const latestAttempt = latestAttemptSubquery(transaction);
+  const snapshot = validationSnapshotEvidenceSubquery(transaction);
+  const publication = releasePublicationEvidenceSubquery(transaction);
+  const latestAttempt = latestPublicationAttemptSubquery(transaction);
 
   const [row] = await transaction.select({
     validationRunId: latestValidation.validationRunId,
@@ -463,19 +478,19 @@ async function loadEditorEvidence(
     validationCreatedAt: latestValidation.createdAt,
     validationStartedAt: latestValidation.startedAt,
     validationCompletedAt: latestValidation.completedAt,
-    ...validationSnapshotIdentitySelection,
-    persistedSnapshotHash: workshopValidationSnapshots.snapshotHash,
-    persistedSnapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
-    persistedSnapshotPackageRecordId: workshopValidationSnapshots.packageRecordId,
-    persistedSnapshotWorkItemId: workshopValidationSnapshots.workItemId,
-    persistedSnapshotDraftId: workshopValidationSnapshots.draftId,
-    persistedSnapshotRevision: workshopValidationSnapshots.revision,
-    persistedSnapshotSourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
-    decisionId: workshopReviewDecisions.decisionId,
-    decisionOutcome: workshopReviewDecisions.outcome,
-    decisionDetailsEnvelope: workshopReviewDecisions.detailsEnvelope,
-    decisionDetailsHash: workshopReviewDecisions.detailsHash,
-    decidedAt: workshopReviewDecisions.decidedAt,
+    ...validationSnapshotEvidenceIdentitySelection(snapshot),
+    persistedSnapshotHash: snapshot.snapshotHash,
+    persistedSnapshotPayloadBytes: snapshot.payloadBytes,
+    persistedSnapshotPackageRecordId: snapshot.packageRecordId,
+    persistedSnapshotWorkItemId: snapshot.workItemId,
+    persistedSnapshotDraftId: snapshot.draftId,
+    persistedSnapshotRevision: snapshot.revision,
+    persistedSnapshotSourceDraftHash: snapshot.sourceDraftHash,
+    decisionId: decision.decisionId,
+    decisionOutcome: decision.outcome,
+    decisionDetailsEnvelope: decision.detailsEnvelope,
+    decisionDetailsHash: decision.detailsHash,
+    decidedAt: decision.decidedAt,
     revisedSubmissionId: revisedSubmission.submissionId,
     revisedDecisionId: revisedDecision.decisionId,
     revisedDecisionOutcome: revisedDecision.outcome,
@@ -483,7 +498,7 @@ async function loadEditorEvidence(
     revisedDecisionDetailsHash: revisedDecision.detailsHash,
     revisedDecidedAt: revisedDecision.decidedAt,
     allocationWorkItemId: workshopUnpublishedQuotaAllocations.workItemId,
-    ...publicationEvidenceSelection(latestAttempt),
+    ...publicationEvidenceSelection(publication, latestAttempt),
   }).from(workshopAuthoringDrafts).innerJoin(
     workshopPackageVersionWorkflows,
     eq(
@@ -499,14 +514,14 @@ async function loadEditorEvidence(
           eq(latestValidation.selectionRank, 1),
         ),
   ).leftJoin(
-    workshopValidationSnapshots,
-    eq(workshopValidationSnapshots.snapshotId, latestValidation.snapshotId),
+    snapshot,
+    eq(snapshot.snapshotId, latestValidation.snapshotId),
   ).leftJoin(
     workshopSubmissionLineage,
     eq(workshopSubmissionLineage.workItemId, workshopPackageVersionWorkflows.workItemId),
   ).leftJoin(
-    workshopReviewDecisions,
-    eq(workshopReviewDecisions.submissionId, workshopSubmissionLineage.submissionId),
+    decision,
+    eq(decision.submissionId, workshopSubmissionLineage.submissionId),
   ).leftJoin(
     revisedSubmission,
     eq(
@@ -517,14 +532,14 @@ async function loadEditorEvidence(
     revisedDecision,
     eq(revisedDecision.submissionId, revisedSubmission.submissionId),
   ).leftJoin(
-    workshopReleasePublications,
-    eq(workshopReleasePublications.submissionId, workshopSubmissionLineage.submissionId),
+    publication,
+    eq(publication.submissionId, workshopSubmissionLineage.submissionId),
   ).leftJoin(
     latestAttempt,
     and(
       eq(
         latestAttempt.releasePublicationId,
-        workshopReleasePublications.releasePublicationId,
+        publication.releasePublicationId,
       ),
       eq(latestAttempt.selectionRank, 1),
     ),

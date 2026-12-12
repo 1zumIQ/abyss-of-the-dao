@@ -3,11 +3,23 @@
   "hooks": {
     "SessionStart": [
       {
+        "matcher": "startup|resume",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/tooling/codex/claude-session-start.sh\"",
-            "timeout": 1200
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tooling/agent-environment/claude-session-start.sh\"",
+            "timeout": 180
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tooling/agent-environment/claude-session-start.sh\"",
+            "timeout": 180
           }
         ]
       }

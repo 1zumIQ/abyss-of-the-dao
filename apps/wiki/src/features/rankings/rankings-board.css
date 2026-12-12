@@ -578,7 +578,10 @@
 
 .c-rankings-board__podium-count {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: baseline;
+  max-width: 100%;
   gap: 0.3125rem;
   margin-top: 0.375rem;
   padding: 0.1875rem 0.75rem;
@@ -588,6 +591,7 @@
 }
 
 .c-rankings-board__podium-count strong {
+  overflow-wrap: anywhere;
   color: var(--gold-bright);
   font-size: 1rem;
   font-variant-numeric: tabular-nums;
@@ -658,7 +662,7 @@
 
 .c-rankings-board__row-link {
   display: grid;
-  grid-template-columns: 2.25rem 2.25rem minmax(0, 14rem) minmax(3rem, 1fr) 6.5rem 1rem;
+  grid-template-columns: 2.25rem 2.25rem minmax(0, 14rem) minmax(3rem, 1fr) minmax(6.5rem, max-content) 1rem;
   grid-template-areas: "rank thumb who share count chevron";
   align-items: center;
   column-gap: 1rem;
@@ -779,10 +783,11 @@
 .c-rankings-board__count {
   grid-area: count;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: flex-end;
   gap: 0.25rem;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .c-rankings-board__count strong {
@@ -1021,9 +1026,8 @@
   }
 
   .c-rankings-board__podium-count {
-    max-width: 100%;
     margin-top: 0.25rem;
-    padding: 0.0625rem 0.625rem;
+    padding: 0.0625rem 0.375rem;
   }
 
   .c-rankings-board__podium-count strong,
@@ -1043,7 +1047,7 @@
 
   /* Rows stack the share bar beneath the name and drop the chevron. */
   .c-rankings-board__row-link {
-    grid-template-columns: 2rem 2rem minmax(0, 1fr) auto;
+    grid-template-columns: 2rem 2rem minmax(0, 1fr) fit-content(40%);
     grid-template-areas:
       "rank thumb who count"
       "rank thumb share share";

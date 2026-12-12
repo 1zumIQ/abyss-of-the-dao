@@ -1,9 +1,8 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
 import {
@@ -91,8 +90,7 @@ async function openEditorMenu() {
     screen.getByRole('button', { name: translate(uiMessages, 'en', 'openSettings') }),
     { button: 0, ctrlKey: false },
   );
-  await flushPendingUpdates();
-  return screen.getByRole('menu');
+  return screen.findByRole('menu');
 }
 
 describe('DraftEditorMobileChrome', () => {
@@ -106,14 +104,12 @@ describe('DraftEditorMobileChrome', () => {
 
   it('shows the draft title in the bar', async () => {
     renderChrome();
-    await flushPendingUpdates();
 
-    expect(screen.getByRole('heading', { name: /勇敢妞妞/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /勇敢妞妞/ })).toBeInTheDocument();
   });
 
   it('marks the current section in the editor menu', async () => {
     renderChrome();
-    await flushPendingUpdates();
 
     const menu = await openEditorMenu();
     expect(within(menu).getByRole('menuitem', { name: currentBasic() })).toBeInTheDocument();
@@ -121,13 +117,11 @@ describe('DraftEditorMobileChrome', () => {
 
   it('navigates to a chosen editor section', async () => {
     renderChrome();
-    await flushPendingUpdates();
 
     const menu = await openEditorMenu();
     fireEvent.click(within(menu).getByRole('menuitem', { name: readme() }));
-    await flushPendingUpdates();
 
-    expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme'));
   });
 
   it.each([
@@ -139,30 +133,27 @@ describe('DraftEditorMobileChrome', () => {
       finishSave = resolve;
     }));
     renderChrome({ editable: true });
-    await flushPendingUpdates();
 
     fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
     const menu = await openEditorMenu();
     fireEvent.click(within(menu).getByRole('menuitem', { name: label() }));
-    await flushPendingUpdates();
 
-    expect(mockSave).toHaveBeenCalledOnce();
+    await waitFor(() => expect(mockSave).toHaveBeenCalledOnce());
     expect(mockPush).not.toHaveBeenCalled();
 
     await act(async () => finishSave?.({ revision: 2, changed: true }));
-    await flushPendingUpdates();
-    expect(mockPush).toHaveBeenCalledWith(destination);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(destination));
   });
 
   describe('when saving finds a revision conflict', () => {
     async function leaveWithConflict() {
       mockSave.mockRejectedValueOnce(new DraftRevisionConflictError());
       renderChrome({ editable: true });
-      await flushPendingUpdates();
       fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
       const menu = await openEditorMenu();
       fireEvent.click(within(menu).getByRole('menuitem', { name: backToDashboard() }));
-      await flushPendingUpdates();
+      await waitFor(() => expect(mockSave).toHaveBeenCalledOnce());
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     }
 
     it('keeps the conflicted draft in place', async () => {
@@ -176,9 +167,8 @@ describe('DraftEditorMobileChrome', () => {
 
       const retryMenu = await openEditorMenu();
       fireEvent.click(within(retryMenu).getByRole('menuitem', { name: backToDashboard() }));
-      await flushPendingUpdates();
 
-      expect(screen.getByRole('dialog', { name: authoring('drafteditorprovider.versionConflict') })).toBeVisible();
+      expect(await screen.findByRole('dialog', { name: authoring('drafteditorprovider.versionConflict') })).toBeVisible();
     });
   });
 
@@ -186,11 +176,11 @@ describe('DraftEditorMobileChrome', () => {
     async function navigateWithFailedSave() {
       mockSave.mockRejectedValueOnce(new Error('save unavailable'));
       renderChrome({ editable: true });
-      await flushPendingUpdates();
       fireEvent.click(screen.getByRole('button', { name: 'Modify draft' }));
       const menu = await openEditorMenu();
       fireEvent.click(within(menu).getByRole('menuitem', { name: readme() }));
-      await flushPendingUpdates();
+      await waitFor(() => expect(mockSave).toHaveBeenCalledOnce());
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     }
 
     it('keeps the current section in place', async () => {
@@ -206,10 +196,9 @@ describe('DraftEditorMobileChrome', () => {
 
       const retryMenu = await openEditorMenu();
       fireEvent.click(within(retryMenu).getByRole('menuitem', { name: readme() }));
-      await flushPendingUpdates();
 
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme'));
       expect(mockSave).toHaveBeenLastCalledWith({ text: 'changed' }, 1);
-      expect(mockPush).toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
     });
   });
 });

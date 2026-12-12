@@ -127,13 +127,24 @@ limits at their owning validation/build boundaries; storing a small reference
 does not remove the materialized-content limit. This feature adds no separate
 storage budget or configurable retention period.
 
-Quota follows images exactly: a resource's canonical bytes are charged once per
-package object to the owner's private image space
-(`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, 128 MiB), and the Draft content quota
-(8 MiB) counts only the stored reference document. Regex/script bodies therefore
-no longer consume the content quota, and objects retained by frozen or released
-owners stay in the image space under the same release-retention rules as other
-private objects. Because the content quota no longer bounds them, materialization
+A resource's canonical bytes are charged once per package object to the
+owner's private image space (`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, 512 MiB), and
+the Draft content quota (8 MiB) counts only the stored reference document.
+Regex/script bodies therefore no longer consume the content quota.
+
+A released object stays private, because history reads and next-version
+inheritance need it, but the platform retains it rather than its author. The
+first successful formal release that references the object records its
+`release_retained_at` and credits the owner's ledger once, in the finalization
+transaction. Later releases, publication retries and Drafts that inherit or
+reuse the object charge nothing; replacing it with distinct content charges the
+new object. An object retained only by a Draft, a validation snapshot or a
+submission keeps its charge, a failed or incomplete publication credits
+nothing, and GC of a retained object releases no quota a second time. The
+forward reconciliation `20261210022053_backfill_release_retained_private_quota`
+applied this rule to objects released before it (#986).
+
+Because the content quota no longer bounds them, materialization
 admits each effective Regex/script body against the archive writer limits as it
 is produced, before reading the next resource batch. Apply the reference metadata
 before counting bytes, count every entry even when resources are shared, and keep
@@ -294,9 +305,7 @@ duplicate inline-body store for rollback.
 - [x] Keep Drafts, snapshots and submission candidates reference-based throughout
   inheritance, validation, review and publication; materialize only at consumers
   that need native content.
-- [x] Add forward migrations and the maintenance-window data-backfill operation
-  (`daoyuan db entry-content-backfill|entry-content-verify`, see the
-  [runbook](../../operations/workshop-entry-content-backfill.md)), with
+- [x] Add forward migrations and the maintenance-window data-backfill operation, with
   historical canonical reconstruction. Target conversion evidence is recorded
   with acceptance.
 - [ ] Update the affected owning documentation and mark delivery only after the
@@ -311,22 +320,3 @@ compiled native content. Exercise cleanup through the existing GC. UI coverage
 verifies replacement/metadata actions and readonly content instead of the removed
 field editors. Keep validation and lifecycle coverage with distinct failure
 meaning; do not build a separate test framework for this feature.
-
-## Implementation evidence and reuse points
-
-The inspected checkout is `bf36c49c5`; this is source evidence, not a deployment
-claim. The main implementation starting points are:
-
-- [Asset upload operations](../../../packages/assets/src/server/upload-operations.ts),
-  [normalization operations](../../../packages/assets/src/server/normalization-operations.ts),
-  [attachment operations](../../../packages/assets/src/server/attachment-operations.ts)
-  and [maintenance operations](../../../packages/assets/src/server/maintenance-operations.ts).
-- [Object/reference schema](../../../packages/database/src/workshop/schema/blobs.ts)
-  and [cleanup outbox](../../../packages/database/src/workshop/cleanup-outbox/outbox.ts);
-  the [cleanup decision](../../decisions/2026-08-16-workshop-cleanup-queues.md)
-  retains the scheduling, compensation and recovery rules.
-- [Native JSON import](../../../packages/editor/src/domain/tavern-json-import.ts),
-  [Draft save](../../../packages/editor/src/authoring/server/drizzle-draft-write.ts)
-  and [released-source inheritance](../../../packages/editor/src/authoring/server/release-draft.ts).
-- [Entry-content ownership](./workshop-entry-content-contract.md) and
-  [operator CLI contract](./workshop-cli-operator-authority.md).

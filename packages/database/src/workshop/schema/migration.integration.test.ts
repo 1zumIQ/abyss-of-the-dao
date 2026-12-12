@@ -1,9 +1,9 @@
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   withReplicaFixtureWrites,
-  createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
 import {
   readWorkshopTestExpectedMigrationJournal,
   type WorkshopPGliteTestDatabase,
@@ -32,8 +32,10 @@ const imageUploadPeakReservationBytes = (declaredByteLength: number) =>
 let database: PGlite;
 let testDatabase: WorkshopPGliteTestDatabase;
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   database = testDatabase.database;
   await database.exec(`
     insert into workshop_publisher_profiles (
@@ -73,10 +75,6 @@ beforeEach(async () => {
       '${packageRecordId}', '${workItemId}', '${profileId}', 29
     );
   `);
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('Workshop PostgreSQL foundation', () => {
@@ -792,10 +790,16 @@ describe('Workshop PostgreSQL foundation', () => {
       where private_object_id = '${privateObjectId}'
     `)).rejects.toMatchObject(guardTriggerRejection('workshop_reject_row_update'));
 
+    // Stored and reserved bytes may fill the quota exactly.
+    await database.exec(`
+      update workshop_profile_usage
+      set unpublished_private_blob_bytes = 536870911,
+          private_blob_reserved_bytes = 1
+      where profile_id = '${profileId}';
+    `);
     await expect(database.exec(`
       update workshop_profile_usage
-      set unpublished_private_blob_bytes = 134217728,
-          private_blob_reserved_bytes = 1
+      set private_blob_reserved_bytes = 2
       where profile_id = '${profileId}'
     `)).rejects.toMatchObject(checkViolation('workshop_profile_usage_private_blob_total_range'));
   });
@@ -1015,7 +1019,7 @@ describe('Workshop PostgreSQL foundation', () => {
         'sha256:${regexSha256}', '${regexSha256}', 'application/json',
         'entry-content-canonical-json-v1', 512, 2
       )
-    `)).rejects.toMatchObject(guardTriggerRejection('workshop_validate_private_image_insert'));
+    `)).rejects.toMatchObject(checkViolation('workshop_private_images_kind_pathname'));
     await expect(database.exec(`
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,

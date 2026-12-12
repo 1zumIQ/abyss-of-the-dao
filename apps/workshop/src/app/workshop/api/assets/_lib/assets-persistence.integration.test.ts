@@ -1,30 +1,28 @@
 import { createHash } from 'node:crypto';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import sharp from 'sharp';
 
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
 
+import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
   type AttachNormalizedImageCommandV1,
+  type BeginImageUploadCommandV1,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/contracts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopBlobPlatformPort } from '@daoyuan/blob/workshop';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
-import {
-  createWorkshopPGliteTestDatabase,
-  withReplicaFixtureWrites,
-} from '@daoyuan/database/testing/workshop/pglite';
-import { asServerOwnedPathname } from '@daoyuan/blob/workshop';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { asServerOwnedPathname, buildPrivateImageBlobPathname } from '@daoyuan/blob/workshop';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
@@ -42,6 +40,12 @@ import { normalizeWorkshopImage } from '@daoyuan/assets/server/image-normalizer'
 import { createWorkshopImageNormalizationOperations } from '@daoyuan/assets/server/normalization-operations';
 import { unwrapImagePersistenceResult } from '@daoyuan/assets/server/operation-primitives';
 import { createWorkshopImageUploadOperations } from '@daoyuan/assets/server/upload-operations';
+
+import {
+  createFixedActorRequestIdentity,
+  seedWorkshopAccounts,
+  openWorkshopPersistenceDatabasePerTest,
+} from '../../../../../../tooling/testing/workshop-persistence-fixture';
 
 const draftUpdates = Object.freeze({ apply: applyDraftUpdate });
 
@@ -69,25 +73,30 @@ const adminActor: WorkshopActor = {
   roles: ['admin'],
 };
 
-let testDatabase: WorkshopPGliteTestDatabase;
+const testDatabase = openWorkshopPersistenceDatabasePerTest();
+const { inTransaction } = testDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
 
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
   database = testDatabase.database;
-  await database.exec(`
-    insert into workshop_publisher_profiles (
-      profile_id, discord_subject_key, publisher_id,
-      last_known_username, last_known_display_name
-    ) values (
-      '${profileId}', 'dsk_v1_${'c'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
-    ), (
-      '${adminProfileId}', 'dsk_v1_${'f'.repeat(64)}', '${adminPublisherId}', 'admin', 'Admin'
-    );
-    insert into workshop_profile_usage (profile_id) values ('${profileId}'), ('${adminProfileId}');
-  `);
+  await seedWorkshopAccounts(testDatabase, [
+    {
+      profileId,
+      discordSubjectKey: `dsk_v1_${'c'.repeat(64)}`,
+      publisherId,
+      lastKnownUsername: 'snow',
+      lastKnownDisplayName: 'Snow',
+    },
+    {
+      profileId: adminProfileId,
+      discordSubjectKey: `dsk_v1_${'f'.repeat(64)}`,
+      publisherId: adminPublisherId,
+      lastKnownUsername: 'admin',
+      lastKnownDisplayName: 'Admin',
+    },
+  ]);
   const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
-  await testDatabase.execute((db) => db.transaction((transaction) => createWorkshopPackageDraft(
+  await inTransaction((transaction) => createWorkshopPackageDraft(
     actor,
     transaction,
     'mod',
@@ -96,18 +105,8 @@ beforeEach(async () => {
       data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
     },
     () => authoringIds.next().value!,
-  )));
+  ));
 });
-
-afterEach(async () => {
-  await testDatabase.close();
-});
-
-function inTransaction<Result>(
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  return testDatabase.execute((db) => db.transaction(operation));
-}
 
 type AssetTestOperationsOptions = Readonly<{
   blobPlatform: WorkshopBlobPlatformPort;
@@ -126,21 +125,10 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
   const now = options.now ?? (() => new Date());
   const operationActor = options.actor ?? actor;
   const requestFor = () => new Request('https://workshop.example/workshop/api/assets/test');
-  const requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
-    readActor: async () => operationActor,
-    async withExistingActor(_request, callback) {
-      const result = await inTransaction(transaction => callback(operationActor, transaction));
-      return { actor: operationActor, created: false, lookupKeyRotated: false, result };
-    },
-    async withMutationActor(_request, mutation) {
-      const decision = await inTransaction(transaction => mutation(operationActor, transaction));
-      if (decision.status === 'rollback') throw decision.error;
-      return { actor: operationActor, created: false, lookupKeyRotated: false, result: decision.value };
-    },
-  };
-  const uploadPersistence = createDrizzleWorkshopImageUploadPersistence();
-  const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence();
-  const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence(draftUpdates);
+  const requestIdentity = createFixedActorRequestIdentity(operationActor, inTransaction);
+  const uploadPersistence = createDrizzleWorkshopImageUploadPersistence(drizzleDraftAdmission);
+  const normalizationPersistence = createDrizzleWorkshopImageNormalizationPersistence(drizzleDraftAdmission);
+  const attachmentPersistence = createDrizzleWorkshopImageAttachmentPersistence(drizzleDraftAdmission, draftUpdates);
   const shared = {
     environment: 'preview' as const,
     generateId: options.generateId,
@@ -162,7 +150,7 @@ function createAssetTestOperations(options: AssetTestOperationsOptions) {
     normalizeImage: normalizeWorkshopImage,
   });
   return Object.freeze({
-    beginUpload(command: unknown) {
+    beginUpload(command: BeginImageUploadCommandV1) {
       return upload.beginUpload(requestFor(), command);
     },
     authorizeNormalization(uploadActor: WorkshopActor, command: NormalizeCommand) {
@@ -646,6 +634,125 @@ async function attachDraftImage() {
   const bytes = new Uint8Array(await new Response(stored.stream).arrayBuffer());
   return Object.freeze({ assetId: attached.data.assetId, bytes });
 }
+
+const frozenDraftNormalization = createDrizzleWorkshopImageNormalizationPersistence(drizzleDraftAdmission);
+
+/**
+ * Claims a normalization, planning its object when asked, and then freezes
+ * the Draft at a known time, as a Submission would.
+ */
+async function claimNormalizationBeforeFreeze(planned: boolean) {
+  let generatedId = 0x7400;
+  const generateId = () => `019b1022-8a8e-7a86-96e8-3d458ac3${(generatedId++).toString(16).padStart(4, '0')}`;
+  const startedAt = new Date();
+  const frozenAt = new Date(startedAt.getTime() - 1_000);
+  const service = createAssetTestOperations({
+    blobPlatform: createMemoryBlobPlatform().platform,
+    generateId,
+    now: () => new Date(startedAt),
+  });
+  const bytes = await sharp({
+    create: { width: 2, height: 2, channels: 3, background: '#204010' },
+  }).png().toBuffer();
+  const begun = await service.beginUpload({
+    schemaVersion: 1,
+    data: { draftId, clientRequestId: generateId(), declaredByteLength: bytes.byteLength, declaredMediaType: 'image/png' },
+  });
+  const claim = await inTransaction((transaction) => frozenDraftNormalization.claimNormalization(transaction, {
+    actor,
+    environment: 'preview',
+    uploadIntentId: begun.data.uploadIntentId,
+    claimedAt: startedAt,
+    receivedByteLength: bytes.byteLength,
+    receivedMediaType: 'image/png',
+  })).then(unwrapImagePersistenceResult);
+  const normalized = await normalizeWorkshopImage({ bytes, declaredMediaType: 'image/png' });
+  const pathname = buildPrivateImageBlobPathname({
+    packageRecordId,
+    draftId,
+    privateObjectId: claim.privateObjectId,
+    sha256: normalized.metadata.sha256,
+  });
+  if (planned) {
+    await inTransaction((transaction) => frozenDraftNormalization.planNormalizedImage(transaction, {
+      claim,
+      pathname,
+      metadata: normalized.metadata,
+      plannedAt: startedAt,
+    })).then(unwrapImagePersistenceResult);
+  }
+  await database.query(
+    'update workshop_authoring_drafts set frozen_at = $2 where draft_id = $1',
+    [draftId, frozenAt],
+  );
+  return Object.freeze({ claim, pathname, metadata: normalized.metadata, startedAt, frozenAt, generateId });
+}
+
+async function readSettlement(uploadIntentId: string) {
+  const { rows } = await database.query<{ state: string; frozen_at: Date | null }>(`
+    select intent.state, draft.frozen_at
+    from workshop_image_upload_intents intent
+    join workshop_authoring_drafts draft on draft.draft_id = $2
+    where intent.upload_intent_id = $1
+  `, [uploadIntentId, draftId], { rowMode: 'object' });
+  return rows[0];
+}
+
+// These cases bind Editor's Draft admission, whose locks decide what a frozen Draft admits.
+describe('Image normalization once the Draft freezes', () => {
+  it.each([
+    { phase: 'before its plan', planned: false },
+    { phase: 'after its plan', planned: true },
+  ])('settles a failure $phase and leaves the Draft frozen', async ({ planned }) => {
+    const { claim, startedAt, frozenAt, generateId } = await claimNormalizationBeforeFreeze(planned);
+    const gcOutboxId = generateId();
+
+    await expect(inTransaction((transaction) => frozenDraftNormalization.failNormalization(transaction, {
+      claim,
+      failureCode: 'NORMALIZATION_FAILED',
+      failedAt: new Date(startedAt.getTime() + 1_000),
+      gcOutboxId,
+    }))).resolves.toEqual({ ok: true, value: { gcOutboxId: planned ? gcOutboxId : null } });
+    await expect(readSettlement(claim.uploadIntentId)).resolves.toEqual({ state: 'failed', frozen_at: frozenAt });
+  });
+
+  it.each([
+    {
+      stage: 'plan',
+      planned: false,
+      attempt: (frozen: Awaited<ReturnType<typeof claimNormalizationBeforeFreeze>>) => inTransaction(
+        (transaction) => frozenDraftNormalization.planNormalizedImage(transaction, {
+          claim: frozen.claim,
+          pathname: frozen.pathname,
+          metadata: frozen.metadata,
+          plannedAt: frozen.startedAt,
+        }),
+      ),
+    },
+    {
+      stage: 'finalize',
+      planned: true,
+      attempt: (frozen: Awaited<ReturnType<typeof claimNormalizationBeforeFreeze>>) => inTransaction(
+        (transaction) => frozenDraftNormalization.finalizeNormalization(transaction, {
+          claim: frozen.claim,
+          pathname: frozen.pathname,
+          metadata: frozen.metadata,
+          blobUrl: `https://private-blob.example/${frozen.pathname}`,
+          etag: 'normalized-etag',
+          completedAt: frozen.startedAt,
+        }),
+      ),
+    },
+  ])('refuses to $stage a claimed upload', async ({ planned, attempt }) => {
+    const frozen = await claimNormalizationBeforeFreeze(planned);
+
+    await expect(attempt(frozen)).resolves.toEqual({ ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' });
+    await expect(readSettlement(frozen.claim.uploadIntentId)).resolves.toEqual({
+      state: 'processing',
+      frozen_at: frozen.frozenAt,
+    });
+  });
+});
 
 function readDraftAssetPreview(assetId: string) {
   return inTransaction((transaction) => (

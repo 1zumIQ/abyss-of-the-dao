@@ -118,17 +118,6 @@ uses the upgrade/reload diagnosis. Unexpected initialization exceptions use a
 generic failure notice and ask for the existing console diagnostic when the
 problem persists; do not display raw exception payloads or claim old-script residue.
 
-### Public configurations and caching
-
-The exact `/workshop/configurations` document (including its trailing-slash form)
-is public for GET/HEAD after the existing enabled-zone check, like the published
-directory. It renders a static client workspace shell and no user-specific server
-state. Use the existing public-document cache policy and one-year ISR period;
-keep its existing noindex metadata. The existing consumer-layout invalidation
-also owns this document. Configuration descendants, non-read methods, private
-session data and write APIs retain their existing gates. Do not add another
-cache owner or request-time Registry read to this static shell.
-
 ### Compatibility and verification
 
 Treat old enabled scripts, immutable CDN URLs, cached modules and retained
@@ -145,10 +134,3 @@ load failure/timeout, initiating iframe destruction during a pending load,
 pending mutation disposal, completed disposal/reinstall,
 and both real open entrypoints. Verify a fresh parent can open the current
 controller after the user removes duplicate scripts and reloads.
-
-Run focused tests first, Scripts typecheck/lint and unit suites, module/entrypoint
-boundaries, built asset/browser regressions, and relevant root checks/provider
-builds. A fresh independent reviewer must separately judge compliance,
-correctness, consistency, and whether each added lifecycle state/abstraction is
-necessary. Local validation must not be described as a CDN release or live
-TauriTavern upgrade.

@@ -64,7 +64,8 @@ async function runTest(command: Extract<StepCommand, { kind: 'test' }>, check: s
     });
   });
   log.end();
-  await finished(log).catch(() => undefined);
+  // The log is the check's evidence; a log that could not be written fails the step instead of pointing at a broken file.
+  await finished(log);
   return { code, durationMs: Date.now() - started, log: relative(context.repositoryRoot, context.artifacts.path(logName)) };
 }
 
@@ -161,7 +162,7 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
           runId: context.runId,
           pending: true,
           evidence: [],
-        }, { suite: suite.name, command: rendered! }));
+        }, { suite: suite.name, command: rendered! }), context);
         const attemptIndex = record.checks[step.check]!.attempts.length - 1;
         if (command.kind === 'daoyuan') {
           const envelope = await runDaoyuan(context, command.args);
@@ -187,7 +188,7 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
             ...current!,
             ...(identity ? { identities: { ...current!.identities, [identity.key]: identity.value } } : {}),
             ...(drift ? { drift: [...current!.drift, { at: new Date().toISOString(), detail: drift }] } : {}),
-          }));
+          }), context);
         } else {
           const result = await runTest(command, step.check, record.id, context);
           evidence.push(result.log);
@@ -213,11 +214,16 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
               },
             },
           };
-        });
+        }, context);
         if (recorded !== 'passed') throw failed(reason ?? `${step.check} ${recorded}`);
       });
-    } catch {
-      // The failed check is recorded above and in the step; later checks depend on it.
+    } catch (error) {
+      // The step recorder logged this failure as the step's detail. A check
+      // that passed before its result could be recorded has not passed.
+      if (status === 'passed') {
+        status = 'failed';
+        reason = `${step.check} passed but its result could not be recorded: ${error instanceof Error ? error.message : String(error)}`;
+      }
     }
     // A step that threw before recording (the child could not start) reads its run, if any.
     status ??= runId ? checkStatusOfRun(await summarizeRun(context.repositoryRoot, context.environment, runId)) : 'failed';

@@ -3,10 +3,11 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   packageEntries: {
     // Resource-reference parsing runs only in server validation and authoring
-    // mutations; .dymod compilation, archive containers and Ed25519 signing
-    // are server operations.
+    // mutations; .dymod compilation, archive containers, Ed25519 signing and
+    // content-diff computation are server operations.
     runtimeKind: (key) => key.startsWith('./resource-references')
       || key === './dymod/archive' || key === './dymod/compiler' || key === './dymod/signing'
+      || key === './content-diff/computation'
       ? 'server'
       : 'browser-safe',
     toId: 'capability-directory',
@@ -60,6 +61,7 @@ export default {
       'schema.text',
     ],
     'domain.registry': [
+      'schema.deep-freeze',
       'content.images',
       'content.versioning',
       'content.workshop-identity',
@@ -84,6 +86,19 @@ export default {
     ],
     'domain.assets': ['domain.mod-content', 'domain.dymod', 'domain.entry-content.resource', 'domain.normalized-image'],
     'domain.content-diff': ['domain.entry-content', 'domain.mod-content', 'domain.dymod'],
+    'domain.content-diff.computation': [
+      'schema.canonical-json',
+      'domain.content-diff',
+      'domain.dymod',
+      'domain.entry-content',
+      'domain.entry-content.facts',
+      'domain.entry-content.resource',
+      'domain.mod-content',
+      'domain.opening',
+      'domain.submission',
+      'schema.canonical-json-identity',
+      'schema.text',
+    ],
     'domain.entry-content': ['domain.mod-content'],
     'domain.entry-content.facts': ['content.wiki-dataset'],
     'domain.entry-content.draft-content': ['content.images', 'domain.mod-content', 'domain.dymod', 'schema.text'],
@@ -124,6 +139,7 @@ export default {
       'domain.mod-content',
     ],
     'domain.submission': [
+      'schema.deep-freeze',
       'content.workshop-identity',
       'domain.assets',
       'domain.entry-content.resource',
@@ -149,6 +165,7 @@ export default {
       'domain.mod-content',
     ],
     'domain.entry-index': [
+      'schema.deep-freeze',
       'domain.dymod',
       'domain.entry-content',
       'domain.mod-content',

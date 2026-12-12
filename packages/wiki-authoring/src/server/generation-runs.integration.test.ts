@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
@@ -14,10 +14,9 @@ import { wikiGenerationRuns } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { createRunWikiGenerationOperation, WikiGenerationOperationConflict, type WikiGenerationOperationPlan } from './generation-operation';
 
-import {
-  createWorkshopPGliteTestDatabase,
-  withReplicaFixtureWrites,
-} from '@daoyuan/database/testing/workshop/pglite';
+import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 import { readWikiEntryEditorState, readWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-editor';
 import { recordGeneratedWikiProposal, selectGeneratedWikiEntryRevision } from '@daoyuan/wiki-authoring/server/entry-revisions';
@@ -39,7 +38,7 @@ import { pruneWikiHistory } from '@daoyuan/wiki-authoring/server/history';
 
 import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
 
-type WikiTestDatabase = Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
+type WikiTestDatabase = WorkshopPGliteTestDatabase;
 
 const MODEL = 'anthropic:direct/writer@default';
 const SDK_REVISION = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
@@ -95,8 +94,10 @@ function run(runId: string) {
   return testDatabase.execute((database) => readWikiGenerationRun(database, runId));
 }
 
+const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
+
 beforeEach(async () => {
-  testDatabase = await createWorkshopPGliteTestDatabase();
+  testDatabase = await fileDatabase.reset();
   fixtures = wikiSourceFixtures(testDatabase);
   await withReplicaFixtureWrites(testDatabase.database, async () => {
     operator = await fixtures.insertProfile('Operator');
@@ -321,10 +322,6 @@ describe('Wiki history maintenance', () => {
     expect(await testDatabase.execute((database) => readWikiEntryEditorState(database, entryId)))
       .toMatchObject({ head: { revisionId: headId, parentRevisionId: null, visibility: 'listed' } });
   });
-});
-
-afterEach(async () => {
-  await testDatabase.close();
 });
 
 describe('writing admission across runs', () => {

@@ -1,8 +1,10 @@
 import { defineConfig } from '@playwright/test';
+import { retries } from '@daoyuan/config/testing/playwright';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 export default defineConfig({
+  retries,
   testDir: '.',
   testMatch: 'auth-return.spec.ts',
   fullyParallel: false,

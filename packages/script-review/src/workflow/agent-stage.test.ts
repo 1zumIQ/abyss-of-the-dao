@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentConversationStep } from '@daoyuan/agent-runtime/conversation';
 import { NO_AGENT_MODEL_USAGE } from '@daoyuan/agent-runtime/usage';
@@ -90,6 +90,9 @@ function agentComment(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** A comment whose location runs past the end of its line. */
+const badCitation = () => agentComment({ location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 100_000 } });
+
 function answer(comments: readonly Record<string, unknown>[] = [agentComment()]) {
   return {
     overview: 'Two scripts: a round counter and a mood toast that leaks a key.',
@@ -179,6 +182,10 @@ async function review(
 }
 
 describe('Script Review Agent stage', () => {
+  beforeEach(() => {
+    reported.length = 0;
+  });
+
   it('snapshots the settings with the model identity and reference revisions the report records', async () => {
     const { stage } = harness();
     await expect(stage.configureAgent(analysedInput))
@@ -258,7 +265,6 @@ describe('Script Review Agent stage', () => {
   });
 
   it('keeps the accepted review without resolved models when its model usage cannot be read', async () => {
-    reported.length = 0;
     const failure = new Error('Agent unreachable');
     const { stage } = harness({ runtime: { readModelUsage: async () => { throw failure; } } });
 
@@ -348,15 +354,14 @@ describe('Script Review Agent stage', () => {
 
   it('sends an answer with a bad citation back to the Agent, naming the problem', async () => {
     const { stage } = harness();
-    const bad = { ...agentComment(), location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 100_000 } };
-    const fake = fakeStep(answer([bad]), answer());
+    const fake = fakeStep(answer([badCitation()]), answer());
     await expect(review(stage, fake.step)).resolves.toMatchObject({ outcome: 'succeeded' });
     expect(fake.prompts).toHaveLength(2);
     expect(fake.prompts[1]!.prompt).toMatch(/Comment 1 cites a location that does not resolve.*line 1 has \d+ columns/u);
   });
 
   it.each([
-    ['a bad citation', () => answer([{ ...agentComment(), location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 100_000 } }])],
+    ['a bad citation', () => answer([badCitation()])],
     ['a schema-invalid answer', () => ({ ...answer(), scripts: [answer().scripts[0]] })],
   ])('fails retryably instead of returning %s once the review spent its step budget', async (_case, first) => {
     const { stage } = harness({
@@ -372,10 +377,8 @@ describe('Script Review Agent stage', () => {
   });
 
   it('fails retryably and reports it when the Agent cannot read the review\'s budget record', async () => {
-    reported.length = 0;
     const { stage } = harness({ runtime: { readConversationBudget: async () => ({ unreadable: true }) } });
-    const bad = { ...agentComment(), location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 100_000 } };
-    const fake = fakeStep(answer([bad]), answer());
+    const fake = fakeStep(answer([badCitation()]), answer());
     await expect(review(stage, fake.step)).resolves.toMatchObject({
       outcome: 'failed', failure: { code: 'SCRIPT_REVIEW_AGENT_BUDGET_EXHAUSTED', retryable: true },
     });

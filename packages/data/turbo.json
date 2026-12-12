@@ -8,6 +8,7 @@
       "dependsOn": [],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "passThroughEnv": [],
@@ -20,6 +21,7 @@
         "!**/README.md",
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
+        "!lint-baseline.json",
         "!module-boundaries.ts",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/tsconfig.json",
@@ -43,7 +45,7 @@
         "!$TURBO_ROOT$/packages/search/src/**/*.test.*",
         "!$TURBO_ROOT$/packages/search/src/**/*.spec.*",
         "!$TURBO_ROOT$/**/README.md",
-        "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "!$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]

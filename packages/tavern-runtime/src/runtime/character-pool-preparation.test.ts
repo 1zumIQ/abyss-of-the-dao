@@ -9,6 +9,7 @@ import {
 const SELECTION = Object.freeze(['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛'] as const);
 
 type GenerationStart = (type: string, dryRun: boolean, generating: boolean) => Promise<void>;
+type HelperGenerationEvent = 'requested' | 'started' | 'ended';
 
 function generatedRegex(
   coreVersion: string,
@@ -34,7 +35,8 @@ function generationHost(
 ) {
   const listeners = {
     start: undefined as GenerationStart | undefined,
-    end: undefined as (() => void) | undefined,
+    end: undefined as ((stoppedGenerationId?: string) => void) | undefined,
+    helper: undefined as ((event: HelperGenerationEvent, generationId: string) => void) | undefined,
     chat: undefined as (() => void) | undefined,
     activated: undefined as ((entries: unknown) => void) | undefined,
   };
@@ -53,9 +55,13 @@ function generationHost(
       listeners.start = listener;
       return subscription('start');
     },
-    onGenerationEnd(listener: () => void) {
+    onGenerationEnd(listener: (stoppedGenerationId?: string) => void) {
       listeners.end = listener;
       return subscription('end');
+    },
+    onHelperGeneration(listener: (event: HelperGenerationEvent, generationId: string) => void) {
+      listeners.helper = listener;
+      return subscription('helper');
     },
     onWorldInfoActivated(listener: (entries: unknown) => void) {
       listeners.activated = listener;
@@ -318,7 +324,9 @@ describe('character-pool generation preparation', () => {
       expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 4 }))
         .toBeUndefined();
       if (event === 'stop') {
-        expect(listeners).toEqual({ start: undefined, end: undefined, chat: undefined, activated: undefined });
+        expect(listeners).toEqual({
+          start: undefined, end: undefined, helper: undefined, chat: undefined, activated: undefined,
+        });
       }
     },
   );
@@ -340,6 +348,27 @@ describe('character-pool generation preparation', () => {
       .toBeUndefined();
   });
 
+  it('reports a release the bridge refuses and still releases the rest on stop', async () => {
+    const { host, listeners } = generationHost();
+    const failure = new TypeError('replaced bridge cannot unsubscribe');
+    const report = vi.fn();
+    const preparation = connect({
+      ...host,
+      onGenerationEnd(listener: () => void) {
+        host.onGenerationEnd(listener);
+        return { stop: () => { throw failure; } };
+      },
+    }, undefined, report);
+    await listeners.start?.('normal', false, false);
+    expect(host.scanInput).not.toBeNull();
+
+    preparation.stop();
+
+    expect(report.mock.calls).toEqual([[failure, 'character pool release']]);
+    expect(host.scanInput).toBeNull();
+    expect(listeners).toMatchObject({ start: undefined, helper: undefined, chat: undefined, activated: undefined });
+  });
+
   it('reports a host read failure and leaves the generation unprepared', async () => {
     const { host, listeners } = generationHost();
     const failure = new TypeError('SillyTavern chat state is unavailable');
@@ -355,5 +384,124 @@ describe('character-pool generation preparation', () => {
     expect(host.scanInput).toBeNull();
     expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 4 }))
       .toBeUndefined();
+  });
+});
+
+describe('character-pool preparation across Tavern Helper requests', () => {
+  const SEED = { coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 };
+
+  /** Helper's generate/generateRaw: requested, its awaited start, then its response start. */
+  async function helperRequest(
+    listeners: ReturnType<typeof generationHost>['listeners'],
+    generationId: string,
+  ): Promise<void> {
+    listeners.helper?.('requested', generationId);
+    await listeners.start?.('normal', false, false);
+    listeners.helper?.('started', generationId);
+  }
+
+  it('ends a silent request with its own end event, which no native end follows', async () => {
+    const { host, listeners } = generationHost();
+    const preparation = connect(host);
+    await helperRequest(listeners, 'silent');
+    expect(preparation.retained(SEED)).toEqual(SELECTION);
+
+    listeners.helper?.('ended', 'silent');
+
+    expect(host.scanInput).toBeNull();
+    expect(preparation.retained({ ...SEED, turn: 6 })).toBeUndefined();
+  });
+
+  it('ends a request on Helper before 4.10, which sends no request event', async () => {
+    const { host, listeners } = generationHost();
+    const preparation = connect(host);
+    await listeners.start?.('normal', false, false);
+    listeners.helper?.('started', 'older');
+
+    listeners.helper?.('ended', 'older');
+
+    expect(host.scanInput).toBeNull();
+    expect(preparation.retained(SEED)).toBeUndefined();
+  });
+
+  it('keeps a newer preparation when an older request ends or stops', async () => {
+    const { host, listeners } = generationHost();
+    const preparation = connect(host);
+    await helperRequest(listeners, 'first');
+    await helperRequest(listeners, 'second');
+    await helperRequest(listeners, 'third');
+
+    listeners.helper?.('ended', 'first');
+    listeners.end?.('second');
+
+    expect(host.scanInput).toBe('甲\n戊');
+    expect(preparation.retained(SEED)).toEqual(SELECTION);
+    listeners.helper?.('ended', 'third');
+    expect(host.scanInput).toBeNull();
+    expect(preparation.retained(SEED)).toBeUndefined();
+  });
+
+  it('keeps a native generation that started after the request', async () => {
+    const { host, listeners } = generationHost();
+    const preparation = connect(host);
+    await helperRequest(listeners, 'silent');
+    await listeners.start?.('normal', false, true);
+
+    listeners.helper?.('ended', 'silent');
+
+    expect(preparation.retained(SEED)).toEqual(SELECTION);
+    listeners.end?.();
+    expect(preparation.retained(SEED)).toBeUndefined();
+  });
+
+  it('treats repeated and unknown ends as no change to a newer preparation', async () => {
+    const { host, listeners } = generationHost();
+    const preparation = connect(host);
+    await helperRequest(listeners, 'visible');
+    // A request bound to the stop button also hides it, which ends natively.
+    listeners.helper?.('ended', 'visible');
+    listeners.end?.();
+    await helperRequest(listeners, 'next');
+
+    listeners.helper?.('ended', 'visible');
+    listeners.helper?.('ended', 'unknown');
+
+    expect(preparation.retained(SEED)).toEqual(SELECTION);
+  });
+
+  it('clears on a stop of its own request or of a request it never saw', async () => {
+    const { host, listeners } = generationHost();
+    const preparation = connect(host);
+    await helperRequest(listeners, 'stopped');
+    listeners.end?.('stopped');
+    expect(host.scanInput).toBeNull();
+    expect(preparation.retained(SEED)).toBeUndefined();
+
+    await helperRequest(listeners, 'seen');
+    listeners.end?.('unseen');
+    expect(host.scanInput).toBeNull();
+    expect(preparation.retained(SEED)).toBeUndefined();
+  });
+
+  it.each([
+    ['before', false],
+    ['after', true],
+  ] as const)('ends a request stopped %s its start once its response starts', async (_case, startedFirst) => {
+    const { host, listeners } = generationHost();
+    const preparation = connect(host);
+    listeners.helper?.('requested', 'stopped');
+    if (startedFirst) await listeners.start?.('normal', false, false);
+    // Helper still assembles a stopped request, whose response then fails silently.
+    listeners.end?.('stopped');
+    if (!startedFirst) await listeners.start?.('normal', false, false);
+    expect(preparation.retained(SEED) === undefined).toBe(startedFirst);
+
+    listeners.helper?.('started', 'stopped');
+
+    expect(host.scanInput).toBeNull();
+    expect(preparation.retained(SEED)).toBeUndefined();
+    await listeners.start?.('normal', false, false);
+    listeners.helper?.('ended', 'stopped');
+    expect(preparation.retained(SEED)).toEqual(SELECTION);
   });
 });

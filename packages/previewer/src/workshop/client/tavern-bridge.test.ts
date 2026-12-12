@@ -1,3 +1,4 @@
+import { emptyTavernSnapshot } from '../../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
@@ -18,7 +19,10 @@ import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,
 } from '@daoyuan/domain/tavern/reporting';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
+import { runnerTimers } from '@daoyuan/effect-kit/timers';
 
 import {
   writeErrorReportingPreference,
@@ -34,8 +38,21 @@ import {
   WorkshopTavernBridgeTransportError,
 } from './errors';
 
-afterEach(() => {
-  vi.useRealTimers();
+let currentClock: TestRunner | undefined;
+
+/** The current test's virtual clock; bridges made by these tests run their deadlines on it. */
+function clock(): TestRunner {
+  if (currentClock === undefined) throw new Error('The test clock exists only while a test runs');
+  return currentClock;
+}
+
+beforeEach(() => {
+  currentClock = makeTestRunner();
+});
+
+afterEach(async () => {
+  await currentClock?.dispose();
+  currentClock = undefined;
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -64,12 +81,20 @@ function createWindowHarness() {
       listeners.get(type)?.delete(listener);
     },
   };
+  function dispatch(type: string, event: WindowEvent) {
+    for (const listener of listeners.get(type) ?? []) listener(event);
+  }
+  function dispatchMessage(event: { source: unknown; origin: string; ports: MessagePort[]; data: unknown }) {
+    dispatch('message', event as unknown as MessageEvent<unknown>);
+  }
   return {
+    dispatchMessage,
+    dispatchHostMessage(data: unknown, ports: MessagePort[] = [], origin = 'https://tavern.example') {
+      dispatchMessage({ source: parent, origin, ports, data });
+    },
     parent,
     target: target as unknown as Window,
-    dispatch(type: string, event: WindowEvent) {
-      for (const listener of listeners.get(type) ?? []) listener(event);
-    },
+    dispatch,
     listenerCount(type: string) {
       return listeners.get(type)?.size ?? 0;
     },
@@ -80,7 +105,12 @@ function createBridgeHarness(
   harness: ReturnType<typeof createWindowHarness>,
   options: Partial<Omit<Parameters<typeof createWorkshopTavernBridgeClient>[0], 'targetWindow'>> = {},
 ) {
-  const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target, ...options });
+  const bridge = createWorkshopTavernBridgeClient({
+    reportingAvailable: false,
+    targetWindow: harness.target,
+    runner: clock().runner,
+    ...options,
+  });
   const disconnect = bridge.connect();
   const channel = new MessageChannel();
   return { bridge, disconnect, channel };
@@ -198,36 +228,9 @@ function sessionInvalidated(
 
 function snapshotBytes(snapshotId = 'snapshot_0123456789') {
   return encodeWorkshopTavernSnapshotBytesV1({
+    ...emptyTavernSnapshot(),
     snapshotId,
     cardName: '桃幽',
-    installation: null,
-    componentSelection: null,
-    worldbookEntries: [],
-    regexes: [],
-    externalRegexes: [],
-    coverage: {
-      primaryWorldbook: true,
-      managedWorldbooks: true,
-      characterRegexes: true,
-      globalRegexes: true,
-      presetRegexes: true,
-      runtime: true,
-      extensions: true,
-      regexExecution: true,
-    },
-    environment: {
-      runtime: {
-        sillyTavernVersion: '1.18.0',
-        tavernHelperVersion: '4.8.19',
-      },
-      extensions: [],
-      regexExecution: {
-        extensionEnabled: true,
-        characterAllowed: true,
-        activePreset: null,
-      },
-    },
-    diagnostics: [],
   });
 }
 
@@ -361,12 +364,7 @@ async function startApply(actionId: string, admitted = true) {
     }
   });
   channel.port2.start();
-  harness.dispatch('message', {
-    source: harness.parent,
-    origin: 'https://tavern.example',
-    ports: [channel.port1],
-    data: ready(),
-  } as unknown as MessageEvent<unknown>);
+  harness.dispatchHostMessage(ready(), [channel.port1]);
   await waitForBridgeStatus(bridge, 'ready');
   let admit!: () => void;
   const admission = new Promise<void>((resolve) => {
@@ -421,12 +419,7 @@ function offerTerminalReplay(
     });
   });
   replay.port2.start();
-  harness.dispatch('message', {
-    source: harness.parent,
-    origin: 'https://tavern.example',
-    ports: [replay.port1],
-    data: terminalReady(terminalActionId),
-  } as unknown as MessageEvent<unknown>);
+  harness.dispatchHostMessage(terminalReady(terminalActionId), [replay.port1]);
   return {
     received,
     acknowledged,
@@ -460,12 +453,7 @@ describe('Workshop Tavern iframe bridge', () => {
     startReadyHost(channel);
     try {
       expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
-      harness.dispatch('message', {
-        source: harness.parent,
-        origin: 'https://tavern.example',
-        ports: [channel.port1],
-        data: ready('legacy_attempt_0123456789'),
-      } as unknown as MessageEvent<unknown>);
+      harness.dispatchHostMessage(ready('legacy_attempt_0123456789'), [channel.port1]);
       await vi.waitFor(() => expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' }));
     } finally {
       disconnect();
@@ -545,12 +533,7 @@ describe('Workshop Tavern iframe bridge', () => {
     });
     channel.port2.start();
 
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: fixture.ready,
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(fixture.ready, [channel.port1]);
 
     try {
       await waitForBridgeStatus(bridge, 'ready');
@@ -587,12 +570,7 @@ describe('Workshop Tavern iframe bridge', () => {
 
     expect(writeErrorReportingPreference(true)).toBe(true);
     expect(consentMessages()).toEqual([]);
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const consentMessage = (enabled: boolean) => ({
@@ -636,12 +614,7 @@ describe('Workshop Tavern iframe bridge', () => {
     expect(writeErrorReportingPreference(true)).toBe(true);
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
     startReadyHost(channel);
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     expect(parentMessageCalls(harness, workshopTavernReportingMessageCodec)).toEqual([]);
@@ -662,12 +635,7 @@ describe('Workshop Tavern iframe bridge', () => {
       startReadyHost(channel);
 
       try {
-        harness.dispatch('message', {
-          source: harness.parent,
-          origin,
-          ports: [channel.port1],
-          data: ready(),
-        } as unknown as MessageEvent<unknown>);
+        harness.dispatchHostMessage(ready(), [channel.port1], origin);
 
         await vi.waitFor(() => {
           expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
@@ -697,12 +665,7 @@ describe('Workshop Tavern iframe bridge', () => {
     startReadyHost(channel);
 
     try {
-      harness.dispatch('message', {
-        source: harness.parent,
-        origin: 'null',
-        ports: [channel.port1],
-        data: ready(),
-      } as unknown as MessageEvent<unknown>);
+      harness.dispatchHostMessage(ready(), [channel.port1], 'null');
       await vi.waitFor(() => {
         expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
       });
@@ -710,12 +673,7 @@ describe('Workshop Tavern iframe bridge', () => {
       const mismatched = new MessageChannel();
       const closeMismatchedPort = vi.spyOn(mismatched.port1, 'close');
       try {
-        harness.dispatch('message', {
-          source: harness.parent,
-          origin: 'https://tavern.example',
-          ports: [mismatched.port1],
-          data: ready('mismatched_attempt_0123456789'),
-        } as unknown as MessageEvent<unknown>);
+        harness.dispatchHostMessage(ready('mismatched_attempt_0123456789'), [mismatched.port1]);
 
         expect(closeMismatchedPort).toHaveBeenCalledOnce();
         expect(bridge.getSnapshot()).toEqual({
@@ -742,12 +700,7 @@ describe('Workshop Tavern iframe bridge', () => {
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
     startReadyHost(channel);
 
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     channel.port2.postMessage(theme('light'));
@@ -776,20 +729,10 @@ describe('Workshop Tavern iframe bridge', () => {
     const harness = createWindowHarness();
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
     startReadyHost(channel);
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [],
-      data: modalState(false),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(modalState(false));
     expect(bridge.getSnapshot()).toMatchObject({
       status: 'ready',
       dismissible: false,
@@ -797,12 +740,7 @@ describe('Workshop Tavern iframe bridge', () => {
     bridge.dismissModal();
     expect(parentMessageCalls(harness)).toEqual([]);
 
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [],
-      data: modalState(true),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(modalState(true));
     channel.port1.dispatchEvent(new MessageEvent('messageerror'));
     expect(bridge.getSnapshot()).toEqual({
       status: 'invalidated',
@@ -834,20 +772,10 @@ describe('Workshop Tavern iframe bridge', () => {
     const harness = createWindowHarness();
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
     startReadyHost(channel);
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [],
-      data: modalState(false),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(modalState(false));
     const lockedEscape = Object.assign(
       new Event('keydown', { cancelable: true }),
       { key: 'Escape' },
@@ -856,12 +784,7 @@ describe('Workshop Tavern iframe bridge', () => {
     expect(lockedEscape.defaultPrevented).toBe(false);
     expect(parentMessageCalls(harness)).toEqual([]);
 
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [],
-      data: modalState(true),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(modalState(true));
     const readyEscape = Object.assign(
       new Event('keydown', { cancelable: true }),
       { key: 'Escape' },
@@ -903,12 +826,7 @@ describe('Workshop Tavern iframe bridge', () => {
           actionId: decoded.data.actionId,
           state: 'mutating',
         }));
-        harness.dispatch('message', {
-          source: harness.parent,
-          origin: 'https://tavern.example',
-          ports: [],
-          data: modalState(false),
-        } as unknown as MessageEvent<unknown>);
+        harness.dispatchHostMessage(modalState(false));
         finishMutation = () => {
           channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
             source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -921,12 +839,7 @@ describe('Workshop Tavern iframe bridge', () => {
             snapshotBytes: snapshotBytes('snapshot_terminal_0123456789'),
             partial: false,
           }));
-          harness.dispatch('message', {
-            source: harness.parent,
-            origin: 'https://tavern.example',
-            ports: [],
-            data: modalState(true),
-          } as unknown as MessageEvent<unknown>);
+          harness.dispatchHostMessage(modalState(true));
         };
       } else if (decoded.data.type === 'cancel') {
         channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
@@ -942,12 +855,7 @@ describe('Workshop Tavern iframe bridge', () => {
       }
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const apply = bridge.applyPrepared('preview_0123456789');
@@ -975,12 +883,7 @@ describe('Workshop Tavern iframe bridge', () => {
   it('accepts legacy replacement offers when an old host ignores discovery', async () => {
     const harness = createWindowHarness();
     const lostChannel = new MessageChannel();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [lostChannel.port1],
-      data: ready('lost_attempt_0123456789'),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready('lost_attempt_0123456789'), [lostChannel.port1]);
 
     const bridge = createWorkshopTavernBridgeClient({
       reportingAvailable: false,
@@ -991,12 +894,7 @@ describe('Workshop Tavern iframe bridge', () => {
     let replacedPortClosed = false;
     unconfirmedChannel.port2.addEventListener('close', () => { replacedPortClosed = true; });
     unconfirmedChannel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [unconfirmedChannel.port1],
-      data: ready('unconfirmed_attempt_0123456789'),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready('unconfirmed_attempt_0123456789'), [unconfirmedChannel.port1]);
     const retryChannel = new MessageChannel();
     let handshakeActionId: string | null = null;
     retryChannel.port2.addEventListener('message', (event) => {
@@ -1009,12 +907,7 @@ describe('Workshop Tavern iframe bridge', () => {
     retryChannel.port2.start();
 
     try {
-      harness.dispatch('message', {
-        source: harness.parent,
-        origin: 'https://tavern.example',
-        ports: [retryChannel.port1],
-        data: ready('retry_attempt_0123456789'),
-      } as unknown as MessageEvent<unknown>);
+      harness.dispatchHostMessage(ready('retry_attempt_0123456789'), [retryChannel.port1]);
 
       await vi.waitFor(() => expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' }));
       expect(handshakeActionId).toBe('retry_attempt_0123456789');
@@ -1056,12 +949,7 @@ describe('Workshop Tavern iframe bridge', () => {
         }
       });
       channel.port2.start();
-      harness.dispatch('message', {
-        source: harness.parent,
-        origin: 'https://tavern.example',
-        ports: [channel.port1],
-        data: ready(),
-      } as unknown as MessageEvent<unknown>);
+      harness.dispatchHostMessage(ready(), [channel.port1]);
       await waitForBridgeStatus(bridge, 'ready');
       const error = await bridge.captureSnapshot().catch((reason: unknown) => reason);
       disconnect();
@@ -1123,12 +1011,7 @@ describe('Workshop Tavern iframe bridge', () => {
       }
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const error = await bridge.captureSnapshot().catch(
@@ -1165,21 +1048,16 @@ describe('Workshop Tavern iframe bridge', () => {
       { source: harness.parent, origin: '', ports: [new MessageChannel().port1], data: ready() },
       { source: harness.parent, origin: 'https://tavern.example', ports: [], data: ready() },
     ]) {
-      harness.dispatch('message', event as unknown as MessageEvent<unknown>);
+      harness.dispatchMessage(event);
     }
 
     expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
 
     const futureChannel = new MessageChannel();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [futureChannel.port1],
-      data: {
+    harness.dispatchHostMessage({
         ...ready(),
         schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION + 1,
-      },
-    } as unknown as MessageEvent<unknown>);
+      }, [futureChannel.port1]);
 
     expect(bridge.getSnapshot()).toEqual({
       status: 'failed',
@@ -1201,9 +1079,7 @@ describe('Workshop Tavern iframe bridge', () => {
     const harness = createWindowHarness();
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
     startReadyHost(channel);
-    harness.dispatch('message', {
-      source: harness.parent, origin: 'https://tavern.example', ports: [channel.port1], data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
     channel.port2.postMessage({ schemaVersion: 999, data: { payload: 'PRIVATE_REJECTED_MESSAGE_BODY' } });
     await waitForBridgeStatus(bridge, 'invalidated');
@@ -1219,14 +1095,13 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('accepts the first offer after a cold document takes longer than five seconds', async () => {
-    vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target, runner: clock().runner });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
     try {
-      await vi.advanceTimersByTimeAsync(7_000);
+      await clock().advance(7_000);
       expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
       channel.port2.addEventListener('message', (event) => {
         const decoded = workshopTavernFrameMessageCodec.decode(event.data);
@@ -1235,12 +1110,7 @@ describe('Workshop Tavern iframe bridge', () => {
         }
       });
       channel.port2.start();
-      harness.dispatch('message', {
-        source: harness.parent,
-        origin: 'https://tavern.example',
-        ports: [channel.port1],
-        data: ready('cold_document_0123456789'),
-      } as unknown as MessageEvent<unknown>);
+      harness.dispatchHostMessage(ready('cold_document_0123456789'), [channel.port1]);
       await waitForBridgeStatus(bridge, 'ready');
       expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
       expect(consoleError).not.toHaveBeenCalled();
@@ -1251,41 +1121,68 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('bounds waiting for the initial host offer by the document navigation budget', async () => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target, runner: clock().runner });
     const disconnect = bridge.connect();
     try {
-      await vi.advanceTimersByTimeAsync(19_999);
+      await clock().advance(19_999);
       expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
-      await vi.advanceTimersByTimeAsync(1);
+      await clock().advance(1);
       expect(bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
     } finally {
       disconnect();
     }
   });
 
+  it.each([
+    ['with its clearTimer', true],
+    ['alone, cleared by the platform', false],
+  ])('runs the offer deadline on a deprecated setTimer passed %s', (_label, withClear) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const timers: Array<Readonly<{ callback: () => void; delay: number }>> = [];
+    const cleared: unknown[] = [];
+    const connectBridge = () => {
+      const bridge = createWorkshopTavernBridgeClient({
+        reportingAvailable: false,
+        targetWindow: harness.target,
+        setTimer: (callback, delay) => {
+          timers.push({ callback, delay });
+          return timers.length as unknown as ReturnType<typeof setTimeout>;
+        },
+        ...(withClear ? { clearTimer: (handle: unknown) => { cleared.push(handle); } } : {}),
+      });
+      return { bridge, disconnect: bridge.connect() };
+    };
+    const offerDeadline = () => timers.map(({ delay }) => delay).lastIndexOf(20_000);
+
+    const expiring = connectBridge();
+    timers[offerDeadline()]!.callback();
+    expect(expiring.bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
+    expiring.disconnect();
+
+    // A bridge that disconnects first cancels its deadline through the canceller it was given.
+    const leaving = connectBridge();
+    const pending = offerDeadline() + 1;
+    leaving.disconnect();
+    expect(cleared.includes(pending)).toBe(withClear);
+  });
+
   it('lets the host own controller readiness after sending the handshake', async () => {
-    vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target, runner: clock().runner });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
     try {
-      await vi.advanceTimersByTimeAsync(7_000);
-      harness.dispatch('message', {
-        source: harness.parent,
-        origin: 'https://tavern.example',
-        ports: [channel.port1],
-        data: ready(),
-      } as unknown as MessageEvent<unknown>);
-      await vi.advanceTimersByTimeAsync(6_100);
+      await clock().advance(7_000);
+      harness.dispatchHostMessage(ready(), [channel.port1]);
+      await clock().advance(6_100);
       expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
       channel.port2.postMessage(ready());
       await waitForBridgeStatus(bridge, 'ready');
-      await vi.advanceTimersByTimeAsync(20_000);
+      await clock().advance(20_000);
       expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
       expect(consoleError).not.toHaveBeenCalled();
     } finally {
@@ -1295,24 +1192,23 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('does not let unrelated offers shorten or renew the initial wait', async () => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target, runner: clock().runner });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
     try {
-      await vi.advanceTimersByTimeAsync(7_000);
+      await clock().advance(7_000);
       for (const event of [
         { source: {}, origin: 'https://tavern.example', ports: [channel.port1] },
         { source: harness.parent, origin: '', ports: [channel.port1] },
         { source: harness.parent, origin: 'https://tavern.example', ports: [] },
       ]) {
-        harness.dispatch('message', { ...event, data: ready() } as unknown as MessageEvent<unknown>);
+        harness.dispatchMessage({ ...event, data: ready() });
       }
-      await vi.advanceTimersByTimeAsync(12_999);
+      await clock().advance(12_999);
       expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
-      await vi.advanceTimersByTimeAsync(1);
+      await clock().advance(1);
       expect(bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
     } finally {
       disconnect();
@@ -1322,24 +1218,23 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('clears the initial-offer deadline on pagehide and reconnects with a fresh budget', async () => {
-    vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target, runner: clock().runner });
     const disconnect = bridge.connect();
-    await vi.advanceTimersByTimeAsync(7_000);
+    await clock().advance(7_000);
     harness.dispatch('pagehide', {} as PageTransitionEvent);
     expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
-    await vi.advanceTimersByTimeAsync(20_000);
+    await clock().advance(20_000);
     expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
     expect(consoleError).not.toHaveBeenCalled();
     disconnect();
     expect(harness.listenerCount('message')).toBe(0);
     const disconnectAgain = bridge.connect();
     try {
-      await vi.advanceTimersByTimeAsync(19_999);
+      await clock().advance(19_999);
       expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
-      await vi.advanceTimersByTimeAsync(1);
+      await clock().advance(1);
       expect(bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
     } finally {
       disconnectAgain();
@@ -1347,23 +1242,17 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('closes an active offered port on pagehide', async () => {
-    vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target, runner: clock().runner });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
     const close = vi.spyOn(channel.port1, 'close');
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     harness.dispatch('pagehide', {} as PageTransitionEvent);
     expect(close).toHaveBeenCalledOnce();
     expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
-    await vi.advanceTimersByTimeAsync(20_000);
+    await clock().advance(20_000);
     expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
     expect(consoleError).not.toHaveBeenCalled();
     disconnect();
@@ -1380,12 +1269,7 @@ describe('Workshop Tavern iframe bridge', () => {
       throw handshakeError;
     });
 
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
 
     expect(bridge.getSnapshot()).toEqual({
       status: 'failed',
@@ -1402,18 +1286,12 @@ describe('Workshop Tavern iframe bridge', () => {
   it.each(['capture', 'prepare', 'apply', 'cancel'] as const)(
     'settles an unsent %s exactly once and keeps the connection ready',
     async (operation) => {
-      vi.useFakeTimers();
       const harness = createWindowHarness();
       const { bridge, disconnect, channel } = createBridgeHarness(harness, {
         createActionId: () => `${operation}_not_delivered_0123456789`,
       });
       startReadyHost(channel);
-      harness.dispatch('message', {
-        source: harness.parent,
-        origin: 'https://tavern.example',
-        ports: [channel.port1],
-        data: ready(),
-      } as unknown as MessageEvent<unknown>);
+      harness.dispatchHostMessage(ready(), [channel.port1]);
       await waitForBridgeStatus(bridge, 'ready');
 
       const deliveryError = new Error(`${operation} port detached`);
@@ -1442,7 +1320,7 @@ describe('Workshop Tavern iframe bridge', () => {
         cause: deliveryError,
         diagnostic: { stage: 'bridge-delivery', durationMs: 0 },
       });
-      await vi.advanceTimersByTimeAsync(20_000);
+      await clock().advance(20_000);
       expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
 
       disconnect();
@@ -1451,7 +1329,6 @@ describe('Workshop Tavern iframe bridge', () => {
   );
 
   it.each(['capture', 'prepare'] as const)('allows slow %s actions until their deadline without poisoning the port', async (operation) => {
-    vi.useFakeTimers();
     const harness = createWindowHarness();
     const actions = [
       'capture_timeout_0123456789',
@@ -1483,17 +1360,13 @@ describe('Workshop Tavern iframe bridge', () => {
               previewId: 'preview_0123456789',
               planHash: 'a'.repeat(64),
             });
-          setTimeout(() => channel.port2.postMessage(response), 25_000);
+          // The host answers the retry after twenty-five seconds on the test's clock.
+          runnerTimers(clock().runner).setTimeout(() => channel.port2.postMessage(response), 25_000);
         }
       }
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const performAction = () => operation === 'capture'
@@ -1504,11 +1377,11 @@ describe('Workshop Tavern iframe bridge', () => {
       settled = true;
     });
     await actionReceived;
-    await vi.advanceTimersByTimeAsync(20_000);
+    await clock().advance(20_000);
     expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(39_999);
+    await clock().advance(39_999);
     expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
+    await clock().advance(1);
     expect(settled).toBe(true);
 
     await expect(first).resolves.toMatchObject({
@@ -1518,7 +1391,7 @@ describe('Workshop Tavern iframe bridge', () => {
     });
     const retry = performAction();
     await vi.waitFor(() => expect(actionRequests).toBe(2));
-    await vi.advanceTimersByTimeAsync(25_000);
+    await clock().advance(25_000);
     await expect(retry).resolves.toMatchObject({
       snapshotId: 'snapshot_0123456789',
     });
@@ -1535,19 +1408,9 @@ describe('Workshop Tavern iframe bridge', () => {
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     startReadyHost(channel);
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [],
-      data: modalState(true),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(modalState(true));
     vi.mocked(harness.parent.postMessage).mockImplementationOnce(() => {
       throw dismissalError;
     });
@@ -1572,12 +1435,7 @@ describe('Workshop Tavern iframe bridge', () => {
       .mockImplementation(() => undefined);
     const harness = createWindowHarness();
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready('message_error_attempt_0123456789'),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready('message_error_attempt_0123456789'), [channel.port1]);
 
     channel.port1.dispatchEvent(new MessageEvent('messageerror'));
 
@@ -1602,12 +1460,7 @@ describe('Workshop Tavern iframe bridge', () => {
       createActionId: () => 'capture_pending_0123456789',
     });
     startReadyHost(channel);
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const pending = bridge.captureSnapshot().catch((error: unknown) => error);
@@ -1631,31 +1484,16 @@ describe('Workshop Tavern iframe bridge', () => {
     const harness = createWindowHarness();
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
     startReadyHost(channel);
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     channel.port2.postMessage(sessionInvalidated('character-changed'));
     await waitForBridgeStatus(bridge, 'invalidated');
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [],
-      data: modalState(false),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(modalState(false));
 
     const delayed = new MessageChannel();
     const closeDelayedPort = vi.spyOn(delayed.port1, 'close');
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [delayed.port1],
-      data: ready('delayed_ready_0123456789'),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready('delayed_ready_0123456789'), [delayed.port1]);
     harness.dispatch('messageerror', {
       source: harness.parent,
       origin: 'https://tavern.example',
@@ -1701,12 +1539,7 @@ describe('Workshop Tavern iframe bridge', () => {
       }));
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const transfer = artifact();
@@ -1760,12 +1593,7 @@ describe('Workshop Tavern iframe bridge', () => {
       }));
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const proof = registrySnapshot();
@@ -1809,12 +1637,7 @@ describe('Workshop Tavern iframe bridge', () => {
       }));
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const scriptless = plan();
@@ -1853,12 +1676,7 @@ describe('Workshop Tavern iframe bridge', () => {
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
     const closePort = vi.spyOn(channel.port1, 'close');
     startReadyHost(channel);
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     harness.dispatch('pagehide', {} as PageTransitionEvent);
@@ -1874,7 +1692,6 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('waits for the exact apply terminal after controller admission crosses the local deadline', async () => {
-    vi.useFakeTimers();
     const harness = createWindowHarness();
     const { bridge, disconnect, channel } = createBridgeHarness(harness, {
       createActionId: () => 'apply_progress_0123456789',
@@ -1910,12 +1727,7 @@ describe('Workshop Tavern iframe bridge', () => {
       };
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const states: string[] = [];
@@ -1928,7 +1740,7 @@ describe('Workshop Tavern iframe bridge', () => {
       settled = true;
     });
     await vi.waitFor(() => expect(states).toEqual(['preflight']));
-    await vi.advanceTimersByTimeAsync(60_000);
+    await clock().advance(60_000);
 
     expect(settled).toBe(false);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
@@ -1985,12 +1797,7 @@ describe('Workshop Tavern iframe bridge', () => {
       admitApply();
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const events: string[] = [];
@@ -2037,12 +1844,7 @@ describe('Workshop Tavern iframe bridge', () => {
       });
     });
     replayChannel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [replayChannel.port1],
-      data: terminalReady(actionId),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(terminalReady(actionId), [replayChannel.port1]);
 
     await acknowledged;
     await waitForBridgeStatus(bridge, 'invalidated');
@@ -2063,7 +1865,6 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('bounds admitted apply recovery when the host never offers terminal replay', async () => {
-    vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const actionId = 'apply_recovery_timeout_0123456789';
     const harness = createWindowHarness();
@@ -2091,12 +1892,7 @@ describe('Workshop Tavern iframe bridge', () => {
       }
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const states: string[] = [];
@@ -2108,9 +1904,9 @@ describe('Workshop Tavern iframe bridge', () => {
     await vi.waitFor(() => expect(states).toEqual(['mutating']));
     channel.port1.dispatchEvent(new MessageEvent('messageerror'));
     expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
-    await vi.advanceTimersByTimeAsync(4_999);
+    await clock().advance(4_999);
     expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
-    await vi.advanceTimersByTimeAsync(1);
+    await clock().advance(1);
 
     await expect(outcome).resolves.toBeInstanceOf(WorkshopTavernSessionTerminatedError);
     // The apply was already mutating, so its completion is unknown.
@@ -2183,13 +1979,12 @@ describe('Workshop Tavern iframe bridge', () => {
     wait,
     reported,
   }) => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const actionId = 'apply_late_terminal_0123456789';
     const apply = await startApply(actionId, admitted);
     // Only an admitted apply waits through terminal recovery after a port error.
     if (admitted) apply.channel.port1.dispatchEvent(new MessageEvent('messageerror'));
-    await vi.advanceTimersByTimeAsync(wait);
+    await clock().advance(wait);
     await expect(apply.outcome).resolves.toMatchObject(reported);
     const ended = apply.bridge.getSnapshot();
 
@@ -2214,11 +2009,10 @@ describe('Workshop Tavern iframe bridge', () => {
     channelId: offeredChannelId,
     sessionNonce: offeredSessionNonce,
   }) => {
-    vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const apply = await startApply(staleActionId);
     apply.channel.port1.dispatchEvent(new MessageEvent('messageerror'));
-    await vi.advanceTimersByTimeAsync(WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS);
+    await clock().advance(WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS);
     const ended = apply.bridge.getSnapshot();
     const stale = new MessageChannel();
     const closeStalePort = vi.spyOn(stale.port1, 'close');
@@ -2286,12 +2080,7 @@ describe('Workshop Tavern iframe bridge', () => {
       };
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const events: string[] = [];
@@ -2336,7 +2125,6 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('invalidates the whole session when an apply result is unknown at deadline', async () => {
-    vi.useFakeTimers();
     const harness = createWindowHarness();
     const actions = ['apply_0123456789'];
     const { bridge, disconnect, channel } = createBridgeHarness(harness, {
@@ -2358,12 +2146,7 @@ describe('Workshop Tavern iframe bridge', () => {
       receiveApply();
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
     const states: string[] = [];
@@ -2372,11 +2155,11 @@ describe('Workshop Tavern iframe bridge', () => {
       (next) => states.push(next.state),
     ).catch((error: unknown) => error);
     await applyReceived;
-    await vi.advanceTimersByTimeAsync(20_000);
+    await clock().advance(20_000);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
-    await vi.advanceTimersByTimeAsync(39_999);
+    await clock().advance(39_999);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
-    await vi.advanceTimersByTimeAsync(1);
+    await clock().advance(1);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'invalidated' });
 
     const error = await outcome;
@@ -2410,19 +2193,9 @@ describe('Workshop Tavern iframe bridge', () => {
       partial: false,
     }));
     const lateChannel = new MessageChannel();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [lateChannel.port1],
-      data: ready('late_ready_0123456789'),
-    } as unknown as MessageEvent<unknown>);
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [],
-      data: modalState(true),
-    } as unknown as MessageEvent<unknown>);
-    await vi.advanceTimersByTimeAsync(0);
+    harness.dispatchHostMessage(ready('late_ready_0123456789'), [lateChannel.port1]);
+    harness.dispatchHostMessage(modalState(true));
+    await clock().advance(0);
 
     expect(states).toEqual([]);
     expect(bridge.getSnapshot()).toEqual({
@@ -2439,21 +2212,20 @@ describe('Workshop Tavern iframe bridge', () => {
     channel.port2.close();
     lateChannel.port1.close();
     lateChannel.port2.close();
-    vi.useRealTimers();
   });
 
   it('names its own document in every discovery request', () => {
     const harness = createWindowHarness();
     const requestedDocuments = () => parentMessageCalls(harness, workshopTavernConnectionRequestCodec)
       .map(([message]) => workshopTavernConnectionRequestCodec.decode(message).data.documentId);
-    const page = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
+    const page = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target, runner: clock().runner });
     page.connect()();
     page.connect()();
     const [first, repeated] = requestedDocuments();
     expect(repeated).toBe(first);
 
     // A replacement document evaluates its own bridge module.
-    const replacement = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
+    const replacement = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target, runner: clock().runner });
     replacement.connect()();
     expect(requestedDocuments()[2]).not.toBe(first);
   });
@@ -2478,12 +2250,7 @@ describe('Workshop Tavern iframe bridge', () => {
         '*',
       ]]);
       startReadyHost(channel);
-      harness.dispatch('message', {
-        source: harness.parent,
-        origin: 'https://tavern.example',
-        ports: [channel.port1],
-        data: ready(),
-      } as unknown as MessageEvent<unknown>);
+      harness.dispatchHostMessage(ready(), [channel.port1]);
       await waitForBridgeStatus(bridge, 'ready');
 
       releaseRouteOwner();
@@ -2576,12 +2343,7 @@ describe('Workshop Tavern installation maintenance client', () => {
       respond(decoded.data, (data) => channel.port2.postMessage(host(data)));
     });
     channel.port2.start();
-    harness.dispatch('message', {
-      source: harness.parent,
-      origin: 'https://tavern.example',
-      ports: [channel.port1],
-      data: ready(),
-    } as unknown as MessageEvent<unknown>);
+    harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
     return {
       bridge,
@@ -2603,6 +2365,97 @@ describe('Workshop Tavern installation maintenance client', () => {
     expect(failure).toMatchObject({ operation: 'inspect', reason: 'unsupported' });
     expect(connection.received).toEqual(['handshake']);
     expect(connection.bridge.getSnapshot().status).toBe('ready');
+    connection.close();
+  });
+
+  it('notifies cancellation subscribers when the host accepts a cancel', async () => {
+    const connection = await connectMaintenanceHost(true, (message, reply) => {
+      if (message.type === 'cancel') {
+        reply({ type: 'failure', actionId: message.actionId, code: 'cancelled', partial: false, evidence: null });
+      }
+    });
+    const cancelled = vi.fn();
+    const terminal = vi.fn();
+    const unsubscribe = connection.bridge.subscribeCancellations(cancelled);
+    connection.bridge.subscribeMutationTerminals(terminal);
+
+    await connection.bridge.cancelPrepared();
+    expect(cancelled).toHaveBeenCalledOnce();
+    unsubscribe();
+    await connection.bridge.cancelPrepared();
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(terminal).not.toHaveBeenCalled();
+    connection.close();
+  });
+
+  it('raises a throwing cancellation listener once and still notifies the others', async () => {
+    const connection = await connectMaintenanceHost(true, (message, reply) => {
+      if (message.type === 'cancel') {
+        reply({ type: 'failure', actionId: message.actionId, code: 'cancelled', partial: false, evidence: null });
+      }
+    });
+    const defect = new Error('listener cleanup failed');
+    const raised = vi.fn();
+    vi.stubGlobal('reportError', raised);
+    try {
+      const before = vi.fn();
+      const after = vi.fn();
+      connection.bridge.subscribeCancellations(before);
+      connection.bridge.subscribeCancellations(() => { throw defect; });
+      connection.bridge.subscribeCancellations(after);
+
+      await connection.bridge.cancelPrepared();
+
+      expect(raised).toHaveBeenCalledExactlyOnceWith(defect);
+      expect(before).toHaveBeenCalledOnce();
+      expect(after).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+      connection.close();
+    }
+  });
+
+  it('raises a throwing terminal listener once and still notifies and acknowledges the rest', async () => {
+    const connection = await connectMaintenanceHost(true, (message, reply) => {
+      if (message.type !== 'apply-maintenance') return;
+      reply({ type: 'failure', actionId: message.actionId, code: 'stale', partial: false, evidence: null });
+    });
+    const defect = new Error('terminal cleanup failed');
+    const raised = vi.fn();
+    vi.stubGlobal('reportError', raised);
+    try {
+      const terminals: unknown[] = [];
+      connection.bridge.subscribeMutationTerminals(() => { throw defect; });
+      connection.bridge.subscribeMutationTerminals((terminal) => terminals.push(terminal));
+
+      await connection.bridge.applyMaintenance('preview_0123456789', 'c'.repeat(64)).catch(() => undefined);
+
+      expect(raised).toHaveBeenCalledExactlyOnceWith(defect);
+      expect(terminals).toEqual([{ kind: 'maintenance', outcome: 'failure' }]);
+      await vi.waitFor(() => expect(connection.received.at(-1)).toBe('terminal-ack'));
+    } finally {
+      vi.unstubAllGlobals();
+      connection.close();
+    }
+  });
+
+  it.each([
+    ['cancel', 'busy'],
+    ['cancel', 'session-invalid'],
+    ['inspect-installations', 'cancelled'],
+    ['inspect-installations', 'stale'],
+  ] as const)('keeps handles when %s fails with %s', async (type, code) => {
+    const connection = await connectMaintenanceHost(true, (message, reply) => {
+      if (message.type === type) {
+        reply({ type: 'failure', actionId: message.actionId, code, partial: false, evidence: null });
+      }
+    });
+    const cancelled = vi.fn();
+    connection.bridge.subscribeCancellations(cancelled);
+
+    const action = type === 'cancel' ? connection.bridge.cancelPrepared() : connection.bridge.inspectInstallations();
+    await expect(action).rejects.toMatchObject({ controllerCode: code });
+    expect(cancelled).not.toHaveBeenCalled();
     connection.close();
   });
 

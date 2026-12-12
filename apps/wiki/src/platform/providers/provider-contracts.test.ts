@@ -14,9 +14,6 @@ import {
   createWikiProviderCacheHeaders as createCloudflareCacheHeaders,
 } from './cloudflare/cache-headers';
 import {
-  rejectDirectCatalogSearchAssetRequest,
-} from './catalog-search-assets';
-import {
   serveCharacterRegistryAsset,
 } from '#wiki/provider/character-registry-asset';
 import {
@@ -33,22 +30,6 @@ import {
 import {
   handleWikiProviderZoneRequest as handleCloudflareZoneRequest,
 } from './cloudflare/zone-proxy';
-import {
-  parseWikiProviderAssetOriginConfig as parseVercelAssetOrigin,
-} from './vercel/assets';
-import {
-  parseWikiProviderFontOriginConfig as parseVercelFontOrigin,
-} from './vercel/fonts';
-import {
-  createWikiProviderCacheHeaders as createVercelCacheHeaders,
-} from './vercel/cache-headers';
-import {
-  readProviderDeploymentOrigins as readVercelDeploymentOrigins,
-  resolveProviderRequestOrigin as resolveVercelRequestOrigin,
-} from './vercel/request-identity';
-import {
-  handleWikiProviderZoneRequest as handleVercelZoneRequest,
-} from './vercel/zone-proxy';
 
 describe('Wiki provider leaf contracts', () => {
   afterEach(() => {
@@ -56,21 +37,13 @@ describe('Wiki provider leaf contracts', () => {
     vi.unstubAllEnvs();
   });
 
-  it('emits only the selected CDN headers', () => {
+  it('emits only the Cloudflare CDN headers', () => {
     expect(createCloudflareCacheHeaders(
       'public, s-maxage=11',
       'applause',
     )).toEqual({
       'Cache-Tag': 'applause',
       'Cloudflare-CDN-Cache-Control': 'public, s-maxage=11',
-    });
-
-    expect(createVercelCacheHeaders(
-      'public, s-maxage=11',
-      'applause',
-    )).toEqual({
-      'Vercel-CDN-Cache-Control': 'public, s-maxage=11',
-      'Vercel-Cache-Tag': 'applause',
     });
 
     const cloudflareHealth = createHealthzHandler({
@@ -85,58 +58,37 @@ describe('Wiki provider leaf contracts', () => {
     expect(cloudflareHealth.headers.has(
       'Vercel-CDN-Cache-Control',
     )).toBe(false);
-
-    const vercelHealth = createHealthzHandler({
-      environment: () => ({}),
-      cdnHeaders: createVercelCacheHeaders('no-store'),
-      component: 'wiki-runtime',
-      zone: 'wiki',
-    })();
-    expect(vercelHealth.headers.get(
-      'Vercel-CDN-Cache-Control',
-    )).toBe('no-store');
-    expect(vercelHealth.headers.has(
-      'Cloudflare-CDN-Cache-Control',
-    )).toBe(false);
   });
 
-  it('reads only the selected asset origin', () => {
+  it('reads only the Cloudflare asset origin', () => {
     const environment = {
       DAOYUAN_ENVIRONMENT: 'preview',
-      VERCEL_ENV: 'preview',
       DAOYUAN_ASSET_ORIGIN: 'https://cloudflare-assets.example',
-      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://vercel-assets.example',
+      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://ignored.example',
     };
 
     expect(parseCloudflareAssetOrigin(environment).origin)
       .toBe('https://cloudflare-assets.example');
-    expect(parseVercelAssetOrigin(environment).origin)
-      .toBe('https://vercel-assets.example');
   });
 
-  it('reads only the selected font origin', () => {
+  it('reads only the Cloudflare font origin', () => {
     const environment = {
       DAOYUAN_ENVIRONMENT: 'preview',
-      VERCEL_ENV: 'preview',
       DAOYUAN_FONT_ORIGIN: 'https://cloudflare-fonts.example',
-      NEXT_PUBLIC_FONT_CDN_BASE_URL: 'https://vercel-fonts.example',
+      NEXT_PUBLIC_FONT_CDN_BASE_URL: 'https://ignored.example',
     };
 
     expect(parseCloudflareFontOrigin(environment).origin)
       .toBe('https://cloudflare-fonts.example');
-    expect(parseVercelFontOrigin(environment).origin)
-      .toBe('https://vercel-fonts.example');
   });
 
-  it('passes Workshop zone paths through to the framework on both providers', async () => {
+  it('passes Workshop zone paths through to the framework on Cloudflare', async () => {
     const request = new NextRequest(
       'https://wiki.example/workshop/catalog',
     );
     const cloudflare = await handleCloudflareZoneRequest(request);
-    const vercel = handleVercelZoneRequest(request);
 
     expect(cloudflare.headers.get('x-middleware-next')).toBe('1');
-    expect(vercel.headers.get('x-middleware-next')).toBe('1');
   });
 
   it('serves the character registry through the assets binding with open CORS', async () => {
@@ -192,17 +144,18 @@ describe('Wiki provider leaf contracts', () => {
     expect(assetFetch).not.toHaveBeenCalled();
   });
 
-  it('keeps Catalog search delivery assets behind the verified API route', () => {
-    const privateAsset = rejectDirectCatalogSearchAssetRequest(new Request(
+  it('answers retired Catalog search asset paths with an uncached 404 and leaves the API route alone', () => {
+    const retiredAsset = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/_daoyuan/catalog-search/v53/manifest.json',
     ));
-    const publicRoute = rejectDirectCatalogSearchAssetRequest(new Request(
+    const publicRoute = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/api/v1/catalog/v53/search/manifest.revision.json',
     ));
 
-    expect(privateAsset?.status).toBe(404);
-    expect(privateAsset?.headers.get('Cache-Control')).toBe('no-store');
-    expect(privateAsset?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
+    expect(retiredAsset?.status).toBe(404);
+    expect(retiredAsset?.headers.get('Cache-Control')).toBe('no-store');
+    expect(retiredAsset?.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+    expect(retiredAsset?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
     expect(publicRoute).toBeNull();
   });
 
@@ -421,38 +374,15 @@ describe('Wiki provider leaf contracts', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 
-  it('adapts Vercel proxy hosts to deployment URLs only on Vercel', () => {
-    const previewEnv = {
+  it('does not adapt Vercel proxy hosts or deployment env on Cloudflare', () => {
+    const env = {
       VERCEL_ENV: 'preview',
       VERCEL_BRANCH_URL: 'feature.example.vercel.app',
       VERCEL_URL: 'deploy-abc.vercel.app',
       VERCEL_PROJECT_PRODUCTION_URL: 'production.example.com',
     };
 
-    expect(resolveVercelRequestOrigin('vercel.com', previewEnv))
-      .toBe('https://feature.example.vercel.app');
-    expect(resolveVercelRequestOrigin('www.vercel.com', {
-      ...previewEnv,
-      VERCEL_ENV: 'production',
-    })).toBe('https://production.example.com');
-    expect(resolveVercelRequestOrigin('wiki.example', previewEnv)).toBeNull();
-    expect(resolveVercelRequestOrigin('vercel.com', {})).toBeNull();
-    expect(resolveCloudflareRequestOrigin('vercel.com', previewEnv)).toBeNull();
-  });
-
-  it('reads deployment origins from Vercel env only on Vercel', () => {
-    const env = {
-      VERCEL_PROJECT_PRODUCTION_URL: 'production.example.com',
-      VERCEL_BRANCH_URL: 'https://feature.example.vercel.app',
-      VERCEL_URL: 'deploy-abc.vercel.app',
-    };
-
-    expect(readVercelDeploymentOrigins(env)).toEqual([
-      'https://production.example.com',
-      'https://feature.example.vercel.app',
-      'https://deploy-abc.vercel.app',
-    ]);
-    expect(readVercelDeploymentOrigins({})).toEqual([]);
+    expect(resolveCloudflareRequestOrigin('vercel.com', env)).toBeNull();
     expect(readCloudflareDeploymentOrigins(env)).toEqual([]);
   });
 

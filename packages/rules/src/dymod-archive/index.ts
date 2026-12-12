@@ -8,4 +8,5 @@ export {
 export type {
   DymodArchiveVerificationContextV1,
 } from './closure';
-export * from './reader';
+export { readDymodArchive, readOwnedDymodArchive } from './reader';
+export type { DymodManifestSignatureVerifier, ReadDymodArchiveOptions, VerifiedDymodArchive } from './reader';

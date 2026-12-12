@@ -15,6 +15,7 @@ import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import { setFailureIdHeaders } from '@daoyuan/monitoring/failure-reference';
 
 export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';
@@ -86,7 +87,8 @@ const REGISTRY_ARTIFACT_READ_PATH = /^\/workshop\/api\/registry\/packages\/[^/]+
 
 // These documents contain no projection. Only Production's published APIs are public.
 const CONSUMER_ENTRY_PREVIEW_SHELL_PATH = /^\/workshop\/embed\/packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/?$/u;
-const CONSUMER_PREVIEW_READ_PATH = /^\/workshop\/api\/registry\/(?:opening-directory|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/preview)$/u;
+// The trailing slash matches the Proxy matcher, which skips both spellings.
+const CONSUMER_PREVIEW_READ_PATH = /^\/workshop\/api\/registry\/(?:opening-directory|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/preview)\/?$/u;
 
 function isPathOrDescendant(pathname: string, root: string): boolean {
   return pathname === root || pathname.startsWith(`${root}/`);
@@ -221,6 +223,17 @@ function rejectedApiResponse(
     ACCESS_GATE_REJECTION_HEADERS,
   );
   if (status === 503) response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
+  return withAccessFailureId(response, result);
+}
+
+/** An unavailable access check carries the ID of the record its policy wrote. */
+function withAccessFailureId(
+  response: NextResponse,
+  result: Exclude<WorkshopAccessResult, { kind: 'allowed' }>,
+): NextResponse {
+  if (result.kind === 'unavailable' && result.failureId !== undefined) {
+    setFailureIdHeaders(response.headers, result.failureId, { legacyWorkshop: true });
+  }
   return response;
 }
 
@@ -266,7 +279,7 @@ function rejectedPageResponse(
     ACCESS_GATE_REJECTION_HEADERS,
   );
   if (status === 503) response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
-  return response;
+  return withAccessFailureId(response, result);
 }
 
 function disabledZoneResponse(): NextResponse {
@@ -304,9 +317,8 @@ export function createWorkshopAccessProxy(
     if (databaseConsumer) {
       try {
         checkDatabaseAdmission = readWorkshopRuntimeEnvironment(environment) === 'production';
-      } catch {
-        // Let the owning policy report an invalid environment and fail closed.
-      }
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The owning policy reports an invalid environment and fails closed; this gate keeps the admission check on.
+      } catch {}
     }
     if (routeClass !== 'user' && !checkDatabaseAdmission) return NextResponse.next();
     // The verified operator token is admitted like the operator adapter; the

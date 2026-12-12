@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { useDocumentShuffleSeed } from '@daoyuan/ui/use-document-shuffle-seed';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -80,7 +80,7 @@ function serveCounts(mode: typeof countApi.mode, counts: Readonly<Record<string,
 async function answerHeldRequests(counts: Readonly<Record<string, number>>) {
   serveCounts('serve', counts);
   await act(async () => { countApi.held.splice(0).forEach((answer) => answer()); });
-  await flushPendingUpdates();
+  await settle();
 }
 
 let registry: WorkshopConsumerRegistryContextValue;
@@ -118,13 +118,20 @@ function entranceState() {
   return document.documentElement.getAttribute('data-app-entrance');
 }
 
+/**
+ * Lets committed effects finish: the virtualizer enables itself and the entrance judges readiness on
+ * microtasks, and animation frames run synchronously (see `beforeEach`).
+ */
+const settle = () => act(async () => {});
+
 async function renderDirectory(sort: 'random' | 'downloads' | 'latest', collection: CollectionState = {}, list = items) {
   const view = render(directory(sort, collection, list), { wrapper: Providers });
-  await flushPendingUpdates();
+  await settle();
   return view;
 }
 
 beforeEach(() => {
+  installSynchronousAnimationFrame();
   registry = {
     status: 'ready',
     failureReason: null,
@@ -164,11 +171,11 @@ describe('consumer package directory site preloader', () => {
     expect(entranceState()).toBe('pending');
 
     view.rerender(directory('random'));
-    await flushPendingUpdates();
+    await settle();
     expect(entranceState()).toBe('pending');
     // jsdom has no ResizeObserver layout delivery when hidden is removed.
     fireEvent(window, new Event('resize'));
-    await flushPendingUpdates();
+    await settle();
 
     expect(entranceState()).toBe('entering');
     expect(screen.getByText(cardTitle)).toBeVisible();
@@ -199,7 +206,7 @@ describe('consumer package directory site preloader', () => {
     expect(entranceState()).toBe('pending');
 
     view.rerender(directory('downloads', { failed: true }));
-    await flushPendingUpdates();
+    await settle();
 
     expect(entranceState()).toBe('dismissed');
     // An incomplete collection still cannot claim to be ranked by download count.
@@ -232,7 +239,7 @@ describe('consumer package directory order reveal', () => {
 
     await answerHeldRequests({ [items[0].packageId]: 12 });
 
-    expect(screen.getByText(cardTitle)).toBeVisible();
+    await waitFor(() => expect(screen.getByText(cardTitle)).toBeVisible());
   });
 
   it('reveals random order once the collection completes', async () => {
@@ -240,7 +247,7 @@ describe('consumer package directory order reveal', () => {
     expect(screen.getByText(cardTitle)).not.toBeVisible();
 
     view.rerender(directory('random'));
-    await flushPendingUpdates();
+    await settle();
 
     expect(screen.getByText(cardTitle)).toBeVisible();
   });
@@ -291,9 +298,8 @@ describe('consumer package directory partial download ranking', () => {
     serveCounts('serve', { [items[0].packageId]: 5, [withdrawn.packageId]: 0 });
 
     fireEvent.click(screen.getByRole('button', { name: t('retry_download_counts') }));
-    await flushPendingUpdates();
 
+    await waitFor(() => expect(cardTitles()).toEqual([cardTitle, withdrawn.latestRelease.displayName]));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(cardTitles()).toEqual([cardTitle, withdrawn.latestRelease.displayName]);
   });
 });

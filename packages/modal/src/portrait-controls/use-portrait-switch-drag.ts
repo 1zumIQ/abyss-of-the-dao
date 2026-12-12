@@ -202,7 +202,8 @@ export function usePortraitSwitchDrag({
       const gestureVertical = latestRef.current.vertical;
       gestureRef.current = {
         startPositionPx: touchPositionPx(touch, gestureVertical),
-        startTime: performance.now(),
+        // Event time, not the clock: both ends of a gesture share the event timebase.
+        startTime: event.timeStamp,
         startIndex: latestRef.current.activeIndex,
         pitchPx: measureSegmentPitchPx(
           root,
@@ -267,7 +268,7 @@ export function usePortraitSwitchDrag({
       latestRef.current.onPreviewIndexChange?.(null);
       if (!commit) return;
 
-      const durationMs = Math.max(1, performance.now() - gesture.startTime);
+      const durationMs = Math.max(1, event.timeStamp - gesture.startTime);
       const target = resolvePortraitSwitchTarget({
         startIndex: gesture.startIndex,
         count: latestRef.current.count,

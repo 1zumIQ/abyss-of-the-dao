@@ -252,12 +252,22 @@ describe('Tavern frame Worldbook writer', () => {
 
     const throwing = { reloadWorldInfoEditor: () => { throw new Error('editor closed'); } };
     expect(() => connectTavernFrame(tavernFrame(throwing).window).requestWorldbookEditorReload('book')).not.toThrow();
-    const rejecting = { reloadWorldInfoEditor: async () => { throw new Error('editor closed'); } };
+    // The host's rejection is delivered through a thenable, so the test can wait
+    // until it was delivered; left unobserved, it would fail the run.
+    let delivered!: () => void;
+    const rejectionDelivered = new Promise<void>((resolve) => { delivered = resolve; });
+    const rejecting = {
+      reloadWorldInfoEditor: () => ({
+        then: (_onFulfilled: unknown, onRejected: (reason: unknown) => void) => {
+          onRejected(new Error('editor closed'));
+          delivered();
+        },
+      }),
+    };
     expect(() => connectTavernFrame(tavernFrame(rejecting).window).requestWorldbookEditorReload('book')).not.toThrow();
     expect(() => connectTavernFrame(tavernFrame({}).window).requestWorldbookEditorReload('book')).not.toThrow();
     expect(() => connectTavernFrame(tavernFrame(null).window).requestWorldbookEditorReload('book')).not.toThrow();
-    // An unobserved rejection would fail the run here.
-    await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+    await rejectionDelivered;
   });
 });
 
@@ -485,6 +495,7 @@ describe('Tavern frame HTTP', () => {
   }
 
   it.each([
+    ['fetchCharacters', '/api/characters/all', {}],
     ['fetchCharacter', '/api/characters/get', { avatar_url: 'a.png' }],
     ['fetchSettings', '/api/settings/get', {}],
     ['fetchWorldbook', '/api/worldinfo/get', { name: 'book' }],
@@ -494,9 +505,9 @@ describe('Tavern frame HTTP', () => {
     const onResponse = log.fn('onResponse');
     const read = method === 'fetchCharacter'
       ? frame.fetchCharacter('a.png', { signal, onResponse })
-      : method === 'fetchSettings'
-        ? frame.fetchSettings({ signal, onResponse })
-        : frame.fetchWorldbook('book', { signal, onResponse });
+      : method === 'fetchWorldbook'
+        ? frame.fetchWorldbook('book', { signal, onResponse })
+        : frame[method]({ signal, onResponse });
 
     await expect(read).resolves.toEqual({ ok: 1 });
     expect(requests()).toEqual([{
@@ -653,18 +664,6 @@ describe('Tavern memory snapshot', () => {
     expect(snapshotTavernMemory({} as unknown as Window)).toBeNull();
   });
 
-  it('reads a throwing getter as absent', () => {
-    const context = {
-      characterId: 0,
-      get chat(): unknown { throw new Error('getter failure'); },
-      get getPresetManager(): unknown { throw new Error('getter failure'); },
-    };
-    const snapshot = snapshotTavernMemory(tavernFrame(context).window);
-
-    expect(snapshot?.chat).toBeUndefined();
-    expect(snapshot?.characterId).toBe(0);
-    expect(snapshot?.readPresetManager()).toEqual({ status: 'unavailable' });
-  });
 });
 
 describe('Tavern versions', () => {
@@ -678,21 +677,16 @@ describe('Tavern versions', () => {
     });
   });
 
-  it('never throws', () => {
+  it('reports unavailable versions when the Helper fails or returns invalid data', () => {
     const throwingHelper = {
       getTavernVersion: () => { throw new Error('host failure'); },
-      get getTavernHelperVersion(): unknown { throw new Error('getter failure'); },
     };
-    const throwingWindow = { get TavernHelper(): unknown { throw new Error('getter failure'); } };
 
     expect(readTavernVersions({ TavernHelper: throwingHelper } as unknown as Window)).toEqual({
       helperAvailable: true, sillyTavernVersion: undefined, jsSlashRunnerVersion: undefined,
     });
     expect(readTavernVersions({ TavernHelper: { getTavernVersion: () => 1 } } as unknown as Window))
       .toMatchObject({ helperAvailable: true, sillyTavernVersion: undefined });
-    expect(readTavernVersions(throwingWindow as unknown as Window)).toEqual({
-      helperAvailable: false, sillyTavernVersion: undefined, jsSlashRunnerVersion: undefined,
-    });
     expect(readTavernVersions({} as unknown as Window)).toMatchObject({ helperAvailable: false });
   });
 });

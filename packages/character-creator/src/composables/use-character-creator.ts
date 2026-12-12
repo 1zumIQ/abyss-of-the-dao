@@ -15,11 +15,16 @@ import {
   createOpeningDraft,
   type OpeningDraft,
 } from '@daoyuan/domain/opening/draft';
+import { systemTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 import type { CharacterCreatorHost, OpeningRecoveryAction } from '../host/character-creator-host';
 import type { OpeningDirectoryClient } from '../directory/client';
-import { creatorFailureOf, draftSaveOutcome, isCreatorFailure, type CreatorFailure, type CreatorFailureOutcome, type CreatorFeedback, type CreatorOperation } from '../diagnostics';
+import { creatorFailureOf, draftSaveOutcome, isCreatorFailure, readCreatorOperationEnding, type CreatorFailure, type CreatorFailureOutcome, type CreatorFeedback, type CreatorOperation } from '../diagnostics';
 
-export type CharacterCreatorOptions = { host: CharacterCreatorHost; directoryClient: OpeningDirectoryClient; workshopOrigin: string };
+export type CharacterCreatorOptions = {
+  host: CharacterCreatorHost; directoryClient: OpeningDirectoryClient; workshopOrigin: string;
+  /** The autosave debounce's clock; tests pass virtual timers. Defaults to the system's. */
+  timers?: TimerPort;
+};
 type Proposal = (resolutions?: OpeningApplyOptions['resolutions']) => OpeningApplyResult;
 /** Index of the last of the four editing steps. */
 export const LAST_STEP = 3;
@@ -27,7 +32,7 @@ type ChangeLabel = 'Opening loaded' | 'Combination applied' | 'Preset content se
 type OpeningAction = 'start' | 'resume' | 'retry';
 
 export function useCharacterCreator(options: CharacterCreatorOptions) {
-  const { host, directoryClient } = options;
+  const { host, directoryClient, timers = systemTimers } = options;
   const draft = shallowRef<OpeningDraft>(host.initialDraft?.values ?? createOpeningDraft());
   // Drafts saved before the overview left the steps may still name step 4.
   const step = ref(Math.min(host.initialDraft?.step ?? 0, LAST_STEP));
@@ -38,6 +43,8 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const saveError = ref<CreatorFeedback | null>(host.initialSaveError ?? host.initialError);
   const blockingError = ref<CreatorFeedback | null>(host.initialError);
   const status = ref<CreatorFeedback | null>(null);
+  // Read through a call: progress events change the status while an action awaits.
+  const statusKey = () => status.value?.key;
   const busy = ref(false);
   const activeAction = ref<OpeningAction | null>(null);
   const canCancel = ref(false);
@@ -61,7 +68,14 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     try {
       const action = await host.inspectRecoveryAction();
       if (current) recoveryAction.value = action;
-    } catch { /* Continue can retry the read. */ }
+    } catch (error) {
+      // A check that is no longer current, or a read the session's end cut
+      // short (a chat switch, the page going away), has nothing to report.
+      if (!current || readCreatorOperationEnding(error) !== null) return;
+      // Continue stays available and rechecks the chat itself; keep the
+      // reason in the local console.
+      console.warn('[DaoYuan Character Creator] The recovery action could not be confirmed:', error);
+    }
   }, { immediate: true });
   const targetChanged = ref(false);
   const externalChange = ref(false);
@@ -75,7 +89,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   ]);
   const canEdit = computed(() => !busy.value && !pending.value && !targetChanged.value);
   const canSaveDraft = computed(() => Boolean(host.target) && canRun.value && !pending.value);
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: TimerHandle | undefined;
 
   const subject = () => ({ coreVersion: host.target?.coreVersion, step: step.value });
   function failure(error: unknown, operation: CreatorOperation, outcome: CreatorFailureOutcome, fallback: Parameters<typeof creatorFailureOf>[1] = 'The operation did not complete. Retry.'): CreatorFailure {
@@ -84,7 +98,8 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   /** Editing and file failures leave the in-memory draft as it was. */
   function reportError(error: unknown, operation: CreatorOperation = 'edit-draft') { status.value = failure(error, operation, 'draft-unchanged'); }
   function cancelScheduledSave() {
-    clearTimeout(timer);
+    if (timer !== undefined) timers.clearTimeout(timer);
+    timer = undefined;
     saving.value = false;
   }
   function flush() {
@@ -95,14 +110,19 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   }
   /** Each explicit change owns one snapshot; ordinary typing and draws do not add history. */
   function rememberChange(previous: OpeningDraft) {
-    history.value = [...history.value.slice(-19), structuredClone(previous)];
+    rememberSnapshot(structuredClone(previous));
+  }
+  /** Keeps a draft no edit can reach any more as the snapshot itself. */
+  function rememberSnapshot(snapshot: OpeningDraft) {
+    history.value = [...history.value.slice(-19), snapshot];
   }
   function edit(update: (next: OpeningDraft) => void, remember = false) {
     if (!canEdit.value) return;
     const previous = draft.value;
     const next = structuredClone(previous);
     update(next);
-    if (remember) rememberChange(previous);
+    // `next` is the clone the update changed; the replaced draft stays as it was.
+    if (remember) rememberSnapshot(previous);
     draft.value = next;
     if (remember) flush();
   }
@@ -168,7 +188,9 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       else if (action === 'resume') await host.resume();
       else await host.retryWithNewWorldbook();
       pending.value = host.pending();
-      if (!externalChange.value && !targetChanged.value) status.value = { key: 'Opening completed. You can continue the story.' };
+      // Keep the host's refresh guidance when the saved opening could not be reloaded.
+      const refresh = statusKey() === 'Opening saved. Refresh chat to see the first turn.';
+      if (!externalChange.value && !targetChanged.value && !refresh) status.value = { key: 'Opening completed. You can continue the story.' };
     } catch (error) {
       pending.value = host.pending();
       if (!externalChange.value && !targetChanged.value) {
@@ -204,7 +226,9 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   }
   watch([draft, step], () => {
     if (!canSaveDraft.value) return;
-    saved.value = false; saving.value = true; clearTimeout(timer); timer = setTimeout(flush, 400);
+    saved.value = false; saving.value = true;
+    if (timer !== undefined) timers.clearTimeout(timer);
+    timer = timers.setTimeout(flush, 400);
   }, { flush: 'sync' });
   const unwatchDirectory = directoryClient.subscribe((state) => { directory.value = state; });
   const unwatchHost = host.subscribe((event) => {

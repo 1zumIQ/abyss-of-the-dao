@@ -4,20 +4,21 @@ import type { RouteFailureReporting } from '@daoyuan/ui/route-error';
 import { useMemo } from 'react';
 
 /**
- * Reporting for the route error screen of one Wiki boundary. Its diagnostics
- * appear once the failure is reported and list only its ID and operation.
+ * Reporting for the route error screen of one Wiki boundary. Its canonical
+ * report appears once the failure is reported: reference, operation, time and
+ * causes. A server-rendered failure's reference is its render digest: the
+ * server record holds that digest, while a browser ID would match nothing.
  */
 export function useWikiRouteFailureReporting(operation: string, reportingAvailable: boolean): RouteFailureReporting {
   return useMemo(() => {
     // Keep the reporter out of the error screen's initial render path.
     const loadReporter = () => import('./failure');
     return {
-      report: (error) => loadReporter().then(({ reportWikiClientFailure }) => {
+      report: (error) => loadReporter().then(({ formatWikiFailureReport, reportWikiClientFailure }) => {
         const failure = reportWikiClientFailure(error, operation);
-        return [
-          ...(failure.failureId === null ? [] : [`Diagnostic ID: ${failure.failureId}`]),
-          `Operation: ${failure.operation}`,
-        ].join('\n');
+        return formatWikiFailureReport({
+          reference: failure.failureId, operation: failure.operation, time: Date.now(), error,
+        });
       }),
       ...(reportingAvailable ? {
         upload: (error: Error) => loadReporter()

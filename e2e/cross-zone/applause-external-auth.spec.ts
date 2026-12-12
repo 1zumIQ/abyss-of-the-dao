@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { serveEmptyWeeklyRankings } from '../fixtures/weekly-rankings';
 import {
   boundDpopAttemptCodec,
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -24,10 +25,7 @@ import {
 import { build } from 'esbuild';
 import { createHash, createPublicKey, verify, type JsonWebKey } from 'node:crypto';
 import path from 'node:path';
-import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
 import { openHostDocument } from '../fixtures/host-document';
-
-skipUnavailableCloudWebkit('DPoP');
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '../..');
 const BUNDLE_PATH = '/__e2e__/daoyuan-applause-external-auth.js';
@@ -66,6 +64,9 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
   await page.route(`**${TERM_BUNDLE_PATH}`, async (route) => {
     await route.fulfill({ body: termBundle, contentType: 'text/javascript; charset=utf-8' });
   });
+  // A missing rankings store starts a write cooldown before the embedded
+  // character can request sign-in. Keep the real cookie round trip below.
+  await serveEmptyWeeklyRankings(page);
   await page.route('**/api/auth/session', async (route) => {
     await route.fulfill({
       contentType: 'application/json',
@@ -173,10 +174,8 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
     ></script>
   `);
   await page.waitForFunction(() => Boolean(customElements.get('dao-modal-frame')));
-  // A development server compiles the embed route on its first request; the
-  // frame's own readiness deadline is not meant to absorb that.
   const termEmbedPath = '/embed/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
-  await expect.poll(async () => (await request.get(termEmbedPath)).status(), { timeout: 20_000 }).toBe(200);
+  await expect.poll(async () => (await request.get(termEmbedPath)).status()).toBe(200);
   await page.evaluate((src) => {
     const frame = document.createElement('dao-modal-frame') as HTMLElement & {
       loadTrusted(href: string): boolean;

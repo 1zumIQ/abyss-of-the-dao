@@ -1,12 +1,12 @@
 import { defineConfig } from '@playwright/test';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 
 export default defineConfig({
   testDir: '.',
   testMatch: 'http-crypto.spec.ts',
   fullyParallel: true,
-  workers: 4,
+  workers: Math.min(4, availableParallelism()),
   timeout: 60_000,
   expect: { timeout: 10_000 },
   outputDir: process.env.OPENING_HTTP_CRYPTO_OUTPUT

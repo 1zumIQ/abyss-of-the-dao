@@ -17,6 +17,7 @@ import { Button } from '@daoyuan/ui/button';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { LoginAction } from './LoginAction';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
+import { workshopDataFailureDetails } from './client-http';
 import { FailureDetails } from './FailureDetails';
 
 type ReconciliationState =
@@ -145,9 +146,8 @@ function AuthenticationFailure({
       }
       try {
         await retryRef.current();
-      } catch {
-        // The visible state below owns recovery; response detail stays private.
-      }
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry is the out-of-sync state set next; the retried read keeps its own error and response detail stays private
+      } catch {}
       if (active) setReconciliation('mismatch');
     }).catch(() => {
       if (active) setReconciliation('session-unavailable');
@@ -159,6 +159,10 @@ function AuthenticationFailure({
 
   const unauthenticated = snapshot.status === 'unauthenticated'
     || reconciliation === 'unauthenticated';
+  // The out-of-sync and could-not-be-confirmed states below; otherwise the check is still running.
+  const signInConcluded = reconciliation === 'mismatch'
+    || snapshot.status === 'error'
+    || reconciliation === 'session-unavailable';
   let title: string;
   let description: string;
   let action: ReactNode;
@@ -211,9 +215,10 @@ function AuthenticationFailure({
     <WorkshopStateCard
       action={action}
       description={description}
-      // Signing in is the whole answer; a sign-in that could not be confirmed keeps its diagnostics.
-      diagnostics={!unauthenticated && error instanceof WorkshopDataError
-        ? <FailureDetails code={error.code} failureId={error.failureId} line />
+      // Signing in is the whole answer, and a check in progress has nothing to report yet;
+      // a sign-in that could not be confirmed or is out of sync keeps its diagnostics.
+      diagnostics={!unauthenticated && signInConcluded && error instanceof WorkshopDataError
+        ? <FailureDetails {...workshopDataFailureDetails(error)} line />
         : null}
       headingLevel={headingLevel}
       icon={<ShieldCheck />}
@@ -330,7 +335,7 @@ export function DataFailure({
         description={description}
         // A refusal says who can help; a failure carries the line support needs.
         diagnostics={kind !== 'forbidden' && error instanceof WorkshopDataError
-          ? <FailureDetails code={error.code} failureId={error.failureId} line />
+          ? <FailureDetails {...workshopDataFailureDetails(error)} line />
           : null}
         headingLevel={headingLevel}
         icon={kind === 'forbidden' ? <ShieldCheck /> : <CircleAlert />}

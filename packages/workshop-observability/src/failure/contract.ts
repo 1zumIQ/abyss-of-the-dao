@@ -1,3 +1,4 @@
+import { renderDigestSchema } from '@daoyuan/monitoring/failure-reference';
 import { z } from 'zod';
 
 export const WORKSHOP_FAILURE_SCHEMA_VERSION = 1 as const;
@@ -6,6 +7,12 @@ const operationalLabelSchema = z.string()
   .min(1)
   .max(128)
   .regex(/^[A-Za-z0-9_.:-]+$/u);
+
+/** A query-free request path: the endpoint a browser request failed against. */
+const endpointSchema = z.string()
+  .min(1)
+  .max(256)
+  .regex(/^\/[A-Za-z0-9_.:@%~/-]*$/u);
 
 const workshopFailureRuntimeSchema = z.enum([
   'browser',
@@ -116,6 +123,10 @@ export const sanitizedWorkshopFailureSchema = z.strictObject({
   routeType: z.enum(['render', 'route', 'action', 'proxy']).optional(),
   method: z.enum(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']).optional(),
   requestId: operationalLabelSchema.optional(),
+  endpoint: endpointSchema.optional(),
+  renderDigest: renderDigestSchema.optional(),
+  /** The deepest Effect span when the owner recorded no phase; never part of the fingerprint. */
+  stage: operationalLabelSchema.optional(),
   executionId: operationalLabelSchema.optional(),
   workItemId: operationalLabelSchema.optional(),
   attempt: z.number().int().positive().max(1_000_000).optional(),
@@ -158,6 +169,12 @@ export type WorkshopFailureContext = Readonly<{
   method?: string;
   /** Provider request identity (Cloudflare Ray ID); never a business ID. */
   requestId?: string;
+  /** Query-free path of the request a browser failure belongs to. */
+  endpoint?: string;
+  /** Render digest the browser received for this server-rendered error. */
+  renderDigest?: string;
+  /** The deepest Effect span when the owner recorded no phase (`daoyuan.stage`). */
+  stage?: string;
   /** Provider execution identity, such as a Workflow instance ID. */
   executionId?: string;
   /** Durable application work item that a background execution processes. */

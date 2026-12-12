@@ -19,12 +19,17 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'android-modal-display-analysis',
     'change-surface',
     'check-affected',
+    'ci-plan',
+    'commit-message',
     'development-launchers',
     'development-ports',
+    'development-ports.property',
+    'eslint-isolate-state',
+    'local-environment',
     'module-boundaries',
-    'optional-vercel',
     'playwright-selection',
     'react-compiler-lint',
+    'test-profile',
     'workshop-auth-preview',
   ],
   // Workspace manifests, boundary registries and the TypeScript and ESLint configuration.
@@ -33,6 +38,7 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'eslint-error-causes',
     'eslint-runtime-projects',
     'eslint-tavern-host-access',
+    'lint-ratchets',
     'workspace-boundaries',
     'workspace-entrypoints',
   ],
@@ -47,7 +53,9 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'schema-frozen-fixtures',
     'tooling-layout',
   ],
-  // The native lint toolchain smoke runs last and alone in the push gate.
+  // Markdown everywhere, the sources that name a document, every manifest's scripts and the agent hook.
+  'repo-docs': ['agent-hooks', 'documentation'],
+  // The native lint toolchain smoke runs last and alone in the full local gate.
   'smoke:native-lint': ['native-lint.smoke'],
 };
 

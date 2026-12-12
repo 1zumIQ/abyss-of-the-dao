@@ -35,6 +35,12 @@ export default {
     'applause.build': ['applause.server.redis.scripts'],
     'applause.client': [
       'content.character.registry',
+      'effect-kit.defect',
+      'effect-kit.lifetime',
+      'effect-kit.react',
+      'effect-kit.run',
+      'effect-kit.timer-port',
+      'effect-kit.timer-runner',
       'i18n.core',
       'i18n.react',
       'applause.domain',
@@ -60,6 +66,7 @@ export default {
     ],
     'applause.ui': [
       'applause.protocol',
+      'effect-kit.react',
       'applause.rank-badge',
       'i18n.core',
       'i18n.react',
@@ -69,6 +76,7 @@ export default {
       'shared-auth.contracts',
     ],
     'applause.widget': [
+      'effect-kit.timer-port',
       'i18n.browser',
       'i18n.core',
       'shared-auth.external-auth-host',
@@ -97,6 +105,16 @@ export default {
       'shared-auth.wiki-client',
     ],
   },
+  entryClosures: [
+    // The CDN widget bundle loads no Effect: its timers are TimerPorts over the
+    // page window. Its source graph is already held by allowedEdges; this
+    // closure exists to keep the effect package out by check.
+    {
+      entry: 'applause.widget',
+      allowedRoots: ['packages'],
+      forbiddenPackages: ['effect'],
+    },
+  ],
   entryFamilies: {
     'schema-entry-family': [
       'applause.application',

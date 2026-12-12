@@ -23,7 +23,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
 } from '@daoyuan/domain/tavern';
-import { workshopShell as shell } from '../fixtures/app-copy';
+import { tavernSnapshot, workshopShell as shell } from '../fixtures/app-copy';
 
 const packageId =
   'mod:pub_v1_0123456789abcdef0123456789abcdef.private_fetch';
@@ -869,6 +869,15 @@ test('the single host /dymod survives runner reloads and rebinds after uninstall
 
 test('the connected Workshop page recovers from runner reloads and character changes', async ({ baseURL, page }) => {
   const { bootstrapUrl, workshopOrigin } = await loadWorkshopScript(page, baseURL);
+  if (process.env.DAOYUAN_E2E_LOCAL_WORKSHOP === 'true') {
+    const { WIKI_INDEX_URL, WIKI_INDEX_PATH } = process.env;
+    if (!WIKI_INDEX_URL || !WIKI_INDEX_PATH) throw new Error('Missing local Workshop index');
+    await page.route(WIKI_INDEX_URL, (route) => route.fulfill({
+      path: WIKI_INDEX_PATH,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': workshopOrigin },
+    }));
+  }
   await openWorkshopThroughPublicApi(page);
   const modal = page.locator('#daoyuan-workshop-modal');
   const workshopFrame = modal.locator('iframe[title="DaoYuan Workshop"]');
@@ -897,9 +906,12 @@ test('the connected Workshop page recovers from runner reloads and character cha
     }),
     exact: true,
   });
+  // Connected only once the page has loaded and finished its Tavern handshake.
   await expect(pageCloseButton).toBeVisible();
+  // Connection precedes the initial capture. Wait for the card to arrive
+  // instead of racing the transient action shown before it has been read.
   const captureAction = surface.getByRole('button', {
-    name: 'Read character',
+    name: tavernSnapshot('read_again'),
     exact: true,
   });
   await expect(captureAction).toHaveCount(1);

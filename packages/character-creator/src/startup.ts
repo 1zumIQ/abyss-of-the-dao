@@ -12,7 +12,8 @@ function renderStartupMessage(
     if (preference === 'zh' || preference === 'en') {
       return messages[preference][code];
     }
-  } catch { /* Standalone embeds may block cookie access. */ }
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Standalone embeds may block cookies; the browser languages decide instead.
+  } catch {}
   for (const language of [...win.navigator.languages, win.navigator.language]) {
     const supported = language.toLowerCase().split('-')[0];
     if (supported === 'zh' || supported === 'en') return messages[supported][code];

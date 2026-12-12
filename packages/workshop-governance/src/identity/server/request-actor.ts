@@ -20,6 +20,7 @@ import {
   createWorkshopReadOnlyRequestIdentity,
   hasWorkshopSession,
   resolveWorkshopRequestIdentity,
+  type WorkshopIdentityClock,
   type WorkshopReadOnlyRequestIdentity,
   type WorkshopRequestAdmission,
 } from './read-only-identity';
@@ -54,18 +55,19 @@ export type WorkshopCallerLockedRequestIdentity<Transaction> = Readonly<{
 /**
  * A request carrying the verified operator Bearer token acts as the configured
  * operator Profile (see WorkshopOperatorActors); any other request uses its
- * verified Discord session.
+ * verified Discord session, verified at `now`.
  */
 export function createWorkshopRequestIdentity<Transaction>(
   identityService: WorkshopIdentityService<Transaction>,
   operators?: WorkshopOperatorActors<Transaction>,
   admit?: WorkshopRequestAdmission,
+  now?: WorkshopIdentityClock,
 ): WorkshopRequestIdentity<Transaction>
   & WorkshopCallerLockedRequestIdentity<Transaction>
   & WorkshopReadOnlyRequestIdentity<Transaction> {
-  const readOnlyIdentity = createWorkshopReadOnlyRequestIdentity(identityService, operators, admit);
+  const readOnlyIdentity = createWorkshopReadOnlyRequestIdentity(identityService, operators, admit, now);
   async function requireIdentity(request: Request, environment: WorkshopEnvironment) {
-    const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit);
+    const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit, now);
     if (!actor) {
       throw new WorkshopIdentityError(
         'AUTHENTICATION_REQUIRED',
@@ -78,7 +80,7 @@ export function createWorkshopRequestIdentity<Transaction>(
     ...readOnlyIdentity,
 
     async withExistingActor(request, callback, environment = process.env) {
-      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit);
+      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit, now);
       if (!actor) return null;
       return actor.kind === 'operator'
         ? actor.operators.withExistingActor(actor.profileId, callback)

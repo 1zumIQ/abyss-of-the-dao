@@ -1,9 +1,10 @@
 'use client';
 
 import {
-  workshopTavernFailureDiagnosticSchemaV5,
-  workshopTavernFailureEvidenceSchemaV2,
-  type WorkshopTavernFailureEvidenceV2,
+  workshopTavernFailureDiagnosticSchemaV6,
+  workshopTavernFailureEvidenceSchemaV3,
+  type WorkshopTavernCacheConflictDifferenceV1,
+  type WorkshopTavernFailureEvidenceV3,
 } from '@daoyuan/domain/tavern';
 
 import {
@@ -14,7 +15,13 @@ import {
   type WorkshopTavernApplyPlanFailureEvidenceV1,
   type WorkshopTavernApplyRegexObservationV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
-import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import { joinFailureReports } from '@daoyuan/monitoring/failure-report';
+import {
+  reportWorkshopClientFailure,
+  workshopClientFailureHandle,
+  type WorkshopClientFailureContext,
+  type WorkshopClientFailureHandle,
+} from '@daoyuan/workshop-observability/browser-reporter';
 import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure/contract';
 import {
   formatWorkshopFailureDetails,
@@ -138,36 +145,42 @@ export class WorkshopTavernClientRuntimeError extends Error {
   }
 }
 
-/** One projection feeds both copyable details and the existing remote reporter. */
+/**
+ * One projection feeds both copyable details and the existing remote
+ * reporter. The copied report also lists the error's cause chain by names
+ * and codes.
+ */
 export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFailureDetailsData {
   if (error instanceof WorkshopTavernBridgeActionError) {
-    const parsed = workshopTavernFailureDiagnosticSchemaV5.safeParse(error.diagnostic);
+    const parsed = workshopTavernFailureDiagnosticSchemaV6.safeParse(error.diagnostic);
     return {
       code: error.controllerCode,
       actionId: error.actionId,
       ...(parsed.success ? parsed.data : {}),
+      error,
     };
   }
   if (error instanceof WorkshopTavernBridgeTransportError) {
-    return { code: error.code, reason: error.reason, ...error.diagnostic };
+    return { code: error.code, reason: error.reason, ...error.diagnostic, error };
   }
   if (error instanceof WorkshopTavernSessionTerminatedError) {
     return {
       code: error.code,
       ...(error.interruptedOperation === null ? {} : { stage: `interrupted-${error.interruptedOperation}` }),
+      error,
     };
   }
-  if (error instanceof WorkshopTavernClientRuntimeError) return { code: error.code };
-  return {};
+  if (error instanceof WorkshopTavernClientRuntimeError) return { code: error.code, error };
+  return { error };
 }
 
-export function reportWorkshopTavernClientFailure(
+function workshopTavernClientFailureContext(
   error: unknown,
   operation: WorkshopTavernClientFailureOperation,
-): string | null {
+): WorkshopClientFailureContext {
   const details = describeWorkshopTavernClientFailure(error);
   const outcome = workshopTavernStateOutcome(error);
-  return reportWorkshopClientFailure(error, {
+  return {
     subsystem: 'session',
     operation,
     ...(details.actionId == null ? {} : { actionId: details.actionId }),
@@ -182,7 +195,26 @@ export function reportWorkshopTavernClientFailure(
       ...(details.providerStatus == null ? {} : { providerStatus: details.providerStatus }),
       ...(details.durationMs == null ? {} : { durationMs: details.durationMs }),
     },
-  });
+  };
+}
+
+export function reportWorkshopTavernClientFailure(
+  error: unknown,
+  operation: WorkshopTavernClientFailureOperation,
+): string | null {
+  return reportWorkshopClientFailure(error, workshopTavernClientFailureContext(error, operation));
+}
+
+/**
+ * The diagnostic ID and per-failure send of a Tavern failure a notice shows:
+ * the ID `reportWorkshopTavernClientFailure` gave it, and an upload of the
+ * same record under that ID. One handle per error.
+ */
+export function workshopTavernClientFailureHandle(
+  error: unknown,
+  operation: WorkshopTavernClientFailureOperation,
+): WorkshopClientFailureHandle {
+  return workshopClientFailureHandle(error, workshopTavernClientFailureContext(error, operation));
 }
 
 function value(text: string): string {
@@ -246,7 +278,7 @@ function formatWorkshopTavernApplyEvidence(
   switch (evidence.kind) {
     case 'regex-identity': {
       lines.push(`Check: ${evidence.basis}`, `Scope: ${evidence.scope}`);
-      lines.push(`Release: ${release(evidence.release)}`, `Entry: ${value(evidence.entryId)}`);
+      lines.push(`Package release: ${release(evidence.release)}`, `Entry: ${value(evidence.entryId)}`);
       lines.push(`Ledger record: ${evidence.ledger.status}`
         + (evidence.ledger.version === null ? '' : `, version ${value(evidence.ledger.version)}`)
         + (evidence.ledger.regexId === null ? '' : `, Regex ID ${value(evidence.ledger.regexId)}`));
@@ -282,7 +314,7 @@ function formatWorkshopTavernApplyEvidence(
       break;
     }
     case 'entry-inventory':
-      lines.push(`Check: ${evidence.comparison}`, `Release: ${release(evidence.release)}`);
+      lines.push(`Check: ${evidence.comparison}`, `Package release: ${release(evidence.release)}`);
       lines.push(`Expected entries: ${evidence.expectedCount}`, `Observed entries: ${evidence.observedCount}`);
       lines.push(`Missing: ${ids(evidence.missingEntryIds, evidence.omittedMissingCount)}`);
       lines.push(`Unexpected: ${ids(evidence.unexpectedEntryIds, evidence.omittedUnexpectedCount)}`);
@@ -305,16 +337,31 @@ function omitted(section: Readonly<{ issueCount: number }>): string {
   return `omitted (schema-invalid, ${section.issueCount} issue${section.issueCount === 1 ? '' : 's'})`;
 }
 
+function formatCacheConflictDifference(difference: WorkshopTavernCacheConflictDifferenceV1, baseline: 'persisted' | 'superseded'): string {
+  const change = {
+    'cached-only': 'cached only',
+    'expected-only': `${baseline} only`,
+    'changed': 'changed',
+    'shape-mismatch': 'shape differs',
+    'uncomparable': 'could not be compared',
+  }[difference.change];
+  const subject = difference.scope === 'book' ? 'book level'
+    : difference.uid === null ? 'entry unreadable UID' : `entry UID ${difference.uid}`;
+  if (!('field' in difference)) return difference.scope === 'book' ? `${subject}: document ${change}` : `${subject} (${change})`;
+  const field = difference.field === null ? 'unrepresentable field' : `field ${difference.field}`;
+  return `${subject}${difference.scope === 'book' ? ': ' : ', '}${field} (${change})`;
+}
+
 /**
- * Locale-free lines for the Tavern runtime's v8 failure evidence. Null means
+ * Locale-free lines for the Tavern runtime's failure evidence. Null means
  * the host could not send it; a section the host marked omitted says so.
  */
 function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (input === undefined) return '';
   if (input === null) return 'Tavern evidence: unavailable (sent by an older Tavern runtime, or no result arrived)';
-  const parsed = workshopTavernFailureEvidenceSchemaV2.safeParse(input);
+  const parsed = workshopTavernFailureEvidenceSchemaV3.safeParse(input);
   if (!parsed.success) return 'Tavern evidence: unavailable';
-  const { ledger, persistence, verification, hostRead } = parsed.data;
+  const { ledger, persistence, verification, hostRead, cacheConflict } = parsed.data;
   const lines: string[] = [];
   if (ledger !== undefined) {
     lines.push(`Tavern Ledger: ${ledger.status === 'read'
@@ -356,6 +403,21 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
       if (hostRead.omittedRequestCount > 0) lines.push(`Tavern host requests omitted: ${hostRead.omittedRequestCount}`);
     }
   }
+  if (cacheConflict?.status === 'omitted') {
+    lines.push(`Tavern Worldbook cache conflict: ${omitted(cacheConflict)}`);
+  } else if (cacheConflict !== undefined) {
+    const baseline = cacheConflict.baseline ?? 'persisted';
+    const counts = cacheConflict.entryCounts;
+    const summary = counts === undefined ? 'recorded'
+      : `cached ${counts.cached} entries, ${baseline === 'superseded' ? 'superseded revision' : 'persisted'} ${counts.expected} entries`;
+    lines.push(`Tavern Worldbook cache conflict: ${summary}${baseline === 'superseded' ? ' (vs superseded revision)' : ''}`);
+    cacheConflict.differences.forEach((difference, index) => {
+      lines.push(`Tavern Worldbook cache difference ${index + 1}: ${formatCacheConflictDifference(difference, baseline)}`);
+    });
+    if (cacheConflict.truncated) {
+      lines.push('Tavern Worldbook cache differences truncated: more differences omitted');
+    }
+  }
   return lines.length === 0 ? 'Tavern evidence: none recorded for this failure' : lines.join('\n');
 }
 
@@ -364,22 +426,22 @@ export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Re
   evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
   evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
   /** The Tavern runtime's failure evidence; null when the host could not send it. */
-  hostEvidence?: WorkshopTavernFailureEvidenceV2 | null;
+  hostEvidence?: WorkshopTavernFailureEvidenceV3 | null;
   /** The Tavern Scripts release the connected host announced, when it was connected. */
   hostRelease?: string;
 }>;
 
-/** One copied report: audited labels first, then the comparison evidence. */
+/**
+ * One copied report: per failure, the canonical block, then the connected
+ * Tavern Scripts release and the comparison and host evidence.
+ */
 export function formatWorkshopLocalPreviewFailureDetails(
   failures: readonly WorkshopLocalPreviewFailureDetails[],
 ): string {
-  return failures
-    .map(({ evidence, evidenceOmission, hostEvidence, hostRelease, ...details }) => [
-      formatWorkshopFailureDetails(details),
-      hostRelease === undefined ? '' : `Tavern Scripts release: ${value(hostRelease)}`,
-      formatWorkshopTavernApplyEvidence(evidence, evidenceOmission),
-      formatWorkshopTavernHostEvidence(hostEvidence),
-    ].filter(Boolean).join('\n'))
-    .filter(Boolean)
-    .join('\n\n');
+  return joinFailureReports(failures.map(({ evidence, evidenceOmission, hostEvidence, hostRelease, ...details }) => [
+    formatWorkshopFailureDetails(details),
+    hostRelease === undefined ? '' : `Tavern Scripts release: ${value(hostRelease)}`,
+    formatWorkshopTavernApplyEvidence(evidence, evidenceOmission),
+    formatWorkshopTavernHostEvidence(hostEvidence),
+  ].filter(Boolean).join('\n')));
 }

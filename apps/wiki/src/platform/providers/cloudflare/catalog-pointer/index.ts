@@ -90,8 +90,16 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
   /** Whether this instance runs its alarm, which sets the next alarm itself when it ends. */
   #alarmRunning = false;
 
-  constructor(ctx: DurableObjectState, env: CatalogPointerEnvironment) {
+  /** The wall clock alarms are set by; tests pass their own. */
+  readonly #now: () => number;
+
+  constructor(
+    ctx: DurableObjectState,
+    env: CatalogPointerEnvironment,
+    { now = Date.now }: Readonly<{ now?: () => number }> = {},
+  ) {
     super(ctx, env);
+    this.#now = now;
     void ctx.blockConcurrencyWhile(async () => {
       this.#state = await this.#load();
       // Reads do not need the alarm, so a failed restore must not reset the
@@ -123,8 +131,9 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
   /**
    * A pointer from the `wiki:current` copy the publication Workflow writes.
    * On first creation nothing is pending: the object serves a new Worker
-   * version, whose Response Store starts empty. Remove the first-creation path
-   * once Preview's pointer lives here; Production has no namespace to adopt.
+   * version, whose Response Store starts empty. Deployed pointers already live
+   * here; first creation still seeds a local namespace's object, and a
+   * rebuilt one, from the copy.
    */
   async #adopt(pending: WikiPageRefreshTarget | null): Promise<PointerState> {
     const json = await this.env.WIKI_DATASETS?.get(wikiDatasetKeys.current, 'text') ?? null;
@@ -195,6 +204,8 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
   async alarm(): Promise<void> {
     this.#alarmRunning = true;
     try {
+      // The alarm purges published pages, the pointer's longest-running work.
+      // The Worker exports this object observed: the alarm is an announced invocation.
       await this.#runAlarm();
     } finally {
       this.#alarmRunning = false;
@@ -212,10 +223,10 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
           ...state,
           // An advance during the purge left newer transitions, which the next alarm purges.
           pending: state.generation === generation ? null : state.pending,
-          settling: { target: mergeTargets(state.settling?.target ?? null, pending), at: Date.now() + SETTLE_DELAY_MS },
+          settling: { target: mergeTargets(state.settling?.target ?? null, pending), at: this.#now() + SETTLE_DELAY_MS },
           failures: 0,
         });
-      } else if (settling !== null && Date.now() >= settling.at) {
+      } else if (settling !== null && this.#now() >= settling.at) {
         await this.#purge(settling.target);
         await this.#save({ ...this.#state, settling: null, failures: 0 });
       }
@@ -229,7 +240,7 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
         attempt: failures,
       }, error);
       await this.#save({ ...this.#state, failures });
-      await this.ctx.storage.setAlarm(Date.now() + retryDelay(failures));
+      await this.ctx.storage.setAlarm(this.#now() + retryDelay(failures));
       return;
     }
     await this.#schedule();
@@ -242,7 +253,7 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
 
   async #schedule(): Promise<void> {
     const { pending, settling } = this.#state;
-    if (pending !== null) await this.ctx.storage.setAlarm(Date.now());
+    if (pending !== null) await this.ctx.storage.setAlarm(this.#now());
     else if (settling !== null) await this.ctx.storage.setAlarm(settling.at);
     else await this.ctx.storage.deleteAlarm();
   }

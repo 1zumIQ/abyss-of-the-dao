@@ -55,9 +55,10 @@
     "@daoyuan/blob": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
-    "@daoyuan/registry": "workspace:*",
+    "@daoyuan/release-presentation": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
@@ -66,6 +67,7 @@
     "@daoyuan/workshop-observability": "workspace:*",
     "ai": "catalog:",
     "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "server-only": "catalog:",
@@ -90,6 +92,7 @@
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "webcrack": "catalog:"
+    "webcrack": "catalog:",
+    "fast-check": "catalog:"
   }
 }

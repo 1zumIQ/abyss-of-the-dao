@@ -11,7 +11,7 @@ import {
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 export const WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES = 64 * 1_024;
 
@@ -60,7 +60,7 @@ export function createWorkshopRegistryCurrentPointerHttpHandlers(
       return emptyResponse(404);
     }
 
-    try {
+    return respondWorkshopRoute('registry', async () => {
       const pointerStore = dependencies.getPointerStore();
       // The pointer is private, so `readFresh` performs an origin-consistent
       // provider read instead of consulting the public Blob cache path.
@@ -91,16 +91,12 @@ export function createWorkshopRegistryCurrentPointerHttpHandlers(
       // the bytes themselves remain the exact verified Blob representation.
       const responseBytes = Uint8Array.from(bytes);
       return new Response(includeBody ? responseBytes : null, { headers });
-    } catch (error) {
-      const response = emptyResponse(503);
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        'read_registry_current_pointer',
-        () => response,
-        request,
-      );
-    }
+    }, {
+      request,
+      subsystem: 'registry',
+      operation: 'read_registry_current_pointer',
+      project: () => emptyResponse(503),
+    });
   }
 
   return Object.freeze({

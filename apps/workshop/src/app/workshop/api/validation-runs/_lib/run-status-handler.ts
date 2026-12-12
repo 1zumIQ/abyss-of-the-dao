@@ -26,8 +26,8 @@ import {
   workshopValidationHttpError,
 } from '@/app/workshop/api/validation/_lib/http';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';
+import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
@@ -49,7 +49,7 @@ export async function handleWorkshopValidationRunStatus(
     return workshopValidationHttpError('INVALID_REQUEST');
   }
 
-  try {
+  return respondWorkshopRoute('validation', async () => {
     const command = getValidationRunCommandSchemaV1.parse({
       schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
       data: { validationRunId: parameters.runId },
@@ -77,14 +77,10 @@ export async function handleWorkshopValidationRunStatus(
       },
       { headers: WORKSHOP_API_NO_STORE_HEADERS },
     );
-  }
-  catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'validation',
-      'get_validation_run',
-      projectWorkshopValidationHttpError,
-      request,
-    );
-  }
+  }, {
+    request,
+    subsystem: 'validation',
+    operation: 'get_validation_run',
+    project: projectWorkshopValidationHttpError,
+  });
 }

@@ -1,12 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopProfileMutation } from '@daoyuan/workshop-governance/identity/server';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
-import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
-import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import {
+  collectFailureReports,
+  enabledWorkshopEnvironment as environment,
+  expectRefusedBeforeInput,
+  inexactZoneFlagEnvironment,
+  jsonMutationRequest,
+  unobservedParams,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 import { createWorkshopAuthoringHttpHandlers } from './handlers';
 
@@ -17,11 +22,6 @@ const operations = vi.hoisted(() => ({
 
 vi.mock('@daoyuan/editor/authoring/server/package-mutations', () => operations);
 
-const origin = 'https://daoyuan.example';
-const environment = Object.freeze({
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-  PUBLIC_SITE_ORIGIN: origin,
-});
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac5';
@@ -34,15 +34,7 @@ const actor: WorkshopActor = {
 const transaction = {} as WorkshopDatabaseTransaction;
 
 function requestWith(method: string, pathname: string, body: unknown): Request {
-  return new Request(`${origin}${pathname}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      Origin: origin,
-      'Sec-Fetch-Site': 'same-origin',
-    },
-    body: JSON.stringify(body),
-  });
+  return jsonMutationRequest(pathname, body, { method });
 }
 
 function parameters(values: Readonly<Record<string, string>>) {
@@ -90,16 +82,9 @@ beforeEach(() => {
   operations.deleteWorkshopUnpublishedPackage.mockReset();
 });
 
-afterEach(() => installWorkshopFailureReporter(() => undefined));
-
 describe('Workshop authoring HTTP handlers', () => {
   it('correlates a package operation outage with a safe persistence phase', async () => {
-    const reports: SanitizedWorkshopFailure[] = [];
-    installWorkshopFailureReporter((error, context) => {
-      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
-      if (report) reports.push(report);
-      return report;
-    });
+    const reports = collectFailureReports();
     operations.deleteWorkshopUnpublishedPackage.mockRejectedValue(
       new Error('private runtime configuration'),
     );
@@ -123,20 +108,23 @@ describe('Workshop authoring HTTP handlers', () => {
     expect(deferCleanupOutbox).not.toHaveBeenCalled();
   });
 
-  it('checks the exact zone flag before body, session, or database work', async () => {
-    const request = requestWith(
-      'POST',
-      `/workshop/api/authoring/packages/${packageRecordId}/next-version`,
-      { schemaVersion: 1, data: { clientRequestId } },
+  it.each([
+    ['createNextVersion', 'POST', `/workshop/api/authoring/packages/${packageRecordId}/next-version`],
+    ['deleteUnpublishedPackage', 'DELETE', `/workshop/api/authoring/packages/${packageRecordId}`],
+  ] as const)('checks the exact zone flag before %s reads params, body, session, or database', async (
+    operation,
+    method,
+    pathname,
+  ) => {
+    const request = requestWith(method, pathname, { schemaVersion: 1, data: { clientRequestId } });
+    const params = unobservedParams();
+
+    const response = await handlersFor({ ...environment, ...inexactZoneFlagEnvironment })[operation](
+      request,
+      params,
     );
 
-    const response = await handlersFor({
-      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE',
-      PUBLIC_SITE_ORIGIN: origin,
-    }).createNextVersion(request, parameters({ packageRecordId }));
-
-    expect(response.status).toBe(404);
-    expect(request.bodyUsed).toBe(false);
+    await expectRefusedBeforeInput(response, { request, params }, 404, 'NOT_FOUND');
     expect(withMutationActor).not.toHaveBeenCalled();
   });
 

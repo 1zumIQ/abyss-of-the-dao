@@ -9,8 +9,8 @@ import {
   CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
   type ConsumerReleaseStylePageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
-import { formatBytes } from '@daoyuan/registry/domain/presentation';
-import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
+import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
+import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
 
 export function StylesSection({
   onDetailShow,

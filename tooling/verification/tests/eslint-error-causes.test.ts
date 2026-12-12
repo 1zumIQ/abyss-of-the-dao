@@ -8,7 +8,7 @@ import { RuleTester as NativeRuleTester } from 'oxlint/plugins-dev';
 import { describe, expect, it } from 'vitest';
 
 import { errorCausePlugin } from '../error-causes/eslint-plugin.mjs';
-import { errorCauseParser } from '../error-causes/parser.mjs';
+import { caughtErrorTypedParser } from '../typed-rule-parser.mjs';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -18,7 +18,7 @@ NativeRuleTester.it = it;
 NativeRuleTester.itOnly = it.only;
 
 const ruleTester = new RuleTester({
-  languageOptions: { parser: errorCauseParser },
+  languageOptions: { parser: caughtErrorTypedParser },
 });
 const rules = errorCausePlugin.rules ?? {};
 
@@ -32,11 +32,22 @@ ruleTester.run('caught-error-cause', rules['caught-error-cause']!, {
     'try { read(); } catch (error) { throw new StorageError(error); }',
     // Built-in constructors belong to the core preserve-caught-error rule.
     'try { read(); } catch (error) { throw new TypeError("read failed"); }',
-    'try { read(); } catch { throw new StorageError("read failed"); }',
+    'try { read(); } catch { schedule(() => { throw new StorageError("later"); }); }',
+    'try { read(); } catch { return fallback(); }',
     'try { read(); } catch (error) { schedule(() => { throw new StorageError("later"); }); }',
     'try { read(); } catch (error) { schedule(function () { throw new StorageError(error); }); }',
     'try { read(); } catch (error) { throw error; }',
     'function read() { throw new StorageError("missing"); }',
+    'read().catch((error) => { throw new StorageError("read failed", { cause: error }); });',
+    'read().catch(function (error) { throw new TypeError("read failed", { cause: error }); });',
+    'read()?.catch(async (error) => { throw new StorageError(error); });',
+    'read().then(use, (error) => { throw new Error("read failed", { cause: error }); });',
+    // Returning a value from a handler is not a throw.
+    'read().catch(() => new StorageError("read failed"));',
+    'read().catch((error) => { schedule(() => { throw new StorageError("later"); }); });',
+    // A fulfilment handler has no caught error.
+    'read().then(() => { throw new StorageError("empty"); });',
+    'read().finally(() => { throw new StorageError("closed"); });',
   ],
   invalid: [
     {
@@ -58,6 +69,41 @@ ruleTester.run('caught-error-cause', rules['caught-error-cause']!, {
     {
       code: 'try { read(); } catch (error) { throw new StorageError({ cause: () => error }); }',
       errors: [{ messageId: 'missingCause' }],
+    },
+    {
+      code: 'try { read(); } catch { throw new StorageError("read failed"); }',
+      errors: [{ messageId: 'unboundCause', data: { name: 'StorageError' } }],
+    },
+    // Without a binding the core rule cannot see built-in errors either.
+    {
+      code: 'try { read(); } catch { if (retry) throw new TypeError("read failed"); }',
+      errors: [{ messageId: 'unboundCause', data: { name: 'TypeError' } }],
+    },
+    {
+      code: 'read().catch((error) => { throw new StorageError("read failed"); });',
+      errors: [{ messageId: 'missingCause', data: { caught: 'error', name: 'StorageError' } }],
+    },
+    // No other rule covers built-in errors in a rejection handler.
+    {
+      code: 'read().catch(function (error) { throw new Error("read failed"); });',
+      errors: [{ messageId: 'missingCause', data: { caught: 'error', name: 'Error' } }],
+    },
+    // A built-in error's positional argument is its message.
+    {
+      code: 'read().catch((error) => { throw new Error(error); });',
+      errors: [{ messageId: 'missingCause' }],
+    },
+    {
+      code: 'read().catch(() => { throw new StorageError("read failed"); });',
+      errors: [{ messageId: 'unboundCause', data: { name: 'StorageError' } }],
+    },
+    {
+      code: 'read().then(use, async (reason) => { throw new StorageError("read failed", { code: "READ" }); });',
+      errors: [{ messageId: 'missingCause', data: { caught: 'reason', name: 'StorageError' } }],
+    },
+    {
+      code: 'read().then(use, () => { throw new Error("read failed"); });',
+      errors: [{ messageId: 'unboundCause', data: { name: 'Error' } }],
     },
   ],
 });
@@ -147,6 +193,11 @@ function lintCauses(fixtures: Array<{ filePath: string; code: string }>, diskFil
 // both lint tests get a wider budget than Vitest's 30 s default.
 const lintChildTimeout = 120_000;
 
+/** typescript-eslint marks a rule that needs type information in its docs, which ESLint's types do not declare. */
+function requiresTypeChecking(rule: unknown): boolean {
+  return (rule as { meta?: { docs?: { requiresTypeChecking?: unknown } } } | undefined)?.meta?.docs?.requiresTypeChecking === true;
+}
+
 describe('repository lint configuration', () => {
   it('delegates built-in typed lint and TypeScript unused bindings out of ESLint', async () => {
     const eslint = new ESLint({ cwd: process.cwd() });
@@ -156,13 +207,15 @@ describe('repository lint configuration', () => {
       'apps/workshop/tooling/testing/browser-tests/notifications/notifications.spec.ts',
     ]) {
       const config = await eslint.calculateConfigForFile(filePath);
+      if (config === undefined) throw new Error(`${filePath} has no ESLint configuration`);
       const activeRules = Object.entries(config.rules ?? {})
         .filter(([, setting]) => Array.isArray(setting) && setting[0] !== 0)
         .map(([ruleId]) => ruleId);
       expect(activeRules, filePath).not.toContain('no-unused-vars');
       expect(activeRules, filePath).not.toContain('@typescript-eslint/no-unused-vars');
+      const typescriptRules = config.plugins['@typescript-eslint']?.rules ?? {};
       const typedRules = activeRules.filter((ruleId) => ruleId.startsWith('@typescript-eslint/')
-        && config.plugins['@typescript-eslint'].rules[ruleId.slice('@typescript-eslint/'.length)].meta.docs?.requiresTypeChecking);
+        && requiresTypeChecking(typescriptRules[ruleId.slice('@typescript-eslint/'.length)]));
       expect(typedRules, filePath).toEqual([]);
     }
   });
@@ -219,7 +272,7 @@ describe('repository lint configuration', () => {
         overrideConfig: [{
           files: ['**/*.ts'],
           languageOptions: {
-            parser: errorCauseParser,
+            parser: caughtErrorTypedParser,
             parserOptions: {
               tsconfigRootDir: directory,
               projectService: !explicitProject,

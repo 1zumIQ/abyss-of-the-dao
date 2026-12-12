@@ -61,20 +61,15 @@ describe('default embed Cookie probe HTTP adapter', () => {
     );
 
     expect(result).toEqual({ kind: 'success', value: 'available' });
-    expect(fetch).toHaveBeenCalledWith('/api/auth/embed/cookie-probe', expect.objectContaining({
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-      body: JSON.stringify(encodeEmbedCookieProbeRequest({ operation: 'issue' })),
-      signal: expect.any(AbortSignal),
-    }));
-    expect(fetch).toHaveBeenCalledWith('/api/auth/embed/cookie-probe', expect.objectContaining({
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-      body: JSON.stringify(encodeEmbedCookieProbeRequest({ operation: 'confirm', challenge })),
-      signal: expect.any(AbortSignal),
-    }));
+    for (const request of [{ operation: 'issue' }, { operation: 'confirm', challenge }] as const) {
+      expect(fetch).toHaveBeenCalledWith('/api/auth/embed/cookie-probe', expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        body: JSON.stringify(encodeEmbedCookieProbeRequest(request)),
+        signal: expect.any(AbortSignal),
+      }));
+    }
   });
 
   it('returns capability-unavailable only for a valid explicit missed round trip', async () => {
@@ -334,31 +329,24 @@ describe('default session HTTP adapter', () => {
     expect(JSON.stringify(result)).not.toContain('auth-fallback-test-sentinel');
   });
 
-  it('keeps the default endpoint when it succeeds', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse(authenticatedSession));
+  it.each([
+    ['a successful default read', () => jsonResponse(authenticatedSession)],
+    ['a 401 response', () => new Response(null, { status: 401 })],
+    ['a 403 response', () => new Response(null, { status: 403 })],
+    ['a 503 response', () => new Response(null, { status: 503 })],
+    ['an invalid successful response', () => jsonResponse({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: { authenticated: 'invalid' },
+    })],
+  ])('keeps the default endpoint for %s instead of falling back', async (_label, response) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response());
 
-    const result = await createDefaultBrowserAuthPorts({
+    await createDefaultBrowserAuthPorts({
       sessionFallbackPath: '/workshop/api/auth/session',
     }).http.readSession();
 
-    expect(result).toEqual({ kind: 'success', value: authenticatedSession.data });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
-
-  it.each([401, 403, 503])(
-    'does not hide a %s response behind the fallback',
-    async (status) => {
-      const fetchMock = vi.spyOn(globalThis, 'fetch')
-        .mockResolvedValueOnce(new Response(null, { status }));
-
-      await createDefaultBrowserAuthPorts({
-        sessionFallbackPath: '/workshop/api/auth/session',
-      }).http.readSession();
-
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-    },
-  );
 
   it.each([
     { id: 'd98249f0-385e-4242-a3b9-1a1f9f143c8a', url: '', accepted: true },
@@ -379,19 +367,6 @@ describe('default session HTTP adapter', () => {
     expect(result.failure.diagnostics?.failureId).toBe(accepted ? id : undefined);
   });
 
-  it('does not hide an invalid successful response behind the fallback', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(jsonResponse({
-      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
-      data: { authenticated: 'invalid' },
-    }));
-
-    await createDefaultBrowserAuthPorts({
-      sessionFallbackPath: '/workshop/api/auth/session',
-    }).http.readSession();
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
   it.each([
     'https://workshop.example.com/workshop/api/auth/session',
     '//workshop.example.com/workshop/api/auth/session',
@@ -407,7 +382,6 @@ describe('default native login navigation', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 
   const popupRequest: DiscordAuthStartRequest = {
@@ -419,7 +393,8 @@ describe('default native login navigation', () => {
   };
 
   function formFixture(submitFailure?: Error) {
-    vi.useFakeTimers();
+    // The stubbed window's timer task queue: the adapter defers detaching the element to one.
+    const tasks: Array<() => void> = [];
     const fields: Array<{ name: string; value: string }> = [];
     const submissions: Array<{
       action: string;
@@ -463,7 +438,7 @@ describe('default native login navigation', () => {
     });
     vi.stubGlobal('window', {
       location: { origin: 'https://wiki.example' },
-      setTimeout,
+      setTimeout: (task: () => void) => { tasks.push(task); },
       open: vi.fn(() => null),
     });
     const fetchMock = vi.spyOn(globalThis, 'fetch');
@@ -473,6 +448,9 @@ describe('default native login navigation', () => {
       navigations,
       isConnected: () => connected,
       fetchMock,
+      runDeferredTasks() {
+        for (const task of tasks.splice(0)) task();
+      },
     };
   }
 
@@ -497,7 +475,7 @@ describe('default native login navigation', () => {
     expect(fixture.fetchMock).not.toHaveBeenCalled();
     expect(window.open).not.toHaveBeenCalled();
     expect(fixture.isConnected()).toBe(true);
-    vi.runAllTimers();
+    fixture.runDeferredTasks();
     expect(fixture.isConnected()).toBe(false);
   });
 
@@ -514,7 +492,7 @@ describe('default native login navigation', () => {
     expect(fixture.submissions).toEqual([]);
     expect(fixture.fetchMock).not.toHaveBeenCalled();
     expect(window.open).not.toHaveBeenCalled();
-    vi.runAllTimers();
+    fixture.runDeferredTasks();
     expect(fixture.isConnected()).toBe(false);
   });
 

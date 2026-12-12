@@ -3,22 +3,24 @@ import { describe, expect, it, vi } from 'vitest';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  crossSiteMutationHeaders,
+  enabledWorkshopEnvironment as environment,
+  expectRefusedBeforeInput,
+  inexactZoneFlagEnvironment,
+  jsonMutationRequest,
+  type MutationHeaders,
+} from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 import { createWorkshopQuickCharacterHttpHandler } from './quick-character-handler';
 
-const origin = 'https://daoyuan.example';
-const environment = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', PUBLIC_SITE_ORIGIN: origin };
 const body = {
   schemaVersion: 1,
   data: { clientRequestId: '01890d57-02d8-7cc1-98a1-123456789abf', characterName: '白雪' },
 };
 
-function request(data: unknown = body, requestOrigin = origin) {
-  return new Request(`${origin}/workshop/api/authoring/characters`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: requestOrigin },
-    body: JSON.stringify(data),
-  });
+function request(data: unknown = body, headers: MutationHeaders = {}) {
+  return jsonMutationRequest('/workshop/api/authoring/characters', data, { headers });
 }
 
 function identity(error = new Error('Unexpected identity mutation')) {
@@ -30,14 +32,36 @@ function identity(error = new Error('Unexpected identity mutation')) {
 }
 
 describe('quick character creation HTTP boundary', () => {
-  it('fails closed for disabled zones, cross-origin mutations and invalid names', async () => {
-    const disabled = createWorkshopQuickCharacterHttpHandler({
-      requestIdentity: identity(), environment: { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
+  it('fails closed before the body or identity unless the zone flag is exact', async () => {
+    const requestIdentity = identity();
+    const handler = createWorkshopQuickCharacterHttpHandler({
+      requestIdentity, environment: { ...environment, ...inexactZoneFlagEnvironment },
     });
+    const current = request();
+
+    const response = await handler(current);
+
+    await expectRefusedBeforeInput(response, { request: current }, 404, 'NOT_FOUND');
+    expect(requestIdentity.withMutationActor).not.toHaveBeenCalled();
+  });
+
+  it.each(crossSiteMutationHeaders)('refuses %s before the body or identity', async (_label, headers) => {
+    const requestIdentity = identity();
+    const handler = createWorkshopQuickCharacterHttpHandler({ requestIdentity, environment });
+    const current = request(body, headers);
+
+    const response = await handler(current);
+
+    await expectRefusedBeforeInput(response, { request: current }, 403, 'FORBIDDEN');
+    expect(requestIdentity.withMutationActor).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty character name', async () => {
     const handler = createWorkshopQuickCharacterHttpHandler({ requestIdentity: identity(), environment });
-    expect((await disabled(request())).status).toBe(404);
-    expect((await handler(request(body, 'https://foreign.example'))).status).toBe(403);
-    expect((await handler(request({ ...body, data: { ...body.data, characterName: '' } }))).status).toBe(400);
+
+    const response = await handler(request({ ...body, data: { ...body.data, characterName: '' } }));
+
+    expect(response.status).toBe(400);
   });
 
   it('returns the stable conflict code for a reused creation request', async () => {

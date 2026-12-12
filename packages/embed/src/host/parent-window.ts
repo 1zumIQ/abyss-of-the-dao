@@ -21,7 +21,7 @@ export function findAccessibleParentWindow(
 
       // A cross-origin WindowProxy exposes `parent` but throws when its
       // document is read. Do not return a parent that consumers cannot use.
-      void parentWindow.document;
+      void Reflect.get(parentWindow, 'document');
       if (predicate(parentWindow)) {
         return parentWindow;
       }

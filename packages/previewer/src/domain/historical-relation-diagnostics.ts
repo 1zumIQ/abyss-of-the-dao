@@ -3,7 +3,10 @@ import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
-import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
+import {
+  pinnedRegistryLookupV1,
+  type VerifiedPinnedRegistryIndexV1,
+} from './pinned-registry';
 import type { LocalPreviewProposalStateV1 } from './proposal';
 import { deepFreezeLocalPreviewValue } from './actual-state';
 
@@ -140,17 +143,16 @@ function relationMaps(
   index: VerifiedPinnedRegistryIndexV1,
 ): RelationMaps | null {
   if (node.version === null) return null;
+  const lookup = pinnedRegistryLookupV1(index);
   if (node.kind === 'component') {
-    const component = index.current.cardManifests
-      .find(({ coreVersion }) => coreVersion === node.version)
-      ?.components.find(({ id }) => id === node.id);
+    const manifest = lookup.manifest(node.version);
+    const component = manifest && lookup.component(manifest, node.id);
     return component
       ? { dependencies: component.dependencies, conflicts: component.conflicts }
       : null;
   }
-  const release = index.current.packages
-    .find(({ packageId }) => packageId === node.id)
-    ?.releases.find(({ version }) => version === node.version);
+  const registryPackage = lookup.registryPackage(node.id);
+  const release = registryPackage && lookup.release(registryPackage, node.version);
   return release
     ? { dependencies: release.dependencies, conflicts: release.conflicts }
     : null;
@@ -354,13 +356,20 @@ function analyzeSide(
  * exact, package-to-package facts remain verifiable while every component edge
  * stays explicitly unverified and cannot create a blocking diagnostic.
  */
+const analyses = new WeakMap<LocalPreviewProposalStateV1, Readonly<{
+  registryIndex: VerifiedPinnedRegistryIndexV1;
+  analysis: LocalPreviewHistoricalRelationAnalysisV1;
+}>>();
+
 export function analyzeLocalPreviewHistoricalRelationsV1(input: Readonly<{
   state: LocalPreviewProposalStateV1;
   registryIndex: VerifiedPinnedRegistryIndexV1;
 }>): LocalPreviewHistoricalRelationAnalysisV1 {
   const registryIndex = input.registryIndex;
+  const remembered = analyses.get(input.state);
+  if (remembered?.registryIndex === registryIndex) return remembered.analysis;
   const coreRelationsUnverified = input.state.actual?.cardContext !== 'exact';
-  return deepFreezeLocalPreviewValue({
+  const analysis = deepFreezeLocalPreviewValue({
     actual: analyzeSide(
       actualNodes(input.state),
       registryIndex,
@@ -372,4 +381,10 @@ export function analyzeLocalPreviewHistoricalRelationsV1(input: Readonly<{
       coreRelationsUnverified,
     ),
   }) as LocalPreviewHistoricalRelationAnalysisV1;
+  // The verdict and the graph analyze the same frozen state; a frozen state
+  // cannot change, so its analysis is kept for it.
+  if (Object.isFrozen(input.state)) {
+    analyses.set(input.state, Object.freeze({ registryIndex, analysis }));
+  }
+  return analysis;
 }

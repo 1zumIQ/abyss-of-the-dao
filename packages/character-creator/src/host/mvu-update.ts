@@ -11,10 +11,10 @@ type JsonValue = z.infer<ReturnType<typeof z.json>>;
 export type OpeningMvuCommand = { type: 'set'; full_match: string; args: [string, string]; reason: string };
 export type ValidateOpeningMvu = (variables: JsonObject, commands: OpeningMvuCommand[]) => Promise<void>;
 const equal = (a: JsonValue, b: JsonValue) => canonicalizeJson(a) === canonicalizeJson(b);
-const object = (value: unknown): JsonObject | undefined => {
-  const parsed = jsonObjectSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
-};
+// The variables were decoded as JSON once; reading them needs only a record check.
+const object = (value: unknown): JsonObject | undefined => (
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : undefined
+);
 const read = (data: JsonObject, path: string[]): JsonValue | undefined =>
   path.reduce<JsonValue | undefined>((value, key) => {
     const parent = object(value);

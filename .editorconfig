@@ -14,7 +14,7 @@ trim_trailing_whitespace = true
 indent_size = 4
 
 # Byte-exact upstream diffs and generated or vendored files keep their own bytes.
-[{patches/**,third-party/**,**/generated/**,**/worker-configuration.d.ts,pnpm-lock.yaml,packages/database/migrations/**/meta/*.json,packages/data/data/cards/*/source.json}]
+[{patches/**,third-party/**,**/generated/**,**/worker-configuration.d.ts,packages/config/tsconfig/cloudflare-runtime.d.ts,pnpm-lock.yaml,packages/database/migrations/**/meta/*.json,packages/data/data/cards/*/source.json}]
 charset = unset
 end_of_line = unset
 insert_final_newline = unset
