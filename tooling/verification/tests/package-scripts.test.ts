@@ -10,6 +10,7 @@ import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { vitestProbeMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
+import { fullWorkloads } from '../ci-plan/full.ts';
 
 type PackageJson = Readonly<{
   devDependencies?: Readonly<Record<string, string>>;
@@ -128,6 +129,18 @@ function runProcess(command: string, args: readonly string[], cwd: string): Prom
     child.once('error', reject);
     child.once('close', (status) => resolvePromise({ status, stdout, stderr }));
   });
+}
+
+function taskHashes(targets: string[], environment: NodeJS.ProcessEnv): Map<string, string> {
+  const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+    'run', ...targets, '--cache=local:r', '--dry=json',
+  ], {
+    cwd: root,
+    env: { ...process.env, ...environment },
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  })) as { tasks: (DryRunTask & { hash: string })[] };
+  return new Map(tasks.filter(task => task.command !== '<NONEXISTENT>').map(task => [task.taskId, task.hash]));
 }
 
 const upstreamStylesheet = resolve(root, 'packages/ui/src/styles/tokens.css');
@@ -326,6 +339,8 @@ describe('monorepo operational safety', () => {
   });
 
   it.each([
+    ['e2e#test:auth-dpop-flow', 'e2e/fixtures/host-document.ts'],
+    ['e2e#test:auth-dpop-flow', 'e2e/fixtures/weekly-rankings.ts'],
     ['ui#test:e2e', 'apps/workshop/public/daoyuan-logo.png'],
     ['previewer#test:e2e', 'apps/workshop/public/daoyuan-logo.png'],
     ['registry#test:e2e', 'packages/config/testing/fixture-app-router.ts'],
@@ -1042,25 +1057,37 @@ describe('monorepo operational safety', () => {
   });
 
   it('shares static checks between developer and hosted environments without sharing environment-sensitive suites', () => {
-    const hashes = (environment: NodeJS.ProcessEnv) => {
-      const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
-        'run', 'lint', 'typecheck', 'test:unit', '--filter=@daoyuan/wiki', '--cache=local:r', '--dry=json',
-      ], {
-        cwd: root,
-        env: { ...process.env, ...environment },
-        encoding: 'utf8',
-        maxBuffer: 16 * 1024 * 1024,
-      })) as { tasks: { taskId: string; hash: string }[] };
-      return new Map(tasks.map(({ taskId, hash }) => [taskId, hash]));
-    };
+    const hashes = (environment: NodeJS.ProcessEnv) => taskHashes(
+      ['lint', 'typecheck', 'test:unit', '--filter=@daoyuan/wiki'], environment,
+    );
     // Turbo infers public Next.js variables even on scriptless transit and boundary nodes.
-    const local = hashes({ CI: undefined, NODE_ENV: undefined, NEXT_PUBLIC_SITE_URL: undefined });
-    const hosted = hashes({ CI: 'true', NODE_ENV: 'production', NEXT_PUBLIC_SITE_URL: 'https://preview.example' });
+    const local = hashes({ CI: undefined, NODE_ENV: undefined, NEXT_PUBLIC_SITE_URL: undefined, DAOYUAN_CI_TOOLCHAIN: undefined });
+    const hosted = hashes({
+      CI: 'true', NODE_ENV: 'production', NEXT_PUBLIC_SITE_URL: 'https://preview.example', DAOYUAN_CI_TOOLCHAIN: 'linux-x64',
+    });
     for (const id of ['@daoyuan/wiki#lint', '@daoyuan/wiki#typecheck']) {
       expect(local.get(id), id).toBeDefined();
       expect(hosted.get(id), id).toBe(local.get(id));
     }
     expect(hosted.get('@daoyuan/wiki#test:unit')).not.toBe(local.get('@daoyuan/wiki#test:unit'));
+  });
+
+  it('invalidates Full and integrity results across runner toolchains without making builds depend on retries', () => {
+    const targets = [
+      ...new Set(fullWorkloads.flatMap(job => job.tasks)),
+      'build:resolver-wasm', 'test:resolver-wasm', 'db:check', 'db:verify-current-lineage', 'db:verify-rebaseline',
+    ];
+    const runner = { DAOYUAN_CI_TOOLCHAIN: 'linux-x64', DAOYUAN_BROWSER_RETRIES: '1' };
+    const ordinary = taskHashes(targets, runner);
+    const changed = taskHashes(targets, { ...runner, DAOYUAN_CI_TOOLCHAIN: 'linux-arm64' });
+    for (const [id, hash] of ordinary) expect(changed.get(id), id).not.toBe(hash);
+
+    const strict = taskHashes(['test:wiki-apps', 'test:built-cache'], { ...runner, DAOYUAN_BROWSER_RETRIES: '0' });
+    for (const id of ['@daoyuan/e2e#test:wiki-apps', '@daoyuan/wiki#test:built-cache']) {
+      expect(strict.get(id), id).not.toBe(ordinary.get(id));
+    }
+    const build = '@daoyuan/wiki#build:cloudflare:compile';
+    expect(strict.get(build)).toBe(ordinary.get(build));
   });
 
   it('replays the Wiki built-cache suite from its Cloudflare compilation', () => {
@@ -1097,6 +1124,7 @@ describe('monorepo operational safety', () => {
       'e2e/modal-portrait-switch.spec.ts',
       'e2e/wiki-gallery-reorder.spec.ts',
       'packages/config/testing/benchmark.ts',
+      'packages/config/testing/text-contrast.ts',
     ].map((file) => resolve(root, file))));
     expect(suite.dependencies).toEqual([compileId]);
     expect(suite.resolvedTaskDefinition.cache).toBe(true);
@@ -1105,6 +1133,9 @@ describe('monorepo operational safety', () => {
     expect([...hashedFiles([...preview.values()], suite.taskId)]).toEqual(expect.arrayContaining([
       'apps/wiki/tooling/testing/run-built-cache-acceptance.ts',
       'apps/wiki/src/shared/testing/workshop-datasets.ts',
+      'e2e/fixtures/catalog-asset-origin-address.ts',
+      'e2e/fixtures/settle.ts',
+      'packages/config/testing/browser-fixture.ts',
       'e2e/wiki-prefetch-budget.spec.ts',
       'playwright.config.ts',
       'packages/content/src/wiki-dataset/identity.ts',

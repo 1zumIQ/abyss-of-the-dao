@@ -12,6 +12,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",
         "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
         "NEXT_PUBLIC_CANONICAL_ORIGIN",
@@ -75,6 +76,7 @@
       ],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "inputs": [

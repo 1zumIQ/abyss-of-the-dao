@@ -8,6 +8,7 @@
       "dependsOn": [],
       "env": [
         "CI",
+        "DAOYUAN_CI_TOOLCHAIN",
         "NODE_ENV"
       ],
       "passThroughEnv": [],
