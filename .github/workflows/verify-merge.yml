@@ -4,8 +4,7 @@ on:
   merge_group:
     branches: [dev-cf]
   workflow_dispatch:
-  # A personal private repository cannot require a native merge queue.
-  # Test the proposed merge for every ready PR in the meantime.
+  # The Ready tier verifies GitHub's proposed merge. Label a draft to opt in.
   pull_request:
     branches: [dev-cf]
     types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft, labeled, unlabeled]
@@ -29,7 +28,7 @@ jobs:
   verify:
     name: ${{ matrix.name }}
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'run-full-e2e')
-    runs-on: jog
+    runs-on: ${{ matrix.runner || 'jog' }}
     environment: &cache-access
       name: ${{ (github.event_name == 'merge_group') && 'turbo-cache-write' || 'turbo-cache-read' }}
       deployment: false
@@ -57,18 +56,24 @@ jobs:
           - name: Workshop runtime
             command: pnpm test:e2e:workshop-runtime
             browsers: chromium webkit
-          # Both projects are explicitly selected. Without --no-deps Playwright
-          # repeats the whole mobile project in every shard. One worker keeps
-          # frame-budget measurements isolated even without project dependencies.
-          - name: Wiki apps (1/3)
-            command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --shard=1/3
+          # --no-deps prevents each shard from repeating the whole mobile project.
+          - name: Wiki apps (1/4)
+            command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep-invert @performance-budget --shard=1/4
             browsers: chromium
-          - name: Wiki apps (2/3)
-            command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --shard=2/3
+          - name: Wiki apps (2/4)
+            command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep-invert @performance-budget --shard=2/4
             browsers: chromium
-          - name: Wiki apps (3/3)
-            command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --shard=3/3
+          - name: Wiki apps (3/4)
+            command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep-invert @performance-budget --shard=3/4
             browsers: chromium
+          - name: Wiki apps (4/4)
+            command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep-invert @performance-budget --shard=4/4
+            browsers: chromium
+          # Trace screenshots compete with the screencast and long-task probes.
+          - name: Wiki performance
+            command: pnpm test:e2e:wiki-apps --no-deps --workers=1 --grep @performance-budget --trace off
+            browsers: chromium
+            runner: jog-4vcpu
           - name: Tavern transport
             command: pnpm test:e2e:tavern-transport
             browsers: chromium webkit

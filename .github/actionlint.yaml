@@ -1,2 +1,2 @@
 self-hosted-runner:
-  labels: [jog]
+  labels: [jog, jog-4vcpu]
