@@ -17,7 +17,7 @@ Load one trusted script/origin per page. Production:
 ></script>
 ```
 
-Preview selects the app origin once at the script/document level:
+For Preview, replace the example origin with the configured Wiki origin once per document.
 
 ```html
 <script

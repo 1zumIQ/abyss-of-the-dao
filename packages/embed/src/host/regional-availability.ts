@@ -36,8 +36,14 @@ function httpUrl(value: string): URL | null {
   }
 }
 
+// Only the current script target is embedded in a release.
+declare const __DAOYUAN_REGIONAL_APP_ORIGIN__: string | undefined;
+
 function markerUrlFor(appOrigin: string): string | null {
-  if (appOrigin === 'https://daoyuan.mayuworld.com' || appOrigin === 'https://preview.example.com') {
+  if (appOrigin === 'https://daoyuan.mayuworld.com'
+    || (typeof __DAOYUAN_REGIONAL_APP_ORIGIN__ === 'string'
+      && __DAOYUAN_REGIONAL_APP_ORIGIN__.startsWith('https://')
+      && appOrigin === __DAOYUAN_REGIONAL_APP_ORIGIN__)) {
     return 'https://cdn.daoyuan.mayuworld.com' + REGIONAL_AVAILABILITY_PATH;
   }
   return null;

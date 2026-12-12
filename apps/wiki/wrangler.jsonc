@@ -79,6 +79,7 @@
     "issues": { "enabled": true }
   },
   "env": {
+    // Preview builds replace the example host with the configured origin.
     "preview": {
       "name": "daoyuan-wiki-preview",
       "vars": {

@@ -1,3 +1,4 @@
+import { previewOrigin } from '@daoyuan/cli/target';
 import {
   CLOUDFLARE_WAF_PHASES,
   createCloudflareWafPlanner,
@@ -7,7 +8,7 @@ import {
 import type { CloudflareWafSyncOptions } from '@daoyuan/cloudflare-waf/sync';
 
 const hosts = {
-  preview: 'preview.example.com',
+  preview: new URL(previewOrigin()).hostname,
   production: 'daoyuan.mayuworld.com',
 } as const;
 const applausePath = '/api/v1/characters/applause';

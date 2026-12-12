@@ -7,7 +7,6 @@ its original language.
 
 [Wiki](https://daoyuan.mayuworld.com) ·
 [Workshop](https://daoyuan.mayuworld.com/workshop) ·
-[Preview](https://preview.example.com) ·
 [Check IP](https://check-ip.mayuworld.com)
 
 Use the [Workshop CLI authoring guide](./docs/operations/workshop-cli-authoring.md)
@@ -174,11 +173,17 @@ Secrets belong to the owning provider or ignored local files.
 
 | Purpose | Preview | Production |
 | --- | --- | --- |
-| Wiki public/auth/canonical | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Workshop `PUBLIC_SITE_ORIGIN` | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Scripts public/canonical | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Scripts asset upstream (Vercel) | `https://preview.scripts.example.com` | `https://scripts.daoyuan.mayuworld.com` |
+| Wiki public/auth/canonical | `DAOYUAN_PREVIEW_ORIGIN` | `https://daoyuan.mayuworld.com` |
+| Workshop `PUBLIC_SITE_ORIGIN` | `DAOYUAN_PREVIEW_ORIGIN` | `https://daoyuan.mayuworld.com` |
+| Scripts public/canonical | `DAOYUAN_PREVIEW_ORIGIN` | `https://daoyuan.mayuworld.com` |
+| Scripts asset upstream (Vercel) | `DAOYUAN_PREVIEW_SCRIPTS_ORIGIN` | `https://scripts.daoyuan.mayuworld.com` |
 | Scripts CDN | `https://cdn.daoyuan.mayuworld.com/scripts/preview/` | `https://cdn.daoyuan.mayuworld.com/scripts/prod/` |
+
+For Preview operations, copy [.env.preview-origins.example](./.env.preview-origins.example)
+to the ignored `.env.preview-origins` at the repository root. Set the Wiki
+origin shared with Workshop and the separate Scripts asset origin. Environment
+variables take precedence. Export `DAOYUAN_PREVIEW_ORIGIN` for the shell
+example below. Local development on loopback needs neither value.
 
 Cloudflare Production ingress routes `/workshop*` directly to Workshop. Wiki has
 no Production `WORKSHOP_ZONE_ORIGIN`; that variable is for loopback
@@ -526,7 +531,7 @@ publish. The commands below are alternatives:
 pnpm -s daoyuan scripts release --channel prod --apply
 
 # Preview
-pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.example.com --apply
+pnpm -s daoyuan scripts release --channel preview --app-origin "${DAOYUAN_PREVIEW_ORIGIN:?}" --apply
 ```
 
 Dry runs and plans are read-only. Every `--apply`, deploy write, release command

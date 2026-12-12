@@ -1,4 +1,4 @@
-import { constants } from 'node:fs';
+import { constants, existsSync, readFileSync } from 'node:fs';
 import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -15,8 +15,20 @@ import { blocked } from '@daoyuan/cli/operation';
 export const targetSchema = z.enum(['preview', 'production']).describe('Deployment target');
 export type Target = z.infer<typeof targetSchema>;
 
+const previewFile = resolve(import.meta.dirname, '../../../.env.preview-origins');
+
+/** Load private origins only when a Preview operation needs them. */
+export function previewOrigin(name: 'DAOYUAN_PREVIEW_ORIGIN' | 'DAOYUAN_PREVIEW_SCRIPTS_ORIGIN' = 'DAOYUAN_PREVIEW_ORIGIN'): string {
+  const value = process.env[name] ?? (existsSync(previewFile) ? parse(readFileSync(previewFile))[name] : undefined);
+  const parsed = z.url({ protocol: /^https$/u }).safeParse(value);
+  if (!parsed.success || new URL(parsed.data).origin !== value || value === TARGET_SITE_ORIGINS.production) {
+    throw new Error(`Set ${name} to the Preview HTTPS origin in .env.preview-origins or the environment.`);
+  }
+  return value;
+}
+
 export const TARGET_SITE_ORIGINS: Readonly<Record<Target, string>> = {
-  preview: 'https://preview.example.com',
+  get preview() { return previewOrigin(); },
   production: 'https://daoyuan.mayuworld.com',
 };
 

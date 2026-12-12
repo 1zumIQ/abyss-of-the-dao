@@ -1,6 +1,6 @@
 # Wiki Cloudflare Runtime
 
-Wiki is an independent vinext Worker at preview.example.com (daoyuan-wiki-preview) and daoyuan.mayuworld.com (daoyuan-wiki). Production ingress is active. Connected Workers Builds projects update Preview from `dev-cf` and Production from `main-cf`; manually merging an explicitly authorized release PR from `dev-cf` to `main-cf` triggers matching Production builds. [Project structure](./project-structure.md) and [Workers Builds](./cloudflare-workers-builds-runtime.md) own delivery/control-plane topology.
+Wiki is an independent vinext Worker at the configured Preview origin (daoyuan-wiki-preview) and daoyuan.mayuworld.com (daoyuan-wiki). Production ingress is active. Connected Workers Builds projects update Preview from `dev-cf` and Production from `main-cf`; manually merging an explicitly authorized release PR from `dev-cf` to `main-cf` triggers matching Production builds. [Project structure](./project-structure.md) and [Workers Builds](./cloudflare-workers-builds-runtime.md) own delivery/control-plane topology.
 
 ## Ownership and composition
 

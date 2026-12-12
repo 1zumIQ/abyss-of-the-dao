@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it, vi } from 'vitest';
 
-import { materializeWranglerConfig, parseDeploymentInput, wranglerArguments } from './run-wrangler';
+import { materializeWranglerConfig, notificationWranglerConfig, parseDeploymentInput, wranglerArguments } from './run-wrangler';
 
 const SESSION_SECRET = Buffer.alloc(32, 3).toString('base64');
 const ACCOUNT_ID = 'a'.repeat(32);
@@ -16,6 +17,17 @@ const config = {
   vars: { DAOYUAN_ENVIRONMENT: 'production' },
   env: { preview: { name: 'daoyuan-notifications-preview', vars: { DAOYUAN_ENVIRONMENT: 'preview' } } },
 };
+
+it('uses the same private Preview origin for the notification route and session verification', () => {
+  vi.stubEnv('DAOYUAN_PREVIEW_ORIGIN', 'https://acceptance.example.org');
+  try {
+    const worker = notificationWranglerConfig('preview', fileURLToPath(new URL('../..', import.meta.url)));
+    expect(worker.env?.preview?.routes).toEqual([{ pattern: 'acceptance.example.org/api/notifications*', zone_name: 'mayuworld.com' }]);
+    expect(worker.env?.preview?.vars?.DAOYUAN_AUTH_ORIGIN).toBe('https://acceptance.example.org');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 // Input errors are plain operator errors listing each invalid variable as "- NAME"
 // (no code field), so the tests pin the variable name the operator must fix.

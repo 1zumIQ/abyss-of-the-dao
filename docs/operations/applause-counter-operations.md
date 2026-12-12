@@ -40,7 +40,7 @@ describes repository configuration, not a readback of deployed Cron triggers.
 all Gallery version pages and ranking layouts. Missing token fails closed
 (skip/log and `403`) without affecting public pages.
 
-Use `preview.example.com` for Preview OAuth. The auth origin must match
+Use the configured Preview Wiki origin for Preview OAuth. The auth origin must match
 callback and public DPoP origin; never derive it from Host, forwarded headers or
 rewritten internal URLs. Keep `.env*.local` untracked.
 Do not expose secrets, tokens, cookies, OAuth code/state or Discord IDs in commands,

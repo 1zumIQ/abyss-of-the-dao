@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runCommand } from '@daoyuan/cli/command';
+import { previewOrigin } from '@daoyuan/cli/target';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { productionReadinessSecretSchema } from '@daoyuan/monitoring/production-readiness-secret';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
@@ -264,7 +265,7 @@ async function readDeploymentInput(target: DeploymentTarget, root: string, confi
   return parseDeploymentInput(
     target,
     input,
-    deploymentOriginFromWranglerConfig(target, config),
+    target === 'preview' ? previewOrigin() : deploymentOriginFromWranglerConfig(target, config),
   );
 }
 
