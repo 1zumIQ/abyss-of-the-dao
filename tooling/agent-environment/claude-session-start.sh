@@ -8,6 +8,7 @@ set -Eeuo pipefail
 session_cwd=''
 hook_event=''
 if [[ ! -t 0 ]]; then
+  # shellcheck disable=SC2016
   {
     IFS= read -r session_cwd || true
     IFS= read -r hook_event || true
@@ -38,11 +39,18 @@ lock="$state/session-start.lock"
 success="$state/session-start.success"
 log="$state/session-start.log"
 
-# A session start refreshes its worktree; a subagent start only prepares a
-# worktree that has never completed bootstrap, so subagents sharing an already
-# prepared folder start at once.
+# SessionStart runs bootstrap to refresh missing environment files. Its cloud
+# mode checks the same key below before installing dependencies.
 if [[ "$hook_event" == 'SubagentStart' && -f "$success" ]]; then
-  exit 0
+  if [[ "$cloud" != true ]]; then
+    exit 0
+  fi
+  # A shared worktree may have changed branches since the parent started.
+  # shellcheck source=tooling/agent-environment/common.sh
+  source "$repo_root/tooling/agent-environment/common.sh"
+  if agent_core_current "$(agent_core_key)"; then
+    exit 0
+  fi
 fi
 invocation="$state/session-start.$$.invocation"
 mkdir -p "$state"
@@ -81,7 +89,7 @@ reclaim_lock() {
 
 wait_for_setup() {
   local waited=0
-  while lock_is_live && ((waited < 1080)); do
+  while lock_is_live && ((waited < 165)); do
     sleep 2
     ((waited += 2))
   done
