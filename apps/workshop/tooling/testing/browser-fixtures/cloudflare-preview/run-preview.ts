@@ -245,6 +245,13 @@ try {
   if (indexReads === 0 || unexpectedRequests.length > 0) {
     throw new Error(`Registry fixture reads failed: index=${indexReads}, unexpected=${unexpectedRequests.join(', ')}`);
   }
+  if (forWiki) {
+    // The browser fetches the signed index separately from Miniflare. Share
+    // only those public bytes for the lifetime of this isolated server.
+    const indexPath = join(localConfigDirectory, 'index.json');
+    await writeFile(indexPath, fixture.indexBytes);
+    process.stdout.write(`Wiki registry index ${new URL(fixture.indexPathname, fixture.contentBaseUrl)} ${indexPath}\n`);
+  }
   process.stdout.write('Cloudflare public HTTP semantics verified (enabled, disabled, signed Registry, shared cache, public page ISR, documents).\n');
   await new Promise<void>((resolvePromise) => {
     process.once('SIGINT', resolvePromise);
