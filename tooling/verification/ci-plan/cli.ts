@@ -105,8 +105,12 @@ async function plan(): Promise<number> {
     ? { database: true, wasm: true }
     : integrityChecks(full && PR_BASE ? changedPathsSince({ root }, PR_BASE) : []);
   const weights = JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>;
-  const runs = await Promise.all(planStages.map(async (stage) => ({ stage, tasks: await dryRun(stage, checks.database) })));
-  const verify = full ? await planFull() : { include: [], summary: [], wasmCached: false };
+  // Overlap the independent remote lookups. Only one Full query runs
+  // alongside the two Fast stages on the planning runner.
+  const [runs, verify] = await Promise.all([
+    Promise.all(planStages.map(async (stage) => ({ stage, tasks: await dryRun(stage, checks.database) }))),
+    full ? planFull() : { include: [], summary: [], wasmCached: false },
+  ]);
   const missed = runs.flatMap(({ stage, tasks }) => missedTasks(stage, tasks, weights));
   const shards = planShards(missed, checkPlanLimits);
   // Avoid holding up browser jobs behind a single long test shard.
