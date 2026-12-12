@@ -110,6 +110,16 @@ describe('Workshop failure phase diagnostics', () => {
     });
   });
 
+  it('classifies runtime flags without inspecting the error payload', () => {
+    const ownKeys = vi.fn(() => []);
+    const error = Object.assign(new Error('overloaded'), {
+      overloaded: true, details: new Proxy({}, { ownKeys }),
+    });
+
+    expect(readWorkshopFailurePhase(error)).toMatchObject({ classification: 'provider_capacity' });
+    expect(ownKeys).not.toHaveBeenCalled();
+  });
+
   it('bounds cause traversal and ignores unknown code, name, message, SQL and getters', async () => {
     const readSensitive = vi.fn(() => { throw new Error('private getter failed'); });
     const error = Object.create(null) as Record<string, unknown>;
