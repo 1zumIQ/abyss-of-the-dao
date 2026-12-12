@@ -483,7 +483,7 @@ patchedDependencies:
   eslint-plugin-react-hooks@7.1.1: 1ca5bf9a320b2a3c12c1643d9023e8d11518f4e107e46832f07efc6fde4771c1
   picomatch@2.3.2: 84f71d25ea3d9dda45dbdd1219b566e2b35945c39f3648b1844f43d21d0ba3d6
   picomatch@4.0.7: e4f0c37352e8d5ee07c2b20801419546556aff9e6230c1f9283a2e191a41a909
-  vinext@1.4.8: d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919
+  vinext@1.4.8: a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b
   zod@4.4.3: bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760
 
 importers:
@@ -543,7 +543,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       vinext:
         specifier: 'catalog:'
-        version: 1.4.8(patch_hash=d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919)(b9c26d8d2419d1d0973ba0b0bc23c4aa)
+        version: 1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa)
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
@@ -867,7 +867,7 @@ importers:
         version: 1.41.1
       '@vinext/cloudflare':
         specifier: 'catalog:'
-        version: 1.5.1(patch_hash=23b30de87cff59e72a675d4e567853f65ddbef6c05d3bfb1d1abfff6a9707f77)(@cloudflare/vite-plugin@1.72.1(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(workerd@1.20261208.1)(wrangler@4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)))))(vinext@1.4.8(patch_hash=d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919)(b9c26d8d2419d1d0973ba0b0bc23c4aa))
+        version: 1.5.1(patch_hash=23b30de87cff59e72a675d4e567853f65ddbef6c05d3bfb1d1abfff6a9707f77)(@cloudflare/vite-plugin@1.72.1(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(workerd@1.20261208.1)(wrangler@4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)))))(vinext@1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa))
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -1009,7 +1009,7 @@ importers:
         version: 5.9.3
       vinext:
         specifier: 'catalog:'
-        version: 1.4.8(patch_hash=d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919)(b9c26d8d2419d1d0973ba0b0bc23c4aa)
+        version: 1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa)
       vite:
         specifier: 'catalog:'
         version: 8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)
@@ -1150,7 +1150,7 @@ importers:
         version: 11.26.0(@cloudflare/workers-types@5.20261208.1)(next@16.4.6(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(webpack@5.109.1(@swc/core@1.16.18(@swc/helpers@0.5.23))(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.34))(wrangler@4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))))
       '@vinext/cloudflare':
         specifier: 'catalog:'
-        version: 1.5.1(patch_hash=23b30de87cff59e72a675d4e567853f65ddbef6c05d3bfb1d1abfff6a9707f77)(@cloudflare/vite-plugin@1.72.1(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(workerd@1.20261208.1)(wrangler@4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)))))(vinext@1.4.8(patch_hash=d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919)(b9c26d8d2419d1d0973ba0b0bc23c4aa))
+        version: 1.5.1(patch_hash=23b30de87cff59e72a675d4e567853f65ddbef6c05d3bfb1d1abfff6a9707f77)(@cloudflare/vite-plugin@1.72.1(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(workerd@1.20261208.1)(wrangler@4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)))))(vinext@1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa))
       agents:
         specifier: 'catalog:'
         version: 0.36.0(@ai-sdk/provider@4.0.40)(@cloudflare/codemode@0.5.7(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(supports-color@10.2.2)(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
@@ -1313,7 +1313,7 @@ importers:
         version: 8.14.1
       vinext:
         specifier: 'catalog:'
-        version: 1.4.8(patch_hash=d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919)(b9c26d8d2419d1d0973ba0b0bc23c4aa)
+        version: 1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa)
       vite:
         specifier: 'catalog:'
         version: 8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)
@@ -1412,7 +1412,7 @@ importers:
         version: 5.9.3
       vinext:
         specifier: 'catalog:'
-        version: 1.4.8(patch_hash=d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919)(b9c26d8d2419d1d0973ba0b0bc23c4aa)
+        version: 1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa)
 
   packages/agent-runtime:
     dependencies:
@@ -16728,10 +16728,10 @@ snapshots:
       '@vercel/cli-config': 0.5.0
       '@vercel/cli-exec': 1.1.0
 
-  '@vinext/cloudflare@1.5.1(patch_hash=23b30de87cff59e72a675d4e567853f65ddbef6c05d3bfb1d1abfff6a9707f77)(@cloudflare/vite-plugin@1.72.1(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(workerd@1.20261208.1)(wrangler@4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)))))(vinext@1.4.8(patch_hash=d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919)(b9c26d8d2419d1d0973ba0b0bc23c4aa))':
+  '@vinext/cloudflare@1.5.1(patch_hash=23b30de87cff59e72a675d4e567853f65ddbef6c05d3bfb1d1abfff6a9707f77)(@cloudflare/vite-plugin@1.72.1(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(workerd@1.20261208.1)(wrangler@4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)))))(vinext@1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa))':
     dependencies:
       '@cloudflare/workers-response-store': 1.2.1(patch_hash=919dc4b49ceddacfbe3649d9ec9a9d41ddbfb6f3d23fa3e5402926c41afc731a)
-      vinext: 1.4.8(patch_hash=d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919)(b9c26d8d2419d1d0973ba0b0bc23c4aa)
+      vinext: 1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa)
     optionalDependencies:
       '@cloudflare/vite-plugin': 1.72.1(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(workerd@1.20261208.1)(wrangler@4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))))
 
@@ -20547,7 +20547,7 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
 
-  vinext@1.4.8(patch_hash=d5610c01eee721040340c9c94dc098854ff4e91ce4aaf73f15edd2391de30919)(b9c26d8d2419d1d0973ba0b0bc23c4aa):
+  vinext@1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa):
     dependencies:
       '@unpic/react': 1.0.2(next@16.4.6(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@vercel/og': 1.0.3(@types/node@24.19.5)
