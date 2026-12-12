@@ -293,11 +293,18 @@ others and `pnpm build` writes the default-target Worker there.
 The full gate runs this without an opt-in flag.
 `pnpm test:e2e:wiki-apps` runs the Wiki suite in `e2e/`, Playwright's
 `chromium-mobile` project and then its `@performance-budget` tests in
-`chromium-mobile-performance` on one worker, as E2E's cached `test:wiki-apps`
-task against every zone the development launcher starts. It hashes those
-zones' sources and stylesheets, the launcher, `e2e/` and `playwright.config.ts`,
-so an unchanged branch replays it from cache. Arguments after the command reach Playwright.
-The task always starts its own servers; to test another server, run
+`chromium-mobile-performance` on one worker, as three cached E2E tasks, one
+after another. [`wiki-suites.ts`](./e2e/fixtures/wiki-suites.ts) assigns every
+spec to one of them by what it opens: `test:wiki-fixtures` starts no zone,
+`test:wiki-pages` starts the Wiki and `test:wiki-cross-zone` the Wiki, Scripts
+and Workshop. Each hashes its own specs, the sources and stylesheets it loads,
+and, when it starts zones, the launcher, so an unchanged branch replays it from
+cache and a change replays only the suites it reaches. Arguments after the
+command reach Playwright in each suite where they select a test, so
+`pnpm test:e2e:wiki-apps mobile-controls.spec.ts` runs only the fixture suite;
+arguments that select no test fail. Run one whole suite with
+`pnpm exec turbo run test:wiki-pages --filter=@daoyuan/e2e`.
+Each task always starts its own servers; to test another server, run
 `pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
 The local suite includes development environment files in its cache key.
 These projects check behavior, geometry, visible pixels and valid sampling.
@@ -363,7 +370,7 @@ Before a focused package command, run `pnpm verify:runtime` once.
 | UI in a package with capability browser suites | Add `pnpm test:e2e:capabilities` |
 | Character Creator source or its Scripts build | Add `pnpm test:e2e:character-creator` |
 | Workshop review, administration or shell UI | Add `pnpm test:e2e:workshop-composition` |
-| Wiki pages, modals or cross-zone routing | Add `pnpm test:e2e:wiki-apps` (starts every zone; free ports 3000–3004 first) |
+| Wiki pages, modals or cross-zone routing | Add `pnpm test:e2e:wiki-apps` (starts the Wiki, Scripts and Workshop zones; free ports 3000–3004 first) |
 | Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
 | Game version data | The [game version maintenance guide](./docs/operations/maintenance.md) |
 | Markdown only (`docs/`, any `README.md` or `AGENTS.md`, skills) | `pnpm --filter @daoyuan/verification test:repo-docs`. Every other task's inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |

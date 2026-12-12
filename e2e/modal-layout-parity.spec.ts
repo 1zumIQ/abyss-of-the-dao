@@ -763,7 +763,8 @@ for (const width of [1280, 390]) {
         const firstFrame = new Promise<void>((resolve) => {
           session.on('Page.screencastFrame', (event: { data: string; sessionId: number }) => {
             frames.push(Buffer.from(event.data, 'base64'));
-            void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
+            // A frame can still arrive while the session detaches; it needs no acknowledgement.
+            void session.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(() => undefined);
             resolve();
           });
         });
