@@ -235,6 +235,7 @@
       ]
     },
     "lint": {
+      "passThroughEnv": ["DAOYUAN_STATIC_WORKERS"],
       "dependsOn": [
         "transit",
         "^boundaries"
@@ -274,6 +275,7 @@
       ]
     },
     "typecheck": {
+      "passThroughEnv": ["DAOYUAN_STATIC_WORKERS"],
       "dependsOn": [
         "transit"
       ],

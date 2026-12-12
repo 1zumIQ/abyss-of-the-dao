@@ -100,6 +100,22 @@
       ],
       "outputs": []
     },
+    "test:wiki-interactions": {
+      "dependsOn": ["@daoyuan/wiki#build:cloudflare:compile"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": [
+        "package.json",
+        "tsconfig.json",
+        "**/*.spec.ts",
+        "fixtures/**",
+        "android/modal-display-analysis.ts",
+        "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/tsconfig.json"
+      ],
+      "outputs": []
+    },
     "test:wiki-apps": {
       "dependsOn": [
         "^transit",

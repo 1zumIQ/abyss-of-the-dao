@@ -1,6 +1,33 @@
+--- a/apps/api/package.json
++++ b/apps/api/package.json
+@@ -21,6 +21,7 @@
+   "dependencies": {
+     "@turborepo-remote-cache/files-sdk-kv": "workspace:*",
+     "files-sdk": "3.1.1",
++    "jose": "6.2.12",
+     "nitro": "3.0.260903-beta",
+     "valibot": "^1.5.0"
+   },
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -196,6 +196,9 @@
+       files-sdk:
+         specifier: 3.1.1
+         version: 3.1.1(@tanstack/react-start@1.169.4(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.14)(supports-color@10.2.2)(vite@8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(ai@7.0.143(zod@4.6.7))(astro@7.4.0(@types/node@24.19.2)(@vercel/functions@3.10.1(ws@8.21.0))(aws4fetch@1.0.20)(db0@0.4.1)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(h3@2.0.5(crossws@0.4.15(srvx@1.0.6))(ocache@0.3.0))(hono@4.13.13)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(vue@3.5.44(typescript@7.0.2))(zod@4.6.7)
++      jose:
++        specifier: 6.2.12
++        version: 6.2.12
+       nitro:
+         specifier: 3.0.260903-beta
+         version: 3.0.260903-beta
 --- a/apps/api/src/middleware/2.auth.ts
 +++ b/apps/api/src/middleware/2.auth.ts
-@@ -5,18 +5,50 @@
+@@ -1,22 +1,64 @@
+ import { defineHandler, HTTPError } from 'nitro';
+ import { createHash, timingSafeEqual } from 'node:crypto';
+
++import { exchange, prPrefix, readPrTeam } from '../utils/ci-pr';
+ import { readToken } from '../utils/config';
  import { eventEnv } from '../utils/env';
 
  const PROTECTED_PREFIXES = ['/v8/', '/internal/'];
@@ -8,31 +35,44 @@
 
  const sha256 = (value: string) => createHash('sha256').update(value).digest();
 
- export default defineHandler((event) => {
+-export default defineHandler((event) => {
 -  if (!PROTECTED_PREFIXES.some((prefix) => event.url.pathname.startsWith(prefix))) {
 -    return;
++// Hashing gives both sides the same length, which timingSafeEqual requires.
++const matches = (supplied: string | undefined | null, expected: unknown) =>
++  !!supplied && typeof expected === 'string' && timingSafeEqual(sha256(supplied), sha256(expected));
++
++export default defineHandler(async (event) => {
 +  const { pathname, searchParams } = event.url;
-+  if (!PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
-+    return undefined;
++  if (!PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return undefined;
++  const env = eventEnv(event);
++  const { method, headers } = event.req;
++  const token = /^Bearer\s+(?<token>\S+)$/iu.exec(headers.get('authorization') ?? '')?.groups
++    ?.token;
++  if (pathname === '/v8/ci/pr-token') {
++    if (
++      method !== 'POST' ||
++      !token ||
++      !matches(headers.get('x-turbo-reader'), env.TURBO_RO_TOKEN)
++    ) {
++      throw new HTTPError({ status: 403, message: 'PR exchange denied' });
++    }
++    return exchange(env, token);
    }
 -  const expected = readToken(eventEnv(event));
-+  const env = eventEnv(event);
-+  const legacy = readToken(env);
-+  const writer = env.TURBO_RW_TOKEN;
-+  const reader = env.TURBO_RO_TOKEN;
-   const token = /^Bearer\s+(?<token>\S+)$/iu.exec(event.req.headers.get('authorization') ?? '')
-     ?.groups?.token;
-   // Hashing gives both sides the same length, which timingSafeEqual requires.
+-  const token = /^Bearer\s+(?<token>\S+)$/iu.exec(event.req.headers.get('authorization') ?? '')
+-    ?.groups?.token;
+-  // Hashing gives both sides the same length, which timingSafeEqual requires.
 -  if (token === undefined || !timingSafeEqual(sha256(token), sha256(expected))) {
-+  const matches = (expected: unknown) =>
-+    token !== undefined &&
-+    typeof expected === 'string' &&
-+    timingSafeEqual(sha256(token), sha256(expected));
-+  const builds = matches(legacy);
-+  const write = matches(writer);
-+  const read = matches(reader);
+-    throw new HTTPError({ status: 401, message: 'Missing or invalid bearer token' });
++  const builds = matches(token, readToken(env));
++  const write = matches(token, env.TURBO_RW_TOKEN);
++  const read = matches(token, env.TURBO_RO_TOKEN);
 +  if (!builds && !write && !read) {
-     throw new HTTPError({ status: 401, message: 'Missing or invalid bearer token' });
++    if (!token || !env.TURBO_PR_SIGNING_KEY || !token.includes('.')) {
++      throw new HTTPError({ status: 401, message: 'Missing or invalid bearer token' });
++    }
++    event.context.prTeam = await readPrTeam(env, token);
    }
 +  if ((builds && (write || read)) || (write && read)) {
 +    throw new HTTPError({ status: 503, message: 'Ambiguous cache credentials' });
@@ -41,40 +81,267 @@
 +  // Do not let duplicate parameters or teamId precedence change the key after admission.
 +  const teams = [...searchParams.getAll('teamId'), ...searchParams.getAll('slug')];
 +  if (builds) {
-+    if (!teams.some((team) => team === CI_TEAM || /[/\\]/u.test(team))) return undefined;
++    if (!teams.some((team) => team === CI_TEAM || team.startsWith(prPrefix) || /[/\\]/u.test(team)))
++      return undefined;
 +  } else if (teams.length === 1 && teams[0] === CI_TEAM) {
-+    const { method, headers } = event.req;
 +    if (method === 'GET' && pathname === '/v8/artifacts/status') return undefined;
 +    // Turbo's dry run queries metadata in bulk. No artifact or stats writes are involved.
 +    if (method === 'POST' && pathname === '/v8/artifacts') return undefined;
 +    if (method === 'POST' && pathname === '/v8/artifacts/events') return new Response(null);
 +    if (/^\/v8\/artifacts\/[a-f0-9]+$/iu.test(pathname)) {
 +      if (method === 'GET' || method === 'HEAD') return undefined;
-+      if (method === 'PUT' && write && headers.get('x-artifact-tag')) return undefined;
++      if (method === 'PUT' && (write || event.context.prTeam) && headers.get('x-artifact-tag'))
++        return undefined;
 +    }
 +  }
 +  throw new HTTPError({ status: 403, message: 'Cache access denied' });
  });
 --- /dev/null
++++ b/apps/api/src/utils/ci-pr.ts
+@@ -0,0 +1,72 @@
++import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose';
++import { HTTPError } from 'nitro';
++
++import type { PlatformEnv } from './env';
++
++declare module 'srvx' {
++  interface ServerRequestContext {
++    prTeam?: string;
++  }
++}
++
++const issuer = 'https://token.actions.githubusercontent.com';
++const github = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'));
++const audience = 'daoyuan-turbo-cache';
++const mergeRef = /^refs\/pull\/([1-9]\d*)\/merge$/u;
++export const prPrefix = 'daoyuan-ci-pr-';
++
++const signingKey = (env: PlatformEnv) => {
++  const key = env.TURBO_PR_SIGNING_KEY;
++  if (
++    typeof key !== 'string' ||
++    key.length < 32 ||
++    [env.TURBO_TOKEN, env.TURBO_RO_TOKEN, env.TURBO_RW_TOKEN].includes(key)
++  ) {
++    throw new HTTPError({ status: 503, message: 'PR cache credentials unavailable' });
++  }
++  return new TextEncoder().encode(key);
++};
++
++const unauthorized = (): never => {
++  throw new HTTPError({ status: 401, message: 'Invalid PR cache credential' });
++};
++
++export async function exchange(env: PlatformEnv, identity: string) {
++  const key = signingKey(env);
++  const { payload } = await jwtVerify(identity, github, {
++    issuer,
++    audience,
++    algorithms: ['RS256'],
++    requiredClaims: ['exp'],
++  }).catch(unauthorized);
++  if (
++    payload.repository_id !== '1262441547' ||
++    payload.repository !== '1zumIQ/abyss-of-the-dao' ||
++    payload.event_name !== 'pull_request' ||
++    (payload.base_ref !== 'dev-cf' && payload.base_ref !== 'refs/heads/dev-cf') ||
++    typeof payload.ref !== 'string' ||
++    !mergeRef.test(payload.ref)
++  ) {
++    throw new HTTPError({ status: 403, message: 'Expected a DaoYuan pull request' });
++  }
++
++  // An Actions identity expires before a cold browser suite finishes.
++  const token = await new SignJWT({})
++    .setProtectedHeader({ alg: 'HS256' })
++    .setAudience(audience)
++    .setSubject(payload.ref)
++    .setExpirationTime('40m')
++    .sign(key);
++  return Response.json({ token }, { headers: { 'cache-control': 'no-store' } });
++}
++
++export async function readPrTeam(env: PlatformEnv, token: string) {
++  const { payload } = await jwtVerify(token, signingKey(env), {
++    audience,
++    algorithms: ['HS256'],
++    requiredClaims: ['exp'],
++  }).catch(unauthorized);
++  const number = typeof payload.sub === 'string' && mergeRef.exec(payload.sub)?.[1];
++  if (!number) return unauthorized();
++  return prPrefix + number;
++}
+--- a/apps/api/src/utils/artifacts.ts
++++ b/apps/api/src/utils/artifacts.ts
+@@ -2,6 +2,7 @@
+ import type { FileInfo } from 'files-sdk';
+ import type { H3Event } from 'nitro';
+
++import { FilesError } from 'files-sdk';
+ import * as v from 'valibot';
+
+ import { parseInput } from './http';
+@@ -55,7 +56,23 @@
+ export const readArtifact = (event: H3Event) => {
+   const { hash } = parseInput(ArtifactParams, event.context.params);
+   const team = readTeam(event);
+-  return { team, key: artifactKey(team, hash) };
++  const prKey = event.context.prTeam && artifactKey(event.context.prTeam, hash);
++  return { team, key: artifactKey(team, hash), prKey };
++};
++
++// A PR can never shadow a trusted result. Only a genuine shared miss falls through.
++export const lookup = async <T>(
++  artifact: ReturnType<typeof readArtifact>,
++  load: (key: string) => Promise<T>,
++) => {
++  try {
++    return await load(artifact.key);
++  } catch (error) {
++    if (artifact.prKey && error instanceof FilesError && error.code === 'NotFound') {
++      return load(artifact.prKey);
++    }
++    throw error;
++  }
+ };
+
+ const storedHeaders = [
+--- a/apps/api/src/routes/v8/artifacts/[hash].get.ts
++++ b/apps/api/src/routes/v8/artifacts/[hash].get.ts
+@@ -1,14 +1,21 @@
+ import { defineHandler } from 'nitro';
+
+-import { artifactResponseHeaders, ClientHeaders, readArtifact } from '../../../utils/artifacts';
++import {
++  artifactResponseHeaders,
++  ClientHeaders,
++  lookup,
++  readArtifact,
++} from '../../../utils/artifacts';
+ import { parseInput, toHttpError } from '../../../utils/http';
+ import { recordTransfer } from '../../../utils/stats';
+ import { useStorage } from '../../../utils/storage';
+
+ export default defineHandler(async (event) => {
+   parseInput(ClientHeaders, Object.fromEntries(event.req.headers));
+-  const { team, key } = readArtifact(event);
+-  const file = await useStorage(event).download(key, { as: 'stream' }).catch(toHttpError);
+-  recordTransfer(event, { team, direction: 'download', bytes: file.size });
++  const artifact = readArtifact(event);
++  const file = await lookup(artifact, (key) =>
++    useStorage(event).download(key, { as: 'stream' }),
++  ).catch(toHttpError);
++  recordTransfer(event, { team: artifact.team, direction: 'download', bytes: file.size });
+   return new Response(file.stream(), { headers: artifactResponseHeaders(file) });
+ });
+--- a/apps/api/src/routes/v8/artifacts/[hash].head.ts
++++ b/apps/api/src/routes/v8/artifacts/[hash].head.ts
+@@ -1,11 +1,11 @@
+ import { defineHandler } from 'nitro';
+
+-import { artifactResponseHeaders, readArtifact } from '../../../utils/artifacts';
++import { artifactResponseHeaders, lookup, readArtifact } from '../../../utils/artifacts';
+ import { toHttpError } from '../../../utils/http';
+ import { useStorage } from '../../../utils/storage';
+
+ export default defineHandler(async (event) => {
+-  const { key } = readArtifact(event);
+-  const info = await useStorage(event).head(key).catch(toHttpError);
++  const artifact = readArtifact(event);
++  const info = await lookup(artifact, (key) => useStorage(event).head(key)).catch(toHttpError);
+   return new Response(null, { headers: artifactResponseHeaders(info) });
+ });
+--- a/apps/api/src/routes/v8/artifacts/[hash].put.ts
++++ b/apps/api/src/routes/v8/artifacts/[hash].put.ts
+@@ -8,11 +8,13 @@
+ import { useStorage } from '../../../utils/storage';
+
+ export default defineHandler(async (event) => {
+-  const { team, key } = readArtifact(event);
++  const { team, key, prKey } = readArtifact(event);
+   const headers = parseInput(UploadHeaders, Object.fromEntries(event.req.headers));
+
+   await useStorage(event)
+-    .upload(key, event.req.body ?? new Uint8Array(), { metadata: toStoredMetadata(headers) })
++    .upload(prKey ?? key, event.req.body ?? new Uint8Array(), {
++      metadata: toStoredMetadata(headers),
++    })
+     .catch(toHttpError);
+   recordTransfer(event, {
+     team,
+--- a/apps/api/src/routes/v8/artifacts/index.post.ts
++++ b/apps/api/src/routes/v8/artifacts/index.post.ts
+@@ -17,19 +17,25 @@
+   const { hashes } = await readJsonBody(event, QueryRequest);
+   const team = readTeam(event);
+   const lookups = hashes.filter((hash) => HEX_HASH.test(hash));
+-  const { results, errors = [] } = await useStorage(event).head(
+-    lookups.map((hash) => artifactKey(team, hash)),
+-  );
+-  const failure = errors.find(({ error }) => error.code !== 'NotFound');
+-  if (failure) {
+-    throw failure.error;
++  const storage = useStorage(event);
++  const query = async (keys: string[]) => {
++    const { results, errors = [] } = await storage.head(keys);
++    const failure = errors.find(({ error }) => error.code !== 'NotFound');
++    if (failure) throw failure.error;
++    return { results, errors };
++  };
++  const { results, errors } = await query(lookups.map((hash) => artifactKey(team, hash)));
++  const { prTeam } = event.context;
++  if (prTeam && errors.length > 0) {
++    const missing = errors.map(({ key }) => artifactKey(prTeam, key.slice(team.length + 1)));
++    results.push(...(await query(missing)).results);
+   }
+
+   const hits = new Map(
+     results.map((info): [string, ArtifactHit] => {
+       const stored = fromStoredMetadata(info.metadata);
+       return [
+-        info.key,
++        info.key.slice(info.key.lastIndexOf('/') + 1),
+         {
+           size: info.size,
+           taskDurationMs: Number(stored['x-artifact-duration'] ?? 0),
+@@ -41,6 +47,6 @@
+     }),
+   );
+   return Object.fromEntries(
+-    hashes.map((hash) => [hash, hits.get(artifactKey(team, hash)) ?? null]),
++    hashes.map((hash) => [hash, hits.get(hash) ?? null]),
+   ) satisfies components['schemas']['ArtifactQueryResponse'];
+ });
+--- /dev/null
 +++ b/apps/api/tests/ci-access.test.ts
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,170 @@
++import { exportJWK, generateKeyPair, SignJWT } from 'jose';
++import * as v from 'valibot';
 +import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 +
 +import { authorized, randomHash, send } from './support/client';
 +
 +vi.mock('../src/custom-adapter', () => import('./support/memory-storage'));
 +
++const { publicKey, privateKey } = await generateKeyPair('RS256');
++const jwk = await exportJWK(publicKey);
++
 +beforeEach(() => {
++  vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ keys: [jwk] })));
++  vi.stubEnv('TURBO_PR_SIGNING_KEY', 'a-secret-test-signing-key-for-pull-requests');
 +  vi.stubEnv('TURBO_RO_TOKEN', 'fixture-reader');
 +  vi.stubEnv('TURBO_RW_TOKEN', 'fixture-writer');
 +});
-+afterEach(() => vi.unstubAllEnvs());
++afterEach(() => {
++  vi.unstubAllEnvs();
++  vi.unstubAllGlobals();
++});
 +
-+const request = (role: 'reader' | 'writer', path: string, method = 'GET', body?: string) =>
++const request = (token: string, path: string, method = 'GET', body?: string) =>
 +  send(path, {
 +    method,
 +    headers: {
-+      authorization: `Bearer fixture-${role}`,
++      authorization: `Bearer ${token}`,
 +      'content-length': String(body?.length ?? 0),
 +      'x-artifact-tag': 'fixture-signature',
 +    },
@@ -83,20 +350,20 @@
 +
 +test('only a CI writer can publish a result and readers cannot replace it', async () => {
 +  const path = `/v8/artifacts/${randomHash()}?slug=daoyuan-ci`;
-+  expect((await request('writer', path, 'PUT', 'original')).status).toBe(202);
-+  expect((await request('reader', path, 'PUT', 'replacement')).status).toBe(403);
-+  expect((await request('reader', path, 'HEAD')).headers.get('x-artifact-tag')).toBe(
++  expect((await request('fixture-writer', path, 'PUT', 'original')).status).toBe(202);
++  expect((await request('fixture-reader', path, 'PUT', 'replacement')).status).toBe(403);
++  expect((await request('fixture-reader', path, 'HEAD')).headers.get('x-artifact-tag')).toBe(
 +    'fixture-signature',
 +  );
-+  expect(await (await request('reader', path)).text()).toBe('original');
++  expect(await (await request('fixture-reader', path)).text()).toBe('original');
 +  expect((await authorized(path)).status).toBe(403);
 +});
 +
 +test('a reader can query metadata for a dry run', async () => {
 +  const hash = randomHash();
-+  await request('writer', `/v8/artifacts/${hash}?slug=daoyuan-ci`, 'PUT', 'contents');
++  await request('fixture-writer', `/v8/artifacts/${hash}?slug=daoyuan-ci`, 'PUT', 'contents');
 +  const result = await request(
-+    'reader',
++    'fixture-reader',
 +    '/v8/artifacts?slug=daoyuan-ci',
 +    'POST',
 +    JSON.stringify({ hashes: [hash] }),
@@ -112,13 +379,13 @@
 +  '?teamId=daoyuan-ci%2F..%2Fdaoyuan-workers-preview',
 +])('CI credentials reject a foreign or ambiguous team %s', async (query) => {
 +  const path = `/v8/artifacts/${randomHash()}${query}`;
-+  expect((await request('writer', path, 'PUT', 'bytes')).status).toBe(403);
-+  expect((await request('reader', path)).status).toBe(403);
++  expect((await request('fixture-writer', path, 'PUT', 'bytes')).status).toBe(403);
++  expect((await request('fixture-reader', path)).status).toBe(403);
 +});
 +
 +test('CI writers cannot invoke the bucket-wide cleanup endpoint', async () => {
 +  const result = await request(
-+    'writer',
++    'fixture-writer',
 +    '/internal/delete-expired-objects?slug=daoyuan-ci',
 +    'POST',
 +    '{}',
@@ -129,5 +396,92 @@
 +test('rejects a reader accidentally provisioned with the writer credential', async () => {
 +  vi.stubEnv('TURBO_RO_TOKEN', 'fixture-writer');
 +  const path = `/v8/artifacts/${randomHash()}?slug=daoyuan-ci`;
-+  expect((await request('writer', path, 'PUT', 'bytes')).status).toBe(503);
++  expect((await request('fixture-writer', path, 'PUT', 'bytes')).status).toBe(503);
++});
++
++const artifact = (hash: string) => '/v8/artifacts/' + hash + '?slug=daoyuan-ci';
++
++const exchange = async (claims: Record<string, unknown>, reader = 'fixture-reader') => {
++  const identity = await new SignJWT({
++    repository: '1zumIQ/abyss-of-the-dao',
++    repository_id: '1262441547',
++    event_name: 'pull_request',
++    base_ref: 'dev-cf',
++    ref: 'refs/pull/42/merge',
++    iss: 'https://token.actions.githubusercontent.com',
++    aud: 'daoyuan-turbo-cache',
++    ...claims,
++  })
++    .setProtectedHeader({ alg: 'RS256' })
++    .setExpirationTime('5m')
++    .sign(privateKey);
++  return send('/v8/ci/pr-token', {
++    method: 'POST',
++    headers: { authorization: 'Bearer ' + identity, 'x-turbo-reader': reader },
++  });
++};
++
++const prToken = async (pr: number) => {
++  const response = await exchange({ ref: 'refs/pull/' + pr + '/merge' });
++  expect(response.status).toBe(200);
++  return v.parse(v.object({ token: v.string() }), await response.json()).token;
++};
++
++test.each([
++  { repository_id: '137' },
++  { base_ref: 'main-cf' },
++  { ref: 'refs/heads/dev-cf' },
++  { event_name: 'pull_request_target' },
++  { aud: 'another-service' },
++])('denies unrelated GitHub identities %j', async (claims) => {
++  expect([401, 403]).toContain((await exchange(claims)).status);
++});
++
++test('a GitHub identity alone cannot authorize a fork', async () => {
++  expect((await exchange({}, '')).status).toBe(403);
++});
++
++test('a PR token stops granting access after key rotation', async () => {
++  const response = await exchange({ base_ref: 'refs/heads/dev-cf' });
++  const { token } = v.parse(v.object({ token: v.string() }), await response.json());
++  vi.stubEnv('TURBO_PR_SIGNING_KEY', 'another-strong-fixture-key-for-pull-requests');
++  expect((await request(token, artifact(randomHash()), 'PUT', 'private')).status).toBe(401);
++});
++
++test('PR uploads are private to one proposed merge ref across jobs', async () => {
++  const hash = randomHash();
++  const path = artifact(hash);
++  expect((await request(await prToken(42), path, 'PUT', 'private')).status).toBe(202);
++  const next = await prToken(42);
++  expect(await (await request(next, path)).text()).toBe('private');
++  for (const token of [await prToken(43), 'fixture-reader', 'fixture-writer']) {
++    expect((await request(token, path, 'HEAD')).status).toBe(404);
++  }
++  const direct = path + '-pr-42';
++  expect((await authorized(direct)).status).toBe(403);
++  expect((await request(await prToken(43), direct, 'PUT', 'replace')).status).toBe(403);
++});
++
++test('dry runs and downloads prefer trusted results and fill only missing entries from this PR', async () => {
++  const pr = await prToken(42);
++  const shared = randomHash();
++  const own = randomHash();
++  const other = randomHash();
++  await request('fixture-writer', artifact(shared), 'PUT', 'trunk');
++  await request(pr, artifact(shared), 'PUT', 'shadow');
++  await request(pr, artifact(own), 'PUT', 'private');
++  await request(await prToken(43), artifact(other), 'PUT', 'foreign');
++  expect(await (await request(pr, artifact(shared))).text()).toBe('trunk');
++  expect((await request(pr, artifact(own), 'HEAD')).headers.get('content-length')).toBe('7');
++  const response = await request(
++    pr,
++    '/v8/artifacts?slug=daoyuan-ci',
++    'POST',
++    JSON.stringify({ hashes: [shared, own, other] }),
++  );
++  expect(await response.json()).toMatchObject({
++    [shared]: { size: 5 },
++    [own]: { size: 7 },
++    [other]: null,
++  });
 +});
