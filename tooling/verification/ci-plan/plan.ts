@@ -41,10 +41,10 @@ export type PlanLimits = Readonly<{
 }>;
 
 /**
- * Weights estimate task seconds. Reserve one minute for setup and cap the
- * number of parallel runners used by an uncached check.
+ * Weights estimate task seconds. Reserve time for the plan and both installs.
+ * Cap fanout even when a branch starts without remote entries.
  */
-export const checkPlanLimits: PlanLimits = { targetWeight: 240, maxShards: 12 };
+export const checkPlanLimits: PlanLimits = { targetWeight: 150, maxShards: 12 };
 
 const scriptless = '<NONEXISTENT>';
 
