@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
 import {
-  compareWorldbookWorkingCopy, findWorldbookWorkingCopyDifferences, samePersistedHostValue, withoutHostAssignedRegexIds,
+  compareWorldbookWorkingCopy, samePersistedHostValue, withoutHostAssignedRegexIds,
 } from './owner-host';
 
 /**
@@ -25,7 +25,8 @@ describe('host values as SillyTavern stores them', () => {
     ['a nested sparse array', { value: [sparse] }, { value: [[1, null, 3]] }],
     ['an undefined member', { kept: 1, value: undefined }, { kept: 1 }],
     ['a function member and element', { kept: 1, run: () => 1, list: [() => 1] }, { kept: 1, list: [null] }],
-    ['a primitive wrapper', { value: Object(2) as unknown }, { value: 2 }],
+    ['reordered members', { b: 2, a: 1 }, { a: 1, b: 2 }],
+    ['a callable with a serializer', { value: Object.assign(() => 0, { toJSON: () => 1 }) }, { value: 1 }],
     ['a toJSON given its key', { value: { toJSON: (key: string) => key } }, { value: 'value' }],
   ])('equates %s with its stored JSON', (_case, loaded, stored) => {
     expect(samePersistedHostValue(loaded, stored)).toBe(true);
@@ -121,7 +122,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
   ])('admits a cached entry when the native editor $change', ({ stored, cached }) => {
     const persisted = book({ 1: persistedWorldbookEntry({ uid: 1, ...stored }) });
     const working = book({ 1: persistedWorldbookEntry({ uid: 1, ...cached }) });
-    expect(findWorldbookWorkingCopyDifferences(working, persisted)).toBeNull();
+    expect(compareWorldbookWorkingCopy(working, persisted)).toBeNull();
   });
 
   it.each([
@@ -129,7 +130,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
   ])('reports a probability switch edit from %s at %s to %s', (stored, probability, cached) => {
     const persisted = book({ 1: { uid: 1, useProbability: stored, probability } });
     const working = book({ 1: { uid: 1, useProbability: cached, probability } });
-    expect(findWorldbookWorkingCopyDifferences(working, persisted)?.differences)
+    expect(compareWorldbookWorkingCopy(working, persisted)?.differences)
       .toMatchObject([{ scope: 'entry', uid: 1, field: 'useProbability' }]);
   });
 
@@ -141,7 +142,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     const entry = { uid: 1, constant: false, vectorized, keysecondary: ['blue'] };
     const persisted = book({ 1: { ...entry, selective: stored } });
     const working = book({ 1: { ...entry, selective: cached } });
-    expect(findWorldbookWorkingCopyDifferences(working, persisted)?.differences)
+    expect(compareWorldbookWorkingCopy(working, persisted)?.differences)
       .toMatchObject([{ scope: 'entry', uid: 1, field: 'selective' }]);
   });
 
@@ -151,7 +152,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     { constant: true, selective: false, keysecondary: ['blue'] },
   ])('admits selective initialization when no secondary-key filter becomes active for %j', (fields) => {
     const entry = { uid: 1, ...fields };
-    expect(findWorldbookWorkingCopyDifferences(book({ 1: { ...entry, selective: true } }), book({ 1: entry }))).toBeNull();
+    expect(compareWorldbookWorkingCopy(book({ 1: { ...entry, selective: true } }), book({ 1: entry }))).toBeNull();
   });
 
   it.each([
@@ -159,7 +160,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
   ])('admits a disabled recursion delay stored as %s and cached as %s', (stored, cached) => {
     const persisted = book({ 1: { uid: 1, delayUntilRecursion: stored } });
     const working = book({ 1: { uid: 1, delayUntilRecursion: cached } });
-    expect(findWorldbookWorkingCopyDifferences(working, persisted)).toBeNull();
+    expect(compareWorldbookWorkingCopy(working, persisted)).toBeNull();
   });
 
   it.each([
@@ -167,7 +168,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
   ])('reports an edited recursion delay stored as %s and cached as %s', (stored, cached) => {
     const persisted = book({ 1: { uid: 1, delayUntilRecursion: stored } });
     const working = book({ 1: { uid: 1, delayUntilRecursion: cached } });
-    expect(findWorldbookWorkingCopyDifferences(working, persisted)?.differences)
+    expect(compareWorldbookWorkingCopy(working, persisted)?.differences)
       .toMatchObject([{ scope: 'entry', uid: 1, field: 'delayUntilRecursion' }]);
   });
 
@@ -235,7 +236,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
   ])('reports a real edit that $change without masking it', ({ stored, cached, field, presence }) => {
     const persisted = book({ 7: persistedWorldbookEntry({ uid: 7, ...stored }) });
     const working = book({ 7: persistedWorldbookEntry({ uid: 7, ...cached }) });
-    expect(findWorldbookWorkingCopyDifferences(working, persisted)).toEqual({
+    expect(compareWorldbookWorkingCopy(working, persisted)).toEqual({
       status: 'recorded',
       entryCounts: { cached: 1, expected: 1 },
       differences: [{ scope: 'entry', change: presence ?? 'changed', uid: 7, field }],
@@ -268,7 +269,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     };
 
     it('admits a native mirror and a removed inclusive filter on the first matching UID', () => {
-      expect(findWorldbookWorkingCopyDifferences(cached, stored)).toBeNull();
+      expect(compareWorldbookWorkingCopy(cached, stored)).toBeNull();
     });
 
     it.each([
@@ -283,7 +284,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
         ...cached.originalData, entries: cached.originalData.entries.map((e, i) => i === 0 ? { ...e, content: 'Edited' } : e),
       }],
     ])('retains an originalData conflict for %s', (_label, originalData) => {
-      expect(findWorldbookWorkingCopyDifferences({ ...cached, originalData }, stored)?.differences)
+      expect(compareWorldbookWorkingCopy({ ...cached, originalData }, stored)?.differences)
         .toEqual([{ scope: 'book', change: 'changed', field: 'originalData' }]);
     });
 
@@ -292,14 +293,14 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
       const duplicate = { uid: 7, vendor: 1 };
       const persisted = imported([{ uid: 7, extensions: { group: 'imported' } }, duplicate]);
       const first = { uid: 7, extensions: { group: '' } };
-      expect(findWorldbookWorkingCopyDifferences(imported([first, duplicate]), persisted)).toBeNull();
-      expect(findWorldbookWorkingCopyDifferences(imported([first, { ...duplicate, vendor: 2 }]), persisted)?.differences)
+      expect(compareWorldbookWorkingCopy(imported([first, duplicate]), persisted)).toBeNull();
+      expect(compareWorldbookWorkingCopy(imported([first, { ...duplicate, vendor: 2 }]), persisted)?.differences)
         .toEqual([{ scope: 'book', change: 'changed', field: 'originalData' }]);
     });
 
     it('rejects a timed effect edited together with its imported mirror', () => {
       const imported = (sticky: number) => book({ 7: { uid: 7, sticky } }, { originalData: { entries: [{ uid: 7, extensions: { sticky } }] } });
-      expect(findWorldbookWorkingCopyDifferences(imported(4), imported(3))?.differences).toEqual([
+      expect(compareWorldbookWorkingCopy(imported(4), imported(3))?.differences).toEqual([
         { scope: 'book', change: 'changed', field: 'originalData' },
         { scope: 'entry', uid: 7, field: 'sticky', change: 'changed' },
       ]);
@@ -308,14 +309,14 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     it('admits the drawer mirrors for a deleted null filter and a disabled recursion delay', () => {
       const persisted = book({ 7: { uid: 7, characterFilter: null } }, { originalData: { entries: [{ uid: 7, character_filter: null }] } });
       const working = book({ 7: { uid: 7, delayUntilRecursion: false } }, { originalData: { entries: [{ uid: 7, extensions: { delay_until_recursion: false } }] } });
-      expect(findWorldbookWorkingCopyDifferences(working, persisted)).toBeNull();
+      expect(compareWorldbookWorkingCopy(working, persisted)).toBeNull();
     });
 
     it('admits the selective mirror on an entry already filtering secondary keys', () => {
       const entries = { 7: { uid: 7, selective: true, vectorized: true, keysecondary: ['blue'] } };
       const stored = book(entries, { originalData: { entries: [{ uid: 7 }] } });
       const cached = book(entries, { originalData: { entries: [{ uid: 7, selective: true }] } });
-      expect(findWorldbookWorkingCopyDifferences(cached, stored)).toBeNull();
+      expect(compareWorldbookWorkingCopy(cached, stored)).toBeNull();
     });
 
     it.each([
@@ -328,14 +329,14 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
       const working = book({ 7: { uid: 7, outletName, automationId } }, {
         originalData: { entries: [{ uid: 7, extensions: { outlet_name: outletName, automation_id: automationId } }] },
       });
-      expect(findWorldbookWorkingCopyDifferences(working, persisted)).toBeNull();
+      expect(compareWorldbookWorkingCopy(working, persisted)).toBeNull();
     });
 
     it.each([[1, true], [true, 1]])('admits recursion level one stored as %s and mirrored as %s', (stored, cached) => {
       const imported = (delay: number | boolean) => book({ 7: { uid: 7, delayUntilRecursion: delay } }, {
         originalData: { entries: [{ uid: 7, extensions: { delay_until_recursion: delay } }] },
       });
-      expect(findWorldbookWorkingCopyDifferences(imported(cached), imported(stored))).toBeNull();
+      expect(compareWorldbookWorkingCopy(imported(cached), imported(stored))).toBeNull();
     });
 
     it('admits drawer mirrors for unchanged exclusion filter, recursion level and groupOverride', () => {
@@ -346,7 +347,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
         { 7: entry },
         { originalData: { entries: [{ uid: 7, character_filter: filter, extensions: { delay_until_recursion: 2, group_override: false } }] } },
       );
-      expect(findWorldbookWorkingCopyDifferences(working, persisted)).toBeNull();
+      expect(compareWorldbookWorkingCopy(working, persisted)).toBeNull();
     });
 
     it('requires option order for imported trigger mirrors while rejecting non-select order', () => {
@@ -362,8 +363,8 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
         { 7: { uid: 7, triggers: ['swipe', 'normal'] } },
         { originalData: { entries: [{ uid: 7, extensions: { triggers: ['swipe', 'normal'] } }] } },
       );
-      expect(findWorldbookWorkingCopyDifferences(nativeEditor, persisted)).toBeNull();
-      expect(findWorldbookWorkingCopyDifferences(nonSelectMirror, persisted)?.differences)
+      expect(compareWorldbookWorkingCopy(nativeEditor, persisted)).toBeNull();
+      expect(compareWorldbookWorkingCopy(nonSelectMirror, persisted)?.differences)
         .toEqual([{ scope: 'book', change: 'changed', field: 'originalData' }]);
     });
 
@@ -380,8 +381,8 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
         { 7: { uid: 7, position: 0, role: null } },
         { originalData: { entries: [{ uid: 7, position: 'before_char', extensions: { position: 1, role: null } }] } },
       );
-      expect(findWorldbookWorkingCopyDifferences(atomicHandler, persisted)).toBeNull();
-      expect(findWorldbookWorkingCopyDifferences(partialMirror, persisted)?.differences)
+      expect(compareWorldbookWorkingCopy(atomicHandler, persisted)).toBeNull();
+      expect(compareWorldbookWorkingCopy(partialMirror, persisted)?.differences)
         .toEqual([{ scope: 'book', change: 'changed', field: 'originalData' }]);
     });
 
@@ -401,7 +402,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     ])('rejects an imported mirror value the native control cannot emit ($label)', ({ entry, mirror }) => {
       const persisted = book({ 7: entry }, { originalData: { entries: [{ uid: 7 }] } });
       const working = book({ 7: entry }, { originalData: { entries: [{ uid: 7, ...mirror }] } });
-      expect(findWorldbookWorkingCopyDifferences(working, persisted)?.differences)
+      expect(compareWorldbookWorkingCopy(working, persisted)?.differences)
         .toEqual([{ scope: 'book', change: 'changed', field: 'originalData' }]);
     });
 
@@ -414,7 +415,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     ])('rejects an independent imported edit matching the native $field backfill', ({ field, value, mirror }) => {
       const persisted = book({ 7: { uid: 7 } }, { originalData: { entries: [{ uid: 7 }] } });
       const working = book({ 7: { uid: 7, [field]: value } }, { originalData: { entries: [{ uid: 7, ...mirror }] } });
-      expect(findWorldbookWorkingCopyDifferences(working, persisted)?.differences)
+      expect(compareWorldbookWorkingCopy(working, persisted)?.differences)
         .toEqual([{ scope: 'book', change: 'changed', field: 'originalData' }]);
     });
   });
@@ -428,7 +429,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
       1: persistedWorldbookEntry({ uid: 1, content: 'cached secret body', sticky: 0 }),
       9: persistedWorldbookEntry({ uid: 9, content: 'only in cache' }),
     });
-    const result = findWorldbookWorkingCopyDifferences(working, persisted);
+    const result = compareWorldbookWorkingCopy(working, persisted);
     expect(result).toEqual({
       status: 'recorded',
       entryCounts: { cached: 2, expected: 2 },
@@ -450,7 +451,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
       { 1: { ...persistedWorldbookEntry({ uid: 1 }), 'private key with spaces': 'secret value' } },
       { extensions: { keep: 2 }, 'book secret key!': 'book value' },
     );
-    const result = findWorldbookWorkingCopyDifferences(working, persisted);
+    const result = compareWorldbookWorkingCopy(working, persisted);
     expect(result).toEqual({
       status: 'recorded',
       entryCounts: { cached: 1, expected: 1 },
@@ -464,18 +465,15 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     });
   });
 
-  it.each([
-    { countAll: false, total: 9 }, { countAll: true, total: 11 },
-  ])('bounds the evidence while counting $total differences (countAll=$countAll)', ({ countAll, total }) => {
-    const persistedEntries: Record<string, unknown> = {};
-    const workingEntries: Record<string, unknown> = {};
-    for (let uid = 0; uid < 11; uid += 1) {
-      persistedEntries[uid] = persistedWorldbookEntry({ uid, content: `old-${uid}` });
-      workingEntries[uid] = persistedWorldbookEntry({ uid, content: `new-${uid}` });
-    }
-    const result = compareWorldbookWorkingCopy(book(workingEntries), book(persistedEntries), { countAll });
-    expect(result).toMatchObject({ totalDifferences: total, evidence: { truncated: true } });
-    expect(result!.evidence.differences).toHaveLength(WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT);
+  it('keeps the durable baseline on a tie past the evidence limit, reading the live cache once', () => {
+    const entries = Object.fromEntries(Array.from({ length: 11 }, (_, uid) => [uid, { uid }]));
+    const cached = book(entries);
+    let reads = 0;
+    const working = { toJSON: () => ++reads === 1 ? cached : book({}) };
+    const result = compareWorldbookWorkingCopy(working, book({}), () => JSON.stringify(book({})));
+    expect(result).toMatchObject({ truncated: true, entryCounts: { cached: 11, expected: 0 } });
+    expect(result?.baseline).toBeUndefined();
+    expect(result?.differences).toHaveLength(WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT);
   });
 
   it.each([
@@ -488,7 +486,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     [book({}), {}, { scope: 'book', change: 'cached-only', field: 'entries' }],
     [{}, book({}), { scope: 'book', change: 'expected-only', field: 'entries' }],
   ])('reports the observable difference for malformed documents (%j, %j)', (cached, persisted, difference) => {
-    expect(findWorldbookWorkingCopyDifferences(cached, persisted)).toEqual({
+    expect(compareWorldbookWorkingCopy(cached, persisted)).toEqual({
       status: 'recorded', differences: [difference], truncated: false,
     });
   });
@@ -496,7 +494,7 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
   it('reports a cyclic document as uncomparable', () => {
     const cyclic: Record<string, unknown> = { entries: {} };
     cyclic.self = cyclic;
-    expect(findWorldbookWorkingCopyDifferences(cyclic, book({}))?.differences)
+    expect(compareWorldbookWorkingCopy(cyclic, book({}))?.differences)
       .toEqual([{ scope: 'book', change: 'uncomparable' }]);
   });
 });
