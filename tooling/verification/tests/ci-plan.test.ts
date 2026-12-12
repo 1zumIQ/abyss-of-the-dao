@@ -2,9 +2,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
-  cacheEntryHash,
-  cacheFilesToDrop,
   defaultWeight,
+  integrityChecks,
   missedTasks,
   planShards,
   planStages,
@@ -23,10 +22,20 @@ const loadOf = (shard: Readonly<Record<string, readonly string[]>>, weights: Rea
 );
 
 function dryRunTask(taskId: string, overrides: Partial<PlanDryRunTask> = {}): PlanDryRunTask {
-  return { taskId, hash: '0'.repeat(16), command: 'run', dependencies: [], dependents: [], cache: { status: 'MISS' }, ...overrides };
+  return { taskId, command: 'run', dependencies: [], dependents: [], cache: { status: 'MISS' }, ...overrides };
 }
 
 describe('Check workflow plan', () => {
+  it.each([
+    ['packages/database/migrations/workshop/change.sql', true, false],
+    ['packages/previewer/solver/src/lib.rs', false, true],
+    ['packages/previewer/generated/resolver-profile/solver.wasm', false, true],
+    ['packages/previewer/src/panel.tsx', false, false],
+    ['pnpm-lock.yaml', true, true],
+  ] as const)('selects integrity checks for %s', (file, database, wasm) => {
+    expect(integrityChecks(['README.md', file])).toEqual({ database, wasm });
+  });
+
   it('puts every missed task in exactly one shard, under its own stage', () => {
     fc.assert(fc.property(missedArb, limitsArb, (missed, limits) => {
       const shards = planShards(missed, limits);
@@ -106,41 +115,5 @@ describe('Check workflow plan', () => {
     expect(defaultWeight({})).toBe(1);
     expect(missedTasks('static', [dryRunTask('new#lint')], { a: 1, b: 40, c: 7 }))
       .toEqual([{ taskId: 'new#lint', stage: 'static', weight: 7 }] satisfies MissedTask[]);
-  });
-});
-
-describe('Check workflow cache entries', () => {
-  const hash = fc.stringMatching(/^[0-9a-f]{16}$/u);
-  const suffix = fc.constantFrom('.tar.zst', '-meta.json', '-manifest.json');
-  const entry = fc.tuple(hash, suffix).map(([name, kind]) => `${name}${kind}`);
-  const files = fc.uniqueArray(fc.oneof(entry, fc.constantFrom('.DS_Store', 'tmp', 'abc.tar.zst')), { maxLength: 30 });
-
-  it('names the task hash of each file Turbo writes and of nothing else', () => {
-    fc.assert(fc.property(hash, suffix, (name, kind) => {
-      expect(cacheEntryHash(`${name}${kind}`)).toBe(name);
-    }), { seed: 20261208 });
-    for (const other of ['.DS_Store', 'abc.tar.zst', `${'a'.repeat(16)}.tar`, `${'A'.repeat(16)}.tar.zst`]) {
-      expect(cacheEntryHash(other)).toBeNull();
-    }
-  });
-
-  it('keeps exactly the entries of the current tasks for the base cache', () => {
-    fc.assert(fc.property(files, fc.array(hash, { maxLength: 10 }), (present, extra) => {
-      const hashes = new Set([...present.slice(0, Math.ceil(present.length / 2)).map(cacheEntryHash).filter((h) => h !== null), ...extra]);
-      const dropped = new Set(cacheFilesToDrop(present, { kind: 'current', hashes }));
-      for (const file of present) {
-        const owner = cacheEntryHash(file);
-        expect(dropped.has(file)).toBe(owner === null || !hashes.has(owner));
-      }
-    }), { numRuns: 200, seed: 20261208 });
-  });
-
-  it('keeps exactly what a shard wrote since its snapshot', () => {
-    fc.assert(fc.property(files, files, (restored, written) => {
-      const before = new Set(restored);
-      const present = [...new Set([...restored, ...written])];
-      const dropped = new Set(cacheFilesToDrop(present, { kind: 'added', before }));
-      expect(present.filter((file) => !dropped.has(file)).sort()).toEqual(written.filter((file) => !before.has(file)).sort());
-    }), { numRuns: 200, seed: 20261208 });
   });
 });
