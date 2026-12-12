@@ -249,12 +249,21 @@ takes its local origins from `.env.cloudflare.development` (or, without it, from
 that file's template), and Wiki and the Notification Worker take Wiki's from its
 `.env.local`. `STORAGE_PREVIEW_DATABASE_URL` must be
 a non-Production pooled Neon URL accepted by the existing development loader.
-Cloud sessions reach the internet only through an HTTPS proxy, which refuses
-Postgres on port 5432. When an HTTPS proxy is set and the direct connection
-fails, Workshop development bridges local Hyperdrive to the same database over
-Neon's WebSocket endpoint (`wss://<host>/v2`) through that proxy
-(`apps/workshop/tooling/environment/cloud-database-bridge.ts`); elsewhere it
-connects directly.
+With `HTTPS_PROXY` or `https_proxy` set, Workshop development checks direct
+Postgres and HTTPS connectivity independently. When port 5432 is unreachable,
+it bridges local Hyperdrive to the same database over Neon's WebSocket
+endpoint (`wss://<host>/v2`) through the proxy. When a direct TLS handshake
+with `api.cloudflare.com` fails, the Vite dev server routes HTTPS fetches
+from both the Workshop Worker (Upstash and Queue HTTP Push) and Wrangler's
+remote binding Worker (including R2) through Node using the proxy and
+`NO_PROXY` exclusions. A successful probe keeps that connection direct.
+Proxy credentials stay in Node. No system DNS changes or root access are needed.
+
+To verify the Worker paths after `pnpm start -- --zone=workshop`, request
+`GET /workshop/api/registry/packages` and, with the configured development
+operator Bearer token, `GET /workshop/api/operator/whoami` on port 3001.
+Expect HTTP 200 with the package list and operator identity respectively.
+
 Use a disposable Preview database and R2/Redis namespaces. Current Cloudflare
 development also requires the API token for its supported remote bindings/Queue
 path; the built Cloudflare E2E fixture is the credential-free alternative for
@@ -285,7 +294,8 @@ playwright.download.prss.microsoft.com
 
 Only tasks that use the corresponding optional integration need these hosts:
 
-- `api.cloudflare.com` and the exact `*.r2.cloudflarestorage.com` account host.
+- `api.cloudflare.com`, the session-specific `*.workers.dev` host for remote
+  bindings and the exact `*.r2.cloudflarestorage.com` account host.
 - The exact isolated host in `STORAGE_PREVIEW_DATABASE_URL` (normally
   `*.neon.tech`) and `KV_REST_API_URL` (normally `*.upstash.io`).
 - `discord.com` and `cdn.discordapp.com` for real non-Production OAuth.
