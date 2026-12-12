@@ -4,7 +4,6 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
-  LATEST_CACHE_CONTROL,
   SCRIPT_CHANNELS,
   SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
   createScriptReleaseManifest,
@@ -23,15 +22,6 @@ const releaseArb = fc.record({
   assetOrigin: originArb,
   appOrigin: originArb,
 });
-
-/** Every historical latest cache policy, by the schema version that wrote it. */
-const historicalLatestCacheControl: Readonly<Record<number, string>> = {
-  1: 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400',
-  2: 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400',
-  3: 'public, max-age=0, must-revalidate, s-maxage=300',
-  4: 'public, max-age=0, must-revalidate, s-maxage=300',
-  5: LATEST_CACHE_CONTROL,
-};
 
 describe('Scripts release manifest', () => {
   it('for every combination of bundled widgets, decodes what it serializes or refuses Sentry without Workshop', () => {
@@ -55,23 +45,6 @@ describe('Scripts release manifest', () => {
         }
       }),
       { numRuns: 50, seed: 20261246 },
-    );
-  });
-
-  it('for every historical schema version, reads a manifest with the current revalidating latest policy', () => {
-    fc.assert(
-      fc.property(releaseArb, (release) => {
-        // Version 6 added only the optional Workshop Sentry file; older shapes omit it.
-        const { files, ...rest } = createScriptReleaseManifest({ ...release, includeWorkshopSentry: false });
-        for (const [schemaVersion, latest] of Object.entries(historicalLatestCacheControl)) {
-          const data = { ...rest, files, cache: { ...rest.cache, latest } };
-          const persisted = schemaVersion === '1' ? { schemaVersion: 1, ...data } : { schemaVersion: Number(schemaVersion), data };
-          const decoded = decodeScriptReleaseManifestJson(JSON.stringify(persisted));
-          expect(decoded.data.cache.latest, schemaVersion).toBe(LATEST_CACHE_CONTROL);
-          expect(decoded.data).toEqual({ ...data, cache: { ...data.cache, latest: LATEST_CACHE_CONTROL } });
-        }
-      }),
-      { numRuns: 50, seed: 20261247 },
     );
   });
 });

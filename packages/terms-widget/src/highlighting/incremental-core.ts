@@ -295,12 +295,7 @@ function rematchFromUnstableSuffix(args: {
       : previousRun.text.length;
   });
   const retained: CommittedTermSpan[] = [];
-  const previousRunIndexById = new Map<string, number>();
-  args.previous.lastSnapshot.matchableRuns.forEach((run, runIndex) => {
-    if (!previousRunIndexById.has(run.id)) {
-      previousRunIndexById.set(run.id, runIndex);
-    }
-  });
+  const previousRunIndexById = new Map(args.previous.lastSnapshot.matchableRuns.map((run, index) => [run.id, index]));
   // The end of the last retained span of each run, where the full scan has
   // just accepted a span and holds no pending candidate.
   const retainedEndByRunId = new Map<string, number>();
