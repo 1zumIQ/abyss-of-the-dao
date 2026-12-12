@@ -48,22 +48,63 @@ the [weights](../../tooling/verification/ci-plan/weights.json) with
 `pnpm check:ci weights` after a representative run. Wiki tests use a local
 signed Workshop fixture in CI. Four `jog-4vcpu` shards cover ordinary mobile tests.
 The local zones and Chromium exhausted 8 GB on a two-core runner.
-A separate four-core job measures the optimized Wiki browser bundle.
-It builds the Preview artifact and serves it with local Wrangler bindings and
-the catalog image fixture. No application is deployed. Run
-`pnpm test:perf:wiki` on an idle machine to reproduce the same three
-performance tests. This calls Playwright directly on one browser worker
-without tracing, retries or Turbo result replay. The frame and long-task
-budgets are the same as local acceptance.
+The existing Wiki performance job checks the interaction, captured pixels
+and sample validity of three cases on a local Preview bundle. Reproduce with
+`pnpm test:perf:wiki`. The ordinary Registry suite checks reordering and
+scrolling. Machine speed does not determine either result.
 
 Use `pnpm verify:local` for the complete local release gate.
+
+## Browser benchmarks
+
+[Browser benchmarks](../../.github/workflows/benchmark.yml) runs on Tuesdays
+at 10:17 UTC, on manual dispatch and on PRs labelled `run-benchmarks`.
+This independent job has no dependency on Fast or Full verification.
+It reports historical target overruns as warnings. Missing measurements,
+crashes, bad fixtures and failed behavioral assertions fail the benchmark.
+
+Run `pnpm benchmark` through the verification slot on an idle machine.
+Install Chromium with `pnpm exec playwright install chromium` first.
+The command runs the optimized Wiki Preview bundle with local Wrangler
+bindings and catalog image fixtures, then the Registry production React
+fixture. It uses one browser worker, no Turbo replay, no retries and no
+tracing. No application is deployed.
+
+PRs compare the head and `dev-cf` base SHAs on the same Jog runner.
+For local comparisons use `pnpm benchmark --base-dir /path/to/base` with
+dependencies installed in both checkouts. Manual runs can supply a full
+`base_sha`. Each compatible revision gets one warmup followed by at least
+three measured rounds with alternating order. With no baseline, a baseline
+without the harness or a different Playwright version, read the results as
+absolute observations only. They cannot establish a regression.
+
+Read the job summary and download the browser samples artifact within 14 days.
+Locally see `.daoyuan/benchmarks/`. Each report identifies commits, build mode,
+CPU, load, browser version, CPU throttle and warmup. Completed rounds preserve
+raw observations. Compare the median, range and relative change. A zero
+baseline has no percentage change. Do not infer device performance from
+desktop Chromium or set a new gate from one runner.
 
 ## Remote cache
 
 The [cache Worker](../../tooling/turbo-cache/README.md) serves signed Turbo
-artifacts from the existing private R2 bucket for seven days. Only the pnpm
-store and Cargo use Actions cache archives. A missing remote or a miss
-requires task execution. Do not ignore failed task exits.
+artifacts from the existing private R2 bucket for seven days. The pnpm store
+and Cargo use separate Actions caches.
+
+Only pull requests restore a small index of previously successful Check
+tasks before planning. The [GitHub merge ref](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache),
+versioned key, platform, PR number and stored ref keep the index private to
+one PR. After all selected checks succeed, Fast verification publishes one
+immutable entry per changed plan. It contains only task IDs and exact Turbo
+hashes of cacheable checks without outputs. No archives of Turbo files, logs
+or credentials are published. Changed hashes run again. Turbo resolves build
+dependencies. Missing or invalid entries yield no PR hits.
+
+The planner summary separates Turbo hits from PR reuse and the tasks still
+scheduled. A single shard runs inside the planner. Zero misses start no
+shards. Shard logs count execution-time Turbo hits, including dependencies.
+A pnpm store hit only avoids downloading dependencies. Pushes, merge groups,
+manual runs and Workers Builds never consume PR results.
 
 | Client | Access to `daoyuan-ci` |
 | --- | --- |

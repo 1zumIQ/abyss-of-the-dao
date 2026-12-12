@@ -300,6 +300,11 @@ so an unchanged branch replays it from cache. Arguments after the command reach 
 The task always starts its own servers; to test another server, run
 `pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
 The local suite includes development environment files in its cache key.
+These projects check behavior, geometry, visible pixels and valid sampling.
+Elapsed milliseconds do not decide correctness. To measure speed, use
+`pnpm benchmark` through the verification slot on an idle machine. It measures
+both Wiki and Registry independently of Turbo and the local release gate.
+See [browser benchmarks](./docs/operations/ci.md#browser-benchmarks) for comparisons and reports.
 CI starts an isolated Workshop Worker for this suite without provider credentials. Its Wiki
 generates and serves the fixture's modal manifest from the ignored `apps/wiki/.tmp/` directory.
 Root `pnpm test:e2e` runs the capability and Workshop composition suites, then
@@ -405,9 +410,10 @@ of its parallel Vitest runs at a third of the cores and at least two
 oversubscribed the machine until 30 s tests timed out. `check:affected` and
 `check:related` use the same cap. To measure a suite's time, see
 [profiling test time](./docs/development/writing-tests.md#profiling-test-time).
-Full CI sets `DAOYUAN_BROWSER_RETRIES=1`, so a browser test retries
-once and Playwright reports it as flaky; other runs fail at once. A test that fails both attempts, or a unit test that fails,
-is a fault to fix: run it alone through the slot to confirm.
+Full CI sets `DAOYUAN_BROWSER_RETRIES=1` for ordinary browser tests. Playwright
+reports a test that passes on retry as flaky. The isolated Wiki interaction
+job and benchmarks run once per sample without retries. Reproduce failures
+individually through the slot.
 The database, resolver and local browser stages are Turbo tasks keyed on the
 sources they exercise, so a stage replays from the shared worktree cache when
 those sources already passed. Shared verification transit keys exclude upstream

@@ -118,20 +118,34 @@ capped heap, is a probe. List it under `probes` in its workspace's
 `defineDaoyuanVitestConfig` options. Probes form the `probes` Vitest project,
 which the workspace's `test:probes` task runs one file at a time
 (`VITEST_MAX_WORKERS=1` in the script, because that variable overrides any
-configured `maxWorkers`); every other suite stays in the `unit` project of
-`test:unit`. Both tasks run in `pnpm check` and CI.
+configured `maxWorkers`). Other suites stay in `test:unit`. Wiki explicitly
+separates Node and jsdom projects from its probe project. Both tasks run
+in `pnpm check` and CI.
 Within a probe file, build a bundle or fixture once when its inputs are the
 same, and keep heap caps, shapes and lifecycle samples as they are: a slow
 probe gets its own budget, not a larger timeout.
 
 ## Browser suites
 
-- Every suite runs in a gate: `pnpm check` for unit tests, `verify:local` for
-  browser suites. A suite outside every gate rots; wire it in or delete it.
-- Tag a frame or long-task budget `@performance-budget`. Its suite's
-  performance project selects only those tests and runs them on one worker
-  after the main project, so no other page competes for the CPU they measure;
-  the gate command selects both projects in one run.
+- Run correctness checks in `pnpm check` or `pnpm verify:local`. Keep real
+  clicks, visible results, pixel discrimination, animation order, stable
+  scrolling and geometry in these checks. Dialog size measures layout.
+  Presented pixels require captured frames aligned with the page input clock.
+- Use event barriers to hold an in-flight request or release a database
+  operation. Use one controlled clock for a business deadline and the
+  corresponding wait. Keep meaningful limits on work, such as concurrency,
+  requests or renders, and retain heap caps and hang protection.
+- A change in machine speed alone must not fail correctness. Keep absolute
+  time goals in [browser benchmarks](../operations/ci.md#browser-benchmarks).
+  A CPU throttle multiplies the current host speed. Keep the original
+  target, workload, statistic and samples together. Tag the measured path
+  `@performance-budget`. Share the interaction with the correctness test so
+  exercising either path still checks the outcome.
+- In a measured run, fail on missing samples or unsupported observers. A
+  supported Long Tasks observer can report zero entries. This records a zero
+  peak above the browser's detection threshold, not a zero-cost interaction.
+  Repeated timing samples are independent measurements. Never retry a slow
+  sample to select a better result.
 - Fixture pages mount the same shell production mounts, so phone controls that
   live in the shell's dock exist in the fixture too.
 - No test waits on the network. The Wiki suite's development server
