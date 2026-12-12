@@ -7,7 +7,6 @@ import {
   type ActiveOperationSpan,
   type CapturedAsyncContext,
   type OperationAttributes,
-  type OperationSpan,
 } from '#monitoring/control-flow';
 import { isExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
@@ -95,29 +94,4 @@ function close(state: { active?: ActiveSpan }): void {
   state.active = undefined;
   active.settle();
   active.frame.release();
-}
-
-/**
- * Opens a span that `end` closes, for work that is not one callback. It is not
- * the active span, so the work's own subrequests are not its children.
- */
-export function startOperationSpan(name: string, attributes?: OperationAttributes): OperationSpan {
-  let span: TraceSpan | undefined;
-  try {
-    span = tracing.startSpan(name);
-    if (attributes !== undefined) span.setAttributes(attributes);
-  } catch {
-    span = undefined;
-  }
-  return {
-    end(failure) {
-      if (span === undefined) return;
-      if (failure !== undefined) recordFailure(span, failure.error);
-      try {
-        span.end();
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Tracing never replaces the operation's own result.
-      } catch {}
-      span = undefined;
-    },
-  };
 }

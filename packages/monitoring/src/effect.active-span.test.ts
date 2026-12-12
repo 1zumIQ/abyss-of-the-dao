@@ -1,5 +1,4 @@
 import { it as effectIt } from '@effect/vitest';
-import * as Cause from 'effect/Cause';
 import * as Data from 'effect/Data';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
@@ -8,8 +7,7 @@ import * as TestClock from 'effect/testing/TestClock';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
-import { liveRunner } from '@daoyuan/effect-kit/run';
-import { effectFailureReport, runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
+import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
 import { readFailureKind, readFailurePhase, readFailureStage } from '@daoyuan/monitoring/failure-phase';
 import { readInvocationFacts, runInvocation } from '@daoyuan/monitoring/invocation';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
@@ -49,7 +47,6 @@ vi.mock('./tracing/vercel', async () => {
         }
       });
     },
-    startOperationSpan: (name: string) => closer(open(name)),
     startActiveOperationSpan(name: string) {
       const span = open(name);
       if (!trace.sampled) return closer(span);
@@ -150,11 +147,8 @@ describe('withFailurePhase in a sampled trace', () => {
       withFailurePhase('registry_read'),
     );
 
-    const exit = await liveRunner.runPromiseExit(phase, { signal: controller.signal });
-
-    const cause = exit._tag === 'Failure' ? exit.cause : Cause.empty;
-    expect(Cause.hasInterrupts(cause)).toBe(true);
-    expect(effectFailureReport(cause)?.primary).toMatchObject({ error: boom, kind: 'defect' });
+    await expect(runServerEffect(phase, { signal: controller.signal })).rejects.toBe(boom);
+    expect(readFailureKind(boom)).toBe('defect');
     if (sampled) expect(span('registry_read')).toMatchObject({ ended: true, failed: true });
   });
 

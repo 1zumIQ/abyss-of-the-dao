@@ -11,7 +11,7 @@ import {
   readFailureErrorChain,
   readFailurePhase,
   readFailureStage,
-  readRuntimeFailureFacts,
+  readRuntimeFailureFlags,
   type FailurePhase,
 } from '@daoyuan/monitoring/failure-phase';
 
@@ -125,12 +125,8 @@ function classifyFailure(chain: readonly object[]): SafeFailureClassification {
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A hostile getter or proxy makes instanceof throw for this cause; it is skipped and the rest of the chain still classifies the failure (unknown when nothing matches), while reporting the proxy would recurse into this classifier.
     } catch {}
   }
-  return Object.freeze({ classification: 'unknown' });
-}
-
-/** Documented runtime flags classify failures that carry no allowlisted code. */
-function classifyRuntimeFailure(error: unknown): SafeFailureClassification {
-  const facts = readRuntimeFailureFacts(error);
+  // Documented runtime flags classify failures that carry no allowlisted code.
+  const facts = readRuntimeFailureFlags(chain);
   const retryable = facts.retryable === undefined ? {} : { retryable: facts.retryable };
   if (facts.errorType === 'AbortError') return Object.freeze({ classification: 'cancelled' });
   if (facts.errorType === 'TimeoutError') return Object.freeze({ classification: 'network_timeout' });
@@ -142,11 +138,9 @@ function classifyRuntimeFailure(error: unknown): SafeFailureClassification {
 /** Add Workshop's allowlisted classification to the shared phase diagnostics. */
 export function readWorkshopFailurePhase(error: unknown): WorkshopFailurePhaseMetadata {
   try {
-    const classified = classifyFailure(readFailureErrorChain(error));
-    const phase = readFailurePhase(error);
     return {
-      ...(classified.classification === 'unknown' ? classifyRuntimeFailure(error) : classified),
-      ...phase,
+      ...classifyFailure(readFailureErrorChain(error)),
+      ...readFailurePhase(error),
     };
   } catch {
     return { classification: 'unknown' };
