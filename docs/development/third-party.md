@@ -32,7 +32,8 @@ host/extension versions when reporting a reproduction.
 ## Worktree initialization
 
 The [standard bootstrap](../../README.md#local-development) clones the public
-SillyTavern and JS-Slash-Runner test fixtures. To prepare every source-inspection
+SillyTavern and JS-Slash-Runner test fixtures. In a cloud session, run
+`pnpm bootstrap:cloud --with-fixtures` when you need them. To prepare every source-inspection
 checkout and attempt the optional private SDKs, run:
 
 ```bash
@@ -52,8 +53,9 @@ subagent's own worktree. Both go through
 `tooling/agent-environment/claude-session-start.sh`, which skips the primary
 checkout and shares one lock and success marker per worktree under
 `<git-dir>/daoyuan-agent-environment/`. A subagent start returns at once when
-that worktree already has `session-start.success`; otherwise it waits for the
-bootstrap before the subagent runs. Other tools that create worktrees run
+that local worktree already has `session-start.success`. A remote subagent also
+checks the [cloud install marker](../operations/cloud-development.md#core-and-optional-toolchains).
+If setup is pending it waits for bootstrap before running. Other tools that create worktrees run
 `pnpm bootstrap` themselves.
 
 Platform worktree support may copy the explicit

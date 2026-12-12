@@ -8,7 +8,7 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/tooling/agent-environment/claude-session-start.sh\"",
-            "timeout": 1200
+            "timeout": 180
           }
         ]
       }
@@ -19,7 +19,7 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/tooling/agent-environment/claude-session-start.sh\"",
-            "timeout": 1200
+            "timeout": 180
           }
         ]
       }

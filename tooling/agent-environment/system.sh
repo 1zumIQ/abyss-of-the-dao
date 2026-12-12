@@ -6,22 +6,15 @@ set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 prefetch=false
-case "${1:-}" in
-  '') ;;
-  --prefetch) prefetch=true ;;
-  *) agent_fail "unknown system setup option: $1" ;;
-esac
+minimal=false
+for option in "$@"; do
+  case "$option" in
+    --prefetch) prefetch=true ;;
+    --minimal) minimal=true ;;
+    *) agent_fail "unknown system setup option: $option" ;;
+  esac
+done
 
-[[ "$(uname -s)" == 'Linux' ]] || agent_fail 'cloud system setup supports Linux only'
-[[ "$(id -u)" == '0' ]] || agent_fail 'cloud system setup must run as root; use bootstrap.sh without --cloud locally'
-agent_require_command apt-get
-
-system_key="$(agent_stage_key system-v1 \
-  "$AGENT_ENV_ROOT/tooling/agent-environment/common.sh" \
-  "$AGENT_ENV_ROOT/tooling/agent-environment/system.sh" \
-  "$AGENT_ENV_ROOT/pnpm-lock.yaml" \
-  "$AGENT_ENV_ROOT/packages/previewer/solver/rust-toolchain.toml")"
-system_marker="$AGENT_ENV_STATE_DIR/system-$system_key"
 prefetch_key="$(agent_stage_key prefetch-v1 \
   "$AGENT_ENV_ROOT/tooling/agent-environment/system.sh" \
   "$AGENT_ENV_ROOT/pnpm-lock.yaml")"
@@ -31,6 +24,26 @@ export CI=true
 export DEBIAN_FRONTEND=noninteractive
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
+if [[ "$minimal" == true ]]; then
+  [[ "$prefetch" == true ]] || agent_fail '--minimal requires --prefetch'
+  if [[ ! -f "$prefetch_marker" ]]; then
+    agent_log 'prewarming locked Node.js and workspace dependencies'
+    agent_pnpm fetch
+    agent_write_marker "prefetch-$prefetch_key" "$prefetch_key"
+  fi
+  exit 0
+fi
+
+[[ "$(uname -s)" == Linux ]] || agent_fail 'full cloud system setup supports Linux only'
+[[ "$EUID" == 0 ]] || agent_fail 'full cloud system setup must run as root'
+agent_require_command apt-get
+
+system_key="$(agent_stage_key system-v1 \
+  "$AGENT_ENV_ROOT/tooling/agent-environment/common.sh" \
+  "$AGENT_ENV_ROOT/tooling/agent-environment/system.sh" \
+  "$AGENT_ENV_ROOT/pnpm-lock.yaml" \
+  "$AGENT_ENV_ROOT/packages/previewer/solver/rust-toolchain.toml")"
+system_marker="$AGENT_ENV_STATE_DIR/system-$system_key"
 rust_pid=''
 prefetch_pid=''
 browser_dependencies_pid=''
