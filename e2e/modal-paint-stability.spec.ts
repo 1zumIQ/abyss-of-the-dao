@@ -315,7 +315,7 @@ async function captureTimedPaintSequence(
   }) => {
     frames.push({
       data: Buffer.from(event.data, 'base64'),
-      timestamp: event.metadata?.timestamp ?? performance.now() / 1_000,
+      timestamp: event.metadata?.timestamp ?? Number.NaN,
     });
     void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
     if (frames.length === 1) resolveStarted();
@@ -328,10 +328,25 @@ async function captureTimedPaintSequence(
   });
   try {
     await started;
-    const actionTimestamp = frames.at(-1)!.timestamp;
+    // CDP timestamps use epoch seconds. Anchor to the actual input, excluding
+    // Playwright's pre-click locator and actionability checks.
+    await page.evaluate(() => {
+      performance.clearMarks('portrait-input');
+      document.addEventListener('pointerdown', (event) => {
+        performance.mark('portrait-input', { startTime: event.timeStamp });
+      }, { once: true, capture: true });
+    });
     await action();
     await waitForSettledPage(page);
-    return { actionTimestamp, frames };
+    const actionTimestamp = await page.evaluate(() => {
+      const [input] = performance.getEntriesByName('portrait-input', 'mark');
+      if (!input) throw new Error('Missing portrait input timestamp');
+      return (performance.timeOrigin + input.startTime) / 1_000;
+    });
+    if (frames.some((frame) => !Number.isFinite(frame.timestamp))) {
+      throw new Error('Missing screencast frame timestamp');
+    }
+    return { actionTimestamp, frames: frames.filter((frame) => frame.timestamp >= actionTimestamp) };
   } finally {
     await session.send('Page.stopScreencast');
     session.off('Page.screencastFrame', onFrame);
@@ -686,10 +701,8 @@ async function measurePresentedPortraitSwitch(
   const stableMs = stableIndex < 0
     ? null
     : (timestamps[stableIndex]! - recording.actionTimestamp) * 1_000;
-  const activeTimestamps = timestamps.filter((timestamp) => (
-    timestamp >= recording.actionTimestamp
-    && (stableMs === null || timestamp <= recording.actionTimestamp + stableMs / 1_000)
-  ));
+  // Include the input-to-first-frame gap even when only one frame was presented.
+  const activeTimestamps = [recording.actionTimestamp, ...timestamps.slice(0, stableIndex < 0 ? undefined : stableIndex + 1)];
   const frameGaps = activeTimestamps
     .slice(1)
     .map((timestamp, index) => (timestamp - activeTimestamps[index]!) * 1_000);
