@@ -72,22 +72,66 @@ const DISCORD_REQUEST_TIMEOUT_MS = 8_000;
 
 const MAX_PROVIDER_BODY_LENGTH = 4_096;
 
+/**
+ * The OAuth 2.0 token endpoint error codes (RFC 6749 section 5.2). Any other
+ * `error` string a rejected response names is `other`, so a report carries a
+ * bounded category and never a provider-chosen value.
+ */
+const DISCORD_OAUTH_ERROR_CATEGORIES = [
+  'invalid_request',
+  'invalid_client',
+  'invalid_grant',
+  'unauthorized_client',
+  'unsupported_grant_type',
+  'invalid_scope',
+] as const;
+type DiscordOAuthErrorCategory = typeof DISCORD_OAUTH_ERROR_CATEGORIES[number] | 'other';
+
+const discordOAuthErrorBodySchema = z.object({ error: z.string() });
+
+/**
+ * The `error` code of a rejected token response, or undefined when the body
+ * is not an OAuth error object. Only the code is read; `error_description`
+ * stays in the body.
+ */
+function readDiscordOAuthErrorCategory(body: string): DiscordOAuthErrorCategory | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  const parsed = discordOAuthErrorBodySchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  return (DISCORD_OAUTH_ERROR_CATEGORIES as readonly string[]).includes(parsed.data.error)
+    ? parsed.data.error as DiscordOAuthErrorCategory
+    : 'other';
+}
+
 /** Keeps the shipped message while recording which provider step rejected the login. */
 export class DiscordProviderError extends Error {
   readonly _tag = 'DiscordProviderError';
   readonly providerStatus?: number;
   /** Body of a rejected response. Accepted responses can carry tokens and are never kept. */
   readonly providerBody?: string;
+  /** The OAuth error code of a rejected token response, bounded to the RFC 6749 codes. */
+  readonly providerError?: DiscordOAuthErrorCategory;
 
   constructor(
     readonly request: DiscordProviderRequest,
     readonly reason: DiscordProviderReason,
-    details: Readonly<{ providerStatus?: number; providerBody?: string; cause?: unknown }> = {},
+    details: Readonly<{
+      providerStatus?: number;
+      providerBody?: string;
+      providerError?: DiscordOAuthErrorCategory;
+      cause?: unknown;
+    }> = {},
   ) {
     super('Discord response failed', details.cause === undefined ? undefined : { cause: details.cause });
     this.name = 'DiscordProviderError';
     if (details.providerStatus !== undefined) this.providerStatus = details.providerStatus;
     if (details.providerBody !== undefined) this.providerBody = details.providerBody;
+    if (details.providerError !== undefined) this.providerError = details.providerError;
   }
 }
 
@@ -133,13 +177,20 @@ export function exchangeWithDiscord<Result>(
 
 async function rejectedResponse(response: Response, request: DiscordProviderRequest): Promise<DiscordProviderError> {
   let providerBody: string | undefined;
+  let providerError: DiscordOAuthErrorCategory | undefined;
   try {
     const body = await response.text();
     providerBody = body.length <= MAX_PROVIDER_BODY_LENGTH ? body : `${body.slice(0, MAX_PROVIDER_BODY_LENGTH)}…`;
+    // Only the token endpoint answers with an OAuth error object.
+    if (request === 'token') providerError = readDiscordOAuthErrorCategory(body);
   } catch {
     providerBody = undefined;
   }
-  return new DiscordProviderError(request, 'status', { providerStatus: response.status, providerBody });
+  return new DiscordProviderError(request, 'status', {
+    providerStatus: response.status,
+    providerBody,
+    ...(providerError === undefined ? {} : { providerError }),
+  });
 }
 
 async function readJson(response: Response, request: DiscordProviderRequest): Promise<unknown> {
