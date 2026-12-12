@@ -1,11 +1,11 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
+import { fullWorkloads, turboArgs, workloadMisses } from '../ci-plan/full.ts';
 import {
   defaultWeight,
   integrityChecks,
   missedTasks,
-  planPrReuse,
   planShards,
   planStages,
   type MissedTask,
@@ -27,30 +27,26 @@ function dryRunTask(taskId: string, overrides: Partial<PlanDryRunTask> = {}): Pl
 }
 
 describe('Check workflow plan', () => {
-  it('reuses only output-free checks certified on the same PR with the current Turbo hash', () => {
-    const ref = 'refs/pull/42/merge';
-    const check = dryRunTask('a#lint', {
-      hash: 'abc123456789abcd',
-      resolvedTaskDefinition: { cache: true, outputs: [] },
+  it('requires both Auth flows and ignores misses outside the workload', () => {
+    const auth = fullWorkloads.find((job) => job.tasks.includes('test:auth-cookie-flow'))!;
+    const cookie = dryRunTask('e2e#test:auth-cookie-flow', { cache: { status: 'HIT' } });
+    const dpop = dryRunTask('e2e#test:auth-dpop-flow');
+    expect(workloadMisses(auth, [cookie, dpop])).toEqual([dpop.taskId]);
+    expect(workloadMisses(auth, [cookie, { ...dpop, cache: cookie.cache }, dryRunTask('wiki#build')])).toEqual([]);
+    expect(() => workloadMisses(auth, [cookie])).toThrow();
+  });
+
+  it('passes one complete set of distinct ordinary Wiki shards to Playwright', () => {
+    const shards = fullWorkloads.filter((job) => job.tasks.includes('test:wiki-apps'));
+    expect(shards.length).toBeGreaterThan(0);
+    const selections = shards.map((job) => {
+      const args = turboArgs(job);
+      const passthrough = args.slice(args.indexOf('--'));
+      expect(passthrough[0]).toBe('--');
+      expect(passthrough).toEqual(expect.arrayContaining(['--no-deps', '--grep-invert', '@performance-budget']));
+      return passthrough.find((arg) => arg.startsWith('--shard='));
     });
-    const changed = { ...check, taskId: 'b#lint' };
-    const first = planPrReuse([
-      check, changed,
-      { ...check, taskId: 'a#build', resolvedTaskDefinition: { cache: true, outputs: ['dist/**'] } },
-      { ...check, taskId: 'b#test', resolvedTaskDefinition: { cache: false, outputs: [] } },
-      { ...check, taskId: 'a#test', cache: { status: 'HIT' } },
-      { ...check, taskId: 'c#build', dependents: ['a#test'] },
-    ], ref, undefined);
-    const saved: unknown = JSON.parse(first.candidate);
-    expect(saved).toEqual({ ref, passed: { 'a#lint': check.hash, 'b#lint': check.hash } });
-    const ready = [
-      { ...changed, hash: 'deadbeef12345678' }, { ...check, taskId: 'a#test:resolver-wasm' }, check,
-    ];
-    expect(planPrReuse(ready, ref, saved).reused).toEqual(new Set(['a#lint']));
-    expect(planPrReuse([check], ref, saved)).toEqual({ reused: new Set(['a#lint']), candidate: '' });
-    expect(planPrReuse(ready, 'refs/pull/43/merge', saved).reused.size).toBe(0);
-    expect(planPrReuse(ready, 'refs/heads/dev-cf', saved)).toEqual({ reused: new Set(), candidate: '' });
-    expect(planPrReuse(ready, ref, { ref, passed: [] }).reused.size).toBe(0);
+    expect(selections.sort()).toEqual(shards.map((_, index) => `--shard=${index + 1}/${shards.length}`).sort());
   });
 
   it.each([

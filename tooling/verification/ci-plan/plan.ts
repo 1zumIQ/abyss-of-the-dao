@@ -1,10 +1,7 @@
-import { z } from 'zod';
-
 /**
  * The Check workflow's plan: which `pnpm check` tasks miss the Turbo cache,
- * and how to split them over Jog jobs of two cores each. A job
- * runs the tasks it is given, so the split decides only how long the check
- * takes, never what it checks: every missed task is in exactly one shard.
+ * and how to split them over Jog runners. Every missed task belongs to
+ * exactly one shard, regardless of the timing estimates.
  */
 
 /** Ready PRs verify generated outputs when their sources or build inputs change. */
@@ -29,8 +26,6 @@ export type PlanDryRunTask = Readonly<{
   dependencies: readonly string[];
   dependents: readonly string[];
   cache: Readonly<{ status: string }>;
-  hash?: string;
-  resolvedTaskDefinition?: { cache: boolean; outputs: readonly string[] };
 }>;
 
 export type MissedTask = Readonly<{ taskId: string; stage: PlanStage; weight: number }>;
@@ -48,36 +43,9 @@ export type PlanLimits = Readonly<{
  * Weights estimate task seconds. Reserve time for the plan and both installs.
  * Cap fanout even when a branch starts without remote entries.
  */
-export const checkPlanLimits: PlanLimits = { targetWeight: 150, maxShards: 12 };
+export const checkPlanLimits: PlanLimits = { targetWeight: 300, maxShards: 6 };
 
 const scriptless = '<NONEXISTENT>';
-
-const taskHash = z.string().regex(/^[0-9a-f]{16}$/u);
-const prResults = z.strictObject({
-  ref: z.string().regex(/^refs\/pull\/\d+\/merge$/u),
-  passed: z.record(z.string(), taskHash),
-});
-
-/** The result job may publish this candidate only after every selected shard passed. */
-export function planPrReuse(tasks: readonly PlanDryRunTask[], ref: string | undefined, previous: unknown) {
-  const reused = new Set<string>();
-  if (!ref || !prResults.shape.ref.safeParse(ref).success) return { reused, candidate: '' };
-  const saved = prResults.safeParse(previous);
-  const passed: Record<string, string> = {};
-  for (const task of tasks) {
-    // A hash certifies a successful check only. Never substitute it for files
-    // consumed by a downstream task, or certify a Turbo HEAD lookup as a run.
-    if (task.dependents.length || task.command === scriptless || task.cache.status === 'HIT'
-      || !task.resolvedTaskDefinition?.cache || task.resolvedTaskDefinition.outputs?.length !== 0
-      || !task.hash || !taskHash.safeParse(task.hash).success) continue;
-    passed[task.taskId] = task.hash;
-    if (saved.success && saved.data.ref === ref && saved.data.passed[task.taskId] === task.hash) {
-      reused.add(task.taskId);
-    }
-  }
-  const candidate = Object.keys(passed).length > reused.size ? JSON.stringify({ ref, passed }) : '';
-  return { reused, candidate };
-}
 
 /** The weight of a task no measurement names: the median of those measured. */
 export function defaultWeight(weights: Readonly<Record<string, number>>): number {

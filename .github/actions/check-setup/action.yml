@@ -3,6 +3,28 @@ description: Install pinned Node.js, pnpm and dependencies using the cached pnpm
 runs:
   using: composite
   steps:
+    - name: Sample runner counters
+      shell: bash
+      continue-on-error: true
+      run: bash "$GITHUB_ACTION_PATH/resources.sh" start
+
+    # The Worker restricts uploads to the PR in GitHub's signed merge ref.
+    # An unavailable exchange leaves the read-only Turbo configuration intact.
+    - name: Authorize PR-scoped Turbo uploads
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && env.TURBO_TOKEN && env.TURBO_REMOTE_CACHE_SIGNATURE_KEY
+      shell: bash
+      run: |
+        if oidc=$(curl -fsS --max-time 10 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=daoyuan-turbo-cache" | jq -er '.value') &&
+           token=$(curl -fsS --max-time 10 -X POST -H "Authorization: Bearer $oidc" \
+              -H "X-Turbo-Reader: $TURBO_TOKEN" "${TURBO_API%/}/v8/ci/pr-token" | jq -er '.token | select(type == "string" and test("^[A-Za-z0-9._-]+$"))'); then
+          echo "::add-mask::$token"
+          echo "TURBO_TOKEN=$token" >> "$GITHUB_ENV"
+          echo 'TURBO_CACHE=local:rw,remote:rw' >> "$GITHUB_ENV"
+        else
+          echo '::warning::PR cache unavailable. Continuing with read-only Turbo access.'
+        fi
+
     # Versions come from packageManager and devEngines.runtime in package.json.
     - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3.0.0
       with:
