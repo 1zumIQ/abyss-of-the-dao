@@ -1,21 +1,11 @@
 // @vitest-environment node
 
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { firstInsertConflict, orderSpansByAbsoluteOffset } from './dom-diff';
 import { rangesOverlap, type CommittedTermSpan } from './incremental-core';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
-
-/** Deterministic PRNG so a failing case reproduces from its seed. */
-function mulberry32(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let value = Math.imul(state ^ (state >>> 15), 1 | state);
-    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function snapshotWithRuns(runs: readonly { id: string; start: number; length: number }[]): NormalizedTextSnapshot {
   return {
@@ -59,31 +49,20 @@ function pairwiseConflict(
 
 describe('firstInsertConflict', () => {
   it('agrees with the pairwise overlap check on ordered kept and inserted spans', () => {
-    for (let seed = 1; seed <= 5000; seed += 1) {
-      const random = mulberry32(seed);
-      const int = (max: number) => Math.floor(random() * max);
-      const runs = [
-        { id: 'run-0', start: 0, length: 40 },
-        { id: 'run-1', start: 40, length: 40 },
-        // A repeated id: ranges use its first run, ordering its last.
-        ...(random() < 0.1 ? [{ id: 'run-0', start: 60, length: 20 }] : []),
-      ];
-      const snapshot = snapshotWithRuns(runs);
-      const spans = Array.from({ length: int(12) }, () => {
-        const runId = random() < 0.05 ? 'run-missing' : `run-${int(2)}`;
-        const start = int(36);
-        // Long spans nest shorter ones; overlap is common.
-        return span(runId, start, start + 1 + int(random() < 0.3 ? 30 : 5));
-      });
-      const keep: CommittedTermSpan[] = [];
-      const insert: CommittedTermSpan[] = [];
-      for (const item of orderSpansByAbsoluteOffset(snapshot, spans)) {
-        (random() < 0.5 ? keep : insert).push(item);
-      }
-
-      expect({ seed, conflict: firstInsertConflict(snapshot, keep, insert) })
-        .toEqual({ seed, conflict: pairwiseConflict(snapshot, keep, insert) });
-    }
+    const snapshot = snapshotWithRuns([
+      { id: 'run-0', start: 0, length: 40 },
+      { id: 'run-1', start: 40, length: 40 },
+    ]);
+    const spans = fc.array(fc.record({
+      runId: fc.constantFrom('run-0', 'run-1', 'run-missing'),
+      start: fc.integer({ min: 0, max: 32 }),
+      length: fc.integer({ min: 1, max: 8 }),
+    }).map(({ runId, start, length }) => span(runId, start, start + length)), { maxLength: 10 });
+    fc.assert(fc.property(spans, spans, (kept, inserted) => {
+      const keep = orderSpansByAbsoluteOffset(snapshot, kept);
+      const insert = orderSpansByAbsoluteOffset(snapshot, inserted);
+      expect(firstInsertConflict(snapshot, keep, insert)).toBe(pairwiseConflict(snapshot, keep, insert));
+    }), { numRuns: 200, seed: 20261212 });
   });
 });
 

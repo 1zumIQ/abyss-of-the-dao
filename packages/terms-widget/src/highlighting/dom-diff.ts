@@ -95,7 +95,7 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
 
   const keep: KeptTermSpan[] = [];
   const usedTerms = new Set<Element>();
-  const usedSpanIndexes = new Set<number>();
+  const insert: CommittedTermSpan[] = [];
   // Live terms of this widget by the attributes and text a span must carry, in document order.
   const liveTermsByIdentity = new Map<string, Element[]>();
   for (const term of liveTerms) {
@@ -116,8 +116,7 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
   }
 
   // Greedy match: for each desired span, find the earliest unused live term that owns it.
-  for (let spanIndex = 0; spanIndex < desired.length; spanIndex += 1) {
-    const span = desired[spanIndex];
+  for (const span of desired) {
     let matched: Element | undefined;
     const sameIdentity = liveTermsByIdentity.get(
       termIdentityKey(span.recordId, spanCandidateIdsAttribute(span), span.text),
@@ -134,15 +133,15 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
     if (matched) {
       keep.push({ span, term: matched });
       usedTerms.add(matched);
-      usedSpanIndexes.add(spanIndex);
+    } else {
+      insert.push(span);
     }
   }
 
   const remove = liveTerms.filter((term) => !usedTerms.has(term));
-  const insert = desired.filter((_, index) => !usedSpanIndexes.has(index));
 
   // No reusable terms: full unwrap+reapply is equally cheap and simpler.
-  if (keep.length === 0 && remove.length === liveTerms.length && insert.length === desired.length) {
+  if (keep.length === 0) {
     return {
       mode: 'full',
       reason: 'no-reusable-live-terms',
@@ -161,7 +160,7 @@ export function planHighlightDiff(options: PlanHighlightDiffOptions): HighlightD
   }
 
   // Kept ranges must not overlap insert ranges (ambiguous ownership / double-wrap risk).
-  if (insert.length > 0 && keep.length > 0) {
+  if (insert.length > 0) {
     const conflict = firstInsertConflict(options.snapshot, keep.map((item) => item.span), insert);
     if (conflict) {
       return { mode: 'full', reason: conflict, desiredSpans: desired };
@@ -181,14 +180,12 @@ export function orderSpansByAbsoluteOffset(
   snapshot: NormalizedTextSnapshot,
   spans: readonly CommittedTermSpan[],
 ): CommittedTermSpan[] {
-  const runStarts = new Map(snapshot.matchableRuns.map((run) => [run.id, run.start]));
+  const runs = snapshotRuns(snapshot);
   return [...spans].sort((left, right) => {
-    const leftStart = (runStarts.get(left.runId) ?? 0) + left.start;
-    const rightStart = (runStarts.get(right.runId) ?? 0) + right.start;
-    if (leftStart !== rightStart) {
-      return leftStart - rightStart;
-    }
-    return (runStarts.get(left.runId) ?? 0) + left.end - ((runStarts.get(right.runId) ?? 0) + right.end);
+    const leftOffset = runs.get(left.runId)?.start ?? 0;
+    const rightOffset = runs.get(right.runId)?.start ?? 0;
+    return (leftOffset + left.start) - (rightOffset + right.start)
+      || (leftOffset + left.end) - (rightOffset + right.end);
   });
 }
 
@@ -212,22 +209,11 @@ export function firstInsertConflict(
       keepRanges.push(range);
     }
   }
-  // Order holds unless runs share an id; then each insert checks every kept range.
-  let ordered = keepRanges.every((range, index) => index === 0 || keepRanges[index - 1].start <= range.start);
-  let previousStart = Number.NEGATIVE_INFINITY;
   let nextKept = 0;
   for (const span of insert) {
     const range = absoluteSpanRange(snapshot, span);
     if (!range) {
       return 'insert-range-unmapped';
-    }
-    ordered &&= previousStart <= range.start;
-    previousStart = range.start;
-    if (!ordered) {
-      if (keepRanges.some((kept) => rangesOverlap(kept.start, kept.end, range.start, range.end))) {
-        return 'keep-insert-overlap';
-      }
-      continue;
     }
     while (nextKept < keepRanges.length && keepRanges[nextKept].end <= range.start) {
       nextKept += 1;
@@ -264,21 +250,15 @@ function termIdentityKey(recordId: string | null, candidateIds: string | null, t
   return JSON.stringify([recordId, candidateIds, text]);
 }
 
-/** Each snapshot's first run of every id; snapshots never change once extracted. */
 const runsByIdOfSnapshot = new WeakMap<NormalizedTextSnapshot, Map<string, MatchableTextRun>>();
 
-function snapshotRun(snapshot: NormalizedTextSnapshot, runId: string): MatchableTextRun | undefined {
-  let runsById = runsByIdOfSnapshot.get(snapshot);
-  if (!runsById) {
-    runsById = new Map();
-    for (const run of snapshot.matchableRuns) {
-      if (!runsById.has(run.id)) {
-        runsById.set(run.id, run);
-      }
-    }
-    runsByIdOfSnapshot.set(snapshot, runsById);
+function snapshotRuns(snapshot: NormalizedTextSnapshot): ReadonlyMap<string, MatchableTextRun> {
+  let runs = runsByIdOfSnapshot.get(snapshot);
+  if (!runs) {
+    runs = new Map(snapshot.matchableRuns.map((run) => [run.id, run]));
+    runsByIdOfSnapshot.set(snapshot, runs);
   }
-  return runsById.get(runId);
+  return runs;
 }
 
 function termOwnsSpanText(
@@ -286,7 +266,7 @@ function termOwnsSpanText(
   span: CommittedTermSpan,
   term: Element,
 ): boolean {
-  const run = snapshotRun(snapshot, span.runId);
+  const run = snapshotRuns(snapshot).get(span.runId);
   if (!run) {
     return false;
   }
@@ -313,7 +293,7 @@ function absoluteSpanRange(
   snapshot: NormalizedTextSnapshot,
   span: CommittedTermSpan,
 ): { start: number; end: number } | undefined {
-  const run = snapshotRun(snapshot, span.runId);
+  const run = snapshotRuns(snapshot).get(span.runId);
   if (!run) {
     return undefined;
   }

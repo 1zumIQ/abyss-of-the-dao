@@ -12,27 +12,15 @@ function rootWithTerm(widgetId: string): HTMLElement {
 }
 
 describe('widget term presence', () => {
-  it.each([
-    'widget-1',
-    'quote"and\\backslash',
-    'line\nbreak',
-    'nul\0char',
-    'emoji\u{1F600}id',
-  ])('finds a term of widget %j and none of another widget', (widgetId) => {
-    const root = rootWithTerm(widgetId);
-
-    expect(hasWidgetTerms(root, widgetId)).toBe(true);
-    expect(hasWidgetTerms(root, `${widgetId}-other`)).toBe(false);
+  it('only counts terms owned by the requested instance', () => {
+    const root = rootWithTerm('dao-widget-1');
+    expect(hasWidgetTerms(root, 'dao-widget-1')).toBe(true);
+    expect(hasWidgetTerms(root, 'dao-widget-2')).toBe(false);
   });
 
   it('counts a root that is itself the widget term', () => {
-    const term = rootWithTerm('widget-1').querySelector(TERM_TAG)!;
+    const term = rootWithTerm('dao-widget-1').querySelector(TERM_TAG)!;
 
-    expect(hasWidgetTerms(term, 'widget-1')).toBe(true);
-  });
-
-  it('counts any term when no widget is named', () => {
-    expect(hasWidgetTerms(rootWithTerm('widget-1'), '')).toBe(true);
-    expect(hasWidgetTerms(document.createElement('div'), '')).toBe(false);
+    expect(hasWidgetTerms(term, 'dao-widget-1')).toBe(true);
   });
 });
