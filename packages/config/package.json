@@ -12,6 +12,7 @@
     "./testing/install-synchronous-animation-frame": "./testing/install-synchronous-animation-frame.ts",
     "./testing/intersection-observer": "./testing/setup/intersection-observer.ts",
     "./testing/next-navigation": "./testing/next-navigation.ts",
+    "./testing/playwright": "./testing/playwright.ts",
     "./testing/server-only": "./testing/server-only.ts",
     "./testing/vitest-budget": "./testing/vitest-budget.ts",
     "./testing/vitest-config": "./testing/vitest-config.ts",

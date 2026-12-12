@@ -1,13 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
+import { fixtureDefaults } from '@daoyuan/config/testing/playwright';
 
 /** Absolute frame and long-task budgets, measured on an otherwise idle browser. */
 const performanceBudget = /@performance-budget/u;
 
 export default defineConfig({
-  // Full CI retries functional failures once.
-  retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
-  // Spec files build their static fixtures through one compiler for the run.
-  globalSetup: '@daoyuan/config/testing/browser-fixture',
+  ...fixtureDefaults,
   testDir: './e2e',
   outputDir: '/tmp/daoyuan-registry-playwright-results',
   timeout: 30_000,

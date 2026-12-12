@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { defineConfig, devices, type Project } from '@playwright/test';
+import { retries } from './packages/config/testing/playwright';
 import {
   CATALOG_ASSET_ORIGIN_READY_PATH,
   catalogAssetOrigin,
@@ -76,8 +77,7 @@ const environmentTags = new RegExp(environmentSuites.map(({ tag }) => tag).join(
 const performanceBudget = /@performance-budget/u;
 
 export default defineConfig({
-  // Full CI retries a failed test once and reports it as flaky.
-  retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
+  retries,
   testDir: './e2e',
   testIgnore: [
     ...(wikiProvider ? [] : ['**/auth/wiki-runtime.spec.ts']),

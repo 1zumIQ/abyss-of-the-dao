@@ -9,7 +9,7 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
     },
@@ -18,7 +18,7 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
     },
@@ -37,6 +37,7 @@
         "turbo.json",
         "tsconfig.json",
         "auth/cookie-flow.playwright.config.ts",
+        "$TURBO_ROOT$/packages/config/testing/playwright.ts",
         "auth/cookie-flow.acceptance.ts",
         "fixtures/cookie-auth-server.ts",
         "fixtures/cookie-auth-browser.ts",
@@ -63,6 +64,7 @@
         "turbo.json",
         "tsconfig.json",
         "auth/dpop.playwright.config.ts",
+        "$TURBO_ROOT$/packages/config/testing/playwright.ts",
         "auth/embedded-consumer.acceptance.ts",
         "auth/http-host-consumer.acceptance.ts",
         "auth/workshop-login.acceptance.ts",
@@ -95,6 +97,7 @@
         "turbo.json",
         "tsconfig.json",
         "workshop-runtime.playwright.config.ts",
+        "$TURBO_ROOT$/packages/config/testing/playwright.ts",
         "cross-zone/workshop-runtime-upgrade.acceptance.ts",
         "cross-zone/workshop-tavern-viewport.acceptance.ts",
         "cross-zone/workshop-tavern-connection.acceptance.ts",
@@ -118,7 +121,7 @@
         "fixtures/**",
         "android/modal-display-analysis.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/tsconfig.json"
@@ -195,7 +198,7 @@
         "!$TURBO_ROOT$/apps/workshop/tooling/testing/http/**/*.test.*",
         "$TURBO_ROOT$/patches/**",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/playwright.config.ts",
