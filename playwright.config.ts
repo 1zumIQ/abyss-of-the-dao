@@ -10,12 +10,14 @@ const reuseExistingServer = !ownServers && !process.env.CI;
 const externalBaseUrl = ownServers ? undefined : process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
 const wikiProvider = ownServers ? undefined : process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
+const localWorkshop = ownServers && process.env.DAOYUAN_E2E_LOCAL_WORKSHOP === 'true';
 // By default every zone, from the development launcher `pnpm dev` runs. The
 // suite starts it directly, so its Turbo task keys on the zones and the
 // launcher, not on the operations CLI around it.
 const webServerCommand = wikiProvider === 'cloudflare'
   ? 'pnpm --filter @daoyuan/wiki dev:cloudflare'
-  : 'node --import tsx tooling/dev/run-development.ts';
+  : 'node --import tsx tooling/dev/run-development.ts'
+    + (localWorkshop ? ' --zone=wiki --zone=scripts --zone=check-ip --zone=notifications' : '');
 
 /**
  * Suites whose evidence the development servers cannot give. Each runs only in
@@ -63,7 +65,7 @@ const environmentTags = new RegExp(environmentSuites.map(({ tag }) => tag).join(
 const performanceBudget = /@performance-budget/u;
 
 export default defineConfig({
-  // The pre-push gate retries a failed test once and reports it as flaky.
+  // Full CI retries a failed test once and reports it as flaky.
   retries: process.env.DAOYUAN_BROWSER_RETRIES === '1' ? 1 : 0,
   testDir: './e2e',
   testIgnore: [
@@ -88,6 +90,11 @@ export default defineConfig({
   webServer: !startsServers
     ? undefined
     : [
+        ...(localWorkshop ? [{
+          command: 'pnpm --filter @daoyuan/workshop exec tsx tooling/testing/browser-fixtures/cloudflare-preview/run-preview.ts --wiki',
+          wait: { stdout: /Cloudflare public HTTP semantics verified/u },
+          timeout: 300_000,
+        }] : []),
         {
           // Catalog images come from this fixture, never the production CDN,
           // so no test waits on the network. Starts before the Wiki projects

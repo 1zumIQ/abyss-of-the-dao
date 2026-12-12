@@ -62,6 +62,9 @@ export default async function prewarmDevelopmentRoutes(): Promise<void> {
             console.warn(`[playwright] could not prewarm ${route}: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
             continue;
           }
+          // In the isolated CI fixture weekly rankings have no backing store.
+          // Polling continues after load, so waiting for idle stalls every route.
+          if (process.env.DAOYUAN_E2E_LOCAL_WORKSHOP === 'true') continue;
           // Client modules load after the document, and a dependency the server
           // optimizes on first sight reloads the page once more. A page that
           // keeps polling never goes idle; its modules have loaded by then.
