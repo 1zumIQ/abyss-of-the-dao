@@ -9,13 +9,14 @@ output cache does not support this Vinext project.
 
 Wiki and Workshop Workers Builds use the same cache service. The `dev-cf`
 Preview builds share a namespace and signature key with trusted CI. Production
-uses its own namespace and credentials. [CI cache access](./ci.md#remote-cache) uses the same service. No artifact promotion service or branch-specific cache is needed.
+uses its own namespace and credentials. [CI cache access](./ci.md#remote-cache) uses the same service. PR jobs cannot publish into the shared team.
 
 | Build path | Namespace | Access |
 | --- | --- | --- |
 | Wiki/Workshop `dev-cf` | `daoyuan-ci` | Read/write, CI team signing key |
 | Wiki/Workshop `main-cf` | `daoyuan-workers-production` | Read/write, Production signing key |
-| GitHub Actions | `daoyuan-ci` | Write on trusted pushes and merge groups, read on pull requests |
+| GitHub Actions | `daoyuan-ci` | Write on trusted pushes, daily warmups and merge groups, read on pull requests |
+| Verified PR jobs | `daoyuan-ci-pr-N` | Private uploads and fallback reads for this PR only |
 | Local and cloud agent Turbo tasks | `daoyuan-ci` | Read only with explicit configuration |
 | Check IP and Notification Worker | None | No remote-cache credentials provisioned |
 
@@ -23,7 +24,7 @@ All existing Wiki/Workshop build triggers receive `TURBO_API`, `TURBO_TEAM`,
 `WORKERS_BUILD_CACHE_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`. The endpoint
 is `https://turbo-cache.example.com`. The Worker retains its original `TURBO_TOKEN`
 for Production. Preview triggers keep the writer and signing key in encrypted build variables. The [authorization patch](../../tooling/turbo-cache/README.md)
-adds two dedicated CI secrets and limits them to the shared CI team.
+limits the reader and writer to the shared team. A separate Worker secret signs short-lived PR credentials.
 
 The shared `@daoyuan/workers-builds/cache` entrypoint enables remote access only
 with `WORKERS_CI=1` and all four cache variables. Each App's build entrypoint

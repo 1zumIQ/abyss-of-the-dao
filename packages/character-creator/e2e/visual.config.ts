@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 
 const input = process.env.OPENING_CREATOR_VISUAL_URL;
@@ -11,7 +11,7 @@ export default defineConfig({
   testDir: '.',
   testMatch: 'visual.spec.ts',
   fullyParallel: false,
-  workers: 4,
+  workers: Math.min(4, availableParallelism()),
   timeout: 60_000,
   expect: { timeout: 10_000 },
   outputDir,

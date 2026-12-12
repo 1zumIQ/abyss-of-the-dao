@@ -48,6 +48,11 @@ export const wikiFortune = catalog({
   noMatchingFortunes: 'No matching fortunes',
 });
 
+/** apps/wiki/src/app/[locale]/(route-modal)/changelog/_components/messages.ts */
+export const wikiChangelog = catalog({
+  loreArtworkChanges: 'Lore and artwork changes',
+});
+
 /** apps/wiki/src/features/modal/messages.ts */
 export const wikiModal = catalog({
   returnToPreviousItem: 'Back',

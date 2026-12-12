@@ -1,25 +1,26 @@
 # Continuous integration
 
-[Check](../../.github/workflows/check.yml) and
-[Verify Merge](../../.github/workflows/verify-merge.yml) target `dev-cf`.
-Review **Fast verification** and, on ready changes, **Full verification**.
-The planning job alone can succeed while a shard fails.
+[Check](../../.github/workflows/check.yml) plans Fast and Full together for
+`dev-cf`. Before merging, review **Fast verification** and **Full verification**
+on the latest proposed merge. A successful plan alone cannot certify a shard.
+This personal repository accepts merge groups but cannot enforce a native queue.
 
 | Event | Coverage |
 | --- | --- |
-| Draft PR | Static checks, affected unit suites and repository checks. The solver waits for review unless full verification is requested. |
-| Ready PR | Cached static and test tasks, relevant DB lineage and generated WASM checks, parallel builds and browser suites. Marking a PR ready reruns the checks. |
-| PR with the `run-full-e2e` label | Run the full matrix, DB and WASM even on drafts. |
-| Push to `dev-cf` | Check the integrated revision and populate the shared cache. |
-| Merge group | Check and full verification, including unconditional DB, WASM and production dependency audit. |
-| Manual | Dispatch Check for the fast path or Verify Merge for full verification. Manual runs use read-only cache access. |
+| Draft PR | Static checks, affected unit suites and repository checks. |
+| Ready PR | All Fast checks including the solver, relevant DB lineage and WASM checks, builds and browser suites. |
+| `run-full-e2e` label | Request both tiers including DB and WASM on a draft or ready PR. |
+| Push to `dev-cf` | Check the integrated revision and populate shared Fast results. |
+| Daily at 08:17 UTC | Warm Full results on the integrated default branch without running browsers on every merge. |
+| Merge group | Both tiers, unconditional DB, WASM and production dependency audit. |
+| Manual | Fast by default. Select `full` for both tiers or `force` to ignore Turbo hits. Manual access is read-only. |
 
-Draft and Ready are the two verification tiers for this personal private
-repository. Marking a PR ready tests GitHub's proposed merge. New commits
-rerun both tiers until the PR returns to draft. Before merging, check that
-both aggregate jobs passed on the latest proposed merge. This review policy
-replaces a native queue and cannot prevent a direct merge. The workflows
-also accept `merge_group` for compatibility.
+Keep an agent's PR in draft while iterating. Use the full label for early
+browser feedback. Ready waits for active checks on that PR to finish, then
+asks Turbo about the current merge, including changes to its base. New commits
+supersede stale work on the same PR. A title, description or unrelated label
+change leaves active checks alone. An edit that retargets the PR to `dev-cf`
+must run verification. Different PRs can run concurrently.
 
 [Repository audits](../../.github/workflows/audit-nightly.yml) reports dependency,
 duplication and unused-code results in the PR summary. The daily 08:23 UTC
@@ -42,18 +43,29 @@ job that waits three minutes, inspect [account status](https://usejog.com/accoun
 repository access and size limits. JOG-101 or JOG-102 requires account credit.
 Confirm execution with the job API's `runner_name` beginning with `jog-`.
 
-The existing `pnpm check` job asks Turbo for uncached tasks and runs one
-shard itself or assigns up to twelve `pnpm check (shard N)` jobs. Update
-the [weights](../../tooling/verification/ci-plan/weights.json) with
-`pnpm check:ci weights` after a representative run. Wiki tests use a local
-signed Workshop fixture in CI. Four `jog-4vcpu` shards cover ordinary mobile tests.
-The local zones and Chromium exhausted 8 GB on a two-core runner.
-The existing Wiki performance job checks the interaction, captured pixels
-and sample validity of three cases on a local Preview bundle. Reproduce with
-`pnpm test:perf:wiki`. The ordinary Registry suite checks reordering and
-scrolling. Machine speed does not determine either result.
+The planning job asks Turbo for misses before allocating runners or installing
+browsers. Small changes run on that job unless doing so would block Full.
+Larger changes use up to six four-core Fast shards. Refresh the
+[weights](../../tooling/verification/ci-plan/weights.json) with
+`pnpm check:ci weights` after a representative run. Each shard divides its
+cores among active Turbo tasks. Oxlint threads and concurrent TypeScript
+projects use that share via `DAOYUAN_STATIC_WORKERS`. Four cores allow two
+two-worker Vitest pools or one four-worker suite. Runtime probes stay serial.
+The generated WASM comparison against Git accompanies the solver on one runner
+and still runs when the artifact is restored.
 
-Use `pnpm verify:local` for the complete local release gate.
+The [Full workloads](../../tooling/verification/ci-plan/full.ts) run at most
+six jobs concurrently. Only builds and tests that depend on dataset history
+fetch the full Git history in this matrix. Two four-core Wiki shards use three
+workers each, leaving capacity for the local zones and signed Workshop fixture. Those zones and
+Chromium previously exhausted 8 GB on a two-core runner. Each shard's arguments
+are part of its Turbo hash. Capabilities runs two browser suites concurrently.
+The focused Navigation cases already run in Capabilities and Workshop composition.
+
+Wiki cache acceptance and the three interaction and pixel checks depend on
+one local Preview compilation. They run serially on a two-core runner. Reproduce the interaction
+checks with `pnpm test:perf:wiki`. Only the separate benchmark measures speed
+targets. Use `pnpm verify:local` for the complete local release gate.
 
 ## Browser benchmarks
 
@@ -91,26 +103,27 @@ The [cache Worker](../../tooling/turbo-cache/README.md) serves signed Turbo
 artifacts from the existing private R2 bucket for seven days. The pnpm store
 and Cargo use separate Actions caches.
 
-Only pull requests restore a small index of previously successful Check
-tasks before planning. The [GitHub merge ref](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache),
-versioned key, platform, PR number and stored ref keep the index private to
-one PR. After all selected checks succeed, Fast verification publishes one
-immutable entry per changed plan. It contains only task IDs and exact Turbo
-hashes of cacheable checks without outputs. No archives of Turbo files, logs
-or credentials are published. Changed hashes run again. Turbo resolves build
-dependencies. Missing or invalid entries yield no PR hits.
+Turbo owns all task hashes, successful results and build outputs. The planner
+uses `--dry=json` for both tiers. Its summary lists scheduled tasks and Full
+workloads. A job starts if any requested task misses, including either Auth
+flow. Turbo restores required files on that runner. Failed tasks cannot
+publish success and earlier successful siblings can be reused. A pnpm store
+hit only avoids dependency downloads.
 
-The planner summary separates Turbo hits from PR reuse and the tasks still
-scheduled. A single shard runs inside the planner. Zero misses start no
-shards. Shard logs count execution-time Turbo hits, including dependencies.
-A pnpm store hit only avoids downloading dependencies. Pushes, merge groups,
-manual runs and Workers Builds never consume PR results.
+Roll out the [Worker authorization patch](../../tooling/turbo-cache/README.md#pull-requests)
+and its Worker-only `TURBO_PR_SIGNING_KEY` before switching workflows.
+An eligible PR exchanges its GitHub Actions identity and reader credential
+for a short-lived token on each runner. The Worker checks the shared team
+first and restricts private writes and fallback reads to the signed PR ref.
+No other PR, trusted job or Workers Build reads those results. A failed
+exchange warns and falls back to shared reads. Without secrets, jobs use
+local Turbo only. No PR result index is saved in Actions.
 
 | Client | Access to `daoyuan-ci` |
 | --- | --- |
-| Trusted `dev-cf` pushes and merge groups | `TURBO_RW_TOKEN` in the `turbo-cache-write` GitHub environment, restricted to `dev-cf` and `gh-readonly-queue/dev-cf/*` |
+| Trusted `dev-cf` pushes, daily runs and merge groups | `TURBO_RW_TOKEN` in the `turbo-cache-write` GitHub environment, restricted to `dev-cf` and `gh-readonly-queue/dev-cf/*` |
 | Wiki and Workshop Preview Builds | Read/write with the CI team signing key and the writer in encrypted trigger variables |
-| PR and manual jobs | Repository `TURBO_RO_TOKEN` only |
+| PR and manual jobs | Repository `TURBO_RO_TOKEN` for the shared team. Only a verified PR can also write to its private namespace. |
 | Workstations and Claude/Codex Cloud | Read-only token from the platform's private runtime configuration |
 
 Set repository variables `TURBO_API=https://turbo-cache.example.com`
@@ -159,5 +172,19 @@ Hook and setup timings used isolated local macOS checkouts. Repeat
 on published cloud images. Older GitHub runner samples include a
 [12m 51s PR shard](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48252679446/job/148127548356)
 and a [14m 14s push shard](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48257275481/job/148142752996).
-Compare standard four and eight CPU runners on the same cold inputs before
-changing a size. Keep timings and actual runner names in the rollout issue.
+The [labelled draft](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48935576873)
+and [Ready transition](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48938803657)
+on merge `35dca39b4` both launched 17 Full workloads. The latter took 552 s
+to the aggregate result and used 4,444 runner seconds. At the
+[Jog standard rates](https://usejog.com/docs/pricing/) the Full estimate is
+$0.12964 before credits. This is one transition, not a typical PR baseline.
+
+For [the 50% goals](https://github.com/1zumIQ/abyss-of-the-dao/issues/1072),
+compare the same workloads and cache states. Record creation to the final
+required result, time queued, actual runner names, setup and execution,
+first-attempt failures, retries and cancellations. The job summaries include
+CPU, memory, I/O and OOM counters where available. Sum each job's seconds
+times its runner rate, including superseded attempts. Compare per-update
+and per-merged-change totals including trusted warmups, and verify actual
+charges separately. Separate cold starts, Ready transitions, targeted and
+documentation updates. Do not compare a cold Full run with a warm docs edit.

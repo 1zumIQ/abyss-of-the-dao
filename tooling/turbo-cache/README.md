@@ -2,24 +2,41 @@
 
 The [Workers Builds cache](../../docs/operations/workers-build-cache.md)
 and CI share the `daoyuan-turbo-cache` Worker and its private R2 bucket.
-[The patch](./ci-access.patch) changes only the upstream auth middleware
-and adds its regression tests. Keep the existing Worker name, storage binding,
-seven-day retention, dashboard and daily cleanup schedule.
+[The patch](./ci-access.patch) scopes access to the upstream Turbo v8 API.
+Keep the existing Worker name, storage binding, seven-day retention,
+dashboard and daily cleanup schedule.
 
 | Worker binding | Allowed access |
 | --- | --- |
 | `TURBO_TOKEN` | Legacy Workers Builds namespaces and maintenance. Cannot read or write CI artifacts. |
 | `TURBO_RW_TOKEN` | Trusted CI and Preview Builds read and upload tagged artifacts in `daoyuan-ci` only. |
 | `TURBO_RO_TOKEN` | Read artifacts and metadata in `daoyuan-ci` only. |
+| `TURBO_PR_SIGNING_KEY` | Worker-only secret for issuing short-lived PR credentials. Generate at least 32 random bytes. |
 
 Use independent credentials. CI requests supply exactly one team selector,
-normally `slug=daoyuan-ci`. Both CI roles can use Turbo's read-only batch
+normally `slug=daoyuan-ci`. All CI roles can use Turbo's read-only batch
 metadata query during planning. The Worker discards their analytics events.
-Neither role can invoke bucket cleanup. Turbo clients verify artifact
+Only the legacy role can invoke bucket cleanup. Turbo clients verify artifact
 signatures using a key shared with Preview. Set Preview's `TURBO_TEAM` to
 `daoyuan-ci` and configure its `WORKERS_BUILD_CACHE_TOKEN` and
 `TURBO_REMOTE_CACHE_SIGNATURE_KEY` for that team. Keep Production's signing
 key and access token out of CI, workstations and cloud sessions.
+
+## Pull requests
+
+Same-repository jobs send `POST /v8/ci/pr-token` with a
+[GitHub Actions identity](https://docs.github.com/en/actions/reference/security/oidc)
+as the bearer token and `TURBO_RO_TOKEN` in `X-Turbo-Reader`. The Worker verifies
+GitHub's signature, expiry, audience `daoyuan-turbo-cache`, repository name
+and ID, `pull_request` event, `dev-cf` base and `refs/pull/N/merge` ref.
+The response contains a 40-minute `token` for Turbo. Keep the Worker signing
+key separate from the artifact signature key and all runner secrets.
+
+The client keeps `slug=daoyuan-ci`. The Worker derives `daoyuan-ci-pr-N` from
+the verified token and directs uploads there. Batch queries, HEAD and GET
+check the shared team first and consult that PR only for missing hashes.
+No client can select a PR team by name. A new commit changes only the hashes
+that Turbo invalidates. Trusted jobs and other PRs cannot consume those writes.
 
 ## Rebuild and verify
 
@@ -40,14 +57,18 @@ pnpm --filter @daoyuan/wiki exec wrangler deploy --dry-run --keep-vars \
   --config "$UPSTREAM/apps/api/.output/server/wrangler.json"
 ```
 
-Use the generated config for an authorized deployment. Preserve existing
-dashboard variables with `--keep-vars`, including the legacy credential.
-Provision the two CI bindings as Worker secrets. Confirm signed restoration
-from a fresh cache, denied read-only uploads, isolation from the legacy
-namespaces and unchanged Production access before enabling CI consumers.
+For rollout, preserve existing credentials and dashboard variables with
+`--keep-vars`. Provision `TURBO_PR_SIGNING_KEY` on the Worker and deploy
+the generated config with authorization. Until the exchange succeeds,
+PR jobs warn and retain shared read-only access. Verify an unchanged labelled
+draft and Ready run from separate runner caches. Confirm another PR and
+a trusted push miss the PR-only hash, and a trusted upload takes precedence.
+Rotating the PR key invalidates outstanding PR tokens without removing any
+artifacts or changing the other clients' access.
 
 ## Wire lineages
 
 | Boundary | Producer and reader | Storage and compatibility |
 | --- | --- | --- |
 | Turbo v8 artifacts | Turbo clients and upstream API 5.1.0 | Opaque bytes and upstream metadata at `<team>/<hash>` in R2 expire after seven days. CI adds a team and an authorization policy. Existing bytes and format stay unchanged. |
+| PR token exchange v1 | Cache Worker and CI jobs | The uncached response contains one opaque `token` string. Only the Worker reads the signed merge ref. Tokens expire in 40 minutes. |

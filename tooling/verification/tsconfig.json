@@ -23,6 +23,7 @@
     "vitest.config.ts",
     "check-affected.ts",
     "vitest-workers.ts",
+    "run-parallel.ts",
     "typed-rule-parser.d.mts",
     "../../e2e/module-boundaries.ts",
     "../../apps/*/module-boundaries.ts",
