@@ -66,7 +66,15 @@ function createHarness(appOrigin = workshopOrigin) {
   }
   /** Resolves once the regional probe has settled and the client has created its document. */
   async function frameReady() {
-    await vi.waitFor(() => { currentFrame(); }, { interval: 1 });
+    if (container.querySelector('iframe')) return;
+    await new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (!container.querySelector('iframe')) return;
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(container, { childList: true });
+    });
   }
   /** Resolves once the client has sent its `count`th load request. */
   async function loadSent(count: number) {
@@ -395,13 +403,13 @@ describe('Opening directory client', () => {
     vi.stubGlobal('fetch', marker);
     const harness = createHarness(mainOrigin);
     const loading = harness.client.load();
-    await vi.waitFor(() => expect(marker).toHaveBeenCalledOnce(), { interval: 1 });
+    expect(marker).toHaveBeenCalledOnce();
+    const signal = marker.mock.calls[0]![1]!.signal!;
     harness.timers.advance(DEFAULT_REGIONAL_PROBE_TIMEOUT_MS - 1);
+    expect(signal.aborted).toBe(false);
     expect(harness.container.querySelector('iframe')).toBeNull();
     harness.timers.advance(1);
-    // Well before the real-time deadline the probe would otherwise keep.
-    await vi.waitFor(() => harness.iframe, { interval: 1, timeout: DEFAULT_REGIONAL_PROBE_TIMEOUT_MS / 4 });
-    expect(marker.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+    expect(signal.aborted).toBe(true);
     await harness.ready();
     harness.result(directory());
     await expect(loading).resolves.toEqual(directory());
@@ -421,7 +429,7 @@ describe('Opening directory client', () => {
     vi.stubGlobal('fetch', vi.fn(async () => markerResponse('available')));
     const next = createHarness(mainOrigin);
     void next.client.load().catch(() => undefined);
-    await vi.waitFor(() => next.iframe, { interval: 1 });
+    await next.frameReady();
     expect(harness.container.querySelector('iframe')).toBeNull();
   });
 

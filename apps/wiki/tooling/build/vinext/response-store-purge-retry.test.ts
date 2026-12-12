@@ -40,7 +40,7 @@ function stateOf(namespace) {
     state = {
       faults: {
         r2WritesFail: false, r2FailingKeys: [], purge: 'accept', invalidate: 'accept', edgeAcceptsLeft: 0,
-        edgeDelayMs: 10, onEdgeRequest: undefined, loseTagPurgeAnswer: false, regenerateHeaders: {},
+        tagPurgeGate: undefined, loseTagPurgeAnswer: false, regenerateHeaders: {},
       },
       edgeRequests: [],
       /** Each path's cached copy and the lowercase tags it carries. */
@@ -68,20 +68,21 @@ const storeOf = (namespace, purgeBatchWindow) => exports.ResponseStoreBinding({ 
 const keyHashOf = async (path) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(path)))]
   .map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
-/** Accepts or refuses when sent, evicting at once, and answers after a delay so requests overlap. */
-function edgeUpdate({ faults, edgeRequests, edgeCopies }, operation, { tags }) {
+/** Evict on acceptance, even when the test holds the acknowledgement. */
+async function edgeUpdate({ faults, edgeRequests, edgeCopies }, operation, { tags }) {
   const accepted = faults.edgeAcceptsLeft > 0 ? (faults.edgeAcceptsLeft -= 1, true) : faults[operation] === 'accept';
   edgeRequests.push({ operation, tags, accepted });
   if (accepted) {
     const purged = new Set(tags.map((tag) => tag.toLowerCase()));
     for (const [path, copyTags] of edgeCopies) if (copyTags.some((tag) => purged.has(tag))) edgeCopies.delete(path);
   }
-  faults.onEdgeRequest?.();
-  return new Promise((resolve) => {
-    setTimeout(() => resolve(accepted
-      ? { success: true, errors: [] }
-      : { success: false, errors: [{ code: 1134, message: 'rate limited' }] }), faults.edgeDelayMs);
-  });
+  if (faults.tagPurgeGate) {
+    faults.tagPurgeGate.sent.resolve();
+    await faults.tagPurgeGate.requeued.promise;
+  }
+  return accepted
+    ? { success: true, errors: [] }
+    : { success: false, errors: [{ code: 1134, message: 'rate limited' }] };
 }
 
 export class CacheMetadata extends entrypoints.CacheMetadata {
@@ -102,6 +103,14 @@ export class CacheMetadata extends entrypoints.CacheMetadata {
   /** The binding the shard sends its edge purges through, which the shard's namespace names. */
   getR2TombstoneEdgePurger() {
     return this.ctx.exports.ResponseStoreBinding({ props: { versionId: shardNamespace(this.ctx) } });
+  }
+
+  // Settlement waits behind the in-flight purge. Release it only once the
+  // second purge has actually reserved the refilled revision on this shard.
+  async purgeMatching(options, ...args) {
+    const reservation = await super.purgeMatching(options, ...args);
+    if (options.pathPrefixes) stateOf(shardNamespace(this.ctx)).faults.tagPurgeGate?.requeued.resolve();
+    return reservation;
   }
 
   /** Records a migration as code this patch was not ported to would. */
@@ -252,18 +261,19 @@ export default {
         return Response.json(await Promise.all(input.scopes.map((scope) => store.purge(scope).catch(rejected))));
       // While the tag purge's edge request is in flight, stores \`path\` again, reads it, and purges it by path.
       case 'POST /purge-requeued-in-flight': {
-        let sent;
-        const inFlight = new Promise((resolve) => { sent = resolve; });
-        faults.edgeDelayMs = 300;
-        faults.onEdgeRequest = sent;
+        const gate = { sent: Promise.withResolvers(), requeued: Promise.withResolvers() };
+        faults.tagPurgeGate = gate;
         const tagPurge = store.purge({ tags: input.tags }).catch(rejected);
-        await inFlight;
-        faults.onEdgeRequest = undefined;
-        faults.edgeDelayMs = 10;
-        await put(store, namespace, { path: input.path, tag: input.tag, body: 'refilled' });
-        await read(store, input.path);
-        const pathPurge = store.purge({ pathPrefixes: [input.path] }).catch(rejected);
-        return Response.json(await Promise.all([tagPurge, pathPurge]));
+        try {
+          await gate.sent.promise;
+          await put(store, namespace, { path: input.path, tag: input.tag, body: 'refilled' });
+          await read(store, input.path);
+          const pathPurge = store.purge({ pathPrefixes: [input.path] }).catch(rejected);
+          return Response.json(await Promise.all([tagPurge, pathPurge]));
+        } finally {
+          gate.requeued.resolve();
+          faults.tagPurgeGate = undefined;
+        }
       }
       case 'POST /invalidate':
         return Response.json(await store.invalidate({ tags: input.tags, expire: input.expire }).catch(rejected));
