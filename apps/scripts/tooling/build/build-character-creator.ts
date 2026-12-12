@@ -186,7 +186,15 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   const built = await build({
     configFile: false, envDir: false, root: scriptsRoot, publicDir: false, logLevel: 'warn',
     plugins: [openingDataPlugin(), vue()], resolve: { alias: { '@': path.join(scriptsRoot, 'src') } },
-    define: { __DAOYUAN_WORKSHOP_ORIGIN__: JSON.stringify(workshopOrigin), __DAOYUAN_CHARACTER_CREATOR_BUILD_ID__: JSON.stringify(BUILD_ID_PLACEHOLDER), 'process.env.NODE_ENV': '"production"', __VUE_OPTIONS_API__: 'true', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false' },
+    define: {
+      __DAOYUAN_REGIONAL_APP_ORIGIN__: JSON.stringify(workshopOrigin),
+      __DAOYUAN_WORKSHOP_ORIGIN__: JSON.stringify(workshopOrigin),
+      __DAOYUAN_CHARACTER_CREATOR_BUILD_ID__: JSON.stringify(BUILD_ID_PLACEHOLDER),
+      'process.env.NODE_ENV': '"production"',
+      __VUE_OPTIONS_API__: 'true',
+      __VUE_PROD_DEVTOOLS__: 'false',
+      __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
+    },
     build: {
       write: false, emptyOutDir: false, copyPublicDir: false, target: 'es2022', minify: true,
       cssCodeSplit: false, sourcemap: false,

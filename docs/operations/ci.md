@@ -202,9 +202,10 @@ local Turbo only.
 | PR and manual jobs | Repository `TURBO_RO_TOKEN` for the shared team. Only a verified PR can also write to its private namespace. |
 | Workstations and Claude/Codex Cloud | Read-only token from the platform's private runtime configuration |
 
-Set repository variables `TURBO_API=https://turbo-cache.example.com`
-and `TURBO_TEAM=daoyuan-ci`. Set `TURBO_REMOTE_CACHE_SIGNATURE_KEY` as a
-secret for this team. Never reuse Production credentials. Read access covers
+Set the repository variable `TURBO_TEAM=daoyuan-ci`. Store the cache service
+origin in the `TURBO_API` Actions secret so GitHub masks it in logs. Store
+`TURBO_REMOTE_CACHE_SIGNATURE_KEY` as a secret for this team. Never reuse Production
+credentials. Read access covers
 all artifacts in a team, including any cached logs and source maps. Keep
 secrets out of task outputs. Turbo's signing key authenticates downloads.
 Only the Worker grants upload permission.

@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort } from '@daoyuan/config/development-ports';
+import { setPreviewRouteHost } from '@daoyuan/workers-builds/wrangler-source';
 import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
@@ -322,6 +323,9 @@ export default defineConfig(({ command }) => ({
     cloudflare({
       config: (config) => {
         const developmentConfigPath = process.env[WORKSHOP_DEVELOPMENT_CONFIG_PATH_VARIABLE];
+        if (command === 'build' && config.vars?.DAOYUAN_ENVIRONMENT === 'preview' && process.env.PUBLIC_SITE_ORIGIN) {
+          setPreviewRouteHost(config.routes, process.env.PUBLIC_SITE_ORIGIN);
+        }
         return {
           // Wrangler resolves local secrets relative to userConfigPath. Vite
           // still watches the checked-in config through configPath.

@@ -77,6 +77,10 @@ export function defineDaoyuanVitestConfig(
     },
     test: {
       globals: false,
+      env: {
+        DAOYUAN_PREVIEW_ORIGIN: 'https://preview.example.com',
+        DAOYUAN_PREVIEW_SCRIPTS_ORIGIN: 'https://preview.scripts.example.com',
+      },
       clearMocks: true,
       // Every test pool shares the machine with the others during the root
       // check, so a test that is fast alone can exceed Vitest's 5 s default.

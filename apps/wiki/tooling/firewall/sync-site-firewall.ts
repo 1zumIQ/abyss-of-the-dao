@@ -1,3 +1,4 @@
+import { previewOrigin } from '@daoyuan/cli/target';
 import {
   CLOUDFLARE_WAF_PHASES,
   createCloudflareWafPlanner,
@@ -22,7 +23,7 @@ const configurations = wireStringSet(locales.flatMap((locale) => withTrailingSla
 const geoRedirect: CloudflareWafDesiredRule = {
   ref: 'daoyuan_wiki_site_geo_redirect',
   description: 'Redirect CN visitors of the Production main domain to the status page',
-  expression: '(http.host in {"daoyuan.mayuworld.com" "preview.example.com"} and ip.geoip.country eq "CN"'
+  expression: `(http.host in {"daoyuan.mayuworld.com" "${new URL(previewOrigin()).hostname}"} and ip.geoip.country eq "CN"`
     + ` and not (http.request.uri.path in ${machinePaths})`
     + ` and not (http.request.uri.path in ${configurations} and http.request.uri.args["tavernSurface"][0] eq "1"))`,
   action: 'redirect',

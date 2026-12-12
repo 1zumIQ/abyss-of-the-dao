@@ -40,6 +40,7 @@
     "issues": { "enabled": true }
   },
   "env": {
+    // Preview builds replace the example host with the configured origin.
     "preview": {
       "name": "daoyuan-notifications-preview",
       "routes": [

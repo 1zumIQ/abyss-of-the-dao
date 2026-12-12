@@ -202,7 +202,7 @@ Default local ports are Wiki 3000, Workshop 3001, Scripts 3002, Check IP 3003, N
 
 | Environment | Wiki origin | Workshop entry |
 | --- | --- | --- |
-| Preview | `https://preview.example.com` | same origin `/workshop` |
+| Preview | `DAOYUAN_PREVIEW_ORIGIN` | same origin `/workshop` |
 | Production | `https://daoyuan.mayuworld.com` | same origin `/workshop` |
 
 Wrangler environment routes are authoritative. Workshop-specific paths dispatch to its Worker, without app-source imports or application proxy. Browser `workshopOrigin`/`appOrigin` uses the main origin without `/workshop`. Creator production builds use `--workshop-origin https://daoyuan.mayuworld.com`; the bridge is `/workshop/embed/opening-presets`. Earlier Workshop/Scripts subdomains are historical upstream topology, not current browser-entry addresses. Scripts CDN independently uses `https://cdn.daoyuan.mayuworld.com`.

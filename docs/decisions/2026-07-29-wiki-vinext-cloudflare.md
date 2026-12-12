@@ -4,7 +4,7 @@
 >
 > Amendment: The no-Git-deployment decision in section 16 and manual UUID promotion as the sole release entry in section 17 are superseded by [Workers Builds/GitHub](./2026-08-01-cloudflare-workers-builds-github.md). Other runtime/data/route/provider boundaries remain.
 >
-> Domain completion (2026-08-06): Preview/Production public origins are `https://preview.example.com` and `https://daoyuan.mayuworld.com`; intermediate `cf.` domains were removed.
+> Domain completion (2026-08-06): Preview and Production use separate public origins. The intermediate `cf.` domains were removed.
 >
 > Amendment: The Vercel line is gone; `DAOYUAN_WIKI_PLATFORM_PROVIDER` accepts only `cloudflare`. Native KV, Durable Object and R2 state now exists; the [Wiki runtime](../architecture/wiki-cloudflare-runtime.md) owns it.
 >
@@ -84,7 +84,7 @@ The graph places Neon/Drizzle/database configuration only in Workshop. Wiki adds
 
 ### 12. Custom Domains and configured origins
 
-Final Preview/Production domains are `preview.example.com`/`daoyuan.mayuworld.com`, bound to independent `daoyuan-wiki-preview` (`env.preview`) and `daoyuan-wiki` (top-level) Workers. They are not traffic splits and keep separate domains/bindings/vars/history.
+The configured Preview origin and `daoyuan.mayuworld.com` are bound to independent `daoyuan-wiki-preview` (`env.preview`) and `daoyuan-wiki` (top-level) Workers. They are not traffic splits and keep separate domains/bindings/vars/history.
 
 Zod-decode canonical/CDN/assets/deployment origins in composition; require bare absolute HTTPS with no credentials/path/query/fragment and reject missing/invalid/cross-environment values. Pass public values from that schema or validated build variables. Never infer from host/Vercel vars/default domain. Environment configuration covers Daoyuan deployment origins only; audited fixed third-party OAuth/protocol endpoints remain constants, and synthetic `.invalid`/`.example` parsing bases retain no-network semantics.
 

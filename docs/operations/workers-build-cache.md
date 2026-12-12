@@ -21,8 +21,8 @@ uses its own namespace and credentials. [CI cache access](./ci.md#remote-cache) 
 | Check IP and Notification Worker | None | No remote-cache credentials provisioned |
 
 All existing Wiki/Workshop build triggers receive `TURBO_API`, `TURBO_TEAM`,
-`WORKERS_BUILD_CACHE_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`. The endpoint
-is `https://turbo-cache.example.com`. The Worker retains its original `TURBO_TOKEN`
+`WORKERS_BUILD_CACHE_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`. Set the cache origin
+privately on each trigger. The Worker retains its original `TURBO_TOKEN`
 for Production. Preview triggers keep the writer and signing key in encrypted build variables. The [authorization patch](../../tooling/turbo-cache/README.md)
 limits the reader and writer to the shared team. A separate Worker secret signs short-lived PR credentials.
 
