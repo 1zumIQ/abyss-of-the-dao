@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { onlySelectsStandaloneFixtures } from '../../../e2e/fixtures/standalone-selection';
+import { selectedWikiSuite, wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 
 describe('standalone browser selection', () => {
   let testDirectory: string;
@@ -59,5 +60,27 @@ describe('standalone browser selection', () => {
     mkdirSync(join(testDirectory, 'nested'));
     writeFileSync(join(testDirectory, file), '');
     expect(onlySelectsStandaloneFixtures(['test', 'changelog-virtualization.spec.ts'], testDirectory)).toBe(false);
+  });
+});
+
+describe('Wiki suite selection', () => {
+  it('runs every spec against every zone unless a suite is named', () => {
+    expect(selectedWikiSuite(undefined)).toBeUndefined();
+    expect(selectedWikiSuite('')).toBeUndefined();
+  });
+
+  it('rejects an unknown suite instead of running nothing', () => {
+    expect(() => selectedWikiSuite('apps')).toThrow(/fixtures, pages, cross-zone/u);
+    expect(() => selectedWikiSuite('toString')).toThrow(/DAOYUAN_E2E_SUITE/u);
+  });
+
+  it('starts no zone for the specs that own their fixtures', () => {
+    expect(selectedWikiSuite('fixtures')).toBe(wikiSuites.fixtures);
+    expect(wikiSuites.fixtures.zones).toEqual([]);
+  });
+
+  it('places each spec in one suite only', () => {
+    const specs = Object.values(wikiSuites).flatMap((suite): readonly string[] => suite.specs);
+    expect(new Set(specs).size).toBe(specs.length);
   });
 });

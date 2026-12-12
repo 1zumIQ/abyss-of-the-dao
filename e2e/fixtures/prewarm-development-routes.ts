@@ -2,6 +2,8 @@ import { performance } from 'node:perf_hooks';
 
 import { chromium, devices } from '@playwright/test';
 
+import { selectedWikiSuite, type DevelopmentZone } from './wiki-suites';
+
 const origin = 'http://127.0.0.1:3000';
 const character = encodeURIComponent('林若悠');
 const noMatch = 'q=zz-no-matching-entry-zz';
@@ -13,8 +15,8 @@ const termEmbedPath = `/workshop/embed/packages/${encodeURIComponent(`mod:pub_v1
  * and each version's search index, on its first request; these are the ones
  * whose first compile otherwise lands inside some test's own budget.
  */
-const routes: readonly (readonly string[])[] = [
-  [
+const routes: Readonly<Partial<Record<DevelopmentZone, readonly string[]>>> = {
+  wiki: [
     '/v52',
     `/embed/v52/characters/${character}`,
     `/v51?q=${character}`,
@@ -28,13 +30,13 @@ const routes: readonly (readonly string[])[] = [
     `/v55/fortunes?${noMatch}`,
     '/changelog',
   ],
-  [
+  workshop: [
     '/workshop',
     '/workshop/configurations?tavernSurface=1',
     `/workshop/embed/access-gate/unauthenticated?${new URLSearchParams({ returnTo: termEmbedPath })}`,
   ],
-  ['/scripts/fixture.html?no-auto=1'],
-];
+  scripts: ['/scripts/fixture.html?no-auto=1'],
+};
 
 /**
  * Playwright global setup for the development servers. They report ready
@@ -48,9 +50,14 @@ const routes: readonly (readonly string[])[] = [
  */
 export default async function prewarmDevelopmentRoutes(): Promise<void> {
   const started = performance.now();
+  // A Wiki suite warms only the zones it starts.
+  const zones = selectedWikiSuite(process.env.DAOYUAN_E2E_SUITE)?.zones;
+  const selected = Object.entries(routes)
+    .filter(([zone]) => !zones || (zones as readonly string[]).includes(zone))
+    .map(([, zoneRoutes]) => zoneRoutes);
   const browser = await chromium.launch();
   try {
-    await Promise.all(routes.map(async (zoneRoutes) => {
+    await Promise.all(selected.map(async (zoneRoutes) => {
       const context = await browser.newContext({ ...devices['Pixel 5'], viewport: { width: 390, height: 844 } });
       const page = await context.newPage();
       try {
@@ -77,6 +84,6 @@ export default async function prewarmDevelopmentRoutes(): Promise<void> {
   } finally {
     await browser.close();
   }
-  const count = routes.reduce((total, zoneRoutes) => total + zoneRoutes.length, 0);
+  const count = selected.reduce((total, zoneRoutes) => total + zoneRoutes.length, 0);
   console.log(`[playwright] compiled ${count} development routes before the workers started (${((performance.now() - started) / 1000).toFixed(1)} s)`);
 }

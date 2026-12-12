@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { planCache, type TurboTask } from '../ci-plan/cache.ts';
 import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from '../ci-plan/full.ts';
+import { wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 import {
   defaultWeight,
   integrityChecks,
@@ -35,13 +36,13 @@ describe('Check workflow plan', () => {
     expect(selectedWorkloads(new Set(['@daoyuan/verification#test:repo-docs']))).toEqual([]);
   });
 
-  it('limits shared jobs to affected targets and preserves both Wiki shards and the Preview build', () => {
+  it('limits shared jobs to affected targets and keeps the Preview build', () => {
     const affected = new Set([
-      '@daoyuan/ui#test:e2e', '@daoyuan/e2e#test:wiki-apps', '@daoyuan/wiki#test:built-cache',
+      '@daoyuan/ui#test:e2e', '@daoyuan/e2e#test:wiki-pages', '@daoyuan/wiki#test:built-cache',
     ]);
     const jobs = fullRunners(selectedWorkloads(affected));
     expect(jobs.flatMap((job) => job.tasks).sort()).toEqual([
-      '@daoyuan/ui#test:e2e', 'test:built-cache', 'test:wiki-apps', 'test:wiki-apps',
+      '@daoyuan/ui#test:e2e', 'test:built-cache', 'test:wiki-pages',
     ]);
     expect(jobs.find((job) => job.preview)?.tasks).toEqual(['test:built-cache']);
   });
@@ -69,7 +70,7 @@ describe('Check workflow plan', () => {
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: '0123456789abcdef0123456789abcdef',
     };
     const task: TurboTask = {
-      ...dryRunTask('e2e#test:wiki-apps'), hash: '7e80fc666fd1a47e',
+      ...dryRunTask('e2e#test:wiki-pages'), hash: '7e80fc666fd1a47e',
       resolvedTaskDefinition: { cache: true }, cache: { status: 'HIT', source: 'REMOTE' },
     };
     const misses = async (response: Response, target = task) => missedTasks(
@@ -89,7 +90,7 @@ describe('Check workflow plan', () => {
       PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-120-1', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(32),
     };
     const wiki: TurboTask = {
-      ...dryRunTask('e2e#test:wiki-apps'), hash: '7e80fc666fd1a47e', resolvedTaskDefinition: { cache: true },
+      ...dryRunTask('e2e#test:wiki-pages'), hash: '7e80fc666fd1a47e', resolvedTaskDefinition: { cache: true },
     };
     const draft = planCache(env);
     await draft.verifyHits([wiki]);
@@ -143,17 +144,18 @@ describe('Check workflow plan', () => {
     expect(shardDepth({ static: [], test: [...test, '@daoyuan/database#db:verify-rebaseline'] })).toBe(0);
   });
 
-  it('passes one complete set of distinct ordinary Wiki shards to Playwright', () => {
-    const shards = fullWorkloads.filter((job) => job.tasks.includes('test:wiki-apps'));
-    expect(shards.length).toBeGreaterThan(0);
-    const selections = shards.map((job) => {
+  it('runs each Wiki suite as its own job with the ordinary Playwright selection', () => {
+    const jobs = fullWorkloads.filter((job) => job.tasks.some((task) => /^test:wiki-(?!interactions$)/u.test(task)));
+    expect(jobs.flatMap((job) => job.tasks).sort()).toEqual(Object.keys(wikiSuites).map((suite) => `test:wiki-${suite}`).sort());
+    for (const job of jobs) {
+      expect(job.tasks, job.name).toHaveLength(1);
       const args = turboArgs(job);
       const passthrough = args.slice(args.indexOf('--'));
       expect(passthrough[0]).toBe('--');
       expect(passthrough).toEqual(expect.arrayContaining(['--no-deps', '--grep-invert', '@performance-budget']));
-      return passthrough.find((arg) => arg.startsWith('--shard='));
-    });
-    expect(selections.sort()).toEqual(shards.map((_, index) => `--shard=${index + 1}/${shards.length}`).sort());
+      // A shard would split one suite's hash; each suite already has its own.
+      expect(passthrough.filter((arg) => arg.startsWith('--shard')), job.name).toEqual([]);
+    }
   });
 
   it.each([

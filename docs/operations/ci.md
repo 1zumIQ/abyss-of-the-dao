@@ -77,10 +77,17 @@ job. An isolated smoke test never installs a browser.
 
 Check installs Chromium's headless shell and the requested WebKit builds
 with their system libraries. Builds and tests that use dataset history keep
-full checkouts. Two four-core Wiki shards use three workers each, leaving
-capacity for the local zones and signed Workshop fixture. Those zones and
-Chromium previously exhausted 8 GB on a two-core runner. Each shard's arguments
-are part of its Turbo hash. Capabilities runs two browser suites concurrently.
+full checkouts. The Wiki suite runs as three tasks, each with its own job and
+cache key. [`wiki-suites.ts`](../../e2e/fixtures/wiki-suites.ts) assigns every
+spec by the servers it opens, and Verification's `test:repo-tasks` fails on a
+spec it leaves out. Wiki fixtures starts no zone and runs two workers on a
+two-core runner. Wiki pages starts only the Wiki, and Wiki cross-zone adds
+Scripts and the signed Workshop fixture. Both use three workers on four cores,
+leaving capacity for those zones. Those zones and Chromium previously exhausted
+8 GB on a two-core runner. Each task hashes its own specs, the sources it loads
+and the zones it starts, so a Workshop server change replays Wiki pages and
+fixtures. Each job's arguments are part of its Turbo hash. Capabilities runs
+two browser suites concurrently.
 The focused Navigation cases already run in Capabilities and Workshop composition.
 
 Wiki cache acceptance and the three interaction and pixel checks depend on
@@ -154,7 +161,7 @@ can enter the signed results index. An unaffected workload is excluded from
 the cache hit count. A docs-only PR can pass Full with zero matrix jobs even
 on a cold cache. Full and integrity tasks hash the runner distribution,
 architecture, Node and pnpm versions through `DAOYUAN_CI_TOOLCHAIN`. Suites
-that honor the retry setting hash it too. Each Wiki shard passes its own
+that honor the retry setting hash it too. Each Wiki suite passes its own
 arguments to planning and execution. A partial hit schedules only missing
 targets, such as one Auth flow. Turbo still restores or rebuilds dependencies
 on the consuming runner. The WASM Git comparison and dependency audit run

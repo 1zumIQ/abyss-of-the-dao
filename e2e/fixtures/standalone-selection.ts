@@ -2,17 +2,11 @@ import { readdirSync } from 'node:fs';
 import { basename, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { wikiSuites } from './wiki-suites';
+
 // These specs only use setContent or servers owned by their own fixtures.
 // Mixed suites such as modal-layout-parity still need the application server.
-const standaloneSpecs = new Set([
-  'changelog-virtualization.spec.ts',
-  'fortune-category-contrast.spec.ts',
-  'mobile-controls.spec.ts',
-  'mobile-filters.spec.ts',
-  'modal-portrait-index-rail.spec.ts',
-  'wiki-detail-long-values.spec.ts',
-  'wiki-modal-overlays.spec.ts',
-]);
+const standaloneSpecs = new Set<string>(wikiSuites.fixtures.specs);
 
 export function onlySelectsStandaloneFixtures(arguments_: string[], testDirectory: string): boolean {
   // Playwright treats tokens after -- as custom arguments, not file filters.
