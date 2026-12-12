@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { getBeijingPeriods } from '@daoyuan/applause/domain';
+import { applauseWeeklyResponseCodec } from '@daoyuan/applause/protocol';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import {
   boundDpopAttemptCodec,
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -62,6 +65,17 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
   });
   await page.route(`**${TERM_BUNDLE_PATH}`, async (route) => {
     await route.fulfill({ body: termBundle, contentType: 'text/javascript; charset=utf-8' });
+  });
+  // A missing rankings store starts a write cooldown before the embedded
+  // character can request sign-in. Keep the real cookie round trip below.
+  await page.route('**/api/v1/characters/applause/rankings/weekly', (route) => {
+    const now = new Date();
+    return route.fulfill({ json: applauseWeeklyResponseCodec.encode({
+      asOf: now.toISOString(),
+      timezone: 'Asia/Shanghai',
+      periods: { week: getBeijingPeriods(now).week },
+      characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 0 })),
+    }) });
   });
   await page.route('**/api/auth/session', async (route) => {
     await route.fulfill({
