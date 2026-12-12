@@ -1,5 +1,6 @@
-import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
+import { env, stdout } from 'node:process';
 
-// Prints the root test gate's Vitest worker cap for package scripts, which
-// export it before Turbo starts the suites. Node runs this file directly.
-process.stdout.write(gateVitestMaxWorkers());
+// Turbo dry runs supply an explicit cap before workspace packages are linked.
+// Only a real test run without an override needs the shared worker budget.
+stdout.write(env.VITEST_MAX_WORKERS
+  || (await import('@daoyuan/config/testing/vitest-budget')).gateVitestMaxWorkers());

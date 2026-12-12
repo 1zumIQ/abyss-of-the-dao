@@ -5,13 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { changedPathsSince } from '../change-surface/git.ts';
-import { fullWorkloads, turboArgs, workloadMisses } from './full.ts';
+import { fullParallelism, fullRunners, fullWorkloads, turboArgs, workloadMisses } from './full.ts';
 import {
   checkPlanLimits,
   integrityChecks,
   missedTasks,
   planShards,
   planStages,
+  shardDepth,
   type PlanDryRunTask,
   type PlanStage,
   type Shard,
@@ -76,7 +77,7 @@ function timings(tasks: readonly TimedDryRunTask[]): Record<string, number> {
 const needsSolver = (shard: Shard | undefined) => shard?.test.some((taskId) => taskId.endsWith(solverTask)) ?? false;
 
 async function planFull() {
-  const include = [];
+  const selected = [];
   const summary = [];
   // One batch metadata request for all jobs with ordinary inputs. Preview
   // and each Playwright shard need their own environment or arguments.
@@ -89,13 +90,12 @@ async function planFull() {
       job.preview ? { ...process.env, CLOUDFLARE_ENV: 'preview' } : process.env);
     const misses = workloadMisses(job, tasks);
     summary.push(`- ${job.name} — ${misses.length ? misses.join(', ') : 'Turbo hit'}`);
-    if (misses.length) {
-      include.push({
-        name: job.name, runner: job.runner ?? 'jog', browsers: job.browsers,
-        preview: job.preview, depth: job.history ? 0 : 1, args: args.join(' '),
-      });
-    }
+    if (misses.length) selected.push(job);
   }
+  const include = fullRunners(selected).map((job) => ({
+    name: job.name, runner: job.runner ?? 'jog', browsers: job.browsers,
+    preview: job.preview, depth: job.history ? 0 : 1, args: turboArgs(job).join(' '),
+  }));
   return { include, summary, wasmCached };
 }
 
@@ -113,8 +113,8 @@ async function plan(): Promise<number> {
   ]);
   const missed = runs.flatMap(({ stage, tasks }) => missedTasks(stage, tasks, weights));
   const shards = planShards(missed, checkPlanLimits);
-  // Avoid holding up browser jobs behind a single long test shard.
-  const fanout = shards.length > 1 || (shards.length === 1 && verify.include.length > 0);
+  // Inline only when no Full job is waiting and the shallow plan checkout suffices.
+  const fanout = shards.length > 1 || (shards.length === 1 && (verify.include.length > 0 || shardDepth(shards[0]) === 0));
   // Keep the uncached Git comparison with the Cargo test, even when
   // Turbo restores the generated WASM. A warm plan needs no extra runner.
   const verificationShard = checks.wasm ? Math.max(0, shards.findIndex(needsSolver)) : -1;
@@ -127,11 +127,13 @@ async function plan(): Promise<number> {
   output({
     verify: JSON.stringify({ include: verify.include }),
     workloads: String(verify.include.length),
+    parallelism: String(fullParallelism),
     ...(!fanout && shardInputs(shards[0], 0)),
     fanout: String(fanout),
     matrix: JSON.stringify({
       include: (fanout ? shards : []).map((shard, index) => ({
         shard: index + 1,
+        depth: shardDepth(shard),
         ...shardInputs(shard, index),
       })),
     }),

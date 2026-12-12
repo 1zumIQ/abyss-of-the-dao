@@ -7,6 +7,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 cloud=false
 ci=false
+plan=false
 rust=false
 browsers=false
 fixtures=false
@@ -18,6 +19,7 @@ for option in "$@"; do
   case "$option" in
     --cloud) cloud=true ;;
     --ci) ci=true ;;
+    --ci-plan) ci=true; plan=true ;;
     --with-rust) rust=true ;;
     --with-browsers) browsers=true ;;
     --with-fixtures) fixtures=true ;;
@@ -38,6 +40,11 @@ fi
 install_arguments=(--frozen-lockfile --config.confirmModulesPurge=false --prefer-offline)
 if [[ "$ci" == 'true' ]]; then
   install_arguments+=(--no-runtime)
+fi
+
+if [[ "$plan" == true ]]; then
+  # The root owns Turbo and tsx. Frozen installs still validate every importer.
+  install_arguments+=(--filter daoyuan-monorepo)
 fi
 
 if [[ "$cloud" == true ]] && agent_core_current "$core_key"; then

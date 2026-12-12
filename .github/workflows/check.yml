@@ -76,38 +76,56 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       verify: ${{ steps.plan.outputs.verify }}
       workloads: ${{ steps.plan.outputs.workloads }}
+      parallelism: ${{ steps.plan.outputs.parallelism }}
     steps:
-      # Dataset generation reads the last commit of each source file.
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A pull_request checkout is the proposed merge. Its first parent
+      # is the event base used by the Draft filter and integrity checks.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
+      # On a new lockfile seed the full store once before fanout.
+      - name: Check for a warm workspace store
+        id: store
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/pnpm-store
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          lookup-only: true
       - uses: ./.github/actions/check-setup
-      - name: Report change surface
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: pnpm --silent report:change-surface --base "origin/$BASE_REF" >> "$GITHUB_STEP_SUMMARY"
+        with:
+          plan-only: ${{ steps.store.outputs.cache-hit == 'true' }}
       - name: Plan
         id: plan
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-e2e') }}
+          VITEST_MAX_WORKERS: '1'
         run: pnpm -s check:ci plan
+      - name: Restore the workspace store for inline checks
+        id: inline
+        if: steps.store.outputs.cache-hit == 'true' && (steps.plan.outputs.static || steps.plan.outputs.test)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/pnpm-store
+          key: ${{ steps.store.outputs.cache-primary-key }}
+      - name: Install workspace dependencies for inline checks
+        if: steps.inline.outcome == 'success'
+        run: bash tooling/agent-environment/bootstrap.sh --ci
       - uses: ./.github/actions/solver-toolchain
         if: steps.plan.outputs.solver == 'true'
       - name: Verify generated solver artifacts against Git
         if: steps.plan.outputs.wasm == 'true'
+        # This comparison only calls the root Turbo binary, Cargo and Git.
+        env:
+          pnpm_config_verify_deps_before_run: 'false'
         run: pnpm --filter @daoyuan/previewer verify:resolver-wasm
       - name: Audit production dependencies
         if: github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.full)
         run: pnpm audit:prod
       - name: Run pnpm check
-        if: steps.plan.outputs.fanout == 'false'
+        if: steps.plan.outputs.static || steps.plan.outputs.test
         env:
           CHECK_STATIC: ${{ steps.plan.outputs.static }}
           CHECK_TEST: ${{ steps.plan.outputs.test }}
@@ -131,7 +149,11 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - *checkout
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ matrix.depth }}
+          persist-credentials: false
       - uses: ./.github/actions/check-setup
       - uses: ./.github/actions/solver-toolchain
         if: matrix.solver
@@ -156,17 +178,14 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: ${{ fromJSON(needs.plan.outputs.parallelism) }}
       matrix: ${{ fromJSON(needs.plan.outputs.verify) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: ${{ matrix.depth }}
-          persist-credentials: false
+      - *checkout
       - uses: ./.github/actions/check-setup
       - name: Install Playwright browsers
         if: matrix.browsers
-        run: pnpm exec playwright install --with-deps ${{ matrix.browsers }}
+        run: pnpm exec playwright install --with-deps --only-shell ${{ matrix.browsers }}
       - name: Run ${{ matrix.name }}
         env:
           ARGS: ${{ matrix.args }}
