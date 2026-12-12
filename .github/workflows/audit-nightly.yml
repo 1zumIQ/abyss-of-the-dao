@@ -36,12 +36,11 @@ jobs:
       - uses: ./.github/actions/check-setup
 
       - name: Report change surface
+        id: surface
         if: github.event_name == 'pull_request'
         continue-on-error: true
         timeout-minutes: 2
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: pnpm --silent report:change-surface --base "$PR_BASE" >> "$GITHUB_STEP_SUMMARY"
+        run: pnpm --silent report:change-surface --base HEAD^1 >> "$GITHUB_STEP_SUMMARY"
 
       - name: Audit production dependencies
         id: dependencies
@@ -67,6 +66,7 @@ jobs:
       - name: Summarize all audits
         if: ${{ !cancelled() }}
         env:
+          SURFACE: ${{ steps.surface.outcome }}
           DEPENDENCIES: ${{ steps.dependencies.outcome }}
           DUPLICATES: ${{ steps.duplicates.outcome }}
           CLONES: ${{ steps.duplicates.outputs.count }}
@@ -76,13 +76,16 @@ jobs:
             echo '## Repository audits'
             echo '| Reproduce locally | Outcome |'
             echo '| --- | --- |'
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+              printf '| pnpm report:change-surface --base HEAD^1 | %s |\n' "$SURFACE"
+            fi
             printf '| pnpm audit:prod | %s |\n' "$DEPENDENCIES"
             printf '| pnpm audit:duplicates | %s (%s clones, advisory) |\n' "$DUPLICATES" "${CLONES:-unknown}"
             printf '| pnpm validate:unused | %s |\n' "$UNUSED"
             echo
             echo 'See the audit steps for affected dependencies, duplicate locations and unused symbols.'
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$DEPENDENCIES" != success || "$DUPLICATES" != success || "$UNUSED" != success ]]; then
+          if [[ "$DEPENDENCIES" != success || "$DUPLICATES" != success || "$UNUSED" != success || "$SURFACE" == failure ]]; then
             if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
               echo '::warning::Check the repository audit summary for failed or skipped commands.'
             else

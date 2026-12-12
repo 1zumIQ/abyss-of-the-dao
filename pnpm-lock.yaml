@@ -297,6 +297,9 @@ catalogs:
     miniflare:
       specifier: 5.20261208.1
       version: 5.20261208.1
+    minimatch:
+      specifier: ^11.0.12
+      version: 11.0.12
     next:
       specifier: 16.4.6
       version: 16.4.6
@@ -5409,6 +5412,9 @@ importers:
       knip:
         specifier: 'catalog:'
         version: 6.55.0
+      minimatch:
+        specifier: 'catalog:'
+        version: 11.0.12
       oxlint:
         specifier: 'catalog:'
         version: 1.97.0(oxlint-tsgolint@7.0.2009)
