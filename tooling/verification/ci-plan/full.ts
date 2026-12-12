@@ -61,13 +61,12 @@ export function selectedWorkloads(affected?: ReadonlySet<string>): Workload[] {
   });
 }
 
-// Only pack the short tail when it would queue behind another job.
-// Keep the long suites and partially cached runs free to start in parallel.
-export const fullParallelism = 6;
+// Share setup in larger matrices and keep small selections independent.
+const shareSetupThreshold = 6;
 export function fullRunners(selected: readonly Workload[]): Workload[] {
   const runners: Workload[] = [];
   for (const job of selected) {
-    const host = runners.length >= fullParallelism && job.shareWith
+    const host = runners.length >= shareSetupThreshold && job.shareWith
       ? runners.find((runner) => runner.name === job.shareWith)
       : undefined;
     if (host) {
