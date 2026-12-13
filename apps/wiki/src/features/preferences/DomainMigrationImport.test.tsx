@@ -79,8 +79,7 @@ describe('DomainMigrationImport', () => {
 
     renderImporter();
 
-    const successBanner = await screen.findByLabelText("Migration success notice");
-    expect(successBanner).toBeInTheDocument();
+    await screen.findByLabelText("Migration success notice");
     expect(screen.getByRole('heading', { name: 'Migration complete' })).toBeInTheDocument();
     expect(screen.getByLabelText("Automatic redirect countdown")).toHaveTextContent(/10 seconds/);
     expect(window.location.hash).toBe('');
@@ -161,8 +160,7 @@ describe('DomainMigrationImport', () => {
     await user.type(await screen.findByRole('textbox', { name: "Migration code" }), code);
     await user.click(screen.getByRole('button', { name: "Import" }));
 
-    const successBanner = await screen.findByLabelText("Migration success notice");
-    expect(successBanner).toBeInTheDocument();
+    await screen.findByLabelText("Migration success notice");
     await waitFor(() => expect(readStoredFavorites()).toEqual(['wiki:139']));
   });
 

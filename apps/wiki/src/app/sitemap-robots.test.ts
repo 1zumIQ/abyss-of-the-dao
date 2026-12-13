@@ -23,7 +23,6 @@ const root = resolve(import.meta.dirname, '../..');
 
 describe('Sitemap & Robots routing files', () => {
   afterEach(() => {
-    notFoundMock.mockClear();
     vi.unstubAllEnvs();
   });
 
@@ -165,7 +164,6 @@ describe('Sitemap & Robots routing files', () => {
 
       await expect(getMarkdownSitemap()).rejects.toThrow('NEXT_NOT_FOUND');
       await expect(getLlmsTxt()).rejects.toThrow('NEXT_NOT_FOUND');
-      expect(notFoundMock).toHaveBeenCalledTimes(2);
     });
   });
 

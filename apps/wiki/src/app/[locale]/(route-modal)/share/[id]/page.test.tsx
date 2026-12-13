@@ -75,7 +75,6 @@ describe('/share/[id] page', () => {
   beforeEach(() => {
     mockResolveCachedShortShareLanding.mockReset();
     pushMock.mockClear();
-    notFoundMock.mockClear();
     window.history.replaceState({}, '', '/share/frag123xyz');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -203,6 +202,5 @@ describe('/share/[id] page', () => {
     await expect(ShareIdPage({
       params: Promise.resolve({ locale: 'en', id: 'bad!' }),
     })).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(notFoundMock).toHaveBeenCalled();
   });
 });

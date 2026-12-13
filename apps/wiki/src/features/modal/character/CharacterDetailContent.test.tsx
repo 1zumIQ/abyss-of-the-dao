@@ -8,6 +8,8 @@ import { SearchHighlightProvider } from '@/shared/search/SearchHighlight';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { buildVersionTermLinks, type CharacterTermLinkSource } from '@daoyuan/content/terms/domain';
 import { CharacterDetailContent } from "./CharacterDetailContent";
+import { translate } from '@daoyuan/i18n/core';
+import { modalMessages } from '@daoyuan/modal/messages';
 
 /** A builtin character's body links to its version's characters. */
 function characterLinks(...characters: CharacterTermLinkSource[]) {
@@ -32,6 +34,10 @@ function image(asset: PortraitAsset, theme = 'default') {
   return { ...asset, theme, tags: [] };
 }
 
+
+const portraitSwitchName = translate(modalMessages, 'en', 'switchImage', {
+  kind: translate(modalMessages, 'en', 'portrait'),
+});
 const linPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/lin.webp');
 const lin = {
   id: 1,
@@ -225,7 +231,6 @@ describe('CharacterDetailContent', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', linPortrait.url);
     expect(screen.getByRole('button', { name: "Detail version" })).toHaveTextContent('5.1');
     const favoriteButton = screen.getByRole('button', { name: "Add 林若悠 to favorites" });
-    expect(favoriteButton).toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Share" })).toBeInTheDocument();
 
     await user.click(favoriteButton);
@@ -330,7 +335,7 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.queryByRole('switch', { name: "Use female portrait" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: "Switch 立绘" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: portraitSwitchName })).not.toBeInTheDocument();
   });
 
   it('renders a default/special switch for characters with special portraits', async () => {
@@ -531,7 +536,6 @@ describe('CharacterDetailContent', () => {
     // The outgoing portrait stays drawn for the crossfade, out of the accessibility tree.
     const leaving = [...screen.queryAllByRole('img', { hidden: true }), ...screen.queryAllByRole('presentation', { hidden: true })]
       .find((portrait) => portrait.getAttribute('src') === suDefaultPortrait.url);
-    expect(leaving).toBeDefined();
     expect(isInaccessible(leaving!)).toBe(true);
     const incoming = screen.getByRole('img', { name: '苏千媚' });
     expect(incoming).toHaveAttribute('src', suSecondDefaultPortrait.url);
@@ -548,7 +552,7 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSpecialPortrait.url);
-    expect(screen.queryByRole('group', { name: "Switch 立绘" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: portraitSwitchName })).not.toBeInTheDocument();
   });
 
   it('renders shared fragment highlights and comments', async () => {

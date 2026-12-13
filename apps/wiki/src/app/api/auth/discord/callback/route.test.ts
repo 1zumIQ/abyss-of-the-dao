@@ -202,7 +202,6 @@ describe('/api/auth/discord/callback', () => {
     const completion = repository.complete.mock.calls[0]?.[1];
 
     expect(completion).toMatchObject({ ok: true });
-    expect(completion?.sessionToken).toEqual(expect.any(String));
     expect(completion?.sessionToken.length).toBeGreaterThan(100);
     await expect(decryptDiscordSessionToken(
       completion?.sessionToken ?? '',
