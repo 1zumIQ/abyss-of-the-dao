@@ -4,6 +4,9 @@ import { v7 as uuidV7 } from 'uuid';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { scheduleScriptReviewReportCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { createDrizzleScriptReviewReportCleanupPersistence } from './drizzle-report-cleanup-persistence';
 
@@ -24,14 +27,14 @@ export function createDrizzleScriptReviewReportCleanupParticipant(): (
   subject: ScriptReviewPackageDeletionSubject,
 ) => Promise<readonly string[]> {
   const persistence = createDrizzleScriptReviewReportCleanupPersistence();
-  return async (transaction, subject) => {
-    const transferred = await persistence.transferPackageReports(transaction, subject.packageRecordId);
+  return (transaction, subject) => runPromise(Effect.gen(function* () {
+    const transferred = yield* portStep(() => persistence.transferPackageReports(transaction, subject.packageRecordId));
     if (transferred === 0) return [];
-    const scheduled = await scheduleScriptReviewReportCleanup(transaction, {
+    const scheduled = yield* portStep(() => scheduleScriptReviewReportCleanup(transaction, {
       outboxId: uuidV7(),
       packageRecordId: subject.packageRecordId,
       availableAt: subject.requestedAt,
-    });
+    }));
     return scheduled.created ? [scheduled.outboxId] : [];
-  };
+  }));
 }

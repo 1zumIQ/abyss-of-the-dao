@@ -13,6 +13,7 @@ import {
   scriptReviewSummaryBudget,
 } from './agent-review';
 import type { ScriptReviewPreAgentStages } from './stages';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac32101';
 const scriptA = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001';
@@ -239,11 +240,11 @@ describe('Script Review Agent policy', () => {
     };
     const reads: [string, string][] = [];
 
-    const check = await checkScriptReviewAgentAnswer(draft, context, async (entryId, view) => {
+    const check = await runPromise(checkScriptReviewAgentAnswer(draft, context, async (entryId, view) => {
       reads.push([entryId, view.kind]);
       if (view.kind === 'original') return 'input';
       return entryId === scriptA ? 'first\nlater' : 'other';
-    });
+    }));
 
     expect(check).toEqual({ ok: true, citedCode: ['later', 'input', 'other', 'first', 'other'] });
     expect(reads).toEqual([[scriptA, 'original'], [scriptA, 'derived'], [scriptB, 'derived']]);

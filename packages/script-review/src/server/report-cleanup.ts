@@ -3,8 +3,10 @@ import 'server-only';
 import * as Data from 'effect/Data';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
   deleteScriptReviewReport,
@@ -54,16 +56,12 @@ const deleteReport = Effect.fn('script-review.report-cleanup.delete')(function* 
   store: ScriptReviewReportEraser,
   item: ScriptReviewReportCleanupItem,
 ) {
-  yield* Effect.tryPromise({
-    try: (signal) => deleteScriptReviewReport(store, {
-      packageRecordId: item.packageRecordId,
-      attemptId: item.attemptId,
-      submissionId: item.submissionId,
-      report: item.report,
-      signal,
-    }),
-    // The store's failures keep their identity: the cleanup classifies them by class and reports them as raised.
-    catch: (cause) => cause,
+  // The store's failures keep their identity: the cleanup classifies them by class and reports them as raised.
+  yield* deleteScriptReviewReport(store, {
+    packageRecordId: item.packageRecordId,
+    attemptId: item.attemptId,
+    submissionId: item.submissionId,
+    report: item.report,
   }).pipe(Effect.timeoutOrElse({
     duration: DELETE_TIMEOUT,
     orElse: () => Effect.fail(new ScriptReviewReportDeleteTimedOut()),
@@ -86,15 +84,16 @@ export function createScriptReviewReportCleanup<Transaction>(options: Readonly<{
 }>): ScriptReviewReportCleanupService {
   const runner = options.runner ?? liveRunner;
 
-  async function cleanItem(item: ScriptReviewReportCleanupItem): Promise<ScriptReviewReportCleanupFailure | null> {
-    try {
-      await runPromise(deleteReport(options.store, item), { runner });
-    } catch (cause) {
+  const cleanItem = Effect.fn('script-review.clean-item')(function* (item: ScriptReviewReportCleanupItem): Effect.fn.Return<ScriptReviewReportCleanupFailure | null, unknown> {
+    // The delete runs on the injected runner, whose clock its deadline reads.
+    const deleted = yield* Effect.result(portStep((signal) => runPromise(deleteReport(options.store, item), { runner, signal })));
+    if (Result.isFailure(deleted)) {
+      const cause = deleted.failure;
       if (cause instanceof ScriptReviewReportIntegrityError) {
-        const blocked = await options.runTransaction((transaction) => options.persistence.recordBlocked(transaction, {
+        const blocked = yield* portStep(() => options.runTransaction((transaction) => options.persistence.recordBlocked(transaction, {
           attemptId: item.attemptId,
           failureCode: 'REPORT_IDENTITY_CONFLICT',
-        }));
+        })));
         if (blocked) options.onBlocked(cause, item);
         return null;
       }
@@ -102,32 +101,37 @@ export function createScriptReviewReportCleanup<Transaction>(options: Readonly<{
       const code = cause instanceof ScriptReviewReportDeleteUnconfirmedError
         ? 'REPORT_DELETE_UNCONFIRMED'
         : 'REPORT_DELETE_FAILED';
-      const pending = await options.runTransaction((transaction) => options.persistence.recordFailure(transaction, {
+      const pending = yield* portStep(() => options.runTransaction((transaction) => options.persistence.recordFailure(transaction, {
         attemptId: item.attemptId,
         failureCode: code,
-      }));
+      })));
       return pending ? { cause, code } : null;
     }
     // A duplicate delivery may have settled the row already; the object is gone either way.
-    await options.runTransaction((transaction) => options.persistence.recordDeleted(transaction, item.attemptId));
+    yield* portStep(() => options.runTransaction((transaction) => options.persistence.recordDeleted(transaction, item.attemptId)));
     return null;
-  }
-
-  return Object.freeze({
-    async runCleanup(packageRecordId: string): Promise<ScriptReviewReportCleanupResult> {
-      const pending = await options.runTransaction((transaction) => options.persistence.readPendingReports(transaction, {
-        packageRecordId,
-        limit: SCRIPT_REVIEW_REPORT_CLEANUP_BATCH,
-      }));
-      const settled = await Promise.allSettled(pending.items.map(cleanItem));
-      const unsettled = settled.find((outcome) => outcome.status === 'rejected');
-      if (unsettled) throw unsettled.reason;
-      for (const outcome of settled) {
-        if (outcome.status === 'fulfilled' && outcome.value !== null) {
-          return { status: 'retryable', failure: outcome.value };
-        }
-      }
-      return { status: pending.hasMore ? 'continue' : 'completed' };
-    },
   });
+
+  const runCleanup = Effect.fn('script-review.report-cleanup.run')(function* (packageRecordId: string): Effect.fn.Return<ScriptReviewReportCleanupResult, unknown> {
+    const pending = yield* portStep(() => options.runTransaction((transaction) => options.persistence.readPendingReports(transaction, {
+      packageRecordId,
+      limit: SCRIPT_REVIEW_REPORT_CLEANUP_BATCH,
+    })));
+    // Every item settles before a failed ledger write fails the run.
+    const settled = yield* Effect.forEach(
+      pending.items,
+      (item) => Effect.result(cleanItem(item).pipe(Effect.catchDefect(Effect.fail))),
+      { concurrency: 'unbounded' },
+    );
+    const unsettled = settled.find(Result.isFailure);
+    if (unsettled) return yield* Effect.fail(unsettled.failure);
+    for (const outcome of settled) {
+      if (Result.isSuccess(outcome) && outcome.success !== null) {
+        return { status: 'retryable', failure: outcome.success };
+      }
+    }
+    return { status: pending.hasMore ? 'continue' : 'completed' };
+  });
+
+  return Object.freeze({ runCleanup: promiseFunction(runCleanup) });
 }

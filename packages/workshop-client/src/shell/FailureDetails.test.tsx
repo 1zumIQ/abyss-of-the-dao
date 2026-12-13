@@ -180,6 +180,19 @@ describe('Workshop failure details', () => {
       expect(screen.getByRole('status')).not.toHaveTextContent(failureId);
     });
 
+    it('names the data by default when it says how old the paused content is', () => {
+      // The review queue's StaleData passes no subject, so its note relies on the default one.
+      const view = render(<StaleData error={undefined} onRetry={() => undefined}><button>Unlist</button></StaleData>);
+
+      view.rerender(<StaleData error={new Error('refresh unavailable')} onRetry={() => undefined}><button>Unlist</button></StaleData>);
+
+      const age = escapeRegExp(t('stalenote.showingFrom', { subject: t('stalenote.data'), time: 'TIME' }))
+        .replace('TIME', String.raw`\d{1,2}:\d{2}\s?[AP]M`);
+      expect(screen.getByRole('status')).toHaveTextContent(
+        new RegExp(`^${age} ${escapeRegExp(t('stalenote.refreshingFailed'))}${escapeRegExp(t('stalenote.retry'))}$`, 'u'),
+      );
+    });
+
     it('leaves out an age it does not know', () => {
       render(<StaleData error={new Error('refresh unavailable')} onRetry={() => undefined}><button>Unlist</button></StaleData>);
 
