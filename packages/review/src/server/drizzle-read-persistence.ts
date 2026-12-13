@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -112,7 +113,7 @@ async function readReviewSubmissionContextRows(
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
 ): Promise<ReviewSubmissionContextRows | null> {
-  const submission = await loadWorkshopSubmissionLineage(transaction, submissionId);
+  const submission = await runPromise(loadWorkshopSubmissionLineage(transaction, submissionId));
   if (!submission) return null;
   const [row] = await transaction.select({
     packageType: workshopPackages.type,

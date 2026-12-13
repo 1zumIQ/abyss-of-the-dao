@@ -23,6 +23,8 @@ export default {
   ],
   allowedEdges: {
     'validation.resolution.server': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'content.workshop-identity',
       'card-data.manifests',
       'content.versioning',
@@ -45,8 +47,10 @@ export default {
       'domain.mod-content',
       'domain.resolution',
       'domain.submission',
+      'effect-kit.ports',
       // Rule deadlines and execution time run on an injected Effect runner's clock.
       'effect-kit.run',
+      'monitoring.effect',
       'monitoring.failure-phase',
       'rule-engine.engine',
       'rules.findings',
@@ -68,6 +72,8 @@ export default {
       'schema.versioned-envelope',
     ],
     'validation.workflow': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'database.workshop.contract',
       'validation.domain',
       'validation.server',

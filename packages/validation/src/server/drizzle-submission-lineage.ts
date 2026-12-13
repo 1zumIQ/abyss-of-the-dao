@@ -8,6 +8,8 @@ import {
   workshopValidationRuns,
   workshopValidationSnapshots,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 const submissionLineageSelection = {
   ...getTableColumns(workshopSubmissions),
@@ -28,7 +30,7 @@ const submissionLineageSelection = {
   payloadBytes: workshopValidationRuns.submissionPayloadBytes,
 } as const;
 
-export async function loadWorkshopSubmissionLineage(
+export const loadWorkshopSubmissionLineage = Effect.fn('validation.load-workshop-submission-lineage')(function* (
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
   lock = false,
@@ -51,11 +53,11 @@ export async function loadWorkshopSubmissionLineage(
     )
     .where(eq(workshopSubmissions.submissionId, submissionId));
   const rows = lock
-    ? await query.for('update', { of: workshopSubmissions })
-    : await query;
+    ? (yield* awaitPort(query.for('update', { of: workshopSubmissions })))
+    : (yield* awaitPort(query));
   return rows[0];
-}
+});
 
 export type WorkshopSubmissionLineage = NonNullable<
-  Awaited<ReturnType<typeof loadWorkshopSubmissionLineage>>
+  Effect.Success<ReturnType<typeof loadWorkshopSubmissionLineage>>
 >;

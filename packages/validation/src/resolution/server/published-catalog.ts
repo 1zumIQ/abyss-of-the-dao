@@ -15,6 +15,9 @@ import {
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopTrustedPackageCatalogReadPort } from './trusted-package-catalog';
 
@@ -67,14 +70,16 @@ export function createPublishedTrustedCardManifestLoader(
   let cardManifests: Promise<readonly TrustedCardManifestV1[]> | undefined;
 
   return () => {
-    cardManifests ??= Promise.all(
-      sources.coreVersions.map(async (coreVersion) => (
-        projectPublishedCardManifest(await sources.loadSnapshot(coreVersion))
-      )),
-    ).catch((error: unknown) => {
-      cardManifests = undefined;
-      throw error;
-    });
+    cardManifests ??= runPromise(Effect.forEach(
+      sources.coreVersions,
+      (coreVersion) => portStep(() => sources.loadSnapshot(coreVersion)).pipe(Effect.map(projectPublishedCardManifest)),
+      { concurrency: 'unbounded' },
+    ).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.tapError(() => Effect.sync(() => {
+        cardManifests = undefined;
+      })),
+    ));
     return cardManifests;
   };
 }
@@ -104,8 +109,12 @@ function normalizeTrustedPackages(
 export function createPublishedWorkshopTrustedCatalogLoader<Transaction>(
   packages: WorkshopTrustedPackageCatalogReadPort<Transaction>,
 ): (transaction: Transaction) => Promise<TrustedCatalogSnapshotDataV2> {
-  return async (transaction) => trustedCatalogSnapshotDataSchemaV2.parse({
-    cardManifests: await loadPublishedCardManifests(),
-    packages: normalizeTrustedPackages(await packages.loadTrustedPackages(transaction)),
-  });
+  return (transaction) => runPromise(Effect.gen(function* () {
+    const cardManifests = yield* portStep(loadPublishedCardManifests);
+    const trustedPackages = yield* portStep(() => packages.loadTrustedPackages(transaction));
+    return trustedCatalogSnapshotDataSchemaV2.parse({
+      cardManifests,
+      packages: normalizeTrustedPackages(trustedPackages),
+    });
+  }));
 }
