@@ -33,6 +33,11 @@ describe('Cloudflare runtime cache', () => {
     expect(response?.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
   });
 
+  it('rejects a nonpositive TTL before writing to storage', async () => {
+    const cache = createCloudflareRuntimeCache('https://runtime-cache.daoyuan.invalid');
+    await expect(cache.set('key', {}, { ttl: 0 })).rejects.toThrow('TTL');
+  });
+
   it('leaves malformed JSON and storage failures to the caller failure policy', async () => {
     vi.stubGlobal('caches', {
       default: {
