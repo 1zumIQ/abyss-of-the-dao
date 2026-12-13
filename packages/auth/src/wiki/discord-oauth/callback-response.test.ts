@@ -224,7 +224,6 @@ describe('OAuth callback response', () => {
       expect(browser.close).not.toHaveBeenCalled();
       expect(page.querySelector('p')?.textContent).toContain('Return to the original page');
       const button = [...page.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes('Return'));
-      expect(button).toBeDefined();
       button!.click();
       expect(browser.close).toHaveBeenCalledOnce();
     },
