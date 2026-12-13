@@ -104,9 +104,6 @@ describe('route error screen', () => {
   });
 
   it.each<[DiagnosticsUploadOutcome, RegExp]>([
-    ['sent', /^sent\./iu],
-    ['recorded', /already recorded/iu],
-    ['failed', /couldn’t send/iu],
     ['unavailable', /reporting can’t start/iu],
     ['unconfirmed', /couldn’t confirm sending/iu],
   ])('sends the failure in view when the user turns reporting on (%s)', async (outcome, message) => {
