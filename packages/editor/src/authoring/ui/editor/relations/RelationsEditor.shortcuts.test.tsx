@@ -363,6 +363,8 @@ describe('dependency preview feedback', () => {
     renderEditor();
     const preview = previewRegion();
     expect(await within(preview).findByText(t('relationspreview.issuesFound'))).toBeVisible();
+    expect(within(preview).getByText(t('DEPENDENCY_TARGET_UNAVAILABLE', declaration))).toBeVisible();
+    expect(within(preview).queryByText('Private resolver diagnostic')).not.toBeInTheDocument();
   });
 
   it('shows pending preview as checking, without reporting a dependency error', () => {
