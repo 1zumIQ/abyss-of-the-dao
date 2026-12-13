@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
+
 import type { WorkshopBlobRead } from './port';
 
 export class WorkshopBlobReadLimitError extends Error {
@@ -31,8 +36,8 @@ export class WorkshopBlobReadIntegrityError extends Error {
  * already errored or released) has nothing to add to it.
  */
 function cancelAbandonedRead(cancel: () => Promise<void>): void {
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The read already failed with its own error; a failed cleanup cancel changes nothing for the caller.
-  void cancel().catch(() => undefined);
+  // The read already failed with its own error; a failed cleanup cancel changes nothing for the caller.
+  fork(Effect.ignore(portStep(cancel)));
 }
 
 function assertMaximumSize(maximumSizeInBytes: number): void {
@@ -49,46 +54,54 @@ function assertMaximumSize(maximumSizeInBytes: number): void {
  * Cancellation is provider cleanup: it is started eagerly but never awaited,
  * so a stalled cancel algorithm cannot delay the caller's limit failure.
  */
-export async function readWorkshopBlobWithinLimit(
+export function readWorkshopBlobWithinLimit(
   blob: WorkshopBlobRead,
   maximumSizeInBytes: number,
 ): Promise<Buffer> {
+  return runPromise(readWithinLimit(blob, maximumSizeInBytes).pipe(Effect.catchDefect(Effect.fail)));
+}
+
+const readWithinLimit = Effect.fn('blob.read-within-limit')(function* (
+  blob: WorkshopBlobRead,
+  maximumSizeInBytes: number,
+): Effect.fn.Return<Buffer, unknown> {
   assertMaximumSize(maximumSizeInBytes);
   const declaredSize = blob.metadata.size;
   if (declaredSize > maximumSizeInBytes) {
     cancelAbandonedRead(() => blob.stream.cancel());
-    throw new WorkshopBlobReadLimitError(maximumSizeInBytes, declaredSize, 0);
+    return yield* Effect.fail(new WorkshopBlobReadLimitError(maximumSizeInBytes, declaredSize, 0));
   }
   if (!Number.isSafeInteger(declaredSize) || declaredSize < 0) {
     cancelAbandonedRead(() => blob.stream.cancel());
-    throw new WorkshopBlobReadIntegrityError(declaredSize, 0);
+    return yield* Effect.fail(new WorkshopBlobReadIntegrityError(declaredSize, 0));
   }
 
-  const reader = blob.stream.getReader();
   const bytes = Buffer.alloc(declaredSize);
-  let byteLength = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const nextByteLength = byteLength + value.byteLength;
-      if (nextByteLength > maximumSizeInBytes) {
-        cancelAbandonedRead(() => reader.cancel());
-        throw new WorkshopBlobReadLimitError(maximumSizeInBytes, declaredSize, nextByteLength);
+  const byteLength = yield* Effect.acquireUseRelease(
+    Effect.sync(() => blob.stream.getReader()),
+    (reader) => Effect.gen(function* () {
+      let read = 0;
+      for (;;) {
+        const { done, value } = yield* portStep(() => reader.read());
+        if (done) return read;
+        const nextByteLength = read + value.byteLength;
+        if (nextByteLength > maximumSizeInBytes) {
+          cancelAbandonedRead(() => reader.cancel());
+          return yield* Effect.fail(new WorkshopBlobReadLimitError(maximumSizeInBytes, declaredSize, nextByteLength));
+        }
+        if (nextByteLength > declaredSize) {
+          cancelAbandonedRead(() => reader.cancel());
+          return yield* Effect.fail(new WorkshopBlobReadIntegrityError(declaredSize, nextByteLength));
+        }
+        bytes.set(value, read);
+        read = nextByteLength;
       }
-      if (nextByteLength > declaredSize) {
-        cancelAbandonedRead(() => reader.cancel());
-        throw new WorkshopBlobReadIntegrityError(declaredSize, nextByteLength);
-      }
-      bytes.set(value, byteLength);
-      byteLength = nextByteLength;
-    }
-  } finally {
-    reader.releaseLock();
-  }
+    }),
+    (reader) => Effect.sync(() => { reader.releaseLock(); }),
+  );
 
   if (byteLength !== declaredSize) {
-    throw new WorkshopBlobReadIntegrityError(declaredSize, byteLength);
+    return yield* Effect.fail(new WorkshopBlobReadIntegrityError(declaredSize, byteLength));
   }
   return bytes;
-}
+});
