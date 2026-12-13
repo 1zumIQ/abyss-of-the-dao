@@ -13,6 +13,8 @@ import {
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { requireWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { workshopCreationCommandHash } from './creation-command';
 import { persistWorkshopPackageDraft } from './drizzle-package-create';
@@ -22,29 +24,33 @@ type QuickCharacterCreateOptions = Readonly<{
   generateId?: () => string;
 }>;
 
-export async function createWorkshopQuickCharacterDraft(
+export function createWorkshopQuickCharacterDraft(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: CreateQuickCharacterCommandV1,
   options: QuickCharacterCreateOptions = {},
 ): Promise<CreatedPackageDraft> {
-  requireWorkshopCapability(actor, 'create_mod');
-  const generateId = options.generateId ?? uuidV7;
-  const { clientRequestId, characterName } = command.data;
-  return unwrapWorkshopAuthoringPersistenceResult(await persistWorkshopPackageDraft(transaction, {
-    actor,
-    type: 'mod',
-    authoringMode: 'single_character',
-    slug: `character_${clientRequestId.replaceAll('-', '').toLowerCase()}`,
-    clientRequestId,
-    creationCommandHash: workshopCreationCommandHash({ kind: 'quick_character', characterName }),
-    packageRecordId: workshopPackageRecordIdSchema.parse(generateId()),
-    workItemId: workshopWorkItemIdSchema.parse(generateId()),
-    draftId: workshopDraftIdSchema.parse(generateId()),
-    // Initialize after replay lookup so retries retain the saved draft and entry identity.
-    encodedDraft: async () => encodeAuthoringDraftForStorage(createQuickCharacterDraft(characterName, {
-      entryId: () => `entry_${generateId()}`,
-      regexId: uuidV4,
-    })),
+  return runPromise(Effect.gen(function* () {
+    requireWorkshopCapability(actor, 'create_mod');
+    const generateId = options.generateId ?? uuidV7;
+    const { clientRequestId, characterName } = command.data;
+    return unwrapWorkshopAuthoringPersistenceResult((yield* persistWorkshopPackageDraft(transaction, {
+      actor,
+      type: 'mod',
+      authoringMode: 'single_character',
+      slug: `character_${clientRequestId.replaceAll('-', '').toLowerCase()}`,
+      clientRequestId,
+      creationCommandHash: workshopCreationCommandHash({ kind: 'quick_character', characterName }),
+      packageRecordId: workshopPackageRecordIdSchema.parse(generateId()),
+      workItemId: workshopWorkItemIdSchema.parse(generateId()),
+      draftId: workshopDraftIdSchema.parse(generateId()),
+      // Initialize after replay lookup so retries retain the saved draft and entry identity.
+      encodedDraft: () => runPromise(Effect.gen(function* () {
+    return encodeAuthoringDraftForStorage(createQuickCharacterDraft(characterName, {
+        entryId: () => `entry_${generateId()}`,
+        regexId: uuidV4,
+      }));
+  })),
+    })));
   }));
 }

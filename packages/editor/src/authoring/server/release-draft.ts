@@ -11,13 +11,15 @@ import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopPackageReleases, workshopPackageReleaseAuthoringSnapshots, workshopPackageReleaseAssetLineage } from '@daoyuan/database/workshop/schema';
 import { and, eq } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /** Reads one exact immutable release, never choosing a newer baseline. */
-export async function readPackageReleaseDraft(
+export const readPackageReleaseDraft = Effect.fn('editor.read-package-release-draft')(function* (
   transaction: Pick<WorkshopDatabaseTransaction, 'select'>,
   target: Readonly<{ packageRecordId: string; packageId: string; packageType: WorkshopPackageType; releaseId: string }>,
-): Promise<AuthoringDraftData | null> {
-  const [release] = await transaction.select({
+): Effect.fn.Return<AuthoringDraftData | null, unknown> {
+  const [release] = yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleases.releaseId,
     version: workshopPackageReleases.version,
     environment: workshopPackageReleases.environment,
@@ -31,9 +33,9 @@ export async function readPackageReleaseDraft(
   ).where(and(
     eq(workshopPackageReleases.packageRecordId, target.packageRecordId),
     eq(workshopPackageReleases.releaseId, target.releaseId),
-  )).limit(1);
+  )).limit(1));
   if (!release) return null;
-  const assets = await transaction.select({
+  const assets = yield* awaitPort(transaction.select({
     assetId: workshopPackageReleaseAssetLineage.assetId,
     label: workshopPackageReleaseAssetLineage.label,
     virtualPath: workshopPackageReleaseAssetLineage.virtualPath,
@@ -47,7 +49,7 @@ export async function readPackageReleaseDraft(
   }).from(workshopPackageReleaseAssetLineage).where(and(
     eq(workshopPackageReleaseAssetLineage.packageRecordId, target.packageRecordId),
     eq(workshopPackageReleaseAssetLineage.releaseId, target.releaseId),
-  ));
+  )));
   const { packageRecordId, packageId, packageType } = target;
   try {
     if (
@@ -110,4 +112,4 @@ export async function readPackageReleaseDraft(
   } catch {
     return null;
   }
-}
+});

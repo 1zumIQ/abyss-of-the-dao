@@ -17,6 +17,7 @@ import { encodeAuthoringDraftForStorage } from './draft-storage';
 import { encodeAuthoringDraftSliceForStorage } from './draft-slice-storage';
 import { readAuthoringDraftProjections, type AuthoringDraftReadSelection } from './draft-read-projection';
 import { readMaterializedAuthoringDraft } from './drizzle-draft-slices';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789ab1';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab2';
@@ -46,7 +47,7 @@ beforeEach(async () => {
 
 function read(selection: AuthoringDraftReadSelection) {
   return testDatabase.execute((db) => db.transaction(async (transaction) => (
-    (await readAuthoringDraftProjections(transaction, [draftId], selection)).get(draftId)
+    (await runPromise(readAuthoringDraftProjections(transaction, [draftId], selection))).get(draftId)
   )));
 }
 
@@ -153,7 +154,7 @@ describe('selective persisted Draft reads', () => {
     });
     const queries: QueryLogEntry[] = [];
     const result = await inLoggedTransaction(testDatabase.database, queries, (transaction) => (
-      readAuthoringDraftProjections(transaction, [draftId], { fixed: ['readme'] })
+      runPromise(readAuthoringDraftProjections(transaction, [draftId], { fixed: ['readme'] }))
     ));
     expect(result.get(draftId)?.readme).toBe(readme);
     const query = queries.find(({ query: statement }) => statement.startsWith('select'));

@@ -34,7 +34,7 @@ import {
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import * as Effect from 'effect/Effect';
 import { serviceError } from './service-failure';
-import { awaitPort, promiseFunction } from '../effect-ports';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 const WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS = 24 * 60 * 60 * 1_000;
 

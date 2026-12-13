@@ -17,6 +17,8 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 export type CurrentDraftSource = Readonly<{
   draftId: string;
@@ -49,11 +51,11 @@ export function canReadCurrentDraft(
   );
 }
 
-export async function readCurrentDraftSource(
+export const readCurrentDraftSource = Effect.fn('editor.read-current-draft-source')(function* (
   transaction: WorkshopDatabaseTransaction,
   draftId: string,
-): Promise<CurrentDraftSource | null> {
-  const [row] = await transaction.select({
+): Effect.fn.Return<CurrentDraftSource | null, unknown> {
+  const [row] = yield* awaitPort(transaction.select({
     draftId: workshopAuthoringDrafts.draftId,
     revision: workshopAuthoringDrafts.revision,
     contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
@@ -81,24 +83,22 @@ export async function readCurrentDraftSource(
   ).where(and(
     eq(workshopAuthoringDrafts.draftId, draftId),
     isNull(workshopPackages.deletedAt),
-  )).limit(1);
+  )).limit(1));
   if (!row) return null;
   if (row.packageId === null) {
-    throw new CurrentDraftSourceIntegrityError();
+    return yield* Effect.fail(new CurrentDraftSourceIntegrityError());
   }
-  try {
-    const decoded = await readMaterializedAuthoringDraft(transaction, row);
-    return Object.freeze({
-      draftId: row.draftId,
-      revision: row.revision,
-      packageRecordId: row.packageRecordId,
-      packageId: row.packageId,
-      packageType: row.packageType,
-      ownerProfileId: row.ownerProfileId,
-      baseReleaseId: row.baseReleaseId,
-      draft: decoded.data,
-    });
-  } catch (error) {
-    throw new CurrentDraftSourceIntegrityError({ cause: error });
-  }
-}
+  const decoded = yield* portStep(() => readMaterializedAuthoringDraft(transaction, row)).pipe(
+    Effect.mapError((error) => new CurrentDraftSourceIntegrityError({ cause: error })),
+  );
+  return Object.freeze({
+    draftId: row.draftId,
+    revision: row.revision,
+    packageRecordId: row.packageRecordId,
+    packageId: row.packageId,
+    packageType: row.packageType,
+    ownerProfileId: row.ownerProfileId,
+    baseReleaseId: row.baseReleaseId,
+    draft: decoded.data,
+  });
+});

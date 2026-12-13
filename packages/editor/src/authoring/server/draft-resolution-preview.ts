@@ -29,6 +29,9 @@ import {
   createPublishedWorkshopTrustedCatalogLoader,
 } from '@daoyuan/validation/resolution/server/published-catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   canReadCurrentDraft,
@@ -132,42 +135,44 @@ function projectInvalidVersionResolution(
   };
 }
 
-export async function readDraftResolutionPreview(
+export function readDraftResolutionPreview(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   rawDraftId: string,
 ): Promise<WorkshopDraftResolutionPreviewV1 | null> {
-  const draftId = workshopDraftIdSchema.parse(rawDraftId);
-  const source = await readCurrentDraftSource(transaction, draftId);
-  if (!source || !canReadCurrentDraft(actor, source)) return null;
+  return runPromise(Effect.gen(function* () {
+    const draftId = workshopDraftIdSchema.parse(rawDraftId);
+    const source = yield* readCurrentDraftSource(transaction, draftId);
+    if (!source || !canReadCurrentDraft(actor, source)) return null;
 
-  const version = projectDraftVersion(source.draft.version);
-  let candidate: PrePublicationPackageCandidateV1;
-  try {
-    // The placeholder exists only to let the authoritative resolver inspect
-    // the dependency graph while an author is between valid version values.
-    // Consumers must evaluate this independent version diagnostic as well
-    // as `resolvable`; the placeholder is removed from resolver diagnostics.
-    candidate = parseResolutionCandidate(
-      source,
-      version.status === 'valid'
-        ? version.value
-        : RESOLUTION_PREVIEW_VERSION_PLACEHOLDER,
+    const version = projectDraftVersion(source.draft.version);
+    let candidate: PrePublicationPackageCandidateV1;
+    try {
+      // The placeholder exists only to let the authoritative resolver inspect
+      // the dependency graph while an author is between valid version values.
+      // Consumers must evaluate this independent version diagnostic as well
+      // as `resolvable`; the placeholder is removed from resolver diagnostics.
+      candidate = parseResolutionCandidate(
+        source,
+        version.status === 'valid'
+          ? version.value
+          : RESOLUTION_PREVIEW_VERSION_PLACEHOLDER,
+      );
+    } catch (error) {
+      throw new WorkshopDraftResolutionPreviewError({ cause: error });
+    }
+    const rawResolution = resolvePrePublicationCandidate(
+      candidate,
+      (yield* awaitPort(loadTrustedCatalog(transaction))),
     );
-  } catch (error) {
-    throw new WorkshopDraftResolutionPreviewError({ cause: error });
-  }
-  const rawResolution = resolvePrePublicationCandidate(
-    candidate,
-    await loadTrustedCatalog(transaction),
-  );
-  const resolution = version.status === 'valid'
-    ? rawResolution
-    : projectInvalidVersionResolution(rawResolution, candidate.id);
-  return workshopDraftResolutionPreviewSchemaV1.parse({
-    draftId: source.draftId,
-    revision: source.revision,
-    version,
-    ...resolution,
-  });
+    const resolution = version.status === 'valid'
+      ? rawResolution
+      : projectInvalidVersionResolution(rawResolution, candidate.id);
+    return workshopDraftResolutionPreviewSchemaV1.parse({
+      draftId: source.draftId,
+      revision: source.revision,
+      version,
+      ...resolution,
+    });
+  }));
 }
