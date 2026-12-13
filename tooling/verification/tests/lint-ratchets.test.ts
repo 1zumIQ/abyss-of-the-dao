@@ -163,6 +163,10 @@ tester.run('no-promise-plumbing', native(effectRules['no-promise-plumbing']), {
     { code: 'const resolved = Promise.resolve(value);', options: noBaseline },
     // A local `Promise` is not the platform's.
     { code: 'function wrap(Promise) { return new Promise(() => undefined); }', options: noBaseline },
+    // Zod's `.catch` takes a fallback value, never a rejection handler.
+    { code: 'const evidence = synchronizationSchema.optional().catch(undefined);', options: noBaseline },
+    { code: "const label = z.string().catch('');", options: noBaseline },
+    { code: 'const sent = sentFilterSchema.catch(DEFAULT_SENT).parse(value);', options: noBaseline },
   ],
   invalid: [
     { code: 'await new Promise((resolve) => { setTimeout(resolve, 100); });', options: noBaseline, errors: [{ messageId: 'construct' }] },
