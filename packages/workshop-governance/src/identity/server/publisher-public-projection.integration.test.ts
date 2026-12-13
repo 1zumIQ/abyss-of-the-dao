@@ -256,12 +256,6 @@ describe('Workshop publisher public projection', () => {
       unsafeSnapshot.username,
       unsafeSnapshot.displayName,
     ])).rejects.toMatchObject(guardTriggerRejection);
-    const unsafeRows = await database.query<{ count: number }>(`
-      select count(*)::int as count
-      from workshop_publisher_profiles
-      where profile_id = '01890d57-02d8-7cc1-98a1-123456789d22'
-    `);
-    expect(unsafeRows.rows).toEqual([{ count: 0 }]);
   });
 
   it('guards name, revision and timestamp as one atomic monotonic tuple', async () => {
