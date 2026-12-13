@@ -125,11 +125,12 @@ enforced by lint as each workspace finishes.
 ## Migration
 
 All three migration waves are merged. The lint ratchets and their remaining
-exemptions live in the [native linting guide](../development/native-linting.md#where-no-raw-timers-applies)
-and each workspace's `lint-baseline.json`. A workspace with no hand-written
-async control flow left holds the ratchets without a baseline; the
-[finished workspaces](../development/native-linting.md#finished-workspaces)
-list them, starting with the Tavern runtime.
+exemptions live in the [native linting guide](../development/native-linting.md#where-no-raw-timers-applies).
+Every workspace has since finished, so the root configuration holds the Effect
+rules without a baseline over all Effect-owned source; the
+[finished migration](../development/native-linting.md#finished-migration)
+lists the narrow exemptions that remain and what each workspace kept on
+Promise signatures.
 
 One thing a local run cannot show: `withFailurePhase` makes its span the
 active trace span by running the work in the span's async context. The tests

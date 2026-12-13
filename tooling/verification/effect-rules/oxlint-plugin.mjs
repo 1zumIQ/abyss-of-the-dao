@@ -3,10 +3,11 @@
  * 2026-12-09): time comes from Effect's Clock, Effect leaves through the kit,
  * modules are imported by subpath, and async control and failure are Effects.
  * Every rule is syntactic, so they run in Oxlint. `no-patched-time`,
- * `no-timer-seam`, `no-promise-plumbing` and `no-try-await` are ratchets held
- * to each workspace's lint-baseline.json; a workspace that finished the
- * migration holds them with `baseline: false` and adds
- * `no-async-outside-effect`.
+ * `no-timer-seam`, `no-promise-plumbing` and `no-try-await` are ratchets that
+ * can be held to a workspace's lint-baseline.json. Every workspace finished the
+ * migration, so the root configuration holds the last three with
+ * `baseline: false`, together with `no-async-outside-effect`, over all
+ * Effect-owned source.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -672,8 +673,8 @@ function isForeignPromiseCall(node, bindings, sourceCode) {
 }
 
 /**
- * Held only in workspaces that finished the migration: an operation is an
- * `Effect.fn`, and a Promise appears only where foreign code enters
+ * Held over all Effect-owned source, now that the migration is finished: an
+ * operation is an `Effect.fn`, and a Promise appears only where foreign code enters
  * (`Effect.tryPromise`, `Effect.promise`) or where Effect leaves through the
  * kit (`runPromise`, which needs no `async`).
  */
@@ -690,7 +691,7 @@ function isExportedFunction(node) {
 const noAsyncOutsideEffect = {
   meta: {
     type: 'problem',
-    docs: { description: 'A finished workspace runs async work as Effects.' },
+    docs: { description: 'Effect-owned code runs async work as Effects.' },
     schema: [],
     messages: {
       async: 'An `async` function runs work outside Effect. Define the operation with `Effect.fn(\'<owner>.<operation>\')`, leave Effect at the boundary with `runPromise` from `@daoyuan/effect-kit/run`, and put foreign Promise code inside `Effect.tryPromise` (docs/development/effect.md#where-effect-goes).',
