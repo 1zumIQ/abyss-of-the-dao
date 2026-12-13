@@ -91,12 +91,6 @@ describe('createTermMatcher', () => {
     });
   });
 
-  it('respects maxMatches', () => {
-    const matcher = createTermMatcher(termIndex);
-
-    expect(matcher.findMatches('林雪林雪林雪', { maxMatches: 2 })).toHaveLength(2);
-  });
-
   it('stops scanning after maxMatches accepted matches', () => {
     const matcher = createTermMatcher(termIndex);
     const originalExec = RegExp.prototype.exec;
