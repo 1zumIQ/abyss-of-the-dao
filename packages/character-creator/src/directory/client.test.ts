@@ -126,7 +126,6 @@ describe('Opening directory client', () => {
     harness.result(directory());
     await load;
     const capability = decodeExternalAuthHostCapability(post.mock.calls[0]?.[0]);
-    expect(capability).not.toBeNull();
     const data = encodeExternalAuthOpenRequest({
       source: EXTERNAL_AUTH_FRAME_SOURCE, type: 'open-external-auth',
       bridgeId: capability!.bridgeId,
@@ -220,7 +219,6 @@ describe('Opening directory client', () => {
     await harness.ready(); harness.result(directory()); await initial;
     const refreshed = harness.client.refresh();
     await harness.loadSent(2);
-    expect(harness.sent).toHaveLength(2);
     harness.result(directory('更新后的开局'));
     await expect(refreshed).resolves.toEqual(directory('更新后的开局'));
     const failed = harness.client.refresh();

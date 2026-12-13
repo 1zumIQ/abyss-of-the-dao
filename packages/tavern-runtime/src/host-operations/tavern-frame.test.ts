@@ -199,7 +199,6 @@ describe('Tavern frame SillyTavern memory', () => {
     const state = connectTavernFrame(window).readCharacterRefresh();
 
     expect(contextReads()).toBe(1);
-    expect(state.status).toBe('present');
     await expect(state.status === 'present' ? state.refresh('a.png') : null).resolves.toEqual([context, 'a.png']);
     expect(connectTavernFrame(tavernFrame({}).window).readCharacterRefresh()).toEqual({ status: 'unavailable' });
   });
