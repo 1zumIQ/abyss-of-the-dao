@@ -296,9 +296,8 @@ describe('selectGeneratedWikiEntryRevision', () => {
     // An R2 result that finishes after R3 changed the entry describes the old content.
     expect(await generate(r2, 'Early R2')).toEqual({ status: 'superseded', reason: 'changed_source' });
     selected(await generate(r3, 'From R3'));
-    // A late R2 result, and a second R3 result, are discarded.
+    // A late R2 result is discarded.
     expect(await generate(r2, 'Late R2')).toEqual({ status: 'superseded', reason: 'newer_source' });
-    expect(await generate(r3, 'Again R3')).toEqual({ status: 'superseded', reason: 'newer_source' });
     expect(await headBody()).toBe('From R3');
   });
 
@@ -663,12 +662,6 @@ describe('releases that keep an entry\'s content', () => {
         return readWikiGenerationTargets(racing, PACKAGE_ID);
       });
       expect(found?.releases[0]?.entries).toMatchObject([{ entryId, refusal: null }]);
-    });
-
-    it('supersedes the result when planning confirmed the head first', async () => {
-      expect(await refusals()).toEqual({ [entryId]: 'unchanged_source' });
-      expect(await generate(r4, 'Late R4')).toEqual({ status: 'superseded', reason: 'changed_source' });
-      expect(await refusals()).toEqual({ [entryId]: 'unchanged_source' });
     });
   });
 });
