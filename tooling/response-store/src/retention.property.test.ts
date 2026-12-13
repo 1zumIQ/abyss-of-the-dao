@@ -12,6 +12,7 @@ import {
   type RetirementReceipt,
   type WorkerVersion,
 } from './retention';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 function uuidFor(index: number): string {
   const hex = index.toString(16).padStart(12, '0');
@@ -145,13 +146,13 @@ describe('Response-Store retirement receipts', () => {
           let receipt: RetirementReceipt;
           let interrupted = false;
           try {
-            receipt = await retireVersions({
+            receipt = await runPromise(retireVersions({
               bucket: memoryBucket(objects, deleteFaults, failingList),
               source,
               policy: { rollbackDepth: 0, retain: [], settleMs: 0 },
               targets,
               now: baseMs + 120_000,
-            });
+            }));
           } catch (error) {
             expect(error).toBeInstanceOf(RetirementInterruptedError);
             receipt = (error as RetirementInterruptedError).receipt;
