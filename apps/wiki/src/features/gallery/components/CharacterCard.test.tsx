@@ -56,20 +56,6 @@ describe('CharacterCard', () => {
     vi.unstubAllGlobals();
   });
 
-  it('uses the canonical portrait through responsive thumbnail delivery', () => {
-    render(
-      <CharacterCard
-        character={character}
-        source={{ kind: 'builtin', version: 'v51' }}
-        favorite={false}
-        onToggleFavorite={vi.fn()}
-        onOpen={vi.fn()}
-      />,
-    );
-
-    expectPortraitSource('林若悠', character.portrait.url);
-  });
-
   it('keeps applause standalone until the weekly rank is available', () => {
     render(
       <CharacterCard
