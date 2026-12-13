@@ -62,6 +62,8 @@ type CallbackFailure = Partial<ReturnType<typeof readRuntimeFailureFacts>> & {
   providerRequest?: DiscordProviderError['request'];
   providerReason?: DiscordProviderError['reason'];
   providerStatus?: number;
+  /** The token endpoint's OAuth error code, so `invalid_request` and `invalid_grant` stay apart. */
+  providerError?: DiscordProviderError['providerError'];
   relayOutcome?: RelayOutcome;
 };
 
@@ -144,6 +146,7 @@ export async function completeDiscordOAuthCallback(
         providerRequest: error.request,
         providerReason: error.reason,
         ...(error.providerStatus === undefined ? {} : { providerStatus: error.providerStatus }),
+        ...(error.providerError === undefined ? {} : { providerError: error.providerError }),
       } : {}),
       ...(relayOutcome === undefined ? {} : { relayOutcome }),
     }, error);

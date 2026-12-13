@@ -51,6 +51,127 @@ describe('browser Auth facade session reads and logout', () => {
       .toBe(REPLACEMENT_SESSION.sessionKey);
   });
 
+  describe('a session read rejected before any response (#1085)', () => {
+    const network = {
+      kind: 'retryable',
+      stage: 'session-confirmation',
+      reason: 'network',
+      diagnostics: { error: new TypeError('Failed to fetch'), request: { endpoint: '/session', elapsedMs: 487, pageHidden: false } },
+    } as const;
+
+    it('keeps an embed signed in when its ambient refresh fails and confirms it on the next return', async () => {
+      const harness = createHarness();
+      const { facade, failures } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
+      await facade.loadSession();
+      const reads = harness.requests('session').length;
+
+      // A1: focus or visibility starts the refresh; the connection fails.
+      harness.respondOnce('session', async () => ({ kind: 'failure', failure: network }));
+      harness.emitVisible();
+      await settle();
+
+      expect(harness.requests('session')).toHaveLength(reads + 1);
+      expect(failures).toEqual([network]);
+      // The failure is reported, and the account stays shown: no sign-out.
+      expect(facade.getSnapshot()).toMatchObject({ status: 'error', session: AUTHENTICATED_SESSION });
+      await expect(facade.requireSession()).resolves.toMatchObject({ kind: 'authenticated', session: AUTHENTICATED_SESSION });
+
+      harness.emitVisible();
+      await settle();
+      expect(harness.requests('session')).toHaveLength(reads + 2);
+      expect(facade.getSnapshot()).toMatchObject({ status: 'authenticated', session: AUTHENTICATED_SESSION });
+      expect(failures).toHaveLength(1);
+    });
+
+    it('cancels the refresh that a second focus event replaces without reporting it', async () => {
+      const harness = createHarness();
+      const { facade, failures } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });
+      await facade.loadSession();
+      // Returning to a tab fires visibilitychange and then focus.
+      const replaced = harness.hold('session', { onAbort: 'reject' });
+      harness.emitVisible();
+      harness.emitVisible();
+      await settle();
+
+      expect(replaced.signal?.aborted).toBe(true);
+      expect(failures).toEqual([]);
+      expect(facade.getSnapshot()).toMatchObject({ status: 'authenticated', session: AUTHENTICATED_SESSION });
+    });
+
+    it.each(['workshop-top-level', 'workshop-tavern-iframe'] as const)(
+      'leaves a %s startup without prior state unconfirmed until the page returns or a read is required',
+      async (surface) => {
+        const harness = createHarness();
+        harness.respondOnce('session', async () => ({ kind: 'failure', failure: network }));
+        const { facade, failures } = startFacade(harness, surface, { adoptGrantedStorageAccessOnStart: false });
+
+        // A2: the Workshop startup effect's first read fails.
+        await expect(facade.loadSession()).resolves.toMatchObject({ kind: 'failure', failure: network });
+        expect(failures).toEqual([network]);
+        // Unconfirmed, not signed out: the snapshot never claims `unauthenticated`.
+        expect(facade.getSnapshot().status).toBe('error');
+        expect(facade.getSnapshot().session).toBeUndefined();
+
+        // Returning to the page reads the session again.
+        harness.emitVisible();
+        await settle();
+        expect(harness.requests('session')).toHaveLength(2);
+        expect(facade.getSnapshot()).toMatchObject({ status: 'authenticated', session: AUTHENTICATED_SESSION });
+        expect(failures).toHaveLength(1);
+      },
+    );
+
+    it('does not repeat a startup read whose failure is terminal when the page returns', async () => {
+      const harness = createHarness();
+      const terminal = {
+        kind: 'terminal', stage: 'session-confirmation', reason: 'unsupported-schema',
+        diagnostics: { error: new TypeError('newer schema'), status: 200 },
+      } as const;
+      harness.respondOnce('session', async () => ({ kind: 'failure', failure: terminal }));
+      const { facade, failures } = startFacade(harness, 'workshop-top-level', { adoptGrantedStorageAccessOnStart: false });
+
+      await facade.loadSession();
+      harness.emitVisible();
+      await settle();
+
+      expect(harness.requests('session')).toHaveLength(1);
+      expect(failures).toEqual([terminal]);
+    });
+
+    it.each([
+      { surface: 'wiki-top-level', before: 'a failed read' },
+      { surface: 'wiki-iframe', before: 'a signed-in embed' },
+    ] as const)('lets a logout in flight on $before finish before a page return reads again', async ({ surface }) => {
+      const harness = createHarness();
+      harness.setDpopState(persistentDpopState());
+      if (surface === 'wiki-top-level') harness.respondOnce('session', async () => ({ kind: 'failure', failure: network }));
+      const { facade } = startFacade(harness, surface, { adoptGrantedStorageAccessOnStart: false });
+      await facade.loadSession();
+      await settle();
+      expect(facade.getSnapshot().status).toBe(surface === 'wiki-top-level' ? 'error' : 'authenticated');
+      const reads = harness.requests('session').length;
+      const posted = harness.hold('logout');
+
+      const logout = facade.logout();
+      await settle();
+      // The old Cookie is still valid while the logout POST is outstanding.
+      harness.emitVisible();
+      await settle();
+      expect(harness.requests('session')).toHaveLength(reads);
+
+      harness.signOut();
+      posted.resolve(success(undefined));
+      await expect(logout).resolves.toEqual({ kind: 'success' });
+      // Only the logout's own confirmation read the server.
+      expect(harness.requests('session')).toHaveLength(reads + 1);
+      expect(facade.getSnapshot().status).toBe('unauthenticated');
+
+      harness.emitVisible();
+      await settle();
+      expect(facade.getSnapshot().status).toBe('unauthenticated');
+    });
+  });
+
   it('cancels replaced ambient reads and fences late results after stop and restart', async () => {
     const harness = createHarness();
     const { facade } = startFacade(harness, 'wiki-iframe', { adoptGrantedStorageAccessOnStart: false });

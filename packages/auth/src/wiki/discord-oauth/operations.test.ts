@@ -7,6 +7,7 @@ import {
   encodeDiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
+import { AUTH_POPUP_MESSAGE_TYPE, encodeAuthResultMessage } from '@daoyuan/auth/contracts';
 import { createOAuthState, decryptOAuthState, oauthStateCookieName } from './oauth-state';
 import { startDiscordOAuth } from './start';
 import { completeDiscordOAuthCallback } from './callback';
@@ -106,6 +107,119 @@ beforeEach(() => {
   embed.storeOneTimeGrant.mockResolvedValue(true);
 });
 afterEach(() => vi.restoreAllMocks());
+
+/**
+ * One ordinary sign-in callback, and the same callback URL again as the
+ * browser sends it once the response has cleared the state Cookie.
+ */
+async function ordinaryCallback(mode: 'popup' | 'redirect', surface: 'settings' | 'embed') {
+  const oauth = await createOAuthState({
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    verifier: 'v'.repeat(48),
+    surface,
+    mode,
+    returnTo: '/v52?tab=auth#account',
+    requestId: 'p'.repeat(32),
+  }, config);
+  const url = new URL(config.callbackUrl);
+  url.searchParams.set('state', oauth.value.state);
+  url.searchParams.set('code', 'private-code');
+  const cookieName = oauthStateCookieName(config, oauth.value.state);
+  const result = await completeDiscordOAuthCallback(new Request(url, {
+    headers: { Cookie: `${cookieName}=${oauth.token}` },
+  }), config, dependencies);
+  return {
+    cookieName,
+    result,
+    replay: () => completeDiscordOAuthCallback(new Request(url), config, dependencies),
+  };
+}
+
+describe('OAuth provider rejection', () => {
+  // Synthetic provider bodies: real responses, codes and tokens stay out of tests.
+  it.each([
+    ['invalid_request', 400],
+    ['invalid_grant', 400],
+  ] as const)('reports a redirect token %s apart and returns a failed result once', async (providerError, status) => {
+    // #1086: a redirect callback whose token POST Discord rejected with 400.
+    const discord = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(
+      { error: providerError, error_description: 'synthetic description' },
+      { status },
+    ));
+
+    const { cookieName, result, replay } = await ordinaryCallback('redirect', 'settings');
+
+    expect(discord).toHaveBeenCalledOnce();
+    expect(reportFailure).toHaveBeenCalledOnce();
+    expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'oauth_callback_failure',
+      mode: 'redirect',
+      stage: 'discord-exchange',
+      providerRequest: 'token',
+      providerReason: 'status',
+      providerStatus: status,
+      providerError,
+    }), expect.any(Error));
+    expect(JSON.stringify(reportFailure.mock.calls)).not.toContain('private-code');
+    // The page stores the failed result for the returning page, clears the
+    // state Cookie and issues no session.
+    const page = await result.response.text();
+    expect(result.response.status).toBe(400);
+    expect(page).toContain(JSON.stringify(encodeAuthResultMessage({
+      type: AUTH_POPUP_MESSAGE_TYPE, surface: 'settings', requestId: 'p'.repeat(32), ok: false, error: 'failed',
+    })));
+    expect(page).toContain('window.location.replace("/v52?tab=auth#account")');
+    expect(page).not.toContain('private-code');
+    expect(result.stateCookieName).toBe(cookieName);
+    expect(result.sessionToken).toBeUndefined();
+
+    // Loading the callback again cannot exchange the same code a second time.
+    const replayed = await replay();
+    expect(discord).toHaveBeenCalledOnce();
+    expect(replayed.sessionToken).toBeUndefined();
+    expect(await replayed.response.text()).toContain('Couldn’t verify sign-in');
+  });
+
+  it.each(['settings', 'embed'] as const)('ends a %s popup with a terminal failure when the token endpoint answers 500', async (surface) => {
+    // #1087: Discord's token endpoint failed with HTTP 500 during popup login.
+    const discord = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(
+      { message: '500: Internal Server Error', code: 0 },
+      { status: 500 },
+    ));
+
+    const { cookieName, result, replay } = await ordinaryCallback('popup', surface);
+
+    expect(discord).toHaveBeenCalledOnce();
+    expect(reportFailure).toHaveBeenCalledOnce();
+    expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({
+      mode: 'popup',
+      stage: 'discord-exchange',
+      requestId: 'p'.repeat(32),
+      providerRequest: 'token',
+      providerReason: 'status',
+      providerStatus: 500,
+    }), expect.any(Error));
+    expect(reportFailure.mock.calls[0]![0]).not.toHaveProperty('providerError');
+    // The popup posts a terminal failure for this request to the opener, and
+    // to the result channel when the opener is gone.
+    const page = await result.response.text();
+    const message = encodeAuthResultMessage({
+      type: AUTH_POPUP_MESSAGE_TYPE, surface, requestId: 'p'.repeat(32), ok: false, error: 'failed',
+    });
+    expect(result.response.status).toBe(400);
+    expect(page).toContain(`const message = ${JSON.stringify(message)};`);
+    expect(page).toContain('window.opener.postMessage(message, "https://daoyuan.mayuworld.com")');
+    expect(page).toContain('new BroadcastChannel(');
+    expect(page).toContain('<button type="button">');
+    expect(result.stateCookieName).toBe(cookieName);
+    expect(result.sessionToken).toBeUndefined();
+    expect(embed.storeOneTimeGrant).not.toHaveBeenCalled();
+
+    const replayed = await replay();
+    expect(discord).toHaveBeenCalledOnce();
+    expect(replayed.sessionToken).toBeUndefined();
+  });
+});
 
 describe('OAuth admission', () => {
   it('binds ordinary state to the admitted consent request', async () => {

@@ -6,6 +6,8 @@ import {
   vi,
 } from 'vitest';
 
+import * as Effect from 'effect/Effect';
+
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 import {
@@ -272,6 +274,52 @@ describe('Cloudflare Wiki image optimization', () => {
     });
     expect(record).not.toHaveProperty('sourceBodyBytes');
     expect(record).not.toHaveProperty('sourceContentLength');
+    errors.mockRestore();
+  });
+
+  it('records a connection lost before source headers apart from the source deadline', async () => {
+    // #1090: a development Worker's public Workshop image fetch lost its
+    // connection 5.02 s in, before any response. workerd raises this shape
+    // when the peer accepts and then closes without answering.
+    const test = makeTestRunner();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const provider = imageEnvironment();
+    const fetchMock = vi.fn(() => new Promise<Response>((_resolve, reject) => {
+      test.runner.runFork(Effect.sleep('5022 millis').pipe(Effect.andThen(Effect.sync(() => {
+        reject(Object.assign(new Error('Network connection lost.'), { remote: true, retryable: true }));
+      }))));
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const pathname = `packages/${workshopPackageRecordId}/releases/1.0.0/assets/${workshopSha256}.webp`;
+
+    const pending = handleWikiImageOptimization(
+      imageRequest({ source: `/_daoyuan/image/${pathname}`, width: '384' }),
+      { ...provider.environment, DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: 'https://workshop-assets.example' },
+      { runner: test.runner },
+    );
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await test.advance('5022 millis');
+    const response = await pending;
+    await test.dispose();
+
+    expect(response?.status).toBe(502);
+    expect(response?.headers.get('Cache-Control')).toBe('no-store');
+    expect(provider.input).not.toHaveBeenCalled();
+    const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(record).toMatchObject({
+      event: 'wiki_image_failure',
+      stage: 'source',
+      assetPath: `/${pathname}`,
+      phase: 'wiki.image.source_fetch',
+      durationMs: 5_022,
+      remote: true,
+      retryable: true,
+      exception: expect.objectContaining({ name: 'Error', message: 'Network connection lost.' }),
+    });
+    // Not the 10 s deadline, and nothing about a body that never arrived.
+    expect(JSON.stringify(record)).not.toContain('TimeoutError');
+    expect(record).not.toHaveProperty('sourceFetchDurationMs');
+    expect(record).not.toHaveProperty('sourceBodyBytes');
     errors.mockRestore();
   });
 

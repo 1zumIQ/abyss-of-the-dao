@@ -355,6 +355,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   #loadPromise: Promise<SessionLoadOutcome> | undefined;
   #sessionLifetime = new AbortController();
   #ambientSessionController: AbortController | undefined;
+  /**
+   * The last session read failed transiently with no session known, as a
+   * startup read can when the connection drops. The page reads again when it
+   * returns visible; any committed read clears it.
+   */
+  #retrySessionWhenVisible = false;
   // Fresh reads can run alongside #loadPromise and own the visible status.
   #sessionLoadingOwner: object | undefined;
   #primarySessionAdoption: Promise<PrimarySessionAdoption> | undefined;
@@ -496,9 +502,15 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           void this.#refreshPersistentDpopState();
         }
         if (
-          this.#isEmbeddedSurface()
-          && this.#ports.lifecycle.isVisible()
-          && this.#session
+          this.#ports.lifecycle.isVisible()
+          // Logout confirms the session itself; a read now would supersede it
+          // and could commit the Cookie it is deleting.
+          && !this.#logoutController
+          && (
+            (this.#isEmbeddedSurface() && this.#session)
+            // A failed read left nothing to show, on any surface: try again.
+            || (this.#retrySessionWhenVisible && this.#snapshot.status === 'error')
+          )
         ) {
           this.#reloadAmbientSession();
         }
@@ -2137,6 +2149,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         );
       }
       if (result.kind === 'failure') {
+        this.#retrySessionWhenVisible = !this.#session && result.failure.kind === 'retryable';
         this.#notifyFailure(result.failure);
         this.#setSessionStatus('error');
         return result;
@@ -2236,6 +2249,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   }
 
   #commitSession(response: AuthSessionResponse): void {
+    this.#retrySessionWhenVisible = false;
     this.#session = response.authenticated ? response : undefined;
     if (response.authenticated) this.#consumerCredentials.clear();
     this.#snapshot = {
