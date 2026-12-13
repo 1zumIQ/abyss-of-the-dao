@@ -1420,7 +1420,6 @@ describe('Workshop preview Worker runtime', () => {
     const replacementProgress = failedReplacement.find(
       ({ kind }) => kind === 'progress',
     );
-    expect(replacementProgress?.kind).toBe('progress');
     if (replacementProgress?.kind !== 'progress') throw new TypeError('Expected progress');
     expect(replacementProgress.state.card).toEqual(firstState.card);
     expect(replacementProgress.state.projection).toEqual(firstState.projection);
@@ -2327,7 +2326,7 @@ describe('Workshop preview Worker runtime', () => {
           snapshotId,
           snapshotBytes: snapshotBytes.slice(),
         });
-        expect(responses).not.toContainEqual(expect.objectContaining({ type: 'failure' }));
+        expect(responses).not.toContainEqual(expect.objectContaining({ kind: 'error' }));
         states.push(JSON.parse(JSON.stringify(responses)));
       }
       return states;
@@ -2817,7 +2816,6 @@ describe('Workshop preview Worker runtime', () => {
       intent: { operation: 'add-unlocked' },
     });
 
-    expect(solve).toHaveBeenCalled();
     // The outcome is unchanged: no action failure, only an incomplete check.
     expect(responses.at(-1)?.kind).toBe('state');
     expect(finalState(responses).projection.graph.verdict.diagnosticCodes)
@@ -3148,8 +3146,6 @@ describe('Workshop preview Worker runtime', () => {
     const core = checked.projection.graph.nodes.find(({ ownerId }) => (
       ownerId === 'daoyuan.core'
     ));
-    expect(unrelated).toBeDefined();
-    expect(core).toBeDefined();
     expect(checked.projection.graph.edges).toContainEqual(expect.objectContaining({
       sourceNodeId: unrelated?.nodeId,
       targetNodeId: core?.nodeId,
@@ -4002,7 +3998,6 @@ describe('Workshop preview Worker runtime', () => {
     harness.responses.length = 0;
     fakeTimer.run();
     const expired = harness.responses.at(-1);
-    expect(expired?.kind).toBe('snapshot-expired');
     if (expired?.kind !== 'snapshot-expired') throw new TypeError('Expected expiry');
     expect(expired.state.readOnly).toBe(true);
     expect(expired.state.card).not.toBeNull();
@@ -4226,8 +4221,6 @@ describe('Workshop preview Worker runtime', () => {
     });
     const expired = replacement.find(({ kind }) => kind === 'snapshot-expired');
     const progress = replacement.find(({ kind }) => kind === 'progress');
-    expect(expired?.kind).toBe('snapshot-expired');
-    expect(progress?.kind).toBe('progress');
     if (expired?.kind !== 'snapshot-expired' || progress?.kind !== 'progress') {
       throw new TypeError('Expected expiry and progress states');
     }

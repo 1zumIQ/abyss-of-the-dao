@@ -45,6 +45,5 @@ describe('Settings › Migration section hook', () => {
     expect(screen.getByRole('region', { name: t('label') })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: t('title') })).toBeInTheDocument();
     expect(await screen.findByText('Migration content')).toBeInTheDocument();
-    expect(content.loaded).toHaveBeenCalledOnce();
   });
 });

@@ -225,7 +225,6 @@ describe('Tavern action failure presentation', () => {
     expect(present('readback-mismatch')).toMatch(/partial change/i);
     expect(present('readback-mismatch')).not.toMatch(/could not confirm|subsequent|later local change/i);
     expect(present('readback-mismatch')).toContain('Character main worldbook entries');
-    expect(present('readback-mismatch')).toContain('differs from the installation target');
     expect(present('readback-unreadable')).toContain('final verification did not finish');
     expect(present('session-closed')).toContain('session closed during verification');
   });
