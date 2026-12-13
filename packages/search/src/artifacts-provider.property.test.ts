@@ -18,6 +18,7 @@ import {
 import { projectSearchDocument } from '@daoyuan/search/document';
 import { SearchResourceUnavailableError, type SearchOutcome } from '@daoyuan/search/provider';
 import type { SearchArtifactPolicy } from '@daoyuan/search/resource';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const SCOPE = 'lore';
 const identity: SearchArtifactIdentity = { sourceVersion: 'property', scope: SCOPE };
@@ -45,7 +46,7 @@ type Published = Readonly<{
 async function publish(documents: readonly CatalogSearchDocument[], targetBytes: number): Promise<Published> {
   const bytes = new Map<string, Uint8Array<ArrayBuffer>>();
   const payloads = new Map<string, Readonly<Record<'orama' | 'legacy', CatalogSearchPayload>>>();
-  const shards = await buildSearchShards({
+  const shards = await runPromise(buildSearchShards({
     sourceVersion: identity.sourceVersion,
     scope: SCOPE,
     documents,
@@ -57,13 +58,13 @@ async function publish(documents: readonly CatalogSearchDocument[], targetBytes:
     async writeShard(name, written) {
       payloads.set(name, written);
     },
-  });
-  const { manifestPayload, searchRevision } = await buildSearchManifest({
+  }));
+  const { manifestPayload, searchRevision } = await runPromise(buildSearchManifest({
     sourceVersion: identity.sourceVersion,
     generatedAt: '2026-12-08T00:00:00.000Z',
     scopes: Object.fromEntries(shards.map(({ name, descriptor }) => [name, descriptor])),
     policy: partitionedPolicy,
-  });
+  }));
   bytes.set('manifest', utf8.encode(manifestPayload.bytes));
   const leaves = new Map<string, string[]>();
   for (const [name, written] of payloads) {
