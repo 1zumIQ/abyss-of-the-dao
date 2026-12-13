@@ -11,8 +11,8 @@ import { z } from 'zod';
 export const WORKSHOP_CONTENT_LIMITS = Object.freeze({
   /** Entry, Regex, card and preset names, including extension metadata. */
   name: 65_536,
-  /** Worldbook content and Regex find/replace text. */
-  text: 4 * 1_024 * 1_024,
+  /** Worldbook content, Regex find/replace text and Tavern Helper scripts. */
+  text: 6 * 1_024 * 1_024,
   /** Items per keyword or trim-string list. */
   keywords: 1_024,
   /** UTF-16 code units per keyword or trim string. */

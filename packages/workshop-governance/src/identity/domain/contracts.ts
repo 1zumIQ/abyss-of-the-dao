@@ -3,7 +3,7 @@ import { publisherIdSchema } from '@daoyuan/domain/mod-content/manifest';
 import { discordPublicDisplayNameSchema } from '@daoyuan/auth/contracts';
 import { z } from 'zod';
 
-export const WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES = 8 * 1024 * 1024;
+export const WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES = 16 * 1024 * 1024;
 export const workshopProfileIdSchema = z.uuidv7();
 export const workshopRoleGrantIdSchema = z.uuidv7();
 export const workshopSecurityAuditEventIdSchema = z.uuidv7();

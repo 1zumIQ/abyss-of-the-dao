@@ -358,15 +358,8 @@ function useModalFrameFocusContainment({
       return getOverlay()?.getElement() ?? scopeRef.current;
     }
 
-    function focusableElements(): HTMLElement[] {
-      const scope = activeScope();
-      if (!scope) return [];
-      return tabbableElements(scope)
-        .filter((element) => (
-          element.tabIndex >= 0
-          && element !== dialogRef.current
-          && !isHiddenFromModalFocus(element)
-        ));
+    function isFocusable(element: HTMLElement): boolean {
+      return element.tabIndex >= 0 && element !== dialogRef.current && !isHiddenFromModalFocus(element);
     }
 
     function handleKeyDown(event: KeyboardEvent): void {
@@ -384,13 +377,16 @@ function useModalFrameFocusContainment({
 
       // An overlay that moved focus itself has already claimed this Tab.
       if (event.key !== 'Tab' || event.defaultPrevented) return;
-      const focusable = focusableElements();
-      const first = focusable[0];
-      const last = focusable.at(-1);
+      const scope = activeScope();
+      if (!scope) return;
+      // Only the ends wrap. Avoid walking every portrait button's ancestors on each Tab.
+      const candidates = tabbableElements(scope);
+      const first = candidates.find(isFocusable);
+      const last = candidates.reverse().find(isFocusable);
       if (!first || !last) return;
 
       const activeElement = deepActiveElement(document);
-      if (!activeElement || !composedContains(activeScope(), activeElement)) {
+      if (!activeElement || !composedContains(scope, activeElement)) {
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       } else if (event.shiftKey && activeElement === first) {
