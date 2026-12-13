@@ -2840,6 +2840,112 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.readFreshness).toEqual(['session']);
   });
 
+  describe('post-apply chat reload', () => {
+    it('re-renders the chat once, after verification, when the apply wrote Regexes', async () => {
+      const harness = createHarness();
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+      const applyMessage = applyPreparedMessage(prepared.previewId, 'action_apply_reload_01');
+      harness.adapter.beforeOwnershipScan = () => {
+        // Neither preflight nor the final capture runs after a reload.
+        expect(harness.adapter.chatReloads).toEqual([]);
+      };
+      const reloadChat = harness.adapter.reloadChat.bind(harness.adapter);
+      harness.adapter.reloadChat = async (characterId) => {
+        // The last step: the verified result is recorded and published first.
+        expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', actionId: 'action_apply_reload_01' });
+        await reloadChat(characterId);
+      };
+
+      await harness.send(applyMessage);
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', partial: false });
+      expect(harness.adapter.calls[0]).toBe('regex');
+      expect(harness.adapter.chatReloads).toEqual([harness.adapter.state.characterId]);
+
+      harness.adapter.beforeOwnershipScan = null;
+      await harness.send(applyMessage);
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+      expect(harness.adapter.chatReloads).toHaveLength(1);
+    });
+
+    it('reloads once for each apply that toggles or removes Regexes', async () => {
+      const harness = createHarness();
+      let snapshot = await capture(harness);
+      await apply(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]), 'action_apply_reload_install_01');
+      snapshot = await capture(harness);
+      await apply(harness, managedRegexPlan(snapshot.snapshotId, [0, 1], { enabled: false }), 'action_apply_reload_toggle_01');
+      snapshot = await capture(harness);
+      await apply(harness, removalPlan(snapshot.snapshotId, [packageId]), 'action_apply_reload_remove_01', []);
+
+      expect(harness.adapter.calls.filter((call) => call === 'regex')).toHaveLength(3);
+      expect(harness.adapter.chatReloads).toHaveLength(3);
+    });
+
+    it('does not reload a chat the user changed to during the apply', async () => {
+      const harness = createHarness();
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+      let changed = false;
+      harness.adapter.beforeOwnershipScan = () => {
+        // The same card's other chat: the session stays valid.
+        if (harness.adapter.calls.includes('regex') && !changed) {
+          changed = true;
+          void harness.controller.handleCharacterChange((event) => harness.emitted.push(event));
+        }
+      };
+
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_reload_chat_changed_01'));
+
+      expect(changed).toBe(true);
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', partial: false });
+      expect(harness.adapter.chatReloads).toEqual([]);
+    });
+
+    it('does not reload when the apply wrote no Regex', async () => {
+      const { adapter, harness, applyMessage } = await prepareApply();
+
+      await harness.send(applyMessage('action_apply_reload_none_01'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+      expect(adapter.calls).not.toContain('regex');
+      expect(adapter.chatReloads).toEqual([]);
+    });
+
+    it('does not reload when an apply that wrote Regexes fails', async () => {
+      const adapter = new FakeAdapter();
+      adapter.failRebind = true;
+      const harness = createHarness(adapter);
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_reload_failed_01'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'partial-apply' });
+      expect(adapter.calls).toContain('regex');
+      expect(adapter.chatReloads).toEqual([]);
+    });
+
+    it('keeps the verified result when the reload fails', async () => {
+      const harness = createHarness();
+      const reloadFailure = new TypeError('reload failed');
+      harness.adapter.reloadChatError = reloadFailure;
+      const snapshot = await capture(harness);
+      const result = await apply(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]), 'action_apply_reload_error_01');
+      await vi.waitFor(() => expect(failureReports).toHaveLength(1));
+
+      expect(result).toMatchObject({ type: 'result', partial: false });
+      expect(harness.emitted.filter(({ type }) => type === 'failure')).toEqual([]);
+      expect(harness.runtimeRefreshes).toHaveLength(1);
+      expect(failureReports[0]).toMatchObject({
+        operation: 'post-apply chat reload', actionId: 'action_apply_reload_error_01', error: reloadFailure,
+      });
+      const replayed = harness.emitted.length;
+      await harness.send(applyPreparedMessage('unused', 'action_apply_reload_error_01'));
+      expect(harness.emitted.slice(replayed)).toEqual([expect.objectContaining({ type: 'result', snapshotId: result.snapshotId })]);
+    });
+  });
+
   it('names the final snapshot notices when the final capture is blocked', async () => {
     const { adapter, harness, applyMessage } = await prepareApply();
     tamperBeforeFinalCapture(adapter, () => {

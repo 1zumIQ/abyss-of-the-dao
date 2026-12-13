@@ -130,6 +130,21 @@ without the user's apply. Switching characters reloads Helper's collection from
 the loaded card and starts a new session. An owner bridge without the comparison
 omits its answer, and the controller then neither warns nor recovers.
 
+An apply that changes the character's scoped Regexes, whether it installs,
+updates, toggles or removes them, ends with one chat reload. The controller
+requests it after the final durable comparison has passed and the outcome is
+recorded for replay, and only when neither the card nor the chat changed during
+the apply; the writers never reload. The reload re-renders shown messages and
+lets SillyTavern rebuild its Regex panel, whose reorder stores the rows it
+shows, and ask its first-use consent for the card's Regexes. When the user
+allows them, SillyTavern's own follow-up reload is skipped by its reload lock
+while the refresh runs, so the owner runs that one reload itself. It reads the chat
+back from storage, so while SillyTavern reports a chat save in flight the owner
+waits for that save to land, up to 60 seconds. A failed reload, or a save that
+does not land, keeps the verified result and leaves a notice that reloads the
+chat on click without writing anything again. No-op, refused, failed and
+replayed applies never reload.
+
 ## Concurrency and terminal recovery
 
 One writer/mutation latch is parent-owned across controller bundle/session reload. preflight may close; mutating/verifying cannot close/Escape/backdrop/cancel. Shared phase predicate owns this behavior; modal dismissibility separately covers recovery/terminal lifecycle. Each mutation step has a 60-second confirmation budget covering the host call, any matching save event and, where the writer owns it, durable readback; the apply's final capture has its own readback. Expiry reports partial apply with an unknown write outcome, stops the remaining plan and sends safe stage/target/timing diagnostics. It never asserts that the write failed to persist, aborts an opaque host write or retries it. The controller queue retains the in-flight call until it settles. Retiring its bootstrap runner invalidates the remaining plan while the parent continues tracking the submitted write. Late completion cannot replace the reported failure with success. Character switch/reload invalidation queues behind that settlement, with no background second writer.

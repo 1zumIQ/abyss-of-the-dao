@@ -209,6 +209,16 @@ ID, and `onGenerationEnd` now passes the ID Helper gives a stop as an optional
 argument. Older runtimes ignore both. A new runtime over an older bridge ends a
 character-pool preparation only on native end and stop events, as before.
 
+The owner bridge's optional `reloadWorkshopChat(characterId)` is additive too: it
+re-renders the current chat when the given card is still current, after a native
+chat save in flight has landed, and its own `chat_id_changed` does not reach
+`onChatChanged` listeners. A current controller calls it once, as the last step
+of a verified and recorded apply that wrote character Regexes, unless the chat
+changed during the apply. A bridge without it still reloads inside its Regex
+writer, so the new adapter treats its absence as nothing to do; an older
+controller never calls it, and the new Regex writer then leaves the chat as
+rendered until the next chat change.
+
 ### 2.4 Entry-content tag and down-level emission
 
 Workshop entry content (Worldbook, Character, Regex and script entries) has one

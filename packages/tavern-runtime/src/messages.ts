@@ -84,6 +84,7 @@ const tavernMessages = defineMessages({
     "Browser not supported": "Browser not supported",
     "This browser or WebView lacks features required by Workshop: {capability}. Update it or open Tavern in another browser.": "Your browser lacks features Workshop needs: {capability}. Update it or open Tavern in another browser.",
     "Open DaoYuan Workshop.": "Open DaoYuan Workshop.",
+    "Changes saved, but the chat was not refreshed. Click here to refresh it so earlier messages use the new Regex rules.": "Changes saved, but the chat didn’t refresh. Click here to refresh it so earlier messages use the new Regex rules.",
     "Missing {capabilities}": "Missing {capabilities}",
   },
   zh: {
@@ -167,6 +168,7 @@ const tavernMessages = defineMessages({
     "Browser not supported": "浏览器不受支持",
     "This browser or WebView lacks features required by Workshop: {capability}. Update it or open Tavern in another browser.": "当前浏览器缺少工坊所需功能：{capability}。请更新浏览器或 WebView，或换用其他浏览器打开酒馆。",
     "Open DaoYuan Workshop.": "打开道渊工坊。",
+    "Changes saved, but the chat was not refreshed. Click here to refresh it so earlier messages use the new Regex rules.": "更改已保存，但聊天未刷新。点击此处刷新，让已有消息应用新的正则。",
     "Missing {capabilities}": "缺少 {capabilities}",
   },
 });

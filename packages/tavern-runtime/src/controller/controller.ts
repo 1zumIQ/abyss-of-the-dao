@@ -329,6 +329,11 @@ export class WorkshopTavernController {
    * write confirms that Helper runs the stored collection.
    */
   #scriptActivationUnconfirmed = false;
+  /**
+   * Chat changes the host reported. An apply re-renders the chat only when
+   * none arrived while it ran, so the chat it refreshes is the one it started in.
+   */
+  #chatChanges = 0;
   /** Running business actions; ending one releases its pending host reads. */
   readonly #actionScopes = new Set<HostOperationScope>();
 
@@ -405,6 +410,7 @@ export class WorkshopTavernController {
   }
 
   async handleCharacterChange(emit: Emit): Promise<void> {
+    this.#chatChanges += 1;
     if (this.#closed) return;
     const pinned = this.#sessionCharacterId;
     if (pinned === null) {
@@ -1135,6 +1141,7 @@ export class WorkshopTavernController {
     let finalCaptureFailed = false;
     const writer = createApplyWriter(() => this.#isActionCurrent(actionEpoch), action.timers);
     const { writes } = writer.state;
+    const chatChanges = this.#chatChanges;
     let failureDiagnostic: WorkshopTavernFailureDiagnostic = {
       stage: 'apply-preflight',
       field: 'snapshot',
@@ -1360,6 +1367,21 @@ export class WorkshopTavernController {
         snapshotBytes: Uint8Array.from(outcome.snapshotBytes),
         partial: false,
       });
+      // Shown messages were rendered with the replaced scoped Regexes, and
+      // SillyTavern's Regex panel and consent check read them on a chat load.
+      // As the last step, re-render the chat this apply started in, once; a
+      // failure leaves the recorded result as it is and submits nothing again.
+      if (
+        this.#adapter.reloadChat
+        && this.#chatChanges === chatChanges
+        && writes.some(({ target }) => target === 'character-regexes')
+      ) {
+        const { characterId } = prepared.capture;
+        void runHostOperation(
+          this.#operation('post-apply chat reload', message.actionId),
+          () => this.#adapter.reloadChat!(characterId),
+        );
+      }
     } catch (error) {
       this.#capture = null;
       // A capacity refusal is the target's size, not a fault to report.
