@@ -5,6 +5,8 @@ import {
   wikiCatalogCodec,
   wikiDatasetManifestCodec,
 } from '@daoyuan/content/wiki-dataset';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
@@ -46,22 +48,22 @@ export type WikiRetentionResult = Readonly<{
  * sole-writer limit no projection can re-reference a key between the listing
  * and its deletion.
  */
-export async function retainWikiDatasets(options: Readonly<{
+export const retainWikiDatasets = Effect.fn('wiki-authoring.retain-wiki-datasets')(function* (options: Readonly<{
   store: WikiDatasetStore;
   /** The Wiki's catalog pointer, which names the catalog that must be kept. */
   pointer: WikiCatalogPointerPort;
   now?: () => Date;
   retentionMs?: number;
   maxDeletes?: number;
-}>): Promise<WikiRetentionResult> {
+}>): Effect.fn.Return<WikiRetentionResult, unknown> {
   const { store } = options;
-  const current = await requireCurrentCatalogKey(options.pointer);
+  const current = yield* requireCurrentCatalogKey(options.pointer);
   // Nothing is published: an emptied namespace is being rebuilt.
   if (current === null) return { status: 'no_catalog', scanned: 0, deleted: 0, remaining: 0 };
 
   const cutoff = (options.now?.() ?? new Date()).getTime()
     - (options.retentionMs ?? WIKI_DATASET_RETENTION_MS);
-  const keys = await listStoredKeys(store);
+  const keys = yield* listStoredKeys(store);
 
   const catalogs = keys
     .filter(({ name }) => parseWikiDatasetKey(name)?.kind === 'catalog')
@@ -82,16 +84,16 @@ export async function retainWikiDatasets(options: Readonly<{
 
   const reachable = new Set<string>(retainedCatalogs);
   const manifests = new Set<string>();
-  await forEachStoreOperation(retainedCatalogs, async (key) => {
-    const catalog = await requireStored(store, key, wikiCatalogCodec, 'retention');
+  yield* forEachStoreOperation(retainedCatalogs, (key) => Effect.gen(function* () {
+    const catalog = yield* requireStored(store, key, wikiCatalogCodec, 'retention');
     for (const manifest of catalogManifestKeys(catalog)) manifests.add(manifest);
     for (const resource of workshopResourceKeys(catalog)) reachable.add(resource);
-  });
-  await forEachStoreOperation(manifests, async (key) => {
+  }));
+  yield* forEachStoreOperation(manifests, (key) => Effect.gen(function* () {
     reachable.add(key);
-    const manifest = await requireStored(store, key, wikiDatasetManifestCodec, 'retention');
+    const manifest = yield* requireStored(store, key, wikiDatasetManifestCodec, 'retention');
     for (const referenced of manifestReferenceKeys(manifest)) reachable.add(referenced);
-  });
+  }));
 
   const expired = keys.filter(({ name, writtenAt }) => (
     parseWikiDatasetKey(name) !== null
@@ -100,11 +102,11 @@ export async function retainWikiDatasets(options: Readonly<{
     && writtenAt < cutoff
   ));
   const batch = expired.slice(0, options.maxDeletes ?? DEFAULT_MAX_DELETES);
-  await forEachStoreOperation(batch, ({ name }) => store.delete(name));
+  yield* forEachStoreOperation(batch, ({ name }) => portStep(() => store.delete(name)));
   return {
     status: 'retained',
     scanned: keys.length,
     deleted: batch.length,
     remaining: expired.length - batch.length,
   };
-}
+});
