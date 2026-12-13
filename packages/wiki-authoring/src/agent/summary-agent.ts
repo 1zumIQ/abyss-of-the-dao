@@ -10,7 +10,6 @@ import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 import { AGENT_TRUSTED_ROOT } from '@daoyuan/agent-runtime/workspace';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
@@ -98,8 +97,8 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
     settings: AgentSettings | null,
     workflowRunId: string,
   ): Promise<string> {
-    return runPromise(Effect.gen({ self: this }, function* () {
-      if (settings !== null) yield* portStep(() => this.storeTurnSettings(settings));
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
+      if (settings !== null) yield* this.storeTurnSettings(settings);
       return yield* portStep(() => this.startAttemptWorkflow({
         workflowBinding: this.delivery.workflowBinding,
         agentBinding: this.delivery.agentBinding,
@@ -112,7 +111,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
 
   /** The settings the run fixed; `null` when the Agent holds none, as after its release. */
   readGenerationSettings(): Promise<AgentSettings | null> {
-    return runPromise(Effect.sync(() => this.readTurnSettings() ?? null));
+    return this.runAgentEffect(Effect.map(this.readTurnSettings(), (settings) => settings ?? null));
   }
 
   /**
@@ -122,8 +121,8 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
    * `false` when this environment runs no containers.
    */
   prepareGeneration(input: WikiSummaryAgentPreparation): Promise<boolean> {
-    return runPromise(Effect.gen({ self: this }, function* () {
-      const settings = this.readTurnSettings();
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
+      const settings = yield* this.readTurnSettings();
       if (settings === undefined) return yield* Effect.fail(new Error('The WikiSummaryAgent has no settings to prepare with'));
       yield* portStep(() => this.replaceMaterials(
         WIKI_SOURCE_ROOT,
@@ -134,7 +133,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
       const manifest = yield* portStep(() => this.seedTrustedFiles(settings.sdkRevision));
       yield* portStep(() => this.ctx.storage.put(this.storageKey(CONTEXT_KEY), input.context));
       // The sandbox needs no copy of the source: the source tools read the workspace.
-      return yield* portStep(() => this.prepareSandbox(manifest));
+      return yield* this.prepareSandbox(manifest);
     }));
   }
 
@@ -144,26 +143,26 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
    * none, and its turn fails before it reaches the model.
    */
   beginGroup(entryIds: readonly string[]): Promise<void> {
-    return runPromise(Effect.gen({ self: this }, function* () {
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
       yield* portStep(() => this.clearMessages());
       this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
-      const settings = this.readTurnSettings();
+      const settings = yield* this.readTurnSettings();
       if (settings !== undefined) this.openConversationBudget(settings);
     }));
   }
 
   /** The Wiki reference tree can be reconstructed from the pinned SDK without replaying a group's work. */
-  protected override restoreStoppedCheckout(settings: AgentSettings): Promise<void> {
-    return runPromise(Effect.gen({ self: this }, function* () {
-      const manifest = yield* portStep(() => readAgentSdkManifest(this.delivery.sdkBucket(this.env), this.delivery.sdk, settings.sdkRevision));
-      if (manifest === null) return yield* Effect.fail(new Error('The Wiki SDK commit of this run is no longer available'));
-      if (!(yield* portStep(() => this.prepareSandbox(manifest)))) return yield* Effect.fail(new Error('The Wiki sandbox is unavailable'));
-    }));
-  }
+  protected override readonly restoreStoppedCheckout = Effect.fn('wiki-summary.restore-checkout')({ self: this }, function* (
+    settings: AgentSettings,
+  ) {
+    const manifest = yield* portStep(() => readAgentSdkManifest(this.delivery.sdkBucket(this.env), this.delivery.sdk, settings.sdkRevision));
+    if (manifest === null) return yield* Effect.fail(new Error('The Wiki SDK commit of this run is no longer available'));
+    if (!(yield* this.prepareSandbox(manifest))) return yield* Effect.fail(new Error('The Wiki sandbox is unavailable'));
+  });
 
   /** Names the entries a correction still writes; the conversation keeps what it read. */
   narrowGroup(entryIds: readonly string[]): Promise<void> {
-    return runPromise(Effect.gen({ self: this }, function* () {
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
       this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
     }));
   }
@@ -176,8 +175,8 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
    * holds no settings, released or never given any, has nothing to report.
    */
   claimUsageReport(reporter: 'lane' | 'reconciliation'): Promise<WikiGenerationUsage | null> {
-    return runPromise(Effect.gen({ self: this }, function* () {
-      if (this.readTurnSettings() === undefined) return null;
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
+      if ((yield* this.readTurnSettings()) === undefined) return null;
       const { kv } = this.ctx.storage;
       const key = this.storageKey(USAGE_REPORTER_KEY);
       const claimed = kv.get<string>(key);
@@ -189,9 +188,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
 
   /** Releases the lane's Agent, its workspace and its sandbox once its groups are settled. */
   releaseGeneration(): Promise<void> {
-    return runPromise(Effect.gen({ self: this }, function* () {
-      yield* portStep(() => this.releaseAttempt());
-    }));
+    return this.runAgentEffect(this.releaseAttempt());
   }
 
   /** The tools a writing turn adds to the SDK's file tools. */
@@ -209,14 +206,14 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
           description: 'Reads one character or Worldbook entry of this release as its author wrote it, whole or by line range. '
             + 'A long entry is returned in parts: continue from the line after `endLine` until `totalLines`.',
           inputSchema: wikiSourceReadInputSchema,
-          execute: (input) => runPromise(readWikiSourceEntry(input, this.sourceReader)),
+          execute: (input) => this.runAgentEffect(readWikiSourceEntry(input, this.sourceReader)),
         }),
       }),
       [WIKI_SOURCE_SEARCH_TOOL]: tool({
         description: 'Finds entries of this release by name, keys and text, returning their IDs, readable paths and short excerpts. '
           + 'A result only locates an entry: read it before you use it as evidence.',
         inputSchema: wikiSourceSearchInputSchema,
-        execute: (input) => runPromise(searchWikiSourceEntries(input, this.sourceReader)),
+        execute: (input) => this.runAgentEffect(searchWikiSourceEntries(input, this.sourceReader)),
       }),
       // The gate's own checks, offered so a draft can pass them before it is given.
       [WIKI_SUMMARY_CHECK_TOOL]: tool({
@@ -234,7 +231,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
   private readonly sourceReader: WikiSourceReader = (path) => this.readWorkspaceFile(`${WIKI_SOURCE_ROOT}/${path}`);
 
   private checkDraft(answer: unknown): Promise<WikiSummaryDraftCheck> {
-    return runPromise(Effect.gen({ self: this }, function* () {
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
       const context = yield* portStep(() => this.ctx.storage.get<WikiSummaryContext>(this.storageKey(CONTEXT_KEY)));
       const group = this.ctx.storage.kv.get<string[]>(this.storageKey(GROUP_KEY));
       const index = parseWikiReferenceIndex(

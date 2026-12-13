@@ -190,6 +190,29 @@ it('reuses a healthy checkout and restores the pinned SDK for a correction after
   expect(sandbox.bootstrapCheckout).toHaveBeenCalledTimes(2);
 });
 
+it('discards a cancelled checkout restoration so the next turn can recover', async () => {
+  const { agent, sandbox } = await preparedAgent();
+  const controller = new AbortController();
+  const reason = new DOMException('Turn cancelled', 'AbortError');
+  const stopped = { kind: 'stopped', message: 'The checkout has stopped' } as const;
+  sandbox.runCommand.mockResolvedValueOnce(stopped);
+  sandbox.startCheckout.mockImplementationOnce(async () => {
+    controller.abort(reason);
+    return true;
+  });
+
+  await expect(agent.beforeTurn({ tools: {}, abortSignal: controller.signal } as never)).rejects.toBe(reason);
+  expect(sandbox.release).toHaveBeenCalledOnce();
+  expect(sandbox.bootstrapCheckout).toHaveBeenCalledOnce();
+  expect(mocks.model).not.toHaveBeenCalled();
+
+  sandbox.runCommand.mockResolvedValueOnce(stopped);
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  await agent.beforeTurn({ tools: {} } as never);
+  expect(sandbox.bootstrapCheckout).toHaveBeenCalledTimes(2);
+  expect(mocks.model).toHaveBeenCalledOnce();
+});
+
 it('reads and searches the release\'s source from the workspace', async () => {
   const { agent } = await preparedAgent();
   await expect(execute(agent, 'read_source_entry', { entryId: CHARACTER })).resolves.toMatchObject({
