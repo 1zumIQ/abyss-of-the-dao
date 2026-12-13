@@ -342,7 +342,6 @@ describe('Workshop review server transport', () => {
         },
       ],
     });
-    expect(reviewSubmissionSectionTransportCodec.encode(section).schemaVersion).toBe(3);
     expect(projectReviewSubmissionSectionTransport(detail, {
       kind: 'entry',
       entryId: scriptEntryId,

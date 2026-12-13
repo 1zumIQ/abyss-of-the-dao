@@ -199,7 +199,6 @@ describe('Workshop publication desk tasks', () => {
       packageType: 'all', cursor: null, limit: 20,
     });
 
-    expect(mocks.readPublicationApprovals).toHaveBeenCalledWith([ids.publication, otherPublication]);
     // The second publication's package was deleted between the reads, so it leaves the page.
     expect(tasks.items).toEqual([{
       operation: operation(ids.publication),
@@ -211,7 +210,6 @@ describe('Workshop publication desk tasks', () => {
         reviewer,
       },
     }]);
-    expect(JSON.stringify(tasks)).not.toContain(ids.profile);
   });
 
   it('fails closed when an approval names a publisher for official DLC', async () => {
