@@ -3028,7 +3028,8 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('rolls back an over-quota mutation without advancing revision', async () => {
     await createInitialDraft();
-    const styles = Object.fromEntries(Array.from({ length: 17 }, (_, index) => [
+    const styleCount = Math.floor(WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES / WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES) + 1;
+    const styles = Object.fromEntries(Array.from({ length: styleCount }, (_, index) => [
       `assets/quota_${index}.css`,
       'x'.repeat(WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES),
     ]));
