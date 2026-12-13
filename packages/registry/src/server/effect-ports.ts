@@ -11,11 +11,14 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
  * A Promise port (a provider, a store, a Drizzle query) as one step. Its
- * rejection stays the failure as raised, so callers keep their `instanceof`
- * and `code` checks, and interrupting the step aborts `signal`.
+ * rejection and a synchronous throw of the call both stay the failure as
+ * raised, so callers keep their `instanceof` and `code` checks and a local
+ * handler sees either, as a `try` around `await port()` did. Interrupting the
+ * step aborts `signal`. A port that may answer without a Promise
+ * (`void | Promise<void>`) is called the same way.
  */
-export function portStep<A>(call: (signal: AbortSignal) => PromiseLike<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: call, catch: (cause) => cause });
+export function portStep<A>(call: (signal: AbortSignal) => A | PromiseLike<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({ try: async (signal) => call(signal), catch: (cause) => cause });
 }
 
 /** Runs `operation` on the database that `execute` opens for it. */
@@ -40,7 +43,9 @@ export function inTransaction<A>(
  * What a port call returned, as one step: a Promise, a lazy Drizzle query or a
  * plain value, as `await` takes them. A rejection stays the failure as raised.
  * The value is created where the step is, as an awaited expression is, so type
- * narrowing still applies.
+ * narrowing still applies. The call runs before the step exists, so its
+ * synchronous throw is not this step's failure: where a local handler must see
+ * one, call the port inside `portStep`.
  */
 export function awaitPort<A>(pending: A | PromiseLike<A>): Effect.Effect<A, unknown> {
   return isPromiseLike(pending)
