@@ -3,11 +3,13 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   packageEntries: { runtimeKind: 'build', grouping: 'file' },
   allowedEdges: {
-    'cli.credentials': ['cli.operation', 'cli.target'],
-    'cli.operation-testing': ['cli.operation'],
-    'cli.operator': ['cli.credentials', 'cli.operation', 'cli.target'],
+    'cli.command': ['effect-kit.ports'],
+    'cli.credentials': ['cli.operation', 'cli.target', 'effect-kit.ports'],
+    'cli.operation-testing': ['cli.operation', 'effect-kit.ports', 'effect-kit.run'],
+    'cli.operator': ['cli.credentials', 'cli.operation', 'cli.target', 'effect-kit.ports', 'effect-kit.run'],
     'cli.failure': ['monitoring.failure-limits', 'monitoring.redaction'],
-    'cli.target': ['cli.operation'],
+    'cli.sentry': ['effect-kit.ports'],
+    'cli.target': ['cli.operation', 'effect-kit.ports'],
   },
   srcTopLevelRoots: ['tooling/cli/src'],
   strictSourceRoots: ['tooling/cli/src'],

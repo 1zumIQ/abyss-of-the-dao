@@ -254,6 +254,9 @@ and apply controller keep the Promise methods the Workshop App and React
 handlers call, with Worker and bridge replies settled through Effect and every
 deadline on the runner's clock; the preview and resolver Workers stay
 Effect-free.
+`tooling/cli` follows in one step: its credential store, operator client,
+target files, commands and Sentry release helpers run on Effect behind the
+Promise functions the ops CLI and the Apps' build tooling call.
 
 ### Baselines
 
