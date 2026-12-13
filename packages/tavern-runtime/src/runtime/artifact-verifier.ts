@@ -2,6 +2,7 @@ import {
   createWorkshopDymodTransportVerifier,
   type WorkshopDymodVerifiedTransport,
 } from '@daoyuan/rules/transport/verifier';
+import * as Effect from 'effect/Effect';
 
 import type { WorkshopTavernArtifactVerifier } from '../controller';
 
@@ -21,15 +22,18 @@ export function createWorkshopTransportArtifactVerifier(
     publicKeyRegistry,
   );
   return Object.freeze({
-    async verify(
+    verify(
       input: WorkshopTransportArtifactVerifierInput,
-    ): Promise<WorkshopDymodVerifiedTransport> {
-      const verification = await dymodVerifier.verify({
-        plan: input.plan,
-        registrySnapshot: input.registrySnapshot,
-        artifacts: input.artifacts,
+    ): Effect.Effect<WorkshopDymodVerifiedTransport, unknown> {
+      // Catalog's verifier is Promise-based; its failures stay as raised.
+      return Effect.tryPromise({
+        try: () => dymodVerifier.verify({
+          plan: input.plan,
+          registrySnapshot: input.registrySnapshot,
+          artifacts: input.artifacts,
+        }),
+        catch: (cause) => cause,
       });
-      return verification;
     },
   });
 }

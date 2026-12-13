@@ -312,6 +312,45 @@
       "rules": {
         "daoyuan-effect/no-raw-timers": "off"
       }
+    },
+    {
+      "files": [
+        "apps/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "packages/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/daoyuan-ops-cli/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/dev/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": [
+        "packages/effect-kit/**",
+        "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/__fixtures__/**",
+        "apps/*/src/**/testing/**",
+        "packages/*/src/**/testing/**",
+        "tooling/*/src/**/testing/**"
+      ],
+      "rules": {
+        "daoyuan-effect/no-timer-seam": "error",
+        "daoyuan-effect/no-promise-plumbing": "error",
+        "daoyuan-effect/no-try-await": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/tavern-runtime/src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": [
+        "**/*.test.{ts,tsx}",
+        "**/__fixtures__/**",
+        "packages/tavern-runtime/src/**/testing/**"
+      ],
+      "rules": {
+        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
+        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
+        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
+        "daoyuan-effect/no-async-outside-effect": "error"
+      }
     }
   ],
   "settings": {

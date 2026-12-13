@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { createTavernHelperHostFixture } from './__fixtures__/tavern-helper-host';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
  * Tavern Helper saves a character by posting the loaded card's complete
@@ -43,23 +44,23 @@ describe('Workshop Tavern character writes and Tavern Helper saves', () => {
     const host = createTavernHelperHostFixture({ tavernHelper: { scripts: [script], variables: { affection: 3 } } });
     const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window));
     const writeRegex = async () => {
-      const captured = await adapter.captureCharacterRegexes();
-      return adapter.mutateCharacterRegexes({
+      const captured = await runPromise(adapter.captureCharacterRegexes());
+      return runPromise(adapter.mutateCharacterRegexes({
         target: captured.target,
         expectedRawRegexes: captured.rawRegexes,
         removals: [],
         updates: [{ kind: 'content', expected: null, regex, preserveUnknownFields: false }],
         managedOrderIds: [regexId],
-      });
+      }));
     };
     const enableScript = async () => {
-      const captured = (await adapter.captureCharacterScripts())!;
-      return adapter.mutateCharacterScripts({
+      const captured = (await runPromise(adapter.captureCharacterScripts()))!;
+      return runPromise(adapter.mutateCharacterScripts({
         target: captured.target,
         expectedRawTrees: captured.rawTrees,
         removals: [],
         updates: [{ kind: 'enabled', id: scriptId, enabled: true }],
-      });
+      }));
     };
     const stored = () => host.server.read().data.extensions;
     return { host, writeRegex, enableScript, stored };

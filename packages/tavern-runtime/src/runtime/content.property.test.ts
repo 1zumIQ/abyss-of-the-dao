@@ -6,6 +6,7 @@ import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopContentRuntime, type WorkshopRuntimeEntity } from './content';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const members = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members;
 const placeholders = members.map(({ slot }) => `[${slot}]`);
@@ -103,7 +104,7 @@ describe('Workshop random Character selection', () => {
       fc.asyncProperty(installedArb, seedArb, async (installed, seed) => {
         const runtime = createWorkshopContentRuntime();
         runtime.replaceContent(installed.map(entity), workshopOrigin, []);
-        const selection = await runtime.characters.randLegacy(seed);
+        const selection = await runPromise(runtime.characters.randLegacy(seed));
         const candidates = candidatesBySlot(installed);
         if (candidates.every((slot) => slot.size === 0)) {
           expect(selection).toBeNull();
@@ -128,7 +129,7 @@ describe('Workshop random Character selection', () => {
         const runtime = createWorkshopContentRuntime();
         runtime.replaceContent(installed.map(entity), workshopOrigin, []);
         const all = new Set(candidatesBySlot(installed).flatMap((slot) => [...slot]));
-        const picked = await runtime.characters.rand(seed);
+        const picked = await runPromise(runtime.characters.rand(seed));
         if (all.size === 0) expect(picked).toBeNull();
         else expect(all.has(picked!)).toBe(true);
       }),
@@ -149,8 +150,8 @@ describe('Workshop random Character selection', () => {
           ordered.replaceContent(installed.map(entity), workshopOrigin, []);
           const reordered = createWorkshopContentRuntime();
           reordered.replaceContent(shuffled, workshopOrigin, []);
-          expect(await reordered.characters.randLegacy(seed)).toEqual(await ordered.characters.randLegacy(seed));
-          expect(await reordered.characters.rand(seed)).toBe(await ordered.characters.rand(seed));
+          expect(await runPromise(reordered.characters.randLegacy(seed))).toEqual(await runPromise(ordered.characters.randLegacy(seed)));
+          expect(await runPromise(reordered.characters.rand(seed))).toBe(await runPromise(ordered.characters.rand(seed)));
         },
       ),
       { numRuns: 100, seed: 20261213 },
@@ -164,7 +165,7 @@ describe('Workshop random Character selection', () => {
         vi.unstubAllGlobals();
         const reference = createWorkshopContentRuntime();
         reference.replaceContent(installed.map(entity), workshopOrigin, []);
-        const expected = [await reference.characters.rand(seed), await reference.characters.randLegacy(seed)];
+        const expected = [await runPromise(reference.characters.rand(seed)), await runPromise(reference.characters.randLegacy(seed))];
 
         let remaining = failures;
         vi.stubGlobal('crypto', {
@@ -177,8 +178,8 @@ describe('Workshop random Character selection', () => {
         });
         const runtime = createWorkshopContentRuntime();
         runtime.replaceContent(installed.map(entity), workshopOrigin, []);
-        for (let attempt = 0; attempt < failures; attempt += 1) await runtime.characters.rand(seed);
-        expect([await runtime.characters.rand(seed), await runtime.characters.randLegacy(seed)]).toEqual(expected);
+        for (let attempt = 0; attempt < failures; attempt += 1) await runPromise(runtime.characters.rand(seed));
+        expect([await runPromise(runtime.characters.rand(seed)), await runPromise(runtime.characters.randLegacy(seed))]).toEqual(expected);
       }),
       { numRuns: 50, seed: 20261214 },
     );

@@ -5,6 +5,8 @@ import {
   connectCharacterPoolPreparation,
   effectiveCharacterPoolSlots,
 } from './character-pool-preparation';
+import { fromAsync } from '../shared/__fixtures__/from-async';
+import type { LegacyCharacterSelection } from './content';
 
 const SELECTION = Object.freeze(['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛'] as const);
 
@@ -84,7 +86,7 @@ function connect(
 ) {
   const preparation = connectCharacterPoolPreparation(
     host,
-    select as Parameters<typeof connectCharacterPoolPreparation>[1],
+    (seed) => fromAsync(() => select(seed) as Promise<LegacyCharacterSelection | null>),
     (names, slots) => scanTerms(slots.map((slot) => names[slot]!)),
     report,
     characterEntries,

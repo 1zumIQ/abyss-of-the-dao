@@ -20,6 +20,8 @@ import { createTavernHelperHostFixture } from './__fixtures__/tavern-helper-host
 import {
   createOwnerHost, jsonResponse, SETTINGS_SAVE_DELAY_MS, type HostResponse, type OwnerHost,
 } from './__fixtures__/owner-host';
+import { fromAsync } from '../shared/__fixtures__/from-async';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type Operation = (...args: unknown[]) => unknown;
 type Operations = Readonly<Record<string, Operation>>;
@@ -577,7 +579,7 @@ describe('Workshop apply Worldbook submissions', () => {
     const host = worldbookHost(name, original);
     host.worldInfoCache.set(name, original);
     const adapter = adapterOf(ownerBridge(host));
-    const before = await adapter.readWorldbook(name);
+    const before = await runPromise(adapter.readWorldbook(name));
     let commit!: () => void;
     host.hooks.respond = (request) => {
       if (request.pathname !== '/api/worldinfo/edit') return undefined;
@@ -585,7 +587,7 @@ describe('Workshop apply Worldbook submissions', () => {
       return new Promise((resolve) => { commit = () => resolve(jsonResponse(host.persisted(request))); });
     };
     const writer = createApplyWriter(() => true, clock.port);
-    const terminal = writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(name, before, [], guard))
+    const terminal = runPromise(writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(name, before, [], guard)))
       .catch((error: unknown) => error);
 
     await vi.waitFor(() => expect(host.writesOf('editWorldbook')).toHaveLength(1));
@@ -593,17 +595,17 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(await terminal).toMatchObject({ reason: 'host-operation-timeout' });
     expect(writer.state.writes).toMatchObject([{ target: 'managed-worldbook', outcome: 'unknown' }]);
     expect(host.server.worldbooks.get(name)).toEqual(original);
-    await expect(writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(name, before, [], guard)))
+    await expect(runPromise(writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(name, before, [], guard))))
       .rejects.toBeInstanceOf(TypeError);
     expect(host.writesOf('editWorldbook')).toHaveLength(1);
 
     commit();
     await writer.state.pendingWrite;
-    const first = await adapter.readWorldbook(name);
+    const first = await runPromise(adapter.readWorldbook(name));
     expect(first.entries).toEqual([]);
     const second = [{ ...before.entries[0]!, content: 'Confirmed second revision' }];
-    await adapter.replaceWorldbook(name, first, second);
-    expect((await adapter.readWorldbook(name)).entries).toMatchObject([{ content: 'Confirmed second revision' }]);
+    await runPromise(adapter.replaceWorldbook(name, first, second));
+    expect((await runPromise(adapter.readWorldbook(name))).entries).toMatchObject([{ content: 'Confirmed second revision' }]);
     expect(host.worldInfoCache.get(name)).toEqual(host.server.worldbooks.get(name));
   });
 
@@ -613,7 +615,7 @@ describe('Workshop apply Worldbook submissions', () => {
     const host = worldbookHost(name, original);
     host.worldInfoCache.set(name, original);
     const adapter = legacyOwnerAdapter(ownerBridge(host));
-    const before = await adapter.readWorldbook(name);
+    const before = await runPromise(adapter.readWorldbook(name));
     // A blocked page resumes the write's own task first: the clock passed the
     // deadline, but the expired timer's callback is still queued behind it.
     let blockedFor = 0;
@@ -624,7 +626,7 @@ describe('Workshop apply Worldbook submissions', () => {
     };
     const writer = createApplyWriter(() => true, timers);
 
-    const failure = await writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(name, before, [], guard))
+    const failure = await runPromise(writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(name, before, [], guard)))
       .catch((error: unknown) => error);
 
     expect(failure).toMatchObject({ submission: 'not-submitted' });
@@ -641,14 +643,14 @@ describe('Workshop apply Worldbook submissions', () => {
     // The native editor saved its unchanged working copy; that save still waits in the debounce.
     await host.saveWorldInfo('Managed', await host.loadWorldInfo('Managed'));
     const adapter = adapterOf(ownerBridge(host));
-    const captured = await adapter.readWorldbook('Managed');
-    await adapter.replaceWorldbook('Managed', captured, [{ ...captured.entries[0]!, content: 'B' }]);
-    expect((await adapter.readWorldbook('Managed')).entries).toMatchObject([{ content: 'B' }]);
+    const captured = await runPromise(adapter.readWorldbook('Managed'));
+    await runPromise(adapter.replaceWorldbook('Managed', captured, [{ ...captured.entries[0]!, content: 'B' }]));
+    expect((await runPromise(adapter.readWorldbook('Managed'))).entries).toMatchObject([{ content: 'B' }]);
 
     clock.advance(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
     await host.saveWorldInfo.debounced();
     expect(host.writesOf('editWorldbook')).toHaveLength(2);
-    expect((await adapter.readWorldbook('Managed')).entries).toMatchObject([{ content: 'B' }]);
+    expect((await runPromise(adapter.readWorldbook('Managed'))).entries).toMatchObject([{ content: 'B' }]);
     expect(host.worldInfoCache.get('Managed')).toEqual(host.server.worldbooks.get('Managed'));
   });
 
@@ -659,8 +661,8 @@ describe('Workshop apply Worldbook submissions', () => {
     // SillyTavern debounces every book through one timer.
     await host.saveWorldInfo('Other', other);
     const adapter = adapterOf(ownerBridge(host));
-    const captured = await adapter.readWorldbook('Managed');
-    await adapter.replaceWorldbook('Managed', captured, [{ ...captured.entries[0]!, content: 'B' }]);
+    const captured = await runPromise(adapter.readWorldbook('Managed'));
+    await runPromise(adapter.replaceWorldbook('Managed', captured, [{ ...captured.entries[0]!, content: 'B' }]));
     clock.advance(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
     await host.saveWorldInfo.debounced();
 
@@ -675,7 +677,7 @@ describe('Workshop apply Worldbook submissions', () => {
       const shown = await host.loadWorldInfo('Managed');
       await host.saveWorldInfo('Managed', shown);
       const adapter = adapterOf(ownerBridge(host));
-      const captured = await adapter.readWorldbook('Managed');
+      const captured = await runPromise(adapter.readWorldbook('Managed'));
       let settle!: () => void;
       host.hooks.respond = (request) => {
         if (request.pathname !== '/api/worldinfo/edit') return undefined;
@@ -686,9 +688,9 @@ describe('Workshop apply Worldbook submissions', () => {
         });
       };
       const writer = createApplyWriter(() => true, clock.port);
-      const terminal = writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(
+      const terminal = runPromise(writer.write('managed-worldbook', (guard) => adapter.replaceWorldbook(
         'Managed', captured, [{ ...captured.entries[0]!, content: 'B' }], guard,
-      )).catch((error: unknown) => error);
+      ))).catch((error: unknown) => error);
       await vi.waitFor(() => expect(host.writesOf('editWorldbook')).toHaveLength(1));
       // The queued native save posts while the Workshop edit is in flight.
       clock.advance(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
@@ -1090,7 +1092,7 @@ describe('Workshop apply Worldbook submissions', () => {
       ownerCheck = Promise.resolve(writers.checkWorldbookCache!(...args));
       return ownerCheck;
     } } });
-    const result = settle(adapter.checkWorldbookCache!('Managed', null));
+    const result = settle(runPromise(adapter.checkWorldbookCache!('Managed', null)));
     await vi.waitFor(() => expect(loadModule).toHaveBeenCalled());
     clock.advance(HOST_READ_TIMEOUT_MS);
     expect(await result).toMatchObject({ error: { diagnostic: { reason: 'host-operation-timeout' } } });
@@ -2397,9 +2399,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
     host.server.worldbooks.set('Managed', target);
     if (foreign) host.hooks.respond = (request) => jsonResponse(runInNewContext(`(${JSON.stringify(host.persisted(request))})`));
     const adapter = legacyOwnerAdapter(ownerBridge(host));
-    const { entries } = await adapter.readWorldbook('Managed');
+    const { entries } = await runPromise(adapter.readWorldbook('Managed'));
     host.server.worldbooks.set('Managed', before);
-    const expected = exists ? await adapter.readWorldbook('Managed') : null;
+    const expected = exists ? await runPromise(adapter.readWorldbook('Managed')) : null;
     if (!exists) host.server.worldNames = [];
     // A change after preflight must still be seen by the owner's one read.
     if (race === 'content') host.server.worldbooks.set('Managed', { ...before, entries: { 1: persistedWorldbookEntry({ content: 'changed' }) } });
@@ -2408,7 +2410,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     if (race === 'absent') host.server.worldNames = [];
     host.requests.length = 0;
 
-    const outcome = adapter.replaceWorldbook('Managed', expected, entries);
+    const outcome = runPromise(adapter.replaceWorldbook('Managed', expected, entries));
     if (written) await expect(outcome).resolves.toBeUndefined();
     else if (race === 'duplicate') await expect(outcome).rejects.toMatchObject({ submission: 'not-submitted' });
     else await expect(outcome).rejects.toThrow(WorkshopTavernMutationConflictError);
@@ -2424,7 +2426,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
   it('reports an expired replacement precheck as not submitted and ignores the late book index', async () => {
     const host = worldbookHost('Managed', { entries: { 1: persistedWorldbookEntry() } });
     const adapter = legacyOwnerAdapter(ownerBridge(host));
-    const expected = await adapter.readWorldbook('Managed');
+    const expected = await runPromise(adapter.readWorldbook('Managed'));
     host.requests.length = 0;
     let answerSettings!: () => void;
     const readIndex = vi.fn();
@@ -2435,7 +2437,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         answerSettings = () => resolve({ ok: true, json: async () => { readIndex(); return host.persisted(request); } });
       })
       : undefined;
-    const outcome = adapter.replaceWorldbook('Managed', expected, []).catch((error: unknown) => error);
+    const outcome = runPromise(adapter.replaceWorldbook('Managed', expected, [])).catch((error: unknown) => error);
     await vi.waitFor(() => expect(host.requests).toHaveLength(1));
     clock.advance(HOST_READ_TIMEOUT_MS);
 
@@ -2462,7 +2464,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           : { ok: true, json: async () => { throw original; } };
       };
       const adapter = legacyOwnerAdapter(ownerBridge(host));
-      const error: unknown = await (mutation === 'replace'
+      const error: unknown = await runPromise<unknown, unknown>(mutation === 'replace'
         ? adapter.replaceWorldbook('Managed', null, [])
         : adapter.setWorldbookEntriesEnabled('Primary', [{ uid: 4, expectedEnabled: true, enabled: false }]))
         .catch((cause: unknown) => cause);
@@ -2936,7 +2938,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
         scripts: [{ ...stored, id: 'preset-script' }],
       }],
     });
-    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+    await expect(runPromise(adapter.captureCharacterScripts())).resolves.toMatchObject({
       target: { sessionIndex: 0, avatar: 'character-avatar.png' },
       rawTrees: [stored],
       trees: [{ kind: 'script', script: { id: scriptId, data: { notes: [] } } }],
@@ -2952,21 +2954,21 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     host.helper.replaceScriptData(scriptId, { notes: ['typed'] });
     await typed;
     // Persistence is the captured value while Helper's save is in flight.
-    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+    await expect(runPromise(adapter.captureCharacterScripts())).resolves.toMatchObject({
       rawTrees: [stored],
     });
 
     const switched = host.helper.nextHeldSave();
     host.helper.setEnabled(scriptId, false);
     await switched;
-    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+    await expect(runPromise(adapter.captureCharacterScripts())).resolves.toMatchObject({
       synchronized: false,
       trees: [{ kind: 'script', script: { id: scriptId, enabled: true } }],
     });
 
     release();
     await host.helper.settle();
-    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+    await expect(runPromise(adapter.captureCharacterScripts())).resolves.toMatchObject({
       rawTrees: [{ ...stored, enabled: false, data: { notes: ['typed'] } }],
     });
   });
@@ -2974,7 +2976,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
   it('captures valid siblings and identifies the invalid script', async () => {
     const invalid = { ...stored, id: 'bad', name: 'Broken tool', button: { buttons: [{ name: 'Run', visible: 'yes' }] } };
     const { adapter } = scriptBridge({ tavernHelper: { scripts: [stored, invalid, { ...stored, id: 'after' }] } });
-    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+    await expect(runPromise(adapter.captureCharacterScripts())).resolves.toMatchObject({
       rawTrees: [stored, invalid, { ...stored, id: 'after' }],
       trees: [{ kind: 'script', script: { id: scriptId } }, { kind: 'script', script: { id: 'after' } }],
       unusableItems: [{ position: 2, id: 'bad', name: 'Broken tool' }],
@@ -2987,10 +2989,10 @@ describe('Workshop Tavern owner bridge character scripts', () => {
   ])('preserves an item with %s when switching a different script', async (_case, id) => {
     const unobserved = { ...stored, id, data: { notes: ['preserve'] } };
     const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored, unobserved] } });
-    const capture = (await adapter.captureCharacterScripts())!;
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
     expect(capture.unusableItems).toMatchObject([{ position: 2 }]);
-    await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
-      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] });
+    await runPromise(adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }));
     await host.helper.settle();
     expect(host.server.read().data.extensions.tavern_helper).toEqual({ scripts: [{ ...stored, enabled: false }, unobserved], variables: {} });
   });
@@ -3007,7 +3009,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
       const held = host.helper.nextHeldSave();
       host.helper.replaceScriptData('nested-good', { notes: ['unsaved runtime state'] });
       await held;
-      await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+      await expect(runPromise(adapter.captureCharacterScripts())).resolves.toMatchObject({
         synchronized: true,
         unusableItems: [{ position: 2, name: stored.name }],
       });
@@ -3017,9 +3019,9 @@ describe('Workshop Tavern owner bridge character scripts', () => {
   it('refuses activation before saving if Helper would strip a failed item\'s raw fields', async () => {
     const unobserved = { ...stored, id: 'x'.repeat(257), future_field: { keep: true } };
     const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored, unobserved] } });
-    const capture = (await adapter.captureCharacterScripts())!;
-    await expect(adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
-      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] })).rejects.toMatchObject({
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
+    await expect(runPromise(adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }))).rejects.toMatchObject({
       submission: 'not-submitted', diagnostic: { field: 'character-scripts', reason: 'target-scripts-not-writable' },
     });
     expect(host.merges).toEqual([]);
@@ -3034,7 +3036,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
       return getScriptTrees(option);
     } });
     const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window));
-    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+    await expect(runPromise(adapter.captureCharacterScripts())).resolves.toMatchObject({
       hostScriptIdsComplete: false, trees: [{ kind: 'script', script: { id: scriptId } }],
     });
   });
@@ -3049,7 +3051,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     Object.assign(host.window, { structuredClone });
     const scope = adapter.createReadScope({ freshness: 'session' });
     try {
-      const capture = (await scope.captureCharacterScripts())!;
+      const capture = (await runPromise(scope.captureCharacterScripts()))!;
       expect(capture.trees.flatMap(item => item.kind === 'script' ? [item.script.id] : []))
         .toEqual([scriptId, 'after']);
       expect(capture.unusableItems).toMatchObject([{ id: 'runtime-data', position: 2 }]);
@@ -3061,15 +3063,15 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     const { host, adapter } = scriptBridge({
       tavernHelper: { scripts: [{ ...stored, data: { notes: ['saved'] } }], variables: { mood: 'calm' } },
     });
-    const capture = await adapter.captureCharacterScripts();
+    const capture = await runPromise(adapter.captureCharacterScripts());
     if (capture === null) throw new TypeError('Expected script capture');
 
-    await adapter.mutateCharacterScripts({
+    await runPromise(adapter.mutateCharacterScripts({
       target: capture.target,
       expectedRawTrees: capture.rawTrees,
       removals: [],
       updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
-    });
+    }));
 
     expect(host.server.read().data.extensions.tavern_helper).toEqual({
       scripts: [{ ...stored, enabled: false, data: { notes: ['saved'] } }],
@@ -3080,14 +3082,14 @@ describe('Workshop Tavern owner bridge character scripts', () => {
 
   it('gives a stale editor form the confirmed card without reselecting the character', async () => {
     const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored], variables: { mood: 'calm' } } });
-    const capture = (await adapter.captureCharacterScripts())!;
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
     const activate = vi.spyOn(host.window as unknown as { replaceScriptTrees(trees: unknown, options: unknown): void }, 'replaceScriptTrees');
     // Hidden fields the form holds beyond the stored card are replaced; the visible draft stays.
     host.editor.field.value = JSON.stringify({ draft: 'stale', data: { extensions: { other: { stale: true } } } });
     host.editor.description.value = 'Unsaved draft';
 
-    await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
-      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] });
+    await runPromise(adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }));
 
     expect(host.editor.field.value).toBe(host.context.characters[0]!.json_data);
     expect(JSON.parse(host.editor.field.value)).toEqual({ data: { extensions: {
@@ -3111,13 +3113,13 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     ['an empty form', 'remove the last script', (field: HTMLInputElement) => { field.value = ''; }],
   ] as const)('keeps Helper variables through the next native save after %s', async (_case, change, breakForm) => {
     const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored], variables: { level: 7 } } });
-    const capture = (await adapter.captureCharacterScripts())!;
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
     breakForm(host.editor.field);
     host.editor.description.value = 'Unsaved draft';
 
-    await adapter.mutateCharacterScripts(change === 'toggle'
+    await runPromise(adapter.mutateCharacterScripts(change === 'toggle'
       ? { target: capture.target, expectedRawTrees: capture.rawTrees, removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }
-      : { target: capture.target, expectedRawTrees: capture.rawTrees, removals: [scriptId], updates: [] });
+      : { target: capture.target, expectedRawTrees: capture.rawTrees, removals: [scriptId], updates: [] }));
     await host.helper.settle();
     host.editor.nativeSave();
 
@@ -3131,10 +3133,10 @@ describe('Workshop Tavern owner bridge character scripts', () => {
 
   it('refuses a script write without an editor form before submission', async () => {
     const { host, adapter } = scriptBridge();
-    const capture = (await adapter.captureCharacterScripts())!;
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
     host.editor.form.remove();
-    const failure = await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
-      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }).catch((error: unknown) => error);
+    const failure = await runPromise(adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] })).catch((error: unknown) => error);
     expect(failure).toMatchObject({ submission: 'not-submitted', diagnostic: { reason: 'character-response-invalid' } });
     expect(readHostFailureEvidence(failure)).toMatchObject({ hostOperation: 'refreshCharacterEditor', hostPhase: 'editor-unavailable' });
     expect(host.merges).toEqual([]);
@@ -3144,21 +3146,21 @@ describe('Workshop Tavern owner bridge character scripts', () => {
   /** Stores a disabled script, then lets the write deadline refuse Helper activation. */
   async function storedButNotActivated() {
     const { host, adapter } = scriptBridge();
-    const capture = (await adapter.captureCharacterScripts())!;
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
     let expired = false;
     host.server.afterMerge = () => { expired = true; };
     const assertCanSubmit = () => {
       if (expired) throw new TypeError('Host write deadline expired before submission');
     };
-    const late = await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
-      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }, assertCanSubmit)
+    const late = await runPromise(adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }, assertCanSubmit))
       .then(() => null, (error: unknown) => error);
     return { host, adapter, late };
   }
 
   /** The mutation an apply sends when nothing changed but Helper must load the stored collection. */
   async function activationOnly(adapter: ReturnType<typeof scriptBridge>['adapter']) {
-    const capture = (await adapter.captureCharacterScripts({ compareActive: true }))!;
+    const capture = (await runPromise(adapter.captureCharacterScripts({ compareActive: true })))!;
     return { capture, mutation: { target: capture.target, expectedRawTrees: capture.rawTrees, removals: [], updates: [] } };
   }
 
@@ -3174,12 +3176,12 @@ describe('Workshop Tavern owner bridge character scripts', () => {
 
   it('compares Helper\'s collection with the stored one only when asked', async () => {
     const { adapter } = scriptBridge();
-    await expect(adapter.captureCharacterScripts()).resolves.not.toHaveProperty('activeMatchesStored');
-    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+    await expect(runPromise(adapter.captureCharacterScripts())).resolves.not.toHaveProperty('activeMatchesStored');
+    await expect(runPromise(adapter.captureCharacterScripts({ compareActive: true }))).resolves
       .toMatchObject({ activeMatchesStored: true });
 
     const stale = await storedButNotActivated();
-    await expect(stale.adapter.captureCharacterScripts({ compareActive: true })).resolves
+    await expect(runPromise(stale.adapter.captureCharacterScripts({ compareActive: true }))).resolves
       .toMatchObject({ rawTrees: [{ enabled: false }], synchronized: true, activeMatchesStored: false });
   });
 
@@ -3189,7 +3191,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     host.helper.replaceScriptData(scriptId, { notes: ['unsaved'] });
     await host.helper.nextHeldSave();
 
-    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+    await expect(runPromise(adapter.captureCharacterScripts({ compareActive: true }))).resolves
       .toMatchObject({ activeMatchesStored: true });
     release();
     await host.helper.settle();
@@ -3199,7 +3201,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     const { host, adapter } = scriptBridge();
     (host.window as unknown as Record<string, unknown>).getScriptTrees = () => { throw new Error('store unavailable'); };
 
-    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+    await expect(runPromise(adapter.captureCharacterScripts({ compareActive: true }))).resolves
       .toMatchObject({ rawTrees: [stored], activeMatchesStored: false });
   });
 
@@ -3208,14 +3210,14 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     const { mutation } = await activationOnly(adapter);
     const assertCanSubmit = vi.fn();
 
-    await adapter.mutateCharacterScripts(mutation, assertCanSubmit);
+    await runPromise(adapter.mutateCharacterScripts(mutation, assertCanSubmit));
 
     expect(assertCanSubmit).toHaveBeenCalled();
     expect(host.merges).toHaveLength(1);
     expect(host.helper.runningScripts()).toEqual([]);
     await host.helper.settle();
     expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ scripts: [{ ...stored, enabled: false }] });
-    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+    await expect(runPromise(adapter.captureCharacterScripts({ compareActive: true }))).resolves
       .toMatchObject({ activeMatchesStored: true });
   });
 
@@ -3223,9 +3225,9 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     const { host, adapter } = await storedButNotActivated();
     const { mutation } = await activationOnly(adapter);
 
-    const failure = await adapter.mutateCharacterScripts(mutation, () => {
+    const failure = await runPromise(adapter.mutateCharacterScripts(mutation, () => {
       throw new TypeError('Host write deadline expired before submission');
-    }).catch((error: unknown) => error);
+    })).catch((error: unknown) => error);
 
     expect(failure).toMatchObject({ submission: 'not-submitted' });
     expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
@@ -3239,7 +3241,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     host.helper.replaceScriptData(scriptId, { notes: ['unsaved'] });
     await host.helper.nextHeldSave();
 
-    const failure = await adapter.mutateCharacterScripts(mutation).catch((error: unknown) => error);
+    const failure = await runPromise(adapter.mutateCharacterScripts(mutation)).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(WorkshopTavernMutationConflictError);
     expect(failure).toMatchObject({ conflict: 'cache-diverged' });
@@ -3253,9 +3255,9 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     const { host, adapter } = await storedButNotActivated();
     const { mutation } = await activationOnly(adapter);
 
-    const failure = await adapter.mutateCharacterScripts({
+    const failure = await runPromise(adapter.mutateCharacterScripts({
       ...mutation, target: { ...mutation.target, avatar: 'another.png' },
-    }).catch((error: unknown) => error);
+    })).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(WorkshopTavernMutationConflictError);
     expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
@@ -3265,17 +3267,17 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     const { host, adapter } = scriptBridge({
       tavernHelper: [['scripts', [stored]], ['variables', {}]],
     });
-    const capture = await adapter.captureCharacterScripts();
+    const capture = await runPromise(adapter.captureCharacterScripts());
     if (capture === null) throw new TypeError('Expected script capture');
     // Capture reads the collection and reports the field for preparation.
     expect(capture).toMatchObject({ rawTrees: [stored], containerWritable: false });
 
-    const failure = await adapter.mutateCharacterScripts({
+    const failure = await runPromise(adapter.mutateCharacterScripts({
       target: capture.target,
       expectedRawTrees: capture.rawTrees,
       removals: [scriptId],
       updates: [],
-    }).catch((error: unknown) => error);
+    })).catch((error: unknown) => error);
 
     expect(failure).toMatchObject({
       submission: 'not-submitted',
@@ -3286,16 +3288,16 @@ describe('Workshop Tavern owner bridge character scripts', () => {
 
   it('reads Helper\'s character switch, or nothing without Helper settings', async () => {
     const enabled = scriptBridge();
-    await expect(enabled.adapter.readEnvironment()).resolves.toMatchObject({
+    await expect(runPromise(enabled.adapter.readEnvironment())).resolves.toMatchObject({
       environment: { scriptExecution: { characterEnabled: true } },
       coverage: { scriptExecution: true },
     });
     const disabled = scriptBridge({ characterScriptsEnabled: false });
-    await expect(disabled.adapter.readEnvironment()).resolves.toMatchObject({
+    await expect(runPromise(disabled.adapter.readEnvironment())).resolves.toMatchObject({
       environment: { scriptExecution: { characterEnabled: false } },
     });
     delete disabled.host.context.extensionSettings.tavern_helper;
-    await expect(disabled.adapter.readEnvironment()).resolves.toMatchObject({
+    await expect(runPromise(disabled.adapter.readEnvironment())).resolves.toMatchObject({
       environment: { scriptExecution: { characterEnabled: false } },
       coverage: { scriptExecution: true },
     });
@@ -3307,14 +3309,14 @@ describe('Workshop Tavern owner bridge character scripts', () => {
   ])('reads the switch Helper %s grants by %s, where the two differ', async (helperVersion) => {
     const { host, adapter } = scriptBridge({ helperVersion, characterScriptsEnabled: false });
     expect(host.loadedCard()).toMatchObject({ name: 'Character', avatar: 'character-avatar.png' });
-    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+    await expect(runPromise(adapter.readEnvironment())).resolves.toMatchObject({
       environment: { scriptExecution: { characterEnabled: false } },
     });
     expect(host.helper.runningScripts()).toEqual([]);
 
     // The user accepts Helper's embedded-script prompt.
     host.helper.setCharacterScriptsEnabled(true);
-    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+    await expect(runPromise(adapter.readEnvironment())).resolves.toMatchObject({
       environment: { scriptExecution: { characterEnabled: true } },
       coverage: { scriptExecution: true },
     });
@@ -3327,7 +3329,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     ['a name an earlier release stored, which Helper 4.11.3 reads as an avatar', '4.11.3', ['character-avatar'], true],
   ])('agrees with the scripts Helper runs for %s', async (_case, helperVersion, enabledCharacters, running) => {
     const { host, adapter } = scriptBridge({ helperVersion, enabledCharacters });
-    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+    await expect(runPromise(adapter.readEnvironment())).resolves.toMatchObject({
       environment: { scriptExecution: { characterEnabled: running } },
     });
     expect(host.helper.runningScripts().length > 0).toBe(running);
@@ -3341,19 +3343,19 @@ describe('Workshop Tavern owner bridge character scripts', () => {
       helperVersion: '4.9.3',
       otherCharacters: [{ name: 'Character', avatar: 'character-avatar_1.png' }],
     });
-    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+    await expect(runPromise(adapter.readEnvironment())).resolves.toMatchObject({
       environment: { scriptExecution: null },
       coverage: { scriptExecution: false },
     });
-    const capture = await adapter.captureCharacterScripts();
+    const capture = await runPromise(adapter.captureCharacterScripts());
     if (capture === null) throw new TypeError('Expected script capture');
 
-    await expect(adapter.mutateCharacterScripts({
+    await expect(runPromise(adapter.mutateCharacterScripts({
       target: capture.target,
       expectedRawTrees: capture.rawTrees,
       removals: [],
       updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
-    })).rejects.toMatchObject({
+    }))).rejects.toMatchObject({
       submission: 'not-submitted',
       diagnostic: { field: 'character-scripts', reason: 'character-scripts-unsynchronized' },
     });
@@ -3367,18 +3369,18 @@ describe('Workshop Tavern owner bridge character scripts', () => {
       helperVersion: '4.11.3',
       otherCharacters: [{ name: 'Character', avatar: 'character-avatar_1.png' }],
     });
-    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+    await expect(runPromise(adapter.readEnvironment())).resolves.toMatchObject({
       environment: { scriptExecution: { characterEnabled: true } },
     });
-    const capture = await adapter.captureCharacterScripts();
+    const capture = await runPromise(adapter.captureCharacterScripts());
     if (capture === null) throw new TypeError('Expected script capture');
 
-    await adapter.mutateCharacterScripts({
+    await runPromise(adapter.mutateCharacterScripts({
       target: capture.target,
       expectedRawTrees: capture.rawTrees,
       removals: [],
       updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
-    });
+    }));
     expect(host.server.read().data.extensions.tavern_helper).toMatchObject({
       scripts: [{ ...stored, enabled: false }],
     });
@@ -3393,7 +3395,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
   ])('captures whether %s can tell the card apart', async (_case, helperVersion, otherCharacters, identifies) => {
     const { adapter } = scriptBridge({ helperVersion, otherCharacters });
 
-    await expect(adapter.captureCharacterScripts()).resolves
+    await expect(runPromise(adapter.captureCharacterScripts())).resolves
       .toMatchObject({ helperIdentifiesCharacter: identifies });
   });
 
@@ -3403,7 +3405,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     delete source.getTavernHelperVersion;
     const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(source as unknown as Window));
 
-    const capture = await adapter.captureCharacterScripts();
+    const capture = await runPromise(adapter.captureCharacterScripts());
 
     expect(capture).not.toBeNull();
     expect(capture).not.toHaveProperty('helperIdentifiesCharacter');
@@ -3414,7 +3416,7 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     const source = { ...(host.window as unknown as Record<string, unknown>) };
     delete source.getTavernHelperVersion;
     const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(source as unknown as Window));
-    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+    await expect(runPromise(adapter.readEnvironment())).resolves.toMatchObject({
       environment: { scriptExecution: null },
       coverage: { scriptExecution: false },
     });
@@ -3578,7 +3580,7 @@ describe('Workshop character-pool preparation over Tavern Helper requests', () =
     const report = vi.fn();
     const preparation = connectCharacterPoolPreparation(
       ownerBridge(host),
-      async () => SENTINEL,
+      () => fromAsync(async () => SENTINEL),
       (names, slots) => slots.map((slot) => names[slot]!),
       report,
       () => [],
@@ -3705,7 +3707,7 @@ describe('Workshop Tavern owner bridge host lookup', () => {
       delete (capability === 'setCurrentCharLorebooks' ? host.globals : host.context)[capability];
       return undefined;
     };
-    await expect(adapter.rebindCurrentCharacter('character.png', currentBindings, targetBindings)).rejects.toMatchObject({
+    await expect(runPromise(adapter.rebindCurrentCharacter('character.png', currentBindings, targetBindings))).rejects.toMatchObject({
       submission, diagnostic: { reason: 'host-capability-unavailable' },
     });
     expect(host.writesOf('setCurrentCharLorebooks')).toHaveLength(writes);

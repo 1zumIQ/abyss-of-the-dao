@@ -1,4 +1,10 @@
-import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
+import { runnerTimers } from '@daoyuan/effect-kit/timers';
+import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
@@ -41,7 +47,8 @@ import {
   createWorkshopReadBridge,
   createWorkshopReadScope,
 } from './capture-read-scope';
-import { prepareBindingWrite } from './binding-write-slot';
+import { prepareBindingWrite, type BindingWriteSlot } from './binding-write-slot';
+import { hostCall, kernelTask, thrownAsFailure } from '../shared/host-effect';
 import { describeWorkshopCharacterLinks } from './character-links';
 import {
   captureWorkshopRegexExecution,
@@ -396,14 +403,15 @@ function applyCharacterScriptMutation(
  * it. That completes an earlier write whose activation never ran, after the
  * same identity and unsaved-edit checks as any write.
  */
-async function mutateWorkshopCharacterScripts(
+function mutateWorkshopCharacterScripts(
+  writes: OwnerWrites,
   write: HostOperationScope,
   frame: TavernFrame,
   input: unknown,
   getOneCharacter: WorkshopTavernCharacterRefresh,
   assertCanSubmit?: () => void,
-): Promise<void> {
-  return withMutationSubmission(assertCanSubmit, async (onSubmissionStarted) => {
+): Effect.Effect<void, unknown> {
+  return withMutationSubmission(assertCanSubmit, (onSubmissionStarted) => Effect.gen(function* () {
     const mutation = parseCharacterScriptMutation(input);
     const initialState = getCurrentCharacterRegexState(frame);
     if (
@@ -421,11 +429,7 @@ async function mutateWorkshopCharacterScripts(
         'Tavern Helper cannot tell this character from another with the same name',
       );
     }
-    const persistedBefore = await readForWrite(
-      write,
-      'readPersistedCharacter',
-      (signal) => readPersistedCharacter(frame, mutation.target.avatar, signal),
-    );
+    const persistedBefore = yield* readPersistedCharacterForWrite(writes, write, frame, mutation.target.avatar);
     assertCharacterScriptTreesWritable(persistedBefore);
     const stored = readCharacterScriptTrees(persistedBefore);
     // Running scripts may have saved their own data, buttons or info since the
@@ -470,19 +474,19 @@ async function mutateWorkshopCharacterScripts(
     }
     // The form is reconciled after the write; without one, nothing is written.
     findCharacterEditor(frame.window);
-    await frame.mergeCharacterAttributes(
+    yield* hostCall(() => frame.mergeCharacterAttributes(
       mutation.target.avatar,
       { extensions: { tavern_helper: { scripts: target } } },
       { onSubmissionStarted },
-    );
-    const persistedAfter = await readPersistedCharacterForWrite(write, frame, mutation.target.avatar);
+    ));
+    const persistedAfter = yield* readPersistedCharacterForWrite(writes, write, frame, mutation.target.avatar);
     const persisted = readCharacterScriptTrees(persistedAfter);
     if (!sameHostValue(persisted, target)) {
       throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern character persistence was not confirmed');
     }
     // Helper's next save writes SillyTavern's loaded card, so it must hold the
     // confirmed collection before Helper's store does.
-    await getOneCharacter(mutation.target.avatar);
+    yield* hostCall(() => getOneCharacter(mutation.target.avatar));
     // Before Helper's store receives the collection: a save from the
     // admitted card would replace the confirmed one with Helper's own.
     assertNoHelperSaveSince(persistedAfter);
@@ -502,7 +506,7 @@ async function mutateWorkshopCharacterScripts(
     assertCanSubmit?.();
     activateCharacterScripts(frame, target, targetReport);
     reconcileCharacterEditor(frame, loaded.character);
-  });
+  }));
 }
 
 /** Hands the confirmed collection to Helper and confirms that Helper loaded it. */
@@ -664,7 +668,13 @@ function subscribeTavernEvent(
 }
 
 export type WorkshopTavernOwnerBridgeOptions = Readonly<{
-  /** The clock of every owner deadline, wait and read timing; tests pass virtual timers. Defaults to the system's. */
+  /** Runs the owner's Effects: its writes, waits and chat refresh. Defaults to the live runner. */
+  runner?: EffectRunner;
+  /**
+   * @deprecated Pass `runner`. Builds the runner from these timers when no
+   * runner is given, and remains the clock of the host-operations kernel the
+   * owner drives, as tests' virtual timers are.
+   */
   timers?: TimerPort;
   /** The bridge's lifetime: when it aborts, every owner write still running ends with its reason. */
   signal?: AbortSignal;
@@ -672,57 +682,71 @@ export type WorkshopTavernOwnerBridgeOptions = Readonly<{
   loadSillyTavernScript?: SillyTavernScriptLoader;
 }>;
 
-/** Runs one owner write in its own operation scope. */
-type OwnerWriteRunner = <T>(operation: string, write: (scope: HostOperationScope) => Promise<T>) => Promise<T>;
+/** How the owner runs its writes, and the reads around them. */
+type OwnerWrites = Readonly<{
+  runner: EffectRunner;
+  /**
+   * Runs a write as one owner operation. Its reads, confirmation subscription
+   * and timers end with it, however it ends; the write call itself never
+   * receives a signal. Failures reach the caller, which owns reporting.
+   */
+  run<T>(operation: string, write: (scope: HostOperationScope) => Effect.Effect<T, unknown>): Effect.Effect<T, unknown>;
+  /**
+   * One owner read before or after a write, bounded by the host read deadline.
+   * Its requests are aborted when the deadline expires or the write ends, so an
+   * abandoned read starts no later stage.
+   */
+  read<T>(
+    write: HostOperationScope,
+    hostOperation: string,
+    read: Effect.Effect<T, unknown>,
+    worldbookName?: string,
+  ): Effect.Effect<T, unknown>;
+}>;
 
-/**
- * Runs a write as one owner operation. Its reads, confirmation subscription
- * and timers end with it, however it ends; the write call itself never
- * receives a signal. Failures reach the caller, which owns reporting.
- */
-function ownerWriteRunner(timers: TimerPort, signal: AbortSignal | undefined): OwnerWriteRunner {
-  return async (operation, write) => {
-    const scope = createHostOperationScope({ operation, timers, ...(signal === undefined ? {} : { signal }) });
-    try {
-      return await write(scope);
-    } finally {
-      scope.end();
-    }
-  };
+function ownerWrites(runner: EffectRunner, timers: TimerPort, signal: AbortSignal | undefined): OwnerWrites {
+  return Object.freeze({
+    runner,
+    run: <T>(operation: string, write: (scope: HostOperationScope) => Effect.Effect<T, unknown>) => Effect.acquireUseRelease(
+      Effect.sync(() => createHostOperationScope({ operation, timers, ...(signal === undefined ? {} : { signal }) })),
+      write,
+      (scope) => Effect.sync(() => { scope.end(); }),
+    ),
+    read: <T>(write: HostOperationScope, hostOperation: string, read: Effect.Effect<T, unknown>, worldbookName?: string) => (
+      hostCall(() => withHostReadDeadline(write, {
+        hostOperation,
+        ...(worldbookName === undefined ? {} : { worldbookName }),
+      }, kernelTask(runner, read)))
+    ),
+  });
 }
 
-/** Record submission at the host call, after checking that the action is still current. */
-async function withMutationSubmission<T>(
+/** Fails with what `raise` throws: the host-operation errors keep their throwing constructors. */
+function failWith(raise: () => never): Effect.Effect<never, unknown> {
+  return Effect.try({ try: raise, catch: (error) => error });
+}
+
+/**
+ * Record submission at the host call, after checking that the action is still
+ * current. A failure before submission, a thrown one included, is wrapped as
+ * not submitted unless it is a mutation conflict.
+ */
+function withMutationSubmission<T>(
   assertCanSubmit: (() => void) | undefined,
-  operation: (onSubmissionStarted: () => void) => Promise<T>,
-): Promise<T> {
-  let submitted = false;
-  try {
-    return await operation(() => {
+  operation: (onSubmissionStarted: () => void) => Effect.Effect<T, unknown>,
+): Effect.Effect<T, unknown> {
+  return Effect.suspend(() => {
+    let submitted = false;
+    return operation(() => {
       assertCanSubmit?.();
       submitted = true;
-    });
-  } catch (cause) {
-    if (submitted || isMutationConflict(cause)) throw cause;
-    throwMutationNotSubmitted(cause);
-  }
-}
-
-/**
- * One owner read before or after a write, bounded by the host read deadline.
- * Its requests are aborted when the deadline expires or the write ends, so an
- * abandoned read starts no later stage.
- */
-function readForWrite<T>(
-  write: HostOperationScope,
-  hostOperation: string,
-  read: (signal: AbortSignal) => Promise<T>,
-  worldbookName?: string,
-): Promise<T> {
-  return withHostReadDeadline(write, {
-    hostOperation,
-    ...(worldbookName === undefined ? {} : { worldbookName }),
-  }, read);
+    }).pipe(
+      thrownAsFailure,
+      Effect.catch((cause) => (submitted || isMutationConflict(cause)
+        ? Effect.fail(cause)
+        : failWith(() => throwMutationNotSubmitted(cause)))),
+    );
+  }).pipe(thrownAsFailure);
 }
 
 /**
@@ -731,22 +755,19 @@ function readForWrite<T>(
  * to any other value also proves that the file still exists; only a
  * comparison with that placeholder reloads the settings index.
  */
-async function rereadWorkshopWorldbook(
+function rereadWorkshopWorldbook(
+  writes: OwnerWrites,
   write: HostOperationScope,
   store: PersistedWorldbookStore,
   worldbookName: string,
   expected: unknown,
-): Promise<unknown> {
+): Effect.Effect<unknown, unknown> {
   if (!sameHostValue(expected, { entries: {} })) {
-    return readForWrite(
-      write,
-      'readWorkshopWorldbook',
-      (signal) => store.read(worldbookName, signal),
-      worldbookName,
-    );
+    return writes.read(write, 'readWorkshopWorldbook', store.read(worldbookName), worldbookName);
   }
-  const state = await readWorldbookBeforeWrite(write, store, worldbookName);
-  return state.status === 'present' ? state.raw : undefined;
+  return readWorldbookBeforeWrite(writes, write, store, worldbookName).pipe(
+    Effect.map((state) => (state.status === 'present' ? state.raw : undefined)),
+  );
 }
 
 /**
@@ -834,24 +855,26 @@ function createCachedWorldbookChecker(
  * the durable preflight document, using the same comparator and page-local
  * superseded-read tolerance as `saveWorkshopWorldbook`.
  */
-async function checkWorkshopWorldbookCache(
+function checkWorkshopWorldbookCache(
   frame: TavernFrame,
   worldbookName: unknown,
   expectedRaw: unknown,
   options?: unknown,
-): Promise<void> {
-  if (typeof worldbookName !== 'string') {
-    throw new TypeError('Workshop Worldbook name is invalid');
-  }
-  if (expectedRaw !== null && typeof expectedRaw !== 'string' && !isRecord(expectedRaw)) {
-    throw new TypeError('Workshop Worldbook precondition is invalid');
-  }
-  workshopTavernWorldbookNameSchema.parse(worldbookName);
-  const signal = readOptionalSignal(options);
-  const ifAvailable = isRecord(options) && options.ifAvailable === true;
-  if (ifAvailable && !frame.has('loadWorldInfo')) return;
-  const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, expectedRaw);
-  await frame.checkWorldbookCache(worldbookName, checkCached, signal);
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    if (typeof worldbookName !== 'string') {
+      throw new TypeError('Workshop Worldbook name is invalid');
+    }
+    if (expectedRaw !== null && typeof expectedRaw !== 'string' && !isRecord(expectedRaw)) {
+      throw new TypeError('Workshop Worldbook precondition is invalid');
+    }
+    workshopTavernWorldbookNameSchema.parse(worldbookName);
+    const signal = readOptionalSignal(options);
+    const ifAvailable = isRecord(options) && options.ifAvailable === true;
+    if (ifAvailable && !frame.has('loadWorldInfo')) return Effect.void;
+    const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, expectedRaw);
+    return hostCall(() => frame.checkWorldbookCache(worldbookName, checkCached, signal));
+  }).pipe(thrownAsFailure);
 }
 
 /**
@@ -859,7 +882,8 @@ async function checkWorkshopWorldbookCache(
  * the user-visible deadline and retains its writer across a timeout. Historical
  * bridge callers also require an independent comparison with the stored file.
  */
-async function saveWorkshopWorldbook(
+const saveWorkshopWorldbook = Effect.fn('tavern.save-worldbook')(function* (
+  writes: OwnerWrites,
   write: HostOperationScope,
   frame: TavernFrame,
   store: PersistedWorldbookStore,
@@ -871,7 +895,7 @@ async function saveWorkshopWorldbook(
     verifyPersistence?: boolean;
     assertCanSubmit?: () => void;
   }>,
-): Promise<void> {
+) {
   const { name, data, expectedRaw } = target;
   // Historical callers can pass the very object the native save updates in place;
   // detach it into an immutable JSON snapshot before submission so live edits cannot alias it.
@@ -884,11 +908,11 @@ async function saveWorkshopWorldbook(
     precondition,
     snapshot?.canonical,
   );
-  await withMutationSubmission(target.assertCanSubmit, (onSubmissionStarted) => frame.saveWorldbook(name, data, {
+  yield* withMutationSubmission(target.assertCanSubmit, (onSubmissionStarted) => hostCall(() => frame.saveWorldbook(name, data, {
     checkCached,
     onSubmissionStarted,
     scope: write,
-  }));
+  })));
   const replaced = snapshot
     ?? (precondition === null
       ? snapshotWorldbookRevision({ entries: {} })
@@ -904,12 +928,12 @@ async function saveWorkshopWorldbook(
     acknowledgedWorldbookWrites.set(frame.ownerWindow, acknowledged);
   }
   if (target.verifyPersistence) {
-    const persisted = await rereadWorkshopWorldbook(write, store, name, data);
+    const persisted = yield* rereadWorkshopWorldbook(writes, write, store, name, data);
     if (!sameHostValue(persisted, data)) {
       throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern Worldbook persistence mismatch');
     }
   }
-}
+}, thrownAsFailure);
 
 /**
  * The fresh index and body read before a Worldbook write. It is bounded by
@@ -918,14 +942,15 @@ async function saveWorkshopWorldbook(
  * so the failure is reported before submission.
  */
 function readWorldbookBeforeWrite(
+  writes: OwnerWrites,
   write: HostOperationScope,
   store: PersistedWorldbookStore,
   worldbookName: string,
-): Promise<WorkshopWorldbookState> {
-  return readForWrite(
+): Effect.Effect<WorkshopWorldbookState, unknown> {
+  return writes.read(
     write,
     'readWorkshopWorldbookSnapshot',
-    (signal) => readWorkshopWorldbookState(store, worldbookName, signal),
+    readWorkshopWorldbookState(store, worldbookName),
     worldbookName,
   );
 }
@@ -954,18 +979,18 @@ function matchesExpectedWorldbookRaw(
  * admitted the target through its durable preflight.
  */
 function durableWorldbookWriter(
-  runOwnerWrite: OwnerWriteRunner,
+  writes: OwnerWrites,
   frame: TavernFrame,
   store: PersistedWorldbookStore,
   applyPreflightCaptured = false,
 ) {
-  return async (
+  const writeWorldbook = Effect.fn('tavern.write-worldbook')(function* (
     worldbookName: unknown,
     targetEntries: unknown,
     options: unknown,
     expectedRaw: unknown,
     assertCanSubmit?: () => void,
-  ): Promise<boolean> => {
+  ) {
     if (typeof worldbookName !== 'string') {
       throw new TypeError('Workshop Worldbook name is invalid');
     }
@@ -978,30 +1003,29 @@ function durableWorldbookWriter(
     worldbookWriteOptionsSchema.parse(options);
     workshopTavernWorldbookNameSchema.parse(worldbookName);
     const { precondition, snapshot } = snapshotWorldbookPrecondition(expectedRaw);
-    return runOwnerWrite('managed worldbook write', async (write) => {
-      let target: Readonly<Record<string, unknown>>;
-      try {
+    return yield* writes.run('managed worldbook write', (write) => Effect.gen(function* () {
+      const target = yield* Effect.gen(function* () {
         if (precondition === null) {
           // Native creation refuses names that differ only by case or accents,
           // including on filesystems that would address the same file.
-          const names = await readForWrite(write, 'readWorkshopWorldbookSnapshot', (signal) => store.listNames(signal), worldbookName);
+          const names = yield* writes.read(write, 'readWorkshopWorldbookSnapshot', store.listNames(), worldbookName);
           const nameKey = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLowerCase();
           const key = nameKey(worldbookName);
           if (names.some((name) => nameKey(name) === key)) {
             throwMutationConflict('Workshop Worldbook name already exists', 'target-exists');
           }
         } else if (!applyPreflightCaptured) {
-          const state = await readWorldbookBeforeWrite(write, store, worldbookName);
+          const state = yield* readWorldbookBeforeWrite(writes, write, store, worldbookName);
           if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
             throwMutationConflict('Workshop Worldbook target changed');
           }
         }
-        target = materializeManagedWorldbookRaw(targetEntries, precondition);
-      } catch (cause) {
-        if (isMutationConflict(cause)) throw cause;
-        throwMutationNotSubmitted(cause);
-      }
-      await saveWorkshopWorldbook(write, frame, store, {
+        return materializeManagedWorldbookRaw(targetEntries, precondition);
+      }).pipe(
+        thrownAsFailure,
+        Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
+      );
+      yield* saveWorkshopWorldbook(writes, write, frame, store, {
         name: worldbookName,
         data: target,
         expectedRaw: precondition,
@@ -1011,13 +1035,25 @@ function durableWorldbookWriter(
       });
       if (precondition === null && frame.has('updateWorldInfoList')) {
         // The file is committed; binding retries the reload if the book is still unlisted.
-        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The file is already committed; a failed list reload only leaves the book unlisted, and binding reloads the list again before it needs it.
-        void frame.reloadWorldbookNames().catch(() => undefined);
+        yield* Effect.forkDetach(hostCall(() => frame.reloadWorldbookNames()).pipe(
+          // The file is already committed; a failed list reload only leaves the book unlisted, and binding reloads the list again before it needs it.
+          Effect.ignore,
+        ), { startImmediately: true });
       }
       frame.requestWorldbookEditorReload(worldbookName);
       return precondition === null;
-    });
-  };
+    }));
+  }, thrownAsFailure);
+  return (
+    worldbookName: unknown,
+    targetEntries: unknown,
+    options: unknown,
+    expectedRaw: unknown,
+    assertCanSubmit?: () => void,
+  ): Promise<boolean> => runPromise(
+    writeWorldbook(worldbookName, targetEntries, options, expectedRaw, assertCanSubmit),
+    { runner: writes.runner },
+  );
 }
 
 /** A host list reload joins at most one request that began before the write it follows. */
@@ -1035,19 +1071,20 @@ const WORLDBOOK_LIST_RELOADS = 2;
  * is still unlisted, or a host without `updateWorldInfoList`, is left to the
  * host function to refuse. Nothing has been submitted when a reload fails.
  */
-async function reloadUnlistedWorldbookNames(
+const reloadUnlistedWorldbookNames = Effect.fn('tavern.reload-worldbook-names')(function* (
+  writes: OwnerWrites,
   write: HostOperationScope,
   frame: TavernFrame,
   worldbookNames: readonly string[],
-): Promise<void> {
+) {
   if (!frame.has('getWorldbookNames')) return;
   for (let reloads = 0; reloads < WORLDBOOK_LIST_RELOADS; reloads += 1) {
     const listed: unknown = frame.readWorldbookNames();
     if (!Array.isArray(listed) || worldbookNames.every((name) => listed.includes(name))) return;
     if (!frame.has('updateWorldInfoList')) return;
-    await readForWrite(write, 'updateWorldInfoList', () => frame.reloadWorldbookNames());
+    yield* writes.read(write, 'updateWorldInfoList', hostCall(() => frame.reloadWorldbookNames()));
   }
-}
+}, thrownAsFailure);
 
 /**
  * Deletes a whole Workshop book through Tavern Helper's `deleteWorldbook`.
@@ -1059,15 +1096,15 @@ async function reloadUnlistedWorldbookNames(
  * when it fires. A stock edit this page cannot observe, sent by another page
  * or dispatched before the owner attached, can still recreate the book.
  */
-async function deleteWorkshopWorldbook(
-  runOwnerWrite: OwnerWriteRunner,
+const deleteWorkshopWorldbook = Effect.fn('tavern.delete-worldbook')(function* (
+  writes: OwnerWrites,
   frame: TavernFrame,
   saves: ReturnType<TavernFrame['observeNativeSaves']>,
   store: PersistedWorldbookStore,
   worldbookName: unknown,
   expectedRaw: unknown,
   assertCanSubmit?: () => void,
-): Promise<void> {
+) {
   if (typeof worldbookName !== 'string' || !worldbookName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) {
     throw new TypeError('Workshop Worldbook name is invalid');
   }
@@ -1076,53 +1113,54 @@ async function deleteWorkshopWorldbook(
   }
   workshopTavernWorldbookNameSchema.parse(worldbookName);
   const { precondition } = snapshotWorldbookPrecondition(expectedRaw);
-  return runOwnerWrite('managed worldbook deletion', async (write) => {
+  yield* writes.run('managed worldbook deletion', (write) => Effect.gen(function* () {
     let retired: { restore(): void } | undefined;
-    let deleted: unknown;
-    try {
-      deleted = await withMutationSubmission(assertCanSubmit, async (onSubmissionStarted) => {
-        await reloadUnlistedWorldbookNames(write, frame, [worldbookName]);
-        const native = await readForWrite(write, 'checkWorldbookCache', () => frame.loadWorldbookDeletion(worldbookName), worldbookName);
-        const readExpected = async () => {
-          const state = await readWorldbookBeforeWrite(write, store, worldbookName);
-          if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
-            throwMutationConflict('Workshop Worldbook target changed');
-          }
-          return state.raw;
-        };
-        if (native.flush) {
-          // Tauri 2.3 can already be saving this book. Drain its native queue
-          // only after checking the disk revision and the actual data it would flush.
-          saves.assertWorldbookIdle(worldbookName);
-          const before = await readExpected();
-          native.check(cached => compareWorldbookWorkingCopy(cached, before));
-          await readForWrite(write, 'flushWorldInfoSaves', native.flush, worldbookName);
-        }
-        const raw = await readExpected();
-        const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, raw);
-        return frame.deleteWorldbook(worldbookName, { onSubmissionStarted: () => {
-          native.check(checkCached);
-          if (!native.serialized) saves.assertWorldbookIdle(worldbookName);
-          onSubmissionStarted();
-          // A stock save queued before this deletion holds the cached object;
-          // it can no longer recreate the book.
-          retired = native.retire?.();
-        } });
-      });
-    } finally {
+    const readExpected = Effect.gen(function* () {
+      const state = yield* readWorldbookBeforeWrite(writes, write, store, worldbookName);
+      if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, precondition)) {
+        throwMutationConflict('Workshop Worldbook target changed');
+      }
+      return state.raw;
+    });
+    const deleted = yield* withMutationSubmission(assertCanSubmit, (onSubmissionStarted) => Effect.gen(function* () {
+      yield* reloadUnlistedWorldbookNames(writes, write, frame, [worldbookName]);
+      const native = yield* writes.read(
+        write, 'checkWorldbookCache', hostCall(() => frame.loadWorldbookDeletion(worldbookName)), worldbookName,
+      );
+      if (native.flush) {
+        // Tauri 2.3 can already be saving this book. Drain its native queue
+        // only after checking the disk revision and the actual data it would flush.
+        saves.assertWorldbookIdle(worldbookName);
+        const before = yield* readExpected;
+        native.check(cached => compareWorldbookWorkingCopy(cached, before));
+        yield* writes.read(write, 'flushWorldInfoSaves', hostCall(native.flush), worldbookName);
+      }
+      const raw = yield* readExpected;
+      const checkCached = createCachedWorldbookChecker(frame.ownerWindow, worldbookName, raw);
+      return yield* hostCall(() => frame.deleteWorldbook(worldbookName, { onSubmissionStarted: () => {
+        native.check(checkCached);
+        if (!native.serialized) saves.assertWorldbookIdle(worldbookName);
+        onSubmissionStarted();
+        // A stock save queued before this deletion holds the cached object;
+        // it can no longer recreate the book.
+        retired = native.retire?.();
+      } }));
+    })).pipe(
       // Only a deletion SillyTavern acknowledged keeps the cached object
       // retired; otherwise the book may remain and its editor must save it.
-      if (deleted !== true) retired?.restore();
-    }
+      Effect.onExit((exit) => Effect.sync(() => {
+        if (!Exit.isSuccess(exit) || exit.value !== true) retired?.restore();
+      })),
+    );
     if (deleted !== true) {
       throw new WorkshopTavernHostError('host-response-invalid', 'SillyTavern Worldbook deletion was not confirmed');
     }
-    const after = await readWorldbookBeforeWrite(write, store, worldbookName);
+    const after = yield* readWorldbookBeforeWrite(writes, write, store, worldbookName);
     if (after.status !== 'absent') {
       throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern Worldbook deletion was not confirmed');
     }
-  });
-}
+  }).pipe(thrownAsFailure));
+}, thrownAsFailure);
 
 /**
  * Removes only the Binding control entries from a Workshop book. The fresh
@@ -1130,14 +1168,14 @@ async function deleteWorkshopWorldbook(
  * save keeps every other stored entry and field exactly as read, so the
  * Ledger, user entries and unmodelled fields survive. Maintenance's final inspection compares the resulting persisted book.
  */
-async function detachWorkshopWorldbookBinding(
-  runOwnerWrite: OwnerWriteRunner,
+const detachWorkshopWorldbookBinding = Effect.fn('tavern.detach-worldbook-binding')(function* (
+  writes: OwnerWrites,
   frame: TavernFrame,
   store: PersistedWorldbookStore,
   worldbookName: unknown,
   expectedRaw: unknown,
   assertCanSubmit?: () => void,
-): Promise<void> {
+) {
   if (typeof worldbookName !== 'string' || !worldbookName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) {
     throw new TypeError('Workshop Worldbook name is invalid');
   }
@@ -1145,10 +1183,9 @@ async function detachWorkshopWorldbookBinding(
     throw new TypeError('Workshop Worldbook precondition is invalid');
   }
   workshopTavernWorldbookNameSchema.parse(worldbookName);
-  await runOwnerWrite('managed worldbook detach', async (write) => {
-    let targetData: Readonly<Record<string, unknown>>;
-    try {
-      const state = await readWorldbookBeforeWrite(write, store, worldbookName);
+  yield* writes.run('managed worldbook detach', (write) => Effect.gen(function* () {
+    const targetData = yield* Effect.gen(function* () {
+      const state = yield* readWorldbookBeforeWrite(writes, write, store, worldbookName);
       if (
         state.status !== 'present'
         || !matchesExpectedWorldbookRaw(state.raw, expectedRaw)
@@ -1157,18 +1194,18 @@ async function detachWorkshopWorldbookBinding(
       ) {
         throwMutationConflict('Workshop Worldbook target changed');
       }
-      targetData = withoutBindingEntries({ ...state.raw, entries: state.raw.entries });
-    } catch (cause) {
-      if (isMutationConflict(cause)) throw cause;
-      throwMutationNotSubmitted(cause);
-    }
-    await saveWorkshopWorldbook(write, frame, store, {
+      return withoutBindingEntries({ ...state.raw, entries: state.raw.entries });
+    }).pipe(
+      thrownAsFailure,
+      Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
+    );
+    yield* saveWorkshopWorldbook(writes, write, frame, store, {
       name: worldbookName, data: targetData, expectedRaw, assertCanSubmit,
     });
-  });
+  }));
   // Editor refresh is best-effort UI work after the native save finishes.
   frame.requestWorldbookEditorReload(worldbookName);
-}
+}, thrownAsFailure);
 
 function toPersistedJsonValue(value: unknown, message: string): unknown {
   try {
@@ -1178,15 +1215,16 @@ function toPersistedJsonValue(value: unknown, message: string): unknown {
   }
 }
 
-async function readPersistedCharacterForWrite(
+function readPersistedCharacterForWrite(
+  writes: OwnerWrites,
   write: HostOperationScope,
   frame: TavernFrame,
   avatar: string,
-): Promise<unknown> {
-  return readForWrite(
+): Effect.Effect<unknown, unknown> {
+  return writes.read(
     write,
     'readPersistedCharacter',
-    (signal) => readPersistedCharacter(frame, avatar, signal),
+    hostCall((signal) => readPersistedCharacter(frame, avatar, signal)),
   );
 }
 
@@ -1315,14 +1353,15 @@ function otherCharacterRows(rows: readonly unknown[], characterId: string): read
  * save keeps it. Re-rendering the chat with the new Regexes is the
  * controller's, once the whole apply is verified and recorded.
  */
-async function mutateWorkshopCharacterRegexes(
+function mutateWorkshopCharacterRegexes(
+  writes: OwnerWrites,
   write: HostOperationScope,
   frame: TavernFrame,
   input: unknown,
   getOneCharacter: WorkshopTavernCharacterRefresh,
   assertCanSubmit?: () => void,
-): Promise<void> {
-  return withMutationSubmission(assertCanSubmit, async (onSubmissionStarted) => {
+): Effect.Effect<void, unknown> {
+  return withMutationSubmission(assertCanSubmit, (onSubmissionStarted) => Effect.gen(function* () {
     const mutation = parseCharacterRegexMutation(input);
     const sessionMatches = (state: ReturnType<typeof getCurrentCharacterRegexState>) => (
       Object.is(state.characterId, mutation.target.sessionIndex)
@@ -1344,7 +1383,7 @@ async function mutateWorkshopCharacterRegexes(
       'SillyTavern character Regex data is incompatible',
     ) as readonly unknown[];
 
-    const persistedBefore = await readPersistedCharacterForWrite(write, frame, mutation.target.avatar);
+    const persistedBefore = yield* readPersistedCharacterForWrite(writes, write, frame, mutation.target.avatar);
     if (!sameHostValue(readCharacterRegexesFromPayload(persistedBefore), expected)) {
       throwMutationConflict('Workshop character Regex target changed');
     }
@@ -1355,16 +1394,16 @@ async function mutateWorkshopCharacterRegexes(
     // The form is reconciled after the write; without one, nothing is written.
     findCharacterEditor(frame.window);
     const assertNoHelperSaveSince = admitCharacterWriteAgainstHelperSaves(frame, writeState, persistedBefore);
-    await frame.mergeCharacterAttributes(
+    yield* hostCall(() => frame.mergeCharacterAttributes(
       mutation.target.avatar,
       { extensions: { regex_scripts: target } },
       { onSubmissionStarted },
-    );
-    const persistedAfter = await readPersistedCharacterForWrite(write, frame, mutation.target.avatar);
+    ));
+    const persistedAfter = yield* readPersistedCharacterForWrite(writes, write, frame, mutation.target.avatar);
     if (!sameHostValue(readCharacterRegexesFromPayload(persistedAfter), target)) {
       throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
     }
-    await getOneCharacter(mutation.target.avatar);
+    yield* hostCall(() => getOneCharacter(mutation.target.avatar));
     assertNoHelperSaveSince(persistedAfter);
     const loaded = getCurrentCharacterRegexState(frame);
     if (
@@ -1378,7 +1417,7 @@ async function mutateWorkshopCharacterRegexes(
       );
     }
     reconcileCharacterEditor(frame, loaded.character);
-  });
+  }));
 }
 
 /** The current book with each change applied, or a conflict when it no longer matches the capture. */
@@ -1411,47 +1450,46 @@ function worldbookWithEntriesEnabled(
   return { ...currentData, entries: targetEntries };
 }
 
-async function setWorkshopWorldbookEntriesEnabled(
-  runOwnerWrite: OwnerWriteRunner,
+const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entries-enabled')(function* (
+  writes: OwnerWrites,
   frame: TavernFrame,
   store: PersistedWorldbookStore,
   name: unknown,
   input: unknown,
   captured?: Readonly<{ rawFingerprint: unknown }>,
   assertCanSubmit?: () => void,
-): Promise<void> {
+) {
   if (typeof name !== 'string') {
     throw new TypeError('Workshop Worldbook name is invalid');
   }
   workshopTavernWorldbookNameSchema.parse(name);
-  await runOwnerWrite('worldbook entries write', async (write) => {
-    let expectedRaw: unknown;
-    let data: Record<string, unknown>;
-    try {
+  yield* writes.run('worldbook entries write', (write) => Effect.gen(function* () {
+    const { expectedRaw, data } = yield* Effect.gen(function* () {
       const changes = parseWorldbookEnabledChanges(input);
+      let expected: unknown;
       if (captured === undefined) {
-        const state = await readWorldbookBeforeWrite(write, store, name);
-        expectedRaw = state.status === 'present' ? state.raw : null;
+        const state = yield* readWorldbookBeforeWrite(writes, write, store, name);
+        expected = state.status === 'present' ? state.raw : null;
       } else {
         if (typeof captured.rawFingerprint !== 'string') {
           throw new TypeError('Workshop Worldbook preflight raw is invalid');
         }
-        expectedRaw = JSON.parse(captured.rawFingerprint);
+        expected = JSON.parse(captured.rawFingerprint);
       }
-      data = worldbookWithEntriesEnabled(expectedRaw, changes);
-    } catch (cause) {
-      if (isMutationConflict(cause)) throw cause;
-      throwMutationNotSubmitted(cause);
-    }
-    await saveWorkshopWorldbook(write, frame, store, {
+      return { expectedRaw: expected, data: worldbookWithEntriesEnabled(expected, changes) };
+    }).pipe(
+      thrownAsFailure,
+      Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
+    );
+    yield* saveWorkshopWorldbook(writes, write, frame, store, {
       name, data, expectedRaw,
       verifyPersistence: captured === undefined,
       assertCanSubmit,
     });
-  });
+  }));
   // Editor refresh is best-effort UI work after the native save finishes.
   frame.requestWorldbookEditorReload(name);
-}
+}, thrownAsFailure);
 
 /**
  * Confirms that SillyTavern persisted the additional bindings an operation
@@ -1464,7 +1502,8 @@ async function setWorkshopWorldbookEntriesEnabled(
  * payload predates the change emits it too. Without a matching save before
  * the deadline the readback stays a mismatch.
  */
-async function saveAndConfirmAdditionalBindings(
+const saveAndConfirmAdditionalBindings = Effect.fn('tavern.confirm-additional-bindings')(function* (
+  writes: OwnerWrites,
   write: HostOperationScope,
   frame: TavernFrame,
   characterId: string,
@@ -1473,20 +1512,20 @@ async function saveAndConfirmAdditionalBindings(
   onSubmissionStarted: () => void,
   /** On the write's `timers.now()` clock. */
   deadline: number,
-): Promise<void> {
+) {
   const saves = watchHostEvent(write, frame.ownerFirstEvents, 'settings_updated');
-  await frame.setCharacterAdditionalWorldbooks(target, { onSubmissionStarted });
+  yield* hostCall(() => frame.setCharacterAdditionalWorldbooks(target, { onSubmissionStarted }));
   frame.scheduleSettingsSave();
   const expected = distinctWorldbookNames(target);
   for (;;) {
     // Saves that arrive together are checked by one read.
-    const saved = await saves.next(deadline);
+    const saved = yield* hostCall(() => saves.next(deadline));
     // Saves that keep arriving past the deadline get one last read, not more.
     const expired = saved === null || write.timers.now() >= deadline;
-    const rows = decodePersistedCharLore(await readForWrite(
+    const rows = decodePersistedCharLore(yield* writes.read(
       write,
       'readPersistedSettings',
-      (signal) => readPersistedTavernSettings(frame, signal),
+      hostCall((signal) => readPersistedTavernSettings(frame, signal)),
     ));
     const persisted = additionalBindingsFromRows(rows, characterId);
     // Both sides in the form SillyTavern reads: a distinct, non-empty set.
@@ -1497,7 +1536,7 @@ async function saveAndConfirmAdditionalBindings(
       throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern settings persistence was not confirmed');
     }
   }
-}
+}, thrownAsFailure);
 
 /** The form the adapter observes: SillyTavern reads additional books as a distinct, non-empty set. */
 function distinctWorldbookNames(names: unknown): unknown {
@@ -1530,15 +1569,15 @@ function bindingDigest(rows: readonly unknown[], characterId: string, target = a
  * save cannot be avoided: neither host exposes cancelDebounce,
  * saveCharacterDebounced or a settings-only charLore setter.
  */
-async function rebindWorkshopCharacterWorldbooks(
-  runOwnerWrite: OwnerWriteRunner,
+const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-worldbooks')(function* (
+  writes: OwnerWrites,
   frame: TavernFrame,
   expectedCharacterId: unknown,
   expectedBindingsInput: unknown,
   targetBindingsInput: unknown,
   saves: ReturnType<TavernFrame['observeNativeSaves']>,
   assertCanSubmit?: () => void,
-): Promise<void> {
+) {
   if (typeof expectedCharacterId !== 'string') {
     throw new TypeError('Workshop character binding target is invalid');
   }
@@ -1561,27 +1600,33 @@ async function rebindWorkshopCharacterWorldbooks(
   if (targetBindings.primary !== expectedBindings.primary) {
     throw new TypeError('Workshop character primary binding is immutable');
   }
-  let slot: Awaited<ReturnType<typeof prepareBindingWrite>> | undefined;
+  let slot: BindingWriteSlot | undefined;
   let claimed = false;
-  let confirmed = false;
   let drain: Promise<void> | null | undefined;
   let finish: ReturnType<typeof saves.beginBindingSave> | undefined;
-  try {
-    await runOwnerWrite('character binding write', (write) => withMutationSubmission(assertCanSubmit, async (submitted) => {
+  const written = yield* Effect.exit(writes.run('character binding write', (write) => withMutationSubmission(
+    assertCanSubmit,
+    (submitted) => Effect.gen(function* () {
       // Stock needs the generation from before the GET. Only the GET tells
       // us whether the host already implements conditional writes.
       let storageError: unknown;
-      try {
+      slot = yield* Effect.suspend(() => {
         const factory = frame.ownerWindow.indexedDB;
-        if (factory) slot = await prepareBindingWrite(factory);
-      } catch (error) {
-        storageError = error;
-      }
-      await reloadUnlistedWorldbookNames(write, frame, targetBindings.additional);
+        return factory ? prepareBindingWrite(factory) : Effect.succeed(undefined);
+      }).pipe(
+        thrownAsFailure,
+        Effect.catch((error) => Effect.sync(() => {
+          storageError = error;
+          return undefined;
+        })),
+      );
+      yield* reloadUnlistedWorldbookNames(writes, write, frame, targetBindings.additional);
       assertCanSubmit?.();
-      const checkWrites = await readForWrite(write, 'checkSettingsWrites', saves.checkSettingsWrites);
-      const liveRows = await readForWrite(write, 'loadCharacterBindingRows', () => frame.loadCharacterBindingRows());
-      const settings = await readForWrite(write, 'readPersistedSettings', signal => readPersistedTavernSettings(frame, signal));
+      const checkWrites = yield* writes.read(write, 'checkSettingsWrites', hostCall(saves.checkSettingsWrites));
+      const liveRows = yield* writes.read(write, 'loadCharacterBindingRows', hostCall(() => frame.loadCharacterBindingRows()));
+      const settings = yield* writes.read(
+        write, 'readPersistedSettings', hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+      );
       // This top-level revision is supplied by the Tauri settings endpoint, outside the user settings JSON.
       const revisionAware = isRecord(settings) && settings.tauritavern_settings_revision != null;
       if (!revisionAware && !slot) {
@@ -1609,13 +1654,15 @@ async function rebindWorkshopCharacterWorldbooks(
         if (claimed) finish = saves.beginBindingSave();
       };
       if (slot && !revisionAware) {
-        const readback = slot.pending ? await bindingDigest(rows, slot.pending.characterId) : undefined;
-        const digest = await bindingDigest(rows, expectedCharacterId, targetBindings.additional);
-        await slot.claim({ characterId: expectedCharacterId, digest }, readback);
+        const pending = slot.pending;
+        const readback = pending ? yield* hostCall(() => bindingDigest(rows, pending.characterId)) : undefined;
+        const digest = yield* hostCall(() => bindingDigest(rows, expectedCharacterId, targetBindings.additional));
+        yield* slot.claim({ characterId: expectedCharacterId, digest }, readback);
         claimed = true;
       }
       const deadline = write.timers.now() + HOST_READ_TIMEOUT_MS;
-      await saveAndConfirmAdditionalBindings(
+      yield* saveAndConfirmAdditionalBindings(
+        writes,
         write,
         frame,
         expectedCharacterId,
@@ -1625,23 +1672,31 @@ async function rebindWorkshopCharacterWorldbooks(
       );
       drain = finish?.();
       finish = undefined;
-      if (drain) await withHostReadDeadline(write, {
-        hostOperation: 'waitForSettingsReceipt', timeoutMs: Math.max(0, deadline - write.timers.now()),
-      }, () => drain!);
-    }));
-    confirmed = true;
-  } finally {
-    if (finish) drain = finish();
-    if (slot) {
-      if (!claimed || (drain === null && !confirmed)) slot.close();
-      else if (!confirmed && drain) {
-        // An unknown outcome retains the durable claim. A positive late
-        // receipt releases it without delaying the caller.
-        void drain.then(slot.release).catch(slot.close);
-      } else await slot.release();
-    }
+      const receipt = drain;
+      if (receipt) {
+        yield* hostCall(() => withHostReadDeadline(write, {
+          hostOperation: 'waitForSettingsReceipt', timeoutMs: Math.max(0, deadline - write.timers.now()),
+        }, () => receipt));
+      }
+    }),
+  )));
+  const confirmed = Exit.isSuccess(written);
+  if (finish) drain = finish();
+  const reserved = slot;
+  if (reserved) {
+    if (!claimed || (drain === null && !confirmed)) reserved.close();
+    else if (!confirmed && drain) {
+      // An unknown outcome retains the durable claim. A positive late
+      // receipt releases it without delaying the caller.
+      const receipt = drain;
+      yield* Effect.forkDetach(hostCall(() => receipt).pipe(
+        Effect.andThen(reserved.release),
+        Effect.catchCause(() => Effect.sync(() => { reserved.close(); })),
+      ), { startImmediately: true });
+    } else yield* reserved.release;
   }
-}
+  return yield* written;
+}, thrownAsFailure);
 
 const pendingWorldbooks = Symbol.for('@daoyuan/workshop/tavern/pending-worldbooks');
 type WorldbookLoadOwner = Window & { [pendingWorldbooks]?: Map<string, Promise<unknown>> };
@@ -1653,8 +1708,10 @@ export function createWorkshopTavernOwnerBridge(
   options: WorkshopTavernOwnerBridgeOptions = {},
 ): Readonly<Record<string, unknown>> {
   const frame = connectTavernFrame(sourceWindow, loadWorldInfoModule);
-  const timers = options.timers ?? systemTimers;
-  const runOwnerWrite = ownerWriteRunner(timers, options.signal);
+  const runner = options.runner ?? (options.timers === undefined ? liveRunner : runnerOnTimers(options.timers));
+  const timers = options.timers ?? runnerTimers(runner);
+  const writes = ownerWrites(runner, timers, options.signal);
+  const run = <A>(effect: Effect.Effect<A, unknown>): Promise<A> => runPromise(effect, { runner });
   const getOneCharacter = requireOwnerRuntimeCapabilities(frame, characterRefresh);
   for (const name of requiredOwnerFunctions) {
     if (!frame.has(name)) {
@@ -1669,15 +1726,15 @@ export function createWorkshopTavernOwnerBridge(
   };
   const nativeSaves = frame.observeNativeSaves();
   const persistedWorldbooks = createPersistedWorldbookStore(frame);
-  Object.assign(bridge, createWorkshopReadBridge(frame, persistedWorldbooks));
+  Object.assign(bridge, createWorkshopReadBridge(frame, persistedWorldbooks, runner));
   // In-flight host Worldbook loads, shared because they cannot be aborted.
   const owner: WorldbookLoadOwner = frame.ownerWindow;
   const events = frame.ownerEvents;
   const hostWorldbookLoads = owner[pendingWorldbooks] ??= new Map<string, Promise<unknown>>();
   bridge.createWorkshopReadScope = (scopeOptions?: unknown) => (
-    createWorkshopReadScope(frame, readScopeFreshness(scopeOptions), hostWorldbookLoads, timers)
+    createWorkshopReadScope(frame, readScopeFreshness(scopeOptions), hostWorldbookLoads, runner, timers)
   );
-  bridge.createOrReplaceWorldbook = durableWorldbookWriter(runOwnerWrite, frame, persistedWorldbooks);
+  bridge.createOrReplaceWorldbook = durableWorldbookWriter(writes, frame, persistedWorldbooks);
   bridge.captureWorkshopRegexExecution = () => (
     captureWorkshopRegexExecution(frame)
   );
@@ -1687,19 +1744,19 @@ export function createWorkshopTavernOwnerBridge(
   bridge.getWorkshopPresetRegexes = () => (
     readWorkshopPresetRegexes(frame)
   );
-  bridge.mutateWorkshopCharacterRegexes = (input: unknown, assertCanSubmit?: () => void) => (
-    runOwnerWrite('character regex write', (write) => (
-      mutateWorkshopCharacterRegexes(write, frame, input, getOneCharacter, assertCanSubmit)
-    ))
+  bridge.mutateWorkshopCharacterRegexes = (input: unknown, assertCanSubmit?: () => void) => run(
+    writes.run('character regex write', (write) => (
+      mutateWorkshopCharacterRegexes(writes, write, frame, input, getOneCharacter, assertCanSubmit)
+    )),
   );
   if (hasTavernHelperScriptCollection(frame)) {
     bridge.captureWorkshopScriptExecution = () => (
       captureWorkshopScriptExecution(frame)
     );
-    bridge.mutateWorkshopCharacterScripts = (input: unknown, assertCanSubmit?: () => void) => (
-      runOwnerWrite('character scripts write', (write) => (
-        mutateWorkshopCharacterScripts(write, frame, input, getOneCharacter, assertCanSubmit)
-      ))
+    bridge.mutateWorkshopCharacterScripts = (input: unknown, assertCanSubmit?: () => void) => run(
+      writes.run('character scripts write', (write) => (
+        mutateWorkshopCharacterScripts(writes, write, frame, input, getOneCharacter, assertCanSubmit)
+      )),
     );
   }
   bridge.setWorkshopWorldbookEntriesEnabled = (
@@ -1707,48 +1764,48 @@ export function createWorkshopTavernOwnerBridge(
     changes: unknown,
     _rawFingerprint?: unknown,
     assertCanSubmit?: () => void,
-  ) => setWorkshopWorldbookEntriesEnabled(
-    runOwnerWrite, frame, persistedWorldbooks, name, changes, undefined, assertCanSubmit,
-  );
+  ) => run(setWorkshopWorldbookEntriesEnabled(
+    writes, frame, persistedWorldbooks, name, changes, undefined, assertCanSubmit,
+  ));
   const rebind = (
     expectedCharacterId: unknown,
     expectedBindings: unknown,
     targetBindings: unknown,
     assertCanSubmit?: () => void,
-  ) => rebindWorkshopCharacterWorldbooks(
-    runOwnerWrite, frame, expectedCharacterId, expectedBindings, targetBindings, nativeSaves, assertCanSubmit,
-  );
+  ) => run(rebindWorkshopCharacterWorldbooks(
+    writes, frame, expectedCharacterId, expectedBindings, targetBindings, nativeSaves, assertCanSubmit,
+  ));
   bridge.rebindWorkshopCharacterWorldbooks = rebind;
   // Additive live ABI for installation maintenance; older adapters ignore it.
-  bridge.describeWorkshopCharacterLinks = (input: unknown) => describeWorkshopCharacterLinks(
+  bridge.describeWorkshopCharacterLinks = (input: unknown) => run(describeWorkshopCharacterLinks(
     frame,
     input,
-    (signal) => readPersistedTavernSettings(frame, signal),
-  );
+    () => hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+  ));
   if (frame.has('loadWorldInfo')) {
-    bridge.detachWorkshopWorldbookBinding = (name: unknown, expectedRaw: unknown, assertCanSubmit?: () => void) => (
-      detachWorkshopWorldbookBinding(runOwnerWrite, frame, persistedWorldbooks, name, expectedRaw, assertCanSubmit)
+    bridge.detachWorkshopWorldbookBinding = (name: unknown, expectedRaw: unknown, assertCanSubmit?: () => void) => run(
+      detachWorkshopWorldbookBinding(writes, frame, persistedWorldbooks, name, expectedRaw, assertCanSubmit),
     );
   }
   if (frame.has('deleteWorldbook')) {
-    bridge.deleteWorldbook = (name: unknown, expectedRaw: unknown, assertCanSubmit?: () => void) => (
-      deleteWorkshopWorldbook(runOwnerWrite, frame, nativeSaves, persistedWorldbooks, name, expectedRaw, assertCanSubmit)
+    bridge.deleteWorldbook = (name: unknown, expectedRaw: unknown, assertCanSubmit?: () => void) => run(
+      deleteWorkshopWorldbook(writes, frame, nativeSaves, persistedWorldbooks, name, expectedRaw, assertCanSubmit),
     );
   }
   // The apply ABI uses its final durable capture for comparison. Historical
   // adapters use the individually verified writers above. Binding still
   // requires its own settings confirmation.
   bridge.applyWorldbookWrites = Object.freeze({
-    checkWorldbookCache: (name: unknown, expectedRaw: unknown, options?: unknown) => (
-      checkWorkshopWorldbookCache(frame, name, expectedRaw, options)
+    checkWorldbookCache: (name: unknown, expectedRaw: unknown, options?: unknown) => run(
+      checkWorkshopWorldbookCache(frame, name, expectedRaw, options),
     ),
-    createOrReplaceWorldbook: durableWorldbookWriter(runOwnerWrite, frame, persistedWorldbooks, true),
-    setWorkshopWorldbookEntriesEnabled: (name: unknown, changes: unknown, rawFingerprint: unknown, assertCanSubmit?: () => void) => (
-      setWorkshopWorldbookEntriesEnabled(runOwnerWrite, frame, persistedWorldbooks, name, changes, { rawFingerprint }, assertCanSubmit)
+    createOrReplaceWorldbook: durableWorldbookWriter(writes, frame, persistedWorldbooks, true),
+    setWorkshopWorldbookEntriesEnabled: (name: unknown, changes: unknown, rawFingerprint: unknown, assertCanSubmit?: () => void) => run(
+      setWorkshopWorldbookEntriesEnabled(writes, frame, persistedWorldbooks, name, changes, { rawFingerprint }, assertCanSubmit),
     ),
     rebindWorkshopCharacterWorldbooks: rebind,
   });
-  const chatRefresh = createWorkshopChatRefresh(frame, timers, options.loadSillyTavernScript ?? loadSillyTavernScript);
+  const chatRefresh = createWorkshopChatRefresh(frame, options.loadSillyTavernScript ?? loadSillyTavernScript, runner);
   // The refresh's own reload is no chat change: listeners would only read
   // again what the verified apply just captured.
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
@@ -1761,8 +1818,8 @@ export function createWorkshopTavernOwnerBridge(
   };
   // Additive live ABI: once an apply that changed scoped Regexes is verified
   // and recorded, its controller re-renders the chat so shown messages use them.
-  bridge.reloadWorkshopChat = (expectedCharacterId: unknown): Promise<void> => (
-    chatRefresh.refresh(expectedCharacterId)
+  bridge.reloadWorkshopChat = (expectedCharacterId: unknown): Promise<void> => run(
+    chatRefresh.refresh(expectedCharacterId),
   );
   bridge.readCurrentBindingIdentity = () => {
     const character = frame.readCurrentCharacterId();

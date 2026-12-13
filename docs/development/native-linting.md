@@ -111,7 +111,7 @@ navigation compatibility rule, can therefore distinguish global
 ## Effect migration ratchets
 
 The [Effect decision](../decisions/2026-12-09-effect-for-time-lifecycle-and-failure.md)
-is enforced by six syntactic rules. All run in Oxlint as JS plugin rules, so
+is enforced by ten syntactic rules. All run in Oxlint as JS plugin rules, so
 none adds an ESLint type project; ESLint does not run them on the Character
 Creator Vue files, which do not use Effect.
 
@@ -123,6 +123,18 @@ Creator Vue files, which do not use Effect.
 | `daoyuan-errors/no-silent-swallow`: a `catch` whose body is empty, a comment, `;` or `void error;`, and a rejection handler (`.catch`, `['catch']`, `.then(_, handler)`) that returns nothing (`() => undefined`, `() => null`, `() => {}`, `noop`) | Production code, the scope of the other cause rules | Per workspace |
 | `daoyuan-errors/explained-effect-discard`: `Effect.ignore`/`ignoreCause`, and an `Effect.catch*` handler that only returns `Effect.void` or `Effect.succeed(undefined)`, without a comment on the line directly above the call or its statement | Production code | None |
 | `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (bare, on `globalThis`/`window`/`self`/`global`, or destructured from them), `AbortSignal.timeout`, and any import of `timers` or `timers/promises` | Non-test source of every workspace, except the files the override lists | None |
+| `daoyuan-effect/no-timer-seam`: a timer armed through any other object (`timers.setTimeout`, `scope.timers.clearTimeout`, `frame.window.setTimeout`), a timer method taken out of one (`const { setTimeout: schedule } = timers`, `const schedule = timers.setTimeout`), and a value import from `@daoyuan/effect-kit/timer-port` (`systemTimers`, `windowTimers`). A `TimerPort` type and `runnerTimers(runner)` are not seams | Effect-owned source: see [Effect-owned and Effect-free files](#effect-owned-and-effect-free-files) | Per workspace |
+| `daoyuan-effect/no-promise-plumbing`: `new Promise`, `Promise.race`/`any`/`withResolvers`, and `.then`/`.catch`/`.finally` on anything but an `effect/*` module (`Effect.catch` stays). A Zod schema's `.catch(fallback)` stays; the `.catch` of an async parse (`userSchema.parseAsync(input).catch(report)`) does not | Effect-owned source | Per workspace |
+| `daoyuan-effect/no-try-await`: a `try` whose block, `catch` or `finally` awaits outside the functions nested in it, and a `try` with a `catch` or `finally` around a `yield*` in an Effect generator (`Effect.gen`, `Effect.fn`), whose handlers never run when the step fails. A synchronous `try` (a parse with a fallback) and a native generator's `try` stay | Effect-owned source | Per workspace |
+| `daoyuan-effect/no-async-outside-effect`: an `async` function anywhere but as the callback of `Effect.tryPromise` or `Effect.promise` | Effect-owned source of the [finished workspaces](#finished-workspaces) | None |
+
+The first ratchets kept time off the platform globals and named every
+swallowed failure. They could not see the rest of the decision: a `TimerPort`
+is an ordinary object, so a poll written as `new Promise` around
+`timers.setTimeout` passed, and a `catch` with any statement in it passed.
+`no-timer-seam`, `no-promise-plumbing` and `no-try-await` close that gap,
+counted against the same baselines, so the hand-written control flow that
+existed when they arrived is recorded per file and can only shrink.
 
 The rules live in `tooling/verification/effect-rules/oxlint-plugin.mjs` and,
 for the swallow rule, beside the other cause rules in
@@ -136,9 +148,42 @@ In Effect code the [guide](./effect.md#failures) asks for the reason as a
 comment, so `explained-effect-discard` accepts a comment directly above the
 discarding call.
 
+### Effect-owned and Effect-free files
+
+The last three ratchets apply to the non-test source of every workspace (the
+`no-raw-timers` scope, without `__fixtures__` and `testing` helpers), except
+`packages/effect-kit`, which is the boundary itself, and the Effect-free
+files. A file is Effect-free when an entry closure that lists `effect` under
+`forbiddenPackages` reaches it through value imports: a loader, a bridge
+client, or a shared module one of their bundles loads. Such a file cannot
+import Effect, so it keeps its `TimerPort`, Promises and `try` blocks.
+
+The list is generated from the closures in each workspace's
+`module-boundaries.ts` into
+`tooling/verification/module-boundaries/effect-free-files.json`, which the
+rules read. `pnpm validate:module-boundaries` fails when the list no longer
+matches the closures; `pnpm validate:module-boundaries --write-effect-free`
+rewrites it. Declaring an entry Effect-free is therefore a boundary change,
+reviewed with its measured bundle size as the
+[Effect guide](./effect.md#entries-that-stay-effect-free) asks, never a lint
+exemption.
+
+### Finished workspaces
+
+A workspace that has finished the migration holds the three ratchets with
+`["error", { "baseline": false }]` in its own override in the root
+`.oxlintrc.json` and adds `no-async-outside-effect`. Every site then fails: `pnpm lint:baseline
+--add` collects nothing for a scope held without a baseline, so no baseline
+entry can let one back in. A deliberate exception keeps an
+`oxlint-disable-next-line <rule> -- <reason>` directive, which review reads.
+The overrides that hold the rules this way are the list of finished
+workspaces. The first is `packages/tavern-runtime`: its Effect-free files (the
+host-operations kernel and what the loaders bundle) keep their Promises, as
+any Effect-free file does.
+
 ### Baselines
 
-The two baselined rules accept the violations that existed when they were
+The baselined rules accept the violations that existed when they were
 introduced, and the count can only go down. Each workspace keeps its own
 `lint-baseline.json` at its root, mapping each rule to files (relative to that
 root) and their counts, so workstreams that fix different workspaces never edit

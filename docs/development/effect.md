@@ -180,6 +180,16 @@ defaults to `windowTimers(thatWindow)` from the same entry, so the timer lives
 and dies with the window it belongs to.
 Add `effect` to an entry's `forbiddenPackages` only with a measured bundle size.
 
+Effect code that calls such a module, or a host page's functions, enters it
+through one small helper per kind of call instead of `try`/`await`. The Tavern
+runtime's `src/shared/host-effect.ts` is the model: `hostCall` turns a
+Promise-returning host call into an Effect whose failure stays as raised,
+`kernelTask` hands an Effect to a kernel function that takes a Promise
+callback, and `thrownAsFailure` keeps a host helper's thrown refusal a
+failure rather than a defect. A port between an Effect owner and such a host
+(the SillyTavern adapter) returns Effects; its test doubles build them with
+`Effect.tryPromise`, as `src/shared/__fixtures__/from-async.ts` does.
+
 ## Tests
 
 Follow the [test-writing rules](./writing-tests.md). For time:

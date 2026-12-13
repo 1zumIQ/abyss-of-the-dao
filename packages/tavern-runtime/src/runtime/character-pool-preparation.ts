@@ -3,9 +3,13 @@ import {
   workshopCharacterPoolReplaceString,
   workshopCharacterPoolSupersededReplaceStrings,
 } from '@daoyuan/domain/tavern/character-regex-contract';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
-import type { RuntimeCharacterSeed, WorkshopCharacters, WorkshopCharacterEntry } from './content';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+
+import { thrownAsFailure } from '../shared/host-effect';
+import type { LegacyCharacterSelection, RuntimeCharacterSeed, WorkshopCharacterEntry } from './content';
 
 /**
  * Generated character-pool Regex replace placeholders after World Info has
@@ -16,9 +20,7 @@ import type { RuntimeCharacterSeed, WorkshopCharacters, WorkshopCharacterEntry }
  * the same generation.
  */
 
-type LegacySelection = NonNullable<
-  Awaited<ReturnType<WorkshopCharacters['randLegacy']>>
->;
+type LegacySelection = LegacyCharacterSelection;
 
 type Subscription = Readonly<{ stop(): void }>;
 
@@ -151,11 +153,13 @@ function generationBridge(bridge: unknown): CharacterPoolGenerationBridge | null
  */
 export function connectCharacterPoolPreparation(
   bridge: unknown,
-  select: (seed: RuntimeCharacterSeed) => Promise<LegacySelection | null>,
+  select: (seed: RuntimeCharacterSeed) => Effect.Effect<LegacySelection | null, unknown>,
   scanTerms: (names: readonly string[], slotIndexes: readonly number[], coreVersion: string) => readonly string[],
   /** Without an operation, the failure interrupted the preparation itself. */
   report: (error: unknown, operation?: 'character pool release') => void,
   characterEntries: (names: readonly string[]) => readonly WorkshopCharacterEntry[],
+  /** Runs each preparation the host's generation start waits for. */
+  runner: EffectRunner = liveRunner,
 ): CharacterPoolPreparation | null {
   const host = generationBridge(bridge);
   if (host === null) return null;
@@ -240,48 +244,54 @@ export function connectCharacterPoolPreparation(
       helperGenerations.delete(id);
     }
   };
-  const start = async (type: string, dryRun: boolean, generating: boolean): Promise<void> => {
+  const prepare = Effect.fn('tavern.character-pool.prepare')(function* (
+    type: string,
+    dryRun: boolean,
+    generating: boolean,
+  ): Effect.fn.Return<void, unknown> {
     if (stopped) return;
-    try {
-      if (dryRun) {
-        // Dry runs (token counts, previews) send nothing and Prompt Template
-        // does not evaluate them; one inside a live request keeps its
-        // preparation. A request that exits during preflight never ends, so a
-        // dry run outside one discards what it left, without superseding a
-        // start that is still selecting.
-        if (!generating) discard();
-        return;
-      }
-      // A failed request may never end, so each generation starts clean.
-      reset();
-      const current = epoch;
-      const state = generationStateSchema.parse(host.readCharacterPoolGeneration());
-      if (state === null || !state.regexExecutionAllowed) return;
-      const slots = effectiveCharacterPoolSlots(state.regexes);
-      if (slots === null) return;
-      const selection = await select({
-        coreVersion: slots.coreVersion,
-        chatId: state.chatId,
-        turn: state.lastMessageId * 2 + (REWRITING_GENERATION_TYPES.has(type) ? 1 : 0),
-      });
-      if (selection === null || current !== epoch) return;
-      const characters = characterEntries(selection);
-      retained = {
-        chatId: state.chatId,
-        coreVersion: slots.coreVersion,
-        candidates: selection,
-        characters,
-        // A selected MOD name is only usable after its own entry was accepted.
-        selection: confirmedSelection(selection, characters, []),
-      };
-      const input = scanTerms(selection, slots.slotIndexes, slots.coreVersion).join('\n');
-      host.setCharacterPoolScanInput(input || null);
-    } catch (error) {
-      // The scan input is written last, so a failure leaves none behind.
-      retained = null;
-      report(error);
+    if (dryRun) {
+      // Dry runs (token counts, previews) send nothing and Prompt Template
+      // does not evaluate them; one inside a live request keeps its
+      // preparation. A request that exits during preflight never ends, so a
+      // dry run outside one discards what it left, without superseding a
+      // start that is still selecting.
+      if (!generating) discard();
+      return;
     }
-  };
+    // A failed request may never end, so each generation starts clean.
+    reset();
+    const current = epoch;
+    const state = generationStateSchema.parse(host.readCharacterPoolGeneration());
+    if (state === null || !state.regexExecutionAllowed) return;
+    const slots = effectiveCharacterPoolSlots(state.regexes);
+    if (slots === null) return;
+    const selection = yield* select({
+      coreVersion: slots.coreVersion,
+      chatId: state.chatId,
+      turn: state.lastMessageId * 2 + (REWRITING_GENERATION_TYPES.has(type) ? 1 : 0),
+    });
+    if (selection === null || current !== epoch) return;
+    const characters = characterEntries(selection);
+    retained = {
+      chatId: state.chatId,
+      coreVersion: slots.coreVersion,
+      candidates: selection,
+      characters,
+      // A selected MOD name is only usable after its own entry was accepted.
+      selection: confirmedSelection(selection, characters, []),
+    };
+    const input = scanTerms(selection, slots.slotIndexes, slots.coreVersion).join('\n');
+    host.setCharacterPoolScanInput(input || null);
+  }, thrownAsFailure, Effect.catch((error) => Effect.sync(() => {
+    // The scan input is written last, so a failure leaves none behind.
+    retained = null;
+    report(error);
+  })));
+  // The host waits for this Promise before it scans World Info.
+  const start = (type: string, dryRun: boolean, generating: boolean): Promise<void> => (
+    runPromise(prepare(type, dryRun, generating), { runner })
+  );
 
   const subscriptions: Subscription[] = [];
   try {
