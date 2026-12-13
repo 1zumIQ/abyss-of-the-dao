@@ -11,6 +11,8 @@ import {
   scriptPlan,
   storedScripts,
 } from './__fixtures__/controller';
+import { fromAsync } from '../shared/__fixtures__/from-async';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 beforeEach(resetControllerFixtures);
 
@@ -40,13 +42,13 @@ describe('Workshop Tavern controller with a pending Tavern Helper save', () => {
     // The modeled page holds the card at session index 0.
     adapter.sessionIndex = 0;
     const recordRegexWrite = adapter.mutateCharacterRegexes.bind(adapter);
-    adapter.mutateCharacterRegexes = async (
+    adapter.mutateCharacterRegexes = (
       mutation: WorkshopTavernCharacterRegexMutation,
       assertCanSubmit?: () => void,
-    ) => {
-      await adapter.scriptHost!.mutateCharacterRegexes(mutation, assertCanSubmit);
-      await recordRegexWrite(mutation);
-    };
+    ) => fromAsync(async () => {
+      await runPromise(adapter.scriptHost!.mutateCharacterRegexes(mutation, assertCanSubmit));
+      await runPromise(recordRegexWrite(mutation));
+    });
     const storedRegexes = () => host.server.read().data.extensions.regex_scripts as
       readonly Record<string, unknown>[] | undefined;
     const runningIds = () => host.helper.runningScripts().map(({ id }) => id);

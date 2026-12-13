@@ -68,6 +68,9 @@ import { createOwnerHost, jsonResponse } from '../entrypoint/__fixtures__/owner-
 import { persistedWorldbookEntry } from '../entrypoint/__fixtures__/worldbook-entry';
 import { historicalWorkshopRuntimes } from './__fixtures__/historical-runtimes';
 import { sentSentryEvent, type SentryDelivery } from './__fixtures__/sentry-delivery';
+import { fromAsync } from '../shared/__fixtures__/from-async';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 
 const sentryDelivery = vi.hoisted(() => ({ envelopes: [], client: null } as SentryDelivery));
 
@@ -2258,7 +2261,7 @@ describe('Workshop Tavern parent host', () => {
     const character = runtimeCharacter('手动开关角色', 'manual-switch');
     let content = runtimeContent([character]);
     const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockImplementation(async () => content);
+      .mockImplementation(() => fromAsync(async () => content));
     let saved: (name: unknown) => void = () => undefined;
     installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
     const runtime = installWorkshopTavernHost(registration('release-1'));
@@ -2330,8 +2333,8 @@ describe('Workshop Tavern parent host', () => {
     let finishRunning!: (content: ReturnType<typeof runtimeContent>) => void;
     const running = new Promise<ReturnType<typeof runtimeContent>>((resolve) => { finishRunning = resolve; });
     const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockReturnValueOnce(running)
-      .mockResolvedValue(runtimeContent([runtimeCharacter('新角色', 'current')]));
+      .mockReturnValueOnce(fromAsync(() => running))
+      .mockReturnValue(Effect.succeed(runtimeContent([runtimeCharacter('新角色', 'current')])));
     let saved: (name: unknown) => void = () => undefined;
     installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
     const runtime = installWorkshopTavernHost(registration('release-1'));
@@ -2363,7 +2366,7 @@ describe('Workshop Tavern parent host', () => {
       })),
     };
     vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockImplementation(async () => content);
+      .mockImplementation(() => fromAsync(async () => content));
     let saved: (name: unknown) => void = () => undefined;
     let startGeneration: (type: string, dryRun: boolean) => Promise<void> = async () => undefined;
     let endGeneration: () => void = () => undefined;
@@ -2437,8 +2440,8 @@ describe('Workshop Tavern parent host', () => {
     const readback = captureApplyReadbackHooks();
     const character = runtimeCharacter('应用后角色', 'applied');
     const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockResolvedValueOnce(runtimeContent([]))
-      .mockResolvedValue(runtimeContent([character]));
+      .mockReturnValueOnce(Effect.succeed(runtimeContent([])))
+      .mockReturnValue(Effect.succeed(runtimeContent([character])));
     let saved: (name: unknown) => void = () => undefined;
     installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
     const runtime = installWorkshopTavernHost(registration('release-1'));
@@ -2454,7 +2457,7 @@ describe('Workshop Tavern parent host', () => {
       saved('Managed');
       expect(reader).toHaveBeenCalledOnce();
       readback.start();
-      await readback.succeed(capturedRuntimeState(character));
+      await runPromise(readback.succeed(capturedRuntimeState(character)));
       const terminal = waitForMutationTerminal(childPort);
       controller.finishMutation();
       await terminal;
@@ -2473,7 +2476,7 @@ describe('Workshop Tavern parent host', () => {
     const secondName = '宿主角色乙';
     const firstCharacter = runtimeCharacter(firstName, 'first');
     const secondCharacter = runtimeCharacter(secondName, 'second');
-    type RuntimeEntities = Awaited<ReturnType<
+    type RuntimeEntities = Effect.Success<ReturnType<
       typeof workshopController.readWorkshopTavernRuntimeContent
     >>;
     let finishInitial!: (entities: RuntimeEntities) => void;
@@ -2483,7 +2486,7 @@ describe('Workshop Tavern parent host', () => {
     const reader = vi.spyOn(
       workshopController,
       'readWorkshopTavernRuntimeContent',
-    ).mockReturnValueOnce(initialScan);
+    ).mockReturnValueOnce(fromAsync(() => initialScan));
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     let notifyChatChanged: () => void = () => {
@@ -2525,7 +2528,7 @@ describe('Workshop Tavern parent host', () => {
     const supersededScan = new Promise<RuntimeEntities>((resolve) => {
       finishSuperseded = resolve;
     });
-    reader.mockReturnValueOnce(supersededScan);
+    reader.mockReturnValueOnce(fromAsync(() => supersededScan));
     notifyChatChanged();
     const switchingEntryWaiter = publicApi.getEntry();
     const switchingWaiter = publicApi.getImages();
@@ -2539,7 +2542,7 @@ describe('Workshop Tavern parent host', () => {
     const currentScan = new Promise<RuntimeEntities>((resolve) => {
       finishCurrent = resolve;
     });
-    reader.mockReturnValueOnce(currentScan);
+    reader.mockReturnValueOnce(fromAsync(() => currentScan));
     notifyChatChanged();
     await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(3));
     finishSuperseded(runtimeContent([firstCharacter]));
@@ -2558,7 +2561,7 @@ describe('Workshop Tavern parent host', () => {
       secondName,
     );
 
-    reader.mockResolvedValueOnce(runtimeContent([]));
+    reader.mockReturnValueOnce(Effect.succeed(runtimeContent([])));
     notifyChatChanged();
     await expect(publicApi.getEntry()).resolves.toMatchObject({
       data: { entries: [] },
@@ -2571,20 +2574,20 @@ describe('Workshop Tavern parent host', () => {
     });
     expect(await runtime.characters.randLegacy(secondSeed)).not.toContain(secondName);
 
-    reader.mockResolvedValueOnce(runtimeContent([secondCharacter]));
+    reader.mockReturnValueOnce(Effect.succeed(runtimeContent([secondCharacter])));
     notifyChatChanged();
     await expect(publicApi.getImages()).resolves.toMatchObject({
       data: { entities: { [secondName]: expect.any(Object) } },
     });
 
-    reader.mockResolvedValueOnce(runtimeContent([
+    reader.mockReturnValueOnce(Effect.succeed(runtimeContent([
       secondCharacter,
       {
         ...secondCharacter,
         entryId: entryIdFor('conflicting-worldbook'),
         kind: 'worldbook',
       },
-    ]));
+    ])));
     notifyChatChanged();
     await expect(publicApi.getEntry()).resolves.toMatchObject({
       data: { entries: [{}, {}] },
@@ -2593,9 +2596,9 @@ describe('Workshop Tavern parent host', () => {
       code: 'WORKSHOP_IMAGES_INVALID',
     });
 
-    reader.mockRejectedValueOnce(
+    reader.mockReturnValueOnce(Effect.fail(
       new workshopController.WorkshopTavernRuntimeEntitiesInvalidError(),
-    );
+    ));
     notifyChatChanged();
     await expect(publicApi.getEntry()).rejects.toMatchObject({
       code: 'WORKSHOP_ENTRIES_INVALID',
@@ -2605,7 +2608,7 @@ describe('Workshop Tavern parent host', () => {
     });
 
     const refreshError = new TypeError('host read failure');
-    reader.mockRejectedValueOnce(refreshError);
+    reader.mockReturnValueOnce(Effect.fail(refreshError));
     notifyChatChanged();
     await expect(publicApi.getEntry()).rejects.toMatchObject({
       code: 'WORKSHOP_ENTRIES_READ_FAILED',
@@ -2629,8 +2632,8 @@ describe('Workshop Tavern parent host', () => {
       workshopController,
       'readWorkshopTavernRuntimeContent',
     )
-      .mockResolvedValueOnce(runtimeContent([{ ...character, images: [] }]))
-      .mockResolvedValueOnce(runtimeContent([character]));
+      .mockReturnValueOnce(Effect.succeed(runtimeContent([{ ...character, images: [] }])))
+      .mockReturnValueOnce(Effect.succeed(runtimeContent([character])));
     const entryStates: Event[] = [];
     const onEntryState = (event: Event) => { entryStates.push(event); };
     let notifyChatChanged: () => void = () => {
@@ -2701,7 +2704,7 @@ describe('Workshop Tavern parent host', () => {
     const character = runtimeCharacter('Verified character', 'verified');
     const captured = capturedRuntimeState(character);
     const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockResolvedValue(runtimeContent([]));
+      .mockReturnValue(Effect.succeed(runtimeContent([])));
     let saved: (name: unknown) => void = () => undefined;
     try {
       installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
@@ -2718,7 +2721,7 @@ describe('Workshop Tavern parent host', () => {
       // Self-save events before readback are covered by the durable scope.
       saved('Primary');
       readback.start();
-      await readback.succeed(captured);
+      await runPromise(readback.succeed(captured));
       expect((await entries).data.entries[0]?.displayName).toBe(character.displayName);
       expect(Object.keys((await images).data.entities)).toEqual([character.displayName]);
       await findInstalledLegacySeed(runtime.characters, character.displayName);
@@ -2745,8 +2748,8 @@ describe('Workshop Tavern parent host', () => {
     const captured = capturedRuntimeState(runtimeCharacter('Verified character', 'verified-listener'));
     const current = runtimeCharacter('Newer character', 'newer-listener');
     const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockResolvedValueOnce(runtimeContent([]))
-      .mockResolvedValueOnce(runtimeContent([current]));
+      .mockReturnValueOnce(Effect.succeed(runtimeContent([])))
+      .mockReturnValueOnce(Effect.succeed(runtimeContent([current])));
     let saved: (name: unknown) => void = () => undefined;
     const invalidate = () => { saved(captured.worldbooks[0]!.name); };
     try {
@@ -2759,7 +2762,7 @@ describe('Workshop Tavern parent host', () => {
       await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
       readback.start();
       window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, invalidate, { once: true });
-      await readback.succeed(captured);
+      await runPromise(readback.succeed(captured));
       const entries = runtime.api.getEntry();
       await expectPromisePending(entries);
       expect(reader).toHaveBeenCalledOnce();
@@ -2783,8 +2786,8 @@ describe('Workshop Tavern parent host', () => {
       const captured = capturedRuntimeState(runtimeCharacter('Readback character', 'readback'));
       const current = runtimeCharacter('External edit character', 'external');
       const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-        .mockResolvedValueOnce(runtimeContent([]))
-        .mockResolvedValueOnce(runtimeContent([current]));
+        .mockReturnValueOnce(Effect.succeed(runtimeContent([])))
+        .mockReturnValueOnce(Effect.succeed(runtimeContent([current])));
       let saved: (name: unknown) => void = () => undefined;
       let idle!: () => void;
       vi.spyOn(workshopController.WorkshopTavernController.prototype, 'whenIdle')
@@ -2799,7 +2802,7 @@ describe('Workshop Tavern parent host', () => {
         await vi.waitFor(() => expect(getCloseButton(modal).disabled).toBe(true));
         readback.start();
         if (timing === 'during-readback') saved(captured.worldbooks[0]!.name);
-        await readback.succeed(captured);
+        await runPromise(readback.succeed(captured));
         if (timing === 'after-readback') saved(captured.worldbooks[0]!.name);
         const terminal = waitForMutationTerminal(childPort);
         controller.finishMutation();
@@ -2831,7 +2834,7 @@ describe('Workshop Tavern parent host', () => {
     const reader = vi.spyOn(
       workshopController,
       'readWorkshopTavernRuntimeContent',
-    ).mockResolvedValue(runtimeContent([character]));
+    ).mockReturnValue(Effect.succeed(runtimeContent([character])));
     try {
       installBridge();
       const runtime = installWorkshopTavernHost(registration('release-1'));
@@ -2861,7 +2864,7 @@ describe('Workshop Tavern parent host', () => {
 
       const terminal = waitForMutationTerminal(childPort);
       readback.start();
-      await readback.succeed(capturedRuntimeState(runtimeCharacter('Old bridge character', 'old-bridge')));
+      await runPromise(readback.succeed(capturedRuntimeState(runtimeCharacter('Old bridge character', 'old-bridge'))));
       controller.finishMutation();
       await terminal;
       await expectPromisePending(deferredImages);
@@ -2880,7 +2883,7 @@ describe('Workshop Tavern parent host', () => {
     const controller = deferControllerMutation();
     const readback = captureApplyReadbackHooks();
     const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockResolvedValue(runtimeContent([]));
+      .mockReturnValue(Effect.succeed(runtimeContent([])));
     try {
       installBridge();
       const owner: unknown = Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY);
@@ -2900,7 +2903,7 @@ describe('Workshop Tavern parent host', () => {
         lifecycle.retireBridge(owner); // Delayed departure cannot retire the queued replacement.
       }
       readback.start();
-      await readback.succeed(capturedRuntimeState(runtimeCharacter('Departed card', 'departed')));
+      await runPromise(readback.succeed(capturedRuntimeState(runtimeCharacter('Departed card', 'departed'))));
       controller.finishMutation();
       await terminal;
       expect(reader).toHaveBeenCalledOnce();
@@ -3042,8 +3045,8 @@ describe('Workshop Tavern parent host', () => {
       workshopController,
       'readWorkshopTavernRuntimeContent',
     )
-      .mockResolvedValueOnce(runtimeContent([firstCharacter]))
-      .mockResolvedValueOnce(runtimeContent([secondCharacter]));
+      .mockReturnValueOnce(Effect.succeed(runtimeContent([firstCharacter])))
+      .mockReturnValueOnce(Effect.succeed(runtimeContent([secondCharacter])));
     const entryStates: Event[] = [];
     const onEntryState = (event: Event) => { entryStates.push(event); };
     let notifyChatChanged: () => void = () => {
@@ -3111,7 +3114,7 @@ describe('Workshop Tavern parent host', () => {
     const controller = deferControllerMutation();
     const firstCharacter = runtimeCharacter('终态扫描角色甲', 'terminal-a');
     const secondCharacter = runtimeCharacter('ACK 后角色乙', 'terminal-b');
-    type RuntimeEntities = Awaited<ReturnType<
+    type RuntimeEntities = Effect.Success<ReturnType<
       typeof workshopController.readWorkshopTavernRuntimeContent
     >>;
     let finishTerminalScan!: (entities: RuntimeEntities) => void;
@@ -3122,9 +3125,9 @@ describe('Workshop Tavern parent host', () => {
       workshopController,
       'readWorkshopTavernRuntimeContent',
     )
-      .mockResolvedValueOnce(runtimeContent([firstCharacter]))
-      .mockReturnValueOnce(terminalScan)
-      .mockResolvedValueOnce(runtimeContent([secondCharacter]));
+      .mockReturnValueOnce(Effect.succeed(runtimeContent([firstCharacter])))
+      .mockReturnValueOnce(fromAsync(() => terminalScan))
+      .mockReturnValueOnce(Effect.succeed(runtimeContent([secondCharacter])));
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
     };
@@ -3185,7 +3188,7 @@ describe('Workshop Tavern parent host', () => {
     const reader = vi.spyOn(
       workshopController,
       'readWorkshopTavernRuntimeContent',
-    ).mockResolvedValue(runtimeContent([character]));
+    ).mockReturnValue(Effect.succeed(runtimeContent([character])));
     try {
       installBridge();
       const runtime = installWorkshopTavernHost(registration('release-1'));
@@ -3224,7 +3227,7 @@ describe('Workshop Tavern parent host', () => {
     const reader = vi.spyOn(
       workshopController,
       'readWorkshopTavernRuntimeContent',
-    ).mockResolvedValue(runtimeContent([character]));
+    ).mockReturnValue(Effect.succeed(runtimeContent([character])));
     try {
       installBridge();
       const runtime = installWorkshopTavernHost(registration('release-1'));
@@ -3383,7 +3386,7 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('settles pending and future retained content reads on uninstall', async () => {
-    type RuntimeEntities = Awaited<ReturnType<
+    type RuntimeEntities = Effect.Success<ReturnType<
       typeof workshopController.readWorkshopTavernRuntimeContent
     >>;
     let finishScan!: (entities: RuntimeEntities) => void;
@@ -3393,14 +3396,17 @@ describe('Workshop Tavern parent host', () => {
     vi.spyOn(
       workshopController,
       'readWorkshopTavernRuntimeContent',
-    ).mockReturnValueOnce(scan);
+    ).mockReturnValueOnce(fromAsync(() => scan));
     const staleCharacter = runtimeCharacter('过期角色', 'stale');
     const referenceRuntime = createWorkshopContentRuntime();
     referenceRuntime.replaceContent([
       staleCharacter,
     ], window.location.origin, enabledBuiltinEntryUids);
     const staleSeed = await findInstalledLegacySeed(
-      referenceRuntime.characters,
+      {
+        rand: (seed) => runPromise(referenceRuntime.characters.rand(seed)),
+        randLegacy: (seed) => runPromise(referenceRuntime.characters.randLegacy(seed)),
+      },
       staleCharacter.displayName,
     );
     installBridge();

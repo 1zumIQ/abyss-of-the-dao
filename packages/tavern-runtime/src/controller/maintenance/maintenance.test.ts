@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopTavernAdapter,
+  WorkshopTavernAdapterEffect,
   WorkshopTavernCharacterBindings,
   WorkshopTavernCharacterLinks,
   WorkshopTavernInstallationScan,
@@ -30,6 +31,9 @@ import { createWorkshopTavernOwnerBridge } from '../../entrypoint/owner-bridge';
 import { createOwnerHost, jsonResponse } from '../../entrypoint/__fixtures__/owner-host';
 
 import { inspectCurrentCardOwnership } from './classify';
+import * as Effect from 'effect/Effect';
+import { fromAsync } from '../../shared/__fixtures__/from-async';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const channelId = 'channel_0123456789';
 const sessionNonce = 'session_0123456789';
@@ -106,90 +110,102 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
 
   close() {}
 
-  async getCurrentCharacterId() {
-    return this.characterId;
+  getCurrentCharacterId() {
+    return fromAsync(async () => {
+      return this.characterId;
+    });
   }
 
-  async scanOwnership(): Promise<WorkshopTavernOwnershipScan> {
-    return {
-      characterId: this.characterId,
-      cardName: 'Alice',
-      bindings: structuredClone(this.bindings),
-      worldbookNames: [...this.books.keys()],
-      ownershipWorldbooks: [],
-    };
+  scanOwnership(): WorkshopTavernAdapterEffect<WorkshopTavernOwnershipScan> {
+    return fromAsync(async () => {
+      return {
+        characterId: this.characterId,
+        cardName: 'Alice',
+        bindings: structuredClone(this.bindings),
+        worldbookNames: [...this.books.keys()],
+        ownershipWorldbooks: [],
+      };
+    });
   }
 
-  async scanInstallations(): Promise<WorkshopTavernInstallationScan> {
-    return {
-      characterId: this.characterId,
-      cardName: 'Alice',
-      bindings: structuredClone(this.bindings),
-      workshopWorldbookNames: [...this.books.keys()],
-      books: [...this.books].map(([name, entries]) => (this.unreadable.has(name)
-        ? {
-            name,
-            status: 'unreadable' as const,
-            diagnostic: {
-              stage: 'ownership-scan' as const,
-              field: 'worldbook-control-entry' as const,
-              reason: 'host-operation-timeout' as const,
-            },
-          }
-        : {
-            name,
-            status: 'read' as const,
-            controls: entries.flatMap((entry) => {
-              const kind = entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
-                ? 'binding' as const
-                : entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? 'ledger' as const : null;
-              return kind === null ? [] : [{ kind, status: 'valid' as const, entry: structuredClone(entry) }];
-            }),
+  scanInstallations(): WorkshopTavernAdapterEffect<WorkshopTavernInstallationScan> {
+    return fromAsync(async () => {
+      return {
+        characterId: this.characterId,
+        cardName: 'Alice',
+        bindings: structuredClone(this.bindings),
+        workshopWorldbookNames: [...this.books.keys()],
+        books: [...this.books].map(([name, entries]) => (this.unreadable.has(name)
+          ? {
+              name,
+              status: 'unreadable' as const,
+              diagnostic: {
+                stage: 'ownership-scan' as const,
+                field: 'worldbook-control-entry' as const,
+                reason: 'host-operation-timeout' as const,
+              },
+            }
+          : {
+              name,
+              status: 'read' as const,
+              controls: entries.flatMap((entry) => {
+                const kind = entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
+                  ? 'binding' as const
+                  : entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? 'ledger' as const : null;
+                return kind === null ? [] : [{ kind, status: 'valid' as const, entry: structuredClone(entry) }];
+              }),
+            })),
+        omittedBookCount: 0,
+      };
+    });
+  }
+
+  describeCharacterLinks(characterIds: readonly string[]): WorkshopTavernAdapterEffect<WorkshopTavernCharacterLinks> {
+    return fromAsync(async () => {
+      const key = (avatar: string) => avatar.replace(/\.[^/.]+$/u, '');
+      const linked = [...this.cards].filter(([, card]) => card.links.length > 0);
+      return {
+        cards: [
+          ...linked.map(([avatar, card]) => ({
+            characterKey: key(avatar), characterId: avatar, displayName: card.name, worldbookNames: [...card.links],
           })),
-      omittedBookCount: 0,
-    };
+          ...characterIds.filter((id) => !linked.some(([avatar]) => avatar === id)).map((id) => ({
+            characterKey: key(id),
+            characterId: this.cards.has(id) ? id : null,
+            displayName: this.cards.get(id)?.name ?? null,
+            worldbookNames: [],
+          })),
+        ],
+        complete: true,
+      };
+    });
   }
 
-  async describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks> {
-    const key = (avatar: string) => avatar.replace(/\.[^/.]+$/u, '');
-    const linked = [...this.cards].filter(([, card]) => card.links.length > 0);
-    return {
-      cards: [
-        ...linked.map(([avatar, card]) => ({
-          characterKey: key(avatar), characterId: avatar, displayName: card.name, worldbookNames: [...card.links],
-        })),
-        ...characterIds.filter((id) => !linked.some(([avatar]) => avatar === id)).map((id) => ({
-          characterKey: key(id),
-          characterId: this.cards.has(id) ? id : null,
-          displayName: this.cards.get(id)?.name ?? null,
-          worldbookNames: [],
-        })),
-      ],
-      complete: true,
-    };
-  }
-
-  async readWorldbook(name: string, options?: Readonly<{ fingerprintOnly?: boolean }>): Promise<WorkshopTavernWorldbookProjection> {
-    // Repairs never depend on the content projection.
-    if (options?.fingerprintOnly !== true) throw new Error('Maintenance read a projected Worldbook');
-    const entries = this.books.get(name);
-    if (entries === undefined) throw new Error('Fixture Worldbook is unavailable');
-    return { name, entries: structuredClone(entries), rawFingerprint: rawFingerprint(entries), unusableItems: [] };
+  readWorldbook(name: string, options?: Readonly<{ fingerprintOnly?: boolean }>): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection> {
+    return fromAsync(async () => {
+      // Repairs never depend on the content projection.
+      if (options?.fingerprintOnly !== true) throw new Error('Maintenance read a projected Worldbook');
+      const entries = this.books.get(name);
+      if (entries === undefined) throw new Error('Fixture Worldbook is unavailable');
+      return { name, entries: structuredClone(entries), rawFingerprint: rawFingerprint(entries), unusableItems: [] };
+    });
   }
 
   /** Removes only the Binding entries, as the owner does on the raw book. */
-  async detachWorldbookBinding(name: string, expected: WorkshopTavernWorldbookProjection) {
-    this.calls.push(`detach:${name}`);
-    await this.onWrite?.(`detach:${name}`);
-    const entries = this.books.get(name);
-    if (entries === undefined || rawFingerprint(entries) !== expected.rawFingerprint) {
-      throw new WorkshopTavernMutationConflictError();
-    }
-    this.books.set(name, entries.filter((entry) => (
-      entry.name !== WORKSHOP_TAVERN_BINDING_ENTRY_NAME
-      && !(this.detachDropsLedger && entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME)
-    )));
-    return 'submitted' as const;
+  detachWorldbookBinding(name: string, expected: WorkshopTavernWorldbookProjection) {
+    return fromAsync(async () => {
+      this.calls.push(`detach:${name}`);
+      await this.onWrite?.(`detach:${name}`);
+      const entries = this.books.get(name);
+      if (entries === undefined || rawFingerprint(entries) !== expected.rawFingerprint) {
+        throw new WorkshopTavernMutationConflictError();
+      }
+      this.books.set(name, entries.filter((entry) => (
+        entry.name !== WORKSHOP_TAVERN_BINDING_ENTRY_NAME
+        && !(this.detachDropsLedger && entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME)
+      )));
+      return 'submitted' as const;
+    });
   }
 
   rawFingerprintOf(name: string): string | undefined {
@@ -197,41 +213,85 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
     return entries === undefined ? undefined : rawFingerprint(entries);
   }
 
-  async rebindCurrentCharacter(
+  rebindCurrentCharacter(
     expectedCharacterId: string,
     expectedBindings: WorkshopTavernCharacterBindings,
     targetBindings: WorkshopTavernCharacterBindings,
   ) {
-    this.calls.push('rebind');
-    await this.onWrite?.('rebind');
-    if (this.failRebind) throw new Error('fixture rebind failure');
-    if (
-      expectedCharacterId !== this.characterId
-      || JSON.stringify(expectedBindings) !== JSON.stringify(this.bindings)
-    ) throw new WorkshopTavernMutationConflictError();
-    if (!this.ignoreRebind) this.bindings = structuredClone(targetBindings);
+    return fromAsync(async () => {
+      this.calls.push('rebind');
+      await this.onWrite?.('rebind');
+      if (this.failRebind) throw new Error('fixture rebind failure');
+      if (
+        expectedCharacterId !== this.characterId
+        || JSON.stringify(expectedBindings) !== JSON.stringify(this.bindings)
+      ) throw new WorkshopTavernMutationConflictError();
+      if (!this.ignoreRebind) this.bindings = structuredClone(targetBindings);
+    });
   }
 
-  async deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection) {
-    this.calls.push(`delete:${name}`);
-    await this.onWrite?.(`delete:${name}`);
-    if (this.rawFingerprintOf(name) !== expected.rawFingerprint) {
-      throw new WorkshopTavernMutationConflictError();
-    }
-    this.books.delete(name);
+  deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection) {
+    return fromAsync(async () => {
+      this.calls.push(`delete:${name}`);
+      await this.onWrite?.(`delete:${name}`);
+      if (this.rawFingerprintOf(name) !== expected.rawFingerprint) {
+        throw new WorkshopTavernMutationConflictError();
+      }
+      this.books.delete(name);
+    });
   }
 
   // Installation maintenance uses only the read and mutation methods above.
-  async replaceWorldbook(): Promise<never> { throw new Error('unused'); }
-  async captureCharacterRegexes(): Promise<never> { throw new Error('unused'); }
-  async readCharacterRegexes(): Promise<never> { throw new Error('unused'); }
-  async captureCharacterScripts(): Promise<never> { throw new Error('unused'); }
-  async readGlobalRegexes(): Promise<never> { throw new Error('unused'); }
-  async readPresetRegexes(): Promise<never> { throw new Error('unused'); }
-  async readEnvironment(): Promise<never> { throw new Error('unused'); }
-  async mutateCharacterRegexes(): Promise<never> { throw new Error('unused'); }
-  async mutateCharacterScripts(): Promise<never> { throw new Error('unused'); }
-  async setWorldbookEntriesEnabled(): Promise<never> { throw new Error('unused'); }
+  replaceWorldbook(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+   throw new Error('unused'); 
+    });
+  }
+  captureCharacterRegexes(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+   throw new Error('unused'); 
+    });
+  }
+  readCharacterRegexes(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+   throw new Error('unused'); 
+    });
+  }
+  captureCharacterScripts(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+   throw new Error('unused'); 
+    });
+  }
+  readGlobalRegexes(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+   throw new Error('unused'); 
+    });
+  }
+  readPresetRegexes(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+   throw new Error('unused'); 
+    });
+  }
+  readEnvironment(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+   throw new Error('unused'); 
+    });
+  }
+  mutateCharacterRegexes(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+   throw new Error('unused'); 
+    });
+  }
+  mutateCharacterScripts(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+   throw new Error('unused'); 
+    });
+  }
+  setWorldbookEntriesEnabled(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+   throw new Error('unused'); 
+    });
+  }
 }
 
 type FrameBody = WorkshopTavernFrameMessage extends infer Message
@@ -248,7 +308,7 @@ async function connect(adapter: WorkshopTavernAdapter) {
   let next = 0;
   const controller = new WorkshopTavernController({
     adapter,
-    artifactVerifier: { verify: async () => { throw new Error('unused'); } },
+    artifactVerifier: { verify: () => fromAsync(async () => { throw new Error('unused'); }) },
     channelId,
     sessionNonce,
     releaseId: 'local-test',
@@ -459,7 +519,7 @@ describe('Workshop Tavern installation maintenance', () => {
           .toEqual(expected);
       }
       // A card the doctor leaves alone is healthy for the host too.
-      expect(inspectCurrentCardOwnership(await adapter.scanInstallations()).healthy)
+      expect(inspectCurrentCardOwnership(await runPromise(adapter.scanInstallations())).healthy)
         .toBe(scenario.sets.length === 0);
       for (const repairs of scenario.refused ?? []) {
         expect(await requestRepairs(harness, inspection, repairs)).toMatchObject({
@@ -479,7 +539,7 @@ describe('Workshop Tavern installation maintenance', () => {
         const prepared = await prepareRepairs(harness, await harness.inspect(), repairs);
 
         expect(await harness.apply(prepared, 'action_apply_0001')).toMatchObject({ type: 'maintenance-result' });
-        expect(inspectCurrentCardOwnership(await adapter.scanInstallations()).healthy).toBe(true);
+        expect(inspectCurrentCardOwnership(await runPromise(adapter.scanInstallations())).healthy).toBe(true);
       },
     );
   });
@@ -574,7 +634,7 @@ describe('Workshop Tavern installation maintenance', () => {
       createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule),
     );
     // The bound installation is saved the way an apply saves it.
-    await owner.replaceWorldbook(names.a, null, [binding(ids.a, 'alice.png'), ledger(ids.a)]);
+    await runPromise(owner.replaceWorldbook(names.a, null, [binding(ids.a, 'alice.png'), ledger(ids.a)]));
     // SillyTavern lists the other book, but every read of it fails: its native
     // loader caches nothing and returns null, and the persisted read is a 500.
     host.server.worldNames = [names.a, unreadable];
@@ -628,9 +688,9 @@ describe('Workshop Tavern installation maintenance', () => {
     adapter.books.set(renamed, [binding(ids.b, 'bob.png'), ledger(ids.b)]);
     adapter.books.set(names.c, []);
     adapter.unreadable.add(names.c);
-    adapter.describeCharacterLinks = async () => {
+    adapter.describeCharacterLinks = () => fromAsync(async () => {
       throw new WorkshopTavernHostError('host-operation-timeout', 'Character links timed out');
-    };
+    });
     const { inspect } = await connect(adapter);
     const inspection = await inspect();
     expect(inspection.coverage).toMatchObject({
@@ -785,7 +845,7 @@ describe('Workshop Tavern installation maintenance', () => {
   it('repairs a binding without reading a Worldbook cache', async () => {
     const adapter = new MaintenanceAdapter();
     adapter.books.set(names.b, [binding(ids.b, 'alice.png'), ledger(ids.b)]);
-    const check = vi.fn(async () => { throw new WorkshopTavernMutationConflictError({ conflict: 'cache-diverged' }); });
+    const check = vi.fn(() => Effect.fail(new WorkshopTavernMutationConflictError({ conflict: 'cache-diverged' })));
     adapter.checkWorldbookCache = check;
     const harness = await connect(adapter);
     const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'bind', worldbookName: names.b }]);
@@ -997,10 +1057,10 @@ describe('Workshop Tavern installation maintenance', () => {
     let release!: () => void;
     const released = new Promise<void>((resolve) => { release = resolve; });
     const scan = adapter.scanInstallations.bind(adapter);
-    adapter.scanInstallations = async () => {
+    adapter.scanInstallations = () => fromAsync(async () => {
       await released;
-      return scan();
-    };
+      return runPromise(scan());
+    });
     const pendingInspect = harness.send({ type: 'inspect-installations', actionId: 'action_inspect_0002' });
     expect(await harness.apply(prepared, 'action_apply_0001')).toMatchObject({ type: 'failure', code: 'busy' });
     release();
@@ -1023,7 +1083,7 @@ describe('Workshop Tavern installation maintenance', () => {
     const remove = vi.fn((name: string) => host.server.worldbooks.delete(name));
     host.globals.deleteWorldbook = remove;
     const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule));
-    await owner.replaceWorldbook(names.e, null, [ledger(ids.e)]);
+    await runPromise(owner.replaceWorldbook(names.e, null, [ledger(ids.e)]));
     const harness = await connect(owner);
     const inspection = await harness.inspect();
     expect(recordOf(inspection, names.e)).toMatchObject({
@@ -1052,7 +1112,7 @@ describe('Workshop Tavern installation maintenance', () => {
     let next = 0;
     const controller = new WorkshopTavernController({
       adapter,
-      artifactVerifier: { verify: async () => { throw new Error('unused'); } },
+      artifactVerifier: { verify: () => fromAsync(async () => { throw new Error('unused'); }) },
       channelId,
       sessionNonce,
       releaseId: 'local-test',

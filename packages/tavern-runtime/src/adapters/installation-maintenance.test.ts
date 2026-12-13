@@ -11,6 +11,7 @@ import {
   WorkshopTavernMutationConflictError,
   createSillyTavernWorkshopAdapter,
 } from './silly-tavern';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const prefix = 'DaoYuan Workshop · ';
 
@@ -59,9 +60,9 @@ describe('SillyTavern installation maintenance reads and writes', () => {
     }, [`${prefix}missing`]);
     const adapter = createSillyTavernWorkshopAdapter(host);
     // The ownership scan fails closed on the same state.
-    await expect(adapter.scanOwnership()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    await expect(runPromise(adapter.scanOwnership())).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
 
-    const scan = await adapter.scanInstallations();
+    const scan = await runPromise(adapter.scanInstallations());
     expect(scan.bindings.additional).toEqual([`${prefix}missing`]);
     expect(scan.workshopWorldbookNames).toEqual([`${prefix}readable`, `${prefix}broken`, `${prefix}detached`]);
     expect(scan.omittedBookCount).toBe(0);
@@ -84,7 +85,7 @@ describe('SillyTavern installation maintenance reads and writes', () => {
     }
     const linked = `${prefix}${String(WORKSHOP_TAVERN_READ_LIMITS.worldbooks).padStart(5, '0')}`;
     const { host, reads } = createHost(books, [linked]);
-    const scan = await createSillyTavernWorkshopAdapter(host).scanInstallations();
+    const scan = await runPromise(createSillyTavernWorkshopAdapter(host).scanInstallations());
     expect(reads[0]).toBe(linked);
     expect(scan.books).toHaveLength(WORKSHOP_TAVERN_READ_LIMITS.worldbooks);
     expect(scan.omittedBookCount).toBe(1);
@@ -95,7 +96,7 @@ describe('SillyTavern installation maintenance reads and writes', () => {
       )),
       [`${prefix}small`]: [control(WORKSHOP_TAVERN_LEDGER_ENTRY_NAME)],
     });
-    const partial = await createSillyTavernWorkshopAdapter(crowded.host).scanInstallations();
+    const partial = await runPromise(createSillyTavernWorkshopAdapter(crowded.host).scanInstallations());
     expect(partial.books.map(({ name }) => name)).toEqual([`${prefix}small`]);
     expect(partial.omittedBookCount).toBe(1);
   });
@@ -104,7 +105,7 @@ describe('SillyTavern installation maintenance reads and writes', () => {
     const { host } = createHost({});
     expect(createSillyTavernWorkshopAdapter(host).installationMaintenance)
       .toEqual({ characterLinks: false, detachWorldbookBinding: false, deleteWorldbook: false });
-    await expect(createSillyTavernWorkshopAdapter(host).describeCharacterLinks([])).rejects.toMatchObject({
+    await expect(runPromise(createSillyTavernWorkshopAdapter(host).describeCharacterLinks([]))).rejects.toMatchObject({
       diagnostic: { reason: 'host-capability-unavailable' },
     });
 
@@ -112,11 +113,11 @@ describe('SillyTavern installation maintenance reads and writes', () => {
     const describe = vi.fn((_input: unknown) => links);
     const adapter = createSillyTavernWorkshopAdapter({ ...host, describeWorkshopCharacterLinks: describe });
     expect(adapter.installationMaintenance).toEqual({ characterLinks: true, detachWorldbookBinding: false, deleteWorldbook: false });
-    await expect(adapter.describeCharacterLinks(['bob.png', 'bob.png'])).resolves.toEqual(links);
+    await expect(runPromise(adapter.describeCharacterLinks(['bob.png', 'bob.png']))).resolves.toEqual(links);
     expect(describe).toHaveBeenCalledWith({ characterIds: ['bob.png'], signal: expect.any(AbortSignal) });
 
     describe.mockReturnValueOnce({ ...links, characterIds: ['leak'] } as never);
-    await expect(adapter.describeCharacterLinks([])).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    await expect(runPromise(adapter.describeCharacterLinks([]))).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
   });
 
   it('reads a repair target\'s raw fingerprint even when an entry cannot be projected', async () => {
@@ -126,8 +127,8 @@ describe('SillyTavern installation maintenance reads and writes', () => {
       ...host,
       readWorkshopWorldbookSnapshot: () => ({ status: 'present', raw, entries: Object.values(raw.entries) }),
     });
-    await expect(adapter.readWorldbook(`${prefix}b`)).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
-    await expect(adapter.readWorldbook(`${prefix}b`, { fingerprintOnly: true })).resolves.toEqual({
+    await expect(runPromise(adapter.readWorldbook(`${prefix}b`))).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    await expect(runPromise(adapter.readWorldbook(`${prefix}b`, { fingerprintOnly: true }))).resolves.toEqual({
       name: `${prefix}b`, entries: [], rawFingerprint: requireCanonicalJson(raw), unusableItems: [],
     });
   });
@@ -137,16 +138,16 @@ describe('SillyTavern installation maintenance reads and writes', () => {
     const remove = vi.fn(async () => true);
     const adapter = createSillyTavernWorkshopAdapter({ ...host, deleteWorldbook: remove });
     const expected = { name: `${prefix}b`, entries: [], rawFingerprint: '{"entries":{}}', unusableItems: [] };
-    await adapter.deleteWorldbook(`${prefix}b`, expected);
+    await runPromise(adapter.deleteWorldbook(`${prefix}b`, expected));
     expect(remove).toHaveBeenCalledWith(`${prefix}b`, '{"entries":{}}', undefined);
 
-    await expect(adapter.deleteWorldbook('Personal notes', { ...expected, name: 'Personal notes' }))
+    await expect(runPromise(adapter.deleteWorldbook('Personal notes', { ...expected, name: 'Personal notes' })))
       .rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
     remove.mockRejectedValueOnce({ code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT', owner: 'daoyuan-workshop-tavern-owner' });
-    await expect(adapter.deleteWorldbook(`${prefix}b`, expected)).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+    await expect(runPromise(adapter.deleteWorldbook(`${prefix}b`, expected))).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
     expect(remove).toHaveBeenCalledTimes(2);
 
-    await expect(createSillyTavernWorkshopAdapter(host).deleteWorldbook(`${prefix}b`, expected)).rejects.toMatchObject({
+    await expect(runPromise(createSillyTavernWorkshopAdapter(host).deleteWorldbook(`${prefix}b`, expected))).rejects.toMatchObject({
       submission: 'not-submitted',
       diagnostic: { stage: 'apply-write', reason: 'host-capability-unavailable' },
     });

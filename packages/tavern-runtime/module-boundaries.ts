@@ -30,6 +30,7 @@ export default {
       'effect-kit.lifetime',
       'effect-kit.run',
       'effect-kit.timer-port',
+      'effect-kit.timer-runner',
       'effect-kit.timers',
       'tavern-runtime.host-operations.kernel',
       'tavern-runtime.controller.kinds',

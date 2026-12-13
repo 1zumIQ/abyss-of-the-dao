@@ -3,6 +3,7 @@ import { createWorkshopReadScope } from '../../src/entrypoint/capture-read-scope
 import { connectTavernFrame } from '../../src/host-operations/tavern-frame';
 import { WORKSHOP_TAVERN_BRIDGE_KEY } from '../../src/runtime/contracts';
 import { installWorkshopTavernHost } from '../../src/runtime/host';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /** Host memory is a fixture; scope ownership, HTTP, deadlines and runtime are real. */
 export function startRefreshReadHost() {
@@ -64,7 +65,7 @@ export function startRefreshReadHost() {
     async capture() {
       const reader = createSillyTavernWorkshopAdapter(bridge).createReadScope({ freshness: 'session' });
       try {
-        const scan = await reader.scanOwnership();
+        const scan = await runPromise(reader.scanOwnership());
         return { characterId: scan.characterId, worldbookNames: scan.worldbookNames };
       } finally {
         reader.close();
