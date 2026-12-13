@@ -15,6 +15,11 @@ import {
 } from '@daoyuan/workshop-client/data';
 import { Button } from '@daoyuan/ui/button';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
+
 import { LoginAction } from './LoginAction';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 import { workshopDataFailureDetails } from './client-http';
@@ -133,9 +138,8 @@ function AuthenticationFailure({
 
   useEffect(() => {
     if (checkedAccount === null) return;
-    let active = true;
-    void facadeRef.current.loadSession({ force: true }).then(async (result) => {
-      if (!active) return;
+    const check = fork(Effect.gen(function* () {
+      const result = yield* portStep(() => facadeRef.current.loadSession({ force: true }));
       if (result.kind === 'unauthenticated') {
         setReconciliation('unauthenticated');
         return;
@@ -144,16 +148,14 @@ function AuthenticationFailure({
         setReconciliation('session-unavailable');
         return;
       }
-      try {
-        await retryRef.current();
-        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry is the out-of-sync state set next; the retried read keeps its own error and response detail stays private
-      } catch {}
-      if (active) setReconciliation('mismatch');
-    }).catch(() => {
-      if (active) setReconciliation('session-unavailable');
-    });
+      yield* portStep(() => retryRef.current()).pipe(
+        // A failed retry is the out-of-sync state set next; the retried read keeps its own error and response detail stays private.
+        Effect.ignore,
+      );
+      setReconciliation('mismatch');
+    }).pipe(Effect.catch(() => Effect.sync(() => setReconciliation('session-unavailable')))));
     return () => {
-      active = false;
+      check.interruptUnsafe();
     };
   }, [checkedAccount]);
 
