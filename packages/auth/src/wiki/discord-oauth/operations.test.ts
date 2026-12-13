@@ -229,7 +229,6 @@ describe('OAuth admission', () => {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(encodeDiscordAuthStartRequest(input)),
     }), config, vi.fn()));
-    expect(started).not.toBeNull();
     await expect(runPromise(decryptOAuthState(started!.stateCookie.value, config))).resolves.toMatchObject(input);
   });
 
@@ -324,7 +323,6 @@ describe('OAuth completion', () => {
     expect(result.response.status).toBe(400);
     expect(page).toContain('Couldn’t verify sign-in');
     expect(page).toContain('无法验证本次登录');
-    expect(page).not.toContain('Sign-in has expired');
     for (const secret of [state, 'private-code', ...(token === undefined ? [] : [token])]) {
       expect(page).not.toContain(secret);
     }

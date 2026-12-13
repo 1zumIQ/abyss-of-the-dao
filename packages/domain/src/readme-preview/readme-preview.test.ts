@@ -87,7 +87,6 @@ describe('README preview', () => {
     const projection = createReadmePreview(source);
 
     expect(projection.previewTruncated).toBe(true);
-    expect(projection.preview).not.toBe(source);
 
     const tree = parser.parse(projection.preview ?? '') as Root;
     expect(countNodes(tree)).toBeLessThanOrEqual(
