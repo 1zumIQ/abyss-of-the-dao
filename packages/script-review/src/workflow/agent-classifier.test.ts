@@ -5,6 +5,7 @@ import {
   type ScriptReviewClassifierToolInput,
 } from './agent-classifier';
 import { SCRIPT_REVIEW_RISK_QUESTIONS, type ScriptReviewClassifier, type ScriptReviewClassifierResult } from './classifier';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const QUESTION_NAMES = SCRIPT_REVIEW_RISK_QUESTIONS.map(({ name }) => name);
 
@@ -29,13 +30,13 @@ function harness(options: Readonly<{
   const decide = vi.fn(options.decide ?? (async (): Promise<ScriptReviewClassifierResult> => ({ kind: 'answered', body: modelReply() })));
   const takeCall = vi.fn<(limit: number) => boolean>().mockReturnValue(true);
   const classify = (request: Omit<ScriptReviewClassifierToolInput, 'entryId'> & Partial<Pick<ScriptReviewClassifierToolInput, 'entryId'>>) => (
-    classifyScriptReviewAgentExcerpt({ entryId, ...request }, {
+    runPromise(classifyScriptReviewAgentExcerpt({ entryId, ...request }, {
       attemptId,
       classifier: { decide },
       readView: async (id, view) => (id === entryId ? views[view.kind === 'original' ? 'original' : view.derivedViewId] ?? null : null),
       readInput: async (id) => (id === entryId ? input : null),
       takeCall,
-    })
+    }))
   );
   return { classify, decide, takeCall };
 }

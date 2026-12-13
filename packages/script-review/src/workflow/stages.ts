@@ -183,13 +183,13 @@ const UNCONFIGURED = Object.freeze({
  * without them settles as incomplete analysis, never as a clean scan.
  */
 export function createUnconfiguredScriptReviewStages(): ScriptReviewStages {
-  const unconfigured = async () => UNCONFIGURED;
+  const unconfigured = () => Promise.resolve(UNCONFIGURED);
   return Object.freeze({
     originalScan: unconfigured,
     deobfuscate: unconfigured,
     derivedScan: unconfigured,
     classify: unconfigured,
-    configureAgent: async () => ({ kind: 'unavailable', failure: UNCONFIGURED.failure }) as const,
+    configureAgent: () => Promise.resolve({ kind: 'unavailable', failure: UNCONFIGURED.failure } as const),
     reviewWithAgent: unconfigured,
   });
 }

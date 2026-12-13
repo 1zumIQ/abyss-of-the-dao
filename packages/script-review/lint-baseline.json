@@ -1,22 +1,5 @@
 {
-  "daoyuan-effect/no-promise-plumbing": {
-    "src/server/report-storage.ts": 1,
-    "src/ui/ScriptCodeReview.tsx": 3,
-    "src/workflow/agent-stage.ts": 2,
-    "src/workflow/classification-stage.ts": 1,
-    "src/workflow/tool-stages.ts": 2
-  },
   "daoyuan-effect/no-try-await": {
-    "src/sandbox/runner.ts": 1,
-    "src/server/analysis-read.ts": 1,
-    "src/server/drizzle-persistence.ts": 1,
-    "src/server/report-cleanup.ts": 1,
-    "src/server/report-storage.ts": 1,
-    "src/server/retry.ts": 1,
-    "src/ui/AnalysisSection.tsx": 1,
-    "src/workflow/agent-stage.ts": 1,
-    "src/workflow/analysis.ts": 6,
-    "src/workflow/classification-stage.ts": 1,
-    "src/workflow/tool-stages.ts": 1
+    "src/sandbox/runner.ts": 1
   }
 }
