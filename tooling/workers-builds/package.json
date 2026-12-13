@@ -18,6 +18,8 @@
     "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0"
   },
   "dependencies": {
+    "@daoyuan/effect-kit": "workspace:*",
+    "effect": "catalog:",
     "jsonc-parser": "catalog:",
     "typescript": "catalog:",
     "zod": "catalog:"
