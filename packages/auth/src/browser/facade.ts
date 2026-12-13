@@ -503,6 +503,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }
         if (
           this.#ports.lifecycle.isVisible()
+          // Logout confirms the session itself; a read now would supersede it
+          // and could commit the Cookie it is deleting.
+          && !this.#logoutController
           && (
             (this.#isEmbeddedSurface() && this.#session)
             // A failed read left nothing to show, on any surface: try again.
