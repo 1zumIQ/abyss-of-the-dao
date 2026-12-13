@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
@@ -31,9 +33,10 @@ import {
 } from '@daoyuan/blob/workshop';
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
-import { runWorkshopAssetCallWithin } from './deadline';
+import { workshopAssetCallWithin } from './deadline';
 
 import { entryContentAttachmentFingerprint } from './drizzle-entry-content-attachment';
 import {
@@ -43,8 +46,8 @@ import {
 } from './entry-content-object';
 import {
   deferCommittedCleanupOutbox,
+  imagePersistenceStep,
   runCommittedImageMutation,
-  unwrapImagePersistenceResult as unwrap,
   type WorkshopCleanupOutboxDeferrer,
   type WorkshopImageClock,
   type WorkshopImageIdGenerator,
@@ -126,7 +129,7 @@ type CreateWorkshopEntryContentOperationsOptions<Transaction> = Readonly<{
   generateId?: WorkshopImageIdGenerator;
   generateRegexId?: WorkshopImageIdGenerator;
   now?: WorkshopImageClock;
-  /** Runs the upload deadline; tests pass a runner with a virtual clock. */
+  /** Runs each operation and its upload deadline; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
 }>;
 
@@ -170,45 +173,47 @@ export function createWorkshopEntryContentOperations<Transaction>(
   } = options;
   const environment = blobPlatform.environment;
 
-  async function requireKindAvailable(kind: WorkshopEntryResourceKind): Promise<boolean> {
-    const scriptAuthoringEnabled = await isScriptAuthoringEnabled();
+  const requireKindAvailable = Effect.fn('assets.require-entry-content-kind')(function* (
+    kind: WorkshopEntryResourceKind,
+  ) {
+    const scriptAuthoringEnabled = yield* portStep(() => isScriptAuthoringEnabled());
     if (kind === 'script' && !scriptAuthoringEnabled) {
-      throw new WorkshopImageError('SCRIPT_AUTHORING_UNAVAILABLE', 'Script authoring is not available');
+      return yield* Effect.fail(new WorkshopImageError('SCRIPT_AUTHORING_UNAVAILABLE', 'Script authoring is not available'));
     }
     return scriptAuthoringEnabled;
-  }
+  });
 
-  async function readBeforeDeadline(
+  function readBeforeDeadline(
     upload: WorkshopEntryContentUpload,
     uploadDeadlineAt: Date,
     callerSignal: AbortSignal,
-  ): Promise<Uint8Array> {
+  ): Effect.Effect<Uint8Array, unknown> {
     const remainingMs = uploadDeadlineAt.getTime() - now().getTime();
     if (remainingMs <= 0) {
-      throw markExpectedRejection(new WorkshopImageError(
+      return Effect.fail(markExpectedRejection(new WorkshopImageError(
         'UPLOAD_INTENT_EXPIRED',
         'The entry-content upload deadline has expired',
-      ));
+      )));
     }
     // An intent deadline never exceeds one upload window; the bound also keeps
     // a stored deadline from extending the wait.
-    return runWorkshopAssetCallWithin((signal) => upload.readBytes(signal), {
+    return workshopAssetCallWithin((signal) => upload.readBytes(signal), {
       operation: 'entry_content_read',
       durationMs: Math.min(remainingMs, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS),
       expired: () => markExpectedRejection(new WorkshopImageError(
         'UPLOAD_INTENT_EXPIRED',
         'The entry-content upload exceeded its deadline',
       )),
-    }, { signal: callerSignal, runner });
+    }, { signal: callerSignal });
   }
 
-  async function authorize(
+  function authorize(
     request: Request,
     uploadIntentId: string,
     requestEnvironment: Readonly<Record<string, string | undefined>> | undefined,
   ) {
-    return runCommittedImageMutation(requestIdentity, request, requestEnvironment, async (actor, transaction) => (
-      unwrap(await persistence.authorizeContent(transaction, {
+    return runCommittedImageMutation(requestIdentity, request, requestEnvironment, (actor, transaction) => (
+      imagePersistenceStep(() => persistence.authorizeContent(transaction, {
         actor,
         environment,
         uploadIntentId,
@@ -217,16 +222,16 @@ export function createWorkshopEntryContentOperations<Transaction>(
     ));
   }
 
-  async function rejectIntent(
+  function rejectIntent(
     request: Request,
     uploadIntentId: string,
     resourceKind: WorkshopEntryResourceKind,
     requestEnvironment: Readonly<Record<string, string | undefined>> | undefined,
-  ): Promise<void> {
-    try {
+  ): Effect.Effect<void, unknown> {
+    return Effect.suspend(() => {
       const gcOutboxId = generateId();
-      await runCommittedImageMutation(requestIdentity, request, requestEnvironment, async (actor, transaction) => (
-        unwrap(await persistence.rejectContent(transaction, {
+      return runCommittedImageMutation(requestIdentity, request, requestEnvironment, (actor, transaction) => (
+        imagePersistenceStep(() => persistence.rejectContent(transaction, {
           actor,
           environment,
           uploadIntentId,
@@ -235,36 +240,39 @@ export function createWorkshopEntryContentOperations<Transaction>(
           gcOutboxId,
         }))
       ));
-    } catch (error) {
-      if (!isConcurrentIntentSettlement(error)) throw error;
-    }
+    }).pipe(
+      Effect.asVoid,
+      Effect.catchDefect(Effect.fail),
+      // Another request already settled the intent; its own outcome stands.
+      Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
+    );
   }
 
-  async function failClaim(claim: EntryContentClaim, error: unknown): Promise<void> {
+  function failClaim(claim: EntryContentClaim, error: unknown): Effect.Effect<void, unknown> {
     const failureCode = isAuthenticWorkshopImageError(error) ? error.code : 'UPLOAD_INTENT_STATE_CONFLICT';
-    try {
-      const failed = unwrap(await runTransaction((transaction) => persistence.failContent(transaction, {
-        claim,
-        failureCode,
-        failedAt: now(),
-        gcOutboxId: generateId(),
-      })));
-      deferCommittedCleanupOutbox(failed.gcOutboxId, deferCleanupOutbox);
-    } catch (settlementError) {
-      if (!isConcurrentIntentSettlement(settlementError)) throw settlementError;
-    }
+    return imagePersistenceStep(() => runTransaction((transaction) => persistence.failContent(transaction, {
+      claim,
+      failureCode,
+      failedAt: now(),
+      gcOutboxId: generateId(),
+    }))).pipe(
+      Effect.map((failed) => deferCommittedCleanupOutbox(failed.gcOutboxId, deferCleanupOutbox)),
+      Effect.catchDefect(Effect.fail),
+      // Another request already settled the intent; its own outcome stands.
+      Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
+    );
   }
 
-  async function storeObject(
+  const storeObject = Effect.fn('assets.store-entry-content-object')(function* (
     claim: EntryContentClaim,
     prepared: IdentifiedEntryContent,
     signal: AbortSignal,
-  ): Promise<boolean> {
+  ) {
     const pathname = buildPrivateEntryContentBlobPathname({
       packageRecordId: claim.packageRecordId,
       sha256: prepared.sha256,
     });
-    const resolved = unwrap(await runTransaction((transaction) => persistence.resolveContent(transaction, {
+    const resolved = yield* imagePersistenceStep(() => runTransaction((transaction) => persistence.resolveContent(transaction, {
       claim,
       prepared,
       pathname,
@@ -274,150 +282,166 @@ export function createWorkshopEntryContentOperations<Transaction>(
     if (resolved.kind === 'deleting') {
       // The client retries; settling the deletion now lets its retry store the bytes again.
       deferCommittedCleanupOutbox(resolved.gcOutboxId, deferCleanupOutbox);
-      throw new WorkshopImageError('PRIVATE_RESOURCE_BUSY', 'An equal private resource is still being deleted');
+      return yield* Effect.fail(new WorkshopImageError('PRIVATE_RESOURCE_BUSY', 'An equal private resource is still being deleted'));
     }
     if (resolved.kind === 'reused') return true;
     signal.throwIfAborted();
-    const written = await putEntryContentObject(blobPlatform.privateStore, {
+    const written = yield* putEntryContentObject(blobPlatform.privateStore, {
       pathname,
       canonicalBytes: prepared.canonicalBytes,
       sha256: prepared.sha256,
       signal,
     });
-    unwrap(await runTransaction((transaction) => persistence.finalizeContent(transaction, {
+    yield* imagePersistenceStep(() => runTransaction((transaction) => persistence.finalizeContent(transaction, {
       claim,
       blobUrl: written.blobUrl,
       etag: written.etag,
       completedAt: now(),
     })));
     return false;
-  }
+  });
 
-  return Object.freeze({
-    async beginUpload(request, command, requestEnvironment) {
-      await requireKindAvailable(command.data.resourceKind);
-      const createdAt = now();
-      const record = Object.freeze({
+  const beginUpload = Effect.fn('assets.begin-entry-content-upload')(function* (
+    request: Request,
+    command: BeginEntryContentUploadCommandV1,
+    requestEnvironment?: Readonly<Record<string, string | undefined>>,
+  ) {
+    yield* requireKindAvailable(command.data.resourceKind);
+    const createdAt = now();
+    const record = Object.freeze({
+      environment,
+      draftId: command.data.draftId,
+      clientRequestId: command.data.clientRequestId,
+      resourceKind: command.data.resourceKind,
+      declaredByteLength: command.data.declaredByteLength,
+      uploadIntentId: generateId(),
+      privateObjectId: generateId(),
+      createdAt,
+      uploadDeadlineAt: new Date(createdAt.getTime() + WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS),
+      expiryOutboxId: generateId(),
+    });
+    const reserved = yield* runCommittedImageMutation(
+      requestIdentity,
+      request,
+      requestEnvironment,
+      (actor, transaction) => imagePersistenceStep(() => persistence.beginUpload(transaction, { ...record, actor })),
+    );
+    deferCommittedCleanupOutbox(reserved.expiryOutboxId, deferCleanupOutbox);
+    return begunEntryContentUploadSchemaV1.parse({
+      schemaVersion: 1,
+      data: {
+        uploadIntentId: reserved.uploadIntentId,
+        status: 'reserved',
+        uploadDeadlineAt: reserved.uploadDeadlineAt.toISOString(),
+        maximumSizeInBytes: WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
+        mediaType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
+      },
+    });
+  });
+
+  const uploadContent = Effect.fn('assets.upload-entry-content')(function* (
+    request: Request,
+    command: UploadEntryContentCommandV1,
+    openUpload: () => WorkshopEntryContentUpload,
+    requestEnvironment?: Readonly<Record<string, string | undefined>>,
+  ) {
+    const { uploadIntentId } = command.data;
+    const admission = yield* authorize(request, uploadIntentId, requestEnvironment);
+    const rejectAfter = (error: unknown) => rejectIntent(
+      request,
+      uploadIntentId,
+      admission.resourceKind,
+      requestEnvironment,
+    ).pipe(Effect.andThen(Effect.fail(error)));
+
+    const { bytes, scriptAuthoringEnabled } = yield* Effect.gen(function* () {
+      const enabled = yield* requireKindAvailable(admission.resourceKind);
+      const upload = openUpload();
+      if (upload.byteLength !== admission.declaredByteLength) {
+        return yield* Effect.fail(new WorkshopImageError(
+          'UPLOAD_DECLARED_SIZE_MISMATCH',
+          'The entry-content body does not match its upload declaration',
+        ));
+      }
+      const read = yield* readBeforeDeadline(upload, admission.uploadDeadlineAt, request.signal);
+      return { bytes: read, scriptAuthoringEnabled: enabled };
+    }).pipe(Effect.catchDefect(Effect.fail), Effect.catch(rejectAfter));
+
+    const claim = yield* runCommittedImageMutation(requestIdentity, request, requestEnvironment, (actor, transaction) => (
+      imagePersistenceStep(() => persistence.claimContent(transaction, {
+        actor,
         environment,
-        draftId: command.data.draftId,
-        clientRequestId: command.data.clientRequestId,
-        resourceKind: command.data.resourceKind,
-        declaredByteLength: command.data.declaredByteLength,
-        uploadIntentId: generateId(),
-        privateObjectId: generateId(),
-        createdAt,
-        uploadDeadlineAt: new Date(createdAt.getTime() + WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS),
-        expiryOutboxId: generateId(),
-      });
-      const reserved = await runCommittedImageMutation(
-        requestIdentity,
-        request,
-        requestEnvironment,
-        async (actor, transaction) => unwrap(await persistence.beginUpload(transaction, { ...record, actor })),
-      );
-      deferCommittedCleanupOutbox(reserved.expiryOutboxId, deferCleanupOutbox);
-      return begunEntryContentUploadSchemaV1.parse({
+        uploadIntentId,
+        resourceKind: admission.resourceKind,
+        claimedAt: now(),
+        receivedByteLength: bytes.byteLength,
+      }))
+    )).pipe(Effect.catchDefect(Effect.fail), Effect.catch(rejectAfter));
+
+    return yield* Effect.gen(function* () {
+      const prepared = identifyEntryContent(yield* portStep(() => prepareEntryContent({
+        resourceKind: claim.resourceKind,
+        bytes,
+        scriptAuthoringEnabled,
+      })));
+      const reused = yield* storeObject(claim, prepared, request.signal);
+      return uploadedEntryContentSchemaV1.parse({
         schemaVersion: 1,
         data: {
-          uploadIntentId: reserved.uploadIntentId,
-          status: 'reserved',
-          uploadDeadlineAt: reserved.uploadDeadlineAt.toISOString(),
-          maximumSizeInBytes: WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
-          mediaType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
+          uploadIntentId,
+          status: 'ready',
+          resourceKind: claim.resourceKind,
+          blobId: prepared.blobId,
+          byteLength: prepared.byteLength,
+          reused,
+          seed: prepared.seed,
         },
       });
-    },
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => failClaim(claim, error).pipe(Effect.andThen(Effect.fail(error)))),
+    );
+  });
 
-    async uploadContent(request, command, openUpload, requestEnvironment) {
-      const { uploadIntentId } = command.data;
-      const admission = await authorize(request, uploadIntentId, requestEnvironment);
+  const attachContent = Effect.fn('assets.attach-entry-content')(function* (
+    request: Request,
+    command: AttachEntryContentCommandV1,
+    requestEnvironment?: Readonly<Record<string, string | undefined>>,
+  ) {
+    const { operation } = command.data;
+    const scriptAuthoringEnabled = yield* portStep(() => isScriptAuthoringEnabled());
+    const attached = yield* runCommittedImageMutation(
+      requestIdentity,
+      request,
+      requestEnvironment,
+      (actor, transaction) => imagePersistenceStep(() => applyPreparedContent(transaction, {
+        actor,
+        environment,
+        draftId: command.data.draftId,
+        uploadIntentId: command.data.uploadIntentId,
+        expectedRevision: command.data.expectedRevision,
+        operation: operation.kind === 'create'
+          ? {
+              kind: 'create',
+              entryId: `entry_${generateId()}`,
+              regexId: generateRegexId(),
+              metadata: { name: operation.name, enabled: operation.enabled, localId: operation.localId },
+            }
+          : operation,
+        mutationFingerprint: attachMutationFingerprint(command.data),
+        attachedAt: now(),
+        scriptAuthoringEnabled,
+      })),
+    );
+    return attachedEntryContentSchemaV1.parse({ schemaVersion: 1, data: attached });
+  });
 
-      let bytes: Uint8Array;
-      let scriptAuthoringEnabled: boolean;
-      try {
-        scriptAuthoringEnabled = await requireKindAvailable(admission.resourceKind);
-        const upload = openUpload();
-        if (upload.byteLength !== admission.declaredByteLength) {
-          throw new WorkshopImageError(
-            'UPLOAD_DECLARED_SIZE_MISMATCH',
-            'The entry-content body does not match its upload declaration',
-          );
-        }
-        bytes = await readBeforeDeadline(upload, admission.uploadDeadlineAt, request.signal);
-      } catch (error) {
-        await rejectIntent(request, uploadIntentId, admission.resourceKind, requestEnvironment);
-        throw error;
-      }
-
-      let claim: EntryContentClaim;
-      try {
-        claim = await runCommittedImageMutation(requestIdentity, request, requestEnvironment, async (actor, transaction) => (
-          unwrap(await persistence.claimContent(transaction, {
-            actor,
-            environment,
-            uploadIntentId,
-            resourceKind: admission.resourceKind,
-            claimedAt: now(),
-            receivedByteLength: bytes.byteLength,
-          }))
-        ));
-      } catch (error) {
-        await rejectIntent(request, uploadIntentId, admission.resourceKind, requestEnvironment);
-        throw error;
-      }
-
-      try {
-        const prepared = identifyEntryContent(await prepareEntryContent({
-          resourceKind: claim.resourceKind,
-          bytes,
-          scriptAuthoringEnabled,
-        }));
-        const reused = await storeObject(claim, prepared, request.signal);
-        return uploadedEntryContentSchemaV1.parse({
-          schemaVersion: 1,
-          data: {
-            uploadIntentId,
-            status: 'ready',
-            resourceKind: claim.resourceKind,
-            blobId: prepared.blobId,
-            byteLength: prepared.byteLength,
-            reused,
-            seed: prepared.seed,
-          },
-        });
-      } catch (error) {
-        await failClaim(claim, error);
-        throw error;
-      }
-    },
-
-    async attachContent(request, command, requestEnvironment) {
-      const { operation } = command.data;
-      const scriptAuthoringEnabled = await isScriptAuthoringEnabled();
-      const attached = await runCommittedImageMutation(
-        requestIdentity,
-        request,
-        requestEnvironment,
-        async (actor, transaction) => unwrap(await applyPreparedContent(transaction, {
-          actor,
-          environment,
-          draftId: command.data.draftId,
-          uploadIntentId: command.data.uploadIntentId,
-          expectedRevision: command.data.expectedRevision,
-          operation: operation.kind === 'create'
-            ? {
-                kind: 'create',
-                entryId: `entry_${generateId()}`,
-                regexId: generateRegexId(),
-                metadata: { name: operation.name, enabled: operation.enabled, localId: operation.localId },
-              }
-            : operation,
-          mutationFingerprint: attachMutationFingerprint(command.data),
-          attachedAt: now(),
-          scriptAuthoringEnabled,
-        })),
-      );
-      return attachedEntryContentSchemaV1.parse({ schemaVersion: 1, data: attached });
-    },
+  const run = <Result>(operation: Effect.Effect<Result, unknown>) => runPromise(operation, { runner });
+  return Object.freeze({
+    beginUpload: (request, command, requestEnvironment) => run(beginUpload(request, command, requestEnvironment)),
+    uploadContent: (request, command, openUpload, requestEnvironment) => run(
+      uploadContent(request, command, openUpload, requestEnvironment),
+    ),
+    attachContent: (request, command, requestEnvironment) => run(attachContent(request, command, requestEnvironment)),
   });
 }

@@ -25,6 +25,9 @@ import {
   type NotificationSender,
   type RetractNotificationsCommand,
 } from '@daoyuan/notifications/contracts';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   AdministrationCount,
@@ -125,7 +128,7 @@ function IdChip({ label, value }: Readonly<{ label: string; value: string }>) {
       aria-label={copy('copyLabel', { label })}
       className="c-admin-id__copy"
       type="button"
-      onClick={() => { void writeClipboardText(value, { operation: 'copy_notification_id' }).then((result) => setCopied(result.ok)); }}
+      onClick={() => { void runPromise(Effect.map(awaitPort(writeClipboardText(value, { operation: 'copy_notification_id' })), (result) => setCopied(result.ok))); }}
     ><Copy aria-hidden="true" /></button>
     {copied ? <span className="sr-only" role="status">{copy('copied')}</span> : null}
   </span>;
@@ -203,7 +206,10 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
   const scope = `${queryKey}|${JSON.stringify(pages.cursor)}`;
   const state = useSWR(
     ['notification-administration', 'messages', queryKey, pages.cursor],
-    async (): Promise<LoadedMessages> => ({ scope, filter, list: await client.loadMessages({ ...filter, cursor: pages.cursor }) }),
+    () => runPromise(Effect.map(
+      awaitPort(client.loadMessages({ ...filter, cursor: pages.cursor })),
+      (list): LoadedMessages => ({ scope, filter, list }),
+    )),
     { refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false, keepPreviousData: true },
   );
   const loaded = state.data;
@@ -235,28 +241,34 @@ export function MessageList({ url, busy, onOpen, renderTabs, onAccessFailure }: 
     setRetraction({ target, count });
   }
 
-  async function retract() {
-    if (!retraction || retracting) return;
-    setRetracting(true);
-    setRetractError(null);
-    let total = 0;
-    try {
-      for (let round = 0; round < RETRACT_ROUNDS; round += 1) {
-        const result = await client.retractNotifications({ target: retraction.target });
-        total += result.retracted;
-        if (!result.remaining) break;
-      }
-      setRetraction(null);
-      setDrawer(null);
-      select(new Set());
-      setRetracted(total);
-      void mutate((key) => Array.isArray(key) && key[0] === 'notification-administration');
-    } catch (error) {
-      const failure = accessFailureOf(error);
-      if (failure) onAccessFailure(failure);
-      else setRetractError(error);
-      if (total > 0) void mutate((key) => Array.isArray(key) && key[0] === 'notification-administration');
-    } finally { setRetracting(false); }
+  function retract() {
+    return runPromise(Effect.gen(function* () {
+      if (!retraction || retracting) return;
+      setRetracting(true);
+      setRetractError(null);
+      let total = 0;
+      yield* Effect.gen(function* () {
+        for (let round = 0; round < RETRACT_ROUNDS; round += 1) {
+          const result = yield* awaitPort(client.retractNotifications({ target: retraction.target }));
+          total += result.retracted;
+          if (!result.remaining) break;
+        }
+        setRetraction(null);
+        setDrawer(null);
+        select(new Set());
+        setRetracted(total);
+        void mutate((key) => Array.isArray(key) && key[0] === 'notification-administration');
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          const failure = accessFailureOf(error);
+          if (failure) onAccessFailure(failure);
+          else setRetractError(error);
+          if (total > 0) void mutate((key) => Array.isArray(key) && key[0] === 'notification-administration');
+        })),
+        Effect.ensuring(Effect.sync(() => { setRetracting(false); })),
+      );
+    }));
   }
 
   const retractDetails = client.failureDetails(retractError, 'retract_notifications');

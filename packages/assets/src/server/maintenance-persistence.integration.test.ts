@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/normalized-image';
@@ -657,7 +659,7 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
       }).where(eq(workshopPrivateImageObjects.privateObjectId, privateObjectId));
     });
     const transitionedAt = new Date('2030-01-01T00:02:45.000Z');
-    await expect(inTransaction((transaction) => (
+    await expect(inTransaction((transaction) => runPromise(
       transitionDisposablePrivateImageToPendingDelete(
         transaction,
         privateObjectId,

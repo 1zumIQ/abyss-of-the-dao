@@ -1,5 +1,8 @@
 'use client';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   useCallback,
@@ -145,7 +148,10 @@ function resolveAuthorization(
       onSettled(result);
       return;
     }
-    void Promise.resolve(result).then(onSettled, () => onSettled(false));
+    void runPromise(Effect.match(awaitPort(result), {
+      onSuccess: onSettled,
+      onFailure: () => onSettled(false),
+    }));
   } catch {
     onSettled(false);
   }
@@ -385,11 +391,11 @@ export function useApplauseLongPress({
   const beginQuotaIntent = useCallback(() => {
     const intent: QuotaIntent = { settled: false };
     quotaIntentRef.current = intent;
-    void store.prefetchQuota(characterId).then((result) => {
+    void runPromise(Effect.map(awaitPort(store.prefetchQuota(characterId)), (result) => {
       intent.result = result;
       intent.settled = true;
       settleQuotaIntent(intent);
-    });
+    }));
   }, [characterId, settleQuotaIntent, store]);
 
   const activateLongPress = useCallback(() => {

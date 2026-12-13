@@ -17,7 +17,7 @@ import {
 } from '#workshop/provider/blob';
 import { withWorkshopDb } from '@/platform/database';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 
 import {
   createWorkshopAssetNormalizationHttpHandler,
@@ -36,7 +36,7 @@ export const workshopAssetNormalizeUploadHandler =
         process.env,
       ),
       deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
-      runStage: runFailurePhase,
+      runStage: (stage, operation) => withFailurePhase(operation, stage),
       // The settlement failure becomes the HTTP failure, whose phase names the
       // settlement stage; this record keeps the original failure it replaced.
       reportSupersededFailure: (primary, _settlement, request) => {
