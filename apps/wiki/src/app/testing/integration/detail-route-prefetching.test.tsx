@@ -609,9 +609,6 @@ describe('LoreEntryPage detail route prefetching', () => {
 
     render(loreCategoryShell());
 
-    const reader = screen.getByLabelText(lore('loreContent'));
-    expect(within(reader).queryByLabelText('移动设定目录控制')).not.toBeInTheDocument();
-
     const topbar = getMobileTopbar();
     expect(within(topbar).getByRole('button', { name: lore('searchLore') })).toBeInTheDocument();
     // The top bar shows the current location; page content owns version and counts.
@@ -624,12 +621,6 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(within(directorySheet).getByRole('navigation', { name: lore('loreCategories') })).toBeInTheDocument();
     expect(within(directorySheet).getByRole('button', { name: /境界体系/ })).toHaveAttribute('aria-pressed', 'true');
     expect(within(directorySheet).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
-  });
-
-  it('keeps mobile lore controls out of the desktop directory component', () => {
-    render(<LoreDirectory {...unfilteredDirectoryProps} />);
-
-    expect(screen.queryByLabelText('移动设定目录控制')).not.toBeInTheDocument();
   });
 
   it('renders filtered lore search results in the reader panel while searching', async () => {

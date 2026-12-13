@@ -48,14 +48,4 @@ describe('LogoutControl', () => {
     expect(logout).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: '退出失败，点击重试' })).toBeEnabled();
   });
-
-  it('allows retry after a failed logout', async () => {
-    logout.mockResolvedValue(false);
-    const user = userEvent.setup();
-    render(<LogoutControl />);
-
-    await user.click(screen.getByRole('button', { name: 'Sign out' }));
-
-    expect(screen.getByRole('button', { name: 'Sign-out failed. Retry' })).toBeEnabled();
-  });
 });
