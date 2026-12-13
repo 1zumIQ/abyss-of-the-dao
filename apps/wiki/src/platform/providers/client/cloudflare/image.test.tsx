@@ -15,7 +15,6 @@ const portraitUrl = [
   'https://assets.example/characters/images/v1/',
   '%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
 ].join('');
-const alternatePortraitUrl = portraitUrl.replace('0123456789', 'abcdef0123');
 
 function srcsetEntries(image: HTMLImageElement): readonly URL[] {
   return (image.getAttribute('srcset') ?? '')
@@ -70,7 +69,7 @@ describe('Cloudflare image adapter', () => {
 
   it('generates responsive Unpic URLs for the private Worker image source', async () => {
     const ref = createRef<HTMLImageElement>();
-    const { rerender } = render(
+    render(
       <Image
         ref={ref}
         src={portraitUrl}
@@ -107,23 +106,6 @@ describe('Cloudflare image adapter', () => {
         + '%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
       );
     }
-
-    fireEvent.load(image);
-    await waitFor(() => {
-    });
-
-    rerender(
-      <Image
-        src={alternatePortraitUrl}
-        alt="林若悠"
-        width={1024}
-        height={1536}
-        quality={75}
-        sizes="(max-width: 40rem) 50vw, 12rem"
-        placeholder="blur"
-        blurDataURL="data:image/webp;base64,UklGRg=="
-      />,
-    );
   });
 
   it('records settled decodes as reusable handoffs', async () => {

@@ -108,7 +108,6 @@ describe('Cloudflare Wiki image optimization', () => {
     expect(upstream?.headers.get('Authorization')).toBeNull();
     expect(upstream?.headers.get('Cookie')).toBeNull();
     const imagesInput = provider.input.mock.calls[0]?.[0];
-    expect(imagesInput).toBeDefined();
     expect(new Uint8Array(await new Response(imagesInput).arrayBuffer())).toEqual(
       new Uint8Array([0x52, 0x49, 0x46, 0x46]),
     );

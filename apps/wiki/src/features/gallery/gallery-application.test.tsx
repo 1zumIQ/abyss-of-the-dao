@@ -343,7 +343,6 @@ describe('Gallery application integration', () => {
     await user.click(within(linCard).getByRole('link', { name: galleryComponents('viewCharacterDetails', { p0: '林若悠' }) }));
 
     const dialog = screen.getByRole('dialog', { name: modalNavigation('openingCharacterDetails', { name: '林若悠' }) });
-    expect(dialog).toBeInTheDocument();
     const modalThumbnail = within(dialog).getAllByAltText('').find((image) => (
       image.getAttribute('src') === decodedThumbnailUrl
     ));
@@ -529,7 +528,7 @@ describe('Gallery application integration', () => {
     const searchbox = screen.getByRole('searchbox', { name: galleryClient('searchCharacters') });
     await user.type(searchbox, '灵根设定');
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Full-text search unavailable");
+    expect(alert).toHaveTextContent(galleryComponents('characterFullTextUnavailable'));
     searchMocks.search.mockResolvedValue(searchResult([1]));
     await user.click(within(alert).getByRole('button', { name: "Reload" }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
@@ -714,7 +713,6 @@ describe('Gallery application integration', () => {
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     const modeSwitch = screen.getAllByRole('button', { name: "Search mode: Keywords" })[0]!;
-    expect(modeSwitch).toBeInTheDocument();
 
     await user.click(modeSwitch);
     expect(screen.getAllByRole('button', { name: "Search mode: + Content" })[0]!).toBeInTheDocument();
