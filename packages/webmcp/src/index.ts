@@ -1,4 +1,8 @@
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const jsonValueSchema = z.json();
 
@@ -103,34 +107,36 @@ export function createWebMcpTool<
   return {
     ...descriptor,
     inputSchema: z.toJSONSchema(inputDecoder, { io: 'input' }),
-    async execute(input, executionOptions) {
+    execute: (input, executionOptions) => runPromise(Effect.gen(function* () {
       const invocation = normalizeExecutionOptions(executionOptions);
-      const decodedInput = await inputDecoder.parseAsync(input);
-      const result = await execute(decodedInput, invocation);
+      const decodedInput = yield* portStep(() => inputDecoder.parseAsync(input));
+      const result = yield* portStep(() => execute(decodedInput, invocation));
       return jsonValueSchema.parse(result);
-    },
+    })),
   };
 }
 
-export async function registerWebMcpTools(
+export function registerWebMcpTools(
   targetDocument: Document,
   tools: readonly WebMcpTool[],
   controller: AbortController,
 ): Promise<boolean> {
-  const modelContext = getWebMcpModelContext(targetDocument);
-  if (modelContext === null) {
-    return false;
-  }
-
-  try {
-    controller.signal.throwIfAborted();
-    for (const tool of tools) {
-      controller.signal.throwIfAborted();
-      await modelContext.registerTool(tool, { signal: controller.signal });
+  return runPromise(Effect.gen(function* () {
+    const modelContext = getWebMcpModelContext(targetDocument);
+    if (modelContext === null) {
+      return false;
     }
+
+    yield* Effect.gen(function* () {
+      controller.signal.throwIfAborted();
+      for (const tool of tools) {
+        controller.signal.throwIfAborted();
+        yield* portStep(() => modelContext.registerTool(tool, { signal: controller.signal }));
+      }
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.tapError((error) => Effect.sync(() => { controller.abort(error); })),
+    );
     return true;
-  } catch (error) {
-    controller.abort(error);
-    throw error;
-  }
+  }));
 }

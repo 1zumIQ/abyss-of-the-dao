@@ -1,8 +1,11 @@
 import 'server-only';
 
 import { AwsClient } from 'aws4fetch';
+import * as Effect from 'effect/Effect';
 
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import type { WorkshopR2RuntimeConfig } from './r2-runtime-config';
 
 function s3ObjectUrl(
@@ -38,29 +41,31 @@ export function createWorkshopR2Presigner(
     retries: 0,
   });
 
-  async function sign(
+  function sign(
     pathname: ServerOwnedBlobPathname | string,
     validUntilMs: number,
   ): Promise<Request> {
-    const now = readNow();
-    const expiresInSeconds = Math.ceil((validUntilMs - now) / 1_000);
-    if (
-      !Number.isSafeInteger(validUntilMs)
-      || expiresInSeconds <= 0
-      || expiresInSeconds > 3_600
-    ) {
-      throw new TypeError('R2 capability expiry is invalid');
-    }
-    const url = s3ObjectUrl(config, config.privateBucketName, pathname);
-    url.searchParams.set('X-Amz-Expires', String(expiresInSeconds));
-    return client.sign(url, {
-      method: 'GET',
-      aws: {
-        datetime: amzDatetime(now),
-        allHeaders: true,
-        signQuery: true,
-      },
-    });
+    return runPromise(Effect.gen(function* () {
+      const now = readNow();
+      const expiresInSeconds = Math.ceil((validUntilMs - now) / 1_000);
+      if (
+        !Number.isSafeInteger(validUntilMs)
+        || expiresInSeconds <= 0
+        || expiresInSeconds > 3_600
+      ) {
+        return yield* Effect.fail(new TypeError('R2 capability expiry is invalid'));
+      }
+      const url = s3ObjectUrl(config, config.privateBucketName, pathname);
+      url.searchParams.set('X-Amz-Expires', String(expiresInSeconds));
+      return yield* portStep(() => client.sign(url, {
+        method: 'GET',
+        aws: {
+          datetime: amzDatetime(now),
+          allHeaders: true,
+          signQuery: true,
+        },
+      }));
+    }));
   }
 
   return Object.freeze({

@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import type { CacheBucket, DeploymentSource } from '@daoyuan/response-store-tooling/retention';
@@ -34,25 +35,27 @@ export type CacheStorageTarget = Readonly<{ worker: string; bucket: string }>;
  * checked-in Wrangler configuration. Production is `env.production` when the
  * app defines one (Workshop) and the top level otherwise (Wiki).
  */
-export async function resolveStorageTarget(
+export const resolveStorageTarget = Effect.fn('response-store.resolve-storage-target')(function* (
   repositoryRoot: string,
   app: CacheApp,
   target: CacheTarget,
-): Promise<CacheStorageTarget> {
-  const errors: { error: number; offset: number; length: number }[] = [];
-  const config = wranglerConfigSchema.parse(parseJsonc(
-    await readFile(resolve(repositoryRoot, 'apps', app, 'wrangler.jsonc'), 'utf8'),
-    errors,
-    { allowTrailingComma: true },
-  ));
-  if (errors.length > 0) throw new Error(`apps/${app}/wrangler.jsonc is invalid.`);
-  const section = config.env?.[target] ?? (target === 'production' ? config : undefined);
-  if (!section) throw new Error(`apps/${app}/wrangler.jsonc does not define ${target}.`);
-  const worker = workerConfigSchema.parse(section);
-  const bucket = worker.r2_buckets.find(({ binding }) => binding === 'CACHE_BODIES');
-  if (!bucket) throw new Error(`apps/${app} ${target} has no CACHE_BODIES bucket.`);
-  return { worker: worker.name, bucket: bucket.bucket_name };
-}
+): Effect.fn.Return<CacheStorageTarget, unknown> {
+  const source = yield* portStep(() => readFile(resolve(repositoryRoot, 'apps', app, 'wrangler.jsonc'), 'utf8'));
+  return yield* Effect.try({
+    try: () => {
+      const errors: { error: number; offset: number; length: number }[] = [];
+      const config = wranglerConfigSchema.parse(parseJsonc(source, errors, { allowTrailingComma: true }));
+      if (errors.length > 0) throw new Error(`apps/${app}/wrangler.jsonc is invalid.`);
+      const section = config.env?.[target] ?? (target === 'production' ? config : undefined);
+      if (!section) throw new Error(`apps/${app}/wrangler.jsonc does not define ${target}.`);
+      const worker = workerConfigSchema.parse(section);
+      const bucket = worker.r2_buckets.find(({ binding }) => binding === 'CACHE_BODIES');
+      if (!bucket) throw new Error(`apps/${app} ${target} has no CACHE_BODIES bucket.`);
+      return { worker: worker.name, bucket: bucket.bucket_name };
+    },
+    catch: (error) => error,
+  });
+});
 
 const envelopeSchema = z.looseObject({
   success: z.boolean(),
@@ -86,16 +89,6 @@ export type CloudflareClient = Readonly<{
   bucket(name: string): CacheBucket;
 }>;
 
-/** The parsed body, or null when it is not JSON; a body that cannot be read (network, deadline) still rejects. */
-async function readJsonBody(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch (error) {
-    if (error instanceof SyntaxError) return null;
-    throw error;
-  }
-}
-
 /** What a request rejects with when its deadline passes: the failure `AbortSignal.timeout` gave. */
 function requestTimedOut(): DOMException {
   return new DOMException('The operation was aborted due to timeout', 'TimeoutError');
@@ -123,53 +116,57 @@ export function createCloudflareClient({
    * the headers; one during the body read used to surface as an unreadable
    * body and is now a `TimeoutError` too.
    */
-  function exchange(path: string, init: RequestInit): Promise<Readonly<{ response: Response; body: unknown }>> {
+  function exchange(path: string, init: RequestInit): Effect.Effect<Readonly<{ response: Response; body: unknown }>, unknown> {
     const headers = new Headers(init.headers);
     headers.set('Authorization', `Bearer ${token}`);
-    const sent = Effect.tryPromise({
-      try: async (signal) => {
-        const response = await fetchImplementation(`${accountUrl}${path}`, { ...init, headers, signal });
-        const body = await readJsonBody(response).catch((error: unknown) => {
-          throw new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: HTTP ${response.status}, the response could not be read`, { cause: error });
-        });
+    return Effect.suspend(() => {
+      // One signal for the request and its body read, so the deadline also stops a stalled body.
+      const controller = new AbortController();
+      return Effect.gen(function* () {
+        const response = yield* portStep(() => fetchImplementation(`${accountUrl}${path}`, { ...init, headers, signal: controller.signal }));
+        // The parsed body, or null when it is not JSON; a body that cannot be read (network, deadline) still fails.
+        const body = yield* portStep(() => response.json() as Promise<unknown>).pipe(
+          Effect.catchIf((error) => error instanceof SyntaxError, () => Effect.succeed(null)),
+          Effect.mapError((error) => new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: HTTP ${response.status}, the response could not be read`, { cause: error })),
+        );
         return { response, body };
-      },
-      // The request's failures stay as raised: the CLI prints their message and cause.
-      catch: (error) => error,
+      }).pipe(Effect.onInterrupt(() => Effect.sync(() => { controller.abort(); })));
     }).pipe(Effect.timeoutOrElse({
       duration: REQUEST_TIMEOUT_MS,
       orElse: () => Effect.fail(requestTimedOut()),
     }));
-    return runPromise(sent, { runner });
   }
 
-  async function request(path: string, init: RequestInit = {}) {
-    const { response, body } = await exchange(path, init);
+  const request = Effect.fn('response-store.cloudflare-request')(function* (path: string, init: RequestInit = {}) {
+    const { response, body } = yield* exchange(path, init);
     const parsed = envelopeSchema.safeParse(body);
     if (!response.ok || !parsed.success || !parsed.data.success) {
       const details = parsed.success && parsed.data.errors?.length
         ? parsed.data.errors.map(({ code, message }) => `${code ?? 'error'}: ${message}`).join('; ')
         : `HTTP ${response.status}${parsed.success ? '' : ', unexpected response body'}`;
-      throw new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: ${details}`);
+      return yield* Effect.fail(new Error(`Cloudflare API ${init.method ?? 'GET'} ${path.split('?')[0]} failed: ${details}`));
     }
     return parsed.data;
-  }
+  });
+
+  /** The Promise ports declare: each call runs on the client's runner, so its deadline uses that clock. */
+  const run = <A>(effect: Effect.Effect<A, unknown>) => runPromise(effect.pipe(Effect.catchDefect(Effect.fail)), { runner });
 
   return {
     deployments(worker) {
       const script = `/workers/scripts/${encodeURIComponent(worker)}`;
       return {
-        async deployments() {
-          const { result } = await request(`${script}/deployments`);
+        deployments: () => run(Effect.gen(function* () {
+          const { result } = yield* request(`${script}/deployments`);
           return deploymentsSchema.parse(result).deployments.map((deployment) => ({
             createdOn: deployment.created_on,
             versionIds: deployment.versions.map(({ version_id }) => version_id),
           }));
-        },
-        async versions() {
+        })),
+        versions: () => run(Effect.gen(function* () {
           const versions: { id: string; createdOn: string }[] = [];
           for (let page = 1; ; page += 1) {
-            const { result, result_info } = await request(
+            const { result, result_info } = yield* request(
               `${script}/versions?page=${page}&per_page=${VERSION_PAGE_SIZE}`,
             );
             const { items } = versionsSchema.parse(result);
@@ -177,37 +174,35 @@ export function createCloudflareClient({
             const { total_count } = versionPageInfoSchema.parse(result_info);
             if (versions.length >= total_count) return versions;
             if (items.length === 0) {
-              throw new Error(`Worker ${worker} listed ${versions.length} of ${total_count} versions.`);
+              return yield* Effect.fail(new Error(`Worker ${worker} listed ${versions.length} of ${total_count} versions.`));
             }
           }
-        },
+        })),
       };
     },
     bucket(name) {
       const objects = `/r2/buckets/${encodeURIComponent(name)}/objects`;
       return {
-        async list({ prefix, delimiter, cursor }) {
+        list: ({ prefix, delimiter, cursor }) => run(Effect.gen(function* () {
           const query = new URLSearchParams({ prefix, per_page: String(LIST_PAGE_SIZE) });
           if (delimiter) query.set('delimiter', delimiter);
           if (cursor) query.set('cursor', cursor);
-          const { result, result_info } = await request(`${objects}?${query}`);
+          const { result, result_info } = yield* request(`${objects}?${query}`);
           const info = objectPageInfoSchema.parse(result_info);
           if (info?.is_truncated && !info.cursor) {
-            throw new Error(`R2 listing of ${prefix} was truncated without a cursor.`);
+            return yield* Effect.fail(new Error(`R2 listing of ${prefix} was truncated without a cursor.`));
           }
           return {
             objects: objectsSchema.parse(result).map(({ key, size }) => ({ key, size })),
             prefixes: info?.delimited ?? [],
             cursor: info?.is_truncated ? info.cursor : undefined,
           };
-        },
-        async delete(keys) {
-          await request(objects, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(keys),
-          });
-        },
+        })),
+        delete: (keys) => run(Effect.asVoid(request(objects, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(keys),
+        }))),
       };
     },
   };

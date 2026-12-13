@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 import { createCloudflareClient, resolveStorageTarget } from './cloudflare';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const repositoryRoot = resolve(import.meta.dirname, '../../..');
 const accountId = 'a'.repeat(32);
@@ -30,10 +31,10 @@ const base = `/client/v4/accounts/${accountId}`;
 describe('Response Store retention Cloudflare adapter', () => {
   it('reads the checked-in Worker and cache bucket of every deployed app', async () => {
     await expect(Promise.all([
-      resolveStorageTarget(repositoryRoot, 'wiki', 'production'),
-      resolveStorageTarget(repositoryRoot, 'wiki', 'preview'),
-      resolveStorageTarget(repositoryRoot, 'workshop', 'production'),
-      resolveStorageTarget(repositoryRoot, 'workshop', 'preview'),
+      runPromise(resolveStorageTarget(repositoryRoot, 'wiki', 'production')),
+      runPromise(resolveStorageTarget(repositoryRoot, 'wiki', 'preview')),
+      runPromise(resolveStorageTarget(repositoryRoot, 'workshop', 'production')),
+      runPromise(resolveStorageTarget(repositoryRoot, 'workshop', 'preview')),
     ])).resolves.toEqual([
       { worker: 'daoyuan-wiki', bucket: 'daoyuan-wiki-response-cache' },
       { worker: 'daoyuan-wiki-preview', bucket: 'daoyuan-wiki-preview-response-cache' },

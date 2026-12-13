@@ -1,8 +1,0 @@
-{
-  "daoyuan-effect/no-promise-plumbing": {
-    "src/dymod/archive/container.ts": 1
-  },
-  "daoyuan-effect/no-try-await": {
-    "src/dymod/archive/container.ts": 1
-  }
-}

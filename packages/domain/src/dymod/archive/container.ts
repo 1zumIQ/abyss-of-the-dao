@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import {
   Uint8ArrayReader,
   Uint8ArrayWriter,
@@ -12,6 +14,8 @@ import {
 } from '@daoyuan/domain/dymod/build-profile';
 
 import { DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 export type DymodArchiveContainerFile = Readonly<{
   path: string;
@@ -40,10 +44,17 @@ function createDymodBufferedEntryStream(): TransformStream<Uint8Array, Uint8Arra
  * verification; a writer failure becomes ARCHIVE_STRUCTURE_INVALID unless it
  * is an archive error or the build was aborted.
  */
-export async function writeDymodArchiveContainer(
+export function writeDymodArchiveContainer(
   orderedFiles: readonly DymodArchiveContainerFile[],
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
+  return runPromise(writeContainer(orderedFiles, signal));
+}
+
+const writeContainer = Effect.fn('domain.write-dymod-archive-container')(function* (
+  orderedFiles: readonly DymodArchiveContainerFile[],
+  signal: AbortSignal | undefined,
+): Effect.fn.Return<Uint8Array, unknown> {
   const output = new Uint8ArrayWriter();
   const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   const zipWriter = new ZipWriter(output, {
@@ -66,31 +77,34 @@ export async function writeDymodArchiveContainer(
     zip64: profile.zip64,
   });
   let writerClosed = false;
-  try {
+  return yield* Effect.gen(function* () {
     for (const file of orderedFiles) {
       signal?.throwIfAborted();
-      await zipWriter.add(file.path, new Uint8ArrayReader(file.bytes), {
+      yield* portStep(() => zipWriter.add(file.path, new Uint8ArrayReader(file.bytes), {
         comment: profile.entryComment,
         directory: false,
         extraField: new Map(),
-      });
+      }));
     }
-    const artifactBytes = Uint8Array.from(await zipWriter.close(
+    const artifactBytes = Uint8Array.from(yield* portStep(() => zipWriter.close(
       new Uint8Array(0),
       { zip64: false },
-    ));
+    )));
     writerClosed = true;
     return artifactBytes;
-  } catch (error) {
-    if (!writerClosed) {
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasing a writer that already failed; the assembly failure below is what the caller gets
-      await zipWriter.close(new Uint8Array(0), { zip64: false }).catch(() => undefined);
-    }
-    if (error instanceof DymodArchiveError || signal?.aborted) throw error;
-    throw new DymodArchiveError(
-      'ARCHIVE_STRUCTURE_INVALID',
-      'Archive writer could not assemble the deterministic container',
-      { cause: error },
-    );
-  }
-}
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.catch((error) => Effect.gen(function* () {
+      if (!writerClosed) {
+        // Releasing a writer that already failed; the assembly failure below is what the caller gets.
+        yield* Effect.ignore(portStep(() => zipWriter.close(new Uint8Array(0), { zip64: false })));
+      }
+      if (error instanceof DymodArchiveError || signal?.aborted) return yield* Effect.fail(error);
+      return yield* Effect.fail(new DymodArchiveError(
+        'ARCHIVE_STRUCTURE_INVALID',
+        'Archive writer could not assemble the deterministic container',
+        { cause: error },
+      ));
+    })),
+  );
+});
