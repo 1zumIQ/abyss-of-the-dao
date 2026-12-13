@@ -93,11 +93,11 @@ export default { async fetch(request, env) {
   if (url.pathname === '/build') {
     const { read, bytes } = await createLargePublicationRead(url.searchParams.get('shape'));
     await env.OBJECTS.delete(read.artifact.pathname);
-    const artifact = await putImmutablePrivatePublicationObject({
+    const artifact = await runPromise(putImmutablePrivatePublicationObject({
       store: store('private'), body: bytes, cacheControlMaxAge: 31536000,
       identity: { pathname: read.artifact.pathname, sha256: read.artifact.object.sha256,
         byteLength: bytes.byteLength, contentType: read.artifact.destination.contentType },
-    });
+    }));
     const stored = { build: { ...read.build, data: undefined }, submissionContent: { ...read.submissionContent, data: undefined },
       artifact: { ...read.artifact, destination: { ...read.artifact.destination, etag: artifact.destination.etag } },
       assets: read.assets, relationPackageRecords: read.relationPackageRecords };

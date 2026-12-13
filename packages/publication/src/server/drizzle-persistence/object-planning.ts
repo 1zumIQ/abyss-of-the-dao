@@ -44,6 +44,8 @@ import {
   workshopReleasePublicationObjects,
   workshopSubmissionLineage,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { publicationCanonicalIdentity } from '../canonical';
 import type {
@@ -118,16 +120,16 @@ type FrozenSubmissionContent = Readonly<{
   payloadBytes: number;
 }>;
 
-async function readFrozenSubmissionContent(
+const readFrozenSubmissionContent = Effect.fn('publication.read-frozen-submission-content')(function* (
   transaction: WorkshopDatabaseTransaction,
   publication: PublicationStateRow,
-): Promise<PublicationPersistenceResult<FrozenSubmissionContent>> {
-  const [submission] = await transaction.select().from(
+): Effect.fn.Return<PublicationPersistenceResult<FrozenSubmissionContent>, unknown> {
+  const [submission] = yield* awaitPort(transaction.select().from(
     workshopSubmissionLineage,
   ).where(eq(
     workshopSubmissionLineage.submissionId,
     publication.submissionId,
-  ));
+  )));
   if (
     !submission
     || submission.contentEnvelope === null
@@ -164,20 +166,20 @@ async function readFrozenSubmissionContent(
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-}
+});
 
-async function resolveFrozenAssetSources(
+const resolveFrozenAssetSources = Effect.fn('publication.resolve-frozen-asset-sources')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
   sources: readonly Readonly<{ assetId: string; source: ValidationAssetSourceV1 }>[],
-): Promise<readonly PublicationResolvedAssetSource[] | null> {
+): Effect.fn.Return<readonly PublicationResolvedAssetSource[] | null, unknown> {
   const privateObjectIds = sources.flatMap(({ source }) => (
     source.kind === 'draft_private' ? [source.privateObjectId] : []
   ));
   const inheritedSources = sources.flatMap(({ assetId, source }) => (
     source.kind === 'inherited_release' ? [{ assetId, releaseId: source.releaseId }] : []
   ));
-  const privateRows = privateObjectIds.length === 0 ? [] : await transaction.select({
+  const privateRows = privateObjectIds.length === 0 ? [] : (yield* awaitPort(transaction.select({
     packageRecordId: workshopPrivateImageObjects.packageRecordId,
     privateObjectId: workshopPrivateImageObjects.privateObjectId,
     environment: workshopPrivateImageObjects.environment,
@@ -195,8 +197,8 @@ async function resolveFrozenAssetSources(
   }).from(workshopPrivateImageObjects).where(and(
     inArray(workshopPrivateImageObjects.privateObjectId, privateObjectIds),
     eq(workshopPrivateImageObjects.packageRecordId, packageRecordId),
-  ));
-  const inheritedRows = inheritedSources.length === 0 ? [] : await transaction.select({
+  ))));
+  const inheritedRows = inheritedSources.length === 0 ? [] : (yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleaseAssetLineage.releaseId,
     packageRecordId: workshopPackageReleaseAssetLineage.packageRecordId,
     assetRecordId: workshopPackageReleaseAssetLineage.assetId,
@@ -226,7 +228,7 @@ async function resolveFrozenAssetSources(
       eq(workshopPackageReleaseAssetLineage.releaseId, releaseId),
       eq(workshopPackageReleaseAssetLineage.assetId, assetId.slice('asset_'.length)),
     ))),
-  ));
+  ))));
   const privateById = new Map(privateRows.map(row => [row.privateObjectId, row]));
   const inheritedById = new Map(inheritedRows.map(row => [
     `${row.releaseId}:asset_${row.assetRecordId}`, row,
@@ -294,18 +296,18 @@ async function resolveFrozenAssetSources(
     }));
   }
   return Object.freeze(resolved);
-}
+});
 
-async function readFrozenAssetSource(
+const readFrozenAssetSource = Effect.fn('publication.read-frozen-asset-source')(function* (
   transaction: WorkshopDatabaseTransaction,
   publication: PublicationStateRow,
   assetId: string,
-): Promise<ValidationAssetSourceV1 | null> {
+): Effect.fn.Return<ValidationAssetSourceV1 | null, unknown> {
   if (publication.reportHash === null) return null;
   // Planning validates the complete immutable submission before sealing the
   // inventory. Asset steps only need that source binding; fetching and hashing
   // unrelated README, styles and entries once per image repeats the whole build.
-  const [row] = await transaction.select({
+  const [row] = yield* awaitPort(transaction.select({
     schemaVersion: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} -> 'schemaVersion'`,
     source: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} #> array['data', 'assets', ${assetId}, 'source']`,
   }).from(workshopSubmissionLineage).where(and(
@@ -320,18 +322,18 @@ async function readFrozenAssetSource(
     eq(workshopSubmissionLineage.contentHash, publication.contentHash),
     eq(workshopSubmissionLineage.packageId, publication.packageId),
     eq(workshopSubmissionLineage.version, publication.version),
-  ));
+  )));
   // Every submission version freezes the same V1 asset source shape.
   if (!row || ![1, 2, 3, 4].includes(row.schemaVersion as number)) return null;
   const source = validationAssetSourceSchemaV1.safeParse(row.source);
   return source.success ? source.data : null;
-}
+});
 
-export async function readPlanning(
+export const readPlanning = Effect.fn('publication.read-planning')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-): Promise<PublicationPersistenceResult<PublicationPlanningRead>> {
-  const publication = await lockPublication(transaction, fence.releasePublicationId);
+): Effect.fn.Return<PublicationPersistenceResult<PublicationPlanningRead>, unknown> {
+  const publication = yield* lockPublication(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
   if (!exactFence(publication, fence)) {
     return failure('fence_lost');
@@ -346,7 +348,7 @@ export async function readPlanning(
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-  const frozenContent = await readFrozenSubmissionContent(
+  const frozenContent = yield* readFrozenSubmissionContent(
     transaction,
     publication,
   );
@@ -354,7 +356,7 @@ export async function readPlanning(
   const submissionContent = frozenContent.value;
 
   const assetIds = Object.keys(submissionContent.data.assets).sort();
-  const assets = await resolveFrozenAssetSources(
+  const assets = yield* resolveFrozenAssetSources(
     transaction,
     publication.packageRecordId,
     assetIds.map(assetId => ({ assetId, source: submissionContent.data.assets[assetId]!.source })),
@@ -368,17 +370,17 @@ export async function readPlanning(
     trustedCatalog: approvalCatalog,
     assets: Object.freeze(assets),
   }));
-}
+});
 
-export async function listAssetTasks(
+export const listAssetTasks = Effect.fn('publication.list-asset-tasks')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
   objectIds?: readonly string[],
-): Promise<PublicationPersistenceResult<readonly PublicationAssetTask[]>> {
-  const publication = await lockSealedPublication(transaction, fence);
+): Effect.fn.Return<PublicationPersistenceResult<readonly PublicationAssetTask[]>, unknown> {
+  const publication = yield* lockSealedPublication(transaction, fence);
   if (!publication.ok) return publication;
   if (objectIds?.length === 0) return success(Object.freeze([]));
-  const rows = await transaction.select().from(
+  const rows = yield* awaitPort(transaction.select().from(
     workshopReleasePublicationObjectLineage,
   ).where(and(
     eq(workshopReleasePublicationObjectLineage.releasePublicationId, fence.releasePublicationId),
@@ -387,7 +389,7 @@ export async function listAssetTasks(
     ...(objectIds === undefined
       ? []
       : [inArray(workshopReleasePublicationObjectLineage.objectId, objectIds)]),
-  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal)));
   let ledgers: readonly PublicationObjectLedger[];
   try {
     ledgers = rows.map(mapObject);
@@ -397,9 +399,9 @@ export async function listAssetTasks(
   const tasks: PublicationAssetTask[] = [];
   for (const ledger of ledgers) {
     if (ledger.object.kind !== 'asset') return failure('data_integrity');
-    const frozen = await readFrozenAssetSource(transaction, publication.value, ledger.object.assetId);
+    const frozen = yield* readFrozenAssetSource(transaction, publication.value, ledger.object.assetId);
     if (!frozen) return failure('data_integrity');
-    const sources = await resolveFrozenAssetSources(
+    const sources = yield* resolveFrozenAssetSources(
       transaction,
       publication.value.packageRecordId,
       [{ assetId: ledger.object.assetId, source: frozen }],
@@ -411,7 +413,7 @@ export async function listAssetTasks(
     tasks.push(Object.freeze({ ledger, source }) as PublicationAssetTask);
   }
   return success(Object.freeze(tasks));
-}
+});
 
 /** Package-shared image pathnames: `packages/{packageRecordId}/assets/{sha256}.webp`. */
 const sharedImagePathname = sql`split_part(${workshopReleasePublicationObjects.pathname}, '/', 3) = 'assets'`;
@@ -425,33 +427,33 @@ const sharedImagePathname = sql`split_part(${workshopReleasePublicationObjects.p
  * verification stand, and no Blob is read or written here. An image without
  * such an object stays planned for the ordinary asset step.
  */
-export async function reuseVerifiedSharedAssets(
+export const reuseVerifiedSharedAssets = Effect.fn('publication.reuse-verified-shared-assets')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-): Promise<PublicationPersistenceResult<Readonly<{ reusedCount: number }>>> {
-  const publication = await lockSealedPublication(transaction, fence);
+): Effect.fn.Return<PublicationPersistenceResult<Readonly<{ reusedCount: number }>>, unknown> {
+  const publication = yield* lockSealedPublication(transaction, fence);
   if (!publication.ok) return publication;
-  const locked = await transaction.select({
+  const locked = yield* awaitPort(transaction.select({
     objectId: workshopReleasePublicationObjects.objectId,
   }).from(workshopReleasePublicationObjects).where(and(
     eq(workshopReleasePublicationObjects.releasePublicationId, fence.releasePublicationId),
     eq(workshopReleasePublicationObjects.kind, 'asset'),
     eq(workshopReleasePublicationObjects.status, 'planned'),
     sharedImagePathname,
-  )).orderBy(asc(workshopReleasePublicationObjects.ordinal)).for('update');
+  )).orderBy(asc(workshopReleasePublicationObjects.ordinal)).for('update'));
   if (locked.length === 0) return success(Object.freeze({ reusedCount: 0 }));
-  const planned = await transaction.select().from(
+  const planned = yield* awaitPort(transaction.select().from(
     workshopReleasePublicationObjectLineage,
   ).where(inArray(
     workshopReleasePublicationObjectLineage.objectId,
     locked.map(({ objectId }) => objectId),
-  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal)));
   const first = planned[0];
   if (!first || planned.length !== locked.length) return failure('data_integrity');
 
   // Verified rows never change, and the package cannot be deleted while this
   // transaction holds one of its publications, so the candidates need no lock.
-  const stored = await transaction.select({
+  const stored = yield* awaitPort(transaction.select({
     objectId: workshopReleasePublicationObjects.objectId,
     publicOrigin: workshopReleasePublicationObjects.publicOrigin,
     pathname: workshopReleasePublicationObjects.pathname,
@@ -474,7 +476,7 @@ export async function reuseVerifiedSharedAssets(
   )).orderBy(
     asc(workshopReleasePublicationObjects.verifiedAt),
     asc(workshopReleasePublicationObjects.objectId),
-  );
+  ));
 
   const reuses: Readonly<{ objectId: string; storedObjectId: string }>[] = [];
   for (const row of planned) {
@@ -514,7 +516,7 @@ export async function reuseVerifiedSharedAssets(
   const pairs = sql.join(reuses.map(({ objectId, storedObjectId }) => (
     sql`(${objectId}::uuid, ${storedObjectId}::uuid)`
   )), sql.raw(', '));
-  await transaction.execute(sql`
+  yield* awaitPort(transaction.execute(sql`
     update "workshop_release_publication_objects" as "target"
     set "status" = 'written',
       "url" = "stored"."url",
@@ -532,10 +534,10 @@ export async function reuseVerifiedSharedAssets(
       and "target"."release_publication_id" = ${fence.releasePublicationId}::uuid
       and "target"."status" = 'planned'
       and "target"."object_inventory_hash" = ${publication.value.objectPlanHash}
-  `);
+  `));
   // Every pair must have advanced: only a row written above can verify here.
   const objectIds = reuses.map(({ objectId }) => objectId);
-  const verified = await transaction.update(workshopReleasePublicationObjects).set({
+  const verified = yield* awaitPort(transaction.update(workshopReleasePublicationObjects).set({
     status: 'verified',
     verifiedAt: sql`statement_timestamp()`,
     updatedByAttemptId: fence.attemptId,
@@ -544,11 +546,11 @@ export async function reuseVerifiedSharedAssets(
     inArray(workshopReleasePublicationObjects.objectId, objectIds),
     eq(workshopReleasePublicationObjects.releasePublicationId, fence.releasePublicationId),
     eq(workshopReleasePublicationObjects.status, 'written'),
-  )).returning({ objectId: workshopReleasePublicationObjects.objectId });
+  )).returning({ objectId: workshopReleasePublicationObjects.objectId }));
   if (verified.length !== reuses.length) return failure('fence_lost');
-  const settled = await transaction.select().from(
+  const settled = yield* awaitPort(transaction.select().from(
     workshopReleasePublicationObjectLineage,
-  ).where(inArray(workshopReleasePublicationObjectLineage.objectId, objectIds));
+  ).where(inArray(workshopReleasePublicationObjectLineage.objectId, objectIds)));
   try {
     if (
       settled.length !== reuses.length
@@ -558,13 +560,13 @@ export async function reuseVerifiedSharedAssets(
     return failure('data_integrity', cause);
   }
   return success(Object.freeze({ reusedCount: reuses.length }));
-}
+});
 
-export async function listUnverifiedAssetObjectIds(
+export const listUnverifiedAssetObjectIds = Effect.fn('publication.list-unverified-asset-object-ids')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-): Promise<PublicationPersistenceResult<string[]>> {
-  const publication = await lockSealedPublication(transaction, fence);
+): Effect.fn.Return<PublicationPersistenceResult<string[]>, unknown> {
+  const publication = yield* lockSealedPublication(transaction, fence);
   if (!publication.ok) return publication;
   const assetObjectCount = (publication.value.objectPlanCount ?? 0) - 1;
   if (
@@ -572,42 +574,42 @@ export async function listUnverifiedAssetObjectIds(
     || assetObjectCount < 0
     || assetObjectCount > 100
   ) return failure('data_integrity');
-  const rows = await transaction.select({
+  const rows = yield* awaitPort(transaction.select({
     objectId: workshopReleasePublicationObjects.objectId,
   }).from(workshopReleasePublicationObjects).where(and(
     eq(workshopReleasePublicationObjects.releasePublicationId, fence.releasePublicationId),
     eq(workshopReleasePublicationObjects.kind, 'asset'),
     inArray(workshopReleasePublicationObjects.status, ['planned', 'written']),
-  )).orderBy(asc(workshopReleasePublicationObjects.ordinal));
+  )).orderBy(asc(workshopReleasePublicationObjects.ordinal)));
   if (rows.length > assetObjectCount) return failure('data_integrity');
   return success(rows.map(({ objectId }) => objectId));
-}
+});
 
-async function lockObject(
+const lockObject = Effect.fn('publication.lock-object')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
   objectId: string,
-): Promise<ObjectRow | null> {
-  const [locked] = await transaction.select({
+): Effect.fn.Return<ObjectRow | null, unknown> {
+  const [locked] = yield* awaitPort(transaction.select({
     objectId: workshopReleasePublicationObjects.objectId,
   }).from(
     workshopReleasePublicationObjects,
   ).where(and(
     eq(workshopReleasePublicationObjects.releasePublicationId, fence.releasePublicationId),
     eq(workshopReleasePublicationObjects.objectId, objectId),
-  )).for('update');
+  )).for('update'));
   if (!locked) return null;
-  const [row] = await transaction.select().from(
+  const [row] = yield* awaitPort(transaction.select().from(
     workshopReleasePublicationObjectLineage,
-  ).where(eq(workshopReleasePublicationObjectLineage.objectId, objectId));
+  ).where(eq(workshopReleasePublicationObjectLineage.objectId, objectId)));
   return row ?? null;
-}
+});
 
-async function lockSealedPublication(
+const lockSealedPublication = Effect.fn('publication.lock-sealed-publication')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-): Promise<PublicationPersistenceResult<PublicationStateRow>> {
-  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
+): Effect.fn.Return<PublicationPersistenceResult<PublicationStateRow>, unknown> {
+  const publication = yield* lockPublicationState(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
   if (
     !exactFence(publication, fence)
@@ -615,7 +617,7 @@ async function lockSealedPublication(
     || publication.objectPlanHash === null
   ) return failure('fence_lost');
   return success(publication);
-}
+});
 
 function sameDestination(
   row: ObjectRow,
@@ -656,13 +658,13 @@ function expectedDestinationMatches(
   }
 }
 
-export async function recordPublishedObject(
+export const recordPublishedObject = Effect.fn('publication.record-published-object')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: PublicationObjectPublicationRecord,
-): Promise<PublicationPersistenceResult<PublicationObjectLedger>> {
-  const publication = await lockSealedPublication(transaction, record.fence);
+): Effect.fn.Return<PublicationPersistenceResult<PublicationObjectLedger>, unknown> {
+  const publication = yield* lockSealedPublication(transaction, record.fence);
   if (!publication.ok) return publication;
-  let row = await lockObject(transaction, record.fence, record.objectId);
+  let row = yield* lockObject(transaction, record.fence, record.objectId);
   if (!row) return failure('not_found');
   if (
     row.objectInventoryHash !== publication.value.objectPlanHash
@@ -677,7 +679,7 @@ export async function recordPublishedObject(
   // Keep the shipped planned -> written -> verified transitions and triggers,
   // but share the fence and object locks after Blob readback has succeeded.
   if (row.status === 'planned') {
-    const [written] = await transaction.update(workshopReleasePublicationObjects).set({
+    const [written] = yield* awaitPort(transaction.update(workshopReleasePublicationObjects).set({
       status: 'written',
       url: record.destination.url,
       downloadUrl: record.destination.store === 'public'
@@ -692,7 +694,7 @@ export async function recordPublishedObject(
       eq(workshopReleasePublicationObjects.objectId, record.objectId),
       eq(workshopReleasePublicationObjects.status, 'planned'),
       eq(workshopReleasePublicationObjects.objectInventoryHash, publication.value.objectPlanHash!),
-    )).returning();
+    )).returning());
     if (!written) return failure('fence_lost');
     row = { ...written, packageId: row.packageId };
   }
@@ -704,7 +706,7 @@ export async function recordPublishedObject(
     }
   }
   if (row.status !== 'written') return failure('state_conflict');
-  const [updated] = await transaction.update(workshopReleasePublicationObjects).set({
+  const [updated] = yield* awaitPort(transaction.update(workshopReleasePublicationObjects).set({
     status: 'verified',
     verifiedAt: sql`statement_timestamp()`,
     updatedByAttemptId: record.fence.attemptId,
@@ -713,11 +715,11 @@ export async function recordPublishedObject(
     eq(workshopReleasePublicationObjects.objectId, record.objectId),
     eq(workshopReleasePublicationObjects.status, 'written'),
     eq(workshopReleasePublicationObjects.etag, record.destination.etag),
-  )).returning();
+  )).returning());
   if (!updated) return failure('fence_lost');
   try {
     return success(mapObject({ ...updated, packageId: row.packageId }));
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-}
+});

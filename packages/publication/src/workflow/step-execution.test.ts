@@ -15,6 +15,7 @@ import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/ser
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { executePublicationWorkflowOperation } from './step-execution';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 afterEach(() => {
   installWorkshopFailureReporter(() => undefined);
@@ -56,14 +57,14 @@ function classifier(
 describe('publication Workflow step execution policy', () => {
   it('classifies an invalid service result instead of persisting a completed step', async () => {
     const service = classifier();
-    const result = await executePublicationWorkflowOperation({
+    const result = await runPromise(executePublicationWorkflowOperation({
       service,
       phase: 'build_artifact',
       valueSchema: publicationWorkflowArtifactResultSchema,
       operation: async () => ({ assetObjectCount: -1, artifactSha256: 'a'.repeat(64), byteLength: 512 }),
       attempt: 4,
       finalAttempt: true,
-    });
+    }));
 
     expect(result).toEqual({ status: 'failed', failure: infrastructureFailure });
     expect(service.classifyFailure).toHaveBeenCalledWith('build_artifact', expect.any(z.ZodError));
@@ -72,14 +73,14 @@ describe('publication Workflow step execution policy', () => {
   it('returns a safe retry directive while the Workflow step will retry', async () => {
     const raw = new Error('private pathname and provider token');
     const service = classifier();
-    const result = await executePublicationWorkflowOperation({
+    const result = await runPromise(executePublicationWorkflowOperation({
       service,
       phase: 'publish_assets',
       valueSchema: z.object({ verifiedCount: z.number() }),
       operation: async () => Promise.reject(raw),
       attempt: 3,
       finalAttempt: false,
-    });
+    }));
 
     expect(service.classifyFailure).toHaveBeenCalledWith('publish_assets', raw);
     expect(result).toEqual({
@@ -91,7 +92,7 @@ describe('publication Workflow step execution policy', () => {
   });
 
   it('returns a safe failure on the final Workflow step attempt', async () => {
-    const result = await executePublicationWorkflowOperation({
+    const result = await runPromise(executePublicationWorkflowOperation({
       service: classifier(),
       phase: 'build_artifact',
       valueSchema: z.object({ artifactSha256: z.string() }),
@@ -100,7 +101,7 @@ describe('publication Workflow step execution policy', () => {
       },
       attempt: 4,
       finalAttempt: true,
-    });
+    }));
 
     expect(result).toEqual({ status: 'failed', failure: infrastructureFailure });
     expect(JSON.stringify(result)).not.toContain('signing provider detail');
@@ -113,7 +114,7 @@ describe('publication Workflow step execution policy', () => {
       retryable: false,
       safeMessage: 'An immutable publication object has conflicting content',
     });
-    const result = await executePublicationWorkflowOperation({
+    const result = await runPromise(executePublicationWorkflowOperation({
       service: classifier(failure),
       phase: 'publish_assets',
       valueSchema: z.object({ verifiedCount: z.number() }),
@@ -122,7 +123,7 @@ describe('publication Workflow step execution policy', () => {
       },
       attempt: 1,
       finalAttempt: false,
-    });
+    }));
 
     expect(result).toEqual({ status: 'failed', failure });
   });
@@ -130,7 +131,7 @@ describe('publication Workflow step execution policy', () => {
   it('reports each original failure once with its attempt and Workflow instance', async () => {
     const reports = captureReports();
     const executionId = 'publication-01890d57-02d8-7cc1-98a1-123456789a00';
-    const run = (attempt: number) => executePublicationWorkflowOperation({
+    const run = (attempt: number) => runPromise(executePublicationWorkflowOperation({
       service: classifier(),
       phase: 'build_artifact',
       valueSchema: z.object({ artifactSha256: z.string() }),
@@ -138,7 +139,7 @@ describe('publication Workflow step execution policy', () => {
       attempt,
       executionId,
       finalAttempt: attempt === 2,
-    });
+    }));
     await run(1);
     await run(2);
 
@@ -162,14 +163,14 @@ describe('publication Workflow step execution policy', () => {
 
   it('keeps the original failure diagnosable when classification itself fails', async () => {
     const reports = captureReports();
-    const result = await executePublicationWorkflowOperation({
+    const result = await runPromise(executePublicationWorkflowOperation({
       service: { classifyFailure: () => { throw new Error('classifier bug'); } },
       phase: 'publish_assets',
       valueSchema: z.object({ verifiedCount: z.number() }),
       operation: async () => { throw Object.assign(new Error('private'), { code: 'ECONNRESET' }); },
       attempt: 1,
       finalAttempt: false,
-    });
+    }));
 
     expect(result).toMatchObject({
       status: 'failed',

@@ -17,6 +17,8 @@ import {
   workshopValidationSnapshots,
 } from '@daoyuan/database/workshop/schema';
 import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   assertValidationSnapshotIdentityMatchesRow,
@@ -47,11 +49,11 @@ function success<Value>(value: Value): ValidationPersistenceResult<Value> {
   return { ok: true, value };
 }
 
-export async function decodePersistedValidationRun(
+export const decodePersistedValidationRun = Effect.fn('validation.decode-persisted-validation-run')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: ValidationDraftStateReader,
   run: RunRow,
-): Promise<ValidationPersistenceResult<PersistedValidationRunRead>> {
+): Effect.fn.Return<ValidationPersistenceResult<PersistedValidationRunRead>, unknown> {
   function invalid(reason:
     | 'missing_lineage'
     | 'missing_report_hash'
@@ -68,7 +70,7 @@ export async function decodePersistedValidationRun(
     ));
   }
 
-  const [lineage] = await transaction.select({
+  const [lineage] = yield* awaitPort(transaction.select({
     ...validationSnapshotIdentitySelection,
     snapshotHash: workshopValidationSnapshots.snapshotHash,
     packageRecordId: workshopValidationSnapshots.packageRecordId,
@@ -83,8 +85,8 @@ export async function decodePersistedValidationRun(
       workshopPackageVersionWorkflows.workItemId,
       workshopValidationSnapshots.workItemId,
     ),
-  ).where(eq(workshopValidationSnapshots.snapshotId, run.snapshotId));
-  const draft = lineage ? await drafts.readDraftState(transaction, lineage.draftId) : null;
+  ).where(eq(workshopValidationSnapshots.snapshotId, run.snapshotId)));
+  const draft = lineage ? (yield* awaitPort(drafts.readDraftState(transaction, lineage.draftId))) : null;
   if (!lineage || !draft) return invalid('missing_lineage');
 
   try {
@@ -160,27 +162,27 @@ export async function decodePersistedValidationRun(
   catch (cause) {
     return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
   }
-}
+});
 
-export async function readValidationRunRow(
+export const readValidationRunRow = Effect.fn('validation.read-validation-run-row')(function* (
   transaction: WorkshopDatabaseTransaction,
   validationRunId: string,
   lock = false,
-): Promise<RunRow | undefined> {
+): Effect.fn.Return<RunRow | undefined, unknown> {
   const query = transaction.select(validationRunColumns).from(workshopValidationRuns).where(eq(
     workshopValidationRuns.validationRunId,
     validationRunId,
   ));
-  const rows = lock ? await query.for('update') : await query;
+  const rows = lock ? (yield* awaitPort(query.for('update'))) : (yield* awaitPort(query));
   return rows[0];
-}
+});
 
-export async function readDrizzleValidationRun(
+export const readDrizzleValidationRun = Effect.fn('validation.read-drizzle-validation-run')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: ValidationDraftStateReader,
   record: ReadValidationRunRecord,
-): Promise<ValidationPersistenceResult<PersistedValidationRunRead>> {
-  const [visibility] = await transaction.select({
+): Effect.fn.Return<ValidationPersistenceResult<PersistedValidationRunRead>, unknown> {
+  const [visibility] = yield* awaitPort(transaction.select({
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
   }).from(workshopValidationRuns).innerJoin(
@@ -198,7 +200,7 @@ export async function readDrizzleValidationRun(
   ).where(and(
     eq(workshopValidationRuns.validationRunId, record.validationRunId),
     isNull(workshopPackages.deletedAt),
-  ));
+  )));
   if (
     !visibility
     || !hasWorkshopPackageMutationCapability(
@@ -210,7 +212,7 @@ export async function readDrizzleValidationRun(
   ) {
     return failure('VALIDATION_RUN_NOT_FOUND');
   }
-  const run = await readValidationRunRow(transaction, record.validationRunId);
+  const run = yield* readValidationRunRow(transaction, record.validationRunId);
   if (!run) return failure('VALIDATION_RUN_NOT_FOUND');
-  return decodePersistedValidationRun(transaction, drafts, run);
-}
+  return yield* decodePersistedValidationRun(transaction, drafts, run);
+});

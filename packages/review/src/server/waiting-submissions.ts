@@ -8,6 +8,9 @@ import {
   workshopSubmissions,
 } from '@daoyuan/database/workshop/schema';
 import { and, eq, inArray, isNull, type SQL } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /** Joins a submission to the version workflow it was submitted from. */
 export const waitingSubmissionWorkflowJoin = and(
@@ -31,20 +34,22 @@ export function waitingSubmissionCondition(packageTypes: readonly WorkshopPackag
  * Counts the submissions waiting on the Review desk of the given package types, reading at most
  * `limit` rows, so a long queue never scans the whole table; the management rail shows the count.
  */
-export async function countWaitingReviewSubmissions(
+export function countWaitingReviewSubmissions(
   transaction: WorkshopDatabaseTransaction,
   packageTypes: readonly WorkshopPackageType[],
   limit: number,
 ): Promise<number> {
-  if (packageTypes.length === 0) return 0;
-  const rows = await transaction.select({ id: workshopSubmissions.submissionId })
-    .from(workshopSubmissions)
-    .innerJoin(
-      workshopPackages,
-      eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
-    )
-    .innerJoin(workshopPackageVersionWorkflows, waitingSubmissionWorkflowJoin)
-    .where(waitingSubmissionCondition(packageTypes))
-    .limit(limit);
-  return rows.length;
+  return runPromise(Effect.gen(function* () {
+    if (packageTypes.length === 0) return 0;
+    const rows = yield* awaitPort(transaction.select({ id: workshopSubmissions.submissionId })
+      .from(workshopSubmissions)
+      .innerJoin(
+        workshopPackages,
+        eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
+      )
+      .innerJoin(workshopPackageVersionWorkflows, waitingSubmissionWorkflowJoin)
+      .where(waitingSubmissionCondition(packageTypes))
+      .limit(limit));
+    return rows.length;
+  }));
 }

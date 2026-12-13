@@ -290,7 +290,7 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
                 )
               )
             ) return null;
-            return yield* awaitPort(readVerifiedPackageReleaseAssetIdentity(
+            return yield* readVerifiedPackageReleaseAssetIdentity(
               transaction,
               {
                 packageRecordId: draftRow.packageRecordId,
@@ -299,7 +299,7 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
                 environment: frozenAsset.source.environment,
                 frozen: frozenAsset.source,
               },
-            ));
+            );
           });
           const publicDescriptor = (
             releaseAsset: NonNullable<Effect.Success<ReturnType<typeof readPublishedFrozenAsset>>>,
@@ -378,10 +378,10 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
               eq(workshopSubmissionLineage.workItemId, draftRow.workItemId),
               eq(workshopSubmissionLineage.packageRecordId, draftRow.packageRecordId),
             )).limit(1));
-            const revisionReleaseId = rejected && (yield* awaitPort(readRevisionReleaseId(transaction, {
+            const revisionReleaseId = rejected && (yield* readRevisionReleaseId(transaction, {
               packageRecordId: draftRow.packageRecordId,
               submissionId: rejected.submissionId,
-            })));
+            }));
             if (rejected && revisionReleaseId) {
               const releaseAsset = yield* readPublishedFrozenAsset(
                 rejected.schemaVersion,

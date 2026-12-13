@@ -26,6 +26,8 @@ import {
 import {
   WorkshopPublicationError,
 } from '@daoyuan/publication/server/publication-error';
+import * as Effect from 'effect/Effect';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import {
   PublicationWorkflowBoundaryError,
   PublicationWorkflowRetryError,
@@ -82,27 +84,25 @@ type FailureClassifier<Phase> = Readonly<{
   ): ClassifiedPublicationWorkflowFailure;
 }>;
 
-async function executeOperation<Value, Phase extends PublicationWorkflowOperationPhase>(
+function executeOperation<Value, Phase extends PublicationWorkflowOperationPhase>(
   service: FailureClassifier<Phase>,
   phase: Phase,
   context: PublicationWorkflowOperationContext,
   valueSchema: z.ZodType<Value>,
   operation: () => Promise<unknown>,
-): Promise<PublicationWorkflowStepOutcome<Value>> {
-  const execution = await executePublicationWorkflowOperation({
+): Effect.Effect<PublicationWorkflowStepOutcome<Value>, PublicationWorkflowRetryError> {
+  return executePublicationWorkflowOperation({
     service,
     phase,
     valueSchema,
     operation,
     ...context,
-  });
-  if (execution.status === 'retry') {
-    throw new PublicationWorkflowRetryError(
-      execution.failure.safeMessage,
-      execution.retryAfterMs,
-    );
-  }
-  return execution;
+  }).pipe(Effect.flatMap((execution) => execution.status === 'retry'
+    ? Effect.fail(new PublicationWorkflowRetryError(
+        execution.failure.safeMessage,
+        execution.retryAfterMs,
+      ))
+    : Effect.succeed(execution)));
 }
 
 export type PublicationWorkflowStepServices = Readonly<{
@@ -119,7 +119,7 @@ export function createPublicationWorkflowOperations({
   publication: getWorkshopPublicationWorkflowStepService,
   registryPublication: getWorkshopRegistryPublicationWorkflowStepService,
 }: PublicationWorkflowStepServices) {
-  async function registerPublicationAttemptOperation(
+  const registerPublicationAttemptOperation = Effect.fn('publication.register-publication-attempt-operation')(function* (
     persisted: unknown,
     context: PublicationWorkflowOperationContext,
   ) {
@@ -129,7 +129,7 @@ export function createPublicationWorkflowOperations({
       'Publication Workflow input is invalid',
     );
     const service = getWorkshopPublicationWorkflowStepService();
-    const outcome = await executeOperation(
+    const outcome = yield* executeOperation(
       service,
       'register_attempt',
       context,
@@ -137,15 +137,15 @@ export function createPublicationWorkflowOperations({
       () => service.registerAndClaimAttempt(executionFence),
     );
     return publicationWorkflowClaimStepOutputCodec.encode(outcome);
-  }
+  });
 
-  async function listUnverifiedPublicationAssetsOperation(
+  const listUnverifiedPublicationAssetsOperation = Effect.fn('publication.list-unverified-publication-assets-operation')(function* (
     persisted: unknown,
     context: PublicationWorkflowOperationContext,
   ) {
     const executionFence = claimedFence(persisted);
     const service = getWorkshopPublicationWorkflowStepService();
-    const outcome = await executeOperation(
+    const outcome = yield* executeOperation(
       service,
       'publish_assets',
       context,
@@ -153,9 +153,9 @@ export function createPublicationWorkflowOperations({
       () => service.listUnverifiedAssetObjectIds(executionFence),
     );
     return publicationWorkflowAssetWorkStepOutputCodec.encode(outcome);
-  }
+  });
 
-  async function publishPublicationAssetOperation(
+  const publishPublicationAssetOperation = Effect.fn('publication.publish-publication-asset-operation')(function* (
     persisted: unknown,
     context: PublicationWorkflowOperationContext,
   ) {
@@ -165,7 +165,7 @@ export function createPublicationWorkflowOperations({
       'Publication Workflow asset work input is invalid',
     );
     const service = getWorkshopPublicationWorkflowStepService();
-    const outcome = await executeOperation(
+    const outcome = yield* executeOperation(
       service,
       'publish_assets',
       context,
@@ -173,15 +173,15 @@ export function createPublicationWorkflowOperations({
       () => service.publishAsset(executionFence, objectId),
     );
     return publicationWorkflowAssetStepOutputCodec.encode(outcome);
-  }
+  });
 
-  async function buildPublicationArtifactOperation(
+  const buildPublicationArtifactOperation = Effect.fn('publication.build-publication-artifact-operation')(function* (
     persisted: unknown,
     context: PublicationWorkflowOperationContext,
   ) {
     const executionFence = claimedFence(persisted);
     const service = getWorkshopPublicationWorkflowStepService();
-    const outcome = await executeOperation(
+    const outcome = yield* executeOperation(
       service,
       'build_artifact',
       context,
@@ -189,15 +189,15 @@ export function createPublicationWorkflowOperations({
       () => service.buildAndPublishArtifact(executionFence),
     );
     return publicationWorkflowArtifactStepOutputCodec.encode(outcome);
-  }
+  });
 
-  async function prepareRegistryPublicationOperation(
+  const prepareRegistryPublicationOperation = Effect.fn('publication.prepare-registry-publication-operation')(function* (
     persisted: unknown,
     context: PublicationWorkflowOperationContext,
   ) {
     const executionFence = claimedFence(persisted);
     const service = getWorkshopRegistryPublicationWorkflowStepService();
-    const outcome = await executeOperation(
+    const outcome = yield* executeOperation(
       service,
       'prepare_registry_publication',
       context,
@@ -205,9 +205,9 @@ export function createPublicationWorkflowOperations({
       () => service.prepareRegistryPublication({ fence: executionFence }),
     );
     return publicationWorkflowPrepareRegistryStepOutputCodec.encode(outcome);
-  }
+  });
 
-  async function recordPublicationExecutionFailureOperation(persisted: unknown) {
+  const recordPublicationExecutionFailureOperation = Effect.fn('publication.record-publication-execution-failure-operation')(function* (persisted: unknown) {
     const { phase, failure, ...address } = decodeInput(
       publicationWorkflowFailureStepInputCodec,
       persisted,
@@ -218,28 +218,25 @@ export function createPublicationWorkflowOperations({
       phase,
       failure,
     });
-    try {
-      await getWorkshopPublicationWorkflowStepService().recordExecutionFailure(record);
-    } catch (error) {
-      if (error instanceof WorkshopPublicationError && !error.failure.retryable) {
-        throw new PublicationWorkflowBoundaryError(
-          'Publication failure record is already terminal', { cause: error },
-        );
-      }
-      throw new PublicationWorkflowRetryError(
-        'Publication failure status could not be persisted safely', undefined, { cause: error },
-      );
-    }
+    yield* portStep(() => getWorkshopPublicationWorkflowStepService().recordExecutionFailure(record)).pipe(
+      Effect.mapError((error) => error instanceof WorkshopPublicationError && !error.failure.retryable
+        ? new PublicationWorkflowBoundaryError(
+            'Publication failure record is already terminal', { cause: error },
+          )
+        : new PublicationWorkflowRetryError(
+            'Publication failure status could not be persisted safely', undefined, { cause: error },
+          )),
+    );
     return null;
-  }
+  });
 
   return Object.freeze({
-    register_attempt: registerPublicationAttemptOperation,
-    list_assets: listUnverifiedPublicationAssetsOperation,
-    publish_asset: publishPublicationAssetOperation,
-    build_artifact: buildPublicationArtifactOperation,
-    prepare_registry: prepareRegistryPublicationOperation,
-    record_failure: recordPublicationExecutionFailureOperation,
+    register_attempt: promiseFunction(registerPublicationAttemptOperation),
+    list_assets: promiseFunction(listUnverifiedPublicationAssetsOperation),
+    publish_asset: promiseFunction(publishPublicationAssetOperation),
+    build_artifact: promiseFunction(buildPublicationArtifactOperation),
+    prepare_registry: promiseFunction(prepareRegistryPublicationOperation),
+    record_failure: promiseFunction(recordPublicationExecutionFailureOperation),
   });
 }
 

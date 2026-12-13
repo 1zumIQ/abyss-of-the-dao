@@ -18,6 +18,9 @@ import {
 } from '@daoyuan/review/domain';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { allowedReviewPackageTypes, reviewFailure } from './review-access';
 
@@ -67,78 +70,82 @@ function decodePresentReviewers(raw: unknown) {
  */
 export function createDrizzleWorkshopReviewPresenceOperations() {
   return Object.freeze({
-    async renew(
+    renew(
       actor: WorkshopActor,
       transaction: WorkshopDatabaseTransaction,
       rawSubmissionId: unknown,
     ): Promise<ReviewSubmissionPresenceV1> {
-      const submissionId = reviewSubmissionIdSchema.parse(rawSubmissionId);
-      const [submission] = await transaction.select({
-        packageRecordId: workshopSubmissions.packageRecordId,
-        packageType: workshopPackages.type,
-        workflowStatus: workshopPackageVersionWorkflows.status,
-      }).from(workshopSubmissions).innerJoin(
-        workshopPackages,
-        eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
-      ).innerJoin(
-        workshopPackageVersionWorkflows,
-        and(
-          eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
-          eq(workshopPackageVersionWorkflows.packageRecordId, workshopSubmissions.packageRecordId),
-        ),
-      ).where(and(
-        eq(workshopSubmissions.submissionId, submissionId),
-        isNull(workshopPackages.deletedAt),
-      ));
-      if (!submission || !allowedReviewPackageTypes(actor).includes(submission.packageType)) {
-        throw reviewFailure('SUBMISSION_NOT_FOUND');
-      }
+      return runPromise(Effect.gen(function* () {
+        const submissionId = reviewSubmissionIdSchema.parse(rawSubmissionId);
+        const [submission] = yield* awaitPort(transaction.select({
+          packageRecordId: workshopSubmissions.packageRecordId,
+          packageType: workshopPackages.type,
+          workflowStatus: workshopPackageVersionWorkflows.status,
+        }).from(workshopSubmissions).innerJoin(
+          workshopPackages,
+          eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
+        ).innerJoin(
+          workshopPackageVersionWorkflows,
+          and(
+            eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
+            eq(workshopPackageVersionWorkflows.packageRecordId, workshopSubmissions.packageRecordId),
+          ),
+        ).where(and(
+          eq(workshopSubmissions.submissionId, submissionId),
+          isNull(workshopPackages.deletedAt),
+        )));
+        if (!submission || !allowedReviewPackageTypes(actor).includes(submission.packageType)) {
+          throw reviewFailure('SUBMISSION_NOT_FOUND');
+        }
 
-      await transaction.delete(workshopReviewPresence).where(and(
-        sql`not (${presenceIsCurrent})`,
-        or(
-          eq(workshopReviewPresence.submissionId, submissionId),
-          eq(workshopReviewPresence.reviewerProfileId, actor.profileId),
-        ),
-      ));
-      if (submission.workflowStatus !== 'awaiting_review') {
-        await leaveSubmission(actor, transaction, submissionId);
-        return reviewSubmissionPresenceSchemaV1.parse({ others: [] });
-      }
-      await transaction.insert(workshopReviewPresence).values({
-        submissionId,
-        packageRecordId: submission.packageRecordId,
-        reviewerProfileId: actor.profileId,
-      }).onConflictDoUpdate({
-        target: [workshopReviewPresence.submissionId, workshopReviewPresence.reviewerProfileId],
-        // The guard stamps the database's time on every heartbeat.
-        set: { lastSeenAt: sql`now()` },
-      });
-      const [row] = await transaction.select({
-        others: presentReviewersSql(actor.profileId),
-      }).from(workshopSubmissions).where(eq(workshopSubmissions.submissionId, submissionId));
-      return reviewSubmissionPresenceSchemaV1.parse({
-        others: decodePresentReviewers(row?.others ?? []),
-      });
+        yield* awaitPort(transaction.delete(workshopReviewPresence).where(and(
+          sql`not (${presenceIsCurrent})`,
+          or(
+            eq(workshopReviewPresence.submissionId, submissionId),
+            eq(workshopReviewPresence.reviewerProfileId, actor.profileId),
+          ),
+        )));
+        if (submission.workflowStatus !== 'awaiting_review') {
+          yield* leaveSubmission(actor, transaction, submissionId);
+          return reviewSubmissionPresenceSchemaV1.parse({ others: [] });
+        }
+        yield* awaitPort(transaction.insert(workshopReviewPresence).values({
+          submissionId,
+          packageRecordId: submission.packageRecordId,
+          reviewerProfileId: actor.profileId,
+        }).onConflictDoUpdate({
+          target: [workshopReviewPresence.submissionId, workshopReviewPresence.reviewerProfileId],
+          // The guard stamps the database's time on every heartbeat.
+          set: { lastSeenAt: sql`now()` },
+        }));
+        const [row] = yield* awaitPort(transaction.select({
+          others: presentReviewersSql(actor.profileId),
+        }).from(workshopSubmissions).where(eq(workshopSubmissions.submissionId, submissionId)));
+        return reviewSubmissionPresenceSchemaV1.parse({
+          others: decodePresentReviewers(row?.others ?? []),
+        });
+      }));
     },
 
-    async leave(
+    leave(
       actor: WorkshopActor,
       transaction: WorkshopDatabaseTransaction,
       rawSubmissionId: unknown,
     ): Promise<void> {
-      await leaveSubmission(actor, transaction, reviewSubmissionIdSchema.parse(rawSubmissionId));
+      return runPromise(Effect.gen(function* () {
+        yield* leaveSubmission(actor, transaction, reviewSubmissionIdSchema.parse(rawSubmissionId));
+      }));
     },
   });
 }
 
-async function leaveSubmission(
+const leaveSubmission = Effect.fn('review.leave-submission')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
-): Promise<void> {
-  await transaction.delete(workshopReviewPresence).where(and(
+): Effect.fn.Return<void, unknown> {
+  yield* awaitPort(transaction.delete(workshopReviewPresence).where(and(
     eq(workshopReviewPresence.submissionId, submissionId),
     eq(workshopReviewPresence.reviewerProfileId, actor.profileId),
-  ));
-}
+  )));
+});

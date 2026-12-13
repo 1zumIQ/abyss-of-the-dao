@@ -542,10 +542,10 @@ export const persistUnpublishedPackageDeletion = Effect.fn('editor.persist-unpub
   if (!lockedPackage) return failure('PACKAGE_NOT_FOUND');
   if (lockedPackage.firstPublishedAt !== null) return failure('PACKAGE_ALREADY_PUBLISHED');
 
-  const cleanupHandoff = yield* awaitPort(lockPublicationCleanupHandoff(
+  const cleanupHandoff = yield* lockPublicationCleanupHandoff(
     transaction,
     record.packageRecordId,
-  ));
+  );
   const registryHandoff = yield* awaitPort(lockRegistryCleanupHandoff(
     transaction,
     record.packageRecordId,
@@ -627,24 +627,24 @@ export const persistUnpublishedPackageDeletion = Effect.fn('editor.persist-unpub
 
   let hasCleanupBatch = false;
   if (cleanupHandoff) {
-    yield* awaitPort(persistPublicationCleanupHandoff(transaction, {
+    yield* persistPublicationCleanupHandoff(transaction, {
       handoff: cleanupHandoff,
       cleanupBatchId: record.cleanupBatchId,
       packageRecordId: record.packageRecordId,
       requestedAt: new Date(record.requestedAt),
       generateCleanupRecordId,
-    }));
+    });
     hasCleanupBatch = true;
   }
   if (registryHandoff.disposition === 'cleanup') {
-    hasCleanupBatch = (yield* awaitPort(persistRegistryReleaseDocumentCleanup(transaction, {
+    hasCleanupBatch = (yield* persistRegistryReleaseDocumentCleanup(transaction, {
       handoff: registryHandoff,
       cleanupBatchId: record.cleanupBatchId,
       packageRecordId: record.packageRecordId,
       requestedAt: new Date(record.requestedAt),
       existingBatch: hasCleanupBatch,
       generateCleanupRecordId,
-    }))) || hasCleanupBatch;
+    })) || hasCleanupBatch;
     yield* awaitPort(deleteRegistryCleanupLedger(transaction, registryHandoff));
   }
   const cleanupBatchIds = hasCleanupBatch ? [record.cleanupBatchId] : [];
