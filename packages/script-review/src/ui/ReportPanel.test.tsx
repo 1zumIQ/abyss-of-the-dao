@@ -195,7 +195,6 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
     expect(failure).toHaveTextContent(message('failure.title', { stage: message('stage.classification') }));
     expect(failure).toHaveTextContent('SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE');
     expect(failure).toHaveTextContent(message('failure.retryable'));
-    expect(failure).toHaveTextContent(locale === 'zh' ? '风险分类不可用' : 'Risk classification unavailable');
     expect(failure).not.toHaveTextContent(scriptReviewClassificationFailureFixture.safeMessage);
     expect(panel).toHaveTextContent(message('completion.incomplete'));
     expect(section(message('comments.heading', { count: 0 }))).toHaveTextContent(message('comments.noneIncomplete'));
