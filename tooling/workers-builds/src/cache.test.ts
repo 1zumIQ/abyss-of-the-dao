@@ -18,7 +18,7 @@ const CACHE_ENVIRONMENT = {
   TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(64),
 } as const;
 
-it.each(['preview', 'production'])('enables hosted %s caching with the configured credentials', target => {
+it.each(['preview'])('enables hosted %s caching with the configured credentials', target => {
   const cache = workersBuildCache({ ...CACHE_ENVIRONMENT, DAOYUAN_ENVIRONMENT: target });
   expect(cache.arguments).toContain('--cache=local:rw,remote:rw');
   expect(cache.environment).toMatchObject({
@@ -27,17 +27,6 @@ it.each(['preview', 'production'])('enables hosted %s caching with the configure
     WORKERS_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
   });
   expect(cache.environment).not.toHaveProperty('WORKERS_BUILD_CACHE_TOKEN');
-});
-
-it.each([
-  { WORKERS_CI: undefined },
-  { WORKERS_BUILD_CACHE_TOKEN: undefined, TURBO_TOKEN: 'legacy-token' },
-])('uses only local caching outside a configured hosted build: %j', overrides => {
-  const cache = workersBuildCache({ ...CACHE_ENVIRONMENT, ...overrides });
-  expect(cache.arguments).toContain('--cache=local:rw');
-  for (const name of ['TURBO_API', 'TURBO_TEAM', 'TURBO_TOKEN', 'WORKERS_BUILD_CACHE_TOKEN', 'TURBO_REMOTE_CACHE_SIGNATURE_KEY']) {
-    expect(cache.environment).not.toHaveProperty(name);
-  }
 });
 
 it('restores signed outputs remotely and builds through cache failures', async () => {

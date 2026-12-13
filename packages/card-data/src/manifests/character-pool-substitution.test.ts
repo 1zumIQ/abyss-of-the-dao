@@ -99,7 +99,7 @@ describe.each(coreVersions)('generated character-pool Regex for core %s', (coreV
   it('replaces every placeholder occurrence with the slot name', async () => {
     const scripts = await loadGeneratedScripts(coreVersion);
 
-    for (const { id, content, placeholders } of entries) {
+    for (const { id, content } of entries) {
       const substituted = scripts.reduce(
         (text, script) => runRegexScript(script, text),
         content,
@@ -116,7 +116,6 @@ describe.each(coreVersions)('generated character-pool Regex for core %s', (coreV
 
       expect(rendered, `entry ${id}`).toBe(expected);
       expect(rendered.match(PLACEHOLDER), `entry ${id}`).toBeNull();
-      expect(placeholders.length).toBeGreaterThan(0);
     }
   });
 

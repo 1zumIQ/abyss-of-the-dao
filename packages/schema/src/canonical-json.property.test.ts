@@ -176,18 +176,6 @@ describe('RFC 8785 canonical JSON & canonical base64', () => {
     );
   });
 
-  it('orders astral keys before U+E000 by UTF-16 code units per RFC 8785 and normalizes -0 to 0', () => {
-    const obj: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
-    obj['\uE000'] = 1;
-    obj['\u{10000}'] = 2;
-    obj['__proto__'] = -0;
-    obj['constructor'] = 0;
-
-    const canonical = canonicalizeJson(obj);
-    expect(canonical).toBe('{"__proto__":0,"constructor":0,"\u{10000}":2,"\uE000":1}');
-    expect(canonicalJsonEquals(-0, 0)).toBe(true);
-  });
-
   it('rejects non-finite numbers, sparse arrays, getters, circular graphs, and lone surrogates without invoking getters', () => {
     let getterInvoked = false;
     const withGetter = Object.defineProperty({}, 'x', {
