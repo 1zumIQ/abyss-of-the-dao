@@ -158,10 +158,24 @@ type DraftProposalFactory<Result> = (
   context: DraftProposalContext,
 ) => Awaitable<PersistenceFailure | DraftUpdateProposal<Result>>;
 
+/** A `DraftUpdateProposal` whose `afterWrite` is an Effect, run on the writer's fiber. */
+type DraftEffectProposal<Result> = Omit<DraftUpdateProposal<Result>, 'afterWrite'> & Readonly<{
+  afterWrite?: (context: DraftAfterWriteContext) => Effect.Effect<void, unknown>;
+}>;
+
 /** A `DraftProposalFactory` that is an Effect. */
 type DraftProposalEffect<Result> = (
   context: DraftProposalContext,
-) => Effect.Effect<PersistenceFailure | DraftUpdateProposal<Result>, unknown>;
+) => Effect.Effect<PersistenceFailure | DraftEffectProposal<Result>, unknown>;
+
+/** A Promise proposal as an Effect one: its `afterWrite` becomes a port step. */
+function effectProposal<Result>(
+  proposal: PersistenceFailure | DraftUpdateProposal<Result>,
+): PersistenceFailure | DraftEffectProposal<Result> {
+  if (isPersistenceFailure(proposal)) return proposal;
+  const { afterWrite, ...rest } = proposal;
+  return afterWrite === undefined ? rest : { ...rest, afterWrite: (context) => portStep(() => afterWrite(context)) };
+}
 
 const failure = (
   code: PersistenceFailure['code'],
@@ -191,8 +205,8 @@ function identityDeltaMismatch(
   });
 }
 
-function isPersistenceFailure<Result>(
-  value: PersistenceFailure | DraftUpdateProposal<Result>,
+function isPersistenceFailure<Proposal extends object>(
+  value: PersistenceFailure | Proposal,
 ): value is PersistenceFailure {
   return 'ok' in value && value.ok === false;
 }
@@ -582,7 +596,7 @@ const lockEditableDraft = Effect.fn('editor.lock-editable-draft')(function* (
 });
 
 type PreparedDraftUpdate<Result> = Readonly<{
-  proposal: DraftUpdateProposal<Result>;
+  proposal: DraftEffectProposal<Result>;
   proposedDraft: AuthoringDraftData;
   write: Readonly<{
     encodedDraft: EncodedAuthoringDraft;
@@ -593,7 +607,7 @@ type PreparedDraftUpdate<Result> = Readonly<{
 
 function prepareDraftUpdate<Result>(
   current: VerifiedEditableDraft,
-  proposal: DraftUpdateProposal<Result>,
+  proposal: DraftEffectProposal<Result>,
   proposalStartedAt: number,
   profile?: DraftUpdateProfileRecorder,
 ): PreparedDraftUpdate<Result> {
@@ -814,7 +828,7 @@ const updateEditableDraft = Effect.fn('editor.update-editable-draft')(function* 
   };
   if (proposal.afterWrite !== undefined) {
     const { afterWrite } = proposal;
-    yield* portStep(() => afterWrite({
+    yield* Effect.suspend(() => afterWrite({
       transaction,
       lockedDraft: locked.value,
       proposedDraft,
@@ -840,7 +854,7 @@ export function applyDraftUpdate<Result>(
   profile?: DraftUpdateProfileRecorder,
 ): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
   return runPromise(updateEditableDraft(transaction, record, {
-    propose: (context) => portStep(() => createProposal(context)),
+    propose: (context) => portStep(() => createProposal(context)).pipe(Effect.map(effectProposal)),
   }, profile));
 }
 
