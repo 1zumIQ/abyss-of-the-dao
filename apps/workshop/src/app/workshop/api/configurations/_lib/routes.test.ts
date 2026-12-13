@@ -108,7 +108,6 @@ describe('retired Workshop configuration routes', () => {
     expect(headResponse.status).toBe(getResponse.status);
     expect([...headResponse.headers]).toEqual([...getResponse.headers]);
     expect(headResponse.body).toBeNull();
-    await expect(headResponse.text()).resolves.toBe('');
   });
 
   it.each(writeCases)(

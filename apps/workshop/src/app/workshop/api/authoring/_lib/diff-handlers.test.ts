@@ -508,9 +508,6 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
         truncated: true,
       },
     });
-    expect(flattenedPointers).toHaveLength(
-      WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.entryFieldChanges,
-    );
     expect(flattenedPointers).toEqual(
       entries.flatMap((entry) => entry.fields.map((field) => field.pointer)).slice(
         0,

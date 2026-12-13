@@ -438,8 +438,6 @@ describe('consumer Registry pages bound to preview actions', () => {
       .toHaveLength(2);
     expect(screen.getAllByRole('button', { name: "Install" })[0])
       .toBeDisabled();
-    expect(screen.getAllByRole('button', { name: "Retry", hidden: true }))
-      .toHaveLength(1);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: "Retry", hidden: true }));

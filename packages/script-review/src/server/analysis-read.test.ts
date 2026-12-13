@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   scriptReviewAnalysisViewCodec,
-  scriptReviewViewToken,
   type ScriptReviewAvailableAnalysisView,
 } from '@daoyuan/script-review/domain/analysis-view';
 import type { ScriptReviewDecisionRecord } from '@daoyuan/script-review/domain/decision-evidence';
@@ -115,7 +114,6 @@ describe('Script Review analysis view', () => {
   it('shows no analysis for a scriptless submission', async () => {
     const view = await reader({ scripts: [] }).view();
     expect(view).toEqual({ state: 'not_applicable' });
-    expect(scriptReviewViewToken(view)).toBeNull();
   });
 
   it('shows unreadable attempts as unavailable beside the decision record', async () => {

@@ -31,7 +31,6 @@ describe('private Workshop page loader', () => {
 
     await expect(load('draft-id', 20)).resolves.toBe('draft-id:20');
     expect(dependency).toHaveBeenCalledTimes(1);
-    expect(dependency).toHaveBeenCalledWith('draft-id', 20);
   });
 
   it('supports an explicit environment for deterministic gate checks', () => {

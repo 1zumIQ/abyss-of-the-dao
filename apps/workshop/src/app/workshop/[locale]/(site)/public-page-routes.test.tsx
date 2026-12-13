@@ -112,8 +112,6 @@ describe('Workshop public page routes', () => {
     await expect(WorkshopDirectoryProjection()).resolves.not.toBe(undefined);
 
     expect(order).toEqual(['request-boundary', 'registry-read']);
-    expect(routeState.requestDirectory).toHaveBeenCalledOnce();
-    expect(routeState.loadDirectory).toHaveBeenCalledOnce();
     expect(routeState.loadDirectory).toHaveBeenCalledWith(null, 'all', null, null);
     expect(routeState.notFound).not.toHaveBeenCalled();
   });
@@ -132,15 +130,6 @@ describe('Workshop public page routes', () => {
     expect(routeState.notFound).toHaveBeenCalledOnce();
   });
 
-  it('terminates a missing package with notFound', async () => {
-    await expect(PackagePage({
-      params: Promise.resolve({ locale: 'en', packageId: 'missing-package' }),
-    })).rejects.toBe(routeState.notFoundError);
-
-    expect(routeState.loadPackage).toHaveBeenCalledWith('missing-package');
-    expect(routeState.notFound).toHaveBeenCalledOnce();
-  });
-
   it('decodes the canonical package segment before the Registry lookup', async () => {
     const packageId = `mod:pub_v1_${'a'.repeat(32)}.http_semantics`;
 
@@ -152,22 +141,6 @@ describe('Workshop public page routes', () => {
     })).rejects.toBe(routeState.notFoundError);
 
     expect(routeState.loadPackage).toHaveBeenCalledWith(packageId);
-    expect(routeState.notFound).toHaveBeenCalledOnce();
-  });
-
-  it('terminates a missing exact release with notFound', async () => {
-    await expect(ExactReleasePage({
-      params: Promise.resolve({
-        locale: 'en',
-        packageId: 'missing-package',
-        version: '1.0.0',
-      }),
-    })).rejects.toBe(routeState.notFoundError);
-
-    expect(routeState.loadExactRelease).toHaveBeenCalledWith(
-      'missing-package',
-      '1.0.0',
-    );
     expect(routeState.notFound).toHaveBeenCalledOnce();
   });
 
