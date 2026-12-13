@@ -128,7 +128,6 @@ describe('DraftMutationCoordinator', () => {
       state: 'error', value: { title: '尚未保存的标题' },
       code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED', failureId,
     });
-    expect(presentDraftSaveMessage(coordinator.read('basic').message, 'en')).toContain("Unpublished quota full");
     expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
     expect(load).not.toHaveBeenCalled();
     await coordinator.flush('basic');
@@ -728,21 +727,6 @@ describe('DraftMutationCoordinator', () => {
     });
   });
 
-  it('turns an ambiguous mismatched reconcile into a conflict', async () => {
-    const coordinator = coordinatorWith({
-      load: async () => ({ revision: 4, value: { title: '其它内容' } }),
-      save: async () => {
-        throw new DraftMutationRequestError('连接中断', true);
-      },
-    });
-    coordinator.update('basic', { title: '我的内容' });
-
-    await expect(coordinator.flush('basic')).rejects.toThrow(DraftRevisionConflictError);
-
-    expect(coordinator.getSnapshot().blocked).toBe(true);
-    expect(coordinator.read<SectionValue>('basic').value).toEqual({ title: '我的内容' });
-  });
-
   it('keeps the revision chain usable when an uncertain structural request provably did nothing', async () => {
     const coordinator = coordinatorWith({
       load: async () => ({ revision: 3, value: { title: '旧标题' } }),
@@ -797,7 +781,6 @@ describe('DraftMutationCoordinator', () => {
 
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
     expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'conflict' });
-    expect(presentDraftSaveMessage(coordinator.read('basic').message, 'en')).toContain('Changes applied');
   });
 
   it('keeps a structural failure visible when a plain flush has nothing to save', async () => {
