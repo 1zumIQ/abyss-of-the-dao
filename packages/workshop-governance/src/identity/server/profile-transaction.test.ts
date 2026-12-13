@@ -8,7 +8,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 
-import { rethrowWorkshopProfileMutationRollback, runProfileTransaction, unwrapMutationDecision } from './profile-transaction';
+import { runProfileTransaction, unwrapMutationDecision, workshopProfileMutationFailure } from './profile-transaction';
 
 describe('Workshop profile transaction failure diagnostics', () => {
   it('preserves an explicit capability rejection across rollback and exposes a failed rollback', async () => {
@@ -21,7 +21,7 @@ describe('Workshop profile transaction failure diagnostics', () => {
     }));
     const rejection = await rollBack().catch((error: unknown) => error);
     expect(isExpectedRejection(rejection)).toBe(true);
-    await expect(Promise.reject(rejection).catch(rethrowWorkshopProfileMutationRollback)).rejects.toBe(denied);
+    expect(workshopProfileMutationFailure(rejection)).toBe(denied);
 
     query.mockResolvedValueOnce({ rows: [] } as never).mockRejectedValueOnce(new Error('rollback failed'));
     const failure = await rollBack().catch((error: unknown) => error);

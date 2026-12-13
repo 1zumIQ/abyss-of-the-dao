@@ -20,6 +20,9 @@ import {
 import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { inTransaction, onDatabase, portStep } from '@daoyuan/effect-kit/ports';
+import * as Effect from 'effect/Effect';
 
 type DeployedWorkshopEnvironment = 'preview' | 'production';
 type WorkshopRuntimeEnvironment = DeployedWorkshopEnvironment | 'development';
@@ -50,22 +53,28 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
     return environment;
   }
 
-  async function runBranch<Result>(
+  function runBranch<Result>(
     subsystem: 'assets' | 'publication' | 'registry' | 'script_review',
     operation: string,
-    branch: () => Promise<Result>,
-  ): Promise<Result> {
-    try {
-      return await traceOperation(`workshop.maintenance.${operation}`, branch);
-    } catch (error) {
-      bindings.reportFailure(error, {
-        boundary: 'scheduled',
-        subsystem,
-        operation,
-        retryable: true,
-      });
-      throw error;
-    }
+    branch: Effect.Effect<Result, unknown>,
+  ): Effect.Effect<Result, unknown> {
+    return portStep((signal) => traceOperation(
+      `workshop.maintenance.${operation}`,
+      () => runPromise(branch, { signal }),
+    )).pipe(Effect.tapError((error) => Effect.sync(() => bindings.reportFailure(error, {
+      boundary: 'scheduled',
+      subsystem,
+      operation,
+      retryable: true,
+    }))));
+  }
+
+  /** The branch's outcome as Promise.allSettled reports it; the branch's failure never fails it. */
+  function settle<Result>(branch: Effect.Effect<Result, unknown>): Effect.Effect<PromiseSettledResult<Result>> {
+    return branch.pipe(
+      Effect.map((value): PromiseSettledResult<Result> => ({ status: 'fulfilled', value })),
+      Effect.catch((reason) => Effect.succeed<PromiseSettledResult<Result>>({ status: 'rejected', reason })),
+    );
   }
 
   /** The oldest overdue item a lane reports: its ID and original handoff time. */
@@ -78,41 +87,35 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
     transaction: WorkshopDatabaseTransaction,
     environment: DeployedWorkshopEnvironment,
     now: Date,
-  ) => Promise<OverdueCleanupSubject | null>;
+  ) => Effect.Effect<OverdueCleanupSubject | null, unknown>;
 
   /** Each Outbox lane's domain evidence that committed cleanup is overdue. */
   const OVERDUE_READERS: Readonly<Record<WorkshopCleanupOutboxTopic, OldestOverdueReader>> = Object.freeze({
-    asset_expiry: async (transaction, environment, now) => {
-      const item = await readOldestOverdueUploadCleanupIssue(transaction, environment, now);
-      return item && { id: item.uploadIntentId, plannedAt: item.plannedAt };
-    },
-    asset_gc: async (transaction, environment, now) => {
-      const item = await readOldestOverduePrivateObjectCleanupIssue(transaction, environment, now);
-      return item && {
-        id: item.privateObjectId, plannedAt: item.plannedAt,
-      };
-    },
-    publication_cleanup: async (transaction, environment, now) => {
-      const item = await readOldestOverduePublicationCleanupIssue(
+    asset_expiry: (transaction, environment, now) => Effect.map(
+      readOldestOverdueUploadCleanupIssue(transaction, environment, now),
+      (item) => item && { id: item.uploadIntentId, plannedAt: item.plannedAt },
+    ),
+    asset_gc: (transaction, environment, now) => Effect.map(
+      readOldestOverduePrivateObjectCleanupIssue(transaction, environment, now),
+      (item) => item && { id: item.privateObjectId, plannedAt: item.plannedAt },
+    ),
+    publication_cleanup: (transaction, environment, now) => Effect.map(
+      readOldestOverduePublicationCleanupIssue(
         bindings.decodePublicationFailure,
         transaction,
         environment,
         now,
-      );
-      return item && {
-        id: item.cleanupBatchId, plannedAt: item.plannedAt,
-      };
-    },
-    script_review_report_cleanup: async (transaction, _environment, now) => {
-      const item = await readOldestOverdueScriptReviewReportCleanupIssue(
+      ),
+      (item) => item && { id: item.cleanupBatchId, plannedAt: item.plannedAt },
+    ),
+    script_review_report_cleanup: (transaction, _environment, now) => Effect.map(
+      readOldestOverdueScriptReviewReportCleanupIssue(
         bindings.scriptReviewReportReaders,
         transaction,
         now,
-      );
-      return item && {
-        id: item.packageRecordId, plannedAt: item.plannedAt,
-      };
-    },
+      ),
+      (item) => item && { id: item.packageRecordId, plannedAt: item.plannedAt },
+    ),
   });
 
   function overdueCounters(
@@ -132,14 +135,15 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
     environment: Readonly<{ DAOYUAN_ENVIRONMENT: DeployedWorkshopEnvironment }>,
     now: Date,
     budget: AbortSignal,
-  ): Promise<WorkshopCleanupOutboxReconciliationResult> {
+  ): Effect.Effect<WorkshopCleanupOutboxReconciliationResult, unknown> {
     const subsystem = WORKSHOP_CLEANUP_TOPIC_OWNERS[topic];
-    return runBranch(subsystem, `reconcile_${topic}_outbox`, async () => {
-      const reconciliation = await bindings.reconcileOutbox(topic, environment, now, budget);
+    return runBranch(subsystem, `reconcile_${topic}_outbox`, Effect.gen(function* () {
+      const reconciliation = yield* portStep(() => bindings.reconcileOutbox(topic, environment, now, budget));
       // The next pass reads the lane's overdue evidence.
       if (budget.aborted) return reconciliation;
-      const oldestOverdue = await bindings.withDatabase(
-        database => database.transaction(transaction => OVERDUE_READERS[topic](
+      const oldestOverdue = yield* onDatabase(
+        bindings.withDatabase,
+        (database) => inTransaction(database, (transaction) => OVERDUE_READERS[topic](
           transaction,
           environment.DAOYUAN_ENVIRONMENT,
           now,
@@ -162,7 +166,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
         });
       }
       return reconciliation;
-    });
+    }));
   }
 
   /**
@@ -171,34 +175,36 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
    * Queue for committed-request reconciliation and descriptor renewal. No lane
    * starts a handoff or read after `budget` aborts; the next pass takes the rest.
    */
-  async function runWorkshopScheduledMaintenance(
+  function runWorkshopScheduledMaintenance(
     scheduledAt: number,
     runtimeEnvironment: WorkshopRuntimeEnvironment,
     dependencies: WorkshopScheduledMaintenanceDependencies,
     budget: AbortSignal,
   ): Promise<WorkshopScheduledMaintenanceResult> {
-    const deployedEnvironment = requireDeployedEnvironment(runtimeEnvironment);
-    const environment = Object.freeze({
-      DAOYUAN_ENVIRONMENT: deployedEnvironment,
-    });
-    const now = new Date(Math.max(Date.now(), scheduledAt));
+    return runPromise(Effect.gen(function* () {
+      const deployedEnvironment = requireDeployedEnvironment(runtimeEnvironment);
+      const environment = Object.freeze({
+        DAOYUAN_ENVIRONMENT: deployedEnvironment,
+      });
+      const now = new Date(Math.max(Date.now(), scheduledAt));
 
-    const [settled, [registryResult]] = await Promise.all([
-      Promise.allSettled(
-        WORKSHOP_CLEANUP_OUTBOX_TOPICS.map((topic) => reconcileCleanupLane(topic, environment, now, budget)),
-      ),
-      Promise.allSettled([
-        runBranch('registry', 'reconcile_registry_metadata_queue', () => (
+      const [settled, registryResult] = yield* Effect.all([
+        Effect.forEach(
+          WORKSHOP_CLEANUP_OUTBOX_TOPICS,
+          (topic) => settle(reconcileCleanupLane(topic, environment, now, budget)),
+          { concurrency: 'unbounded' },
+        ),
+        settle(runBranch('registry', 'reconcile_registry_metadata_queue', portStep(() => (
           dependencies.sendRegistryReconciliation()
-        )),
-      ]),
-    ]);
-    return Object.freeze({
-      cleanup: Object.freeze(Object.fromEntries(
-        WORKSHOP_CLEANUP_OUTBOX_TOPICS.map((topic, index) => [topic, settled[index]!]),
-      ) as Record<WorkshopCleanupOutboxTopic, PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>>),
-      registry: registryResult!,
-    });
+        )))),
+      ], { concurrency: 'unbounded' });
+      return Object.freeze({
+        cleanup: Object.freeze(Object.fromEntries(
+          WORKSHOP_CLEANUP_OUTBOX_TOPICS.map((topic, index) => [topic, settled[index]!]),
+        ) as Record<WorkshopCleanupOutboxTopic, PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>>),
+        registry: registryResult,
+      });
+    }));
   }
 
   return runWorkshopScheduledMaintenance;

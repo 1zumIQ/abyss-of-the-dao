@@ -96,9 +96,16 @@ export type WorkshopExistingProfileCallback<Transaction, Result> = (
   transaction: Transaction,
 ) => Promise<Result>;
 
+/**
+ * A read-only query composition on the identity transaction. `signal` aborts
+ * when the caller is cancelled; the transaction is released only after the
+ * callback settles, so a callback that stops on `signal` issues no query after
+ * the cancellation.
+ */
 export type WorkshopReadOnlyProfileCallback<Transaction, Result> = (
   actor: WorkshopActor,
   transaction: Transaction,
+  signal: AbortSignal,
 ) => Promise<Result>;
 
 export type WorkshopExistingProfileOutcome<Result> = Readonly<{
@@ -124,6 +131,7 @@ export type WorkshopReadOnlyProfilePersistence<Transaction> = Readonly<{
    */
   findProfile: (
     lookup: WorkshopProfileLookup,
+    signal?: AbortSignal,
   ) => Promise<WorkshopReadOnlyProfileResolution | null>;
   /**
    * Resolves the current actor and runs a read-only query composition in one
@@ -132,6 +140,7 @@ export type WorkshopReadOnlyProfilePersistence<Transaction> = Readonly<{
   withReadOnlyProfile: <Result>(
     lookup: WorkshopProfileLookup,
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
+    signal?: AbortSignal,
   ) => Promise<WorkshopReadOnlyProfileOutcome<Result> | null>;
 }>;
 

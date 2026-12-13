@@ -23,7 +23,9 @@ import {
   type ReactNode,
 } from 'react';
 
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   WORKSHOP_ADMIN_SEARCH_MAX_CHARS,
   workshopAdminSearchSchemaV1,
@@ -426,7 +428,10 @@ export function AdministrationRowMenuCopy({
       <DropdownMenuItem
         onSelect={(event) => {
           event.preventDefault();
-          void writeClipboardText(value, { operation }).then((result) => setCopied(result.ok));
+          void runPromise(Effect.map(
+            awaitPort(writeClipboardText(value, { operation })),
+            (result) => setCopied(result.ok),
+          ));
         }}
       >
         <Copy aria-hidden="true" />{label}
