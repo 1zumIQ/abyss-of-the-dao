@@ -184,6 +184,39 @@ describe('bounded provider output reads', () => {
   });
 });
 
+describe('interrupted provider output reads', () => {
+  it('cancels the unread source before releasing it', async () => {
+    let markPulled = () => {};
+    let markCancelled = () => {};
+    const pulled = new Promise<void>((resolve) => { markPulled = resolve; });
+    const cancelled = new Promise<void>((resolve) => { markCancelled = resolve; });
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        if (pulls === 1) {
+          controller.enqueue(new Uint8Array([1, 2]));
+          return;
+        }
+        markPulled();
+        return new Promise<void>(() => undefined);
+      },
+      cancel() {
+        markCancelled();
+      },
+    }, { highWaterMark: 0 });
+    const abort = new AbortController();
+
+    const read = runPromise(boundedBytes(stream, 1024), { signal: abort.signal });
+    await pulled;
+    abort.abort(new Error('upload stopped'));
+
+    await expect(read).rejects.toThrow();
+    await cancelled;
+    expect(stream.locked).toBe(false);
+  });
+});
+
 describe('Cloudflare Images failure classification', () => {
   const documented = new Map<number, readonly [string | null, string]>([
     [9412, ['invalid_image', 'provider_invalid_input']],

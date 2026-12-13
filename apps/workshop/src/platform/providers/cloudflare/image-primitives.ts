@@ -1,8 +1,10 @@
 import 'server-only';
 
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
 
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { View } from 'image-size/types/view';
@@ -224,7 +226,10 @@ export function requireByteLimit(
   return bytes;
 }
 
-/** Reads a stream to its end, cancelling it once it passes `maximumSize`. */
+/**
+ * Reads a stream to its end, cancelling it once it passes `maximumSize`, or
+ * when the read is interrupted so the provider stops buffering an unread body.
+ */
 export function boundedBytes(
   stream: ReadableStream<Uint8Array>,
   maximumSize: number,
@@ -253,7 +258,17 @@ export function boundedBytes(
       }
       return result;
     }),
-    (reader) => Effect.sync(() => { reader.releaseLock(); }),
+    (reader, exit) => Effect.sync(() => {
+      if (Exit.hasInterrupts(exit)) {
+        // The cancel starts before the lock is released, so the provider stops
+        // buffering a body nobody will read.
+        fork(portStep(() => reader.cancel()).pipe(
+          // Provider cleanup for an interrupted read; a stalled or failed cancel must not hold the interruption open.
+          Effect.ignore,
+        ));
+      }
+      reader.releaseLock();
+    }),
   );
 }
 
