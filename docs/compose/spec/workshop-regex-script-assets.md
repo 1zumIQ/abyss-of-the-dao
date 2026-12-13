@@ -165,10 +165,12 @@ One resource is bounded by `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (6,291,475 bytes):
 the authoring entry budget `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` (6 MiB of canonical
 `{ type, content }`) plus the exact 19 bytes the canonical resource adds with
 its `"contentVersion":N` member at the widest frozen version. An entry is within
-the authoring budget exactly when its resource is within this bound, so upload,
-backfill and the database object and upload-intent CHECKs admit the same
-entries authoring admitted inline. Both values live in
-`@daoyuan/domain/entry-content/resource`; the database freezes the literal.
+the authoring budget exactly when its resource is within this bound. Upload
+admission and canonical preparation use the values in
+`@daoyuan/domain/entry-content/resource`. PostgreSQL keeps both lengths
+positive and exact and binds the reservation to the declared length. Assets
+checks the new charge against the locked balance when canonicalization
+changes the size.
 
 ## 3. References, snapshots and new versions
 

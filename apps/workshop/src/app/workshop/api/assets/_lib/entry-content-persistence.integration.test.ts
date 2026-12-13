@@ -21,7 +21,11 @@ import {
 } from '@daoyuan/editor/authoring/server/section-mutations';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { prepareWorkshopEntryContentResource } from '@daoyuan/editor/domain/entry-content-resource';
-import { isAuthenticWorkshopImageError, WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS } from '@daoyuan/domain/assets';
+import {
+  isAuthenticWorkshopImageError,
+  WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
+  WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
+} from '@daoyuan/domain/assets';
 import { WORKSHOP_ENTRY_CONTENT_UPLOAD_DEADLINE_MS as UPLOAD_LIFETIME_MS } from '@daoyuan/domain/assets/entry-content';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -220,6 +224,46 @@ async function errorCode(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('Regex/script entry-content resources on the asset lifecycle', () => {
+  it('admits only one of two reservations competing for the last private bytes', async () => {
+    const test = createTestOperations({ scriptAuthoringEnabled: true });
+    const available = 512;
+    const stored = WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES - available;
+    await testDatabase.database.query(`
+      update workshop_profile_usage set unpublished_private_blob_bytes = $2 where profile_id = $1
+    `, [profileId, stored]);
+    const attempts = await Promise.allSettled((['regex', 'script'] as const).map(resourceKind => (
+      test.operations.beginUpload(test.request(), {
+        schemaVersion: 1,
+        data: { draftId, clientRequestId: uuidV7(), resourceKind, declaredByteLength: available },
+      })
+    )));
+    expect(attempts.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(attempts.find(result => result.status === 'rejected')).toMatchObject({
+      reason: { code: 'PRIVATE_BLOB_QUOTA_EXCEEDED' },
+    });
+    expect(await usage()).toEqual({
+      unpublished_private_blob_bytes: stored,
+      private_blob_reserved_bytes: available,
+    });
+    expect(test.deferredCleanups).toHaveLength(1);
+  });
+
+  it('releases the reservation if canonical content outgrows the remaining allowance', async () => {
+    const test = createTestOperations();
+    const bytes = nativeRegex('a+');
+    const stored = WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES - bytes.byteLength;
+    await testDatabase.database.query(`
+      update workshop_profile_usage set unpublished_private_blob_bytes = $2 where profile_id = $1
+    `, [profileId, stored]);
+    await expect(errorCode(test.upload(bytes))).resolves.toBe('PRIVATE_BLOB_QUOTA_EXCEEDED');
+    expect(await usage()).toEqual({
+      unpublished_private_blob_bytes: stored,
+      private_blob_reserved_bytes: 0,
+    });
+    expect(await objects()).toHaveLength(0);
+    expect(test.puts).toHaveLength(0);
+  });
+
   it('stores fresh content once and reuses an equal object without another write or charge', async () => {
     const test = createTestOperations();
     const first = await test.upload(nativeRegex('a+'));

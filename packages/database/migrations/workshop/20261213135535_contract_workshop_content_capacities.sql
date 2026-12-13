@@ -6,13 +6,11 @@ ALTER TABLE "workshop_blob_cleanup_batches" DROP CONSTRAINT "workshop_blob_clean
 ALTER TABLE "workshop_blob_cleanup_items" DROP CONSTRAINT "workshop_blob_cleanup_items_source_identity";--> statement-breakpoint
 ALTER TABLE "workshop_release_publication_objects" DROP CONSTRAINT "workshop_release_publication_objects_inventory";--> statement-breakpoint
 ALTER TABLE "workshop_release_publications" DROP CONSTRAINT "workshop_release_publications_object_plan_shape";--> statement-breakpoint
-ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_kind_declared_shape" CHECK ((("workshop_image_upload_intents"."resource_kind" = 'image'
-        and "workshop_image_upload_intents"."declared_byte_length" between 1
-          and 10485760
+ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_kind_declared_shape" CHECK ("workshop_image_upload_intents"."declared_byte_length" between 1 and 9007199254740991
+      and "workshop_image_upload_intents"."reserved_bytes" between 0 and 9007199254740991
+      and (("workshop_image_upload_intents"."resource_kind" = 'image'
         and "workshop_image_upload_intents"."declared_media_type" in ('image/jpeg', 'image/png', 'image/webp'))
       or ("workshop_image_upload_intents"."resource_kind" in ('regex_entry', 'script_entry')
-        and "workshop_image_upload_intents"."declared_byte_length" between 1
-          and 6291475
         and "workshop_image_upload_intents"."declared_media_type"
           = 'application/json')) is true);--> statement-breakpoint
 ALTER TABLE "workshop_private_image_objects" ADD CONSTRAINT "workshop_private_images_kind_facets" CHECK ((("workshop_private_image_objects"."resource_kind" = 'image'
@@ -34,18 +32,17 @@ ALTER TABLE "workshop_private_image_objects" ADD CONSTRAINT "workshop_private_im
         and "workshop_private_image_objects"."width" is null
         and "workshop_private_image_objects"."height" is null
         and "workshop_private_image_objects"."blur_data_url" is null
-        and "workshop_private_image_objects"."byte_length" between 1
-          and 6291475
+        and "workshop_private_image_objects"."byte_length" between 1 and 9007199254740991
         and "workshop_private_image_objects"."entry_content_version" >= 1)) is true);--> statement-breakpoint
-ALTER TABLE "workshop_profile_usage" ADD CONSTRAINT "workshop_profile_usage_unpublished_content_bytes_range" CHECK ("workshop_profile_usage"."unpublished_content_bytes" between 0 and 16777216);--> statement-breakpoint
+ALTER TABLE "workshop_profile_usage" ADD CONSTRAINT "workshop_profile_usage_unpublished_content_bytes_range" CHECK ("workshop_profile_usage"."unpublished_content_bytes" between 0 and 9007199254740991);--> statement-breakpoint
 ALTER TABLE "workshop_profile_usage" ADD CONSTRAINT "workshop_profile_usage_private_blob_total_range" CHECK ("workshop_profile_usage"."unpublished_private_blob_bytes" >= 0
       and "workshop_profile_usage"."private_blob_reserved_bytes" >= 0
-      and "workshop_profile_usage"."unpublished_private_blob_bytes" + "workshop_profile_usage"."private_blob_reserved_bytes"
-        <= 2147483648);--> statement-breakpoint
+      and "workshop_profile_usage"."unpublished_private_blob_bytes"::numeric + "workshop_profile_usage"."private_blob_reserved_bytes"
+        <= 9007199254740991);--> statement-breakpoint
 ALTER TABLE "workshop_blob_cleanup_batches" ADD CONSTRAINT "workshop_blob_cleanup_batches_counts" CHECK ("workshop_blob_cleanup_batches"."source_publication_count" > 0
-      and "workshop_blob_cleanup_batches"."item_count" between 0 and 1026
+      and "workshop_blob_cleanup_batches"."item_count" >= 0
       and "workshop_blob_cleanup_batches"."deleted_item_count" between 0 and "workshop_blob_cleanup_batches"."item_count");--> statement-breakpoint
-ALTER TABLE "workshop_blob_cleanup_items" ADD CONSTRAINT "workshop_blob_cleanup_items_source_identity" CHECK (("workshop_blob_cleanup_items"."ordinal" between 0 and 1024
+ALTER TABLE "workshop_blob_cleanup_items" ADD CONSTRAINT "workshop_blob_cleanup_items_source_identity" CHECK (("workshop_blob_cleanup_items"."ordinal" >= 0
       and "workshop_blob_cleanup_items"."byte_length" between 1 and 9007199254740991
       and ("workshop_blob_cleanup_items"."kind" = 'asset'
         and "workshop_blob_cleanup_items"."asset_id" is not null
@@ -93,11 +90,11 @@ ALTER TABLE "workshop_blob_cleanup_items" ADD CONSTRAINT "workshop_blob_cleanup_
           end)
       )
       and ("workshop_blob_cleanup_items"."source_object_status" = 'planned' or "workshop_blob_cleanup_items"."url" is not null)) is true);--> statement-breakpoint
-ALTER TABLE "workshop_release_publication_objects" ADD CONSTRAINT "workshop_release_publication_objects_inventory" CHECK ("workshop_release_publication_objects"."ordinal" between 0 and 1024);--> statement-breakpoint
+ALTER TABLE "workshop_release_publication_objects" ADD CONSTRAINT "workshop_release_publication_objects_inventory" CHECK ("workshop_release_publication_objects"."ordinal" >= 0);--> statement-breakpoint
 ALTER TABLE "workshop_release_publications" ADD CONSTRAINT "workshop_release_publications_object_plan_shape" CHECK (("workshop_release_publications"."object_plan_count" is null) = ("workshop_release_publications"."object_plan_hash" is null)
       and ("workshop_release_publications"."object_plan_count" is null) = ("workshop_release_publications"."object_plan_sealed_at" is null)
       and ("workshop_release_publications"."object_plan_count" is null
-        or "workshop_release_publications"."object_plan_count" between 1 and 1025)
+        or "workshop_release_publications"."object_plan_count" > 0)
       and ("workshop_release_publications"."object_plan_sealed_at" is null
         or "workshop_release_publications"."object_plan_sealed_at" >= "workshop_release_publications"."created_at")
       and ("workshop_release_publications"."status" <> 'succeeded'

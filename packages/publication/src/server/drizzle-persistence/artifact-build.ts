@@ -233,7 +233,7 @@ export const sealBuild = Effect.fn('publication.seal-build')(function* (
   if (
     existingRows.length !== 0
     || existingBuildRow
-    || record.objects.length === 0
+    || record.objects.some((object, index) => object.ordinal !== index)
     || !artifact
     || record.objects.filter(({ object }) => object.kind === 'artifact').length !== 1
     || candidateBuild.releasePublicationId !== record.fence.releasePublicationId

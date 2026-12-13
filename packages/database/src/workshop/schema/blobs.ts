@@ -29,16 +29,16 @@ import {
   workshopPackages,
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
-import { jsSafeNonnegativeIntegerCheck, storedEntryResourceKindCheck } from './shared';
+import {
+  jsSafeNonnegativeIntegerCheck,
+  jsSafePositiveIntegerCheck,
+  storedEntryResourceKindCheck,
+} from './shared';
 
-// These are PostgreSQL invariants and intentionally stay local to the schema
-// boundary. The generated migration freezes the same V1 literals permanently.
-const WORKSHOP_IMAGE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+// Stored WebP metadata and outstanding reservations depend on this profile.
+// The transition guard also uses its output allowance for older intents.
 const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE = 4_096;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
-// The domain resource bound: the 6 MiB authoring entry budget plus the exact
-// 19-byte `,"contentVersion":N` tag a canonical resource adds to its entry.
-const WORKSHOP_ENTRY_CONTENT_MAX_BYTES = 6 * 1024 * 1024 + 19;
 const WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE = 'application/json';
 const WORKSHOP_ENTRY_CONTENT_PROFILE = 'entry-content-canonical-json-v1';
 export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents', {
@@ -89,13 +89,12 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   ),
   check(
     'workshop_upload_intents_kind_declared_shape',
-    sql`((${table.resourceKind} = 'image'
-        and ${table.declaredByteLength} between 1
-          and ${sql.raw(String(WORKSHOP_IMAGE_UPLOAD_MAX_BYTES))}
+    // Older image intents reserve both the source and the normalized output.
+    sql`${jsSafePositiveIntegerCheck(table.declaredByteLength)}
+      and ${jsSafeNonnegativeIntegerCheck(table.reservedBytes)}
+      and ((${table.resourceKind} = 'image'
         and ${table.declaredMediaType} in ('image/jpeg', 'image/png', 'image/webp'))
       or (${storedEntryResourceKindCheck(table.resourceKind)}
-        and ${table.declaredByteLength} between 1
-          and ${sql.raw(String(WORKSHOP_ENTRY_CONTENT_MAX_BYTES))}
         and ${table.declaredMediaType}
           = ${sql.raw(`'${WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE}'`)})) is true`,
   ),
@@ -300,8 +299,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
         and ${table.width} is null
         and ${table.height} is null
         and ${table.blurDataUrl} is null
-        and ${table.byteLength} between 1
-          and ${sql.raw(String(WORKSHOP_ENTRY_CONTENT_MAX_BYTES))}
+        and ${jsSafePositiveIntegerCheck(table.byteLength)}
         and ${table.entryContentVersion} >= 1)) is true`,
   ),
   check(

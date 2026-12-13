@@ -29,6 +29,18 @@ transition and immutability guards, counters and usage that many writers
 maintain, and exact JavaScript-number boundaries. A codec cannot replace those
 guarantees. SQL does not repeat a cross-table, quota or finalization check that
 the owning TypeScript transaction already makes under its locks and CAS fences.
+
+Apply that distinction to each predicate of a compound `CHECK`. A stored byte
+count must be exact and nonnegative. A resource must have a positive length
+and the fields required by its kind. A publisher's current allowance belongs
+in the transaction that admits a new allocation. Lock the owner's usage row
+before computing the change, include outstanding reservations, and commit the
+allocation and its accounting together. A replay must leave the charge
+unchanged. Changing an admission limit alone requires no SQL migration.
+Check durable readers, in-flight reservations and execution budgets before
+changing a limit. A lower limit must still allow historical evidence to be
+read and cleanup to finish. See [Workshop content capacities](../compose/spec/workshop-content-capacities.md#release-images-and-private-storage).
+
 Private-image references key their object foreign keys by object
 identity alone: insert guards already bind the package, and package deletion
 detaches objects by nulling their package, which a package-bound key rejected.
