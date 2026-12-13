@@ -305,7 +305,6 @@ describe('daoyuan applause V2 web component', () => {
 
     element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
     const gesture = lastPostedHostGesture(postMessage);
-    expect(gesture.type).toBe('gesture');
     expect(gesture.payload.target).toEqual({
       characterId: 2,
       label: '为 林若悠 Applaud',

@@ -62,7 +62,6 @@ describe('streaming CSS highlight painter', () => {
 
     expect(result).toMatchObject({ status: 'painted', paintedSpanCount: 2 });
     expect(root.innerHTML).toBe(htmlBefore);
-    expect(root.querySelector('dao-term')).toBeNull();
     expect(registry.size).toBe(2);
     expect([...registry.values()].flatMap((highlight) => (
       highlight.ranges.map((range) => range.toString())

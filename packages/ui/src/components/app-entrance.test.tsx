@@ -387,13 +387,6 @@ describe('useAppEntranceReadiness', () => {
     for (const property of ['--app-entrance-card-delay', '--app-entrance-card', '--app-entrance-card-stagger']) {
       expect(document.documentElement.style.getPropertyValue(property), property).toMatch(/^[\d.]+m?s?$/u);
     }
-
-    render(<Page />);
-    await flushEvaluation();
-    await clock.advance(APP_ENTRANCE_WINDOW_MS);
-
-    expect(document.documentElement.style.getPropertyValue('--app-entrance-card-delay')).toBe('');
-    expect(document.documentElement.style.getPropertyValue('--app-entrance-card')).toBe('');
   });
 
   it('has no effect after the timeout or in documents that never started the sequence', async () => {

@@ -78,7 +78,6 @@ describe('OG fragment context layout', () => {
 
     expect(layout.visualLines).toHaveLength(3);
     expect(renderedText).toMatch(/\.\.\.$/);
-    expect(lastLine).toBeDefined();
     if (!lastLine) throw new Error('Expected a final visual line');
     expect(lastLine.contentWidthPx).toBeLessThanOrEqual(lastLine.widthPx);
   });

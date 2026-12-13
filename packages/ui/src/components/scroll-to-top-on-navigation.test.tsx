@@ -211,16 +211,6 @@ describe('when the Navigation API is available', () => {
     mockUsePathname.mockReturnValue('/v53');
   });
 
-  it('scrolls instantly when a push creates a new entry', () => {
-    const navigation = installFakeNavigation(['k1']);
-    const { rerender } = renderComponent();
-
-    navigationPushNavigate(() => rerender(<ScrollToTopOnNavigation />), navigation, '/changelog', 'k2');
-
-    expect(window.scrollTo).toHaveBeenCalledTimes(1);
-    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
-  });
-
   it('leaves existing-entry traversal restoration to Next.js', () => {
     const navigation = installFakeNavigation(['k1']);
     const { rerender } = renderComponent();

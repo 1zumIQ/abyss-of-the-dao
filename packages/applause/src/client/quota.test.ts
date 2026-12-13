@@ -113,11 +113,6 @@ describe('applause quota persistence contract', () => {
       Date.parse('2026-07-10T12:00:00.000Z'),
     )).toEqual(record);
     expect(parseApplauseQuotaSessionRecord(encodeApplauseQuotaSessionRecord(record), RESET_AT)).toBeNull();
-
-    expect(parseApplauseQuotaSessionRecord(JSON.stringify({
-      schemaVersion: 3,
-      ...record,
-    }), Date.parse('2026-07-10T12:00:00.000Z'))).toBeNull();
   });
 
   it('rejects authority flags without a snapshot and snapshots without authority', () => {

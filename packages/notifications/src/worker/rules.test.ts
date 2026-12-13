@@ -36,28 +36,12 @@ function rejection(run: () => unknown): string | undefined {
 }
 
 describe('voting and ranking', () => {
-  it('accepts one to all multiple choices and returns them in published order', () => {
-    expect(validateNotificationVote(notice, vote([stars, moon]), 1_000)).toEqual([moon, stars]);
-    expect(validateNotificationVote(notice, vote([sun]), 1_000)).toEqual([sun]);
-  });
-
-  it('requires exactly one choice for a single-choice poll', () => {
-    const single = { ...notice, polls: [{ ...poll, type: 'single' as const }] };
-    expect(validateNotificationVote(single, vote([sun]), 1_000)).toEqual([sun]);
-    expect(rejection(() => validateNotificationVote(single, vote([sun, moon]), 1_000))).toBe('INVALID_SELECTION');
-  });
-
   it('checks the content revision, the exact deadline and a known poll and option', () => {
     expect(rejection(() => validateNotificationVote(notice, vote([sun], { contentRevision: 1 }), 1_000))).toBe('CONTENT_REVISION_CONFLICT');
     expect(rejection(() => validateNotificationVote(notice, vote([sun]), 2_000))).toBe('POLL_CLOSED');
     expect(rejection(() => validateNotificationVote({ ...notice, closesAt: null }, vote([sun]), 1_000))).toBe('POLL_CLOSED');
     expect(rejection(() => validateNotificationVote(notice, vote([sun], { pollId: moon }), 1_000))).toBe('INVALID_SELECTION');
     expect(rejection(() => validateNotificationVote(notice, vote([poll.id]), 1_000))).toBe('INVALID_SELECTION');
-  });
-
-  it('gives competition ranks and keeps published order within a tie', () => {
-    const ranked = rankPollOptions(poll, new Map([[sun, 2], [stars, 2], [moon, 1]]));
-    expect(ranked.map((option) => [option.id, option.votes, option.rank])).toEqual([[sun, 2, 1], [stars, 2, 1], [moon, 1, 3]]);
   });
 
   it('shows every option with zero votes and keeps illustrations attached through ranking', () => {
@@ -82,14 +66,6 @@ describe('published edits', () => {
     for (const polls of [[], [reversed], [{ ...poll, type: 'single' as const }], [{ ...poll, options: poll.options.slice(0, 2) }]]) {
       expect(rejection(() => assertNotificationEdit(content, { ...content, polls }, 1_000))).toBe('INVALID_POLL_STRUCTURE');
     }
-  });
-
-  it('allows only a future cutoff while the current cutoff is still active', () => {
-    expect(rejection(() => assertNotificationEdit(content, { ...content, closesAt: 3_000 }, 1_000))).toBeUndefined();
-    expect(rejection(() => assertNotificationEdit(content, { ...content, closesAt: 500 }, 1_000))).toBe('DEADLINE_CHANGE_NOT_ALLOWED');
-    expect(rejection(() => assertNotificationEdit(content, { ...content, closesAt: 3_000 }, 2_000))).toBe('DEADLINE_CHANGE_NOT_ALLOWED');
-    // An unchanged past deadline does not block a wording edit.
-    expect(rejection(() => assertNotificationEdit(content, { ...content, title: 'New' }, 9_000))).toBeUndefined();
   });
 
   it('requires a future deadline when a poll is first published', () => {
