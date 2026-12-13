@@ -1,8 +1,0 @@
-{
-  "daoyuan-effect/no-promise-plumbing": {
-    "src/opening/build/index.ts": 1
-  },
-  "daoyuan-effect/no-try-await": {
-    "src/manifests/loader.ts": 1
-  }
-}
