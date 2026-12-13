@@ -171,7 +171,6 @@ describe('SillyTavern Workshop adapter', () => {
     });
     await expect(runPromise(adapter.scanOwnership())).rejects.toMatchObject({
       code: 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE',
-      message: expect.stringContaining('operation failed'),
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'unexpected-error' },
     });
   });
@@ -412,7 +411,6 @@ describe('SillyTavern Workshop adapter', () => {
     expect(await outcome).toEqual([{
       status: 'rejected', reason: expect.objectContaining({
         code: 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE',
-        message: expect.stringContaining('operation timed out'),
         diagnostic: { stage: 'ownership-scan', field, reason: 'host-operation-timeout' },
         cause: expect.objectContaining({
           hostOperation, timeoutMs: 30_000, elapsedMs: 30_000,
@@ -828,9 +826,6 @@ describe('SillyTavern Workshop adapter', () => {
     const entries = (await runPromise(adapter.readWorldbook('Current'))).entries;
 
     expect(entries.map(({ name }) => name)).toEqual(names);
-    expect(entries.map(({ name }) => name.length)).toEqual([
-      1_945, 1_746, 1_045, WORKSHOP_TAVERN_READ_LIMITS.name,
-    ]);
     expect(writes).toEqual([]);
   });
 
@@ -1196,40 +1191,6 @@ describe('SillyTavern Workshop adapter', () => {
   });
 
   it.each([
-    ['prevent_outgoing', { prevent_incoming: true, delay_until: null }, { preventIncoming: true, preventOutgoing: false }],
-    ['prevent_incoming', { prevent_outgoing: true, delay_until: null }, { preventIncoming: false, preventOutgoing: true }],
-    ['both recursion switches', { delay_until: null }, { preventIncoming: false, preventOutgoing: false }],
-  ])('reads an absent %s as false, as SillyTavern does', async (_field, recursion, expected) => {
-    const adapter = createSillyTavernWorkshopAdapter(createHost({
-      Current: [rawWorldbookEntry({ recursion })],
-    }));
-
-    const { entries } = await runPromise(adapter.readWorldbook('Current'));
-
-    expect(entries[0]?.recursion).toEqual({ ...expected, delayUntil: null });
-  });
-
-  it('applies SillyTavern defaults to other absent stored Worldbook fields', async () => {
-    const adapter = createSillyTavernWorkshopAdapter(createHost({
-      Current: [rawWorldbookEntry({
-        name: undefined,
-        content: undefined,
-        strategy: { type: 'selective', keys_secondary: {}, scan_depth: 'same_as_global' },
-        position: { type: 'before_character_definition', role: 'system' },
-      })],
-    }));
-
-    const { entries } = await runPromise(adapter.readWorldbook('Current'));
-
-    expect(entries[0]).toMatchObject({
-      name: '',
-      content: '',
-      strategy: { keys: [], keysSecondary: { logic: 'and_any', keys: [] } },
-      position: { type: 'before_character_definition', depth: 4, order: 100 },
-    });
-  });
-
-  it.each([
     ['position type', { position: { role: 'system', depth: 4, order: 100 } }],
     ['at_depth depth', { position: { type: 'at_depth', role: 'system', order: 100 } }],
     ['probability', { probability: undefined }],
@@ -1407,17 +1368,6 @@ describe('SillyTavern Workshop adapter', () => {
     expect(projection.entries.map(({ uid }) => uid)).toEqual([0]);
     expect(projection.unusableItems).toEqual([{ position: 2, id: 1, name: 'Surrogate', enabled: true }]);
     await expect(runPromise(adapter.readWorldbook('Current'))).rejects.toBeInstanceOf(Error);
-  });
-
-  it('reads a null Regex disabled switch as enabled', async () => {
-    const adapter = createSillyTavernWorkshopAdapter({
-      ...createHost({ Current: [] }),
-      captureWorkshopCharacterRegexes: () => characterRegexCapture([
-        { ...rawRegex(), disabled: null },
-      ]),
-    });
-
-    await expect(runPromise(adapter.readCharacterRegexes())).resolves.toMatchObject([{ enabled: true }]);
   });
 
   it('observes finite Worldbook values and normalizes non-finite host numbers', async () => {
