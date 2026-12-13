@@ -32,8 +32,17 @@ runs:
     # pnpm/setup provisions the pinned Node through this same store.
     # Restore it first so the runtime can be reused on a fresh Jog VM.
     - name: Restore the pnpm store
-      if: inputs.plan-only != 'true'
+      if: inputs.plan-only != 'true' && !github.event.inputs.candidate_pr
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: /home/runner/pnpm-store
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+
+    # A dispatch runs on dev-cf. Never save candidate dependencies in its cache.
+    - name: Restore the pnpm store for a PR candidate
+      if: inputs.plan-only != 'true' && github.event.inputs.candidate_pr
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: /home/runner/pnpm-store
         key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -63,7 +72,7 @@ runs:
 
     # Save before any inline checks add the rest of the workspace.
     - name: Save the planner store
-      if: inputs.plan-only == 'true' && steps.planner.outputs.cache-hit != 'true'
+      if: inputs.plan-only == 'true' && steps.planner.outputs.cache-hit != 'true' && !github.event.inputs.candidate_pr
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: /home/runner/pnpm-store
