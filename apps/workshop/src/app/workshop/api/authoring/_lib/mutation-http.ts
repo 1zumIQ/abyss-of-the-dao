@@ -1,6 +1,8 @@
 import 'server-only';
 
 import type { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { workshopAuthoringHttpError } from './http';
 import { rejectWorkshopBrowserMutation } from '../../_lib/browser-mutation';
@@ -29,7 +31,7 @@ export function assembleAuthoringCommand<Command>(
   });
 }
 
-export async function readAuthoringCommand<Command>(
+export function readAuthoringCommand<Command>(
   request: Request,
   method: string,
   schema: z.ZodType<Command>,
@@ -40,21 +42,23 @@ export async function readAuthoringCommand<Command>(
   | Readonly<{ ok: true; command: Command }>
   | Readonly<{ ok: false; response: Response }>
 > {
-  if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-    return { ok: false, response: workshopAuthoringHttpError('NOT_FOUND', 404) };
-  }
+  return runPromise(Effect.gen(function* () {
+    if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return { ok: false, response: workshopAuthoringHttpError('NOT_FOUND', 404) };
+    }
 
-  const rejected = rejectWorkshopBrowserMutation(
-    request, environment, 'authoring', operation,
-    workshopAuthoringHttpError,
-  );
-  if (rejected) return { ok: false, response: rejected };
-  if (request.method !== method || !hasNoQueryParameters(request)) {
-    return { ok: false, response: workshopAuthoringHttpError('INVALID_REQUEST', 400) };
-  }
+    const rejected = rejectWorkshopBrowserMutation(
+      request, environment, 'authoring', operation,
+      workshopAuthoringHttpError,
+    );
+    if (rejected) return { ok: false, response: rejected };
+    if (request.method !== method || !hasNoQueryParameters(request)) {
+      return { ok: false, response: workshopAuthoringHttpError('INVALID_REQUEST', 400) };
+    }
 
-  const body = await parseWorkshopJson(request, schema, { maxBytes });
-  return body.ok
-    ? { ok: true, command: body.value }
-    : { ok: false, response: workshopAuthoringHttpError(body.code, body.status) };
+    const body = yield* parseWorkshopJson(request, schema, { maxBytes });
+    return body.ok
+      ? { ok: true, command: body.value }
+      : { ok: false, response: workshopAuthoringHttpError(body.code, body.status) };
+  }));
 }

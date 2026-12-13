@@ -1,5 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { parseConsumerSubjectRuntimeConfigSchema } from '@daoyuan/auth/consumer-subject/config';
 import { derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-consumer';
 import type { WorkshopRequestAdmission } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
@@ -24,16 +28,20 @@ function quotaResponse(request: Request, status: 429 | 503, retryAfterSeconds: n
   );
 }
 
-const admitVerifiedIdentity: WorkshopRequestAdmission = async (request, credential, environment) => {
-  let admission;
-  try {
+const admitVerifiedIdentity = Effect.fn('workshop.site-rate-limit.admit-identity')(function* (
+  request: Request,
+  credential: Parameters<WorkshopRequestAdmission>[1],
+  environment: Parameters<WorkshopRequestAdmission>[2],
+) {
+  const admission = yield* Effect.gen(function* () {
     const identity = credential.kind === 'operator' ? `workshop-operator:${credential.subject}` : credential.subject;
     const config = parseConsumerSubjectRuntimeConfigSchema(environment).config;
-    if (!config) throw new Error('Workshop consumer subject configuration is unavailable');
+    if (!config) return yield* Effect.fail(new Error('Workshop consumer subject configuration is unavailable'));
     const subject = derivePseudonymousConsumerSubject(identity, config);
-    admission = await admitWorkshopSiteRequest(subject, environment);
-  } catch (error) {
-    throw new WorkshopHttpRejection(mapAndReportWorkshopHttpFailure(
+    return yield* portStep(() => admitWorkshopSiteRequest(subject, environment));
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((error) => new WorkshopHttpRejection(mapAndReportWorkshopHttpFailure(
       error, 'identity', 'admit_site_request',
       () => ({
         response: quotaResponse(request, 503, 5),
@@ -41,22 +49,22 @@ const admitVerifiedIdentity: WorkshopRequestAdmission = async (request, credenti
         code: 'SERVICE_UNAVAILABLE',
       }),
       request,
-    ), { cause: error });
-  }
+    ), { cause: error })),
+  );
   if (!admission.allowed) {
-    throw new WorkshopHttpRejection(quotaResponse(request, 429, admission.retryAfterSeconds));
+    return yield* Effect.fail(new WorkshopHttpRejection(quotaResponse(request, 429, admission.retryAfterSeconds)));
   }
-};
+});
 
 const admissions = new WeakMap<Request, Promise<void>>();
 
 /** One charge per external API request even when a handler needs its actor more than once. */
-export const admitWorkshopApiIdentity: WorkshopRequestAdmission = async (request, credential, environment) => {
+export const admitWorkshopApiIdentity: WorkshopRequestAdmission = (request, credential, environment) => {
   let admission = admissions.get(request);
   if (!admission) {
-    admission = admitVerifiedIdentity(request, credential, environment);
+    admission = runPromise(admitVerifiedIdentity(request, credential, environment));
     // eslint-disable-next-line daoyuan-isolate/settled-isolate-state -- keyed by its own Request: only that request's handlers can reach the admission.
     admissions.set(request, admission);
   }
-  await admission;
+  return admission;
 };

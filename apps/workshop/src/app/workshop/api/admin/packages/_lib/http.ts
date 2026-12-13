@@ -36,6 +36,9 @@ import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/bro
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const workshopModerationPublicHttpErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,
@@ -197,7 +200,7 @@ export function respondWorkshopModerationRoute<Result extends Response | null>(
   request: Request,
   read: () => Promise<Result>,
 ): Promise<Result | Response> {
-  return respondWorkshopRoute('moderation', read, {
+  return respondWorkshopRoute('moderation', portStep(read), {
     request,
     subsystem: 'moderation',
     operation,
@@ -218,18 +221,20 @@ export function workshopModerationJsonResponse<Data>(
 }
 
 /** Applies the exact zone gate, then requires the primary administration session. */
-export async function openWorkshopModerationRequest(
+export function openWorkshopModerationRequest(
   dependencies: WorkshopModerationGateDependencies,
   request: Request,
   operation: string,
 ): Promise<Response | null> {
-  if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-    return workshopModerationHttpError('NOT_FOUND');
-  }
-  return respondWorkshopModerationRoute(operation, request, async () => {
-    await dependencies.requirePrimarySession(request, dependencies.environment);
-    return null;
-  });
+  return runPromise(Effect.gen(function* () {
+    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return workshopModerationHttpError('NOT_FOUND');
+    }
+    return yield* portStep(() => respondWorkshopModerationRoute(operation, request, () => runPromise(Effect.gen(function* () {
+      yield* portStep(() => dependencies.requirePrimarySession(request, dependencies.environment));
+      return null;
+    }))));
+  }));
 }
 
 /**
@@ -269,38 +274,40 @@ export type WorkshopModerationMutationRoute<Parameters, Command, Mutation> = Rea
  * primary session and browser-mutation boundary before reading any input,
  * then exact route, query and body validation before the command executes.
  */
-export async function handleWorkshopModerationMutation<Parameters, Command, Mutation>(
+export function handleWorkshopModerationMutation<Parameters, Command, Mutation>(
   dependencies: WorkshopModerationMutationHandlerDependencies,
   request: Request,
   params: Promise<unknown>,
   route: WorkshopModerationMutationRoute<Parameters, Command, Mutation>,
 ): Promise<Response> {
-  const closed = await openWorkshopModerationRequest(
-    dependencies,
-    request,
-    route.operation,
-  );
-  if (closed) return closed;
-  const boundary = dependencies.evaluateMutationRequest(
-    request,
-    dependencies.environment,
-  );
-  if (!boundary.ok) {
-    return workshopModerationHttpError(
-      boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
+  return runPromise(Effect.gen(function* () {
+    const closed = yield* portStep(() => openWorkshopModerationRequest(
+      dependencies,
+      request,
+      route.operation,
+    ));
+    if (closed) return closed;
+    const boundary = dependencies.evaluateMutationRequest(
+      request,
+      dependencies.environment,
     );
-  }
-  const parameters = await readWorkshopRouteParameters(params, route.parametersSchema);
-  if (!parameters) return workshopModerationHttpError('NOT_FOUND');
-  if (!hasNoQueryParameters(request)) {
-    return workshopModerationHttpError('INVALID_REQUEST');
-  }
-  const body = await parseWorkshopJson(request, route.commandSchema);
-  if (!body.ok) return workshopModerationHttpError(body.code, body.status);
-  if (!route.targetsRoute(body.value, parameters)) {
-    return workshopModerationHttpError('INVALID_REQUEST');
-  }
-  return respondWorkshopModerationRoute(route.operation, request, async () => {
-    return route.respond(await route.execute(body.value));
-  });
+    if (!boundary.ok) {
+      return workshopModerationHttpError(
+        boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
+      );
+    }
+    const parameters = yield* readWorkshopRouteParameters(params, route.parametersSchema);
+    if (!parameters) return workshopModerationHttpError('NOT_FOUND');
+    if (!hasNoQueryParameters(request)) {
+      return workshopModerationHttpError('INVALID_REQUEST');
+    }
+    const body = yield* parseWorkshopJson(request, route.commandSchema);
+    if (!body.ok) return workshopModerationHttpError(body.code, body.status);
+    if (!route.targetsRoute(body.value, parameters)) {
+      return workshopModerationHttpError('INVALID_REQUEST');
+    }
+    return yield* portStep(() => respondWorkshopModerationRoute(route.operation, request, () => runPromise(Effect.gen(function* () {
+      return route.respond((yield* portStep(() => route.execute(body.value))));
+    }))));
+  }));
 }

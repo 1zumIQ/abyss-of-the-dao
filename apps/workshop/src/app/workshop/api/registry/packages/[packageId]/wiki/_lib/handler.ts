@@ -14,6 +14,9 @@ import {
 } from '@/app/workshop/api/registry/_lib/http';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
  * How long a shared copy of this answer may trail a publication. The Wiki
@@ -39,62 +42,63 @@ export function createWikiPackagePublicationHttpHandler(options: Readonly<{
     sources: readonly Readonly<{ entryId: string; releaseId: string }>[],
   ) => Promise<ReadonlyMap<string, readonly string[]>>;
 }>) {
-  return async function getWikiPackagePublication(
+  return function getWikiPackagePublication(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    if (options.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return workshopRegistryHttpError('NOT_FOUND');
-    }
-    let rawParams: DynamicParameters;
-    try {
-      rawParams = await params;
-    } catch {
-      return workshopRegistryHttpError('NOT_FOUND');
-    }
-    const packageId = packageIdSchemaV1.safeParse(rawParams.packageId);
-    if (!packageId.success) return workshopRegistryHttpError('NOT_FOUND');
-    const url = new URL(request.url);
-    if (
-      request.method !== 'GET'
-      || url.pathname !== wikiPackagePublicationApiPath(packageId.data)
-      || url.search !== ''
-      || url.hash !== ''
-    ) return workshopRegistryHttpError('INVALID_REQUEST');
-    return respondWorkshopRoute('registry', async () => {
-      const published = await options.readPublished(packageId.data);
-      const entries = published?.entries ?? [];
-      const contentVersions = await options.readContentVersions(entries);
-      return workshopBrowserJsonResponse(
-        wikiPackagePublicationEnvelopeSchemaV1,
-        {
-          schemaVersion: 1,
-          data: {
-            packageId: packageId.data,
-            published: published !== null,
-            entries: entries.map(({ entryId, kind, version }) => ({
-              entryId,
-              kind,
-              version,
-              contentVersions: [...new Set([version, ...contentVersions.get(entryId) ?? []])],
-            })),
-          },
-        },
-        {
-          status: 200,
-          headers: {
-            'Cache-Control': 'public, max-age=0, must-revalidate',
-            ...createWorkshopProviderCacheHeaders(
-              `public, s-maxage=${WIKI_PACKAGE_PUBLICATION_SHARED_MAX_AGE_SECONDS}`,
-            ),
-          },
-        },
+    return runPromise(Effect.gen(function* () {
+      if (options.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+        return workshopRegistryHttpError('NOT_FOUND');
+      }
+      const rawParams = yield* portStep(() => params).pipe(
+        // Unreadable route parameters answer like unknown ones: the package is not found.
+        Effect.orElseSucceed(() => null),
       );
-    }, {
-      request,
-      subsystem: 'registry',
-      operation: 'get_wiki_package_publication',
-      project: projectWorkshopRegistryHttpError,
-    });
+      if (rawParams === null) return workshopRegistryHttpError('NOT_FOUND');
+      const packageId = packageIdSchemaV1.safeParse(rawParams.packageId);
+      if (!packageId.success) return workshopRegistryHttpError('NOT_FOUND');
+      const url = new URL(request.url);
+      if (
+        request.method !== 'GET'
+        || url.pathname !== wikiPackagePublicationApiPath(packageId.data)
+        || url.search !== ''
+        || url.hash !== ''
+      ) return workshopRegistryHttpError('INVALID_REQUEST');
+      return yield* portStep(() => respondWorkshopRoute('registry', Effect.gen(function* () {
+        const published = yield* portStep(() => options.readPublished(packageId.data));
+        const entries = published?.entries ?? [];
+        const contentVersions = yield* portStep(() => options.readContentVersions(entries));
+        return workshopBrowserJsonResponse(
+          wikiPackagePublicationEnvelopeSchemaV1,
+          {
+            schemaVersion: 1,
+            data: {
+              packageId: packageId.data,
+              published: published !== null,
+              entries: entries.map(({ entryId, kind, version }) => ({
+                entryId,
+                kind,
+                version,
+                contentVersions: [...new Set([version, ...contentVersions.get(entryId) ?? []])],
+              })),
+            },
+          },
+          {
+            status: 200,
+            headers: {
+              'Cache-Control': 'public, max-age=0, must-revalidate',
+              ...createWorkshopProviderCacheHeaders(
+                `public, s-maxage=${WIKI_PACKAGE_PUBLICATION_SHARED_MAX_AGE_SECONDS}`,
+              ),
+            },
+          },
+        );
+      }), {
+        request,
+        subsystem: 'registry',
+        operation: 'get_wiki_package_publication',
+        project: projectWorkshopRegistryHttpError,
+      }));
+    }));
   };
 }
