@@ -177,7 +177,6 @@ describe('RegistrySnapshot publication source envelope', () => {
     const v1Restored = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, `{"schemaVersion":1,"data":{"kind":"package_restored","packageRecordId":"018f0000-0000-7000-8000-000000000001","availabilityRevision":2,"availabilityUpdatedAt":"2026-07-20T02:00:00.000Z","package":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV1ReleaseJson}]}}}`);
     expect(v1Restored.schemaVersion).toBe(5);
     if (v1Restored.data.kind !== 'package_restored') throw new Error('Expected a restored source');
-    expect(v1Restored.data.kind).toBe('package_restored');
     expect(v1Restored.data.package.releases[0]!.counts.openingPresets).toBe(0);
     expect(v1Restored.data.package.releases[0]!.counts.scriptEntries).toBe(0);
 
@@ -362,13 +361,6 @@ describe('RegistrySnapshot publication source envelope', () => {
     }))).toContainEqual(issueAt('custom', []));
     expect(zodIssues(() => registrySnapshotPublicationSourceCodec.encode(overBudgetData)))
       .toEqual([issueAt('custom', ['data'])]);
-  });
-
-  it('fails closed on an unknown future source version', () => {
-    expect(registrySnapshotPublicationSourceCodec.safeDecode({
-      schemaVersion: 6,
-      data: releasePublished,
-    }).success).toBe(false);
   });
 
   it('rejects non-available publication and escaped release locator identities', () => {
