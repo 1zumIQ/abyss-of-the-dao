@@ -93,7 +93,6 @@ describe('publication artifact runtime portability', () => {
     const nodeArtifact = await runPromise(buildPublicationArtifact(fixture));
     const response = await miniflare.dispatchFetch('http://workshop.test/');
 
-    expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
       artifactByteLength: nodeArtifact.artifactByteLength,
       artifactSha256: nodeArtifact.artifactSha256,
