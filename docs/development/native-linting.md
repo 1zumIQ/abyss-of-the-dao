@@ -253,6 +253,10 @@ clock, and the consented Sentry loader stays Effect-free.
 transaction runner and the cleanup Outbox schedule, publish and reconcile on
 Effect behind the Promise signatures the Workshop App and the finished
 packages call.
+`packages/agent-runtime` follows in one step: the Attempt Agent's workspace
+and Workflow helpers, the conversation loop, the prompt deadline and the SDK
+reads keep the Promise signatures that Agent subclasses, Workflows and the AI
+SDK call, and run Effects inside.
 
 ### Baselines
 
