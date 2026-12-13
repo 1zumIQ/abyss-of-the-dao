@@ -1,5 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { normalizePortraitVariant } from '@daoyuan/content/character/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { Locale } from '@daoyuan/i18n/core';
@@ -37,7 +41,7 @@ type CreateShareLinkOptions = {
   now?: () => Date;
 };
 
-export async function createShareLink(
+export function createShareLink(
   payload: CreateSharePayload,
   {
     origin,
@@ -48,38 +52,40 @@ export async function createShareLink(
     now = () => new Date(),
   }: CreateShareLinkOptions,
 ): Promise<CreateShareResult> {
-  const name = typeof payload.name === 'string' ? payload.name.trim() : '';
-  const message = normalizeShareMessage(payload.message);
-  const fragment = normalizeShareFragment(payload.fragment);
-  const rev = fragment ? 2 : (normalizeShareRev(payload.rev) ?? DEFAULT_SHARE_REV);
-  const portrait = normalizePortraitVariant(payload.portrait);
+  return runPromise(Effect.gen(function* () {
+    const name = typeof payload.name === 'string' ? payload.name.trim() : '';
+    const message = normalizeShareMessage(payload.message);
+    const fragment = normalizeShareFragment(payload.fragment);
+    const rev = fragment ? 2 : (normalizeShareRev(payload.rev) ?? DEFAULT_SHARE_REV);
+    const portrait = normalizePortraitVariant(payload.portrait);
 
-  if (!name) throw new Error('Name is required');
+    if (!name) return yield* Effect.fail(new Error('Name is required'));
 
-  const subject = await resolveSubject({ name, version: payload.version });
-  if (!subject) throw new Error('Character not found');
+    const subject = yield* portStep(() => resolveSubject({ name, version: payload.version }));
+    if (!subject) return yield* Effect.fail(new Error('Character not found'));
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const id = createId();
-    const storePayload: SharePayload = {
-      name: subject.name,
-      version: subject.version,
-      ...(rev ? { rev } : {}),
-      ...(portrait ? { portrait } : {}),
-      ...(message ? { message } : {}),
-      ...(fragment ? { fragment } : {}),
-      locale,
-      createdAt: now().toISOString(),
-    };
-    const created = await store.create(id, storePayload, SHARE_TTL_SECONDS);
-    if (created) {
-      return {
-        id,
-        url: `${origin}${localizedPathname(`/share/${id}`, locale)}`,
-        expiresInSeconds: SHARE_TTL_SECONDS,
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const id = createId();
+      const storePayload: SharePayload = {
+        name: subject.name,
+        version: subject.version,
+        ...(rev ? { rev } : {}),
+        ...(portrait ? { portrait } : {}),
+        ...(message ? { message } : {}),
+        ...(fragment ? { fragment } : {}),
+        locale,
+        createdAt: now().toISOString(),
       };
+      const created = yield* portStep(() => store.create(id, storePayload, SHARE_TTL_SECONDS));
+      if (created) {
+        return {
+          id,
+          url: `${origin}${localizedPathname(`/share/${id}`, locale)}`,
+          expiresInSeconds: SHARE_TTL_SECONDS,
+        };
+      }
     }
-  }
 
-  throw new Error('Unable to create share link');
+    return yield* Effect.fail(new Error('Unable to create share link'));
+  }));
 }
