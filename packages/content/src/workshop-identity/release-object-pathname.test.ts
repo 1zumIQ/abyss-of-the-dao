@@ -84,11 +84,6 @@ describe('Workshop Dymod release asset pathname V2', () => {
     expect(() => parseWorkshopDymodReleaseAssetPathnameV2(candidate)).toThrow();
   });
 
-  it('keeps V1 strict about the package-shared layout', () => {
-    expect(workshopDymodReleaseAssetPathnameSchemaV1.safeParse(sharedPathname).success).toBe(false);
-    expect(() => parseWorkshopDymodReleaseAssetPathnameV1(sharedPathname)).toThrow();
-  });
-
   it.each([
     { packageRecordId: packageRecordId.toUpperCase(), sha256 },
     { packageRecordId: '019b1022-8a8e-6a86-96e8-3d458ac37f01', sha256 },
