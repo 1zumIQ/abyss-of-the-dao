@@ -351,6 +351,23 @@
         "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
         "daoyuan-effect/no-async-outside-effect": "error"
       }
+    },
+    {
+      "files": [
+        "packages/registry/src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": [
+        "**/*.test.{ts,tsx}",
+        "**/*.bench.ts",
+        "**/__fixtures__/**",
+        "packages/registry/src/**/testing/**"
+      ],
+      "rules": {
+        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
+        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
+        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
+        "daoyuan-effect/no-async-outside-effect": "error"
+      }
     }
   ],
   "settings": {

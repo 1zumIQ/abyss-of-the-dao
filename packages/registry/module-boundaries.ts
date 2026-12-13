@@ -52,11 +52,10 @@ export default {
     'registry.action-slots': ['registry.domain'],
     'registry.client.snapshot-bytes': ['registry.client'],
     'registry.client': [
+      'effect-kit.dom',
       'effect-kit.timer-port',
       'effect-kit.lifetime',
       'effect-kit.run',
-      'effect-kit.timer-runner',
-      'effect-kit.timers',
       'schema.deep-freeze',
       'domain.dymod',
       'domain.registry',
@@ -64,7 +63,6 @@ export default {
       'registry.domain',
       'schema.base64',
       'schema.versioned-envelope',
-      'workshop-client.browser',
       'workshop-observability.failure',
     ],
     'registry.ui.client': [
@@ -103,7 +101,6 @@ export default {
       'ui.app-entrance',
       'ui.badge',
       'ui.button',
-      'embed.host',
       'ui.filter-sheet',
       'ui.grid-geometry',
       'ui.grid-reflow',
