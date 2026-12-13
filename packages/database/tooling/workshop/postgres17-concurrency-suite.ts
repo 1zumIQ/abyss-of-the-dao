@@ -75,7 +75,7 @@ const ids = Object.freeze({
 });
 // Two uploads compete for the last normalized image allowance.
 const quotaReservationBytes = 8 * 1_024 * 1_024;
-const privateBlobQuotaBytes = 512 * 1_024 * 1_024;
+const privateBlobQuotaBytes = 2 * 1_024 * 1_024 * 1_024;
 const quotaPublisherId = `pub_v1_${'c'.repeat(32)}`;
 const draftBaseIdentityGuardMessage =
   'Workshop Draft base identity must equal its initial content identity';

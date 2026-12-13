@@ -2,7 +2,7 @@
 
 Source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md): Domain owns the shared content contracts/constants, Rules owns deterministic scenario judgments, and complete Editor, Validation, Publication, Registry, Previewer and Tavern Runtime capabilities consume them. Database owns matching schema constraints; feature repositories stay with their capabilities. This target ownership does not change the capacities or claim every package extraction is complete.
 
-Issue #250 raised content validation limits that rejected otherwise readable Tavern and Workshop content. One long Worldbook comment, such as AutoCardUpdater metadata appended to SillyTavern's `comment`, previously made a whole character snapshot unreadable. This document records the supported capacities and their owners. Account quotas, package/draft counts, private-blob quotas and rate limits are unchanged.
+Issue #250 raised content validation limits that rejected otherwise readable Tavern and Workshop content. One long Worldbook comment, such as AutoCardUpdater metadata appended to SillyTavern's `comment`, previously made a whole character snapshot unreadable. This document records the supported capacities and their owners. Package counts, Draft counts and rate limits are unchanged.
 
 ## Supported capacities
 
@@ -11,7 +11,7 @@ Lengths count UTF-16 code units, matching Zod string bounds.
 | Content | Capacity | Owner |
 | --- | ---: | --- |
 | Worldbook `comment`, `outlet_name`, `group`, `automation_id`; Regex `scriptName`; authoring, release and preview entry titles/labels | 65,536 | `WORKSHOP_CONTENT_LIMITS.name` (`WORKSHOP_CONTENT_NAME_MAX_LENGTH`) |
-| Tavern Helper script code (`content`) and `info` | 4,194,304, inside the 3 MiB canonical authoring entry budget | `WORKSHOP_CONTENT_LIMITS.text`; `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` |
+| Worldbook body, Regex find/replace, Tavern Helper script code (`content`) and `info` | 6,291,456, inside the 6 MiB canonical authoring entry budget | `WORKSHOP_CONTENT_LIMITS.text`; `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` |
 
 The other capacities are the constants in `packages/domain/src/dymod/content-text.ts`
 (`WORKSHOP_CONTENT_LIMITS`), `packages/domain/src/mod-content/primitives.ts`,
@@ -80,6 +80,23 @@ adds `archive.payload-limits`, which measures the complete materialized payload
 with the content compiler's writer limits; see
 [Regex/script assets](./workshop-regex-script-assets.md).
 
+## Release images and private storage
+
+One version may reference 1,024 managed images totaling 1 GiB of distinct
+normalized WebP data, including the cover. These are separate objects. Only
+their metadata and references enter the archive, so they do not consume ZIP
+file slots individually. The manifest, rewritten README, styles and entry
+documents must still fit their own budgets. A single source remains limited
+to 10 MiB and its normalized output to 8 MiB. Publication processes four
+images at a time. Each image can take a Workflow step, so a full release
+requires more than the Free plan's 1,024 steps including orchestration.
+
+The private account allowance is 2 GiB across unpublished images, Regex and
+script resources and outstanding reservations. This gives an author space to
+replace assets while an earlier version is still charged. The separate 16 MiB
+unpublished MOD Draft allowance counts stored reference documents instead of
+duplicating the bodies. Neither allowance measures browser heap usage.
+
 ## Script, package and installation budgets
 
 Issue #313: Tavern Helper scripts are much larger than ordinary Worldbook entries,
@@ -90,8 +107,8 @@ releases.
 
 | Stage | Now | Owner |
 | --- | ---: | --- |
-| Authoring: one canonical entry, writer step | 3 MiB | `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` (Editor, from `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` in Domain) |
-| Regex/script resource: authoring entry plus its 19-byte version tag | 3 MiB + 19 B | `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (Domain) |
+| Authoring: one canonical entry, writer step | 6 MiB | `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` (Editor, from `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` in Domain) |
+| Regex/script resource: authoring entry plus its 19-byte version tag | 6 MiB + 19 B | `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (Domain) |
 | Archive: one entry document, hard bound | 8 MiB | `WORKSHOP_DYMOD_LIMITS.entryDocumentBytes` |
 | Archive `payload.files` total | 16 MiB | `WORKSHOP_DYMOD_LIMITS.payloadBytes` |
 | Archive total uncompressed (payload + 2 MiB manifest) | 18 MiB | `WORKSHOP_DYMOD_LIMITS.totalUncompressedBytes` |
@@ -105,37 +122,20 @@ releases.
 profile v2, for every reader (archive reader, closure, Scripts transport verifier,
 container I/O and the archive builder's own checks); Registry readers, the
 Previewer worker protocol and the consumer session derive their ReleaseDocument
-bound from the single constant. Writers are gated separately: the content
-compiler enforces, and new Publication plans freeze, `DYMOD_ARCHIVE_WRITER_PROFILE`,
-which is profile v1 until the [writer step](#script-capacity-rollout) and profile
-v2 after it. The archive rows are hard bounds for reading and verifying; a MOD
-package stays near its 8 MiB quota, at least twice below them, so a later quota
-decision does not need another reader release. The Tavern aggregate keeps the shipped
-multiplicity of eight maximal artifacts. Script code remains bounded by
-`WORKSHOP_CONTENT_LIMITS.text` (4,194,304 UTF-16 units), so the 3 MiB authoring
-entry budget is the effective script limit and also covers `info`, `data`,
-buttons and JSON escaping. The retained script-specific
-bounds (`data` depth 32, bracket nesting 256, JavaScript and JSON validity,
-`script_nesting_exceeded`) are not relaxed.
+bound from the single constant. The writer uses archive profile v2.
+The Tavern aggregate keeps the shipped multiplicity of eight maximal artifacts.
+The 6 MiB canonical entry budget includes metadata, JSON escaping, script
+`data`, buttons and `info`. Text fields admit 6,291,456 UTF-16 units each.
+Script-specific bounds on data depth (32), bracket nesting (256) and syntax
+checks are unchanged.
 
-Why these numbers and not larger:
-
-- **Browser response contract.** Every authoring read, including one entry,
-  shares the 3,500,000-byte browser JSON ceiling
-  (`MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES`, sized under the retired Vercel
-  response limit and still the browser contract). An entry the editor could not
-  read back must not be savable, so the authoring entry budget is 3 MiB
-  (3,145,728 bytes plus the read envelope is below that ceiling), although the
-  quota and the archive bound would admit more. A larger script needs that
-  contract and the editor's memory use decided first.
-- **Account quota.** A Workshop author's unpublished MOD Drafts total at most
-  8 MiB (`WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES`, mirrored by a database
-  CHECK). The quota is unchanged here, so a MOD package stays near 8 MiB. The
-  archive and transfer budgets are reader hard bounds with twofold headroom over
-  that, so a later quota decision is a writer-only change. Admin-managed DLC
-  Drafts have no such quota; the 16 MiB validation snapshot
-  (`WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES`) bounds them, so only the writer
-  profile's payload row limits a DLC package.
+- **Browser response contract.** One 6 MiB entry and its read envelope must
+  fit the 8 MiB browser JSON ceiling (`MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES`).
+  The previous 3,500,000-byte ceiling came from the retired Vercel deployment.
+- **Aggregate limits.** The 16 MiB validation snapshot includes metadata.
+  The compiler separately checks 16 MiB of materialized payload, including
+  Regex and script resources. Neither a remaining account balance nor passing
+  the individual entry check guarantees that the whole package fits.
 - **Worker memory.** Cloudflare Workers allow 128 MB per isolate. Publication
   compiles, assembles and then verifies the archive with the hostile reader in
   one isolate, and each copy of the payload exists several times (instrumenting
@@ -190,26 +190,26 @@ Frozen history: the shipped ZIP archive profile v1 recorded 16 MiB / 1 MiB /
 Publication plans and builds. Profile v1 stays a frozen literal; the current
 limits are recorded as archive profile v2, also literals, which new Plan v3
 approvals freeze from the writer step. Plan v3 reads both, so no plan, build,
-release or signed artifact is rewritten, and no ZIP bytes change. Changing
-`WORKSHOP_DYMOD_LIMITS` again needs archive profile v3.
+release or signed artifact is rewritten, and no ZIP bytes change. Changing a frozen
+ZIP limit needs archive profile v3. Image counts and external bytes are
+admission limits outside the frozen ZIP profile.
 
 ### Script capacity rollout
 
-Workshop (writer and validator) and Scripts (Tavern runtime reader) deploy
-independently, so the readers widen before any writer can produce a larger
-artifact ([schema lifecycle](../../architecture/schema-evolution.md)). No flag is
-added; the writer step changes two constants: the authoring entry budget (what
-authors can save) and `DYMOD_ARCHIVE_WRITER_PROFILE` (what the content compiler
-admits, the only package bound for DLC, and what new plans freeze).
+Workshop and Scripts deploy independently. Release Scripts with the wider
+image and text readers before enabling larger publications in Workshop.
+Apply `20261213135535_contract_workshop_content_capacities` before deploying
+the Workshop writer. Refresh open editors. The new ruleset `2026-12-13.v1`
+uses `resources.references` v2 so validations made under the old quotas
+cannot be reused. Readers still admit old bytes and signatures. Older clients
+may reject a larger release or fail to read a character containing larger
+fields. Roll forward the readers in that case.
 
-1. **Reader step.** Archive profile v2 limits, the ReleaseDocument bound and the
-   apply aggregate widen in the existing schema versions. Release Scripts
-   for the selected channel (`--channel preview` or `--channel prod`) and deploy
-   Workshop in that environment.
-2. **Writer step.** Raise the authoring entry budget to 3 MiB and move the
-   writer profile to v2 (the second commit) only after the Scripts release that
-   contains step 1 is live in that environment.
-   Browsers loaded before still enforce 1 MiB in the editor until reloaded.
+### Historical archive profile v2 rollout
+
+The original reader step raised the archive, ReleaseDocument and aggregate
+limits. Its writer step enabled profile v2 and 3 MiB entries after those
+readers were live.
 
 Older Scripts runtimes fail closed: they
 reject an entry above 1 MiB, a payload above 8 MiB, an artifact above 16 MiB or a
@@ -218,9 +218,8 @@ changing the Tavern host. A ReleaseDocument above 12 MiB can make their
 whole Registry Index unreadable; a 16 MiB artifact also caused the older
 `registry-snapshot` to reject and block a small package in the
 [release acceptance](https://github.com/1zumIQ/abyss-of-the-dao/issues/391#issuecomment-6542402218).
-The 8 MiB quota keeps every MOD ReleaseDocument
-below that; a DLC package above it is possible after the writer step, so step 1
-must be live before then.
+The Draft quota does not bound ReleaseDocument size because Regex and script
+resources are materialized during publication.
 
 Rollback limitations: rolling Scripts back below the reader step leaves each
 package published above the shipped limits uninstallable on that runtime, and
@@ -237,7 +236,7 @@ instead.
 
 Fields bounded by database checks keep those checks and the Workshop schemas match them: package display name 120, package summary 120, review-queue summary display name 120 within 1,024 bytes, and release asset label 120 (`WORKSHOP_ASSET_LABEL_MAX_LENGTH`). The asset label editor and upload command enforce 120; drafts and historical readers keep accepting their existing labels.
 
-Aggregate memory and archive protections other than the script, package and installation budgets above are unchanged: 16 MiB local JSON documents, 4 MiB JSON strings and 4,096 local entries (`WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS` and `WORKSHOP_LOCAL_JSON_MAX_ENTRIES` in Domain, shared by the Previewer card admission and the Editor Tavern JSON import), 20 MiB import commands, the DYM manifest, README, CSS and path budgets, the 2 MiB opening-preset collection and 64 presets per package. The archive-expansion defenses stay: stored-only ZIP, 512 records, per-file and total byte counting before parsing, canonical metadata and signed file inventory. Account allowances are unchanged too, including the 8 MiB unpublished-content quota. A single opening preset cannot fill every field at capacity; its byte budget still applies.
+Aggregate memory and archive protections other than the script, package and installation budgets above are unchanged: 16 MiB local JSON documents, 6 MiB JSON strings and 4,096 local entries (`WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS` and `WORKSHOP_LOCAL_JSON_MAX_ENTRIES` in Domain, shared by the Previewer card admission and the Editor Tavern JSON import), 20 MiB import commands, the DYM manifest, README, CSS and path budgets, the 2 MiB opening-preset collection and 64 presets per package. The archive-expansion defenses stay: stored-only ZIP, 512 records, per-file and total byte counting before parsing, canonical metadata and signed file inventory. A single opening preset cannot fill every field at capacity; its byte budget still applies.
 
 ## Derived values
 

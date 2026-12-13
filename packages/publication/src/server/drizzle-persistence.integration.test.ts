@@ -688,7 +688,7 @@ describe('Drizzle Publication persistence', () => {
 
   it.each([
     { images: 0 },
-    { images: 100 },
+    { images: 1_024 },
   ])('seals a $images-image inventory with one guarded multi-row write', async ({ images }) => {
     const captured = await captureZeroImageSealRecord();
     if (images > 0) await seedMaximumInventoryAssetIdentities();
@@ -746,6 +746,10 @@ describe('Drizzle Publication persistence', () => {
     await expect(inTransaction((transaction) => persistence.readSealedBuild(transaction, record.fence)))
       .resolves.toEqual(sealed);
 
+    await expect(inTransaction((transaction) => (
+      persistence.listUnverifiedAssetObjectIds(transaction, record.fence)
+    ))).resolves.toEqual({ ok: true, value: sealed.value.assets.map(({ objectId }) => objectId) });
+
     // An exact replay returns the stored identity without writing the inventory again.
     await expect(inTransaction((transaction) => persistence.sealBuild(transaction, record)))
       .resolves.toEqual(sealed);
@@ -791,7 +795,7 @@ describe('Drizzle Publication persistence', () => {
     await expect(inTransaction((transaction) => persistence.sealBuild(transaction, record)))
       .resolves.toMatchObject({ ok: true });
     await expect(readSealedInventoryCounts()).resolves.toEqual({
-      objects: 101,
+      objects: 1_025,
       builds: 1,
       sealed: true,
     });
@@ -816,7 +820,7 @@ describe('Drizzle Publication persistence', () => {
       rows = result.rows[0]!.objects;
       throw rollback;
     })).rejects.toBe(rollback);
-    expect(rows).toHaveLength(101);
+    expect(rows).toHaveLength(1_025);
     await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 0, sealed: false });
 
     const insertRows = (value: readonly Record<string, unknown>[]) => testDatabase.database.query(`
@@ -834,7 +838,7 @@ describe('Drizzle Publication persistence', () => {
     await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 0 });
 
     await insertRows(rows);
-    await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 101 });
+    await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 1_025 });
   });
 
   it('continues to reject corrupted frozen Submission content', async () => {

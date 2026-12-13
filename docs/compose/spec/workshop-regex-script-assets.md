@@ -128,8 +128,8 @@ does not remove the materialized-content limit. This feature adds no separate
 storage budget or configurable retention period.
 
 A resource's canonical bytes are charged once per package object to the
-owner's private image space (`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, 512 MiB), and
-the Draft content quota (8 MiB) counts only the stored reference document.
+owner's private image space (`WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`, 2 GiB), and
+the Draft content quota (16 MiB) counts only the stored reference document.
 Regex/script bodies therefore no longer consume the content quota.
 
 A released object stays private, because history reads and next-version
@@ -161,8 +161,8 @@ size check and limit owner, `DYMOD_ARCHIVE_WRITER_PROFILE`. Resource rewriting
 bounds emitted URL bytes before serialization (shared Markdown definitions count
 once), and compilation checks each completed file before retaining the next.
 
-One resource is bounded by `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (3,145,747 bytes):
-the authoring entry budget `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` (3 MiB of canonical
+One resource is bounded by `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (6,291,475 bytes):
+the authoring entry budget `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` (6 MiB of canonical
 `{ type, content }`) plus the exact 19 bytes the canonical resource adds with
 its `"contentVersion":N` member at the widest frozen version. An entry is within
 the authoring budget exactly when its resource is within this bound, so upload,

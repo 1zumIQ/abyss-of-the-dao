@@ -793,7 +793,7 @@ describe('Workshop PostgreSQL foundation', () => {
     // Stored and reserved bytes may fill the quota exactly.
     await database.exec(`
       update workshop_profile_usage
-      set unpublished_private_blob_bytes = 536870911,
+      set unpublished_private_blob_bytes = 2147483647,
           private_blob_reserved_bytes = 1
       where profile_id = '${profileId}';
     `);
@@ -995,7 +995,7 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789c04', '01890d57-02d8-7cc1-98a1-123456789c05',
         '${profileId}', '${packageRecordId}', '${draftId}', 'preview', 'script_entry',
-        ${3 * 1024 * 1024 + 19 + 1}, 'application/json', ${3 * 1024 * 1024 + 19 + 1},
+        ${6 * 1024 * 1024 + 19 + 1}, 'application/json', ${6 * 1024 * 1024 + 19 + 1},
         '01890d57-02d8-7cc1-98a1-123456789c06', now() + interval '3 minutes'
       )
     `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_kind_declared_shape'));
