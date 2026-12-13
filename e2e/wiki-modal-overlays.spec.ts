@@ -53,8 +53,10 @@ async function tabWithinToasts(page: Page, region: Locator, control: Locator) {
   }
 }
 
-// The term card has one width and stacking order at phone and desktop widths,
-// and the frame's Tab trap ignores the viewport: one width covers both.
+// The frame's Tab trap and the card's stacking ignore the viewport, so the
+// keyboard and readability cases run at one width. The card does clamp its
+// position to the viewport: the phone-width test below checks Open entry's
+// hit area there.
 const viewports = [
   { label: 'desktop', viewport: { width: 1280, height: 900 } },
 ];
@@ -126,6 +128,17 @@ function overlaps(a: TextBox, b: TextBox) {
 
 const categoryLabel = ({ category }: { category: string }) => termPopoverMarkdown('loreCategory', { category });
 
+/** The probe points on the button's centre and edges that hit something else. */
+function coveredEdges(button: Locator) {
+  return button.evaluate((element) => {
+    const root = element.getRootNode() as Document | ShadowRoot;
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+    return [[x, y], [left + 2, y], [right - 2, y], [x, top + 2], [x, bottom - 2]]
+      .filter(([pointX, pointY]) => root.elementFromPoint(pointX!, pointY!) !== element);
+  });
+}
+
 /** Opens the candidate card of the alias two Workshop Lore entries share; the first entry leads it. */
 async function openAliasCard(page: Page, category: AliasCategory) {
   const entries = sharedAliasEntries(category);
@@ -163,14 +176,7 @@ for (const { label, viewport } of viewports) {
     if (category === 'long') test(`Open entry stays directly reachable beside a ${category} category on ${label}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       const { entries, open } = await openAliasCard(page, category);
-      const covered = await open.evaluate((button) => {
-        const root = button.getRootNode() as Document | ShadowRoot;
-        const { left, right, top, bottom } = button.getBoundingClientRect();
-        const [x, y] = [(left + right) / 2, (top + bottom) / 2];
-        return [[x, y], [left + 2, y], [right - 2, y], [x, top + 2], [x, bottom - 2]]
-          .filter(([pointX, pointY]) => root.elementFromPoint(pointX!, pointY!) !== button);
-      });
-      expect(covered, 'nothing covers any edge of Open entry').toEqual([]);
+      expect(await coveredEdges(open), 'nothing covers any edge of Open entry').toEqual([]);
 
       await page.keyboard.press('Tab');
       await expect(open, 'Tab from the term reaches Open entry').toBeFocused();
@@ -180,9 +186,10 @@ for (const { label, viewport } of viewports) {
   }
 }
 
-test('candidate cards keep complete titles and long categories in the accessibility tree', async ({ page }) => {
+test('on a phone, candidate cards keep complete titles in the accessibility tree and Open entry uncovered', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const { card, entries } = await openAliasCard(page, 'long');
+  const { card, entries, open } = await openAliasCard(page, 'long');
+  expect(await coveredEdges(open), 'nothing covers any edge of Open entry').toEqual([]);
   const [primary] = entries;
 
   await expect(card).toMatchAriaSnapshot(`
