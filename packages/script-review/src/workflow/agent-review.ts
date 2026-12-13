@@ -15,6 +15,8 @@ import {
   type ScriptReviewComment,
 } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persistence';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   SCRIPT_REVIEW_AGENT_CLASSIFIER_CALLS,
@@ -277,13 +279,13 @@ export type ScriptReviewAgentViewReader = (
 ) => Promise<string | null>;
 
 /** Checks citations and builds snippets in one pass, shared by self-check and the Workflow gate. */
-export async function resolveScriptReviewAgentComments(
+export const resolveScriptReviewAgentComments = Effect.fn('script-review.resolve-script-review-agent-comments')(function* (
   comments: ScriptReviewAgentAnswer['comments'],
   readView: ScriptReviewAgentViewReader,
-): Promise<Readonly<{
+): Effect.fn.Return<Readonly<{
   comments: readonly ScriptReviewComment[];
   problems: readonly Readonly<{ comment: number; entryId: string; problem: string }>[];
-}>> {
+}>, unknown> {
   const resolved: ScriptReviewComment[] = [];
   const problems: { comment: number; entryId: string; problem: string }[] = [];
   const groups = { original: new Map<string, number[]>(), derived: new Map<string, number[]>() };
@@ -298,7 +300,7 @@ export async function resolveScriptReviewAgentComments(
   // Let the Workflow release its cited originals before loading derived views from storage.
   for (const indices of [...groups.original.values(), ...groups.derived.values()]) {
     const { entryId, view } = comments[indices[0]!]!;
-    const text = await readView(entryId, view);
+    const text = yield* portStep(() => readView(entryId, view));
     for (const index of indices) {
       const comment = comments[index]!;
       const cited = text === null ? null : resolveScriptReviewLocation(text, comment.location);
@@ -317,11 +319,11 @@ export async function resolveScriptReviewAgentComments(
     }
   }
   return { comments: resolved.filter(Boolean), problems: problems.sort((a, b) => a.comment - b.comment) };
-}
+});
 
 /** The problem lines the Workflow's gate and the Agent's own check both report. */
 export function scriptReviewAgentLocationProblemLines(
-  problems: Awaited<ReturnType<typeof resolveScriptReviewAgentComments>>['problems'],
+  problems: Effect.Success<ReturnType<typeof resolveScriptReviewAgentComments>>['problems'],
 ): readonly string[] {
   return problems.map(({ comment, entryId, problem }) => (
     `Comment ${comment} cites a location that does not resolve in script ${entryId}: ${problem}.`
@@ -333,14 +335,14 @@ export function scriptReviewAgentLocationProblemLines(
  * before giving it. A passing draft also shows the code each comment cites, so
  * the Agent can see whether it is the code it meant.
  */
-export async function checkScriptReviewAgentAnswer(
+export const checkScriptReviewAgentAnswer = Effect.fn('script-review.check-script-review-agent-answer')(function* (
   draft: unknown,
   context: ScriptReviewAgentAnswerContext,
   readView: ScriptReviewAgentViewReader,
-): Promise<Readonly<{ ok: true; citedCode: readonly string[] }> | Readonly<{ ok: false; problems: readonly string[] }>> {
+): Effect.fn.Return<Readonly<{ ok: true; citedCode: readonly string[] }> | Readonly<{ ok: false; problems: readonly string[] }>, unknown> {
   const parsed = scriptReviewAgentAnswerSchema(context).safeParse(draft);
   if (!parsed.success) return { ok: false, problems: agentAnswerIssueLines(parsed.error.issues) };
-  const { comments, problems } = await resolveScriptReviewAgentComments(parsed.data.comments, readView);
+  const { comments, problems } = yield* resolveScriptReviewAgentComments(parsed.data.comments, readView);
   if (problems.length > 0) return { ok: false, problems: scriptReviewAgentLocationProblemLines(problems) };
   return { ok: true, citedCode: comments.map(({ snippet }) => snippet) };
-}
+});

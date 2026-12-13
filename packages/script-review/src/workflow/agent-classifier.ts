@@ -4,10 +4,12 @@ import { z } from 'zod';
 
 import { scriptReviewCommentSchema } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persistence';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   buildScriptReviewExcerptDecisionsRequest,
-  classifyScriptReviewRequest,
+  classifyScriptReview,
   SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET,
   SCRIPT_REVIEW_QUESTION_SET_ID,
   SCRIPT_REVIEW_RISK_QUESTIONS,
@@ -82,7 +84,7 @@ export type ScriptReviewAgentClassification =
  * Gateway and transport errors, and a malformed answer, throw for the tool
  * call to fail.
  */
-export async function classifyScriptReviewAgentExcerpt(
+export const classifyScriptReviewAgentExcerpt = Effect.fn('script-review.classify-script-review-agent-excerpt')(function* (
   input: ScriptReviewClassifierToolInput,
   runtime: Readonly<{
     attemptId: string;
@@ -95,14 +97,14 @@ export async function classifyScriptReviewAgentExcerpt(
     /** Counts one classifier call, unless `limit` are already counted for the attempt. */
     takeCall(limit: number): boolean;
   }>,
-): Promise<ScriptReviewAgentClassification> {
+): Effect.fn.Return<ScriptReviewAgentClassification, unknown> {
   const { entryId, view, startLine, endLine } = input;
-  const stored = await runtime.readInput(entryId);
+  const stored = yield* portStep(() => runtime.readInput(entryId));
   if (stored === null) {
     return { ok: false, problem: `Script ${entryId} has no classifier input; only listed scripts can be classified, and only when classification was left to you` };
   }
   const { context } = classifierInputSchema.parse(JSON.parse(stored));
-  const text = await runtime.readView(entryId, view);
+  const text = yield* portStep(() => runtime.readView(entryId, view));
   if (text === null) return { ok: false, problem: `Script ${entryId} has no such view` };
   const starts = lineStarts(text, /\n/gu);
   if (endLine < startLine) return { ok: false, problem: `Line ${endLine} comes before line ${startLine}` };
@@ -133,7 +135,7 @@ export async function classifyScriptReviewAgentExcerpt(
     return { ok: false, problem: `All ${SCRIPT_REVIEW_AGENT_CLASSIFIER_CALLS} classifier calls of this attempt are used` };
   }
 
-  const answer = await classifyScriptReviewRequest(runtime.classifier, {
+  const answer = yield* classifyScriptReview(runtime.classifier, {
     attemptId: runtime.attemptId,
     signal: runtime.signal,
     entryId,
@@ -151,4 +153,4 @@ export async function classifyScriptReviewAgentExcerpt(
     case 'answered':
       return { ok: true, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID, risks: answer.risks };
   }
-}
+});
