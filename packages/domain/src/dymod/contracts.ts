@@ -108,8 +108,8 @@ export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   pathBytes: 240,
   trustedPublicKeys: 32,
   releaseDocumentBytes: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  imageCount: 100,
-  releaseImageBytes: 100 * 1024 * 1024,
+  imageCount: 1_024,
+  releaseImageBytes: 1024 * 1024 * 1024,
 } as const);
 
 const displayLabelSchema = workshopDymodDisplayLabelSchemaV1;
