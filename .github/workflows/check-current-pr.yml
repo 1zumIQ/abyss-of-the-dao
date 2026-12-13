@@ -42,6 +42,6 @@ jobs:
           base=$(gh api "repos/$REPOSITORY/git/ref/heads/dev-cf" --jq .object.sha)
           [[ "$base" =~ ^[0-9a-f]{40}$ ]]
           jq -n --arg pr "$PR_NUMBER" --arg head "$EVENT_HEAD" --arg base "$base" '
-            { ref: "dev-cf", inputs: { full: true, candidate_pr: $pr, candidate_head: $head, candidate_base: $base } }
-          ' | gh api --method POST "repos/$REPOSITORY/actions/workflows/check.yml/dispatches" --input -
+            { ref: "dev-cf", inputs: { candidate_pr: $pr, candidate_head: $head, candidate_base: $base } }
+          ' | gh api --method POST "repos/$REPOSITORY/actions/workflows/check-pr-candidate.yml/dispatches" --input -
           printf 'Dispatched current PR Check: pr=%s base=%s head=%s\n' "$PR_NUMBER" "$base" "$EVENT_HEAD"
