@@ -1,9 +1,15 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { nextEvent } from '@daoyuan/effect-kit/dom';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+
 /**
  * Settles with `operation` unless `signal` aborts first; the abort then wins
  * with `abortReason(signal)`. A non-Error rejection is wrapped so callers can
- * always classify the failure.
+ * always classify the failure. The operation itself keeps running: only its
+ * owner can stop it, through the same signal.
  */
 export function settleBeforeAbort<T>(
   operation: PromiseLike<T>,
@@ -12,32 +18,17 @@ export function settleBeforeAbort<T>(
     abortReason(signal: AbortSignal): Error;
     failureMessage: string;
   }>,
-): Promise<T> {
-  if (signal.aborted) return Promise.reject(options.abortReason(signal));
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const finish = (
-      settle: (value: T | PromiseLike<T>) => void,
-      value: T | PromiseLike<T>,
-    ) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener('abort', onAbort);
-      settle(value);
-    };
-    const fail = (error: unknown) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener('abort', onAbort);
-      reject(error instanceof Error
+): Effect.Effect<T, Error> {
+  if (signal.aborted) return Effect.fail(options.abortReason(signal));
+  return Effect.raceFirst(
+    awaitPort(operation).pipe(Effect.mapError((error) => (
+      error instanceof Error
         ? error
-        : new Error(options.failureMessage, { cause: error }));
-    };
-    const onAbort = () => fail(options.abortReason(signal));
-    signal.addEventListener('abort', onAbort, { once: true });
-    Promise.resolve(operation).then(
-      (value) => finish(resolve, value),
-      fail,
-    );
-  });
+        : new Error(options.failureMessage, { cause: error })
+    ))),
+    Effect.flatMap(
+      nextEvent(signal, 'abort'),
+      () => Effect.fail(options.abortReason(signal)),
+    ),
+  );
 }

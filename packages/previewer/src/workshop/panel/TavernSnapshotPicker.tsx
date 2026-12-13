@@ -1,5 +1,8 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { tavernSnapshotMessages } from './tavern-snapshot-messages';
 
@@ -52,10 +55,10 @@ export function TavernSnapshotPicker({
   const initialCaptureHandled = useRef(false);
 
   useEffect(() => {
-    void preview.actions.activateTavernBridge().catch(() => {
+    void runPromise(Effect.catch(portStep(() => preview.actions.activateTavernBridge()), () => Effect.sync(() => {
       // A bridge module that failed to load has already reported that reason.
       reportWorkshopTavernBridgeStartupFailure('bridge-activation-failed');
-    });
+    })));
   }, [preview.actions]);
 
   const { bridge: state, operation, snapshotAvailable } = preview.tavern;

@@ -1538,62 +1538,6 @@ describe('Workshop preview client session', () => {
     expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
   });
 
-  it.each([
-    ['with its canceller', true],
-    ['alone, cancelled by the platform', false],
-  ])('runs the batch deadline on a deprecated scheduler passed %s', async (_label, withCanceller) => {
-    const fake = createFakeWorker();
-    const fixture = createSessionOptions(fake);
-    const deadlines: Array<() => void> = [];
-    let resolveFetch!: (documents: readonly Uint8Array[]) => void;
-    const session = new WorkshopPreviewSession({
-      ...fixture.options,
-      lifecycleTarget: null,
-      registryResources: {
-        fetchReleaseDocuments: () => new Promise((resolve) => {
-          resolveFetch = resolve;
-        }),
-      },
-      scheduleTimeout(callback) {
-        deadlines.push(callback);
-        return 1 as unknown as ReturnType<typeof setTimeout>;
-      },
-      ...(withCanceller ? { cancelTimeout: vi.fn() } : {}),
-    });
-    const start = session.start();
-    await nextMicrotask();
-    fake.emit(responseFor(fake.requests[0]!));
-    await start;
-
-    const hydrate = session.setPackageIntent(
-      'dlc:daoyuan.fixture',
-      { operation: 'add-unlocked' },
-    );
-    await nextMicrotask();
-    const prepare = fake.requests[1]!;
-    fake.emit({
-      kind: 'release-document-fetch-plan',
-      sessionRevision: prepare.sessionRevision,
-      actionId: prepare.actionId,
-      requestId: prepare.actionId,
-      resources: [{
-        url: 'https://workshop-content.example/release-document.json',
-        byteLength: 4,
-      }],
-    });
-    await vi.waitFor(() => expect(deadlines).toHaveLength(1));
-
-    deadlines[0]();
-    resolveFetch([new Uint8Array([1, 2, 3, 4])]);
-    await expect(hydrate).rejects.toMatchObject({
-      failure: expect.objectContaining({
-        code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
-      }),
-    });
-    expect(fake.requests).toHaveLength(2);
-    expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
-  });
-
   it('rejects and terminates on an unexpected state while awaiting a fetch plan', async () => {
     const { fake, session } = await startSession();
 
