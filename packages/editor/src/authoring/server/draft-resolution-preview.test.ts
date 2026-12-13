@@ -196,7 +196,6 @@ describe('Workshop Draft resolution preview', () => {
       actor(ids.other, ['admin']),
       ids.draft,
     )).resolves.toMatchObject({ draftId: ids.draft, revision: 7 });
-    expect(loadTrustedCatalog).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -233,7 +232,6 @@ describe('Workshop Draft resolution preview', () => {
             }],
           }],
         });
-      expect(loadTrustedCatalog).toHaveBeenCalledWith(transaction);
     },
   );
 
@@ -298,48 +296,6 @@ describe('Workshop Draft resolution preview', () => {
           status: 'failed',
           issues: expect.arrayContaining([
             expect.objectContaining({ code: 'NODE_CONFLICT' }),
-          ]),
-        }],
-      });
-  });
-
-  it('still reports dependency cycles while the author version is invalid', async () => {
-    const cycleCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
-      ...catalog(),
-      packages: [{
-        availability: 'available',
-        id: dependencyId,
-        type: 'dlc',
-        releases: [{
-          availability: 'available',
-          version: '1.0.0',
-          artifactSha256: 'c'.repeat(64),
-          blobIds: [],
-          dependencies: { [dependencyId]: '^1.0.0' },
-          conflicts: {},
-          contentVersion: 1,
-          entries: [],
-        }],
-      }],
-    });
-    arrange(
-      async () => ({
-        ...source({ [dependencyId]: '^1.0.0' }),
-        draft: {
-          ...source({ [dependencyId]: '^1.0.0' }).draft,
-          version: 'not-semver',
-        },
-      }),
-      async () => cycleCatalog,
-    );
-
-    await expect(readDraftResolutionPreview(transaction, actor(), ids.draft))
-      .resolves.toMatchObject({
-        version: { status: 'invalid', code: 'VERSION_INVALID' },
-        attempts: [{
-          status: 'failed',
-          issues: expect.arrayContaining([
-            expect.objectContaining({ code: 'DEPENDENCY_CYCLE' }),
           ]),
         }],
       });

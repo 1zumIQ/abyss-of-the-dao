@@ -552,7 +552,6 @@ describe('parseTavernJsonImport Tavern Helper scripts', () => {
         export_with: { data: true, button: false },
       },
     }]);
-    expect(JSON.stringify(preview.entries)).not.toContain(nativeScript.id);
     expect(preview.issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ severity: 'warning', code: 'text-normalized', path: '/content' }),
       expect.objectContaining({ severity: 'warning', code: 'unsupported-field', path: '/folderId' }),

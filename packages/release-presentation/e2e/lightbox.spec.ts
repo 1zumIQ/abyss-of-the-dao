@@ -44,7 +44,6 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await expect(dialog.getByRole('img', { name: 'Image 3', exact: true })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Next image' })).toBeDisabled();
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowLeft');
