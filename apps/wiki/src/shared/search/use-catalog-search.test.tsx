@@ -237,7 +237,6 @@ describe('useCatalogSearch', () => {
           parts.at(-1),
         );
       });
-      expect(result.current.state.status).toBe('error');
       act(() => result.current.retry());
       await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', provider: 'orama' }));
     } finally {

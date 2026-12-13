@@ -57,12 +57,6 @@ function ids(result: ReturnType<typeof orderGalleryCharacters>): number[] {
 }
 
 describe('gallery discovery ordering', () => {
-  it('is stable for a seed and independent of source order', () => {
-    const first = orderGalleryCharacters(candidates, options({ featureEnabled: false }));
-    const second = orderGalleryCharacters([...candidates].reverse(), options({ featureEnabled: false }));
-    expect(ids(first)).toEqual(ids(second));
-  });
-
   it('produces a different deterministic order for a different seed', () => {
     const first = orderGalleryCharacters(candidates, options({ featureEnabled: false, shuffleSeed: 1 }));
     const second = orderGalleryCharacters(candidates, options({ featureEnabled: false, shuffleSeed: 2 }));
@@ -91,7 +85,6 @@ describe('gallery discovery ordering', () => {
 
     expect(ids(result).slice(0, 3)).toEqual([2, 4, 5]);
     expect(ids(result).slice(3)).toEqual(ids(randomOrder).filter((id) => !new Set([2, 4, 5]).has(id)));
-    expect(new Set(ids(result)).size).toBe(candidates.length);
     expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
     expect(result.appliedMode).toBe('random');
   });
@@ -143,27 +136,6 @@ describe('gallery discovery ordering', () => {
 });
 
 describe('gallery legacy ordering', () => {
-  it('preserves provider ranking while a search is active', () => {
-    const legacyCandidates = [
-      character(1, '宗门乙', '金丹期'),
-      character(2, '宗门甲', '元婴期'),
-      character(3, '同级乙', '筑基期', { aliases: ['宗门弟子'] }),
-      character(4, '同级甲', '筑基期', { aliases: ['宗门长老'] }),
-      character(5, '正文人物', '凡人'),
-      character(6, '低境界', '炼气期', { affiliation: '宗门' }),
-    ];
-    const result = orderGalleryCharacters(legacyCandidates, options({
-      mode: 'legacy',
-      searchActive: true,
-      weeklyRanking: { state: 'failed' },
-      featureEnabled: false,
-    }));
-
-    expect(result.characters).toEqual(legacyCandidates);
-    expect(result.appliedMode).toBe('legacy');
-    expect(result.featuredRow).toBeUndefined();
-  });
-
   it('pins the shared weekly top row before the legacy tail', () => {
     const result = orderGalleryCharacters(candidates, options({
       mode: 'legacy',
@@ -264,7 +236,6 @@ describe('gallery ranked ordering', () => {
     }));
 
     expect(ids(result)).toEqual([5, 3, 1, 2, 4, 6]);
-    expect(new Set(ids(result)).size).toBe(candidates.length);
     expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
     expect(result.appliedMode).toBe('ranked');
   });

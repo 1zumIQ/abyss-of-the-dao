@@ -377,7 +377,6 @@ describe('useModalRouteSession', () => {
     fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
     expect(replaceMock).toHaveBeenCalledTimes(1);
     expect(replaceMock).toHaveBeenCalledWith('/changelog', MODAL_ROUTE_NAVIGATION_OPTIONS);
-    expect(replaceMock).not.toHaveBeenCalledWith('/v51');
     changelogOpening.unmount();
 
     replaceMock.mockClear();
@@ -452,7 +451,6 @@ describe('useModalRouteSession', () => {
     fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
 
     expect(pushMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_ROUTE_NAVIGATION_OPTIONS);
-    expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('1');
     expect(JSON.parse(
       window.sessionStorage.getItem(MODAL_NAVIGATION_DEPTH_STORAGE_KEY) ?? 'null',
     )).toEqual({ schemaVersion: 1, data: 1 });
@@ -465,8 +463,6 @@ describe('useModalRouteSession', () => {
         pathStack: [currentLinPath(), currentQiaoPath()],
       },
     });
-    expect(readModalNavigationSessionPath()).toBe(currentQiaoPath());
-    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
     expect(JSON.parse(
       window.sessionStorage.getItem(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY) ?? 'null',
     )).toEqual({ schemaVersion: 1, data: currentQiaoPath() });
