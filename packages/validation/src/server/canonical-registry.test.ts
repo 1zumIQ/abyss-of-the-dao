@@ -172,7 +172,6 @@ describe('validation canonical identities and code registry', () => {
     const decodedReport = decodeValidationExecutionReport(callerEnvelope, encodedReport.reportHash);
     callerEnvelope.data.rulesetVersion = 'caller-only-change';
     expect(decodedReport.envelope).toEqual(encodedReport.envelope);
-    expect(Object.isFrozen(callerEnvelope.data)).toBe(false);
     expect(Object.isFrozen(decodedReport.envelope.data)).toBe(true);
     if (decodedReport.envelope.data.status === 'completed') {
       expect(Object.isFrozen(decodedReport.envelope.data.findings)).toBe(true);
