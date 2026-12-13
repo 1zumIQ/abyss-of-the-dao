@@ -26,7 +26,7 @@ import {
 import { requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { drizzleDraftAdmission } from './drizzle-draft-admission';
 import { updateDraft, type DraftUpdateProfileRecorder } from './drizzle-draft-write';
@@ -66,7 +66,7 @@ export const applyPreparedEntryContentUploads = Effect.fn('editor.apply-prepared
     const { attachments, ...proposal } = propose(lockedDraft.draft, uploads);
     return {
       ...proposal,
-      afterWrite: ({ transaction: writeTransaction, savedDraft }) => markEntryContentsAttached(
+      afterWrite: ({ transaction: writeTransaction, savedDraft }) => portStep(() => markEntryContentsAttached(
         writeTransaction,
         {
           attachments,
@@ -74,7 +74,7 @@ export const applyPreparedEntryContentUploads = Effect.fn('editor.apply-prepared
           draftRevision: savedDraft.revision,
           attachedAt: record.attachedAt,
         },
-      ),
+      )),
     };
   }), profile);
   if (!mutation.ok) {

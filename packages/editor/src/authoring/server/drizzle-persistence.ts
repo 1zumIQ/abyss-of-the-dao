@@ -65,8 +65,7 @@ import {
 import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
 import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, inTransaction } from '@daoyuan/effect-kit/ports';
 
 import { updateDraft } from './drizzle-draft-write';
 import {
@@ -114,7 +113,7 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
   transaction: WorkshopDatabaseTransaction,
   record: CreateNextVersionDraftRecord,
 ): Effect.fn.Return<PersistenceResult<CreatedNextVersionDraft>, unknown> {
-  return yield* awaitPort(transaction.transaction((savepoint) => runPromise(Effect.gen(function* () {
+  return yield* inTransaction(transaction, (savepoint) => Effect.gen(function* () {
     const replay = yield* lockAndReadWorkshopCreationReplay(
       savepoint,
       record.actor.profileId,
@@ -343,7 +342,7 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
       baseVersion: release.version,
     };
     return { ok: true as const, value };
-  }))));
+  }));
 });
 
 export const persistDraftAssetMutation = Effect.fn('editor.persist-draft-asset-mutation')(function* (
@@ -435,37 +434,35 @@ export const persistDraftAssetMutation = Effect.fn('editor.persist-draft-asset-m
       },
       result: undefined,
       ...(deleting && lockedReference ? {
-        afterWrite({ transaction: writeTransaction }) {
-          return runPromise(Effect.gen(function* () {
-            const deletedReferences = yield* awaitPort(writeTransaction
-              .delete(workshopDraftPrivateImageReferences)
-              .where(and(
-              eq(workshopDraftPrivateImageReferences.draftId, record.draftId),
-              eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
-              eq(
-                workshopDraftPrivateImageReferences.privateObjectId,
-                lockedReference.privateObjectId,
-              ),
-              ))
-              .returning({ assetId: workshopDraftPrivateImageReferences.assetId }));
-            if (deletedReferences.length !== 1) {
-              throw new Error('Draft private image reference changed during asset deletion');
-            }
-            // The reference trigger already updated the locked object; the
-            // conditional transition hands it to GC only once nothing holds it.
-            const pendingDelete = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(
-              writeTransaction,
+        afterWrite: ({ transaction: writeTransaction }) => Effect.gen(function* () {
+          const deletedReferences = yield* awaitPort(writeTransaction
+            .delete(workshopDraftPrivateImageReferences)
+            .where(and(
+            eq(workshopDraftPrivateImageReferences.draftId, record.draftId),
+            eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
+            eq(
+              workshopDraftPrivateImageReferences.privateObjectId,
               lockedReference.privateObjectId,
-              new Date(),
-            ));
-            if (pendingDelete) {
-              gcHandoffs = Object.freeze([Object.freeze({
-                privateObjectId: pendingDelete.privateObjectId,
-                availableAt: pendingDelete.pendingDeleteAt,
-              })]);
-            }
-          }));
-        },
+            ),
+            ))
+            .returning({ assetId: workshopDraftPrivateImageReferences.assetId }));
+          if (deletedReferences.length !== 1) {
+            throw new Error('Draft private image reference changed during asset deletion');
+          }
+          // The reference trigger already updated the locked object; the
+          // conditional transition hands it to GC only once nothing holds it.
+          const pendingDelete = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(
+            writeTransaction,
+            lockedReference.privateObjectId,
+            new Date(),
+          ));
+          if (pendingDelete) {
+            gcHandoffs = Object.freeze([Object.freeze({
+              privateObjectId: pendingDelete.privateObjectId,
+              availableAt: pendingDelete.pendingDeleteAt,
+            })]);
+          }
+        }),
       } : {}),
     };
   }));

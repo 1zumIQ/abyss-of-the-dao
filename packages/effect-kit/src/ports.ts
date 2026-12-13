@@ -43,14 +43,50 @@ export function promiseFunction<Args extends readonly unknown[], A>(
 /**
  * Runs `operation` inside a callback API that lends a resource for the length
  * of the callback, such as a connection pool or a transaction. The callback
- * runs the Effect; interrupting the step interrupts it, and its failure
- * rejects the callback as raised, so the lender rolls back or releases.
+ * runs the Effect, and its failure rejects the callback as raised, so the
+ * lender rolls back or releases.
+ *
+ * Interrupting the step interrupts the operation and then waits until the
+ * lender has settled, so a caller never resumes while a rollback or release
+ * is still pending. A callback the lender starts after the interruption (a
+ * `BEGIN` that answers late) runs nothing and rejects, so the lender rolls
+ * back. A lender that fails while cleaning up keeps that failure as a defect
+ * of the interruption. Once the lender has committed, nothing is undone.
  */
 export function withLent<Resource, A>(
   lend: <Result>(use: (resource: Resource) => Promise<Result>, signal: AbortSignal) => PromiseLike<Result>,
   operation: (resource: Resource) => Effect.Effect<A, unknown>,
 ): Effect.Effect<A, unknown> {
-  return portStep((signal) => lend((resource) => runPromise(operation(resource), { signal }), signal));
+  return Effect.callback<A, unknown>((resume) => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const use = async (resource: Resource): Promise<A> => {
+      signal.throwIfAborted();
+      return runPromise(operation(resource), { signal });
+    };
+    const lent = settle(() => lend(use, signal));
+    void lent.then((outcome) => resume(outcome.ok ? Effect.succeed(outcome.value) : Effect.fail(outcome.error)));
+    return Effect.suspend(() => {
+      controller.abort();
+      return Effect.flatMap(Effect.promise(() => lent), (outcome) => (
+        outcome.ok || outcome.error === signal.reason ? Effect.void : Effect.die(outcome.error)
+      ));
+    });
+  });
+}
+
+type Settled<A> = Readonly<{ ok: true; value: A }> | Readonly<{ ok: false; error: unknown }>;
+
+/** The outcome of `start`, which never rejects; a synchronous throw is its failure. */
+function settle<A>(start: () => PromiseLike<A>): Promise<Settled<A>> {
+  try {
+    return Promise.resolve(start()).then(
+      (value): Settled<A> => ({ ok: true, value }),
+      (error: unknown): Settled<A> => ({ ok: false, error }),
+    );
+  } catch (error) {
+    return Promise.resolve({ ok: false, error });
+  }
 }
 
 /** A database executor: it opens a database, runs `operation` on it and closes it. */
