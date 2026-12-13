@@ -53,6 +53,9 @@ import {
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot-limits';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 const decoder = new TextDecoder('utf-8', { fatal: true });
 export { REGISTRY_INDEX_MAX_RELEASES };
 
@@ -214,8 +217,8 @@ function bytesToHex(bytes: Uint8Array): string {
     .join('');
 }
 
-export async function sha256(bytes: Uint8Array): Promise<string> {
-  return bytesToHex(new Uint8Array(await digestSha256(bytes)));
+export function sha256(bytes: Uint8Array): Promise<string> {
+  return runPromise(Effect.map(portStep(() => digestSha256(bytes)), (digest) => bytesToHex(new Uint8Array(digest))));
 }
 
 export function sameJson(left: unknown, right: unknown): boolean {
@@ -432,13 +435,18 @@ function assertZipMetadata(
   }
 }
 
-async function extract(
+/** Keeps a verification failure as raised and turns any other into one. */
+function asVerificationFailure(error: unknown): unknown {
+  return error instanceof WorkshopDymodVerificationError ? error : workshopDymodVerificationFailure(error);
+}
+
+function extract(
   entry: Entry,
   raw: DymodRawZipEntry,
-): Promise<Uint8Array> {
-  if (entry.directory) fail();
-  try {
-    const bytes = await entry.getData(
+): Effect.Effect<Uint8Array, unknown> {
+  if (entry.directory) return Effect.fail(workshopDymodVerificationFailure());
+  return Effect.gen(function* () {
+    const bytes = yield* portStep(() => entry.getData(
       new Uint8ArrayWriter(Math.max(1, raw.byteLength)),
       {
         checkSignature: true,
@@ -446,7 +454,7 @@ async function extract(
         strictness: 'strict',
         useWebWorkers: false,
       },
-    );
+    ));
     const local = entry.localDirectory;
     if (
       bytes.byteLength !== raw.byteLength
@@ -458,66 +466,64 @@ async function extract(
       || local.bitFlag.dataDescriptor
       || !local.bitFlag.languageEncodingFlag
     ) {
-      fail();
+      return yield* Effect.fail(workshopDymodVerificationFailure());
     }
     return Uint8Array.from(bytes);
-  } catch (error) {
-    if (error instanceof WorkshopDymodVerificationError) throw error;
-    return fail(error);
-  }
+  }).pipe(Effect.catchDefect(Effect.fail), Effect.mapError(asVerificationFailure));
 }
 
-export async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
+export function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
   manifest: WorkshopDymodManifestWire;
   files: ReadonlyMap<string, Uint8Array>;
 }>> {
-  const snapshot = Uint8Array.from(artifactBytes);
-  let raw: ReturnType<typeof inspectDymodRawZipProfile>;
-  try {
-    raw = inspectDymodRawZipProfile(snapshot);
-  } catch {
-    return fail();
-  }
-  const reader = new ZipReader(new Uint8ArrayReader(snapshot), {
-    checkAmbiguity: true,
-    checkOverlappingEntry: true,
-    checkSignature: true,
-    maxAppendedDataSize: 0,
-    strictness: 'strict',
-    useWebWorkers: false,
-  });
-  try {
-    const entries = await reader.getEntries({
+  return runPromise(Effect.suspend(() => {
+    const snapshot = Uint8Array.from(artifactBytes);
+    let raw: ReturnType<typeof inspectDymodRawZipProfile>;
+    try {
+      raw = inspectDymodRawZipProfile(snapshot);
+    } catch {
+      return Effect.fail(workshopDymodVerificationFailure());
+    }
+    const reader = new ZipReader(new Uint8ArrayReader(snapshot), {
       checkAmbiguity: true,
+      checkOverlappingEntry: true,
+      checkSignature: true,
       maxAppendedDataSize: 0,
       strictness: 'strict',
+      useWebWorkers: false,
     });
-    if (
-      reader.comment.byteLength !== 0
-      || entries.length !== raw.entries.length
-    ) {
-      fail();
-    }
-    entries.forEach((entry, index) => {
-      assertZipMetadata(entry, raw.entries[index]!);
-    });
-    const manifest = decodeCanonicalJson(
-      await extract(entries[0]!, raw.entries[0]!),
-      workshopDymodManifestWireSchema,
+    return Effect.gen(function* () {
+      const entries = yield* portStep(() => reader.getEntries({
+        checkAmbiguity: true,
+        maxAppendedDataSize: 0,
+        strictness: 'strict',
+      }));
+      if (
+        reader.comment.byteLength !== 0
+        || entries.length !== raw.entries.length
+      ) {
+        fail();
+      }
+      entries.forEach((entry, index) => {
+        assertZipMetadata(entry, raw.entries[index]!);
+      });
+      const manifest = decodeCanonicalJson(
+        yield* extract(entries[0]!, raw.entries[0]!),
+        workshopDymodManifestWireSchema,
+      );
+      const files = new Map<string, Uint8Array>();
+      for (let index = 1; index < entries.length; index += 1) {
+        const rawEntry = raw.entries[index]!;
+        files.set(rawEntry.path, yield* extract(entries[index]!, rawEntry));
+      }
+      return Object.freeze({ manifest, files });
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError(asVerificationFailure),
+      // Releasing a reader whose result or verification failure is already decided.
+      Effect.ensuring(portStep(() => reader.close()).pipe(Effect.ignore)),
     );
-    const files = new Map<string, Uint8Array>();
-    for (let index = 1; index < entries.length; index += 1) {
-      const rawEntry = raw.entries[index]!;
-      files.set(rawEntry.path, await extract(entries[index]!, rawEntry));
-    }
-    return Object.freeze({ manifest, files });
-  } catch (error) {
-    if (error instanceof WorkshopDymodVerificationError) throw error;
-    return fail(error);
-  } finally {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasing a reader whose result or verification failure is already decided above
-    await reader.close().catch(() => undefined);
-  }
+  }));
 }
 
 export function decodeArchiveContents(
