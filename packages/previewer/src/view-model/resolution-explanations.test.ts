@@ -243,11 +243,9 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
 
     expect(explanations).toHaveLength(1);
     const explanation = explanations[0];
-    expect(explanation?.kind).toBe('no-versions');
     if (explanation?.kind !== 'no-versions' || explanation.node.kind !== 'named') {
       throw new Error('Expected a named unavailable-version explanation');
     }
-    expect(explanation.node.name).not.toBe(boundaryTitle);
     expect(explanation.node.name.length).toBeLessThanOrEqual(56);
     expect(explanation.node.name).toContain('…');
     expect(isWellFormedUnicode(explanation.node.name)).toBe(true);
@@ -295,17 +293,13 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
     });
     const dependencyExplanation = dependencyExplanations[0];
     const conflictExplanation = conflictExplanations[0];
-    expect(dependencyExplanation?.kind).toBe('dependency');
-    expect(conflictExplanation?.kind).toBe('conflict');
     if (dependencyExplanation?.kind !== 'dependency' || conflictExplanation?.kind !== 'conflict') {
       throw new Error('Expected dependency and conflict explanations');
     }
     expect(dependencyExplanation.targetRemoved).toBe(true);
     expect(dependencyExplanation.ranges.total).toBe(1);
-    expect(dependencyExplanation.ranges.items[0]).not.toBe(longRange);
     expect(dependencyExplanation.ranges.items[0]).toContain('…');
     expect(dependencyExplanation.ranges.items[0]?.length).toBeLessThanOrEqual(40);
-    expect(conflictExplanation.range).not.toBe(longRange);
     expect(conflictExplanation.range).toContain('…');
     expect(conflictExplanation.range.length).toBeLessThanOrEqual(40);
     expect(dependencyExplanation.matchingVersions).toEqual({

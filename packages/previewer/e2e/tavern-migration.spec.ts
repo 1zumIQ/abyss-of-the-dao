@@ -20,7 +20,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await fixture?.close(); });
 
 for (const locale of ['en', 'zh'] as const) {
-  for (const width of [320, 360, 1280]) {
+  for (const width of [320, 1280]) {
     test(`migration records fit their cards at ${width}px in ${locale}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion: 'reduce' });

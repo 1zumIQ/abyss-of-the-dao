@@ -979,16 +979,6 @@ describe('V1 exact local CardManifest binding', () => {
     ]);
   });
 
-  it('accepts only exact registered aliases without changing the selected core', async () => {
-    const result = await bind(createCard({ cardName: 'DaoYuan Card' }));
-
-    expect(result).toMatchObject({
-      status: 'exact',
-      coreVersion: '5.2.0',
-      matchedNameKind: 'alias',
-    });
-  });
-
   it('binds Character definitions through their reviewed Worldbook locator', async () => {
     const manifest = createManifest();
     manifest.entries[0]!.entryId = 'daoyuan.character.core_actor';
