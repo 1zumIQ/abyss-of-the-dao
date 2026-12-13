@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { WORKSHOP_ACCESS_FLAG_KEY } from '@daoyuan/workshop-governance/access/server';
 
 /**
@@ -34,41 +39,42 @@ type WorkshopFlagshipBinding = Readonly<{
   }>>;
 }>;
 
-async function evaluateWorkshopBooleanFlag(
+function evaluateWorkshopBooleanFlag(
   flags: WorkshopFlagshipBinding | undefined,
   flagKey: string,
   context?: Readonly<Record<string, string>>,
-): Promise<boolean> {
-  if (!flags) throw new Error('Cloudflare Flagship binding is unavailable');
-  const details = await flags.getBooleanDetails(flagKey, false, context);
-  if (details.errorCode !== undefined) {
-    throw new Error('Cloudflare Flagship evaluation failed');
-  }
-  return details.value;
+): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    if (!flags) return yield* Effect.fail(new Error('Cloudflare Flagship binding is unavailable'));
+    const details = yield* portStep(() => flags.getBooleanDetails(flagKey, false, context));
+    if (details.errorCode !== undefined) {
+      return yield* Effect.fail(new Error('Cloudflare Flagship evaluation failed'));
+    }
+    return details.value;
+  });
 }
 
-export async function evaluateWorkshopAccessFlag(
+export function evaluateWorkshopAccessFlag(
   flags: WorkshopFlagshipBinding | undefined,
   verifiedDiscordId: string | undefined,
 ): Promise<boolean> {
-  return evaluateWorkshopBooleanFlag(
+  return runPromise(evaluateWorkshopBooleanFlag(
     flags,
     WORKSHOP_ACCESS_FLAG_KEY,
     verifiedDiscordId === undefined ? undefined : { userId: verifiedDiscordId },
-  );
+  ));
 }
 
 /** A feature flag that an unavailable binding or failed evaluation turns off. */
-async function evaluateWorkshopFeatureFlag(
+function evaluateWorkshopFeatureFlag(
   flags: WorkshopFlagshipBinding | undefined,
   flagKey: string,
   context?: Readonly<Record<string, string>>,
 ): Promise<boolean> {
-  try {
-    return await evaluateWorkshopBooleanFlag(flags, flagKey, context);
-  } catch {
-    return false;
-  }
+  return runPromise(evaluateWorkshopBooleanFlag(flags, flagKey, context).pipe(
+    // An unavailable binding or a failed evaluation turns the feature off.
+    Effect.orElseSucceed(() => false),
+  ));
 }
 
 /** An unavailable binding or failed evaluation closes only the script entrypoints. */

@@ -293,6 +293,12 @@ and React handlers.
 clipboard, image decode and diagnostics reporting run on Effect, with the
 resize cadence on the caller's runner clock; the route failure reporting
 contract its Apps implement stays Promise.
+`apps/workshop` finishes one directory at a time, as `packages/editor` did:
+its platform (`src/platform`) and the Proxy entry (`src/proxy.ts`) first. The
+provider adapters, Workflow and Durable Object entries, Queue consumers and
+Registry readers run on Effect behind the Promise signatures the Workers
+runtime, the packages' ports and the App's routes call; the pre-hydration
+Sentry loader keeps its one picked dynamic import under a reviewed directive.
 `apps/wiki` follows in one step. Its pages, layouts and route handlers are
 plain functions that return `runPromise(...)`, and its server action stays an
 async export whose body returns `runServerEffect(...)`. The catalog reads,

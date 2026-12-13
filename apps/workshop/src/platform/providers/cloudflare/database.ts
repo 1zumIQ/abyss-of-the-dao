@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Client, type ClientConfig } from 'pg';
@@ -57,24 +62,26 @@ export function createCloudflareWorkshopDatabaseSessionFactory(
   resolveBinding: () => Hyperdrive | undefined = () => env.WORKSHOP_DATABASE,
   createClient: WorkshopPgClientFactory = (config) => new Client(config),
 ): WorkshopDatabaseSessionFactory {
-  return async function openCloudflareWorkshopDatabaseSession(environment) {
-    const config = resolveWorkshopProviderDatabaseConfig(environment);
-    const connectionString = resolveHyperdriveConnectionString(resolveBinding());
-    if (!connectionString) {
-      throw new WorkshopDatabaseConfigurationError(
-        config.environment,
-        'WORKSHOP_DATABASE',
-      );
-    }
+  return function openCloudflareWorkshopDatabaseSession(environment) {
+    return runPromise(Effect.gen(function* () {
+      const config = resolveWorkshopProviderDatabaseConfig(environment);
+      const connectionString = resolveHyperdriveConnectionString(resolveBinding());
+      if (!connectionString) {
+        return yield* Effect.fail(new WorkshopDatabaseConfigurationError(
+          config.environment,
+          'WORKSHOP_DATABASE',
+        ));
+      }
 
-    const client = createClient({ connectionString, ...HYPERDRIVE_CLIENT_TIMEOUTS });
-    await client.connect();
-    return Object.freeze({
-      db: drizzle(client, { schema }),
-      // Workers cleans up this edge connection at invocation completion while
-      // Hyperdrive retains the origin pool. Calling end() is unnecessary.
-      close: () => Promise.resolve(),
-    });
+      const client = createClient({ connectionString, ...HYPERDRIVE_CLIENT_TIMEOUTS });
+      yield* portStep(() => client.connect());
+      return Object.freeze({
+        db: drizzle(client, { schema }),
+        // Workers cleans up this edge connection at invocation completion while
+        // Hyperdrive retains the origin pool. Calling end() is unnecessary.
+        close: () => Promise.resolve(),
+      });
+    }));
   };
 }
 
