@@ -38,6 +38,7 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'eslint-error-causes',
     'eslint-runtime-projects',
     'eslint-tavern-host-access',
+    'lint-config',
     'lint-ratchets',
     'workspace-boundaries',
     'workspace-entrypoints',
