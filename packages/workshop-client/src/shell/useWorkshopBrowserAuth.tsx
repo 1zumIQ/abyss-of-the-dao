@@ -22,6 +22,13 @@ import {
   type ReactNode,
 } from 'react';
 
+import * as Deferred from 'effect/Deferred';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
+
 import { reportWorkshopAuthFailure } from './auth-failure-reporting';
 import { resolveEmbedMode } from './use-embed-mode';
 
@@ -147,39 +154,42 @@ export function WorkshopBrowserAuthProvider({
         : Promise.resolve(false);
     }
 
-    let resolveAuthorization!: (authorized: boolean) => void;
-    const promise = new Promise<boolean>((resolve) => {
-      resolveAuthorization = resolve;
-    });
+    const decision = Deferred.makeUnsafe<boolean>();
+    const promise = runPromise(Deferred.await(decision));
     const request = {
       consumerPolicyId,
       promise,
-      resolve: resolveAuthorization,
+      resolve: (authorized: boolean) => {
+        Deferred.doneUnsafe(decision, Exit.succeed(authorized));
+      },
     };
     activeConsumerRequest.current = request;
-    void facade.requireConsumer(consumerPolicyId).then((outcome) => {
-      if (activeConsumerRequest.current !== request) return;
-      if (outcome.kind === 'authorized' || outcome.kind === 'superseded') {
+    fork(portStep(() => facade.requireConsumer(consumerPolicyId)).pipe(Effect.match({
+      onSuccess: (outcome) => {
+        if (activeConsumerRequest.current !== request) return;
+        if (outcome.kind === 'authorized' || outcome.kind === 'superseded') {
+          activeConsumerRequest.current = null;
+          request.resolve(outcome.kind === 'authorized');
+          return;
+        }
+        const returnTo = normalizeWorkshopReturnTo(
+          `${window.location.pathname}${window.location.search}${window.location.hash}`,
+        );
+        setDialog({
+          kind: 'consumer',
+          consumerPolicyId,
+          returnTo,
+          ...(outcome.kind === 'failure'
+            ? { initialErrorKey: outcome.presentation.messageKey }
+            : {}),
+        });
+      },
+      onFailure: () => {
+        if (activeConsumerRequest.current !== request) return;
         activeConsumerRequest.current = null;
-        request.resolve(outcome.kind === 'authorized');
-        return;
-      }
-      const returnTo = normalizeWorkshopReturnTo(
-        `${window.location.pathname}${window.location.search}${window.location.hash}`,
-      );
-      setDialog({
-        kind: 'consumer',
-        consumerPolicyId,
-        returnTo,
-        ...(outcome.kind === 'failure'
-          ? { initialErrorKey: outcome.presentation.messageKey }
-          : {}),
-      });
-    }).catch(() => {
-      if (activeConsumerRequest.current !== request) return;
-      activeConsumerRequest.current = null;
-      request.resolve(false);
-    });
+        request.resolve(false);
+      },
+    })));
     return promise;
   }, [facade]);
 
