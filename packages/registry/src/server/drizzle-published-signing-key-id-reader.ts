@@ -2,7 +2,15 @@ import 'server-only';
 
 import { asc } from 'drizzle-orm';
 
-import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
+import type {
+  WorkshopDatabaseExecutor,
+  WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
+import { inTransaction, onDatabase, portStep } from './effect-ports';
 import type { PublishedSigningKeyIdReader } from './published-key-preflight';
 import { workshopPackageReleases } from '@daoyuan/database/workshop/schema';
 
@@ -15,27 +23,30 @@ export function createDrizzlePublishedSigningKeyIdReader(
   execute: WorkshopDatabaseExecutor,
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): PublishedSigningKeyIdReader {
-  return async (trustDomain) => execute(
-    (database) => database.transaction(async (transaction) => {
-      // Deliberately scan every immutable release fact: package visibility or
-      // soft deletion must never make a historical artifact's key removable.
-      const rows = await transaction.selectDistinct({
-        signingKeyId: workshopPackageReleases.signingKeyId,
-        trustDomain: workshopPackageReleases.trustDomain,
-      }).from(workshopPackageReleases).orderBy(
-        asc(workshopPackageReleases.signingKeyId),
-        asc(workshopPackageReleases.trustDomain),
-      );
+  const readKeyIds = Effect.fn('registry.published-signing-key-ids.read')(function* (
+    transaction: WorkshopDatabaseTransaction,
+    trustDomain: Parameters<PublishedSigningKeyIdReader>[0],
+  ) {
+    // Deliberately scan every immutable release fact: package visibility or
+    // soft deletion must never make a historical artifact's key removable.
+    const rows = yield* portStep(() => transaction.selectDistinct({
+      signingKeyId: workshopPackageReleases.signingKeyId,
+      trustDomain: workshopPackageReleases.trustDomain,
+    }).from(workshopPackageReleases).orderBy(
+      asc(workshopPackageReleases.signingKeyId),
+      asc(workshopPackageReleases.trustDomain),
+    ));
 
-      if (rows.some((row) => row.trustDomain !== trustDomain)) {
-        throw new Error('Published release trust domain is inconsistent');
-      }
+    if (rows.some((row) => row.trustDomain !== trustDomain)) {
+      return yield* Effect.fail(new Error('Published release trust domain is inconsistent'));
+    }
 
-      return rows.map(({ signingKeyId }) => signingKeyId);
-    }, {
-      isolationLevel: 'repeatable read',
-      accessMode: 'read only',
-    }),
-    environment,
-  );
+    return rows.map(({ signingKeyId }) => signingKeyId);
+  });
+
+  return (trustDomain) => runServerEffect(onDatabase(execute, (database) => inTransaction(
+    database,
+    (transaction) => readKeyIds(transaction, trustDomain),
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  ), environment));
 }

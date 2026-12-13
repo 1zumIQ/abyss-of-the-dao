@@ -5,7 +5,13 @@ import {
   type ArtifactDownloadCapabilityResponseDataV1,
 } from '@daoyuan/domain/registry/artifact-download';
 
-import { runArtifactDownloadStep, type ArtifactDownloadStepClock } from './artifact-download-diagnostics';
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
+import { portStep } from './effect-ports';
+
+import { artifactDownloadStep, type ArtifactDownloadStepClock } from './artifact-download-diagnostics';
 
 import type {
   ArtifactDownloadCountAuthority,
@@ -75,64 +81,71 @@ export function createArtifactDownloadService(options: Readonly<{
   const now = options.now ?? Date.now;
   const { stepClock } = options;
 
-  async function checkFile(
-    input: ArtifactDownloadServiceInput,
+  const diagnostics = (input: ArtifactDownloadServiceInput) => ({
+    packageId: input.packageId,
+    version: input.version,
+  });
+
+  const checkFile = (input: ArtifactDownloadServiceInput) => artifactDownloadStep('file-check', Effect.gen(function* () {
+    const admission = yield* portStep(() => options.loadAdmission(input));
+    const fact = yield* portStep(() => options.loadPrivateFact(input));
+    if (fact === null || !sameArtifact(admission, fact)) {
+      return yield* Effect.fail(new ArtifactDownloadServiceError());
+    }
+    return fact;
+  }), diagnostics(input), stepClock);
+
+  const preflight = Effect.fn('registry.artifact-download.preflight')(function* (input: ArtifactDownloadServiceInput) {
+    const fact = yield* checkFile(input);
+    return Object.freeze({
+      packageId: fact.packageId,
+      version: fact.version,
+      artifact: fact.artifact,
+      signingKeyId: fact.signingKeyId,
+    });
+  });
+
+  const issue = Effect.fn('registry.artifact-download.issue')(function* (
+    input: Parameters<ArtifactDownloadService['issue']>[0],
   ) {
-    return runArtifactDownloadStep('file-check', async () => {
-      const admission = await options.loadAdmission(input);
-      const fact = await options.loadPrivateFact(input);
-      if (fact === null || !sameArtifact(admission, fact)) {
-        throw new ArtifactDownloadServiceError();
+    const artifact = yield* checkFile(input);
+
+    const { data, issuedAtMs } = yield* artifactDownloadStep('signing', Effect.gen(function* () {
+      const issuedAtMs = now();
+      if (!Number.isSafeInteger(issuedAtMs) || issuedAtMs < 0) {
+        return yield* Effect.fail(new ArtifactDownloadServiceError());
       }
-      return fact;
-    }, { packageId: input.packageId, version: input.version }, stepClock);
-  }
-
-  return Object.freeze({
-    async preflight(input) {
-      const fact = await checkFile(input);
-      return Object.freeze({
-        packageId: fact.packageId,
-        version: fact.version,
-        artifact: fact.artifact,
-        signingKeyId: fact.signingKeyId,
-      });
-    },
-    async issue(input) {
-      const artifact = await checkFile(input);
-
-      const { data, issuedAtMs } = await runArtifactDownloadStep('signing', async () => {
-        const issuedAtMs = now();
-        if (!Number.isSafeInteger(issuedAtMs) || issuedAtMs < 0) {
-          throw new ArtifactDownloadServiceError();
-        }
-        const candidate = await options.signer({
-          pathname: artifact.pathname,
-          issuedAtMs,
-        });
-        if (Date.parse(candidate.validUntil) !== issuedAtMs + ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS) {
-          throw new ArtifactDownloadServiceError();
-        }
-        const data = artifactDownloadCapabilityResponseDataSchemaV1.parse({
-          packageId: artifact.packageId,
-          version: artifact.version,
-          artifact: artifact.artifact,
-          signingKeyId: artifact.signingKeyId,
-          download: candidate,
-        });
-        return { data, issuedAtMs };
-      }, { packageId: input.packageId, version: input.version }, stepClock);
-
-      await runArtifactDownloadStep('counting', () => options.counts.record({
-        identifier: input.consumerIdentifier,
+      const candidate = yield* portStep(() => options.signer({
+        pathname: artifact.pathname,
+        issuedAtMs,
+      }));
+      if (Date.parse(candidate.validUntil) !== issuedAtMs + ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS) {
+        return yield* Effect.fail(new ArtifactDownloadServiceError());
+      }
+      const data = artifactDownloadCapabilityResponseDataSchemaV1.parse({
         packageId: artifact.packageId,
         version: artifact.version,
-        artifactSha256: artifact.artifact.sha256,
-        now: new Date(issuedAtMs),
-      }), { packageId: input.packageId, version: input.version }, stepClock);
+        artifact: artifact.artifact,
+        signingKeyId: artifact.signingKeyId,
+        download: candidate,
+      });
+      return { data, issuedAtMs };
+    }), diagnostics(input), stepClock);
 
-      // Validated once above; the HTTP adapter wraps it without parsing it again.
-      return data;
-    },
+    yield* artifactDownloadStep('counting', portStep(() => options.counts.record({
+      identifier: input.consumerIdentifier,
+      packageId: artifact.packageId,
+      version: artifact.version,
+      artifactSha256: artifact.artifact.sha256,
+      now: new Date(issuedAtMs),
+    })), diagnostics(input), stepClock);
+
+    // Validated once above; the HTTP adapter wraps it without parsing it again.
+    return data;
+  });
+
+  return Object.freeze({
+    preflight: (input) => runServerEffect(preflight(input)),
+    issue: (input) => runServerEffect(issue(input)),
   });
 }
