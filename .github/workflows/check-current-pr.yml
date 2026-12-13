@@ -1,0 +1,47 @@
+name: Request current PR check
+
+on:
+  pull_request_target:
+    branches: [dev-cf]
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  request:
+    if: github.event.label.name == 'run-full-e2e' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: request-current-pr-${{ github.event.number }}
+      cancel-in-progress: false
+    steps:
+      # This job runs only trusted base workflow code. It never checks out or executes PR code.
+      - name: Dispatch Check against the actual branch tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.number }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$EVENT_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          pr=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")
+          if ! jq -e --arg repo "$REPOSITORY" --arg head "$EVENT_HEAD" '
+            .state == "open" and .head.repo.full_name == $repo and .base.repo.full_name == $repo
+            and .base.ref == "dev-cf" and .head.sha == $head
+            and any(.labels[]; .name == "run-full-e2e")
+          ' <<< "$pr" >/dev/null; then
+            echo 'The PR, head or request label changed. No Check was dispatched.'
+            exit 0
+          fi
+          base=$(gh api "repos/$REPOSITORY/git/ref/heads/dev-cf" --jq .object.sha)
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]]
+          jq -n --arg pr "$PR_NUMBER" --arg head "$EVENT_HEAD" --arg base "$base" '
+            { ref: "dev-cf", inputs: { full: true, candidate_pr: $pr, candidate_head: $head, candidate_base: $base } }
+          ' | gh api --method POST "repos/$REPOSITORY/actions/workflows/check.yml/dispatches" --input -
+          printf 'Dispatched current PR Check: pr=%s base=%s head=%s\n' "$PR_NUMBER" "$base" "$EVENT_HEAD"
