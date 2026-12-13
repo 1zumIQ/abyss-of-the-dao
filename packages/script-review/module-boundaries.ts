@@ -45,6 +45,7 @@ export default {
     // attempt persistence and report store.
     'script-review.agent': [
       'agent-runtime.attempt-agent',
+      'effect-kit.ports',
       // The gateway classifier's budget runs on an injected Effect runner's clock.
       'effect-kit.run',
       'agent-runtime.model-access',
