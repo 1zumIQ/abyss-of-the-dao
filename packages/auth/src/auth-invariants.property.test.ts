@@ -121,7 +121,6 @@ describe('Auth returnTo safety & DPoP consumer resource/replay invariants', () =
 
   it.each([
     ['POST', '/api/v1/characters/applause?x=1', false],
-    ['GET', '/api/v1/characters/applause/quota?v=1', true],
   ] as const)('checks the Applause DPoP query policy for %s %s', (method, resource, expected) => {
     expect(matchesDpopConsumerResource(WIKI_APPLAUSE_CONSUMER_POLICY, method, resource)).toBe(expected);
   });

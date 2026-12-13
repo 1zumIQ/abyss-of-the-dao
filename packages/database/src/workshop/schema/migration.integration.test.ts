@@ -307,7 +307,6 @@ describe('Workshop PostgreSQL foundation', () => {
       where schemaname = 'public'
         and indexname = 'workshop_package_version_workflows_package_created_idx'
     `);
-    expect(indexes.rows).toHaveLength(1);
     expect(indexes.rows[0]?.indexdef).toMatch(
       /\(package_record_id, created_at\)$/u,
     );

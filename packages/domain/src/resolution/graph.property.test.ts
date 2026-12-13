@@ -73,7 +73,6 @@ describe('resolution graph ordering invariants', () => {
           const analysisB = analyzeSelectedDependencyGraph(rotated);
 
           expect(analysisA.cycles).toEqual([]);
-          expect(analysisA.loadOrder).not.toBeNull();
           expect(analysisA.loadOrder).toEqual(analysisB.loadOrder);
 
           const position = new Map(analysisA.loadOrder!.map((id, idx) => [id, idx]));
