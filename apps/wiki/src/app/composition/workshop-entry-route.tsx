@@ -22,21 +22,26 @@ import {
 } from '@/features/workshop-dataset/projection';
 import { loadWorkshopListSearchSession, wikiWorkshopDatasets, type WorkshopEntry } from '@/platform/catalog';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { LoreRouteFrame } from './lore/LoreRouteFrame';
 import { WikiRouteHeader } from './WikiRouteHeader';
 
 /** Route params of `/characters/workshop/<entryId>` and `/lore/workshop/<entryId>`. */
 export type WorkshopEntryRouteParams = { locale: string; entryId: string };
 
-export async function workshopEntryRouteMetadata(
+export function workshopEntryRouteMetadata(
   params: Promise<WorkshopEntryRouteParams>,
   kind: WikiEntryKind,
 ): Promise<Metadata> {
-  const { locale: rawLocale, entryId } = await params;
-  const locale = parseLocale(rawLocale);
-  if (!locale) return {};
-  const entry = await wikiWorkshopDatasets.findEntry(entryId, kind);
-  return entry ? workshopEntryMetadata(workshopEntryView(entry), locale) : {};
+  return runPromise(Effect.gen(function* () {
+    const { locale: rawLocale, entryId } = yield* portStep(() => params);
+    const locale = parseLocale(rawLocale);
+    if (!locale) return {};
+    const entry = yield* portStep(() => wikiWorkshopDatasets.findEntry(entryId, kind));
+    return entry ? workshopEntryMetadata(workshopEntryView(entry), locale) : {};
+  }));
 }
 
 /**
@@ -49,64 +54,69 @@ export async function workshopEntryRouteMetadata(
  * status on unusable published bytes; an entry the catalog does not publish
  * as this kind is a stored 404.
  */
-export async function WorkshopEntryRoute({
+export function WorkshopEntryRoute({
   params,
   kind,
 }: {
   params: Promise<WorkshopEntryRouteParams>;
   kind: WikiEntryKind;
 }) {
-  const { locale: rawLocale, entryId } = await params;
-  const locale = parseLocale(rawLocale);
-  if (!locale) notFound();
+  return runPromise(Effect.gen(function* () {
+    const { locale: rawLocale, entryId } = yield* portStep(() => params);
+    const locale = parseLocale(rawLocale);
+    if (!locale) notFound();
 
-  if (kind === 'character') {
-    const [entry, index] = await Promise.all([
-      wikiWorkshopDatasets.requireEntry(entryId, 'character'),
-      wikiWorkshopDatasets.requireIndex('character'),
-    ]);
+    if (kind === 'character') {
+      const [entry, index] = yield* Effect.all([
+        portStep(() => wikiWorkshopDatasets.requireEntry(entryId, 'character')),
+        portStep(() => wikiWorkshopDatasets.requireIndex('character')),
+      ], { concurrency: 'unbounded' });
+      const view = workshopEntryView(entry);
+      return (
+        <WikiRouteHeader section="character" breadcrumbs={workshopCharacterBreadcrumbs(locale, view.document.title)}>
+          <StandaloneCharacterPage
+            entry={{ kind: 'workshop', workshop: view }}
+            neighbours={workshopCharacterNeighbours(index, view.document.id)}
+          />
+        </WikiRouteHeader>
+      );
+    }
+
+    const [entry, index, searchSession] = yield* Effect.all([
+      portStep(() => wikiWorkshopDatasets.requireEntry(entryId, 'lore')),
+      portStep(() => wikiWorkshopDatasets.requireIndex('lore')),
+      portStep(() => loadWorkshopListSearchSession('lore')),
+    ], { concurrency: 'unbounded' });
     const view = workshopEntryView(entry);
+    const list = workshopLoreList(index);
+    const { previous, next } = workshopLoreNeighbours(list, view.document.id);
     return (
-      <WikiRouteHeader section="character" breadcrumbs={workshopCharacterBreadcrumbs(locale, view.document.title)}>
-        <StandaloneCharacterPage
-          entry={{ kind: 'workshop', workshop: view }}
-          neighbours={workshopCharacterNeighbours(index, view.document.id)}
-        />
-      </WikiRouteHeader>
+      <LoreRouteFrame>
+        <CatalogSearchSessionProvider session={searchSession}>
+          <WorkshopLoreEntryPage {...list} workshop={view} previousEntry={previous} nextEntry={next} />
+        </CatalogSearchSessionProvider>
+      </LoreRouteFrame>
     );
-  }
-
-  const [entry, index, searchSession] = await Promise.all([
-    wikiWorkshopDatasets.requireEntry(entryId, 'lore'),
-    wikiWorkshopDatasets.requireIndex('lore'),
-    loadWorkshopListSearchSession('lore'),
-  ]);
-  const view = workshopEntryView(entry);
-  const list = workshopLoreList(index);
-  const { previous, next } = workshopLoreNeighbours(list, view.document.id);
-  return (
-    <LoreRouteFrame>
-      <CatalogSearchSessionProvider session={searchSession}>
-        <WorkshopLoreEntryPage {...list} workshop={view} previousEntry={previous} nextEntry={next} />
-      </CatalogSearchSessionProvider>
-    </LoreRouteFrame>
-  );
+  }));
 }
 
 /** `/embed/<kind>/workshop/<entryId>`: the entry's Modal inside an embedding host. */
-export async function WorkshopEntryEmbed({
+export function WorkshopEntryEmbed({
   params,
   kind,
 }: {
   params: Promise<WorkshopEntryRouteParams>;
   kind: WikiEntryKind;
 }) {
-  const entry = await wikiWorkshopDatasets.requireEntry((await params).entryId, kind);
-  return (
-    <EmbedModalBridge canonicalPath={workshopEntryPath(kind, entry.document.id)}>
-      <WorkshopEntryModalContent entry={entry} surface="embed" />
-    </EmbedModalBridge>
-  );
+  return runPromise(Effect.gen(function* () {
+    const routeParams = yield* portStep(() => params);
+    const entry = yield* portStep(() => wikiWorkshopDatasets.requireEntry(routeParams.entryId, kind));
+    return (
+      <EmbedModalBridge canonicalPath={workshopEntryPath(kind, entry.document.id)}>
+        <WorkshopEntryModalContent entry={entry} surface="embed" />
+      </EmbedModalBridge>
+    );
+  }));
 }
 
 /**
@@ -114,15 +124,18 @@ export async function WorkshopEntryEmbed({
  * transport. The slot renders no Suspense boundary, so the entry read fails
  * the response status on unusable published bytes.
  */
-export async function WorkshopEntryModal({
+export function WorkshopEntryModal({
   params,
   kind,
 }: {
   params: Promise<Pick<WorkshopEntryRouteParams, 'entryId'>>;
   kind: WikiEntryKind;
 }) {
-  const entry = await wikiWorkshopDatasets.requireEntry((await params).entryId, kind);
-  return <WorkshopEntryModalContent entry={entry} surface="default" />;
+  return runPromise(Effect.gen(function* () {
+    const routeParams = yield* portStep(() => params);
+    const entry = yield* portStep(() => wikiWorkshopDatasets.requireEntry(routeParams.entryId, kind));
+    return <WorkshopEntryModalContent entry={entry} surface="default" />;
+  }));
 }
 
 /** The builtin character or Lore Modal over a Workshop entry, highlighting the search it was opened from. */
