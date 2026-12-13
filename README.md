@@ -633,7 +633,7 @@ historical readers.
 | [Architecture](./docs/architecture) | Current system specifications and contracts |
 | [Integration guides](./docs/guides) | Public API and Widget usage |
 | [Operations](./docs/operations) | Release, monitoring and maintenance procedures; recorded remote state must be rechecked before acting |
-| [Automated PR review and merge](./docs/automation/pr-review.md) | Shared instructions for the session responsible for a pull request |
+| [Automated PR review and merge](./docs/automation/pr-review.md) | Shared workflow for parallel review and serial merging |
 | [Development](./docs/development) | Repeatable local and Preview testing workflows |
 | [Feature specifications](./docs/compose/spec) | Retained feature contracts and acceptance boundaries, including completed features |
 | [Decisions](./docs/decisions) | Design rationale, alternatives and amendments; read each status and successor link before applying an older decision |
