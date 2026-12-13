@@ -1098,6 +1098,7 @@ describe('monorepo operational safety', () => {
     const overrides = [...workspaces].map((workspace) => resolve(root, workspace, 'oxlint-overrides.json')).filter((file) => existsSync(file));
     expect(overrides.map((file) => file.slice(root.length + 1)).sort()).toEqual([
       'apps/wiki/oxlint-overrides.json',
+      'apps/workshop/oxlint-overrides.json',
       'packages/character-creator/oxlint-overrides.json',
       'packages/tavern-runtime/oxlint-overrides.json',
     ]);

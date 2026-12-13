@@ -282,6 +282,12 @@ behind the Promise exports that unmigrated Apps await, and each Wiki Auth entry
 builds those exports from its Effect operations with `promiseFunction`. The
 browser Auth facade keeps its Promise surface for React and the Workshop App,
 with every step inside it running as an Effect.
+`apps/workshop` finishes one directory at a time, as `packages/editor` did:
+its platform (`src/platform`) and the Proxy entry (`src/proxy.ts`) first. The
+provider adapters, Workflow and Durable Object entries, Queue consumers and
+Registry readers run on Effect behind the Promise signatures the Workers
+runtime, the packages' ports and the App's routes call; the pre-hydration
+Sentry loader keeps its one picked dynamic import under a reviewed directive.
 
 ### Baselines
 

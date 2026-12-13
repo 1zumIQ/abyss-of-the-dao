@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import {
   REGISTRY_CONSUMER_CACHE_REFRESH_HEADER,
   encodeRegistryConsumerCacheRefreshHeader,
@@ -135,46 +140,46 @@ function createRequest(
   }
 }
 
-async function rejectResponse(response: Response): Promise<never> {
-  let providerStatus: number;
-  try {
-    providerStatus = response.status;
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The rejection is reported with the provider status below; a body that cannot be cancelled adds nothing.
-    await response.body?.cancel().catch(() => undefined);
-  } catch {
-    return fail('response_read_failed');
-  }
-  return fail('response_rejected', providerStatus);
+function failure(
+  reason: MaintenanceRequestFailureReason,
+  providerStatus?: number,
+): WorkshopCloudflareMaintenanceRequestError {
+  return new WorkshopCloudflareMaintenanceRequestError(reason, providerStatus);
 }
 
-async function dispatchRequest(
-  dispatch: WorkshopMaintenanceRequestDispatch,
-  request: Request,
-): Promise<Response> {
-  try {
-    return await dispatch(request);
-  } catch {
-    return fail('dispatch_failed');
-  }
+function rejectResponse(response: Response): Effect.Effect<never, WorkshopCloudflareMaintenanceRequestError> {
+  return Effect.gen(function* () {
+    const { providerStatus, body } = yield* Effect.try({
+      try: () => ({ providerStatus: response.status, body: response.body }),
+      catch: () => failure('response_read_failed'),
+    });
+    if (body !== null) {
+      yield* portStep(() => body.cancel()).pipe(
+        // The rejection is reported with the provider status below; a body that cannot be cancelled adds nothing.
+        Effect.ignore,
+      );
+    }
+    return yield* Effect.fail(failure('response_rejected', providerStatus));
+  });
 }
 
-async function performConsumerCacheRefresh(
+const performConsumerCacheRefresh = Effect.fn('workshop.maintenance-request.refresh')(function* (
   dispatch: WorkshopMaintenanceRequestDispatch,
   environment: WorkshopCloudflareMaintenanceRequestEnvironment,
   target?: RegistryConsumerCacheRefreshTarget,
-): Promise<void> {
+) {
   const request = createRequest(environment, target);
-  const response = await dispatchRequest(dispatch, request);
-  let accepted: boolean;
-  try {
-    accepted = response.status === 204 && !response.redirected;
-  } catch {
-    return fail('response_read_failed');
-  }
+  const response = yield* portStep(() => dispatch(request)).pipe(
+    Effect.mapError(() => failure('dispatch_failed')),
+  );
+  const accepted = yield* Effect.try({
+    try: () => response.status === 204 && !response.redirected,
+    catch: () => failure('response_read_failed'),
+  });
   if (!accepted) {
-    await rejectResponse(response);
+    yield* rejectResponse(response);
   }
-}
+});
 
 /** A receiver rejects with 400 only a scope header it cannot decode. */
 function isUndecodableScope(error: unknown): boolean {
@@ -188,25 +193,27 @@ function isUndecodableScope(error: unknown): boolean {
  * one full refresh. Any other failure reaches the caller's retry with the same
  * scope.
  */
-export async function refreshWorkshopConsumerPages(
+export function refreshWorkshopConsumerPages(
   dispatch: WorkshopMaintenanceRequestDispatch,
   environment: WorkshopCloudflareMaintenanceRequestEnvironment,
   target?: RegistryConsumerCacheRefreshTarget,
 ): Promise<void> {
-  try {
-    await performConsumerCacheRefresh(dispatch, environment, target);
-  } catch (error) {
-    if (target === undefined || !isUndecodableScope(error)) throw error;
-    // Report the recovered failure so a broken scoped path cannot silently
-    // turn every refresh into a full purge.
-    reportWorkshopFailure(error, {
-      level: 'warning',
-      boundary: 'maintenance',
-      subsystem: 'registry',
-      operation: 'refresh_scoped_consumer_cache',
-      retryable: true,
-      errorProjection: projectWorkshopCloudflareMaintenanceRequestFailure(error),
-    });
-    await performConsumerCacheRefresh(dispatch, environment);
-  }
+  return runPromise(performConsumerCacheRefresh(dispatch, environment, target).pipe(
+    // The request's own checks throw their failure; it is the refresh's failure.
+    Effect.catchDefect(Effect.fail),
+    Effect.catch((error) => {
+      if (target === undefined || !isUndecodableScope(error)) return Effect.fail(error);
+      // Report the recovered failure so a broken scoped path cannot silently
+      // turn every refresh into a full purge.
+      reportWorkshopFailure(error, {
+        level: 'warning',
+        boundary: 'maintenance',
+        subsystem: 'registry',
+        operation: 'refresh_scoped_consumer_cache',
+        retryable: true,
+        errorProjection: projectWorkshopCloudflareMaintenanceRequestFailure(error),
+      });
+      return performConsumerCacheRefresh(dispatch, environment);
+    }),
+  ));
 }

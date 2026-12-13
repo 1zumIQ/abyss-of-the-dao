@@ -19,12 +19,12 @@ function configuration() {
 export const projectWorkshopCleanupQueueFailure =
   projectWorkshopCloudflareQueueApiFailure;
 
-export async function sendWorkshopCleanupQueueMessage(
+export function sendWorkshopCleanupQueueMessage(
   topic: WorkshopCleanupOutboxTopic,
   payload: unknown,
   options: WorkshopCloudflareQueueSendOptions = {},
 ): Promise<void> {
-  await sendWorkshopCloudflareQueueMessage(
+  return sendWorkshopCloudflareQueueMessage(
     configuration(),
     workshopCleanupQueueNames.preview[topic],
     payload,

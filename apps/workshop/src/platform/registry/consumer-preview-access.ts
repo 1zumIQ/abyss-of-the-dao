@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { readWorkshopAccess } from '@/platform/access/policy';
 import type { ArtifactConsumerAuthenticator, ArtifactConsumerResource } from '@daoyuan/registry/server/artifact-consumer-auth';
 import { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
@@ -17,21 +22,24 @@ export function createConsumerPreviewAuthorizer(dependencies: Readonly<{
   authenticate: ArtifactConsumerAuthenticator;
   admitSiteRequest: typeof admitWorkshopSiteRequest;
 }>) {
-  return async (request: Request, resource: ArtifactConsumerResource, environment: Readonly<Record<string, string | undefined>>): Promise<ConsumerPreviewAccess> => {
+  return (request: Request, resource: ArtifactConsumerResource, environment: Readonly<Record<string, string | undefined>>): Promise<ConsumerPreviewAccess> => runPromise(Effect.gen(function* () {
     // Cookie identities retain their access-flag decision. A denied Cookie
     // must never gain access by presenting a second DPoP credential.
-    const access = await (dependencies.readAccess ?? readWorkshopAccess)(request, environment);
+    const access = yield* portStep(() => (dependencies.readAccess ?? readWorkshopAccess)(request, environment));
     if (access.kind === 'denied' || access.kind === 'unavailable') return access;
     // The gate verified the Cookie once; the authenticator reuses that result.
     // Development admission reads no session, so the authenticator reads it.
     const session = access.kind === 'unauthenticated'
       ? null
       : access.source === 'access-flag' ? access.session : undefined;
-    const authentication = await dependencies.authenticate(request, resource, environment, session);
+    const authentication = yield* portStep(() => dependencies.authenticate(request, resource, environment, session));
     if (authentication.kind !== 'authenticated') return authentication;
-    const limit = await dependencies.admitSiteRequest(authentication.principal.subject, environment);
-    return limit.allowed ? { kind: 'allowed' } : { kind: 'limited', retryAfterSeconds: limit.retryAfterSeconds };
-  };
+    const { subject } = authentication.principal;
+    const limit = yield* portStep(() => dependencies.admitSiteRequest(subject, environment));
+    return limit.allowed
+      ? { kind: 'allowed' } as const
+      : { kind: 'limited', retryAfterSeconds: limit.retryAfterSeconds } as const;
+  }));
 }
 
 export type ConsumerPreviewAuthorizer = ReturnType<typeof createConsumerPreviewAuthorizer>;
