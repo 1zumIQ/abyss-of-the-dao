@@ -3,6 +3,10 @@ import 'server-only';
 import { z } from 'zod';
 
 import { AGENT_TURN_UNRECOVERED_MESSAGE } from '@daoyuan/agent-runtime/model-retry';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** How many times one conversation may send an answer back before its failure stands, unless its task sets another bound. */
 const AGENT_ANSWER_RETURNS = 2;
@@ -195,7 +199,7 @@ export function agentConversationFailure(error: unknown, isolateTurnFailures = t
  * rest. The output schema stays the same every round: the final-answer tool is
  * part of the cached prompt prefix, so it must not change between rounds.
  */
-export async function runAgentConversation<Schema extends z.ZodObject, Result>(
+export function runAgentConversation<Schema extends z.ZodObject, Result>(
   step: AgentConversationStep,
   options: Readonly<{
     name: string;
@@ -212,56 +216,61 @@ export async function runAgentConversation<Schema extends z.ZodObject, Result>(
     readBudget?(): Promise<AgentConversationBudget | null>;
   }>,
 ): Promise<Result> {
-  const { name, prompt, output, timeoutMinutes, gate, clearConversation, readBudget } = options;
-  const answerReturns = options.answerReturns ?? AGENT_ANSWER_RETURNS;
-  let message = prompt;
-  let request = COMPLETE_ANSWER_REQUEST;
-  let previous: Result | undefined;
-  let returns = 0;
-  let restarted = false;
-  /** Ends the conversation before round `next` once its budget holds no further request; the read is a step, so a replay decides the same. */
-  const ensureBudgetFor = async (next: number, cause?: unknown): Promise<void> => {
-    if (readBudget === undefined) return;
-    const budget = budgetCheckpointSchema.parse(await step.do(`budget before round ${next}`, async () => {
-      const read = await readBudget();
-      if (read === null || 'unreadable' in read) return read;
-      const { modelSteps, spentSteps, tokens, spentTokens, requestTokens } = read;
-      return { modelSteps, spentSteps, tokens, spentTokens, requestTokens };
-    }));
-    const exhaustion = budget === null ? null : agentBudgetExhaustion(budget);
-    if (budget !== null && exhaustion !== null) {
-      throw new AgentBudgetExhaustedError(budget, exhaustion, cause === undefined ? undefined : { cause });
-    }
-  };
-  for (let round = 1; ; round += 1) {
-    // The SDK derives a prompt's idempotency key from its name, so each round needs its own.
-    const roundName = round === 1 ? name : `${name} round ${round}`;
-    let answer: z.infer<Schema>;
-    try {
-      answer = await step.prompt(roundName, { prompt: message, output, timeoutMinutes });
-    } catch (error) {
-      const problems = unusableAnswerProblems(error);
-      if (problems !== null) {
-        if (returns >= answerReturns) throw error;
-        await ensureBudgetFor(round + 1, error);
-        returns += 1;
-        message = agentAnswerReturnMessage(problems, request);
-      } else {
-        if (!turnUnrecovered(error) || restarted) throw error;
-        await ensureBudgetFor(round + 1, error);
-        restarted = true;
-        await step.do('clear conversation', clearConversation);
-        message = previous === undefined || options.restartPrompt === undefined ? prompt : options.restartPrompt(previous);
+  return runPromise(Effect.gen(function* () {
+    const { name, prompt, output, timeoutMinutes, gate, clearConversation, readBudget } = options;
+    const answerReturns = options.answerReturns ?? AGENT_ANSWER_RETURNS;
+    let message = prompt;
+    let request = COMPLETE_ANSWER_REQUEST;
+    let previous: Result | undefined;
+    let returns = 0;
+    let restarted = false;
+    /** Ends the conversation before round `next` once its budget holds no further request; the read is a step, so a replay decides the same. */
+    const ensureBudgetFor = Effect.fn('agent-runtime.ensure-budget-for')(function* (next: number, cause?: unknown): Effect.fn.Return<void, unknown> {
+      if (readBudget === undefined) return;
+      const checkpoint = yield* portStep(() => step.do(`budget before round ${next}`, () => runPromise(Effect.map(
+        portStep(readBudget),
+        (read) => {
+          if (read === null || 'unreadable' in read) return read;
+          const { modelSteps, spentSteps, tokens, spentTokens, requestTokens } = read;
+          return { modelSteps, spentSteps, tokens, spentTokens, requestTokens };
+        },
+      ))));
+      const budget = budgetCheckpointSchema.parse(checkpoint);
+      const exhaustion = budget === null ? null : agentBudgetExhaustion(budget);
+      if (budget !== null && exhaustion !== null) {
+        return yield* Effect.fail(new AgentBudgetExhaustedError(budget, exhaustion, cause === undefined ? undefined : { cause }));
       }
-      continue;
+    });
+    for (let round = 1; ; round += 1) {
+      // The SDK derives a prompt's idempotency key from its name, so each round needs its own.
+      const roundName = round === 1 ? name : `${name} round ${round}`;
+      const prompted = yield* Effect.result(portStep(() => step.prompt(roundName, { prompt: message, output, timeoutMinutes })));
+      if (Result.isFailure(prompted)) {
+        const error = prompted.failure;
+        const problems = unusableAnswerProblems(error);
+        if (problems !== null) {
+          if (returns >= answerReturns) return yield* Effect.fail(error);
+          yield* ensureBudgetFor(round + 1, error);
+          returns += 1;
+          message = agentAnswerReturnMessage(problems, request);
+        } else {
+          if (!turnUnrecovered(error) || restarted) return yield* Effect.fail(error);
+          yield* ensureBudgetFor(round + 1, error);
+          restarted = true;
+          yield* portStep(() => step.do('clear conversation', clearConversation));
+          message = previous === undefined || options.restartPrompt === undefined ? prompt : options.restartPrompt(previous);
+        }
+        continue;
+      }
+      const answer: z.infer<Schema> = prompted.success;
+      const verdict = yield* portStep(() => step.do(`check answer ${round}`, () => gate(answer, previous)));
+      if ('accepted' in verdict) return verdict.accepted;
+      if (returns >= answerReturns) return verdict.failure;
+      yield* ensureBudgetFor(round + 1);
+      returns += 1;
+      previous = verdict.failure;
+      request = verdict.request ?? COMPLETE_ANSWER_REQUEST;
+      message = agentAnswerReturnMessage(verdict.returned, request);
     }
-    const verdict = await step.do(`check answer ${round}`, () => gate(answer, previous));
-    if ('accepted' in verdict) return verdict.accepted;
-    if (returns >= answerReturns) return verdict.failure;
-    await ensureBudgetFor(round + 1);
-    returns += 1;
-    previous = verdict.failure;
-    request = verdict.request ?? COMPLETE_ANSWER_REQUEST;
-    message = agentAnswerReturnMessage(verdict.returned, request);
-  }
+  }));
 }

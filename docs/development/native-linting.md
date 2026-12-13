@@ -254,6 +254,27 @@ and apply controller keep the Promise methods the Workshop App and React
 handlers call, with Worker and bridge replies settled through Effect and every
 deadline on the runner's clock; the preview and resolver Workers stay
 Effect-free.
+`packages/monitoring` follows in one step: `runServerEffect` leaves Effect
+through `runPromise` from the kit, and the wrappers that observe a foreign
+callback (invocations, failure phases, trace spans, entry points, the
+readiness probe) keep their Promise signatures and run the callback as a port
+step. The browser failure channel and Sentry delivery wait on the runner's
+clock, and the consented Sentry loader stays Effect-free.
+`packages/database` follows in one step: the database executor, the
+transaction runner and the cleanup Outbox schedule, publish and reconcile on
+Effect behind the Promise signatures the Workshop App and the finished
+packages call.
+`packages/agent-runtime` follows in one step: the Attempt Agent's workspace
+and Workflow helpers, the conversation loop, the prompt deadline and the SDK
+reads keep the Promise signatures that Agent subclasses, Workflows and the AI
+SDK call, and run Effects inside.
+`packages/rules` follows in one step: the `.dymod` archive build and read, and
+the Tavern transport verifier, keep their Promise signatures for Workflows, the
+Tavern runtime and the operator CLI, and release the ZIP reader with
+`Effect.ensuring`.
+`packages/publishing` follows in one step: the Markdown renderers, the Agent
+knowledge search, its HTTP handlers and its browser client keep their Promise
+signatures for the Wiki, and the WebMCP registration runs as a forked Effect.
 `tooling/cli` follows in one step: its credential store, operator client,
 target files, commands and Sentry release helpers run on Effect behind the
 Promise functions the ops CLI and the Apps' build tooling call.

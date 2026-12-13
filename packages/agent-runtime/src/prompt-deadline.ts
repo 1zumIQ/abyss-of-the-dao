@@ -5,6 +5,9 @@ import type { z } from 'zod';
 
 import { agentPromptTimedOut } from '@daoyuan/agent-runtime/conversation';
 import type { AgentDuration } from '@daoyuan/agent-runtime/model-retry';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** The Agent whose submission a prompt's Workflow cancels once the prompt's deadline passes. */
 export type AgentPromptSubmissions = Readonly<{
@@ -46,26 +49,28 @@ function durationMs(duration: AgentDuration): number {
  * `now` is the host's clock in milliseconds, which both the deadline and the
  * check read.
  */
-export async function promptWithDeadline<Schema extends z.ZodObject>(
+export function promptWithDeadline<Schema extends z.ZodObject>(
   step: ThinkWorkflowStep,
   agent: AgentPromptSubmissions,
   name: string,
   options: Readonly<{ prompt: string; output: Schema; timeout: AgentDuration }>,
   { now = Date.now }: Readonly<{ now?: () => number }> = {},
 ): Promise<z.infer<Schema>> {
-  const deadline = await step.do(`${name}:deadline`, async () => now() + durationMs(options.timeout));
-  try {
-    return await step.prompt(name, { ...options, cancelOnTimeout: false });
-  } catch (error) {
-    if (agentPromptTimedOut(error) && now() >= deadline) {
-      const { submissionId } = error as Error & Readonly<{ submissionId: string }>;
-      try {
-        await agent.cancelSubmission(submissionId, AGENT_PROMPT_DEADLINE_REASON);
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Think's own cancel-on-timeout drops this failure too: the caller settles Think's timeout either way and cannot act on a cancellation that failed, even one that threw before it returned
-      } catch {
-        // See the directive above.
-      }
-    }
-    throw error;
-  }
+  return runPromise(Effect.gen(function* () {
+    const deadline = yield* portStep(() => step.do(
+      `${name}:deadline`,
+      () => runPromise(Effect.sync(() => now() + durationMs(options.timeout))),
+    ));
+    return yield* portStep(() => step.prompt(name, { ...options, cancelOnTimeout: false })).pipe(
+      Effect.tapError((error) => {
+        if (!agentPromptTimedOut(error) || now() < deadline) return Effect.void;
+        const { submissionId } = error as Error & Readonly<{ submissionId: string }>;
+        return portStep(() => agent.cancelSubmission(submissionId, AGENT_PROMPT_DEADLINE_REASON)).pipe(
+          // Think's own cancel-on-timeout drops this failure too: the caller settles Think's timeout either way
+          // and cannot act on a cancellation that failed, even one that threw before it returned.
+          Effect.ignore,
+        );
+      }),
+    );
+  }));
 }
