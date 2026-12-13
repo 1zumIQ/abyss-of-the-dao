@@ -51,6 +51,7 @@ export default defineDaoyuanVitestConfig({
 }, {
   heavy: true,
   probes: [
+    'src/platform/providers/cloudflare/attempt-agents.workerd.test.ts',
     'src/platform/validation/finalization-memory.test.ts',
     'tooling/environment/cloud-worker-proxy.test.ts',
   ],

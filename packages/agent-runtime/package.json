@@ -31,8 +31,10 @@
     "@ai-sdk/anthropic": "catalog:",
     "@ai-sdk/openai": "catalog:",
     "@cloudflare/think": "catalog:",
+    "@daoyuan/effect-kit": "workspace:*",
     "agents": "catalog:",
     "ai": "catalog:",
+    "effect": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },

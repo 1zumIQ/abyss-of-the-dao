@@ -4,7 +4,7 @@
     "src/published-sdk.ts": 1
   },
   "daoyuan-effect/no-try-await": {
-    "src/attempt-agent.ts": 3,
+    "src/attempt-agent.ts": 2,
     "src/conversation.ts": 1,
     "src/prompt-deadline.ts": 2
   }
