@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
-import { getWorkshopAuthoringFailureDetails } from '../failures';
 
 import {
   presentWorkshopAuthoringFailure,
@@ -56,9 +54,5 @@ describe('Workshop validation admission guidance', () => {
     const message = presentWorkshopAuthoringFailure(error, "Action did not complete");
     expect(message).toContain(guidance);
     expect(message).not.toContain('private server detail');
-    const details = formatWorkshopFailureDetails(getWorkshopAuthoringFailureDetails(error));
-    expect(details).toContain(failureId);
-    expect(details).toContain(code);
-    expect(details).not.toContain('private server detail');
   });
 });

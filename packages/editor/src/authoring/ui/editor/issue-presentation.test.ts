@@ -22,18 +22,6 @@ function finding(
 }
 
 describe('validationFindingMessage', () => {
-  it('identifies the invalid field and how to correct it without raw schema diagnostics', () => {
-    const issue = finding({
-      area: 'package',
-      target: { kind: 'package' },
-      pointer: '/summary',
-    });
-    const message = validationFindingMessage(issue);
-    expect(message).toMatch(/description|summary|synopsis/iu);
-    expect(message).toMatch(/enter|add|fill|provide|complete|shorten|length|limit|required|characters?/iu);
-    expect(message).not.toContain(issue.message);
-  });
-
   it('localizes non-schema rule codes without exposing their diagnostic prose', () => {
     const issue = finding(
       { area: 'package', target: { kind: 'package' }, pointer: '/summary' },

@@ -40,7 +40,7 @@ beforeEach(() => {
   operations.read.mockReset().mockResolvedValue(null);
   operations.identity.mockReset().mockImplementation(async (_request, callback) => ({
     actor,
-    result: await callback(actor, transaction),
+    result: await callback(actor, transaction, new AbortController().signal),
   }));
   reports = [];
   installWorkshopFailureReporter((error, context) => {

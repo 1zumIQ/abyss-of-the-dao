@@ -15,6 +15,26 @@ export function portStep<A>(call: (signal: AbortSignal) => A | PromiseLike<A>): 
 }
 
 /**
+ * A port step for a call that uses a resource its caller releases afterwards,
+ * such as a callback handed a transaction. Like `portStep`, interrupting it
+ * aborts `signal`; unlike `portStep`, the interruption then waits until the
+ * call has settled, so the caller releases the resource only after the call
+ * has stopped using it. A call that ignores `signal` keeps the interruption
+ * waiting until it finishes.
+ */
+export function settledPortStep<A>(call: (signal: AbortSignal) => A | PromiseLike<A>): Effect.Effect<A, unknown> {
+  return Effect.callback<A, unknown>((resume) => {
+    const controller = new AbortController();
+    const called = settle(() => call(controller.signal));
+    void called.then((outcome) => resume(outcome.ok ? Effect.succeed(outcome.value) : Effect.fail(outcome.error)));
+    return Effect.suspend(() => {
+      controller.abort();
+      return Effect.asVoid(Effect.promise(() => called));
+    });
+  });
+}
+
+/**
  * What a port call returned, as one step: a Promise, a lazy Drizzle query or a
  * plain value, as `await` takes them. A rejection stays the failure as raised.
  * The value is created where the step is, as an awaited expression is, so type
@@ -78,7 +98,7 @@ export function withLent<Resource, A>(
 type Settled<A> = Readonly<{ ok: true; value: A }> | Readonly<{ ok: false; error: unknown }>;
 
 /** The outcome of `start`, which never rejects; a synchronous throw is its failure. */
-function settle<A>(start: () => PromiseLike<A>): Promise<Settled<A>> {
+function settle<A>(start: () => A | PromiseLike<A>): Promise<Settled<A>> {
   try {
     return Promise.resolve(start()).then(
       (value): Settled<A> => ({ ok: true, value }),

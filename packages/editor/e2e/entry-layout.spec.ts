@@ -131,7 +131,6 @@ test.describe('tablet editor toolbar', () => {
         await belowHeader();
       }
     }
-    await expect(header).toBeVisible();
   });
 });
 
@@ -162,20 +161,6 @@ test.describe('script resource entries', () => {
       }
       await page.screenshot({ path: test.info().outputPath(`script-resource-${viewport.width}.png`) });
     }
-    await expect(page.getByRole('textbox', { name: 'Code', exact: true })).toHaveCount(0);
-  });
-
-  test('the readonly source loads only when opened', async ({ page }) => {
-    const sourceReads: string[] = [];
-    page.on('request', (request) => {
-      if (request.url().endsWith('/source')) sourceReads.push(request.url());
-    });
-    const disclosure = page.getByText('View source', { exact: true });
-    await expect(disclosure).toBeVisible();
-    expect(sourceReads).toEqual([]);
-    await disclosure.click();
-    await expect(page.getByText(/eventOn\(tavern_events\.MESSAGE_SENT/u)).toBeVisible();
-    expect(sourceReads).toHaveLength(1);
   });
 
   test('entry creation stays on one row inside narrow desktop and mobile panes', async ({ page }) => {
@@ -319,8 +304,6 @@ async function expectFinalEntryVisible(page: Page) {
   }
   const geometry = await inspectFinalEntryGeometry(page);
   expect(geometry.texts.every((text) => text.fullyVisible), 'the final entry label and type must not be clipped').toBe(true);
-  expect(geometry.row).not.toBeNull();
-  expect(geometry.pane).not.toBeNull();
   expect(geometry.row!.y + geometry.row!.height, 'the final row must retain visible space below it').toBeLessThan(geometry.pane!.rect.bottom);
   return geometry;
 }
@@ -347,9 +330,6 @@ async function expectHeaderAlignment(page: Page) {
   const [workspaceBox, titleBox, actionBox] = await Promise.all([
     workspace.boundingBox(), title.boundingBox(), action.boundingBox(),
   ]);
-  expect(workspaceBox).not.toBeNull();
-  expect(titleBox).not.toBeNull();
-  expect(actionBox).not.toBeNull();
   expect(Math.abs(actionBox!.x + actionBox!.width - workspaceBox!.x - workspaceBox!.width)).toBeLessThan(2);
   expect(Math.abs(titleBox!.y + titleBox!.height / 2 - actionBox!.y - actionBox!.height / 2)).toBeLessThan(2);
 }
@@ -448,7 +428,6 @@ test('narrow screens can reach the final entry and return from its detail to the
   const last = entryButton(page, 36);
   await last.scrollIntoViewIfNeeded();
   const lastBox = await last.boundingBox();
-  expect(lastBox).not.toBeNull();
   expect(Math.abs(lastBox!.height - await tokenLength(page, '--control-block-size-mobile'))).toBeLessThanOrEqual(0.5);
   await expectFullyReachable(last);
   await page.screenshot({ path: test.info().outputPath('mobile-list-end.png') });

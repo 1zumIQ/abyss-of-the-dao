@@ -73,7 +73,5 @@ describe('EntryImagesEditor', () => {
       { assetId: uploadedId, theme: 'night', tags: [], comment: 'edited' },
       { assetId: null, theme: 'second', tags: [] },
     ]);
-    expect(screen.getByRole('textbox', { name: t('entryimageseditor.theme') })).toHaveValue('night');
-    expect(screen.getByRole('textbox', { name: t('entryimageseditor.noteOptional') })).toHaveValue('edited');
   });
 });

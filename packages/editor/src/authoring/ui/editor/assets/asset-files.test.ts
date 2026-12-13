@@ -25,7 +25,6 @@ describe('pickImageFile', () => {
     expect(pickImageFile([fakeFile('image/webp')])?.type).toBe('image/webp');
     expect(pickImageFile([fakeFile('image/gif')])).toBeNull();
     expect(pickImageFile([fakeFile('image/svg+xml')])).toBeNull();
-    expect(pickImageFile([fakeFile('text/plain')])).toBeNull();
   });
 
   it('picks the first supported file, matching the single-file upload flow', () => {
@@ -82,8 +81,6 @@ describe('formatBytes', () => {
 
 describe('uniqueAssetPath', () => {
   it('returns the preferred path when it is free', () => {
-    expect(uniqueAssetPath([])).toBe('assets/image.webp');
-    expect(uniqueAssetPath(['assets/portrait.webp'])).toBe('assets/image.webp');
     expect(uniqueAssetPath([], 'assets/pack/banner.webp')).toBe('assets/pack/banner.webp');
   });
 

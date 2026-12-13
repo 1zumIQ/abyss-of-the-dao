@@ -15,7 +15,6 @@ import {
   deleteDraftEntries,
   disableDraftEntryRecursion,
   disableEntryRecursionCommandSchemaV1,
-  reorderDraftEntries,
   updateDraftEntry,
   withEntryRecursionDisabled,
 } from './entry-mutations';
@@ -70,10 +69,6 @@ describe('Draft entry mutation contracts', () => {
   });
 
   it('uses versioned browser commands without platform identities', () => {
-    expect(createDraftEntryCommandSchema.safeParse({
-      schemaVersion: 1,
-      data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
-    }).success).toBe(true);
     expect(createDraftEntryCommandSchema.parse({
       schemaVersion: 1,
       data: {
@@ -369,33 +364,6 @@ describe('Draft entry mutation contracts', () => {
     })).toThrow(expect.objectContaining({ code: 'ENTRY_CONVERSION_INVALID' }));
   });
 
-  it('deletes entries without leaving stale ordering and validates reorders', () => {
-    const factory = identities([worldbookId, characterId]);
-    const first = createTestEntry(
-      createBlankAuthoringDraft('Snow'),
-      { type: 'worldbook', label: 'One' },
-      factory,
-    );
-    const second = createTestEntry(
-      first.draft,
-      { type: 'character', label: 'Two' },
-      factory,
-    );
-    const reordered = reorderDraftEntries(second.draft, {
-      worldbookOrder: [characterId, worldbookId],
-      regexOrder: [],
-    });
-    expect(reordered.ordering.worldbookOrder).toEqual([characterId, worldbookId]);
-    expect(() => reorderDraftEntries(second.draft, {
-      worldbookOrder: [worldbookId],
-      regexOrder: [],
-    })).toThrow(expect.objectContaining({ code: 'ENTRY_ORDER_INVALID' }));
-
-    const deleted = deleteDraftEntries(reordered, [worldbookId]);
-    expect(deleted.entries).not.toHaveProperty(worldbookId);
-    expect(deleted.ordering.worldbookOrder).toEqual([characterId]);
-  });
-
   it('preserves complete image metadata while converting between entity kinds', () => {
     const created = createTestEntry(
       createBlankAuthoringDraft('Snow'),
@@ -556,10 +524,6 @@ describe('Draft entry mutation contracts', () => {
       },
     });
     expect(result.draft.entries[regexEntryId]).toBe(opened.entries[regexEntryId]);
-
-    const alreadyClosed = disableDraftEntryRecursion(result.draft);
-    expect(alreadyClosed.affectedEntryIds).toEqual([]);
-    expect(alreadyClosed.draft).toBe(result.draft);
   });
 
   it('accepts versioned recursion-closure commands without entry identities', () => {

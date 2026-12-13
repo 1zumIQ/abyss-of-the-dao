@@ -1,5 +1,8 @@
 import { workshopPublisherProfiles } from '@daoyuan/database/workshop/schema';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type {
+  WorkshopDatabaseExecutor,
+  WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import {
@@ -172,5 +175,99 @@ describe('Workshop operator request identity', () => {
     await expect(identity.withMutationActor(
       forged, async () => commitWorkshopProfileMutation('unused'), environment,
     )).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+  });
+});
+
+describe('Cancelled operator reads', () => {
+  async function createTrackedHarness() {
+    const testDatabase = await createWorkshopPGliteTestDatabase();
+    openDatabases.push(testDatabase);
+    await seedWorkshopPublisherProfile(testDatabase, {
+      profileId,
+      publisherId,
+      lastKnownUsername: 'admin',
+      lastKnownDisplayName: 'admin',
+    });
+    await seedWorkshopProfileUsage(testDatabase, { profileId });
+    await seedWorkshopRoleGrant(testDatabase, {
+      roleGrantId: '01890d57-02d8-7cc1-98a1-123456789000',
+      profileId,
+      role: 'admin',
+      grantSource: 'bootstrap',
+      grantedByProfileId: null,
+    });
+    const events: string[] = [];
+    // The executor settles once the transaction has ended and its connection is released.
+    const execute: WorkshopDatabaseExecutor = async (operation, executorEnvironment) => {
+      try {
+        return await testDatabase.execute(operation, executorEnvironment);
+      } finally {
+        events.push('released');
+      }
+    };
+    const identity = createWorkshopRequestIdentity(
+      unusedSessionIdentity(),
+      createDrizzleWorkshopOperatorActors(execute),
+    );
+    return { events, identity };
+  }
+
+  function cancellableRequest() {
+    const controller = new AbortController();
+    const request = new Request('https://workshop.example/workshop/api/drafts', {
+      headers: { authorization: `Bearer ${operatorToken}` },
+      signal: controller.signal,
+    });
+    return { controller, request };
+  }
+
+  it('rejects a read cancelled before the actor resolves and never runs its callback', async () => {
+    const { events, identity } = await createTrackedHarness();
+    const { controller, request } = cancellableRequest();
+    const reason = new Error('client left');
+
+    const read = identity.withReadOnlyActor(request, async () => {
+      events.push('callback');
+      return 'read';
+    }, environment);
+    controller.abort(reason);
+
+    await expect(read).rejects.toBe(reason);
+    expect(events).toEqual(['released']);
+  });
+
+  it('hands the callback the cancellation and starts no query after it', async () => {
+    const { events, identity } = await createTrackedHarness();
+    const { controller, request } = cancellableRequest();
+    const reason = new Error('client left');
+
+    const read = identity.withReadOnlyActor(request, async (actor, transaction, signal) => {
+      const first = readUsername(actor, transaction);
+      controller.abort(reason);
+      await first;
+      events.push('first query');
+      if (signal.aborted) return 'stopped';
+      events.push('second query');
+      return readUsername(actor, transaction);
+    }, environment);
+
+    await expect(read).rejects.toBe(reason);
+    expect(events).toEqual(['first query', 'released']);
+  });
+
+  it('releases the transaction only after a callback that ignores the cancellation settles', async () => {
+    const { events, identity } = await createTrackedHarness();
+    const { controller, request } = cancellableRequest();
+    const reason = new Error('client left');
+
+    const read = identity.withReadOnlyActor(request, async (actor, transaction) => {
+      controller.abort(reason);
+      const username = await readUsername(actor, transaction);
+      events.push('callback settled');
+      return username;
+    }, environment);
+
+    await expect(read).rejects.toBe(reason);
+    expect(events).toEqual(['callback settled', 'released']);
   });
 });
