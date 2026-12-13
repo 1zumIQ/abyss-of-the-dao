@@ -145,7 +145,7 @@ describe('Workshop identity service', () => {
         capturedLookup = lookup;
         return {
           resolution: { actor },
-          result: await read(actor, transaction),
+          result: await read(actor, transaction, new AbortController().signal),
         };
       },
     }));
@@ -227,7 +227,7 @@ describe('Workshop identity service', () => {
       async withReadOnlyProfile(_lookup, callback) {
         return {
           resolution: { actor: bannedActor },
-          result: await callback(bannedActor, transaction),
+          result: await callback(bannedActor, transaction, new AbortController().signal),
         };
       },
       async withMaintainedProfile(_lookup, callback) {

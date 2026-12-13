@@ -25,6 +25,9 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopPackageGovernancePersistence } from './persistence';
 
@@ -90,59 +93,61 @@ function queryConditions(
 export function createDrizzleWorkshopPackageGovernancePersistence():
 WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    async listPublishedPackages(transaction, query) {
-      const latestRelease = latestReleaseOfEachPackage(transaction);
-      const rows = await transaction.select({
-        packageRecordId: workshopPackages.packageRecordId,
-        packageId: workshopPackages.packageId,
-        packageType: workshopPackages.type,
-        publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
-        firstPublishedAt: firstPublishedAtMilliseconds,
-        deletedAt: workshopPackages.deletedAt,
-        availabilityRevision: workshopPackages.availabilityRevision,
-        availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
-        title: latestRelease.displayName,
-        latestVersion: latestRelease.version,
-        releaseCount: latestRelease.releaseCount,
-      }).from(workshopPackages)
-        .innerJoinLateral(latestRelease, sql`true`)
-        .leftJoin(
-          workshopPublisherProfiles,
-          eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId),
-        )
-        .where(and(...queryConditions(query, latestRelease)))
-        .orderBy(
-          desc(firstPublishedAtMilliseconds),
-          asc(workshopPackages.packageId),
-        ).limit(query.limit + 1);
+    listPublishedPackages(transaction, query) {
+      return runPromise(Effect.gen(function* () {
+        const latestRelease = latestReleaseOfEachPackage(transaction);
+        const rows = yield* awaitPort(transaction.select({
+          packageRecordId: workshopPackages.packageRecordId,
+          packageId: workshopPackages.packageId,
+          packageType: workshopPackages.type,
+          publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
+          firstPublishedAt: firstPublishedAtMilliseconds,
+          deletedAt: workshopPackages.deletedAt,
+          availabilityRevision: workshopPackages.availabilityRevision,
+          availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
+          title: latestRelease.displayName,
+          latestVersion: latestRelease.version,
+          releaseCount: latestRelease.releaseCount,
+        }).from(workshopPackages)
+          .innerJoinLateral(latestRelease, sql`true`)
+          .leftJoin(
+            workshopPublisherProfiles,
+            eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId),
+          )
+          .where(and(...queryConditions(query, latestRelease)))
+          .orderBy(
+            desc(firstPublishedAtMilliseconds),
+            asc(workshopPackages.packageId),
+          ).limit(query.limit + 1));
 
-      const page = rows.slice(0, query.limit);
-      const items = page.map((row) => {
-        if (row.firstPublishedAt === null) {
-          throw new TypeError('Published Workshop package governance row is incomplete');
-        }
-        return workshopPackageGovernanceItemSchemaV1.parse({
-          packageRecordId: row.packageRecordId,
-          packageId: row.packageId,
-          packageType: row.packageType,
-          title: row.title,
-          publisherDisplayName: row.publisherDisplayName,
-          firstPublishedAt: row.firstPublishedAt.toISOString(),
-          latestVersion: row.latestVersion,
-          releaseCount: row.releaseCount,
-          availability: row.deletedAt === null ? 'available' : 'withdrawn',
-          availabilityRevision: row.availabilityRevision,
-          availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
+        const page = rows.slice(0, query.limit);
+        const items = page.map((row) => {
+          if (row.firstPublishedAt === null) {
+            throw new TypeError('Published Workshop package governance row is incomplete');
+          }
+          return workshopPackageGovernanceItemSchemaV1.parse({
+            packageRecordId: row.packageRecordId,
+            packageId: row.packageId,
+            packageType: row.packageType,
+            title: row.title,
+            publisherDisplayName: row.publisherDisplayName,
+            firstPublishedAt: row.firstPublishedAt.toISOString(),
+            latestVersion: row.latestVersion,
+            releaseCount: row.releaseCount,
+            availability: row.deletedAt === null ? 'available' : 'withdrawn',
+            availabilityRevision: row.availabilityRevision,
+            availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
+          });
         });
-      });
-      const last = rows.length > query.limit ? items.at(-1) : undefined;
-      return workshopPackageGovernanceReadModelSchemaV1.parse({
-        items,
-        nextCursor: last ? {
-          firstPublishedAt: last.firstPublishedAt,
-          packageId: last.packageId,
-        } : null,
-      });
+        const last = rows.length > query.limit ? items.at(-1) : undefined;
+        return workshopPackageGovernanceReadModelSchemaV1.parse({
+          items,
+          nextCursor: last ? {
+            firstPublishedAt: last.firstPublishedAt,
+            packageId: last.packageId,
+          } : null,
+        });
+      }));
     },
   });
 }

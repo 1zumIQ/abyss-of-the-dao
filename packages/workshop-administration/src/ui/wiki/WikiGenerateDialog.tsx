@@ -29,6 +29,9 @@ import {
   type WikiGenerationView,
   type WikiQueueView,
 } from '@daoyuan/workshop-administration/domain';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { AdministrationCoverMark } from '../administration-list';
 import { useAdministrationMutation } from '../actions/administration-mutation';
@@ -91,21 +94,23 @@ type PlanState =
   | Readonly<{ status: 'failed'; error: unknown }>;
 
 /** Plans a request without writing or, with an operation ID, starts it. */
-async function sendGeneration(request: GenerationRequest, operationId?: string): Promise<Plan> {
-  const apply = operationId !== undefined;
-  if (request.scope === 'selected') {
-    const result = await sendWikiBulkAction({
-      operationId: operationId ?? uuidV7(),
-      target: request.target,
-      action: { type: 'regenerate', apply },
-    });
-    if (result.action !== 'regenerate') throw new Error('The Wiki regeneration answered another action');
-    return selectionPlan(result);
-  }
-  return workPlan(await requestWikiGeneration(
-    { packageId: request.packageId, apply, ...(request.scope === 'all' ? { rewrite: true } : {}) },
-    operationId,
-  ));
+function sendGeneration(request: GenerationRequest, operationId?: string): Promise<Plan> {
+  return runPromise(Effect.gen(function* () {
+    const apply = operationId !== undefined;
+    if (request.scope === 'selected') {
+      const result = yield* awaitPort(sendWikiBulkAction({
+        operationId: operationId ?? uuidV7(),
+        target: request.target,
+        action: { type: 'regenerate', apply },
+      }));
+      if (result.action !== 'regenerate') return yield* Effect.fail(new Error('The Wiki regeneration answered another action'));
+      return selectionPlan(result);
+    }
+    return workPlan((yield* awaitPort(requestWikiGeneration(
+      { packageId: request.packageId, apply, ...(request.scope === 'all' ? { rewrite: true } : {}) },
+      operationId,
+    ))));
+  }));
 }
 
 /**
@@ -172,28 +177,30 @@ export function WikiGenerateDialog({
     if (!open || request === null) return undefined;
     let current = true;
     setPlanState({ status: 'planning' });
-    sendGeneration(request).then(
-      (plan) => { if (current) setPlanState({ status: 'ready', plan, request }); },
-      (error: unknown) => { if (current) setPlanState({ status: 'failed', error }); },
-    );
+    void runPromise(Effect.match(portStep(() => sendGeneration(request)), {
+      onSuccess: (plan) => { if (current) setPlanState({ status: 'ready', plan, request }); },
+      onFailure: (error) => { if (current) setPlanState({ status: 'failed', error }); },
+    }));
     return () => { current = false; };
     // The plan follows the open state and the exact request, so a changed target plans again and
     // Confirm waits for the new plan.
   }, [open, requestKey]);
 
-  async function confirm(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (starting || planState.status !== 'ready' || planState.plan.entries === 0) return;
-    setStartError(null);
-    // Confirm starts the request the shown plan was made for, never a newer one it has not planned.
-    const planned = planState.request;
-    const outcome = await generation.run(planned, (operationId) => sendGeneration(planned, operationId));
-    if (outcome.status === 'committed') {
-      onStarted(outcome.value.entries);
-      onOpenChange(false);
-    } else if (outcome.status !== 'ignored') {
-      setStartError(outcome.error);
-    }
+  function confirm(event: React.FormEvent<HTMLFormElement>) {
+    return runPromise(Effect.gen(function* () {
+      event.preventDefault();
+      if (starting || planState.status !== 'ready' || planState.plan.entries === 0) return;
+      setStartError(null);
+      // Confirm starts the request the shown plan was made for, never a newer one it has not planned.
+      const planned = planState.request;
+      const outcome = yield* awaitPort(generation.run(planned, (operationId) => sendGeneration(planned, operationId)));
+      if (outcome.status === 'committed') {
+        onStarted(outcome.value.entries);
+        onOpenChange(false);
+      } else if (outcome.status !== 'ignored') {
+        setStartError(outcome.error);
+      }
+    }));
   }
 
   const plan = planState.status === 'ready' ? planState.plan : null;

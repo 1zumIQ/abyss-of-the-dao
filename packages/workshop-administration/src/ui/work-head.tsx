@@ -14,7 +14,9 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { availabilityBadgeVariant, packageTypeBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import type {
@@ -270,8 +272,10 @@ function WorkPhoneChrome({
         label: translateCopy("packagegovernance.copyPackageId"),
         icon: Copy,
         onSelect: () => {
-          void writeClipboardText(packageId, { operation: 'copy-administration-package-id' })
-            .then((result) => setCopied(result.ok));
+          void runPromise(Effect.map(
+            awaitPort(writeClipboardText(packageId, { operation: 'copy-administration-package-id' })),
+            (result) => setCopied(result.ok),
+          ));
         },
       },
       { kind: 'separator', key: 'moderation-separator' },

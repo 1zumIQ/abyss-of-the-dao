@@ -29,6 +29,9 @@ import {
 import {
   resolveWorkshopDeploymentEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type {
   WorkshopCleanupAdministrationPersistence,
@@ -121,7 +124,7 @@ export function createWorkshopCleanupAdministration<Transaction>(
   const now = options.now ?? (() => new Date());
   const { deferOutbox } = options;
 
-  async function withCleanupRead<Result>(
+  function withCleanupRead<Result>(
     request: Request,
     environment: WorkshopEnvironment,
     read: (
@@ -130,21 +133,23 @@ export function createWorkshopCleanupAdministration<Transaction>(
       observedAt: Date,
     ) => Promise<Result>,
   ): Promise<Result> {
-    const target = resolveWorkshopDeploymentEnvironment(environment);
-    const observedAt = now();
-    const outcome = await options.identity.withExistingActor(
-      request,
-      async (actor, transaction) => {
-        requireWorkshopCapability(actor, 'manage_cleanup');
-        return read(transaction, target, observedAt);
-      },
-      environment,
-    );
-    if (!outcome) throw authenticationRequired();
-    return outcome.result;
+    return runPromise(Effect.gen(function* () {
+      const target = resolveWorkshopDeploymentEnvironment(environment);
+      const observedAt = now();
+      const outcome = yield* portStep(() => options.identity.withExistingActor(
+        request,
+        (actor, transaction) => runPromise(Effect.gen(function* () {
+          requireWorkshopCapability(actor, 'manage_cleanup');
+          return yield* portStep(() => read(transaction, target, observedAt));
+        })),
+        environment,
+      ));
+      if (!outcome) return yield* Effect.fail(authenticationRequired());
+      return outcome.result;
+    }));
   }
 
-  async function withCleanupMutation<Result>(
+  function withCleanupMutation<Result>(
     request: Request,
     clientRequestId: string,
     environment: WorkshopEnvironment,
@@ -153,28 +158,30 @@ export function createWorkshopCleanupAdministration<Transaction>(
       record: WorkshopCleanupReprocessRecord,
     ) => Promise<Readonly<{ data: Result; createdOutboxId: string | null }>>,
   ): Promise<WorkshopCleanupReprocessOutcome<Result>> {
-    const target = resolveWorkshopDeploymentEnvironment(environment);
-    const observedAt = now();
-    const outboxId = generateOutboxId();
-    const result = await runCommittedCallerLockedWorkshopMutation(
-      options.identity,
-      request,
-      (actor, transaction) => {
-        requireWorkshopCapability(actor, 'manage_cleanup');
-        return mutate(transaction, {
-          actor,
-          clientRequestId,
-          outboxId,
-          environment: target,
-          now: observedAt,
-        });
-      },
-      environment,
-    );
-    if (result.createdOutboxId !== null) {
-      deferOutbox(result.createdOutboxId, environment);
-    }
-    return Object.freeze({ data: result.data, created: result.createdOutboxId !== null });
+    return runPromise(Effect.gen(function* () {
+      const target = resolveWorkshopDeploymentEnvironment(environment);
+      const observedAt = now();
+      const outboxId = generateOutboxId();
+      const result = yield* portStep(() => runCommittedCallerLockedWorkshopMutation(
+        options.identity,
+        request,
+        (actor, transaction) => {
+          requireWorkshopCapability(actor, 'manage_cleanup');
+          return mutate(transaction, {
+            actor,
+            clientRequestId,
+            outboxId,
+            environment: target,
+            now: observedAt,
+          });
+        },
+        environment,
+      ));
+      if (result.createdOutboxId !== null) {
+        deferOutbox(result.createdOutboxId, environment);
+      }
+      return Object.freeze({ data: result.data, created: result.createdOutboxId !== null });
+    }));
   }
 
   return Object.freeze({
