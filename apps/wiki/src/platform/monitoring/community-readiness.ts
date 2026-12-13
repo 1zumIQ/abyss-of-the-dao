@@ -3,6 +3,9 @@ import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import { readApplauseRuntimeConfig } from '@/platform/applause';
 import { probeWikiRedisReadiness, readRedisRestConfig } from '@/platform/redis/server';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const REDIS_READINESS_DEADLINE_MS = 2_000;
 
@@ -28,34 +31,34 @@ export function projectWikiReadinessFailure(error: unknown): WikiReadinessFailur
     : { stage: 'community-probe', reason: 'probe-failed' };
 }
 
-export async function probeWikiCommunityReadiness(
+export function probeWikiCommunityReadiness(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<void> {
-  let redisConfig: ReturnType<typeof readRedisRestConfig>;
-  try {
-    readApplauseRuntimeConfig(environment);
-    redisConfig = readRedisRestConfig(environment);
-  } catch (error) {
-    throw new WikiReadinessError({ stage: 'config', reason: 'invalid-config' }, { cause: error });
-  }
+  return runPromise(Effect.gen(function* () {
+    const redisConfig = yield* Effect.try({
+      try: () => {
+        readApplauseRuntimeConfig(environment);
+        return readRedisRestConfig(environment);
+      },
+      catch: (error) => new WikiReadinessError({ stage: 'config', reason: 'invalid-config' }, { cause: error }),
+    });
 
-  try {
-    await probeWikiRedisReadiness(redisConfig, {
+    yield* portStep(() => probeWikiRedisReadiness(redisConfig, {
       operationDeadlineMs: REDIS_READINESS_DEADLINE_MS,
       retry: { retries: 0 },
       enableAutoPipelining: false,
       enableTelemetry: false,
-    });
-  } catch (error) {
-    // The Redis client's functional AbortSignal preserves native abort errors;
-    // classification uses the error name and the original error stays the cause.
-    const name = error instanceof Error || error instanceof DOMException ? error.name : null;
-    const mapped = new WikiReadinessError({
-      stage: 'redis-probe',
-      reason: name === 'TimeoutError' ? 'timeout'
-        : name === 'AbortError' ? 'aborted' : 'provider-unavailable',
-    }, { cause: error });
-    transferFailurePhase(error, mapped);
-    throw mapped;
-  }
+    })).pipe(Effect.mapError((error) => {
+      // The Redis client's functional AbortSignal preserves native abort errors;
+      // classification uses the error name and the original error stays the cause.
+      const name = error instanceof Error || error instanceof DOMException ? error.name : null;
+      const mapped = new WikiReadinessError({
+        stage: 'redis-probe',
+        reason: name === 'TimeoutError' ? 'timeout'
+          : name === 'AbortError' ? 'aborted' : 'provider-unavailable',
+      }, { cause: error });
+      transferFailurePhase(error, mapped);
+      return mapped;
+    }));
+  }));
 }

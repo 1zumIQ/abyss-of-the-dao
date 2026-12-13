@@ -3,10 +3,18 @@
   "overrides": [
     {
       "files": [
-        "src/platform/providers/cloudflare/wiki-datasets.ts"
+        "src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": [
+        "**/*.test.{ts,tsx}",
+        "**/__fixtures__/**",
+        "src/**/testing/**"
       ],
       "rules": {
-        "daoyuan-effect/no-raw-timers": "off"
+        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
+        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
+        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
+        "daoyuan-effect/no-async-outside-effect": "error"
       }
     }
   ]

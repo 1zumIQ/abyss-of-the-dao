@@ -42,6 +42,9 @@ import {
   wikiPageRefreshTargetSchema,
   wikiPageRefreshToken,
 } from '@/platform/catalog/page-refresh-target';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * The catalog pointer. Every catalog render reads it, so its reads are listed
@@ -73,9 +76,12 @@ function namesInternalRoute(request: Request): boolean {
 }
 
 class WikiImageBindingClass extends WorkerEntrypoint<CloudflareEnv> {
-  async fetch(request: Request): Promise<Response> {
-    return await handleWikiImageOptimization(request, this.env)
-      ?? new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  fetch(request: Request): Promise<Response> {
+    const { env } = this;
+    return runPromise(Effect.map(
+      portStep(() => handleWikiImageOptimization(request, env)),
+      (response) => response ?? new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } }),
+    ));
   }
 }
 
@@ -127,24 +133,27 @@ class WikiPageRefreshClass extends WorkerEntrypoint<CloudflareEnv> {
   }
 
   /** Not an RPC method: runtime-private names stay off the entrypoint's RPC surface. */
-  async #purge(target: string): Promise<void> {
-    const body = JSON.stringify(wikiPageRefreshTargetSchema.parse(JSON.parse(target)));
-    const request = new Request(new URL(WIKI_PAGE_REFRESH_ROUTE_PATH, WIKI_INTERNAL_ORIGIN), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        [WIKI_PAGE_REFRESH_TOKEN_HEADER]: wikiPageRefreshToken(),
-      },
-      body,
-      redirect: 'manual',
-    });
-    const response = await serveCatalogRequest(request, () => handler.fetch(request, this.env, this.ctx));
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The purge outcome is the status alone; a body that refuses to cancel (already errored or closed) changes nothing the catalog pointer acts on.
-    await response.body?.cancel().catch(() => undefined);
-    if (response.status !== 204) {
-      // Workers RPC keeps the tag, reason and status for the catalog pointer that logs it.
-      throw new WikiPageRefreshRejected({ reason: 'unexpected_status', status: response.status });
-    }
+  #purge(target: string): Promise<void> {
+    return runPromise(Effect.gen({ self: this }, function* () {
+      const body = JSON.stringify(wikiPageRefreshTargetSchema.parse(JSON.parse(target)));
+      const request = new Request(new URL(WIKI_PAGE_REFRESH_ROUTE_PATH, WIKI_INTERNAL_ORIGIN), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          [WIKI_PAGE_REFRESH_TOKEN_HEADER]: wikiPageRefreshToken(),
+        },
+        body,
+        redirect: 'manual',
+      });
+      const response = yield* portStep(() => serveCatalogRequest(request, () => handler.fetch(request, this.env, this.ctx)));
+      // The purge outcome is the status alone; a body that refuses to cancel
+      // (already errored or closed) changes nothing the catalog pointer acts on.
+      yield* portStep(() => response.body?.cancel()).pipe(Effect.ignore);
+      if (response.status !== 204) {
+        // Workers RPC keeps the tag, reason and status for the catalog pointer that logs it.
+        return yield* Effect.fail(new WikiPageRefreshRejected({ reason: 'unexpected_status', status: response.status }));
+      }
+    }));
   }
 }
 
@@ -156,35 +165,35 @@ export const WikiPageRefresh = wikiEntrypoint(wikiCloudflareSentryOptions, WikiP
 });
 export type WikiPageRefresh = WikiPageRefreshClass;
 
-async function serveWikiRequest(
+const serveWikiRequest = Effect.fn('wiki.worker.serve-request')(function* (
   ...[request, environment, context]: Parameters<NonNullable<ExportedHandler<CloudflareEnv>['fetch']>>
-): Promise<Response> {
+): Effect.fn.Return<Response, unknown> {
   if (namesInternalRoute(request)) {
     return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
   const regionalResponse = checkWikiRegionalIngress(request);
   if (regionalResponse) return regionalResponse;
-  const ingressResponse = await checkApplauseIngress(request, environment);
+  const ingressResponse = yield* portStep(() => checkApplauseIngress(request, environment));
   if (ingressResponse) return ingressResponse;
-  const shareIngressResponse = await checkShareIngress(request, environment);
+  const shareIngressResponse = yield* portStep(() => checkShareIngress(request, environment));
   if (shareIngressResponse) return shareIngressResponse;
   const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
   if (missingStaticAssetResponse) return missingStaticAssetResponse;
   const modalRouteResponse = rejectDirectModalRouteRequest(request);
   if (modalRouteResponse) return modalRouteResponse;
-  const characterRegistryResponse = await serveCharacterRegistryAsset(
+  const characterRegistryResponse = yield* portStep(() => serveCharacterRegistryAsset(
     request,
     environment.ASSETS,
-  );
+  ));
   if (characterRegistryResponse) return characterRegistryResponse;
   const imageRequest = resolveWikiImageOptimizationRequest(request);
   if (imageRequest instanceof Response) return imageRequest;
   if (imageRequest) {
     // Images are public and independent of request headers. Validate before
     // the cache so HEAD and malformed requests retain their existing errors.
-    const imageResponse = await context.exports.WikiImageBinding.fetch(
+    const imageResponse = yield* portStep(() => context.exports.WikiImageBinding.fetch(
       new Request(request.url),
-    );
+    ));
     const cacheStatus = imageResponse.headers.get('CF-Cache-Status');
     if (!cacheStatus) return imageResponse;
     const response = new Response(imageResponse.body, imageResponse);
@@ -194,24 +203,24 @@ async function serveWikiRequest(
   // Request-error reports state the response progress and downstream cancellation.
   // Each framework request pins one published catalog for its whole render,
   // and unusable published bytes answer an uncached, retryable 503.
-  return runObservedRequest(() => serveWorkshopWikiBrowsing(request, environment.WIKI_FLAGS, (admitted) =>
-    serveCatalogRequest(admitted, async () => {
+  return yield* portStep(() => runObservedRequest(() => serveWorkshopWikiBrowsing(request, environment.WIKI_FLAGS, (admitted) =>
+    serveCatalogRequest(admitted, () => runPromise(Effect.gen(function* () {
       const dispatch = (routed: Request) => handler.fetch(routed, environment, context);
-      return await serveNegotiatedMarkdown(admitted, dispatch)
-        ?? dispatch(normalizeModalRscRequest(admitted));
-    }),
-  ));
-}
+      return (yield* portStep(() => serveNegotiatedMarkdown(admitted, dispatch)))
+        ?? (yield* portStep(() => dispatch(normalizeModalRscRequest(admitted))));
+    }))),
+  )));
+});
 
-async function revalidateWeekly(
+const revalidateWeekly = Effect.fn('wiki.worker.revalidate-weekly')(function* (
   ...[controller, environment, context]: Parameters<NonNullable<ExportedHandler<CloudflareEnv>['scheduled']>>
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   // Weekly Beijing Monday boundary: regenerate every Gallery version page
   // (previous-week Top N) and the rankings board subtree. Dispatched
   // through the real fetch handler so the route runs with a request
   // context (edge purge included).
-  await dispatchWeeklyCronRevalidation(
-    async (request) => serveCatalogRequest(request, () => handler.fetch(request, environment, context)),
+  yield* portStep(() => dispatchWeeklyCronRevalidation(
+    (request) => serveCatalogRequest(request, () => handler.fetch(request, environment, context)),
     {
       scheduledTime: controller.scheduledTime,
       log(record) {
@@ -221,12 +230,12 @@ async function revalidateWeekly(
         });
       },
     },
-  );
-}
+  ));
+});
 
 const wikiCloudflareHandler = {
-  fetch: (request, environment, context) => serveWikiRequest(request, environment, context),
-  scheduled: (controller, environment, context) => revalidateWeekly(controller, environment, context),
+  fetch: (request, environment, context) => runPromise(serveWikiRequest(request, environment, context)),
+  scheduled: (controller, environment, context) => runPromise(revalidateWeekly(controller, environment, context)),
 } satisfies ExportedHandler<CloudflareEnv>;
 
 /**

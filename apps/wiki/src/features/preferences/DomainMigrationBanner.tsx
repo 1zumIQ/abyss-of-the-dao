@@ -4,7 +4,11 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 import { Textarea } from '@daoyuan/ui/textarea';
 import { ArrowRight, CheckCircle2, Copy, RotateCcw, X } from 'lucide-react';
+import * as Effect from 'effect/Effect';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { MIGRATION_DISMISS_SESSION_KEY, MIGRATION_STARTED_STORAGE_KEY, buildMigrationCode, buildMigrationImportUrl, isConfiguredLegacyOrigin, sanitizeReturnToPath } from '@/features/preferences/migration/preference-migration';
 import { decodeMigrationDismissedMarker, decodeMigrationTimestampMarker, encodeMigrationDismissedMarker, encodeMigrationTimestampMarker } from '@/features/preferences/migration/storage-codecs';
 import { normalizeOrigin } from '@daoyuan/http/origins';
@@ -121,10 +125,10 @@ export function DomainMigrationBannerContent({
   legacyOrigins,
   returnPath,
   navigate = (url) => window.location.assign(url),
-  writeClipboard = async (text) => {
-    const result = await writeClipboardText(text, { operation: 'copy-migration-code' });
-    if (!result.ok) throw new Error(`Clipboard write failed: ${result.reason}`);
-  },
+  writeClipboard = (text) => runPromise(Effect.gen(function* () {
+    const result = yield* portStep(() => writeClipboardText(text, { operation: 'copy-migration-code' }));
+    if (!result.ok) return yield* Effect.fail(new Error(`Clipboard write failed: ${result.reason}`));
+  })),
 }: DomainMigrationBannerContentProps) {
   const t = useTranslations(messages);
   const { locale } = useLocale();
@@ -155,12 +159,13 @@ export function DomainMigrationBannerContent({
       setIsDismissed(true);
       return;
     }
-    let current = true;
-    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
-      if (current) setIsDismissed(true);
-    });
+    // A cancelled exit animation still ends the exit.
+    const leaving = fork(Effect.forEach(animations, (animation) => Effect.ignore(portStep(() => animation.finished)), {
+      concurrency: 'unbounded',
+      discard: true,
+    }).pipe(Effect.andThen(Effect.sync(() => setIsDismissed(true)))));
     return () => {
-      current = false;
+      leaving.interruptUnsafe();
     };
   }, [isLeaving]);
 
@@ -236,28 +241,34 @@ export function DomainMigrationBannerContent({
     navigate(destination.value);
   }
 
-  async function copyMigrationCode() {
-    const code = buildCodeForCurrentPreferences();
-    if (!code) return;
+  function copyMigrationCode(): Promise<void> {
+    return runPromise(Effect.gen(function* () {
+      const code = buildCodeForCurrentPreferences();
+      if (!code) return;
 
-    try {
-      await writeClipboard(code);
-      setManualCode(null);
-      setMessage(buildManualImportMessage(
-        canonicalOrigin,
-        t('migrationCodeCopiedPrefix'),
-        t('migrationPasteSuffix'),
-        t('migrationCodeCopied'),
-      ));
-    } catch {
-      setManualCode(code);
-      setMessage(buildManualImportMessage(
-        canonicalOrigin,
-        t('migrationManualCopyPrefix'),
-        t('migrationPasteSuffix'),
-        t('migrationManualCopy'),
-      ));
-    }
+      yield* portStep(() => writeClipboard(code)).pipe(
+                Effect.match({
+          onSuccess: () => {
+            setManualCode(null);
+            setMessage(buildManualImportMessage(
+              canonicalOrigin,
+              t('migrationCodeCopiedPrefix'),
+              t('migrationPasteSuffix'),
+              t('migrationCodeCopied'),
+            ));
+          },
+          onFailure: () => {
+            setManualCode(code);
+            setMessage(buildManualImportMessage(
+              canonicalOrigin,
+              t('migrationManualCopyPrefix'),
+              t('migrationPasteSuffix'),
+              t('migrationManualCopy'),
+            ));
+          },
+        }),
+      );
+    }));
   }
 
   function handlePrimaryAction() {

@@ -1,6 +1,8 @@
 import { getAgentKnowledgeSearchResponse } from '@daoyuan/publishing/agent-knowledge/server';
 import { wikiAgentKnowledge } from '@/platform/publishing/server/agent-knowledge';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
-export async function GET(request: Request): Promise<Response> {
-  return getAgentKnowledgeSearchResponse(request, wikiAgentKnowledge);
+export function GET(request: Request): Promise<Response> {
+  return runPromise(portStep(() => getAgentKnowledgeSearchResponse(request, wikiAgentKnowledge)));
 }

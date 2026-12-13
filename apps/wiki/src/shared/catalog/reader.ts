@@ -3,6 +3,8 @@ import 'server-only';
 import { PUBLISHED_VERSION_KEYS, type VersionKey } from '@daoyuan/content/versioning';
 import type { WikiDatasetRequestLoads } from '@daoyuan/data/dataset-reader';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createCharacterReads } from './character-reads';
 import { createLoreReads } from './lore-reads';
@@ -65,7 +67,7 @@ export function createCatalogReader(configuration: CatalogReaderConfiguration) {
     ? configuration.source
     : shareSourceInRequest(configuration.source, configuration.shareInRequest);
   const assetOrigin = () => configuration.assetOrigin();
-  const publishedVersions = configuration.publishedVersions ?? (async () => PUBLISHED_VERSION_KEYS);
+  const publishedVersions = configuration.publishedVersions ?? (() => runPromise(portStep(() => PUBLISHED_VERSION_KEYS)));
   return Object.freeze({
     ...createCharacterReads(source, assetOrigin, publishedVersions),
     ...createLoreReads(source, assetOrigin, publishedVersions),
