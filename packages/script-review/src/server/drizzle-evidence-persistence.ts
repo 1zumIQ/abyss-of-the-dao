@@ -8,6 +8,8 @@ import {
   scriptReviewDecisionRecordSchemaV1,
   type ScriptReviewDecisionRecord,
 } from '@daoyuan/script-review/domain/decision-evidence';
+import * as Effect from 'effect/Effect';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import type {
   InsertScriptReviewDecisionEvidenceRecord,
@@ -16,7 +18,7 @@ import type {
 } from './persistence';
 
 type EvidenceRow = typeof evidence.$inferSelect;
-type Result<Value> = Promise<ScriptReviewPersistenceResult<Value>>;
+type Result<Value> = Effect.fn.Return<ScriptReviewPersistenceResult<Value>, unknown>;
 
 /** Projects a stored row, reporting one the record schema rejects as a data integrity failure. */
 function projectRecord(row: EvidenceRow): ScriptReviewPersistenceResult<ScriptReviewDecisionRecord> {
@@ -34,12 +36,12 @@ function projectRecord(row: EvidenceRow): ScriptReviewPersistenceResult<ScriptRe
     : Object.freeze({ ok: false, code: 'data_integrity', cause: record.error });
 }
 
-async function insertDecisionEvidence(
+const insertDecisionEvidence = Effect.fn('script-review.insert-decision-evidence')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: InsertScriptReviewDecisionEvidenceRecord,
 ): Result<ScriptReviewDecisionRecord> {
   const { shown, atDecision } = record;
-  const [inserted] = await transaction.insert(evidence).values({
+  const [inserted] = yield* portStep(() => transaction.insert(evidence).values({
     decisionId: record.decisionId,
     submissionId: record.submissionId,
     packageRecordId: record.packageRecordId,
@@ -51,24 +53,24 @@ async function insertDecisionEvidence(
     ...(atDecision.kind === 'attempt'
       ? { atDecisionAttemptId: atDecision.attemptId, atDecisionStatus: atDecision.status }
       : {}),
-  }).returning();
-  if (!inserted) throw new Error('Script Review decision evidence insert returned no row');
+  }).returning());
+  if (!inserted) return yield* Effect.fail(new Error('Script Review decision evidence insert returned no row'));
   return projectRecord(inserted);
-}
+});
 
-async function readSubmissionDecisionEvidence(
+const readSubmissionDecisionEvidence = Effect.fn('script-review.read-submission-decision-evidence')(function* (
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
 ): Result<ScriptReviewDecisionRecord | null> {
-  const [row] = await transaction.select().from(evidence)
-    .where(eq(evidence.submissionId, submissionId));
+  const [row] = yield* portStep(() => transaction.select().from(evidence)
+    .where(eq(evidence.submissionId, submissionId)));
   return row ? projectRecord(row) : Object.freeze({ ok: true, value: null });
-}
+});
 
 export function createDrizzleScriptReviewDecisionEvidencePersistence():
 ScriptReviewDecisionEvidencePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    insertDecisionEvidence,
-    readSubmissionDecisionEvidence,
+    insertDecisionEvidence: promiseFunction(insertDecisionEvidence),
+    readSubmissionDecisionEvidence: promiseFunction(readSubmissionDecisionEvidence),
   });
 }
