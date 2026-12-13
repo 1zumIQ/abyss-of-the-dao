@@ -1,13 +1,18 @@
 import { AccessGateState } from '@daoyuan/workshop-client/access-gate';
 import { resolveWorkshopPublicSiteOrigin } from '@daoyuan/schema/workshop-runtime-environment';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-export default async function WorkshopAccessGatePreparingPage({ searchParams }: {
+export default function WorkshopAccessGatePreparingPage({ searchParams }: {
   searchParams: Promise<{ returnTo?: string | string[] }>;
 }) {
-  const { returnTo } = await searchParams;
-  return <AccessGateState
-    state="preparing"
-    returnTo={typeof returnTo === 'string' ? returnTo : '/workshop'}
-    homeOrigin={resolveWorkshopPublicSiteOrigin(process.env)}
-  />;
+  return runPromise(Effect.gen(function* () {
+    const { returnTo } = yield* portStep(() => searchParams);
+    return <AccessGateState
+      state="preparing"
+      returnTo={typeof returnTo === 'string' ? returnTo : '/workshop'}
+      homeOrigin={resolveWorkshopPublicSiteOrigin(process.env)}
+    />;
+  }));
 }

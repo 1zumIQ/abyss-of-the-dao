@@ -8,6 +8,9 @@ import { runWithinPassBudget } from '@/platform/providers/cloudflare/scheduled-p
 import { reconcileWorkshopWorkflows } from '@/platform/providers/cloudflare/workflow-reconciliation';
 import { startScheduledWikiPublication } from '@/platform/providers/cloudflare/wiki-publication';
 import { publishWorkshopRegistryMetadataQueueMessage } from '@/platform/registry/metadata-queue-publisher';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * A scheduled pass starts no step after this budget and stops waiting for a
@@ -43,12 +46,12 @@ export function createWorkshopScheduledPass({ runner }: WorkshopScheduledPassOpt
     if (controller.cron !== RECONCILIATION_CRON && controller.cron !== MAINTENANCE_CRON) {
       return Promise.reject(new WorkshopScheduledTriggerUnknown({ reason: 'cron_not_configured', cron: controller.cron }));
     }
-    return runWithinPassBudget(async (budget) => {
+    return runWithinPassBudget((budget) => runPromise(Effect.gen(function* () {
       if (controller.cron === RECONCILIATION_CRON) {
-        await reconcileWorkshopWorkflows(workerEnv, budget);
+        yield* portStep(() => reconcileWorkshopWorkflows(workerEnv, budget));
         return;
       }
-      await runWorkshopScheduledMaintenance(
+      yield* portStep(() => runWorkshopScheduledMaintenance(
         controller.scheduledTime,
         workerEnv.DAOYUAN_ENVIRONMENT,
         {
@@ -59,8 +62,8 @@ export function createWorkshopScheduledPass({ runner }: WorkshopScheduledPassOpt
           ),
         },
         budget,
-      );
-      await startScheduledWikiPublication(workerEnv, budget);
-    }, { budgetMs: SCHEDULED_PASS_BUDGET_MS, ...(runner === undefined ? {} : { runner }) });
+      ));
+      yield* portStep(() => startScheduledWikiPublication(workerEnv, budget));
+    })), { budgetMs: SCHEDULED_PASS_BUDGET_MS, ...(runner === undefined ? {} : { runner }) });
   };
 }

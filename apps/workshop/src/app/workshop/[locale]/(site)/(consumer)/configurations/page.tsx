@@ -2,6 +2,9 @@ import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 
 import { messages } from '@/app/workshop/_lib/application-messages';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import styles from './local-preview-workspace.module.css';
 import { LocalPreviewWorkspace } from './LocalPreviewWorkspace';
@@ -9,15 +12,17 @@ import { LocalPreviewWorkspace } from './LocalPreviewWorkspace';
 export const dynamic = 'force-static';
 export const revalidate = 31_536_000;
 
-export async function generateMetadata({ params }: {
+export function generateMetadata({ params }: {
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
-  const locale = parseLocale((await params).locale) ?? DEFAULT_LOCALE;
-  return {
-    title: translate(messages, locale, 'localpreviewpageheader.configuration'),
-    description: translate(messages, locale, 'metadata.configurationDescription'),
-    robots: { index: false, follow: false, noarchive: true },
-  };
+  return runPromise(Effect.gen(function* () {
+    const locale = parseLocale((yield* portStep(() => params)).locale) ?? DEFAULT_LOCALE;
+    return {
+      title: translate(messages, locale, 'localpreviewpageheader.configuration'),
+      description: translate(messages, locale, 'metadata.configurationDescription'),
+      robots: { index: false, follow: false, noarchive: true },
+    };
+  }));
 }
 
 /**

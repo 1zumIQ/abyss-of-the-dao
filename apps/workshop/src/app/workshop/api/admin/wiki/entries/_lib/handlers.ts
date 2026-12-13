@@ -84,6 +84,9 @@ import {
   workshopPublisherAdminHttpError,
 } from '../../../_lib/http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type Release = Readonly<{ contentBaseUrl: string; document: ReleaseDocument }>;
@@ -184,134 +187,133 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
   const { environment, database } = dependencies;
 
   /** Access, then the read; every failure leaves through the shared projection. */
-  async function read(
+  const read = Effect.fn('workshop.api.read')(function* (
     request: Request,
     operation: string,
-    run: () => Promise<Response>,
-  ): Promise<Response> {
+    run: () => Effect.Effect<Response, unknown>,
+  ): Effect.fn.Return<Response, unknown> {
     if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return workshopPublisherAdminHttpError('NOT_FOUND');
     }
     if (request.method !== 'GET' || request.body !== null || !hasNoQueryParameters(request)) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
     }
-    return respondWorkshopRoute('administration', async () => {
-      await dependencies.requireAccess(request, environment);
-      return await run();
-    }, {
+    return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
+      yield* portStep(() => dependencies.requireAccess(request, environment));
+      return yield* run();
+    }), {
       request,
       subsystem: 'administration',
       operation,
       project: projectWorkshopPublisherAdminHttpError,
-    });
-  }
+    }));
+  });
 
   /** A release's document, or null when it cannot be read now; reads degrade without it. */
-  async function loadReleaseForRead(packageId: string, version: string): Promise<Release | null> {
-    try {
-      return await dependencies.loadRelease({ packageId, version });
-    } catch (error) {
-      reportWorkshopFailure(error, {
-        boundary: 'http',
-        subsystem: 'administration',
-        operation: 'load_wiki_entry_source',
-      });
-      return null;
-    }
+  function loadReleaseForRead(packageId: string, version: string): Effect.Effect<Release | null> {
+    return portStep(() => dependencies.loadRelease({ packageId, version })).pipe(
+      Effect.catch((error) => Effect.sync(() => {
+        reportWorkshopFailure(error, {
+          boundary: 'http',
+          subsystem: 'administration',
+          operation: 'load_wiki_entry_source',
+        });
+        return null;
+      })),
+    );
   }
 
-  async function publishedState(
+  function publishedState(
     state: WikiEntryEditorState,
     headRevision: string | null,
-  ): Promise<WikiEntryPublishedState> {
-    let published: string | null | undefined;
-    try {
-      published = await dependencies.readPublishedRevision(state);
-    } catch {
-      published = undefined;
-    }
-    if (published === undefined) return 'unknown';
-    const selected = state.public ? headRevision : null;
-    if (selected !== published) return 'pending';
-    return published === null ? 'absent' : 'live';
+  ): Effect.Effect<WikiEntryPublishedState> {
+    return portStep(() => dependencies.readPublishedRevision(state)).pipe(
+      // An unreadable published revision is reported to the editor as an unknown state.
+      Effect.orElseSucceed(() => undefined),
+      Effect.map((published): WikiEntryPublishedState => {
+        if (published === undefined) return 'unknown';
+        const selected = state.public ? headRevision : null;
+        if (selected !== published) return 'pending';
+        return published === null ? 'absent' : 'live';
+      }),
+    );
   }
 
   /** The release and prepared images a first revision is written against. */
-  async function initialSource(
+  const initialSource = Effect.fn('workshop.api.initial-source')(function* (
     state: WikiEntryEditorState,
     signal: AbortSignal,
-  ): Promise<WikiEntryInitialSource | 'unavailable'> {
-    if (state.initialSource === null) return 'unavailable';
-    const release = await dependencies.loadRelease({
+  ): Effect.fn.Return<WikiEntryInitialSource | 'unavailable', unknown> {
+    const { initialSource: source } = state;
+    if (source === null) return 'unavailable';
+    const release = yield* portStep(() => dependencies.loadRelease({
       packageId: state.packageId,
-      version: state.initialSource.version,
-    });
+      version: source.version,
+    }));
     if (releaseEntry(release, state.entryId) === null || release === null) return 'unavailable';
     for (let round = 0; round < IMAGE_PREPARATION_ROUNDS; round += 1) {
-      const preparation = await dependencies.prepareImages(release, signal);
+      const preparation = yield* portStep(() => dependencies.prepareImages(release, signal));
       if (preparation.pending > 0) continue;
       const sourceEntryId = releaseEntryId(state.entryId);
       const images = preparation.entries.find(({ entryId }) => entryId === sourceEntryId)?.images;
-      return { releaseId: state.initialSource.releaseId, images: images ?? [] };
+      return { releaseId: source.releaseId, images: images ?? [] };
     }
     return 'unavailable';
-  }
+  });
 
-  async function select(
+  const select = Effect.fn('workshop.api.select')(function* (
     command: WikiEntryRevisionCommand['data'],
     entryId: string,
     actorProfileId: string,
     signal: AbortSignal,
-  ): Promise<WikiRevisionOutcome | 'source_unavailable'> {
+  ): Effect.fn.Return<WikiRevisionOutcome | 'source_unavailable', unknown> {
     const operation = { operationId: command.operationId, entryId, base: command.base, actorProfileId };
     const { action } = command;
     if (action.type === 'accept_generated_summary') {
-      return database((connection) => acceptGeneratedWikiSummary(connection, {
+      return yield* portStep(() => database((connection) => acceptGeneratedWikiSummary(connection, {
         entryId, base: command.base, actorProfileId, runId: action.runId,
-      }));
+      })));
     }
     if (action.type === 'restore') {
-      return database((connection) => restoreWikiEntryRevision(connection, {
+      return yield* portStep(() => database((connection) => restoreWikiEntryRevision(connection, {
         ...operation, revisionId: action.revisionId,
-      }));
+      })));
     }
     if (action.type === 'set_visibility') {
-      return database((connection) => setWikiEntryVisibility(connection, {
+      return yield* portStep(() => database((connection) => setWikiEntryVisibility(connection, {
         ...operation, visibility: action.visibility,
-      }));
+      })));
     }
     let initial: WikiEntryInitialSource | undefined;
     if (command.base === null) {
-      const state = await database((connection) => readWikiEntryEditorState(connection, entryId));
+      const state = yield* portStep(() => database((connection) => readWikiEntryEditorState(connection, entryId)));
       if (state === null) return { status: 'not_found' };
       // With a head the operation answers the conflict; images are prepared only for a first save.
       if (state.head === null) {
-        const source = await initialSource(state, signal);
+        const source = yield* initialSource(state, signal);
         if (source === 'unavailable') return 'source_unavailable';
         initial = source;
       }
     }
-    return database((connection) => saveWikiEntryRevision(connection, {
+    return yield* portStep(() => database((connection) => saveWikiEntryRevision(connection, {
       ...operation,
       content: action.content,
       ...(initial === undefined ? {} : { initial }),
-    }));
-  }
+    })));
+  });
 
   return Object.freeze({
     /** A work as its pages head it, with the character and Worldbook entries of its highest available release. */
     listPackageEntries(request: Request, params: DynamicParameters): Promise<Response> {
-      return read(request, 'list_wiki_package_entries', async () => {
-        const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
+      return runPromise(read(request, 'list_wiki_package_entries', () => Effect.gen(function* () {
+        const parameters = yield* readWorkshopRouteParameters(params, packageParametersSchema);
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const [work, listing] = await Promise.all([
-          dependencies.readWork(request, environment, parameters.packageRecordId),
-          database((connection) => readWikiPackageEntries(connection, parameters.packageRecordId)),
-        ]);
+        const [work, listing] = yield* Effect.all([portStep(() => dependencies.readWork(request, environment, parameters.packageRecordId)), portStep(() => database((connection) => readWikiPackageEntries(connection, parameters.packageRecordId)))], { concurrency: 'unbounded' });
         if (work === null || listing === null) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const release = listing.release === null
+        const listed = listing.release;
+        const release = listed === null
           ? null
-          : await loadReleaseForRead(listing.packageId, listing.release.version);
+          : (yield* loadReleaseForRead(listing.packageId, listed.version));
         return workshopBrowserJsonResponse(wikiPackageEntriesResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: {
@@ -331,28 +333,27 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
             })),
           },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-      });
+      })));
     },
 
     /** An entry's head, source, public state and history. */
     getEntry(request: Request, params: DynamicParameters): Promise<Response> {
-      return read(request, 'get_wiki_entry', async () => {
-        const parameters = await readWorkshopRouteParameters(params, entryParametersSchema);
+      return runPromise(read(request, 'get_wiki_entry', () => Effect.gen(function* () {
+        const parameters = yield* readWorkshopRouteParameters(params, entryParametersSchema);
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const state = await database((connection) => readWikiEntryEditorState(connection, parameters.entryId));
+        const state = yield* portStep(() => database((connection) => readWikiEntryEditorState(connection, parameters.entryId)));
         if (state === null) return workshopPublisherAdminHttpError('NOT_FOUND');
         // The head document is decoded once, for its content and its revision.
         const head = state.head === null ? null : readWikiEntryRevisionDocument(state.head.document);
         if (state.head !== null && head === null) {
-          throw new Error(`Wiki revision ${state.head.revisionId} holds an invalid document`);
+          return yield* Effect.fail(new Error(`Wiki revision ${state.head.revisionId} holds an invalid document`));
         }
-        const [history, published, release] = await Promise.all([
-          database((connection) => readWikiEntryHistory(connection, state.entryId)),
+        const { initialSource } = state;
+        const [history, published, release] = yield* Effect.all([
+          portStep(() => database((connection) => readWikiEntryHistory(connection, state.entryId))),
           publishedState(state, head?.revision ?? null),
-          state.initialSource === null
-            ? null
-            : loadReleaseForRead(state.packageId, state.initialSource.version),
-        ]);
+          initialSource === null ? Effect.succeed(null) : loadReleaseForRead(state.packageId, initialSource.version),
+        ], { concurrency: 'unbounded' });
         const headDocument = head?.data ?? null;
         const headRevision = history.find(({ revisionId }) => revisionId === state.head?.revisionId);
         const source = releaseEntry(release, state.entryId);
@@ -382,17 +383,17 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
             history: history.map(revisionView),
           },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-      });
+      })));
     },
 
     /** The content of one revision, as history shows it before a restore. */
     getRevision(request: Request, params: DynamicParameters): Promise<Response> {
-      return read(request, 'get_wiki_entry_revision', async () => {
-        const parameters = await readWorkshopRouteParameters(params, revisionParametersSchema);
+      return runPromise(read(request, 'get_wiki_entry_revision', () => Effect.gen(function* () {
+        const parameters = yield* readWorkshopRouteParameters(params, revisionParametersSchema);
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const revision = await database((connection) => (
+        const revision = yield* portStep(() => database((connection) => (
           readWikiEntryRevision(connection, parameters.entryId, parameters.revisionId)
-        ));
+        )));
         if (revision === null) return workshopPublisherAdminHttpError('NOT_FOUND');
         const document = wikiEntryDocumentCodec.decode(revision.document).data;
         return workshopBrowserJsonResponse(wikiEntryRevisionResponseSchema, {
@@ -403,7 +404,7 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
             images: imagesOf(document),
           },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-      });
+      })));
     },
 
     /**
@@ -411,45 +412,47 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
      * publication start. A conflict answers 409 and writes nothing; a failed
      * start still answers the committed revision.
      */
-    async selectRevision(request: Request, params: DynamicParameters): Promise<Response> {
-      if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-        return workshopPublisherAdminHttpError('NOT_FOUND');
-      }
-      const boundary = dependencies.evaluateMutationRequest(request, environment);
-      if (!boundary.ok) {
-        return workshopPublisherAdminHttpError(
-          boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
-        );
-      }
-      return respondWorkshopRoute('administration', async () => {
-        const actorProfileId = await dependencies.requireAccess(request, environment);
-        if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
-          return workshopPublisherAdminHttpError('INVALID_REQUEST');
+    selectRevision(request: Request, params: DynamicParameters): Promise<Response> {
+      return runPromise(Effect.gen(function* () {
+        if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+          return workshopPublisherAdminHttpError('NOT_FOUND');
         }
-        const parameters = await readWorkshopRouteParameters(params, entryParametersSchema);
-        if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const command = await parseWorkshopJson(request, wikiEntryRevisionCommandSchema, {
-          maxBytes: WIKI_ENTRY_REVISION_COMMAND_MAX_BYTES,
-        });
-        if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
+        const boundary = dependencies.evaluateMutationRequest(request, environment);
+        if (!boundary.ok) {
+          return workshopPublisherAdminHttpError(
+            boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
+          );
+        }
+        return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
+          const actorProfileId = yield* portStep(() => dependencies.requireAccess(request, environment));
+          if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
+            return workshopPublisherAdminHttpError('INVALID_REQUEST');
+          }
+          const parameters = yield* readWorkshopRouteParameters(params, entryParametersSchema);
+          if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
+          const command = yield* parseWorkshopJson(request, wikiEntryRevisionCommandSchema, {
+            maxBytes: WIKI_ENTRY_REVISION_COMMAND_MAX_BYTES,
+          });
+          if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
 
-        const outcome = await select(command.value.data, parameters.entryId, actorProfileId, request.signal);
-        if (outcome === 'source_unavailable') return workshopPublisherAdminHttpError('SERVICE_UNAVAILABLE');
-        if (outcome.status === 'not_found') return workshopPublisherAdminHttpError('NOT_FOUND');
-        if (outcome.status === 'conflict') return conflictResponse();
-        if (outcome.status === 'rejected') return workshopPublisherAdminHttpError('INVALID_REQUEST');
+          const outcome = yield* select(command.value.data, parameters.entryId, actorProfileId, request.signal);
+          if (outcome === 'source_unavailable') return workshopPublisherAdminHttpError('SERVICE_UNAVAILABLE');
+          if (outcome.status === 'not_found') return workshopPublisherAdminHttpError('NOT_FOUND');
+          if (outcome.status === 'conflict') return conflictResponse();
+          if (outcome.status === 'rejected') return workshopPublisherAdminHttpError('INVALID_REQUEST');
 
-        const publication = await dependencies.requestPublication() === 'started' ? 'started' : 'not_started';
-        return workshopBrowserJsonResponse(wikiEntryRevisionMutationResponseSchema, {
-          schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
-          data: { revisionId: outcome.revision.revisionId, publication },
-        }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-      }, {
-        request,
-        subsystem: 'administration',
-        operation: 'select_wiki_entry_revision',
-        project: projectWorkshopPublisherAdminHttpError,
-      });
+          const publication = (yield* portStep(() => dependencies.requestPublication())) === 'started' ? 'started' : 'not_started';
+          return workshopBrowserJsonResponse(wikiEntryRevisionMutationResponseSchema, {
+            schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
+            data: { revisionId: outcome.revision.revisionId, publication },
+          }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
+        }), {
+          request,
+          subsystem: 'administration',
+          operation: 'select_wiki_entry_revision',
+          project: projectWorkshopPublisherAdminHttpError,
+        }));
+      }));
     },
   });
 }
@@ -463,13 +466,15 @@ export const wikiEntryEditorHttpHandlers = createWikiEntryEditorHttpHandlers({
     requireWikiContentAdministrationAccess(request, requestIdentity, environment)
   ),
   database: withWorkshopDb,
-  readWork: async (request, environment, packageRecordId) => (
-    await requestIdentity.withExistingActor(
+  readWork: (request, environment, packageRecordId) => runPromise(Effect.gen(function* () {
+  return (
+    yield* portStep(() => requestIdentity.withExistingActor(
       request,
       (actor, transaction) => readWorkshopPackageReleaseGovernancePackage(actor, transaction, packageRecordId),
       environment,
-    )
-  )?.result ?? null,
+    ))
+  )?.result ?? null;
+})),
   loadRelease: loadWorkshopAvailableReleaseDocument,
   prepareImages: (release, signal) => prepareWikiReleaseImages({
     contentBaseUrl: release.contentBaseUrl,

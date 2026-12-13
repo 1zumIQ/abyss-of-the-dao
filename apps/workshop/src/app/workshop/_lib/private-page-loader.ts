@@ -1,6 +1,9 @@
 import 'server-only';
 
 import { notFound } from 'next/navigation';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type WorkshopZoneEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -24,8 +27,8 @@ export function privateWorkshopPageLoader<
 >(
   load: PrivatePageLoader<Arguments, Result>,
 ): PrivatePageLoader<Arguments, Result> {
-  return async (...arguments_) => {
+  return (...arguments_) => runPromise(Effect.gen(function* () {
     requireWorkshopZone();
-    return load(...arguments_);
-  };
+    return yield* portStep(() => load(...arguments_));
+  }));
 }
