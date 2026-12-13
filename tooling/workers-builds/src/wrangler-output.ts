@@ -3,6 +3,11 @@ import { readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 /** The structured output one Wrangler command writes, read after the command ran. */
 export type WranglerOutputCapture = Readonly<{
   /** Variables the Wrangler command's environment adds; empty when it keeps an inherited destination. */
@@ -15,23 +20,16 @@ export type WranglerOutputCapture = Readonly<{
 
 const WRANGLER_OUTPUT_FILE = /^wrangler-output-.+\.json$/u;
 
-async function fileNames(directory: string): Promise<ReadonlySet<string>> {
-  try {
-    return new Set(await readdir(directory));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Set();
-    throw error;
-  }
-}
+const isMissing = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
 
-async function contents(path: string): Promise<Buffer> {
-  try {
-    return await readFile(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return Buffer.alloc(0);
-    throw error;
-  }
-}
+const fileNames = (directory: string): Effect.Effect<ReadonlySet<string>, unknown> => portStep(() => readdir(directory)).pipe(
+  Effect.map((names): ReadonlySet<string> => new Set(names)),
+  Effect.catchIf(isMissing, () => Effect.succeed(new Set<string>())),
+);
+
+const contents = (path: string): Effect.Effect<Buffer, unknown> => portStep(() => readFile(path)).pipe(
+  Effect.catchIf(isMissing, () => Effect.succeed(Buffer.alloc(0))),
+);
 
 /**
  * Captures a deploy's Wrangler output without moving it. Workers Builds
@@ -41,41 +39,47 @@ async function contents(path: string): Promise<Buffer> {
  * inherited path or directory is kept, and only a command outside Workers
  * Builds gets a temporary file. `cwd` is the Wrangler command's working directory.
  */
-export async function captureWranglerOutput(
+export function captureWranglerOutput(
   environment: Readonly<Record<string, string | undefined>>,
   cwd: string,
 ): Promise<WranglerOutputCapture> {
-  const inheritedPath = environment.WRANGLER_OUTPUT_FILE_PATH;
-  if (inheritedPath) {
-    const path = resolve(cwd, inheritedPath);
-    const offset = (await contents(path)).length;
+  return runPromise(Effect.gen(function* (): Effect.fn.Return<WranglerOutputCapture, unknown> {
+    const inheritedPath = environment.WRANGLER_OUTPUT_FILE_PATH;
+    if (inheritedPath) {
+      const path = resolve(cwd, inheritedPath);
+      const offset = (yield* contents(path)).length;
+      return {
+        environment: {},
+        read: () => runPromise(contents(path).pipe(Effect.map((bytes) => bytes.subarray(offset).toString('utf8')))),
+        dispose: () => runPromise(Effect.void),
+      };
+    }
+    const inheritedDirectory = environment.WRANGLER_OUTPUT_FILE_DIRECTORY;
+    if (inheritedDirectory) {
+      const directory = resolve(cwd, inheritedDirectory);
+      const existing = yield* fileNames(directory);
+      return {
+        environment: {},
+        read: () => runPromise(Effect.gen(function* () {
+          // Wrangler's names start with the write time, so name order is write order.
+          const written = [...yield* fileNames(directory)]
+            .filter((name) => WRANGLER_OUTPUT_FILE.test(name) && !existing.has(name))
+            .sort();
+          const files = yield* Effect.forEach(
+            written,
+            (name) => portStep(() => readFile(join(directory, name), 'utf8')),
+            { concurrency: 'unbounded' },
+          );
+          return files.map((file) => file.trimEnd()).join('\n');
+        })),
+        dispose: () => runPromise(Effect.void),
+      };
+    }
+    const path = join(tmpdir(), `wrangler-output-${randomUUID()}.json`);
     return {
-      environment: {},
-      read: async () => (await contents(path)).subarray(offset).toString('utf8'),
-      dispose: async () => undefined,
+      environment: { WRANGLER_OUTPUT_FILE_PATH: path },
+      read: () => readFile(path, 'utf8'),
+      dispose: () => rm(path, { force: true }),
     };
-  }
-  const inheritedDirectory = environment.WRANGLER_OUTPUT_FILE_DIRECTORY;
-  if (inheritedDirectory) {
-    const directory = resolve(cwd, inheritedDirectory);
-    const existing = await fileNames(directory);
-    return {
-      environment: {},
-      read: async () => {
-        // Wrangler's names start with the write time, so name order is write order.
-        const written = [...await fileNames(directory)]
-          .filter((name) => WRANGLER_OUTPUT_FILE.test(name) && !existing.has(name))
-          .sort();
-        const files = await Promise.all(written.map((name) => readFile(join(directory, name), 'utf8')));
-        return files.map((file) => file.trimEnd()).join('\n');
-      },
-      dispose: async () => undefined,
-    };
-  }
-  const path = join(tmpdir(), `wrangler-output-${randomUUID()}.json`);
-  return {
-    environment: { WRANGLER_OUTPUT_FILE_PATH: path },
-    read: () => readFile(path, 'utf8'),
-    dispose: () => rm(path, { force: true }),
-  };
+  }));
 }

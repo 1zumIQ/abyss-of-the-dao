@@ -1,8 +1,12 @@
 import { readFile, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
+import * as Effect from 'effect/Effect';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /** The fields every vinext Worker artifact's generated `dist/server/wrangler.json` carries. */
 const generatedWranglerConfigSchema = z.looseObject({
@@ -22,20 +26,23 @@ function generatedConfigPath({ projectRoot }: WorkersBuildArtifact): string {
   return resolve(projectRoot, 'dist/server/wrangler.json');
 }
 
-export async function readGeneratedWranglerConfig(
+const generatedWranglerConfig = Effect.fn('workers-builds.read-generated-config')(function* (
   artifact: WorkersBuildArtifact,
-): Promise<GeneratedWranglerConfig> {
+): Effect.fn.Return<GeneratedWranglerConfig, unknown> {
+  const source = yield* portStep(() => readFile(generatedConfigPath(artifact), 'utf8'));
   const errors: Array<{ error: number; offset: number; length: number }> = [];
-  const decoded: unknown = parseJsonc(
-    await readFile(generatedConfigPath(artifact), 'utf8'),
-    errors,
-    { allowTrailingComma: true },
-  );
+  const decoded: unknown = parseJsonc(source, errors, { allowTrailingComma: true });
   const parsed = generatedWranglerConfigSchema.safeParse(decoded);
   if (errors.length > 0 || !parsed.success) {
-    throw new Error(`Generated ${artifact.label} Workers Builds configuration is invalid`);
+    return yield* Effect.fail(new Error(`Generated ${artifact.label} Workers Builds configuration is invalid`));
   }
   return parsed.data;
+});
+
+export function readGeneratedWranglerConfig(
+  artifact: WorkersBuildArtifact,
+): Promise<GeneratedWranglerConfig> {
+  return runPromise(generatedWranglerConfig(artifact));
 }
 
 /**
@@ -68,23 +75,32 @@ export function resolveWorkersBuildArtifactPath(
 }
 
 /** Fails unless the built artifact targets `workerName` and its entry and assets exist. */
-export async function assertWorkersBuildArtifact(
+export function assertWorkersBuildArtifact(
   artifact: WorkersBuildArtifact,
   workerName: string,
 ): Promise<void> {
-  const config = await readGeneratedWranglerConfig(artifact);
-  if (config.name !== workerName) {
-    throw new Error(`Generated ${artifact.label} artifact targets another Workers Builds project`);
-  }
-  const [main, assets] = await Promise.all([
-    stat(resolveWorkersBuildArtifactPath(artifact, config.main, 'server')),
-    stat(resolveWorkersBuildArtifactPath(artifact, config.assets.directory, 'dist')),
-  ]).catch((cause: unknown) => {
-    throw new Error(`Generated ${artifact.label} Workers Builds artifact is unavailable`, { cause });
-  });
-  if (!main.isFile() || !assets.isDirectory()) {
-    throw new Error(`Generated ${artifact.label} Workers Builds artifact is unavailable`);
-  }
+  return runPromise(Effect.gen(function* () {
+    const config = yield* generatedWranglerConfig(artifact);
+    if (config.name !== workerName) {
+      return yield* Effect.fail(new Error(`Generated ${artifact.label} artifact targets another Workers Builds project`));
+    }
+    const [mainPath, assetsPath] = yield* Effect.try({
+      try: () => [
+        resolveWorkersBuildArtifactPath(artifact, config.main, 'server'),
+        resolveWorkersBuildArtifactPath(artifact, config.assets.directory, 'dist'),
+      ] as const,
+      catch: (error) => error,
+    });
+    const [main, assets] = yield* Effect.all([
+      portStep(() => stat(mainPath)),
+      portStep(() => stat(assetsPath)),
+    ], { concurrency: 'unbounded' }).pipe(Effect.mapError((cause) => (
+      new Error(`Generated ${artifact.label} Workers Builds artifact is unavailable`, { cause })
+    )));
+    if (!main.isFile() || !assets.isDirectory()) {
+      return yield* Effect.fail(new Error(`Generated ${artifact.label} Workers Builds artifact is unavailable`));
+    }
+  }));
 }
 
 /** Wrangler arguments publishing the generated artifact, keeping dashboard variables. */
