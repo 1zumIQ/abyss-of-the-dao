@@ -1,5 +1,8 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   createContext,
   useContext,
@@ -34,9 +37,7 @@ function UnconfiguredButton({
 
 const unconfiguredDependencies: SharingClientDependencies = {
   ButtonComponent: UnconfiguredButton,
-  async createShare() {
-    throw new Error('Sharing client dependencies are unavailable');
-  },
+  createShare: () => runPromise(Effect.fail(new Error('Sharing client dependencies are unavailable'))),
   formatLinkTitle(title) {
     return title;
   },
