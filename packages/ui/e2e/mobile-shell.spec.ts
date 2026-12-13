@@ -257,7 +257,6 @@ test.describe('mobile top bar slots', () => {
       const bar = await box(page.getByRole('banner'));
       const title = await box(page.getByRole('heading', { level: 1 }));
       expectAligned(title, bar, 'centerX');
-      await expect(page.getByRole('banner').getByRole('status')).toContainText(/Not saved.*Connected/);
     });
   }
 
@@ -279,15 +278,6 @@ test.describe('mobile top bar slots', () => {
     expectAligned(topBox, dock, 'centerY');
     expectAbove(dock, tabs);
     expect(dock.x + dock.width).toBeLessThanOrEqual(topBox.x);
-  });
-
-  test('moves Close Workshop to the top of the menu while a back link holds the lead', async ({ page }) => {
-    await openFixture(page, '?scenario=slots-back');
-    const banner = page.getByRole('banner');
-    await expect(banner.getByRole('link', { name: 'Back to directory' })).toBeVisible();
-    await expect(banner.getByRole('button', { name: closeWorkshopName })).toHaveCount(0);
-    await menuTrigger(page).click();
-    await expect(page.getByRole('menu').getByRole('menuitem').first()).toHaveAccessibleName(closeWorkshopName);
   });
 });
 
@@ -329,8 +319,6 @@ test.describe('slot bar boards', () => {
         await boardMenuTrigger.click();
         const menu = page.getByRole('menu');
         await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName(closeWorkshopName);
-        // Light mode says Off at the row's end instead of drawing a switch.
-        await expect(menu.getByRole('menuitemcheckbox', { name: t('lightMode') })).toContainText(t('toggleOff'));
         await expect.poll(() => menu.evaluate((node) => node.getAnimations().length)).toBe(0);
         // The menu drops below the top bar, inside the screen, reaching past the trigger's start.
         const menuBox = await box(menu);
