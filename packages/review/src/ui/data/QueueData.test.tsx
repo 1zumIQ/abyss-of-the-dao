@@ -3,7 +3,7 @@
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { SWRConfig, type SWRConfiguration } from 'swr';
+import { SWRConfig, useSWRConfig, type SWRConfiguration } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
@@ -124,7 +124,8 @@ function retryableTask(index: number): ReviewPublicationTaskV1 {
   };
 }
 
-type Reply = Readonly<{ status: number; body?: unknown }> | 'pending';
+/** `network` rejects the fetch before any response, as an interrupted connection does. */
+type Reply = Readonly<{ status: number; body?: unknown }> | 'pending' | 'network';
 
 const requestUrl = (input: RequestInfo | URL) => new URL(
   typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
@@ -139,6 +140,7 @@ function serve(replies: Readonly<Record<string, Reply | ((url: URL) => Reply)>>)
     const reply = (typeof route === 'function' ? route(url) : route)
       ?? { status: 500, body: { schemaVersion: 1, data: { code: 'UNEXPECTED_REQUEST', message: url.href } } };
     if (reply === 'pending') return new Promise<Response>(() => undefined);
+    if (reply === 'network') throw new TypeError('Failed to fetch');
     return new Response(JSON.stringify(reply.body), {
       status: reply.status,
       headers: { 'Content-Type': 'application/json' },
@@ -240,6 +242,66 @@ describe('Review desk frame', () => {
     expect(screen.getByRole('navigation', { name: 'Administration navigation' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 1, name: t('reviewqueuedatapage.reviewQueue') })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: tu('desktabs.reviewDesk') })).not.toBeInTheDocument();
+  });
+});
+
+describe('Review desk Waiting read interrupted before a response', () => {
+  // #1088: the queue GET rejected before response headers, with no status.
+  it('offers a retry on a first load and lists the queue once it works', async () => {
+    let attempts = 0;
+    serve({
+      [queuePath]: () => (++attempts === 1 ? 'network' : ok(queue(3))),
+      [operationsPath]: ok({ items: [], nextCursor: null }),
+    });
+
+    renderDesk(waiting);
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('heading', { name: shell('failurestate.couldNotLoad', { page: t('reviewqueuedatapage.reviewQueue') }) })).toBeVisible();
+    fireEvent.click(within(alert).getByRole('button', { name: shell('failurestate.tryAgain') }));
+
+    expect(await deskTabs().findByRole('link', { name: tabName(tu('desktabs.waiting'), '3') })).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
+  it('keeps the shown queue with actions paused when a refresh fails, then resumes on retry', async () => {
+    let reply: Reply = ok(queue(7));
+    let attempts = 0;
+    serve({
+      [queuePath]: () => { attempts += 1; return reply; },
+      [operationsPath]: ok({ items: [], nextCursor: null }),
+    });
+    let revalidate: ReturnType<typeof useSWRConfig>['mutate'] | null = null;
+    function Revalidator() {
+      revalidate = useSWRConfig().mutate;
+      return null;
+    }
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <Revalidator />
+        <QueueData desk={waiting} />
+      </SWRConfig>,
+    );
+    expect(await deskTabs().findByRole('link', { name: tabName(tu('desktabs.waiting'), '7') })).toBeVisible();
+
+    reply = 'network';
+    await act(async () => { await revalidate?.(() => true); });
+
+    const description = tc('reviewstaledata.thisRefreshFailedClaimingDecisionsAndPublicationRetriesAre');
+    const note = await screen.findByText(description, { exact: false });
+    // The last queue stays readable, its count included, while its actions pause.
+    expect(deskTabs().getByRole('link', { name: tabName(tu('desktabs.waiting'), '7') })).toBeVisible();
+    expect(screen.getByRole('group', { name: tc('reviewstaledata.outdatedReviewDataActionsPaused') })).toBeDisabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    reply = ok(queue(8));
+    const attemptsBeforeRetry = attempts;
+    fireEvent.click(within(note.closest('p')!).getByRole('button', { name: shell('stalenote.retry') }));
+
+    expect(await deskTabs().findByRole('link', { name: tabName(tu('desktabs.waiting'), '8') })).toBeVisible();
+    await waitFor(() => expect(screen.queryByText(description, { exact: false })).not.toBeInTheDocument());
+    expect(attempts).toBe(attemptsBeforeRetry + 1);
   });
 });
 
