@@ -14,7 +14,14 @@ const persistence = vi.hoisted(() => ({
   schedulePrivateImageGcHandoffs: vi.fn(),
 }));
 
-vi.mock('./drizzle-persistence', () => persistence);
+// The mocked operations are Effects; each mock's Promise becomes one step.
+vi.mock('./drizzle-persistence', async () => {
+  const { awaitPort } = await import('@daoyuan/effect-kit/ports');
+  return Object.fromEntries(Object.entries(persistence).map(([name, mock]) => [
+    name,
+    (...args: unknown[]) => awaitPort(mock(...args)),
+  ]));
+});
 
 const ids = [
   '01890d57-02d8-7cc1-98a1-123456789abc',

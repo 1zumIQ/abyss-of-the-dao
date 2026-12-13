@@ -128,6 +128,7 @@ import {
   updateWorkshopDraftStyle,
   type WorkshopSectionMutationOptions,
 } from './section-mutations';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const otherProfileId = '01890d57-02d8-7cc1-98a1-123456789abb';
@@ -287,14 +288,14 @@ async function createInitialDraft(): Promise<CreatedPackageDraft> {
 
 async function readDraft() {
   const source = await inTransaction((transaction) => (
-    readCurrentDraftSource(transaction, draftId)
+    runPromise(readCurrentDraftSource(transaction, draftId))
   ));
   if (!source) throw new Error('Expected the current authoring Draft source');
   return source;
 }
 
 function mutateDraft<Result>(record: MutateAuthoringDraftRecord<Result>) {
-  return inTransaction((transaction) => persistWorkshopDraftMutation(transaction, record));
+  return inTransaction((transaction) => runPromise(persistWorkshopDraftMutation(transaction, record)));
 }
 
 function mutateAsset(
@@ -302,7 +303,7 @@ function mutateAsset(
   queryLog?: QueryLogEntry[],
 ) {
   const operation = (transaction: WorkshopDatabaseTransaction) => (
-    persistDraftAssetMutation(transaction, record)
+    runPromise(persistDraftAssetMutation(transaction, record))
   );
   return queryLog
     ? inLoggedTransaction(queryLog, operation)
@@ -1602,9 +1603,9 @@ describe('Drizzle Workshop authoring persistence', () => {
       after insert on workshop_packages
       for each row execute function workshop_test_fail_package_insert();
     `);
-    await expect(inTransaction((transaction) => persistWorkshopPackageDraft(
+    await expect(inTransaction((transaction) => runPromise(persistWorkshopPackageDraft(
       transaction, initialPackageDraftRecord(),
-    ))).resolves.toEqual({ ok: false, code });
+    )))).resolves.toEqual({ ok: false, code });
     await expect(readInitialAggregateState()).resolves.toEqual({
       packages: 0,
       workflows: 0,
@@ -1786,15 +1787,15 @@ describe('Drizzle Workshop authoring persistence', () => {
         content: '.accent { color: blue; }',
       },
     }));
-    await inTransaction((transaction) => reorderWorkshopDraftStyles(actor, transaction, {
+    await inTransaction((transaction) => runPromise(reorderWorkshopDraftStyles(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
         expectedRevision: 5,
         styleOrder: ['assets/accent.css', 'assets/theme.css'],
       },
-    }));
-    await inTransaction((transaction) => updateWorkshopDraftStyle(actor, transaction, {
+    })));
+    await inTransaction((transaction) => runPromise(updateWorkshopDraftStyle(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1802,11 +1803,11 @@ describe('Drizzle Workshop authoring persistence', () => {
         path: 'assets/theme.css',
         content: 'body { color: snow; }',
       },
-    }));
-    await inTransaction((transaction) => deleteWorkshopDraftStyle(actor, transaction, {
+    })));
+    await inTransaction((transaction) => runPromise(deleteWorkshopDraftStyle(actor, transaction, {
       schemaVersion: 1,
       data: { draftId, expectedRevision: 7, path: 'assets/accent.css' },
-    }));
+    })));
 
     await expect(readDraft()).resolves.toMatchObject({
       revision: 8,
@@ -1844,7 +1845,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         label: 'Hero',
       },
     }, sectionMutationOptions));
-    await inTransaction((transaction) => reorderWorkshopDraftEntries(actor, transaction, {
+    await inTransaction((transaction) => runPromise(reorderWorkshopDraftEntries(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1852,7 +1853,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         worldbookOrder: [otherEntryId, entryId],
         regexOrder: [],
       },
-    }));
+    })));
 
     const beforeUpdate = await readDraft();
     const lore = beforeUpdate.draft.entries[entryId];
@@ -1877,7 +1878,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         },
       },
     }));
-    await inTransaction((transaction) => convertWorkshopDraftEntry(actor, transaction, {
+    await inTransaction((transaction) => runPromise(convertWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1885,11 +1886,11 @@ describe('Drizzle Workshop authoring persistence', () => {
         entryId,
         targetType: 'character',
       },
-    }));
-    await inTransaction((transaction) => deleteWorkshopDraftEntry(actor, transaction, {
+    })));
+    await inTransaction((transaction) => runPromise(deleteWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: { draftId, expectedRevision: 5, entryId: otherEntryId },
-    }));
+    })));
 
     const beforeImport = await readDraft();
     const preview = parseTavernJsonImport(JSON.stringify({
@@ -2012,14 +2013,14 @@ describe('Drizzle Workshop authoring persistence', () => {
       .resolves.toEqual({ reference_count: 1, state: 'active', draft_references: 1 });
 
     // Metadata and order saves touch only the references; no resource store is involved.
-    await expect(inTransaction((transaction) => updateWorkshopDraftEntryMetadata(actor, transaction, {
+    await expect(inTransaction((transaction) => runPromise(updateWorkshopDraftEntryMetadata(actor, transaction, {
       schemaVersion: 3,
       data: { draftId, entryId, expectedRevision: second.revision, name: 'Rounds', enabled: false },
-    }, { scriptAuthoringEnabled: false }))).rejects.toMatchObject({ code: 'SCRIPT_AUTHORING_UNAVAILABLE' });
-    await expect(inTransaction((transaction) => updateWorkshopDraftEntryMetadata(actor, transaction, {
+    }, { scriptAuthoringEnabled: false })))).rejects.toMatchObject({ code: 'SCRIPT_AUTHORING_UNAVAILABLE' });
+    await expect(inTransaction((transaction) => runPromise(updateWorkshopDraftEntryMetadata(actor, transaction, {
       schemaVersion: 3,
       data: { draftId, entryId, expectedRevision: second.revision, name: 'Rounds', enabled: false },
-    }, { scriptAuthoringEnabled: true }))).resolves.toMatchObject({ revision: second.revision + 1, changed: true });
+    }, { scriptAuthoringEnabled: true })))).resolves.toMatchObject({ revision: second.revision + 1, changed: true });
     await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 2,
       data: {
@@ -2027,7 +2028,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         entry: testScriptResource('Rounds', 'export const rounds = 1;'),
       },
     }))).rejects.toMatchObject({ code: 'ENTRY_CONTENT_RESOURCE_REQUIRED' });
-    await inTransaction((transaction) => reorderWorkshopDraftEntries(actor, transaction, {
+    await inTransaction((transaction) => runPromise(reorderWorkshopDraftEntries(actor, transaction, {
       schemaVersion: 3,
       data: {
         draftId,
@@ -2037,7 +2038,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         regexOrder: [],
         scriptOrder: [otherEntryId, entryId],
       },
-    }));
+    })));
 
     const revision = second.revision + 2;
     const list = await inTransaction((transaction) => readAuthoringEntryList(transaction, actor, draftId));
@@ -2057,10 +2058,10 @@ describe('Drizzle Workshop authoring persistence', () => {
       });
 
     // Removing the last reference hands the object to the existing GC lifecycle.
-    await inTransaction((transaction) => deleteWorkshopDraftEntry(actor, transaction, {
+    await inTransaction((transaction) => runPromise(deleteWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: { draftId, expectedRevision: revision, entryId },
-    }));
+    })));
     await expect(readEntryContentReference(first.source.privateObjectId))
       .resolves.toEqual({ reference_count: 0, state: 'pending_delete', draft_references: 0 });
     await expect(database.query(
@@ -2263,10 +2264,10 @@ describe('Drizzle Workshop authoring persistence', () => {
       [entryId.slice('entry_'.length)],
     )).resolves.toEqual(expect.objectContaining({ rows: [{ entry_id: entryId.slice('entry_'.length) }] }));
 
-    const deleted = await inTransaction((transaction) => deleteWorkshopDraftEntry(
+    const deleted = await inTransaction((transaction) => runPromise(deleteWorkshopDraftEntry(
       actor, transaction,
       { schemaVersion: 1, data: { draftId, expectedRevision: 1, entryId } },
-    ));
+    )));
     expect(deleted).toMatchObject({ draftId, revision: 2, changed: true });
     await expect(readQuotaState()).resolves.toEqual(initial);
     const current = await readDraft();
@@ -2957,7 +2958,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         label: 'Lore',
       },
     }, sectionMutationOptions));
-    await expect(inTransaction((transaction) => convertWorkshopDraftEntry(actor, transaction, {
+    await expect(inTransaction((transaction) => runPromise(convertWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -2965,7 +2966,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         entryId,
         targetType: 'character',
       },
-    }))).resolves.toMatchObject({ revision: 2, changed: true });
+    })))).resolves.toMatchObject({ revision: 2, changed: true });
     await expect(readDraft()).resolves.toMatchObject({
       revision: 2,
       draft: {
@@ -2978,10 +2979,10 @@ describe('Drizzle Workshop authoring persistence', () => {
       },
     });
 
-    await expect(inTransaction((transaction) => convertWorkshopDraftEntry(actor, transaction, {
+    await expect(inTransaction((transaction) => runPromise(convertWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: { draftId, expectedRevision: 2, entryId, targetType: 'worldbook' },
-    }))).resolves.toMatchObject({ revision: 3, changed: true });
+    })))).resolves.toMatchObject({ revision: 3, changed: true });
     await expect(database.query(
       'select entry_id from workshop_package_entry_identities where entry_id = $1',
       [entryId.slice('entry_'.length)],

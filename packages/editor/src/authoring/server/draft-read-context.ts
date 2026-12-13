@@ -21,9 +21,11 @@ import { workshopPackages } from '@daoyuan/database/workshop/schema';
 import { workshopPackageReleases } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionLineage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { WorkshopAuthoringReadModelError } from './read-model';
 import {
@@ -89,32 +91,30 @@ export function requireAuthoringDraftProjectionValue<Value>(value: Value | undef
   return value;
 }
 
-export async function loadAuthoringDraftProjection(
+export const loadAuthoringDraftProjection = Effect.fn('editor.load-authoring-draft-projection')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
   selection: AuthoringDraftReadSelection,
-): Promise<AuthoringDraftReadProjection> {
-  return runFailurePhase('draft_projection', async () => {
-    try {
-      const projections = await readAuthoringDraftProjections(
-        transaction,
-        [context.row.draftId],
-        selection,
-      );
+): Effect.fn.Return<AuthoringDraftReadProjection, unknown> {
+  return yield* readAuthoringDraftProjections(transaction, [context.row.draftId], selection).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.catchIf(
+      (error) => error instanceof AuthoringDraftSliceIntegrityError,
+      (error) => Effect.sync(() => authoringReadIntegrityFailure(
+        'The requested Workshop Draft content is not current-readable',
+        { cause: error },
+      )),
+    ),
+    Effect.map((projections) => {
       const projection = projections.get(context.row.draftId);
       if (!projection || projection.revision !== context.row.revision) {
         return authoringReadIntegrityFailure('Workshop Draft projection revision does not match');
       }
       return projection;
-    } catch (error) {
-      if (!(error instanceof AuthoringDraftSliceIntegrityError)) throw error;
-      return authoringReadIntegrityFailure(
-        'The requested Workshop Draft content is not current-readable',
-        { cause: error },
-      );
-    }
-  });
-}
+    }),
+    withFailurePhase('draft_projection'),
+  );
+});
 
 export function authoringReadIntegrityFailure(
   message: string,
@@ -175,11 +175,11 @@ export function authoringReleaseDescriptor(
   return { releaseId, version, publishedAt: publishedAt.toISOString() };
 }
 
-export async function loadAuthoringDraftContext(
+export const loadAuthoringDraftContext = Effect.fn('editor.load-authoring-draft-context')(function* (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-): Promise<LoadedAuthoringDraftContext | null> {
+): Effect.fn.Return<LoadedAuthoringDraftContext | null, unknown> {
   const activeWorkflow = alias(
     workshopPackageVersionWorkflows,
     'authoring_active_workflow',
@@ -200,7 +200,7 @@ export async function loadAuthoringDraftContext(
     ).where(eq(workshopAuthoringDrafts.draftId, draftId)),
   ));
 
-  const [row] = await transaction.select({
+  const [row] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
@@ -278,7 +278,7 @@ export async function loadAuthoringDraftContext(
   ).where(and(
     eq(workshopAuthoringDrafts.draftId, draftId),
     authoringPackageAccessCondition(actor),
-  )).limit(1);
+  )).limit(1));
 
   if (!row) return null;
   const typedRow = row as AuthoringDraftContextRow;
@@ -302,4 +302,4 @@ export async function loadAuthoringDraftContext(
     return authoringReadIntegrityFailure('Non-published Workshop workflow has a release');
   }
   return { actor, row: typedRow };
-}
+});

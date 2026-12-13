@@ -1,6 +1,5 @@
 {
   "daoyuan-effect/no-promise-plumbing": {
-    "src/authoring/server/dashboard-query.ts": 1,
     "src/authoring/ui/api/entry-content-upload.ts": 1,
     "src/authoring/ui/api/image-upload.ts": 2,
     "src/authoring/ui/editor/assets/AssetStylesWorkspace.tsx": 1,
@@ -18,13 +17,6 @@
     "src/authoring/ui/webmcp/draft-tool-runtime.ts": 3
   },
   "daoyuan-effect/no-try-await": {
-    "src/authoring/server/asset-mutations.ts": 1,
-    "src/authoring/server/current-draft-source.ts": 1,
-    "src/authoring/server/draft-read-context.ts": 1,
-    "src/authoring/server/drizzle-draft-write.ts": 1,
-    "src/authoring/server/drizzle-package-create.ts": 1,
-    "src/authoring/server/rejected-revision.ts": 1,
-    "src/authoring/server/section-mutations.ts": 1,
     "src/authoring/ui/api/entry-content-upload.ts": 2,
     "src/authoring/ui/api/image-upload-step.ts": 1,
     "src/authoring/ui/api/image-upload.ts": 2,

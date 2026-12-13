@@ -5,6 +5,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { updateWorkshopDraftRelations } from './relation-mutation';
+import * as Effect from 'effect/Effect';
 
 const persistWorkshopDraftMutation = vi.hoisted(() => vi.fn<
   typeof import('./drizzle-draft-write').persistWorkshopDraftMutation
@@ -31,7 +32,7 @@ const command = {
 };
 
 beforeEach(() => {
-  persistWorkshopDraftMutation.mockReset().mockImplementation(async (_transaction, record) => {
+  persistWorkshopDraftMutation.mockReset().mockImplementation((_transaction, record) => Effect.sync(() => {
     const mutation = record.reduce(createBlankAuthoringDraft('Snow'));
     return {
       ok: true as const,
@@ -40,7 +41,7 @@ beforeEach(() => {
         result: mutation.result,
       },
     };
-  });
+  }));
 });
 
 describe('Workshop Draft relations mutation', () => {
@@ -81,7 +82,7 @@ describe('Workshop Draft relations mutation', () => {
   });
 
   it('maps a stale persistence result to the revision conflict', async () => {
-    persistWorkshopDraftMutation.mockResolvedValueOnce({ ok: false, code: 'DRAFT_REVISION_CONFLICT' });
+    persistWorkshopDraftMutation.mockReturnValueOnce(Effect.succeed({ ok: false, code: 'DRAFT_REVISION_CONFLICT' }));
 
     await expect(updateWorkshopDraftRelations(actor, transaction, command, {
       relationCatalog: { areAvailableTargets: async () => true },

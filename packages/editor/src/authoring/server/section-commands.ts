@@ -57,6 +57,9 @@ import {
 import { WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES } from '@daoyuan/editor/domain/tavern-json-import';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
   convertWorkshopDraftEntry,
@@ -165,7 +168,7 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       operation: 'updateStyle',
       maxBytes: STYLE_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
-      invoke: updateWorkshopDraftStyle,
+      invoke: promiseFunction(updateWorkshopDraftStyle),
     },
     deleteStyle: {
       bodySchema: deleteDraftStyleBodySchemaV1,
@@ -174,7 +177,7 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       operation: 'deleteStyle',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
-      invoke: deleteWorkshopDraftStyle,
+      invoke: promiseFunction(deleteWorkshopDraftStyle),
     },
     reorderStyles: {
       bodySchema: reorderDraftStylesBodySchemaV1,
@@ -183,7 +186,7 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       operation: 'reorderStyles',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
-      invoke: reorderWorkshopDraftStyles,
+      invoke: promiseFunction(reorderWorkshopDraftStyles),
     },
     createEntry: {
       bodySchema: createDraftEntryBodySchema,
@@ -207,10 +210,12 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
         transaction,
         command,
         {
-          entryContent: async () => ({
+          entryContent: () => runPromise(Effect.gen(function* () {
+  return ({
             environment: ports.deploymentEnvironment(),
-            scriptAuthoringEnabled: await ports.scriptAuthoringEnabled(),
-          }),
+            scriptAuthoringEnabled: (yield* awaitPort(ports.scriptAuthoringEnabled())),
+          });
+})),
         },
       ),
     },
@@ -230,11 +235,13 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       operation: 'updateEntryMetadata',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
-      invoke: async (actor, transaction, command: UpdateDraftEntryMetadataCommandV3) => (
+      invoke: (actor, transaction, command: UpdateDraftEntryMetadataCommandV3) => runPromise(Effect.gen(function* () {
+  return yield* (
         updateWorkshopDraftEntryMetadata(actor, transaction, command, {
-          scriptAuthoringEnabled: await ports.scriptAuthoringEnabled(),
+          scriptAuthoringEnabled: (yield* awaitPort(ports.scriptAuthoringEnabled())),
         })
-      ),
+      );
+})),
     },
     convertEntry: {
       bodySchema: convertDraftEntryBodySchemaV1,
@@ -243,7 +250,7 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       operation: 'convertEntry',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
-      invoke: convertWorkshopDraftEntry,
+      invoke: promiseFunction(convertWorkshopDraftEntry),
     },
     deleteEntry: {
       bodySchema: deleteDraftEntryBodySchemaV1,
@@ -252,7 +259,7 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       operation: 'deleteEntry',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
-      invoke: deleteWorkshopDraftEntry,
+      invoke: promiseFunction(deleteWorkshopDraftEntry),
     },
     deleteEntries: {
       bodySchema: deleteDraftEntriesBodySchemaV1,
@@ -279,7 +286,7 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       operation: 'reorderEntries',
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
-      invoke: reorderWorkshopDraftEntries,
+      invoke: promiseFunction(reorderWorkshopDraftEntries),
     },
   } as const satisfies Readonly<Record<string, WorkshopAuthoringCommand>>;
 }
