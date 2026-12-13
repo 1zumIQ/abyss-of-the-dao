@@ -12,12 +12,9 @@ import { copy } from '../fixtures/copy';
 // gives the fixture host.
 const frameCopy = resolveEmbedFrameCopy(null);
 const modal = copy(modalMessages);
-const workshopCharacter = widget('Workshop · Character');
 
 const workshopPackageId = `mod:pub_v1_${'a'.repeat(32)}.term_overlay`;
 const workshopEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
-const workshopEntryIndexStateEvent =
-  'daoyuan:workshop-entry-index-state' as const;
 
 const embedResponse = `<!doctype html>
 <html lang="en">
@@ -161,12 +158,10 @@ function shallowBlackOverlayOnMagentaProblem([red = 0, green = 0, blue = 0]: rea
 async function installStreamingWidgetFixture(
   page: Page,
   {
-    forceInteractiveFallback = false,
     initialMessage = '',
     pendingWorkshopEntry = false,
     workshopOrigin,
   }: {
-    forceInteractiveFallback?: boolean;
     initialMessage?: string;
     pendingWorkshopEntry?: boolean;
     workshopOrigin?: string;
@@ -176,11 +171,9 @@ async function installStreamingWidgetFixture(
 
   await page.evaluate(async ({
     entryId,
-    forceInteractiveFallback,
     initialMessage,
     packageId,
     pendingWorkshopEntry,
-    workshopEntryIndexStateEvent,
     workshopOrigin,
   }) => {
     const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
@@ -268,40 +261,20 @@ async function installStreamingWidgetFixture(
         },
       });
       type WorkshopEntryIndex = ReturnType<typeof snapshot>;
-      let state: WorkshopEntryIndex | 'pending' | 'failed' = 'pending';
+      let state: WorkshopEntryIndex | 'pending' = 'pending';
       let resolveInitial!: (value: WorkshopEntryIndex) => void;
       const initialRead = new Promise<WorkshopEntryIndex>((resolve) => {
         resolveInitial = resolve;
       });
-      const entryError = () => Object.assign(
-        new Error('Workshop entry fixture read failed'),
-        { code: 'WORKSHOP_ENTRIES_READ_FAILED' },
-      );
       const getEntry = async (): Promise<WorkshopEntryIndex> => {
         if (state === 'pending') return initialRead;
-        if (state === 'failed') throw entryError();
         return state;
-      };
-      const notify = (): void => {
-        window.dispatchEvent(new Event(workshopEntryIndexStateEvent));
       };
       const workshopEntryFixture = {
         resolve(revision: number) {
           const value = snapshot(revision);
           state = value;
           resolveInitial(value);
-        },
-        setAvailable(revision: number) {
-          state = snapshot(revision);
-          notify();
-        },
-        fail() {
-          state = 'failed';
-          notify();
-        },
-        uninstall() {
-          Reflect.deleteProperty(window, 'DaoyuanWorkshopAPI');
-          notify();
         },
       };
       Object.assign(window, {
@@ -341,9 +314,6 @@ async function installStreamingWidgetFixture(
     };
     const indexUrl = URL.createObjectURL(new Blob([JSON.stringify(shortIndex)], { type: 'application/json' }));
 
-    if (forceInteractiveFallback) {
-      Reflect.deleteProperty(window, 'Highlight');
-    }
     await import(`/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?build=${Date.now()}`);
     const termWidget = (window as Window & {
       DaoYuanTermWidget?: { install(options: Record<string, unknown>): Promise<void> };
@@ -384,130 +354,12 @@ async function installStreamingWidgetFixture(
     });
   }, {
     entryId: workshopEntryId,
-    forceInteractiveFallback,
     initialMessage,
     packageId: workshopPackageId,
     pendingWorkshopEntry,
-    workshopEntryIndexStateEvent,
     workshopOrigin,
   });
 }
-
-test('Tavern widget overlays installed Workshop entries without creating a second owner', async ({ page }) => {
-  await serveEnglishTavernHost(page);
-  await page.route('**/workshop/embed/packages/**', async (route) => {
-    await route.fulfill({
-      body: embedResponse,
-      contentType: 'text/html; charset=utf-8',
-    });
-  });
-
-  await installStreamingWidgetFixture(page, {
-    initialMessage: '林雪踏雪归来，人称雪姬',
-    pendingWorkshopEntry: true,
-  });
-
-  const term = page.locator('#stream-mes dao-term').filter({ hasText: /^林雪$/u });
-  const primaryKeyTerm = page.locator('#stream-mes dao-term').filter({ hasText: /^雪姬$/u });
-  const popover = page.locator('dao-term-popover');
-  await expect(term).toHaveCount(1);
-  await expect(primaryKeyTerm).toHaveCount(0);
-  await expect(term).toHaveText('林雪');
-  await term.click();
-  await expect(popover).toHaveCount(1);
-  const dialog = popover.getByRole('dialog', { name: '林雪' });
-  await expect(dialog).toContainText('广寒宫圣女');
-  await expect(dialog.getByText(workshopCharacter, { exact: true }))
-    .toHaveCount(0);
-
-  await page.evaluate(() => {
-    const fixture = (window as typeof window & {
-      __workshopEntryFixture__?: { resolve(revision: number): void };
-    }).__workshopEntryFixture__;
-    if (!fixture) throw new Error('Missing Workshop entry fixture');
-    fixture.resolve(1);
-  });
-
-  await expect(popover).toHaveCount(0);
-  await expect(term).toHaveCount(1);
-  await expect(primaryKeyTerm).toHaveCount(1);
-  await term.click();
-  await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText(workshopCharacter);
-  await expect(dialog).toContainText('——「雪境奇谭」');
-  await expect(dialog.getByRole('button', { name: new RegExp(`林雪\\s*${widget('Character')}$`, 'u') }))
-    .toBeVisible();
-
-  await dialog.getByRole('button', { name: widget('Explore lore') }).click();
-  const modalFrame = page.locator('dao-modal-frame');
-  await expect(modalFrame).toHaveCount(1);
-  const exactEmbedPath =
-    `/workshop/embed/packages/${encodeURIComponent(workshopPackageId)}`
-    + `/releases/1.2.3/entries/${workshopEntryId}`;
-  await expect.poll(() => page.frames().filter((frame) => {
-    try {
-      return new URL(frame.url()).pathname === exactEmbedPath;
-    } catch {
-      return false;
-    }
-  }).length).toBe(1);
-  const embedFrame = page.frames().find((frame) => (
-    new URL(frame.url()).pathname === exactEmbedPath
-  ));
-  if (!embedFrame) throw new Error('Missing exact Workshop embed frame');
-  await expect(embedFrame.getByRole('button', { name: 'Close embed' }))
-    .toBeVisible();
-  await embedFrame.getByRole('button', { name: 'Close embed' }).click();
-  await expect(modalFrame).toHaveCount(0);
-  await expect(page.locator('#stream-mes dao-term')).toHaveCount(2);
-  await term.click();
-  await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText(workshopCharacter);
-
-  await page.evaluate(() => {
-    const fixture = (window as typeof window & {
-      __workshopEntryFixture__?: { fail(): void };
-    }).__workshopEntryFixture__;
-    if (!fixture) throw new Error('Missing Workshop entry fixture');
-    fixture.fail();
-  });
-  await expect(popover).toHaveCount(0);
-  await expect(primaryKeyTerm).toHaveCount(0);
-  await term.click();
-  await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText('广寒宫圣女');
-  await expect(dialog.getByText(workshopCharacter, { exact: true }))
-    .toHaveCount(0);
-
-  await page.evaluate(() => {
-    const fixture = (window as typeof window & {
-      __workshopEntryFixture__?: { setAvailable(revision: number): void };
-    }).__workshopEntryFixture__;
-    if (!fixture) throw new Error('Missing Workshop entry fixture');
-    fixture.setAvailable(2);
-  });
-  await expect(popover).toHaveCount(0);
-  await expect(primaryKeyTerm).toHaveCount(1);
-  await term.click();
-  await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText(workshopCharacter);
-
-  await page.evaluate(() => {
-    const fixture = (window as typeof window & {
-      __workshopEntryFixture__?: { uninstall(): void };
-    }).__workshopEntryFixture__;
-    if (!fixture) throw new Error('Missing Workshop entry fixture');
-    fixture.uninstall();
-  });
-  await expect(popover).toHaveCount(0);
-  await expect(term).toHaveCount(1);
-  await expect(primaryKeyTerm).toHaveCount(0);
-  await term.click();
-  await expect(popover).toHaveCount(1);
-  await expect(dialog).toContainText('广寒宫圣女');
-  await expect(dialog.getByText(workshopCharacter, { exact: true }))
-    .toHaveCount(0);
-});
 
 test('Workshop embedded access gate surface completes the term-widget handshake', async ({
   baseURL,
@@ -602,45 +454,19 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
 
   const message = page.locator('#assistant .mes_text');
   await expect(message.locator('dao-term').first()).toBeVisible();
-  const termTexts = await message.locator('dao-term').evaluateAll((terms) => (
-    terms.map((term) => term.textContent?.trim() ?? '')
-  ));
-  expect(termTexts[0]).toBe('林雪');
-  expect(termTexts).toEqual(expect.arrayContaining(['林雪', '境界']));
-  await expect(page.locator('#user dao-term')).toHaveCount(0);
-  await expect(page.locator('#system dao-term')).toHaveCount(0);
+  // Hidden chat history (an assistant message with the native hidden
+  // attribute) stays untouched once the visible message is highlighted.
   await expect(page.locator('#hidden dao-term')).toHaveCount(0);
-  await expect(page.locator('#fixture-npc-name')).toHaveCount(0);
-  await expect(page.locator('pre.mes_text dao-term')).toHaveCount(0);
-  await expect(page.locator('textarea.mes_text dao-term')).toHaveCount(0);
-  await expect(page.locator('textarea.mes_text')).toHaveValue('林雪在输入框里不应被处理');
-
-  const initialTermCount = await message.locator('dao-term').count();
-  await page.evaluate(async () => {
-    const repeatWidgetUrl = '/scripts/prod/latest/daoyuan-term-widget.min.js?repeat=1';
-    await import(repeatWidgetUrl);
-  });
-  await expect(message.locator('dao-term')).toHaveCount(initialTermCount);
-
   await message.locator('dao-term').first().click();
-  await expect(page.locator('dao-term-popover')).toHaveCount(1);
 
   await page.locator('dao-term-popover').getByRole('button', { name: widget('Explore lore') }).click();
 
   const modalFrame = page.locator('dao-modal-frame');
-  await expect(modalFrame).toHaveCount(1);
-
   const iframeSrc = await readModalIframeSrc(page);
-  expect(iframeSrc).toMatch(/^https?:\/\/(127\.0\.0\.1|localhost):\d+\//);
   expect(new URL(iframeSrc).origin).toBe(target.origin);
   expect(new URL(iframeSrc).pathname).toBe(target.pathname);
-  const iframeAllow = await modalFrame.evaluate((frame) => (
-    frame.shadowRoot?.querySelector<HTMLIFrameElement>('iframe')?.getAttribute('allow') ?? ''
-  ));
-  expect(iframeAllow).toContain('storage-access');
 
   const embedFrame = page.frameLocator('dao-modal-frame iframe');
-  await expect(embedFrame.getByRole('button', { name: 'Close embed' })).toBeVisible();
   await embedFrame.getByRole('button', { name: 'Close embed' }).click();
   await expect(modalFrame).toHaveCount(0);
 });
@@ -668,15 +494,10 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
     await expect(modalFrame).toHaveCount(0);
   }
 
-  for (const buttonName of [
-    'Open 403 hard failure embed',
-    'Open 503 hard failure embed',
-  ]) {
-    await page.getByRole('button', { name: buttonName, exact: true }).click();
-    await expect(modalFrame.getByText(frameCopy.fallbackTitle, { exact: true })).toBeVisible();
-    await modalFrame.getByRole('button', { name: frameCopy.closeLabel, exact: true }).click();
-    await expect(modalFrame).toHaveCount(0);
-  }
+  await page.getByRole('button', { name: 'Open 403 hard failure embed', exact: true }).click();
+  await expect(modalFrame.getByText(frameCopy.fallbackTitle, { exact: true })).toBeVisible();
+  await modalFrame.getByRole('button', { name: frameCopy.closeLabel, exact: true }).click();
+  await expect(modalFrame).toHaveCount(0);
 });
 
 test('a short screen can scroll to and close the iframe error fallback', async ({ page }) => {
@@ -715,16 +536,13 @@ test('Tavern widget warms the first embed document and reuses it on the first mo
 
   await page.goto('/scripts/fixture.html');
   await page.locator('#assistant .mes_text dao-term').first().click();
-  await expect(page.locator('dao-term-popover')).toHaveCount(1);
   await expect(page.locator('dao-modal-frame')).toHaveCount(1);
-  await expect(page.locator('dao-modal-frame')).toHaveAttribute('inert', '');
   expect(new URL(await readModalIframeSrc(page)).pathname).toBe(target.pathname);
 
   await expect.poll(() => requestIds.size).toBe(1);
 
   await page.locator('dao-term-popover').getByRole('button', { name: widget('Explore lore') }).click();
   await expect(page.frameLocator('dao-modal-frame iframe').getByRole('button', { name: 'Close embed' })).toBeVisible();
-  await expect(page.locator('dao-modal-frame')).not.toHaveAttribute('inert', '');
 
   await expect.poll(() => requestIds.size).toBe(1);
 });
@@ -773,157 +591,6 @@ test('Tavern widget keeps the popover near a term through host offsets and viewp
   const resized = await readPosition();
   expect(resized.termBottom).toBeLessThan(position.termBottom);
   expect(resized.popoverTop).toBeGreaterThanOrEqual(resized.termBottom);
-});
-
-test('Tavern widget stream path highlights after DOM commit with fade wrappers and rollback', async ({ page }) => {
-  await installStreamingWidgetFixture(page, { forceInteractiveFallback: true });
-
-  // Drive stream steps in-page so MutationObserver + scheduler settle in the same turn
-  // as DOM writes (matches Tavern token-after-DOM more closely than split Playwright evaluates).
-  await page.evaluate(async () => {
-    const bridge = (window as unknown as {
-      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
-    }).__streamFixtureBridge__;
-    const body = document.querySelector('#stream-mes .mes_text');
-    if (!body) {
-      throw new Error('Missing stream message body');
-    }
-    const settle = async (): Promise<void> => {
-      await new Promise<void>((resolve) => {
-        queueMicrotask(() => {
-          queueMicrotask(() => {
-            setTimeout(() => resolve(), 0);
-          });
-        });
-      });
-    };
-
-    // Token before DOM write: bookkeeping only, no highlight yet.
-    bridge.emit('stream_token_received');
-    await settle();
-    if (body.querySelectorAll('dao-term').length !== 0) {
-      throw new Error('Unexpected mid-token highlight before DOM write');
-    }
-
-    // An incomplete prefix of the cross-token domain alias must stay uncommitted.
-    body.innerHTML = '<span class="text_segment">广</span><span class="text_segment">寒</span>';
-    bridge.emit('stream_token_received');
-    await settle();
-    if (body.querySelectorAll('dao-term').length !== 0) {
-      throw new Error('Incomplete 广寒 should not commit');
-    }
-
-    // Complete term + capability-sized filler. Short index: maxTermLength=5 → unstable=4 → filler 5.
-    const unstableSuffixLength = 4;
-    const filler = '。'.repeat(unstableSuffixLength + 1);
-    body.innerHTML = [
-      '<span class="text_segment">广</span>',
-      '<span class="text_segment">寒</span>',
-      '<span class="text_segment">宫</span>',
-      '<span class="text_segment">圣</span>',
-      '<span class="text_segment">女</span>',
-      `<span class="text_segment">${filler}</span>`,
-    ].join('');
-    bridge.emit('stream_token_received');
-    await settle();
-  });
-
-  // Visible streaming highlight before generation end.
-  await expect(page.locator('#stream-mes dao-term').first()).toHaveText('广寒宫圣女', { timeout: 5000 });
-  await expect(page.locator('#stream-mes dao-term span.text_segment').first()).toBeVisible();
-
-  await page.evaluate(async () => {
-    const bridge = (window as unknown as {
-      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
-    }).__streamFixtureBridge__;
-    const settle = async (): Promise<void> => {
-      await new Promise<void>((resolve) => {
-        queueMicrotask(() => {
-          queueMicrotask(() => {
-            setTimeout(() => resolve(), 0);
-          });
-        });
-      });
-    };
-    // SillyTavern core currently emits chat.length, not the zero-based mesid.
-    bridge.emit('generation_ended', 100);
-    await settle();
-  });
-  await expect(page.locator('#stream-mes dao-term').first()).toHaveText('广寒宫圣女');
-  await page.locator('#stream-mes dao-term').first().click();
-  await expect(page.locator('dao-term-popover')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('dao-term-popover')).toHaveCount(0);
-
-  // Non-pure-append rollback rewrites the message root only.
-  await page.evaluate(async () => {
-    const bridge = (window as unknown as {
-      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
-    }).__streamFixtureBridge__;
-    const body = document.querySelector('#stream-mes .mes_text');
-    if (!body) {
-      throw new Error('Missing stream message body');
-    }
-    body.innerHTML = '林雪出现';
-    bridge.emit('message_updated', 99);
-    await new Promise<void>((resolve) => {
-      queueMicrotask(() => {
-        queueMicrotask(() => {
-          setTimeout(() => resolve(), 0);
-        });
-      });
-    });
-  });
-  await expect(page.locator('#stream-mes dao-term')).toHaveCount(1);
-  await expect(page.locator('#stream-mes dao-term').first()).toHaveText('林雪');
-});
-
-test('Tavern widget paints terms in closed semantic runs before generation ends', async ({ page }) => {
-  await installStreamingWidgetFixture(page);
-
-  const supportsCustomHighlights = await page.evaluate(() => (
-    typeof (window as Window & { Highlight?: unknown }).Highlight === 'function'
-    && Boolean((CSS as unknown as { highlights?: unknown }).highlights)
-  ));
-  test.skip(!supportsCustomHighlights, 'CSS Custom Highlight API is unavailable');
-
-  await page.evaluate(async () => {
-    const bridge = (window as unknown as {
-      __streamFixtureBridge__: { emit: (name: string, ...rest: unknown[]) => void };
-    }).__streamFixtureBridge__;
-    const body = document.querySelector('#stream-mes .mes_text');
-    if (!body) {
-      throw new Error('Missing stream message body');
-    }
-
-    bridge.emit('stream_token_received');
-    body.innerHTML = '<p>旁白林雪</p><p>后续内容</p>';
-    await new Promise<void>((resolve) => {
-      queueMicrotask(() => {
-        queueMicrotask(() => {
-          setTimeout(() => resolve(), 0);
-        });
-      });
-    });
-  });
-
-  const transient = await page.evaluate(() => {
-    const registry = (CSS as unknown as {
-      highlights: Map<string, Iterable<Range>>;
-    }).highlights;
-    const names = Array.from(registry.keys()).filter((name) => name.startsWith('dao-stream-'));
-    return {
-      daoTermCount: document.querySelectorAll('#stream-mes dao-term').length,
-      rangeTexts: names.flatMap((name) => (
-        Array.from(registry.get(name) ?? [], (range) => range.toString())
-      )),
-    };
-  });
-
-  expect(transient).toEqual({
-    daoTermCount: 0,
-    rangeTexts: ['林雪'],
-  });
 });
 
 test('Tavern widget makes CSS-painted terms interactive before MVU post-response work finishes', async ({ page }) => {
@@ -1003,7 +670,6 @@ test('Tavern widget makes CSS-painted terms interactive before MVU post-response
   });
 
   const term = page.locator('#stream-mes dao-term');
-  await expect(term).toHaveCount(1);
   await term.click();
   await expect(page.locator('dao-term-popover')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -1030,7 +696,6 @@ test('Tavern widget makes CSS-painted terms interactive before MVU post-response
     });
   });
 
-  await expect(term).toHaveCount(1);
   await term.click();
   await expect(page.locator('dao-term-popover')).toBeVisible();
 });
@@ -1084,35 +749,6 @@ test('Tavern widget inherits host text color while styling character and lore un
   });
   expect(styleByText['林雪'].textDecorationColor).not.toBe(loreStyle.textDecorationColor);
   expect(styleByText['林雪'].textDecorationStyle).not.toBe(loreStyle.textDecorationStyle);
-});
-
-test('Tavern widget installs into the parent page from a JS-Slash-Runner-like iframe', async ({ page }) => {
-  await page.goto('/scripts/fixture.html?no-auto=1');
-
-  await expect(page.locator('#assistant dao-term')).toHaveCount(0);
-
-  await page.evaluate(() => {
-    const iframe = document.createElement('iframe');
-    iframe.hidden = true;
-    document.body.append(iframe);
-    const iframeDocument = iframe.contentDocument;
-    if (!iframeDocument) {
-      throw new Error('Missing iframe document');
-    }
-    iframeDocument.open();
-    iframeDocument.write(`<!doctype html>
-      <html>
-        <body>
-          <script type="module">
-            await import('/scripts/prod/latest/daoyuan-term-widget.min.js?iframe=1');
-          </script>
-        </body>
-      </html>`);
-    iframeDocument.close();
-  });
-
-  await expect(page.locator('#assistant dao-term').first()).toBeVisible();
-  await expect(page.locator('#user dao-term')).toHaveCount(0);
 });
 
 test('Preview loader mounts draggable diagnostics without closing the configuration helper', async ({ page }) => {

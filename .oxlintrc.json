@@ -214,14 +214,6 @@
     },
     {
       "files": [
-        "packages/character-creator/src/**/*.{ts,vue}"
-      ],
-      "rules": {
-        "react/rules-of-hooks": "off"
-      }
-    },
-    {
-      "files": [
         "**/*.{js,jsx,mjs,cjs}"
       ],
       "rules": {
@@ -302,19 +294,6 @@
     },
     {
       "files": [
-        "apps/wiki/src/platform/providers/cloudflare/wiki-datasets.ts",
-        "packages/auth/src/browser/default-adapters.ts",
-        "packages/editor/src/authoring/ui/state/draft-editor-provider.tsx",
-        "packages/effect-kit/src/timer-port.ts",
-        "tooling/daoyuan-ops-cli/src/kernel/testing/fixture-operation.ts",
-        "tooling/daoyuan-ops-cli/src/kernel/testing/scripted-daoyuan.mjs"
-      ],
-      "rules": {
-        "daoyuan-effect/no-raw-timers": "off"
-      }
-    },
-    {
-      "files": [
         "apps/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
         "packages/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
         "tooling/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
@@ -334,74 +313,6 @@
         "daoyuan-effect/no-timer-seam": "error",
         "daoyuan-effect/no-promise-plumbing": "error",
         "daoyuan-effect/no-try-await": "error"
-      }
-    },
-    {
-      "files": [
-        "packages/tavern-runtime/src/**/*.{ts,tsx}"
-      ],
-      "excludeFiles": [
-        "**/*.test.{ts,tsx}",
-        "**/__fixtures__/**",
-        "packages/tavern-runtime/src/**/testing/**"
-      ],
-      "rules": {
-        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
-        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
-        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
-        "daoyuan-effect/no-async-outside-effect": "error"
-      }
-    },
-    {
-      "files": [
-        "packages/registry/src/**/*.{ts,tsx}"
-      ],
-      "excludeFiles": [
-        "**/*.test.{ts,tsx}",
-        "**/*.bench.ts",
-        "**/__fixtures__/**",
-        "packages/registry/src/**/testing/**"
-      ],
-      "rules": {
-        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
-        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
-        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
-        "daoyuan-effect/no-async-outside-effect": "error"
-      }
-    },
-    {
-      "files": [
-        "packages/editor/src/**/*.{ts,tsx}"
-      ],
-      "excludeFiles": [
-        "**/*.test.{ts,tsx}",
-        "**/__fixtures__/**",
-        "packages/editor/src/**/testing/**"
-      ],
-      "rules": {
-        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
-        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
-        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
-        "daoyuan-effect/no-async-outside-effect": "error"
-      }
-    },
-    {
-      "files": [
-        "packages/publication/src/**/*.{ts,tsx}",
-        "packages/review/src/**/*.{ts,tsx}",
-        "packages/validation/src/**/*.{ts,tsx}",
-        "tooling/daoyuan-ops-cli/src/**/*.{ts,tsx}"
-      ],
-      "excludeFiles": [
-        "**/*.test.{ts,tsx}",
-        "**/__fixtures__/**",
-        "tooling/daoyuan-ops-cli/src/**/testing/**"
-      ],
-      "rules": {
-        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
-        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
-        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
-        "daoyuan-effect/no-async-outside-effect": "error"
       }
     }
   ],

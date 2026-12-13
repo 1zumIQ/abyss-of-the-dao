@@ -1,24 +1,33 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { withOxlintConfig } from '../lint-config/oxlint.mjs';
+
 const source = /\.[cm]?[jt]sx?$/u;
 
-/** One Oxlint process for the entire change. Unix diagnostics omit source excerpts. */
-export function lintSources(paths: readonly string[], cwd = process.cwd()): number {
-  const files = paths.filter((file) => source.test(file)).map((file) => `./${file}`);
+/**
+ * One Oxlint process for the entire change, with the overrides of each
+ * workspace it touches. `directory` is the root of the tree holding the
+ * repository-relative paths. Unix diagnostics omit source excerpts.
+ */
+export function lintSources(paths: readonly string[], directory = process.cwd()): number {
+  const files = paths.filter((file) => source.test(file));
   if (!files.length) return 0;
-  const result = spawnSync('oxlint', [
-    '--config', '.oxlintrc.json', '--no-ignore', '--max-warnings=0', '--format=unix', '--no-error-on-unmatched-pattern', ...files,
-  ], {
-    cwd,
-    stdio: 'inherit',
-    env: { ...process.env, PATH: `${resolve('tooling/verification/node_modules/.bin')}${delimiter}${process.env.PATH}` },
+  return withOxlintConfig({ paths: files, directory }, (config) => {
+    const result = spawnSync('oxlint', [
+      '--config', config, '--no-ignore', '--max-warnings=0', '--format=unix', '--no-error-on-unmatched-pattern',
+      ...files.map((file) => `./${file}`),
+    ], {
+      cwd: directory,
+      stdio: 'inherit',
+      env: { ...process.env, PATH: `${resolve('tooling/verification/node_modules/.bin')}${delimiter}${process.env.PATH}` },
+    });
+    if (result.error) throw result.error;
+    return result.status ?? 1;
   });
-  if (result.error) throw result.error;
-  return result.status ?? 1;
 }
 
 function checkStaged(): number {
@@ -60,9 +69,6 @@ function checkStaged(): number {
   const snapshot = mkdtempSync(join(tmpdir(), 'daoyuan-staged-'));
   try {
     execFileSync('git', ['checkout-index', `--prefix=${snapshot}/`, '--', ...files]);
-    const config = JSON.parse(readFileSync('.oxlintrc.json', 'utf8')) as { jsPlugins: { specifier: string }[] };
-    for (const plugin of config.jsPlugins) plugin.specifier = resolve(plugin.specifier);
-    writeFileSync(join(snapshot, '.oxlintrc.json'), JSON.stringify(config));
     return lintSources(files, snapshot);
   } finally {
     rmSync(snapshot, { recursive: true, force: true });

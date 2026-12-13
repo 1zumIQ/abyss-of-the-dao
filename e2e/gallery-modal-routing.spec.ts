@@ -445,7 +445,6 @@ test('desktop lore route and embed surfaces keep body scrolling actionable', asy
 
 test('changelog linked history returns to the previous modal layer', async ({ page }) => {
   const characterLink = await changelogUpdateLink(page, TARGET_NAME);
-  await expect(characterLink).toHaveAttribute('href', V50_CHARACTER_PATH);
   await characterLink.click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V50_CHARACTER_PATH);

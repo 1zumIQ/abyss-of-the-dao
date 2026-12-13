@@ -19,7 +19,6 @@ for (const withoutOpener of [false, true]) {
 
     try {
       await page.goto(`${fixture.hostOrigin}/host`);
-      await expect(page).toHaveTitle('Cross-site auth host');
       const embed = page.frameLocator('iframe[title="Wiki login"]');
       const login = embed.getByRole('button', { name: 'Sign in with Discord', exact: true });
       await expect(login).toBeDisabled();

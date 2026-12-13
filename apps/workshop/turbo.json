@@ -129,6 +129,8 @@
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
         "!**/README.md",
+        "!lint-baseline.json",
+        "!oxlint-overrides.json",
         "$TURBO_ROOT$/packages/config/testing/**",
         "!tooling/testing/browser-fixtures/**",
         "!tooling/testing/browser-tests/**",

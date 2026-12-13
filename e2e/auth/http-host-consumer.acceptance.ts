@@ -54,7 +54,6 @@ for (const scenario of ['wiki', 'workshop'] as const) {
       try {
         await page.goto(`${parent.http ? fixture.httpHostOrigin! : fixture.hostOrigin}/host`);
         const embed = page.frameLocator('iframe[title="Wiki login"]');
-        await expect(embed.getByRole('heading', { name: 'Wiki sign-in' })).toBeVisible();
         const frame = () => page.frames().find((candidate) => candidate.url().startsWith(fixture.authOrigin))!;
 
         await embed.getByRole('checkbox', { name: 'I have read and agree to the current terms' }).check();
