@@ -8,7 +8,18 @@ runs:
     # Saved once per toolchain and lockfile. CARGO_TARGET_DIR keeps native
     # compilation outside the workspace, where the workflow's `env` points it.
     - name: Restore Cargo caches
+      if: ${{ !github.event.inputs.candidate_pr }}
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          /home/runner/cargo-target
+        key: cargo-${{ runner.os }}-${{ hashFiles('packages/previewer/solver/rust-toolchain.toml', 'packages/previewer/solver/Cargo.lock') }}
+
+    - name: Restore Cargo caches for a PR candidate
+      if: github.event.inputs.candidate_pr
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cargo/registry
