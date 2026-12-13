@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -160,11 +160,48 @@ describe('the shared Oxlint configuration', () => {
     expect(local, 'Move these to the workspace’s oxlint-overrides.json').toEqual([]);
   });
 
-  it('records each finished Effect migration in its own workspace', () => {
-    const finished = shared.overrides.filter(({ rules = {} }) => Object.entries(rules).some(([rule, setting]) => (
-      rule === 'daoyuan-effect/no-async-outside-effect'
-      || (Array.isArray(setting) && (setting[1] as { baseline?: unknown } | undefined)?.baseline === false))));
+  // Every workspace finished the Effect migration, so the shared file holds the
+  // rules without a baseline, and a workspace may only switch them off for named files.
+  const effectRules = [
+    'daoyuan-effect/no-timer-seam',
+    'daoyuan-effect/no-promise-plumbing',
+    'daoyuan-effect/no-try-await',
+    'daoyuan-effect/no-async-outside-effect',
+  ];
+  const workspaces = patterns.flatMap((pattern) => {
+    if (!pattern.endsWith('/*')) return [pattern];
+    const parent = pattern.slice(0, -2);
+    return readdirSync(path.join(repositoryRoot, parent)).map((name) => `${parent}/${name}`);
+  }).filter((dir) => existsSync(path.join(repositoryRoot, dir, 'package.json')));
 
-    expect(finished.map(({ files }) => files)).toEqual([]);
+  it('holds every workspace to the finished Effect migration', () => {
+    const holding = shared.overrides.filter(({ rules = {} }) => effectRules.some((rule) => rule in rules));
+
+    expect(holding.map(({ rules }) => rules)).toEqual([{
+      'daoyuan-effect/no-timer-seam': ['error', { baseline: false }],
+      'daoyuan-effect/no-promise-plumbing': ['error', { baseline: false }],
+      'daoyuan-effect/no-try-await': ['error', { baseline: false }],
+      'daoyuan-effect/no-async-outside-effect': 'error',
+    }]);
+  });
+
+  it('lets a workspace exempt only named files from the Effect rules', () => {
+    const widened = workspaces.flatMap((dir) => readWorkspaceOverrides(dir, repositoryRoot))
+      .filter(({ files, rules }) => Object.entries(rules).some(([rule, setting]) => effectRules.includes(rule)
+        && (setting !== 'off' || files.some((glob) => /[*?{[]/u.test(glob)))))
+      .map(({ files }) => files.join(', '));
+
+    expect(widened, 'Fix the code, or switch the rules off for the one file that cannot use Effect').toEqual([]);
+  });
+
+  it('keeps no baseline for the finished Effect rules', () => {
+    const recorded = workspaces.flatMap((dir) => {
+      const file = path.join(repositoryRoot, dir, 'lint-baseline.json');
+      if (!existsSync(file)) return [];
+      const baseline = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+      return Object.keys(baseline).filter((rule) => effectRules.includes(rule)).map((rule) => `${dir}: ${rule}`);
+    });
+
+    expect(recorded).toEqual([]);
   });
 });

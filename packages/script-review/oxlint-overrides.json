@@ -3,19 +3,13 @@
   "overrides": [
     {
       "files": [
-        "src/**/*.{ts,tsx}"
-      ],
-      "excludeFiles": [
-        "**/*.test.{ts,tsx}",
-        "**/__fixtures__/**",
-        "src/**/testing/**",
-        "src/sandbox/**"
+        "src/sandbox/runner.ts"
       ],
       "rules": {
-        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
-        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
-        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
-        "daoyuan-effect/no-async-outside-effect": "error"
+        "daoyuan-effect/no-timer-seam": "off",
+        "daoyuan-effect/no-promise-plumbing": "off",
+        "daoyuan-effect/no-try-await": "off",
+        "daoyuan-effect/no-async-outside-effect": "off"
       }
     }
   ]
