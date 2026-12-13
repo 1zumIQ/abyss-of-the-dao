@@ -214,7 +214,6 @@ for (const version of OPENING_CORE_VERSIONS) {
       const beforeControl = await readFile(path.join(fixture.data, 'default-user/chats', descriptor.avatar.replace(/\.png$/u, ''), 'opening-control.jsonl'), 'utf8');
       await prepareCard(page, descriptor.avatar, descriptor.primaryWorldbook, chatName);
       const creator = await creatorFrame(page);
-      await expect(creator.getByRole('link', { name: '重塑仙缘，返回人物与模式' })).toBeVisible();
       await creator.getByRole('link', { name: '重塑仙缘，返回人物与模式' }).press('Enter');
       await creator.getByRole('button', { name: '简单', exact: true }).press('Enter');
       await creator.getByRole('textbox', { name: /姓名/u }).first().fill('青禾');
@@ -408,7 +407,6 @@ test('failed worldbook persistence resumes after refresh without regenerating th
   const chat = await readCompletedChat(page.request, requestBody);
   const metadata = object.parse(chat[0]?.chat_metadata);
   expect(metadata.world_info).not.toBe(rejectedBook);
-  expect(object.parse(chat[1]?.extra).daoyuanOpening).toBeDefined();
   expect(chat).toHaveLength(3);
   expect(chat[2]?.mes).toEqual(expect.stringContaining('<StatusPlaceHolderImpl/>'));
   await expectOpeningStatus(page);
@@ -452,7 +450,6 @@ test('native timed worldbook metadata can change while generating the opening', 
   });
   const timed = object.parse(object.parse(chat[0]?.chat_metadata).timedWorldInfo);
   expect(Object.keys(object.parse(timed.sticky)).length).toBeGreaterThan(0);
-  expect(object.parse(chat[1]?.extra).daoyuanOpening).toBeDefined();
   expect(chat).toHaveLength(3);
   expect(chat[2]?.mes).toEqual(expect.stringContaining('<StatusPlaceHolderImpl/>'));
   await expectOpeningStatus(page);

@@ -1292,7 +1292,6 @@ describe('Workshop Tavern capture read scope', () => {
         actionId: `action_capture_000${round}`,
       }, (event) => { emitted.push(event); });
       const result = emitted.at(-1);
-      expect(result?.type).toBe('snapshot');
       if (result?.type !== 'snapshot') throw new Error('Expected snapshot');
       const snapshot = decodeWorkshopTavernSnapshotBytes(result.snapshotBytes);
       expect(snapshot.worldbookEntries).toEqual([

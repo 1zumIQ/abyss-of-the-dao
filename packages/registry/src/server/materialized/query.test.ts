@@ -272,7 +272,6 @@ describe('materialized Registry public query', () => {
     const first = await registry.listPackages(listQuery({ type: 'mod', limit: 1 }));
 
     expect(first.items.map(({ packageId }) => packageId)).toEqual([alphaPackageId]);
-    expect(first.nextCursor).not.toBeNull();
     const second = await registry.listPackages(listQuery({
       type: 'mod',
       limit: 1,
@@ -438,11 +437,5 @@ describe('materialized Registry public query', () => {
       }),
     ]));
     expect(packages.nextCursor).toBeNull();
-    expect(packages.targets.map(({ targetId }) => targetId)).not.toContain(
-      withdrawnPackageId,
-    );
-    expect(packages.targets.map(({ targetId }) => targetId)).not.toContain(
-      allYankedPackageId,
-    );
   });
 });

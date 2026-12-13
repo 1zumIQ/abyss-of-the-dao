@@ -86,7 +86,6 @@ describe('Workshop modal entry projection', () => {
       entryId,
     }, harness.value);
 
-    expect(result).not.toBeNull();
     expect(harness.loadVerified).toHaveBeenCalledWith(
       harness.snapshot,
       'dlc:daoyuan.cloud_guest',

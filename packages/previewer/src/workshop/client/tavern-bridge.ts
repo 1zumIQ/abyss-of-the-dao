@@ -23,14 +23,16 @@ import {
 } from '@daoyuan/domain/tavern/reporting';
 import type { EmbedTheme } from '@daoyuan/embed/protocol/theme';
 
-import type {
-  TimeoutCanceller,
-  TimeoutScheduler,
-} from '@daoyuan/workshop-client/browser/timers';
+import * as Clock from 'effect/Clock';
+import * as Deferred from 'effect/Deferred';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import type * as Fiber from 'effect/Fiber';
+
 import { reportDefect } from '@daoyuan/effect-kit/defect';
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { systemTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
-import { runnerTimers } from '@daoyuan/effect-kit/timers';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
@@ -180,7 +182,9 @@ type ModalControl = Readonly<{
 }>;
 
 type PendingActionBase = {
-  timer: TimerHandle | null;
+  timer: Fiber.Fiber<void> | null;
+  /** What the caller awaits; work that must follow its settlement waits for it. */
+  outcome?: Promise<unknown>;
   reject(error: Error): void;
 };
 
@@ -285,27 +289,19 @@ function randomDocumentId(): string {
 
 /**
  * The bridge's deadlines run on the runner's clock, one fiber per deadline,
- * so a test clock moves them all. A caller that still passes the deprecated
- * timers keeps them.
+ * so a test clock moves them all. Interrupting the fiber cancels the deadline.
  */
-function bridgeTimers(options: Readonly<{
-  runner?: EffectRunner;
-  setTimer?: TimeoutScheduler;
-  clearTimer?: TimeoutCanceller;
-}>): TimerPort {
-  const { setTimer, clearTimer } = options;
-  // Either deprecated half alone is paired with the platform's other half, as before.
-  if (options.runner === undefined && (setTimer || clearTimer)) {
-    return {
-      now: () => performance.now(),
-      setTimeout: (callback, delayMs) => (setTimer ?? systemTimers.setTimeout)(callback, delayMs),
-      clearTimeout: (handle) => {
-        if (clearTimer) clearTimer(handle as ReturnType<typeof setTimeout>);
-        else systemTimers.clearTimeout(handle);
-      },
-    };
-  }
-  return runnerTimers(options.runner ?? liveRunner);
+function bridgeClock(runner: EffectRunner): Readonly<{
+  now(): number;
+  deadline(delayMs: number, action: () => void): Fiber.Fiber<void>;
+}> {
+  return {
+    now: () => Number(runner.runSync(Clock.monotonicTimeNanos)) / 1_000_000,
+    deadline: (delayMs, action) => fork(
+      Effect.andThen(timerSleep(delayMs), Effect.sync(action)),
+      { runner },
+    ),
+  };
 }
 
 export function createWorkshopTavernBridgeClient(options: Readonly<{
@@ -314,18 +310,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   createActionId?: () => string;
   /** Runs the bridge's deadlines; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
-  /**
-   * @deprecated Pass a `runner` instead. Without a `runner` it still
-   * schedules the bridge's deadlines, cancelled with `clearTimer` or the
-   * platform's own.
-   */
-  setTimer?: TimeoutScheduler;
-  /** @deprecated See `setTimer`; alone, it cancels platform timers. */
-  clearTimer?: TimeoutCanceller;
 }>): WorkshopTavernBridgeClient {
   const createActionId = options.createActionId ?? randomActionId;
   const documentId = randomDocumentId();
-  const timers = bridgeTimers(options);
+  const timers = bridgeClock(options.runner ?? liveRunner);
   const listeners = new Set<() => void>();
   const terminalListeners = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
   const cancellationListeners = new Set<() => void>();
@@ -333,7 +321,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let leases = 0;
   let state = UNAVAILABLE_STATE;
   let connection: Connection | null = null;
-  let connectionTimer: TimerHandle | null = null;
+  let connectionTimer: Fiber.Fiber<void> | null = null;
   let connectionDeadlinePhase: 'initial-offer' | 'terminal-recovery' | null = null;
   let parentOrigin: string | null = null;
   let applyOutcomeUnknown = false;
@@ -436,7 +424,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
 
   function cancelPendingDeadline(pending: PendingAction): void {
     if (pending.timer === null) return;
-    timers.clearTimeout(pending.timer);
+    pending.timer.interruptUnsafe();
     pending.timer = null;
   }
 
@@ -450,10 +438,23 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     return expected;
   }
 
-  function finishDeferredInvalidation(actionId: string): void {
+  /**
+   * Runs `action` once the caller of a settled action has seen its outcome,
+   * or after the current task's microtasks when no caller waits.
+   */
+  function afterCallerSettles(outcome: Promise<unknown> | undefined, action: () => void): void {
+    if (outcome === undefined) {
+      queueMicrotask(action);
+      return;
+    }
+    // The outcome's own failure is the caller's; only its settlement matters here.
+    fork(Effect.andThen(Effect.exit(awaitPort(outcome)), Effect.sync(action)));
+  }
+
+  function finishDeferredInvalidation(actionId: string, outcome: Promise<unknown> | undefined): void {
     const invalidation = deferredInvalidation;
     if (invalidation?.actionId !== actionId) return;
-    queueMicrotask(() => {
+    afterCallerSettles(outcome, () => {
       if (deferredInvalidation !== invalidation) return;
       deferredInvalidation = null;
       closeConnection({
@@ -502,7 +503,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   function cancelConnectionDeadline(): void {
     connectionDeadlinePhase = null;
     if (connectionTimer === null) return;
-    timers.clearTimeout(connectionTimer);
+    connectionTimer.interruptUnsafe();
     connectionTimer = null;
   }
 
@@ -579,40 +580,45 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     }
     const actionId = createActionId();
     const startedAt = timers.now();
-    return new Promise<TResult>((resolve, reject) => {
-      const pending = createPending(resolve, reject);
-      if (isMutationPending(pending)) {
-        pending.terminal = Object.freeze({
-          actionId,
-          channelId: active.channelId,
-          sessionNonce: active.sessionNonce,
-        });
+    const settled = Deferred.makeUnsafe<TResult, Error>();
+    const pending = createPending(
+      (result) => { Deferred.doneUnsafe(settled, Exit.succeed(result)); },
+      (error) => { Deferred.doneUnsafe(settled, Exit.fail(error)); },
+    );
+    if (isMutationPending(pending)) {
+      pending.terminal = Object.freeze({
+        actionId,
+        channelId: active.channelId,
+        sessionNonce: active.sessionNonce,
+      });
+    }
+    pendingActions.set(actionId, pending);
+    try {
+      pending.timer = timers.deadline(WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS, () => {
+        onActionDeadline(actionId, pending, startedAt);
+      });
+      const delivery = createDelivery(actionId, active);
+      if (delivery.transfer) {
+        active.port.postMessage(delivery.message, delivery.transfer);
+      } else {
+        active.port.postMessage(delivery.message);
       }
-      pendingActions.set(actionId, pending);
-      try {
-        pending.timer = timers.setTimeout(() => {
-          onActionDeadline(actionId, pending, startedAt);
-        }, WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS);
-        const delivery = createDelivery(actionId, active);
-        if (delivery.transfer) {
-          active.port.postMessage(delivery.message, delivery.transfer);
-        } else {
-          active.port.postMessage(delivery.message);
-        }
-      } catch (cause) {
-        settlePending(actionId, pending, (current) => {
-          current.reject(new WorkshopTavernBridgeTransportError(
-            operation,
-            'not-delivered',
-            cause,
-            {
-              stage: 'bridge-delivery',
-              durationMs: Math.max(0, Math.round(timers.now() - startedAt)),
-            },
-          ));
-        });
-      }
-    });
+    } catch (cause) {
+      settlePending(actionId, pending, (current) => {
+        current.reject(new WorkshopTavernBridgeTransportError(
+          operation,
+          'not-delivered',
+          cause,
+          {
+            stage: 'bridge-delivery',
+            durationMs: Math.max(0, Math.round(timers.now() - startedAt)),
+          },
+        ));
+      });
+    }
+    const outcome = runPromise(Deferred.await(settled));
+    pending.outcome = outcome;
+    return outcome;
   }
 
   /** Maintenance commands fail the connection of a host that does not know them. */
@@ -691,6 +697,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   function acknowledgeApplyTerminal(
     active: Connection,
     actionId: string,
+    outcome?: Promise<unknown>,
   ): void {
     // Promise settlement is deliberately complete before this function runs.
     // Keeping the consumed identity lets a replay receive another ACK without
@@ -713,9 +720,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       recoverConnectionForTerminal('port_messageerror', error);
       return;
     }
-    finishDeferredInvalidation(actionId);
+    finishDeferredInvalidation(actionId, outcome);
     if (replay && deferredInvalidation === null) {
-      queueMicrotask(() => {
+      afterCallerSettles(outcome, () => {
         if (
           consumedApplyTerminal?.actionId !== actionId
           || connection !== active
@@ -739,7 +746,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   ): void {
     cancelConnectionDeadline();
     connectionDeadlinePhase = phase;
-    connectionTimer = timers.setTimeout(() => {
+    connectionTimer = timers.deadline(phase === 'initial-offer'
+      ? WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS
+      : WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS, () => {
       connectionTimer = null;
       connectionDeadlinePhase = null;
       if (state.status === 'connecting') {
@@ -748,9 +757,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           new WorkshopTavernClientRuntimeError('connection-timeout'),
         );
       }
-    }, phase === 'initial-offer'
-      ? WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS
-      : WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS);
+    });
   }
 
   function invalidateUnknownApply(actionId: string): void {
@@ -915,7 +922,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         });
         if (settled) {
           notifyMutationTerminal({ kind: 'apply', outcome: 'result' });
-          acknowledgeApplyTerminal(active, message.actionId);
+          acknowledgeApplyTerminal(active, message.actionId, pending.outcome);
         }
         return;
       }
@@ -935,7 +942,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         });
         if (settled) {
           notifyMutationTerminal({ kind: 'maintenance', outcome: 'result' });
-          acknowledgeApplyTerminal(active, message.actionId);
+          acknowledgeApplyTerminal(active, message.actionId, pending.outcome);
         }
         return;
       }
@@ -956,7 +963,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       });
       if (settled) {
         notifyMutationTerminal({ kind: mutationTerminalKind(pending), outcome: 'failure' });
-        acknowledgeApplyTerminal(active, message.actionId);
+        acknowledgeApplyTerminal(active, message.actionId, pending.outcome);
       }
       return;
     }

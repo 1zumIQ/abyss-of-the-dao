@@ -112,7 +112,9 @@ test('many cards move with the sidebar before changing columns and settle withou
   }
 });
 
-for (const scrollY of [0, 2000]) {
+// Scrolled, so the burst also proves the reflow keeps the reading position;
+// at the top of the page there is no scroll for it to move.
+for (const scrollY of [2000]) {
   test(`raw rapid clicks all reach the sidebar toggle with many cards at scroll ${scrollY}`, async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));

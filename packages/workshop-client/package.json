@@ -9,7 +9,6 @@
     "./browser/return-navigation": "./src/browser/return-navigation.ts",
     "./browser/session-history": "./src/browser/session-history.ts",
     "./browser/session-history-tracker": "./src/browser/session-history-tracker.ts",
-    "./browser/timers": "./src/browser/timers.ts",
     "./data": "./src/data/index.ts",
     "./navigation": "./src/navigation/index.ts",
     "./primitives.css": "./src/shell/primitives.css",
