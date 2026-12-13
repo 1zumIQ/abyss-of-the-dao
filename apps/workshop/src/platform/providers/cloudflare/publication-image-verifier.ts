@@ -2,6 +2,10 @@ import 'server-only';
 
 import { Buffer } from 'node:buffer';
 import { env } from 'cloudflare:workers';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
@@ -49,7 +53,7 @@ function providerFailure(
   phase: PublicationImageProviderPhase,
   reason: PublicationImageProviderReason,
   cause?: unknown,
-): never {
+): PublicationImageProviderError {
   const error = new PublicationImageProviderError(
     phase,
     reason,
@@ -67,57 +71,55 @@ function providerFailure(
       reason,
     },
   });
-  throw error;
+  return error;
 }
 
-async function fromProvider<Result>(
+function fromProvider<Result>(
   phase: PublicationImageProviderPhase,
-  operation: () => Result | Promise<Result>,
-): Promise<Result> {
-  try {
-    return await operation();
-  } catch (error) {
-    const reason = error instanceof WorkshopImageError
-      && error.code === 'NORMALIZED_SIZE_EXCEEDED'
+  operation: () => Result | PromiseLike<Result>,
+): Effect.Effect<Result, PublicationImageProviderError> {
+  return portStep(operation).pipe(Effect.mapError((error) => providerFailure(
+    phase,
+    error instanceof WorkshopImageError && error.code === 'NORMALIZED_SIZE_EXCEEDED'
       ? 'provider_output_limit'
-      : classifyCloudflareImagesFailure(error).reason;
-    providerFailure(phase, reason, error);
-  }
+      : classifyCloudflareImagesFailure(error).reason,
+    error,
+  )));
 }
 
-async function verifyProviderDecode(
+const verifyProviderDecode = Effect.fn('workshop.publication-image.verify-provider-decode')(function* (
   bytes: Uint8Array,
   expected: Readonly<{ width: number; height: number }>,
   maximumSize: number,
   image: 'main' | 'lqip',
-): Promise<void> {
+) {
   const infoPhase = `${image}_info` as const;
-  const info = await fromProvider(infoPhase, () => env.IMAGES.info(imageStream(bytes)));
+  const info = yield* fromProvider(infoPhase, () => env.IMAGES.info(imageStream(bytes)));
   if (
     !('width' in info)
     || info.format !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
     || info.width !== expected.width
     || info.height !== expected.height
   ) {
-    providerFailure(infoPhase, 'provider_decode_mismatch');
+    return yield* Effect.fail(providerFailure(infoPhase, 'provider_decode_mismatch'));
   }
 
   // Force a complete provider decode; info alone may only inspect headers.
   const outputPhase = `${image}_output` as const;
-  const decoded = await fromProvider(outputPhase, () => env.IMAGES
+  const decoded = yield* fromProvider(outputPhase, () => env.IMAGES
     .input(imageStream(bytes))
     .output({
       format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       quality: CLOUDFLARE_LOSSLESS_WEBP_QUALITY,
       anim: WORKSHOP_IMAGE_NORMALIZATION_PROFILE.output.animated,
     }));
-  const contentType = await fromProvider(outputPhase, () => decoded.contentType());
+  const contentType = yield* fromProvider(outputPhase, () => decoded.contentType());
   if (contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
-    providerFailure(outputPhase, 'provider_output_mismatch');
+    return yield* Effect.fail(providerFailure(outputPhase, 'provider_output_mismatch'));
   }
-  await fromProvider(`${image}_stream`, async () => {
+  yield* fromProvider(`${image}_stream`, () => {
     let size = 0;
-    await decoded.image().pipeTo(new WritableStream<Uint8Array>({
+    return decoded.image().pipeTo(new WritableStream<Uint8Array>({
       write(chunk) {
         size += chunk.byteLength;
         if (size > maximumSize) {
@@ -129,44 +131,53 @@ async function verifyProviderDecode(
       },
     }));
   });
-}
+});
 
-export async function verifyNormalizedPublicationImage(
+export function verifyNormalizedPublicationImage(
   bytes: Uint8Array,
   rawExpected: NormalizedPrivateImageMetadataV1,
 ): Promise<void> {
+  return runPromise(verifyNormalizedImage(bytes, rawExpected));
+}
+
+const verifyNormalizedImage = Effect.fn('workshop.publication-image.verify')(function* (
+  bytes: Uint8Array,
+  rawExpected: NormalizedPrivateImageMetadataV1,
+) {
   const expected = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
   if (!expected.success) verificationFailure(expected.error);
   if (
     bytes.byteLength !== expected.data.byteLength
-    || await sha256(bytes) !== expected.data.sha256
+    || (yield* portStep(() => sha256(bytes))) !== expected.data.sha256
   ) verificationFailure();
 
-  try {
+  const { data } = expected;
+  yield* Effect.gen(function* () {
     const normalizedInfo = inspectNormalizedWebp(bytes, { lossless: true });
     if (
-      normalizedInfo.width !== expected.data.width
-      || normalizedInfo.height !== expected.data.height
+      normalizedInfo.width !== data.width
+      || normalizedInfo.height !== data.height
     ) verificationFailure();
-    await verifyProviderDecode(
+    yield* verifyProviderDecode(
       bytes,
-      expected.data,
+      data,
       WORKSHOP_RAW_IMAGE_MAX_BYTES,
       'main',
     );
 
-    const lqipBytes = decodeBlurDataURL(expected.data.blurDataURL);
+    const lqipBytes = decodeBlurDataURL(data.blurDataURL);
     const lqipInfo = inspectNormalizedWebp(lqipBytes, { lossless: false });
     if (
       lqipInfo.width > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
       || lqipInfo.height > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
     ) verificationFailure();
-    await verifyProviderDecode(lqipBytes, lqipInfo, LQIP_MAX_BYTES, 'lqip');
-  } catch (error) {
-    if (
+    yield* verifyProviderDecode(lqipBytes, lqipInfo, LQIP_MAX_BYTES, 'lqip');
+  }).pipe(
+    // The checks throw their verification failure; anything else they raise is one too.
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((error) => (
       error instanceof PublicationImageVerificationError
       || error instanceof PublicationImageProviderError
-    ) throw error;
-    verificationFailure(error);
-  }
-}
+    ) ? error : new PublicationImageVerificationError({ cause: error })),
+  );
+});

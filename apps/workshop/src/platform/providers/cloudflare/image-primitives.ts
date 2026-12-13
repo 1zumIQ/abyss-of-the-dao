@@ -1,5 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { View } from 'image-size/types/view';
 import { WEBP } from 'image-size/types/webp';
@@ -220,35 +224,37 @@ export function requireByteLimit(
   return bytes;
 }
 
-export async function boundedBytes(
+/** Reads a stream to its end, cancelling it once it passes `maximumSize`. */
+export function boundedBytes(
   stream: ReadableStream<Uint8Array>,
   maximumSize: number,
   phase?: WorkshopImageFailurePhase,
-): Promise<Uint8Array> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const next = await reader.read();
-      if (next.done) break;
-      size += next.value.byteLength;
-      if (size > maximumSize) {
-        await reader.cancel();
-        throw normalizedSizeExceeded(phase);
+): Effect.Effect<Uint8Array, unknown> {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => stream.getReader()),
+    (reader) => Effect.gen(function* () {
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      while (true) {
+        const next = yield* portStep(() => reader.read());
+        if (next.done) break;
+        size += next.value.byteLength;
+        if (size > maximumSize) {
+          yield* portStep(() => reader.cancel());
+          return yield* Effect.fail(normalizedSizeExceeded(phase));
+        }
+        chunks.push(next.value);
       }
-      chunks.push(next.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const result = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return result;
+      const result = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) {
+        result.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return result;
+    }),
+    (reader) => Effect.sync(() => { reader.releaseLock(); }),
+  );
 }
 
 export function sha256(bytes: Uint8Array): Promise<string> {

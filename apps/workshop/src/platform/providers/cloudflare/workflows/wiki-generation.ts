@@ -4,6 +4,10 @@ import { NonRetryableError } from 'cloudflare:workflows';
 import { ThinkWorkflow, type ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import type { AgentWorkflowEvent } from 'agents/workflows';
 import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import { promptWithDeadline, type AgentPromptSubmissions } from '@daoyuan/agent-runtime/prompt-deadline';
@@ -115,32 +119,33 @@ export class WorkshopWikiGenerationWorkflowBase extends ThinkWorkflow<WorkshopWi
     return this.runLane(event, step);
   }
 
-  private async runLane(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
-    try {
-      const result = await runWikiGenerationLane(
-        event.payload,
-        generationStep(step, this.agent, event.instanceId),
-        {
-          ...createWorkshopWikiGenerationLaneRuntime(this.env, this.agent, event.instanceId),
-          observeInterruption: (interruption) => logWikiGenerationLaneInterruption(interruption, event.instanceId),
-        },
-      );
-      logLaneResult(result, event.instanceId);
-      return result;
-    } catch (error) {
-      const input = wikiGenerationWorkflowInputCodec.safeDecode(event.payload);
-      reportWorkshopFailure(error, {
-        boundary: 'workflow',
-        subsystem: 'publication',
-        operation: 'run_wiki_generation_workflow',
-        executionId: event.instanceId,
-        ...(input.success ? { actionId: input.data.data.runId } : {}),
-      });
-      // An input this version cannot read stays unreadable.
-      throw error instanceof WikiGenerationInputError
-        ? Object.assign(new NonRetryableError(error.message), { cause: error })
-        : error;
-    }
+  private runLane(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
+    return runPromise(portStep(() => runWikiGenerationLane(
+      event.payload,
+      generationStep(step, this.agent, event.instanceId),
+      {
+        ...createWorkshopWikiGenerationLaneRuntime(this.env, this.agent, event.instanceId),
+        observeInterruption: (interruption) => logWikiGenerationLaneInterruption(interruption, event.instanceId),
+      },
+    )).pipe(
+      Effect.tap((result) => Effect.sync(() => { logLaneResult(result, event.instanceId); })),
+      // A thrown failure is reported and rethrown like a rejected one.
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError((error) => {
+        const input = wikiGenerationWorkflowInputCodec.safeDecode(event.payload);
+        reportWorkshopFailure(error, {
+          boundary: 'workflow',
+          subsystem: 'publication',
+          operation: 'run_wiki_generation_workflow',
+          executionId: event.instanceId,
+          ...(input.success ? { actionId: input.data.data.runId } : {}),
+        });
+        // An input this version cannot read stays unreadable.
+        return error instanceof WikiGenerationInputError
+          ? Object.assign(new NonRetryableError(error.message), { cause: error })
+          : error;
+      }),
+    ));
   }
 }
 

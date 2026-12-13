@@ -3,6 +3,8 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 
+import { nextEvent } from '@daoyuan/effect-kit/dom';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import {
@@ -13,6 +15,7 @@ import {
   type WorkshopBlobAccess,
   type WorkshopBlobMetadata,
   type WorkshopBlobRead,
+  type WorkshopBlobReadOptions,
   type WorkshopBlobReadPlatformPort,
   type WorkshopBlobStorePort,
 } from '@daoyuan/blob/workshop';
@@ -39,31 +42,33 @@ function abortError(signal: AbortSignal): Error {
 }
 
 /**
- * Runs one R2 call under the operation deadline and the caller's signal. R2
- * calls take no signal, so a call past either keeps running in the platform;
- * the caller stops waiting for it.
+ * One R2 call under the operation deadline. R2 calls take no signal, so a call
+ * past the deadline keeps running in the platform; the caller stops waiting
+ * for it.
  */
-export async function runWorkshopR2Bounded<Result>(
-  signal: AbortSignal | undefined,
-  operation: () => Promise<Result>,
-  runner: EffectRunner = liveRunner,
-): Promise<Result> {
-  if (signal?.aborted) throw abortError(signal);
-  const bounded = Effect.tryPromise({
-    try: () => operation(),
-    // The provider's rejection stays as raised.
-    catch: (cause) => cause,
-  }).pipe(Effect.timeoutOrElse({
+export function r2Bounded<Result>(operation: () => Promise<Result>): Effect.Effect<Result, unknown> {
+  // The provider's rejection stays as raised.
+  return portStep(operation).pipe(Effect.timeoutOrElse({
     duration: WORKSHOP_R2_OPERATION_TIMEOUT_MS,
     orElse: () => Effect.fail(new WorkshopBlobOperationTimeoutError()),
   }));
-  try {
-    return await runPromise(bounded, { runner, ...(signal === undefined ? {} : { signal }) });
-  } catch (error) {
-    // An aborted caller sees its own reason, or an AbortError.
-    if (signal?.aborted && error === signal.reason) throw abortError(signal);
-    throw error;
-  }
+}
+
+/**
+ * Runs `operation` while the caller's signal lasts: an aborted caller stops
+ * waiting and sees its own reason, or an AbortError.
+ */
+export function untilCallerAborts<Result>(
+  signal: AbortSignal | undefined,
+  operation: Effect.Effect<Result, unknown>,
+): Effect.Effect<Result, unknown> {
+  if (signal === undefined) return operation;
+  return Effect.suspend(() => (signal.aborted
+    ? Effect.fail(abortError(signal))
+    : Effect.raceFirst(
+        operation,
+        nextEvent(signal, 'abort').pipe(Effect.andThen(Effect.suspend(() => Effect.fail(abortError(signal))))),
+      )));
 }
 
 function cacheControl(access: WorkshopBlobAccess, seconds: number): string {
@@ -141,8 +146,10 @@ function monitorBody(
   // Cancellation is provider cleanup, not part of the caller's body deadline:
   // a stalled cancel algorithm must not hold the failed read open.
   const cancelSource = (reason: unknown) => {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Provider cleanup for a read that already failed; a stalled or failed cancel must not hold the failure open.
-    void reader.cancel(reason).catch(() => undefined);
+    fork(portStep(() => reader.cancel(reason)).pipe(
+      // Provider cleanup for a read that already failed; a stalled or failed cancel must not hold the failure open.
+      Effect.ignore,
+    ));
   };
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -169,9 +176,8 @@ function monitorBody(
         )))), { runner });
       }
     },
-    async pull(controller) {
-      try {
-        const next = await reader.read();
+    pull(controller) {
+      const accept = (next: ReadableStreamReadResult<Uint8Array>) => {
         if (settled) return;
         if (next.done) {
           settle();
@@ -198,11 +204,15 @@ function monitorBody(
           return;
         }
         controller.enqueue(next.value);
-      } catch (error) {
-        if (settled) return;
-        settle();
-        controller.error(error);
-      }
+      };
+      return runPromise(portStep(() => reader.read()).pipe(
+        Effect.flatMap((next) => Effect.try({ try: () => accept(next), catch: (error) => error })),
+        Effect.catch((error) => Effect.sync(() => {
+          if (settled) return;
+          settle();
+          controller.error(error);
+        })),
+      ));
     },
     cancel(reason) {
       settle();
@@ -219,36 +229,37 @@ export function createWorkshopR2ReadStore<Access extends WorkshopBlobAccess>(
 ): Pick<WorkshopBlobStorePort<Access>, 'access' | 'head' | 'get'> {
   return Object.freeze({
     access,
-    async head(pathname, options) {
-      const object = await runWorkshopR2Bounded(
-        options?.signal,
-        () => bucket.head(pathname),
-        runner,
-      );
-      return object === null
-        ? null
-        : mapWorkshopR2Metadata(object, access, config, pathname);
+    head(pathname, options) {
+      return runPromise(untilCallerAborts(options?.signal, r2Bounded(() => bucket.head(pathname))).pipe(
+        Effect.map((object) => (object === null
+          ? null
+          : mapWorkshopR2Metadata(object, access, config, pathname))),
+      ), { runner });
     },
-    async get(pathname, options) {
-      const object = await runWorkshopR2Bounded(
-        options?.signal,
-        () => bucket.get(pathname),
-        runner,
-      );
-      if (object === null) return null;
-      const metadata = mapWorkshopR2Metadata(object, access, config, pathname);
-      return Object.freeze({
-        metadata,
-        stream: monitorBody(
-          object.body as ReadableStream<Uint8Array>,
-          object.size,
-          options?.signal,
-          options?.bodyTimeoutMs,
-          runner,
-        ),
-      }) as WorkshopBlobRead<Access>;
+    get(pathname, options) {
+      return runPromise(untilCallerAborts(options?.signal, r2Bounded(() => bucket.get(pathname))).pipe(
+        Effect.map((object) => readObject(object, pathname, options)),
+      ), { runner });
     },
   });
+  function readObject(
+    object: R2ObjectBody | null,
+    pathname: ServerOwnedBlobPathname,
+    options: WorkshopBlobReadOptions | undefined,
+  ): WorkshopBlobRead<Access> | null {
+    if (object === null) return null;
+    const metadata = mapWorkshopR2Metadata(object, access, config, pathname);
+    return Object.freeze({
+      metadata,
+      stream: monitorBody(
+        object.body as ReadableStream<Uint8Array>,
+        object.size,
+        options?.signal,
+        options?.bodyTimeoutMs,
+        runner,
+      ),
+    }) as WorkshopBlobRead<Access>;
+  }
 }
 
 export function createWorkshopR2BlobReadPlatform(

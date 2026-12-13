@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { workshopRegistryHttpError } from '@/app/workshop/api/registry/_lib/http';
 import { createWorkshopProviderCacheHeaders } from './cache-headers';
 
@@ -21,31 +26,32 @@ function artifactIngressError(status: 429 | 503, head: boolean): Response {
   return head ? new Response(null, response) : response;
 }
 
-export async function checkArtifactIngress(
+export function checkArtifactIngress(
   request: Request,
   bindings: ArtifactIngressBindings,
 ): Promise<Response | undefined> {
-  const head = request.method === 'HEAD';
-  if ((!head && request.method !== 'GET') || !artifactPath.test(new URL(request.url).pathname)) return;
-  if (bindings.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-    return new Response(null, {
-      status: 404,
-      headers: {
-        ...createWorkshopProviderCacheHeaders('no-store'),
-        'Cache-Control': 'private, no-store',
-        'X-Daoyuan-Zone': 'workshop',
-        'X-Robots-Tag': 'noindex, nofollow, noarchive',
-      },
-    });
-  }
+  return runPromise(Effect.gen(function* () {
+    const head = request.method === 'HEAD';
+    if ((!head && request.method !== 'GET') || !artifactPath.test(new URL(request.url).pathname)) return;
+    if (bindings.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return new Response(null, {
+        status: 404,
+        headers: {
+          ...createWorkshopProviderCacheHeaders('no-store'),
+          'Cache-Control': 'private, no-store',
+          'X-Daoyuan-Zone': 'workshop',
+          'X-Robots-Tag': 'noindex, nofollow, noarchive',
+        },
+      });
+    }
 
-  const limiter = bindings.ARTIFACT_RATE_LIMITER;
-  if (!limiter) return artifactIngressError(503, head);
-  const key = request.headers.get('CF-Connecting-IP') || 'unattributed';
-  try {
-    if ((await limiter.limit({ key })).success) return;
-  } catch {
-    return artifactIngressError(503, head);
-  }
-  return artifactIngressError(429, head);
+    const limiter = bindings.ARTIFACT_RATE_LIMITER;
+    if (!limiter) return artifactIngressError(503, head);
+    const key = request.headers.get('CF-Connecting-IP') || 'unattributed';
+    return yield* portStep(() => limiter.limit({ key })).pipe(Effect.match({
+      onSuccess: (outcome) => (outcome.success ? undefined : artifactIngressError(429, head)),
+      // A limiter that cannot answer closes the ingress for now.
+      onFailure: () => artifactIngressError(503, head),
+    }));
+  }));
 }

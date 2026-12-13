@@ -2,7 +2,11 @@ import 'server-only';
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   projectPublicationWorkflowError,
@@ -82,38 +86,36 @@ export function reportPublicationWorkflowFailure(
 }
 
 /** Runs one step attempt and reports its terminal failure with the original error. */
-async function executePublicationStep(
+function executePublicationStep(
   request: PublicationStepRequest,
 ): Promise<PublicationStepResult> {
   const { operation, persisted, identity, attempt, finalAttempt } = request;
-  try {
-    return {
-      status: 'completed',
-      output: await publicationStepOperations[operation](persisted, {
-        executionId: identity.executionId,
-        attempt,
-        finalAttempt,
-      }),
-    };
-  } catch (error) {
-    const nonRetryable = error instanceof PublicationWorkflowBoundaryError
-      || error instanceof NonRetryableError;
-    const stepError = error instanceof PublicationWorkflowBoundaryError
-      ? Object.assign(new NonRetryableError(error.message), { cause: error })
-      : error;
-    if (nonRetryable || finalAttempt) reportPublicationWorkflowFailure(stepError, identity, attempt);
-    return {
-      status: 'failed',
-      disposition: nonRetryable
-        ? 'non_retryable'
-        : error instanceof PublicationWorkflowRetryError ? 'retry' : 'error',
-      name: stepError instanceof Error ? stepError.name : 'Error',
-      message: stepError instanceof Error ? stepError.message : String(stepError),
-      ...(error instanceof PublicationWorkflowRetryError && error.retryAfterMs !== undefined
-        ? { retryAfterMs: error.retryAfterMs }
-        : {}),
-    };
-  }
+  return runPromise(portStep((): Promise<PublicationOperationResult> => publicationStepOperations[operation](persisted, {
+    executionId: identity.executionId,
+    attempt,
+    finalAttempt,
+  })).pipe(Effect.match({
+    onSuccess: (output): PublicationStepResult => ({ status: 'completed', output }),
+    onFailure: (error): PublicationStepResult => {
+      const nonRetryable = error instanceof PublicationWorkflowBoundaryError
+        || error instanceof NonRetryableError;
+      const stepError = error instanceof PublicationWorkflowBoundaryError
+        ? Object.assign(new NonRetryableError(error.message), { cause: error })
+        : error;
+      if (nonRetryable || finalAttempt) reportPublicationWorkflowFailure(stepError, identity, attempt);
+      return {
+        status: 'failed',
+        disposition: nonRetryable
+          ? 'non_retryable'
+          : error instanceof PublicationWorkflowRetryError ? 'retry' : 'error',
+        name: stepError instanceof Error ? stepError.name : 'Error',
+        message: stepError instanceof Error ? stepError.message : String(stepError),
+        ...(error instanceof PublicationWorkflowRetryError && error.retryAfterMs !== undefined
+          ? { retryAfterMs: error.retryAfterMs }
+          : {}),
+      };
+    },
+  })));
 }
 
 /**

@@ -7,6 +7,10 @@ import {
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
 import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
 
 import {
@@ -95,47 +99,49 @@ function recordRun(
  * over a newer one.
  */
 class WikiPublicationWorkflowBase extends WorkflowEntrypoint<CloudflareEnv, unknown> {
-  async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep) {
+  run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep) {
     const decoded = wikiPublicationWorkflowInputCodec.safeDecode(event.payload);
     const input = decoded.success ? decoded.data.data : undefined;
-    try {
+    return runPromise(Effect.gen({ self: this }, function* () {
       if (input === undefined) {
-        throw workflowRejection(
+        return yield* Effect.fail(workflowRejection(
           'WikiPublicationWorkflowRejected',
           'input_invalid',
           'Wiki publication Workflow input is invalid',
           decoded.success ? undefined : decoded.error,
-        );
+        ));
       }
       const published = wikiPublishedDatasets(this.env);
       if (published === null) {
-        throw workflowRejection(
+        return yield* Effect.fail(workflowRejection(
           'WikiPublicationWorkflowRejected',
           'binding_missing',
           'The Wiki Dataset namespace or the Wiki catalog pointer is not bound',
-        );
+        ));
       }
       const name = TASKS[input.task].step;
-      const run = await step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, executionId: event.instanceId }, async () => {
-        try {
-          return await runWikiPublicationTask(input, published, publishWorkshopWikiCatalog);
-        } catch (error) {
-          throw isRetryableWikiPublicationFailure(error)
+      const run = yield* portStep(() => step.do(name, { retries: RETRIES }, markWorkflowStep(
+        { operation: name, executionId: event.instanceId },
+        () => runPromise(portStep(() => runWikiPublicationTask(input, published, publishWorkshopWikiCatalog)).pipe(
+          Effect.mapError((error) => (isRetryableWikiPublicationFailure(error)
             ? error
-            : Object.assign(new NonRetryableError((error as Error).message), { cause: error });
-        }
-      }));
+            : Object.assign(new NonRetryableError((error as Error).message), { cause: error }))),
+        )),
+      )));
       recordRun(input, run, event);
       return run;
-    } catch (error) {
-      reportWorkshopFailure(error, {
-        boundary: 'workflow',
-        subsystem: 'publication',
-        operation: input === undefined ? 'run_wiki_publication_workflow' : TASKS[input.task].operation,
-        executionId: event.instanceId,
-      });
-      throw error;
-    }
+    }).pipe(
+      // A thrown failure is reported and rethrown like a rejected one.
+      Effect.catchDefect(Effect.fail),
+      Effect.tapError((error) => Effect.sync(() => {
+        reportWorkshopFailure(error, {
+          boundary: 'workflow',
+          subsystem: 'publication',
+          operation: input === undefined ? 'run_wiki_publication_workflow' : TASKS[input.task].operation,
+          executionId: event.instanceId,
+        });
+      })),
+    ));
   }
 }
 

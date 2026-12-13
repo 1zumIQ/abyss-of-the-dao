@@ -1,6 +1,10 @@
 import 'server-only';
 
 import { env } from 'cloudflare:workers';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { WikiCatalogPointerService } from '@daoyuan/content/wiki-dataset';
 import {
@@ -29,13 +33,12 @@ function createWikiDatasetStore(namespace: KVNamespace): WikiDatasetStore {
   return {
     get: (key) => namespace.get(key, 'text'),
     put: (key, value, { metadata }) => namespace.put(key, value, { metadata }),
-    list: async ({ prefix, cursor }) => {
-      const page = await namespace.list({ prefix, ...(cursor === undefined ? {} : { cursor }) });
-      return {
+    list: ({ prefix, cursor }) => runPromise(
+      portStep(() => namespace.list({ prefix, ...(cursor === undefined ? {} : { cursor }) })).pipe(Effect.map((page) => ({
         keys: page.keys,
         ...(page.list_complete ? {} : { cursor: page.cursor }),
-      };
-    },
+      }))),
+    ),
     delete: (key) => namespace.delete(key),
   };
 }
@@ -73,27 +76,29 @@ type WikiPublicationRequestContext = Pick<WorkshopFailureContext, 'boundary' | '
  * selections stay in PostgreSQL and any later run publishes them, so the
  * failure is reported here and the caller goes on.
  */
-async function startWikiPublicationRun(
+function startWikiPublicationRun(
   environment: WikiPublicationBindings,
   input: WikiPublicationWorkflowInput,
   context: WikiPublicationRequestContext,
-): Promise<WikiPublicationStart> {
-  if (wikiPublishedDatasets(environment) === null) return 'unavailable';
-  try {
-    await environment.WIKI_PUBLICATION_WORKFLOW.create({
+): Effect.Effect<WikiPublicationStart> {
+  return Effect.suspend(() => {
+    if (wikiPublishedDatasets(environment) === null) return Effect.succeed('unavailable' as const);
+    return portStep(() => environment.WIKI_PUBLICATION_WORKFLOW.create({
       params: wikiPublicationWorkflowInputCodec.encode(input),
-    });
-    return 'started';
-  } catch (error) {
-    reportWorkshopFailure(error, {
-      // A requested run is repaired by the scheduled one; nothing repairs that one before its next turn.
-      level: context.boundary === 'scheduled' ? 'error' : 'warning',
-      subsystem: 'publication',
-      operation: input.task === 'retain' ? 'start_wiki_retention' : 'start_wiki_publication',
-      ...context,
-    });
-    return 'failed';
-  }
+    })).pipe(Effect.match({
+      onSuccess: () => 'started' as const,
+      onFailure: (error) => {
+        reportWorkshopFailure(error, {
+          // A requested run is repaired by the scheduled one; nothing repairs that one before its next turn.
+          level: context.boundary === 'scheduled' ? 'error' : 'warning',
+          subsystem: 'publication',
+          operation: input.task === 'retain' ? 'start_wiki_retention' : 'start_wiki_publication',
+          ...context,
+        });
+        return 'failed' as const;
+      },
+    }));
+  });
 }
 
 const REQUEST_BOUNDARY = Object.freeze({
@@ -111,11 +116,11 @@ export function requestWikiPublication(
   origin: keyof typeof REQUEST_BOUNDARY,
   correlation: Pick<WikiPublicationRequestContext, 'executionId' | 'workItemId'> = {},
 ): Promise<WikiPublicationStart> {
-  return startWikiPublicationRun(
+  return runPromise(startWikiPublicationRun(
     env,
     { task: 'publish', origin },
     { boundary: REQUEST_BOUNDARY[origin], ...correlation },
-  );
+  ));
 }
 
 const SCHEDULED_WIKI_PUBLICATION_RUNS = Object.freeze([
@@ -129,37 +134,43 @@ const SCHEDULED_WIKI_PUBLICATION_RUNS = Object.freeze([
  * keys. Environments without the namespace have nothing to reconcile. No run
  * starts after `budget`; the next two-hour pass starts both.
  */
-export async function startScheduledWikiPublication(
+export function startScheduledWikiPublication(
   environment: WikiPublicationBindings,
   budget: AbortSignal,
 ): Promise<void> {
-  for (const [index, input] of SCHEDULED_WIKI_PUBLICATION_RUNS.entries()) {
-    if (budget.aborted) {
-      reportPassBudgetEnded('wiki_publication', SCHEDULED_WIKI_PUBLICATION_RUNS.length - index);
-      return;
+  return runPromise(Effect.gen(function* () {
+    for (const [index, input] of SCHEDULED_WIKI_PUBLICATION_RUNS.entries()) {
+      if (budget.aborted) {
+        reportPassBudgetEnded('wiki_publication', SCHEDULED_WIKI_PUBLICATION_RUNS.length - index);
+        return;
+      }
+      yield* startWikiPublicationRun(environment, input, { boundary: 'scheduled' });
     }
-    await startWikiPublicationRun(environment, input, { boundary: 'scheduled' });
-  }
+  }));
 }
 
 /**
  * The document revision the public catalog shows for a Workshop entry: null
  * when it shows none, undefined when this environment publishes nothing.
  */
-export async function readPublishedWikiEntryRevision(
+export function readPublishedWikiEntryRevision(
   entry: Readonly<{ packageId: string; entryId: string }>,
 ): Promise<string | null | undefined> {
-  const published = wikiPublishedDatasets(env);
-  return published === null ? undefined : readPublishedWorkshopEntryRevision(published, entry);
+  return runPromise(portStep(() => {
+    const published = wikiPublishedDatasets(env);
+    return published === null ? undefined : readPublishedWorkshopEntryRevision(published, entry);
+  }));
 }
 
 /**
  * The entries the Wiki serves of this package now, or null when it does not
  * list the package or this environment publishes nothing.
  */
-export async function readWikiPackagePublication(
+export function readWikiPackagePublication(
   packageId: string,
 ): ReturnType<typeof readPublishedWorkshopPackage> {
-  const published = wikiPublishedDatasets(env);
-  return published === null ? null : readPublishedWorkshopPackage(published, packageId);
+  return runPromise(portStep(() => {
+    const published = wikiPublishedDatasets(env);
+    return published === null ? null : readPublishedWorkshopPackage(published, packageId);
+  }));
 }

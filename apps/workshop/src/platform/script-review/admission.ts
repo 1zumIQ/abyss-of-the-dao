@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   createScriptReviewAdmission,
@@ -54,24 +59,18 @@ export function deferWorkshopScriptReviewAdmission(
     runTransaction: <Result>(
       operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
     ) => withWorkshopDb((database) => database.transaction(operation), environment),
-    async start(attemptId) {
-      try {
-        await startWorkshopScriptReview(attemptId, environment);
-      } catch (error) {
-        reportAdmissionFailure(error, submission, 'start', attemptId);
-      }
-    },
+    start: (attemptId) => runPromise(portStep(() => startWorkshopScriptReview(attemptId, environment)).pipe(
+      Effect.catch((error) => Effect.sync(() => { reportAdmissionFailure(error, submission, 'start', attemptId); })),
+    )),
   });
   try {
-    deferWorkshopTask(async () => {
-      try {
-        // Unavailable Script Review admits nothing; earlier attempts still run and settle.
-        if (!await evaluateWorkshopScriptReviewAvailability()) return;
-        await admit(submission);
-      } catch (error) {
-        reportAdmissionFailure(error, submission, 'admission');
-      }
-    });
+    deferWorkshopTask(() => runPromise(Effect.gen(function* () {
+      // Unavailable Script Review admits nothing; earlier attempts still run and settle.
+      if (!(yield* portStep(() => evaluateWorkshopScriptReviewAvailability()))) return;
+      yield* portStep(() => admit(submission));
+    }).pipe(
+      Effect.catch((error) => Effect.sync(() => { reportAdmissionFailure(error, submission, 'admission'); })),
+    )));
   } catch (error) {
     reportAdmissionFailure(error, submission, 'handoff');
   }
