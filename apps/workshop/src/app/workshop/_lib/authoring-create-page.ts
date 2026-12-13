@@ -6,17 +6,17 @@ import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/dom
 import {
   hasWorkshopSession,
 } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';
 
 export const loadAuthoringCreatePermissions = privateWorkshopPageLoader(
-  cache(async () => {
-    const request = await createPrivateWorkshopPageRequest('/workshop/create');
-    const [actor, hasSession] = await Promise.all([
-      workshopPageRequestIdentity.readActor(request),
-      hasWorkshopSession(request),
-    ]);
+  cache(() => runPromise(Effect.gen(function* () {
+    const request = yield* portStep(() => createPrivateWorkshopPageRequest('/workshop/create'));
+    const [actor, hasSession] = yield* Effect.all([portStep(() => workshopPageRequestIdentity.readActor(request)), portStep(() => hasWorkshopSession(request))], { concurrency: 'unbounded' });
     return {
       canCreateMod: actor
         ? hasWorkshopCapability(actor, 'create_mod')
@@ -25,5 +25,5 @@ export const loadAuthoringCreatePermissions = privateWorkshopPageLoader(
         ? hasWorkshopCapability(actor, 'manage_dlc')
         : false,
     };
-  }),
+  }))),
 );

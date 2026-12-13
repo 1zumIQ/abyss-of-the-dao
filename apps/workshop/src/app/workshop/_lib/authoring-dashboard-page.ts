@@ -9,25 +9,25 @@ import {
 import type { AuthoringDashboardInitialState } from '@daoyuan/editor/authoring/domain/dashboard-initial-state';
 import { readAuthoringDashboardPage } from '@daoyuan/editor/authoring/server/dashboard-query';
 import { readWorkshopSessionKey } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';
 
 export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
-  cache(async (): Promise<AuthoringDashboardInitialState> => {
-    const request = await createPrivateWorkshopPageRequest('/workshop/dashboard');
+  cache((): Promise<AuthoringDashboardInitialState> => runPromise(Effect.gen(function* () {
+    const request = yield* portStep(() => createPrivateWorkshopPageRequest('/workshop/dashboard'));
     // Both lookups share the same verified cookie on this Request.
-    const [outcome, sessionKey] = await Promise.all([
-      workshopPageRequestIdentity.withReadOnlyActor(
+    const [outcome, sessionKey] = yield* Effect.all([portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
         request,
         (actor, transaction) => readAuthoringDashboardPage(
           transaction,
           actor,
           DEFAULT_AUTHORING_DASHBOARD_QUERY,
         ),
-      ),
-      readWorkshopSessionKey(request),
-    ]);
+      )), portStep(() => readWorkshopSessionKey(request))], { concurrency: 'unbounded' });
     if (sessionKey === null) {
       return { kind: 'unauthenticated', sessionKey: null };
     }
@@ -37,5 +37,5 @@ export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
       // The query validated its page; the page component bounds these props.
       dashboard: outcome ? outcome.result : createUnprovisionedAuthoringDashboardPage(),
     };
-  }),
+  }))),
 );

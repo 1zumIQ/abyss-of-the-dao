@@ -28,6 +28,9 @@ import {
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { z } from 'zod';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
@@ -35,52 +38,54 @@ const validationRunParametersSchema = z.strictObject({
   runId: validationRunIdSchema,
 });
 
-export async function handleWorkshopValidationRunStatus(
+export function handleWorkshopValidationRunStatus(
   request: Request,
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
-  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-    return workshopValidationHttpError('NOT_FOUND');
-  }
-
-  const parameters = await readWorkshopRouteParameters(params, validationRunParametersSchema);
-  if (!parameters) return workshopValidationHttpError('NOT_FOUND');
-  if (!hasNoQueryParameters(request)) {
-    return workshopValidationHttpError('INVALID_REQUEST');
-  }
-
-  return respondWorkshopRoute('validation', async () => {
-    const command = getValidationRunCommandSchemaV1.parse({
-      schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-      data: { validationRunId: parameters.runId },
-    });
-    const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
-      request,
-      (actor, transaction) => readCurrentWorkshopValidationRun(
-        actor,
-        transaction,
-        command.data.validationRunId,
-      ),
-      process.env,
-    );
-    if (!outcome) {
-      throw new WorkshopValidationError(
-        'VALIDATION_RUN_NOT_FOUND',
-        'The requested Workshop validation run does not exist',
-      );
+  return runPromise(Effect.gen(function* () {
+    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return workshopValidationHttpError('NOT_FOUND');
     }
-    return workshopBrowserJsonResponse(
-      workshopAuthorValidationRunTransportResponseSchemaV1,
-      {
+
+    const parameters = yield* readWorkshopRouteParameters(params, validationRunParametersSchema);
+    if (!parameters) return workshopValidationHttpError('NOT_FOUND');
+    if (!hasNoQueryParameters(request)) {
+      return workshopValidationHttpError('INVALID_REQUEST');
+    }
+
+    return yield* portStep(() => respondWorkshopRoute('validation', Effect.gen(function* () {
+      const command = getValidationRunCommandSchemaV1.parse({
         schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-        data: projectWorkshopAuthorValidationRunTransport(outcome.result),
-      },
-      { headers: WORKSHOP_API_NO_STORE_HEADERS },
-    );
-  }, {
-    request,
-    subsystem: 'validation',
-    operation: 'get_validation_run',
-    project: projectWorkshopValidationHttpError,
-  });
+        data: { validationRunId: parameters.runId },
+      });
+      const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
+        request,
+        (actor, transaction) => readCurrentWorkshopValidationRun(
+          actor,
+          transaction,
+          command.data.validationRunId,
+        ),
+        process.env,
+      ));
+      if (!outcome) {
+        return yield* Effect.fail(new WorkshopValidationError(
+          'VALIDATION_RUN_NOT_FOUND',
+          'The requested Workshop validation run does not exist',
+        ));
+      }
+      return workshopBrowserJsonResponse(
+        workshopAuthorValidationRunTransportResponseSchemaV1,
+        {
+          schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
+          data: projectWorkshopAuthorValidationRunTransport(outcome.result),
+        },
+        { headers: WORKSHOP_API_NO_STORE_HEADERS },
+      );
+    }), {
+      request,
+      subsystem: 'validation',
+      operation: 'get_validation_run',
+      project: projectWorkshopValidationHttpError,
+    }));
+  }));
 }

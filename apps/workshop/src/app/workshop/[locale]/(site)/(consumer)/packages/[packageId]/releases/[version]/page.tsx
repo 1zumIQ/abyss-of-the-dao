@@ -11,11 +11,14 @@ import { ConsumerExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerEx
 import {
   readWorkshopRuntimeEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
-  isPublicRegistryNotFound,
   loadExactPublicPackageRelease,
 } from '../../../../../../../_lib/public-registry';
+import { publicRegistryPageRead } from '../../../../../../../_lib/public-registry-page-read';
 import { createWorkshopPageMetadata } from '../../../../../../../_lib/workshop-metadata';
 
 interface ExactReleasePageProps {
@@ -28,53 +31,52 @@ export function generateStaticParams() {
   return [];
 }
 
-async function exactReleasePageData(packageId: string, version: string) {
-  try {
-    return await loadExactPublicPackageRelease(packageId, version);
-  } catch (error) {
-    if (isPublicRegistryNotFound(error)) notFound();
-    throw error;
-  }
-}
+const exactReleasePageData = Effect.fn('workshop.page.exact-release-page-data')(function* (packageId: string, version: string) {
+  return yield* publicRegistryPageRead(() => loadExactPublicPackageRelease(packageId, version));
+});
 
-export async function generateMetadata({
+export function generateMetadata({
   params,
 }: ExactReleasePageProps): Promise<Metadata> {
-  const route = await params;
-  const locale = parseLocale(route.locale) ?? DEFAULT_LOCALE;
-  const packageId = decodeCanonicalWorkshopRouteSegment(route.packageId);
-  const version = decodeCanonicalWorkshopRouteSegment(route.version);
-  if (packageId === null || version === null) notFound();
-  const projection = await exactReleasePageData(packageId, version);
-  const { release } = consumerExactReleasePageCodec.decode(projection).data;
-  return createWorkshopPageMetadata(
-    {
-      publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
-      runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
-    },
-    workshopExactReleasePagePath(release.packageId, release.version),
-    locale,
-    {
-      title: `${release.displayName} v${release.version}`,
-      description: release.summary,
-    },
-  );
+  return runPromise(Effect.gen(function* () {
+    const route = yield* portStep(() => params);
+    const locale = parseLocale(route.locale) ?? DEFAULT_LOCALE;
+    const packageId = decodeCanonicalWorkshopRouteSegment(route.packageId);
+    const version = decodeCanonicalWorkshopRouteSegment(route.version);
+    if (packageId === null || version === null) notFound();
+    const projection = yield* exactReleasePageData(packageId, version);
+    const { release } = consumerExactReleasePageCodec.decode(projection).data;
+    return createWorkshopPageMetadata(
+      {
+        publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
+        runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
+      },
+      workshopExactReleasePagePath(release.packageId, release.version),
+      locale,
+      {
+        title: `${release.displayName} v${release.version}`,
+        description: release.summary,
+      },
+    );
+  }));
 }
 
-export default async function ExactReleasePage({ params }: ExactReleasePageProps) {
-  const route = await params;
-  const packageId = decodeCanonicalWorkshopRouteSegment(route.packageId);
-  const version = decodeCanonicalWorkshopRouteSegment(route.version);
-  if (packageId === null || version === null) notFound();
-  const projection = await exactReleasePageData(
-    packageId,
-    version,
-  );
-  return (
-    <ConsumerExactReleasePage
-      initialProjection={projection}
-      packageId={packageId}
-      version={version}
-    />
-  );
+export default function ExactReleasePage({ params }: ExactReleasePageProps) {
+  return runPromise(Effect.gen(function* () {
+    const route = yield* portStep(() => params);
+    const packageId = decodeCanonicalWorkshopRouteSegment(route.packageId);
+    const version = decodeCanonicalWorkshopRouteSegment(route.version);
+    if (packageId === null || version === null) notFound();
+    const projection = yield* exactReleasePageData(
+      packageId,
+      version,
+    );
+    return (
+      <ConsumerExactReleasePage
+        initialProjection={projection}
+        packageId={packageId}
+        version={version}
+      />
+    );
+  }));
 }

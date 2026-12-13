@@ -8,6 +8,9 @@ import {
 import { readAuthoringDashboardPage } from '@daoyuan/editor/authoring/server/dashboard-query';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { workshopAuthoringHttpError } from './http';
 import {
@@ -22,27 +25,29 @@ function readDashboardQuery(request: Request): WorkshopAuthoringDashboardQueryV1
   return parsed.success ? parsed.data : null;
 }
 
-export async function getWorkshopAuthoringDashboardPage(request: Request): Promise<Response> {
-  const rejected = preflightAuthoringRead(request, process.env, true);
-  if (rejected) return rejected;
-  const query = readDashboardQuery(request);
-  if (!query) return workshopAuthoringHttpError('INVALID_REQUEST', 400);
+export function getWorkshopAuthoringDashboardPage(request: Request): Promise<Response> {
+  return runPromise(Effect.gen(function* () {
+    const rejected = preflightAuthoringRead(request, process.env, true);
+    if (rejected) return rejected;
+    const query = readDashboardQuery(request);
+    if (!query) return workshopAuthoringHttpError('INVALID_REQUEST', 400);
 
-  return respondAuthoringRead('get_dashboard_page', request, async () => {
-    const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
-      request,
-      (actor, transaction) => readAuthoringDashboardPage(transaction, actor, query),
-      process.env,
-    );
-    if (!outcome) {
-      if (!(await hasWorkshopSession(request, process.env))) {
-        return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED', 401);
+    return yield* portStep(() => respondAuthoringRead('get_dashboard_page', request, () => runPromise(Effect.gen(function* () {
+      const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
+        request,
+        (actor, transaction) => readAuthoringDashboardPage(transaction, actor, query),
+        process.env,
+      ));
+      if (!outcome) {
+        if (!(yield* portStep(() => hasWorkshopSession(request, process.env)))) {
+          return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED', 401);
+        }
+        if (query.ownership === 'others') {
+          return workshopAuthoringHttpError('FORBIDDEN', 403);
+        }
+        return workshopAuthoringReadResponse('Dashboard page', createUnprovisionedAuthoringDashboardPage(query));
       }
-      if (query.ownership === 'others') {
-        return workshopAuthoringHttpError('FORBIDDEN', 403);
-      }
-      return workshopAuthoringReadResponse('Dashboard page', createUnprovisionedAuthoringDashboardPage(query));
-    }
-    return workshopAuthoringReadResponse('Dashboard page', outcome.result);
-  });
+      return workshopAuthoringReadResponse('Dashboard page', outcome.result);
+    }))));
+  }));
 }

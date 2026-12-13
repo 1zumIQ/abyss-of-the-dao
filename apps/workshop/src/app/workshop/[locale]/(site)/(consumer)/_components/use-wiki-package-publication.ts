@@ -1,5 +1,6 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
 import { useMemo } from 'react';
 import useSWR from 'swr';
 import { z } from 'zod';
@@ -8,6 +9,8 @@ import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibil
 import { workshopEntryEmbedPath } from '@daoyuan/content/wiki-dataset/routes';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX, WORKSHOP_WIKI_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { requestWorkshopData } from '@daoyuan/workshop-client/data';
 import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
 
@@ -18,14 +21,15 @@ import {
 } from '@/app/workshop/_lib/wiki-package-publication';
 
 /** Null when the answer cannot be decoded, such as a shared copy in an earlier shape, or names another package. */
-async function readWikiPackagePublication(packageId: string): Promise<WikiPackagePublication | null> {
-  const envelope = await requestWorkshopData(
+function readWikiPackagePublication(packageId: string): Promise<WikiPackagePublication | null> {
+  return runPromise(Effect.map(portStep(() => requestWorkshopData(
     wikiPackagePublicationApiPath(packageId),
     z.unknown(),
     { cache: 'default', credentials: 'omit' },
-  );
-  const decoded = wikiPackagePublicationCodec.safeDecode(envelope);
-  return decoded.success && decoded.data.data.packageId === packageId ? decoded.data.data : null;
+  )), (envelope) => {
+    const decoded = wikiPackagePublicationCodec.safeDecode(envelope);
+    return decoded.success && decoded.data.data.packageId === packageId ? decoded.data.data : null;
+  }));
 }
 
 /**
