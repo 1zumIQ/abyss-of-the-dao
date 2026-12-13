@@ -4,9 +4,9 @@
  * files it lints.
  *
  * Every workspace's Turbo `lint` task hashes the root file, so a rule kept
- * there reruns all of them. A rule for one workspace, such as the overrides
- * that hold a finished Effect migration, lives in that workspace's file, which
- * only its own `lint` hashes. The file holds Oxlint overrides whose globs are
+ * there reruns all of them. A rule for one workspace, such as a file
+ * exempted from `no-raw-timers`, lives in that workspace's file, which only its
+ * own `lint` hashes. The file holds Oxlint overrides whose globs are
  * relative to the workspace:
  *
  *   { "overrides": [{ "files": ["src/legacy/**"], "rules": { "no-console": "error" } }] }
