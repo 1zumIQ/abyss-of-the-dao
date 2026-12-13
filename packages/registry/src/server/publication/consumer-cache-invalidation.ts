@@ -23,7 +23,7 @@ import {
 import type { WorkshopPublicationTransactionRunner } from '@daoyuan/publication/server/persistence';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 export interface WorkshopRegistryConsumerCacheInvalidationService {
   resolveConsumerCacheInvalidation(
@@ -200,8 +200,8 @@ export function createRegistryConsumerCacheInvalidationService<Transaction>(
   });
 
   return {
-    resolveConsumerCacheInvalidation: (target) => runPromise(awaitPort(
-      options.runTransaction((transaction) => runPromise(resolve(transaction, target))),
+    resolveConsumerCacheInvalidation: (target) => runPromise(portStep(
+      () => options.runTransaction((transaction) => runPromise(resolve(transaction, target))),
     ).pipe(
       Effect.catchIf(
         (error) => error instanceof RegistryPublicationPersistenceError && error.code === 'data_integrity',

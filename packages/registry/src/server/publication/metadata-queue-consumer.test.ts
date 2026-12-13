@@ -53,6 +53,12 @@ function bindings() {
   };
 }
 
+/** A port fails by rejecting its Promise, or by throwing before it returns one. */
+const portFailures: ReadonlyArray<readonly [string, (error: Error) => () => Promise<never>]> = [
+  ['rejects', (error) => () => Promise.reject(error)],
+  ['throws before it returns a Promise', (error) => () => { throw error; }],
+];
+
 function committed(id: string, kind: 'release_published' | 'release_yanked' | 'snapshot_renewal', recovery: 'committed' | 'recovered' = 'committed'): RegistryQueueWriteResult {
   return { status: 'succeeded', requestId: id, kind, generation: '2', recovery };
 }
@@ -121,12 +127,12 @@ describe('Registry Queue consumer', () => {
     expect(pending.retry).not.toHaveBeenCalled();
   });
 
-  it('acknowledges a refreshed message whose Wiki startup failed and reports it without retry', async () => {
+  it.each(portFailures)('acknowledges a refreshed message whose Wiki startup %s and reports it without retry', async (_mode, fail) => {
     const pending = message({ kind: 'request_committed', requestId });
     const fixture = bindings();
     fixture.writer.publishRequest.mockResolvedValue(committed(requestId, 'release_published'));
     const wikiError = new Error('Workflow API unavailable');
-    fixture.values.startWikiWork.mockRejectedValueOnce(wikiError);
+    fixture.values.startWikiWork.mockImplementationOnce(fail(wikiError));
 
     await consumeRegistryMetadataQueueBatch([pending], fixture.values);
     expect(fixture.values.refreshConsumerPages).toHaveBeenCalledOnce();
@@ -227,12 +233,12 @@ describe('Registry Queue consumer', () => {
     },
   );
 
-  it('falls back to one full refresh when a late delivery\'s scoped refresh is refused', async () => {
+  it.each(portFailures)('falls back to one full refresh when a late delivery\'s scoped refresh %s', async (_mode, fail) => {
     const fixture = bindings();
     const late = message({ kind: 'request_committed', requestId }, REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT);
     fixture.writer.publishRequest.mockResolvedValueOnce({ status: 'unchanged', refreshRequestId: requestId });
     const refreshError = new Error('consumer page refresh failed');
-    fixture.values.refreshConsumerPages.mockRejectedValueOnce(refreshError);
+    fixture.values.refreshConsumerPages.mockImplementationOnce(fail(refreshError));
 
     await consumeRegistryMetadataQueueBatch([late], fixture.values);
     expect(fixture.values.refreshConsumerPages.mock.calls).toEqual([

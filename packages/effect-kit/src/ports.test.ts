@@ -27,6 +27,17 @@ describe('portStep', () => {
     expect(error).toBe(failure);
   });
 
+  it('fails with a synchronous throw of the call and takes a plain value', async () => {
+    const failure = new PortClosed('closed');
+
+    const error: unknown = await runPromise(portStep(() => {
+      throw failure;
+    })).catch((caught: unknown) => caught);
+
+    expect(error).toBe(failure);
+    await expect(runPromise(portStep(() => 'ready'))).resolves.toBe('ready');
+  });
+
   it('aborts the signal when the step is interrupted', async () => {
     let seen: AbortSignal | undefined;
     const fiber = fork(portStep((signal) => {
