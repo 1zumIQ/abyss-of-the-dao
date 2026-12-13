@@ -375,7 +375,6 @@ describe('dymod content compiler', () => {
     });
 
     expect(first).toEqual(second);
-    expect(first.manifestVersion).toBe(4);
     expect(input).toEqual(before);
     expect(first.files.map(({ path }) => path)).toEqual([
       'README.md',

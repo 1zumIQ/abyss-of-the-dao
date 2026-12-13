@@ -9,29 +9,31 @@ import '@daoyuan/editor/authoring/ui/editor/editor.css';
 
 import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 import { readWorkshopEditorScriptAvailability } from '@/platform/access/editor-scripts';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import {
   loadEditorPageBundle,
 } from '../../../../../_lib/authoring-editor-page';
 
 export const dynamic = 'force-dynamic';
 
-export default async function DraftLayout({ children, params }: { children: ReactNode; params: Promise<{ draftId: string }> }) {
-  const { draftId } = await params;
-  const [bundle, scriptEditingEnabled] = await Promise.all([
-    loadEditorPageBundle(draftId, 'shell'),
-    readWorkshopEditorScriptAvailability(),
-  ]);
-  if (!bundle) notFound();
-  const { editor } = bundle;
-  const props = assertWorkshopBrowserJsonSize({ editor });
-  return (
-    <DraftEditorShell
-      {...props}
-      authoringMode={bundle.authoringMode}
-      canManageRelations={bundle.canManageRelations}
-      scriptEditingEnabled={scriptEditingEnabled}
-    >
-      {children}
-    </DraftEditorShell>
-  );
+export default function DraftLayout({ children, params }: { children: ReactNode; params: Promise<{ draftId: string }> }) {
+  return runPromise(Effect.gen(function* () {
+    const { draftId } = yield* portStep(() => params);
+    const [bundle, scriptEditingEnabled] = yield* Effect.all([portStep(() => loadEditorPageBundle(draftId, 'shell')), portStep(() => readWorkshopEditorScriptAvailability())], { concurrency: 'unbounded' });
+    if (!bundle) notFound();
+    const { editor } = bundle;
+    const props = assertWorkshopBrowserJsonSize({ editor });
+    return (
+      <DraftEditorShell
+        {...props}
+        authoringMode={bundle.authoringMode}
+        canManageRelations={bundle.canManageRelations}
+        scriptEditingEnabled={scriptEditingEnabled}
+      >
+        {children}
+      </DraftEditorShell>
+    );
+  }));
 }

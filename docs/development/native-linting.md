@@ -299,6 +299,13 @@ provider adapters, Workflow and Durable Object entries, Queue consumers and
 Registry readers run on Effect behind the Promise signatures the Workers
 runtime, the packages' ports and the App's routes call; the pre-hydration
 Sentry loader keeps its one picked dynamic import under a reviewed directive.
+Its App routes follow, which finishes `apps/workshop` (`src/**`): route
+handlers, pages, layouts and their loaders run on Effect behind the Promise
+signatures Next.js and the Worker entry call. A route core is one Effect that
+`respondWorkshopRoute` runs and projects, so a stage's failure and a thrown
+defect reach the area's projection alike; shared request parsing
+(`parseWorkshopJson`, `readWorkshopRouteParameters`) yields Effects. Route
+test helpers under `__tests__/` stay Promise, as test support does.
 `apps/wiki` follows in one step. Its pages, layouts and route handlers are
 plain functions that return `runPromise(...)`, and its server action stays an
 async export whose body returns `runServerEffect(...)`. The catalog reads,

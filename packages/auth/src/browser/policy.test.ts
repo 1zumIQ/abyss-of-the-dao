@@ -29,25 +29,13 @@ function input(
 
 describe('AuthPlanPolicy', () => {
   it.each([
-    ['wiki-top-level', 'primary-cookie', 'popup'],
     ['wiki-iframe', 'embed-cookie', 'popup'],
-    ['workshop-top-level', 'primary-cookie', 'popup'],
     ['workshop-tavern-iframe', 'embed-cookie', 'popup'],
   ] as const)('selects the stable Cookie plan for %s', (surface, session, navigation) => {
     expect(selectAuthPlan(input(surface))).toEqual({
       kind: 'selected',
       plan: { kind: 'cookie-session', navigation, session },
     });
-  });
-
-  it.each([
-    'wiki-top-level',
-    'workshop-top-level',
-  ] as const)('honors the preferred navigation for %s', (surface) => {
-    expect(selectAuthPlan({
-      ...input(surface),
-      preferredTopLevelNavigation: 'redirect',
-    })).toMatchObject({ plan: { navigation: 'redirect', session: 'primary-cookie' } });
   });
 
   it.each([

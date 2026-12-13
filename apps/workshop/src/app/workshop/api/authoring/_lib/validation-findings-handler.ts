@@ -5,6 +5,9 @@ import { readAuthoringValidationFindings } from '@daoyuan/editor/authoring/serve
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { readWorkshopRouteParameters } from '../../_lib/http';
 
 import { workshopAuthoringHttpError } from './http';
@@ -26,30 +29,32 @@ function readFindingsOffset(request: Request): number | null {
   return parsed.success ? parsed.data : null;
 }
 
-export async function getWorkshopAuthoringValidationFindings(
+export function getWorkshopAuthoringValidationFindings(
   request: Request,
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
-  const rejected = preflightAuthoringRead(request, process.env, true);
-  if (rejected) return rejected;
-  const parameters = await readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
-  const offset = readFindingsOffset(request);
-  if (!parameters || offset === null) {
-    return workshopAuthoringHttpError('INVALID_REQUEST', 400);
-  }
-  return respondAuthoringRead('get_validation_findings', request, async () => {
-    const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
-      request,
-      (actor, transaction) => readAuthoringValidationFindings(
-        transaction,
-        actor,
-        { draftId: parameters.draftId, offset },
-        { validationCatalog: workshopValidationCatalog },
-      ),
-      process.env,
-    );
-    return outcome?.result
-      ? workshopAuthoringReadResponse('validation findings', outcome.result)
-      : workshopAuthoringHttpError('NOT_FOUND', 404);
-  });
+  return runPromise(Effect.gen(function* () {
+    const rejected = preflightAuthoringRead(request, process.env, true);
+    if (rejected) return rejected;
+    const parameters = yield* readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
+    const offset = readFindingsOffset(request);
+    if (!parameters || offset === null) {
+      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
+    }
+    return yield* portStep(() => respondAuthoringRead('get_validation_findings', request, () => runPromise(Effect.gen(function* () {
+      const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
+        request,
+        (actor, transaction) => readAuthoringValidationFindings(
+          transaction,
+          actor,
+          { draftId: parameters.draftId, offset },
+          { validationCatalog: workshopValidationCatalog },
+        ),
+        process.env,
+      ));
+      return outcome?.result
+        ? workshopAuthoringReadResponse('validation findings', outcome.result)
+        : workshopAuthoringHttpError('NOT_FOUND', 404);
+    }))));
+  }));
 }

@@ -21,6 +21,9 @@ import {
   workshopRegistryHttpError,
 } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 
@@ -103,99 +106,106 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
     return acceptsReadMethod(request) ? null : workshopRegistryHttpError('INVALID_REQUEST');
   }
 
-  async function respond<Data>(
+  function respond<Data>(
     request: Request,
     operation: string,
     read: () => Promise<Readonly<{ data: Data; cache: DownloadRankingSnapshotRead }>>,
   ): Promise<Response> {
-    return respondWorkshopRoute('registry', async () => {
-      const { data, cache } = await read();
-      const headers = publicCacheHeaders(cache);
-      if (request.method === 'HEAD') {
-        headers.set('Content-Length', '0');
-        return new Response(null, { status: 200, headers });
-      }
-      // The service validated `data`; consumers decode the Envelope.
-      return workshopValidatedBrowserJsonResponse(
-        { schemaVersion: 1, data },
-        { status: 200, headers },
-      );
-    }, {
-      request,
-      subsystem: 'registry',
-      operation,
-      project: projectWorkshopRegistryHttpError,
-    });
+    return runPromise(Effect.gen(function* () {
+      return yield* portStep(() => respondWorkshopRoute('registry', Effect.gen(function* () {
+        const { data, cache } = yield* portStep(() => read());
+        const headers = publicCacheHeaders(cache);
+        if (request.method === 'HEAD') {
+          headers.set('Content-Length', '0');
+          return new Response(null, { status: 200, headers });
+        }
+        // The service validated `data`; consumers decode the Envelope.
+        return workshopValidatedBrowserJsonResponse(
+          { schemaVersion: 1, data },
+          { status: 200, headers },
+        );
+      }), {
+        request,
+        subsystem: 'registry',
+        operation,
+        project: projectWorkshopRegistryHttpError,
+      }));
+    }));
   }
 
-  async function rankings(request: Request): Promise<Response> {
-    const rejected = admit(request);
-    if (rejected) return rejected;
-    const query = parseDownloadRankingPageRequest(request);
-    if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
-    return respond(
-      request,
-      'get_download_rankings',
-      () => options.service.readPage(query),
-    );
+  function rankings(request: Request): Promise<Response> {
+    return runPromise(Effect.gen(function* () {
+      const rejected = admit(request);
+      if (rejected) return rejected;
+      const query = parseDownloadRankingPageRequest(request);
+      if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
+      return yield* portStep(() => respond(
+        request,
+        'get_download_rankings',
+        () => options.service.readPage(query),
+      ));
+    }));
   }
 
-  async function packageCount(
+  function packageCount(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const rejected = admit(request);
-    if (rejected) return rejected;
-    let rawParams: DynamicParameters;
-    try {
-      rawParams = await params;
-    } catch {
-      return workshopRegistryHttpError('NOT_FOUND');
-    }
-    const packageId = packageIdSchemaV1.safeParse(rawParams.packageId);
-    if (!packageId.success) return workshopRegistryHttpError('NOT_FOUND');
-    const url = new URL(request.url);
-    if (
-      url.pathname !== registryPackageDownloadCountApiPath(packageId.data)
-      || url.search !== ''
-      || url.hash !== ''
-    ) return workshopRegistryHttpError('INVALID_REQUEST');
-    return respond(
-      request,
-      'get_package_count',
-      () => options.service.readPackage(packageId.data),
-    );
+    return runPromise(Effect.gen(function* () {
+      const rejected = admit(request);
+      if (rejected) return rejected;
+      const rawParams = yield* portStep(() => params).pipe(
+        // Unreadable route parameters answer like unknown ones: the package is not found.
+        Effect.orElseSucceed(() => null),
+      );
+      if (rawParams === null) return workshopRegistryHttpError('NOT_FOUND');
+      const packageId = packageIdSchemaV1.safeParse(rawParams.packageId);
+      if (!packageId.success) return workshopRegistryHttpError('NOT_FOUND');
+      const url = new URL(request.url);
+      if (
+        url.pathname !== registryPackageDownloadCountApiPath(packageId.data)
+        || url.search !== ''
+        || url.hash !== ''
+      ) return workshopRegistryHttpError('INVALID_REQUEST');
+      return yield* portStep(() => respond(
+        request,
+        'get_package_count',
+        () => options.service.readPackage(packageId.data),
+      ));
+    }));
   }
 
-  async function packageCounts(request: Request): Promise<Response> {
-    const rejected = admit(request);
-    if (rejected) return rejected;
-    let url: URL;
-    try {
-      url = new URL(request.url);
-    } catch {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-    const keys = [...url.searchParams.keys()];
-    const packageIds = url.searchParams.getAll('packageId');
-    let canonicalUrl: string;
-    try {
-      canonicalUrl = registryPackageDownloadCountsApiUrl(packageIds);
-    } catch {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-    if (
-      url.pathname !== registryPackageDownloadCountsApiPath
-      || url.hash !== ''
-      || keys.length !== packageIds.length
-      || keys.some((key) => key !== 'packageId')
-      || `${url.pathname}${url.search}` !== canonicalUrl
-    ) return workshopRegistryHttpError('INVALID_REQUEST');
-    return respond(
-      request,
-      'get_package_counts',
-      () => options.service.readPackages(packageIds),
-    );
+  function packageCounts(request: Request): Promise<Response> {
+    return runPromise(Effect.gen(function* () {
+      const rejected = admit(request);
+      if (rejected) return rejected;
+      let url: URL;
+      try {
+        url = new URL(request.url);
+      } catch {
+        return workshopRegistryHttpError('INVALID_REQUEST');
+      }
+      const keys = [...url.searchParams.keys()];
+      const packageIds = url.searchParams.getAll('packageId');
+      let canonicalUrl: string;
+      try {
+        canonicalUrl = registryPackageDownloadCountsApiUrl(packageIds);
+      } catch {
+        return workshopRegistryHttpError('INVALID_REQUEST');
+      }
+      if (
+        url.pathname !== registryPackageDownloadCountsApiPath
+        || url.hash !== ''
+        || keys.length !== packageIds.length
+        || keys.some((key) => key !== 'packageId')
+        || `${url.pathname}${url.search}` !== canonicalUrl
+      ) return workshopRegistryHttpError('INVALID_REQUEST');
+      return yield* portStep(() => respond(
+        request,
+        'get_package_counts',
+        () => options.service.readPackages(packageIds),
+      ));
+    }));
   }
 
   return Object.freeze({ rankings, packageCount, packageCounts });

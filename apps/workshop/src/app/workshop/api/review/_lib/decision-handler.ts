@@ -27,55 +27,59 @@ import {
   workshopReviewHttpError,
 } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
 const submissionParametersSchema = getReviewSubmissionCommandSchemaV1.shape.data;
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 
-export async function workshopReviewDecisionHttpHandler(
+export function workshopReviewDecisionHttpHandler(
   request: Request,
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
-  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-    return workshopReviewHttpError('NOT_FOUND');
-  }
-  const rejected = rejectWorkshopBrowserMutation(
-    request, process.env, 'review', 'decide_submission', workshopReviewHttpError,
-  );
-  if (rejected) return rejected;
-  const parameters = await readWorkshopRouteParameters(params, submissionParametersSchema);
-  if (!parameters) return workshopReviewHttpError('NOT_FOUND');
-  if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
-  const body = await parseWorkshopJson(request, reviewDecisionTransportCommandSchemaV1);
-  if (!body.ok) return workshopReviewHttpError(body.code, body.status);
-  const command = reviewDecisionRequestCommandSchemaV1.parse({
-    submissionId: parameters.submissionId,
-    ...body.value.data,
-  });
-
-  return respondWorkshopRoute('review', async () => {
-    const result = await submitWorkshopReviewDecision(
-      requestIdentity,
-      request,
-      command,
-      process.env,
-    );
-    try {
-      return workshopBrowserJsonResponse(reviewDecisionTransportResponseSchemaV2, {
-        schemaVersion: 2,
-        data: result.value,
-      }, {
-        status: result.changed ? 201 : 200,
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    } catch (error) {
-      throw new WorkshopMutationOutcomeUnknownError(error);
+  return runPromise(Effect.gen(function* () {
+    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return workshopReviewHttpError('NOT_FOUND');
     }
-  }, {
-    request,
-    subsystem: 'review',
-    operation: 'decide_submission',
-    project: projectWorkshopReviewHttpError,
-  });
+    const rejected = rejectWorkshopBrowserMutation(
+      request, process.env, 'review', 'decide_submission', workshopReviewHttpError,
+    );
+    if (rejected) return rejected;
+    const parameters = yield* readWorkshopRouteParameters(params, submissionParametersSchema);
+    if (!parameters) return workshopReviewHttpError('NOT_FOUND');
+    if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
+    const body = yield* parseWorkshopJson(request, reviewDecisionTransportCommandSchemaV1);
+    if (!body.ok) return workshopReviewHttpError(body.code, body.status);
+    const command = reviewDecisionRequestCommandSchemaV1.parse({
+      submissionId: parameters.submissionId,
+      ...body.value.data,
+    });
+
+    return yield* portStep(() => respondWorkshopRoute('review', Effect.gen(function* () {
+      const result = yield* portStep(() => submitWorkshopReviewDecision(
+        requestIdentity,
+        request,
+        command,
+        process.env,
+      ));
+      return yield* Effect.try({
+        try: () => workshopBrowserJsonResponse(reviewDecisionTransportResponseSchemaV2, {
+          schemaVersion: 2,
+          data: result.value,
+        }, {
+          status: result.changed ? 201 : 200,
+          headers: WORKSHOP_API_NO_STORE_HEADERS,
+        }),
+        catch: (error) => new WorkshopMutationOutcomeUnknownError(error),
+      });
+    }), {
+      request,
+      subsystem: 'review',
+      operation: 'decide_submission',
+      project: projectWorkshopReviewHttpError,
+    }));
+  }));
 }

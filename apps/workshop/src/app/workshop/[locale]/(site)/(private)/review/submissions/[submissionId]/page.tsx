@@ -8,6 +8,9 @@ import {
   parseReviewSubmissionSectionSearch,
 } from '@daoyuan/review/ui/routes';
 import { readWorkshopScriptReviewAvailability } from '@/platform/access/script-review';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { ReviewSubmissionWithAnalysis } from './_components/ReviewSubmissionWithAnalysis';
 
@@ -16,23 +19,25 @@ interface ReviewSubmissionPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function ReviewSubmissionPage({
+export default function ReviewSubmissionPage({
   params,
   searchParams,
 }: ReviewSubmissionPageProps) {
-  const parsedSubmissionId = reviewSubmissionIdSchema.safeParse(
-    (await params).submissionId,
-  );
-  if (!parsedSubmissionId.success) notFound();
-  const sectionQuery = parseReviewSubmissionSectionSearch(await searchParams);
-  if (sectionQuery === undefined) notFound();
-  // Unavailable Script Review shows no analysis, so decisions record none shown.
-  return await readWorkshopScriptReviewAvailability()
-    ? (
-      <ReviewSubmissionWithAnalysis
-        initialSectionQuery={sectionQuery}
-        submissionId={parsedSubmissionId.data}
-      />
-    )
-    : <SubmissionData initialSectionQuery={sectionQuery} submissionId={parsedSubmissionId.data} />;
+  return runPromise(Effect.gen(function* () {
+    const parsedSubmissionId = reviewSubmissionIdSchema.safeParse(
+      (yield* portStep(() => params)).submissionId,
+    );
+    if (!parsedSubmissionId.success) notFound();
+    const sectionQuery = parseReviewSubmissionSectionSearch((yield* portStep(() => searchParams)));
+    if (sectionQuery === undefined) notFound();
+    // Unavailable Script Review shows no analysis, so decisions record none shown.
+    return (yield* portStep(() => readWorkshopScriptReviewAvailability()))
+      ? (
+        <ReviewSubmissionWithAnalysis
+          initialSectionQuery={sectionQuery}
+          submissionId={parsedSubmissionId.data}
+        />
+      )
+      : <SubmissionData initialSectionQuery={sectionQuery} submissionId={parsedSubmissionId.data} />;
+  }));
 }

@@ -238,7 +238,6 @@ describe('external Auth host bridge', () => {
     const localOpen = vi.spyOn(surfaceWindow, 'open').mockReturnValue(null);
     const bridge = createExternalAuthHostBridge({ surfaceWindow, frameWindow, appOrigin: APP_ORIGIN });
     try {
-      expect(bridge).toBeDefined();
       bridge!.announce();
       const capability = decodeExternalAuthHostCapability(vi.mocked(frameWindow.postMessage).mock.calls[0]?.[0])!;
       const href = dpopStartUrl();

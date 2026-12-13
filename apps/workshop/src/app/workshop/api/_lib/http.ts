@@ -1,6 +1,11 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Result from 'effect/Result';
 import { z } from 'zod';
+
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import type { WorkshopIdentityErrorCode } from '@daoyuan/workshop-governance/identity/domain';
 import { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
 export { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
@@ -160,83 +165,93 @@ function contentLengthExceedsLimit(value: string | null, maxBytes: number): bool
   }
 }
 
-async function readBoundedUtf8Body(
-  request: Request,
-  maxBytes: number,
-): Promise<string | null | 'too-large'> {
-  if (!request.body) return null;
-  const reader = request.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  const textSegments: string[] = [];
-  let pendingText: string[] = [];
-  let pendingCodeUnits = 0;
-  let byteLength = 0;
-  const appendText = (value: string) => {
-    if (value.length === 0) return;
-    pendingText.push(value);
-    pendingCodeUnits += value.length;
-    if (pendingCodeUnits < 64 * 1024) return;
-    textSegments.push(pendingText.join(''));
-    pendingText = [];
-    pendingCodeUnits = 0;
-  };
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      if (value.byteLength > maxBytes - byteLength) {
-        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The body is already too large; a failed cleanup cancel does not change the 413.
-        await reader.cancel().catch(() => undefined);
-        return 'too-large';
-      }
-      byteLength += value.byteLength;
-      appendText(decoder.decode(value, { stream: true }));
-    }
-    appendText(decoder.decode());
-  } catch (error) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The read already failed; a cancel that also fails has nothing to add to the rethrown error.
-    await reader.cancel().catch(() => undefined);
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
-  if (byteLength === 0) return null;
-  if (pendingText.length > 0) textSegments.push(pendingText.join(''));
-  return textSegments.join('');
+/** Stops reading a body that is not wanted; a failed cancel changes nothing for the caller. */
+function cancelReading(reader: ReadableStreamDefaultReader<Uint8Array>): Effect.Effect<void> {
+  return portStep(() => reader.cancel()).pipe(
+    // The body is already refused or its read failed; a cancel that also fails has nothing to add.
+    Effect.ignore,
+  );
 }
 
-export async function parseWorkshopJson<Value>(
+function readBoundedUtf8Body(
+  request: Request,
+  maxBytes: number,
+): Effect.Effect<string | null | 'too-large', unknown> {
+  const { body } = request;
+  if (!body) return Effect.succeed(null);
+  return Effect.acquireUseRelease(
+    Effect.sync(() => body.getReader()),
+    (reader) => Effect.gen(function* () {
+      const decoder = new TextDecoder('utf-8', { fatal: true });
+      const textSegments: string[] = [];
+      let pendingText: string[] = [];
+      let pendingCodeUnits = 0;
+      let byteLength = 0;
+      const appendText = (value: string) => {
+        if (value.length === 0) return;
+        pendingText.push(value);
+        pendingCodeUnits += value.length;
+        if (pendingCodeUnits < 64 * 1024) return;
+        textSegments.push(pendingText.join(''));
+        pendingText = [];
+        pendingCodeUnits = 0;
+      };
+      for (;;) {
+        const { done, value } = yield* portStep(() => reader.read());
+        if (done) break;
+
+        if (value.byteLength > maxBytes - byteLength) {
+          yield* cancelReading(reader);
+          return 'too-large' as const;
+        }
+        byteLength += value.byteLength;
+        yield* Effect.try({ try: () => appendText(decoder.decode(value, { stream: true })), catch: (cause) => cause });
+      }
+      yield* Effect.try({ try: () => appendText(decoder.decode()), catch: (cause) => cause });
+      if (byteLength === 0) return null;
+      if (pendingText.length > 0) textSegments.push(pendingText.join(''));
+      return textSegments.join('');
+    }),
+    (reader, exit) => Effect.gen(function* () {
+      // A failed or interrupted read cancels the body before the lock is released, as the stream's owner stops reading.
+      if (!Exit.isSuccess(exit)) yield* cancelReading(reader);
+      reader.releaseLock();
+    }),
+  );
+}
+
+export function parseWorkshopJson<Value>(
   request: Request,
   schema: z.ZodType<Value>,
   options: WorkshopJsonParseOptions = {},
-): Promise<ParsedWorkshopJson<Value>> {
-  const maxBytes = options.maxBytes ?? WORKSHOP_API_JSON_MAX_BYTES;
-  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
-    throw new TypeError('Workshop JSON byte limit must be a positive safe integer');
-  }
-  const contentEncoding = request.headers.get('content-encoding');
-  if (contentEncoding !== null && contentEncoding.trim().toLowerCase() !== 'identity') {
-    return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 };
-  }
-  if (!hasSupportedJsonContentType(request.headers.get('content-type'))) {
-    return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 };
-  }
-  if (contentLengthExceedsLimit(request.headers.get('content-length'), maxBytes)) {
-    return { ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 };
-  }
+): Effect.Effect<ParsedWorkshopJson<Value>> {
+  return Effect.gen(function* (): Effect.fn.Return<ParsedWorkshopJson<Value>> {
+    const maxBytes = options.maxBytes ?? WORKSHOP_API_JSON_MAX_BYTES;
+    if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
+      return yield* Effect.die(new TypeError('Workshop JSON byte limit must be a positive safe integer'));
+    }
+    const contentEncoding = request.headers.get('content-encoding');
+    if (contentEncoding !== null && contentEncoding.trim().toLowerCase() !== 'identity') {
+      return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 };
+    }
+    if (!hasSupportedJsonContentType(request.headers.get('content-type'))) {
+      return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 };
+    }
+    if (contentLengthExceedsLimit(request.headers.get('content-length'), maxBytes)) {
+      return { ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 };
+    }
 
-  let body: string | null | 'too-large';
-  try {
-    body = await readBoundedUtf8Body(request, maxBytes);
-  } catch {
-    return { ok: false, code: 'INVALID_REQUEST', status: 400 };
-  }
-  if (body === 'too-large') {
-    return { ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 };
-  }
-  if (!body) return { ok: false, code: 'INVALID_REQUEST', status: 400 };
+    const body = yield* Effect.result(readBoundedUtf8Body(request, maxBytes).pipe(Effect.catchDefect(Effect.fail)));
+    if (Result.isFailure(body)) return { ok: false, code: 'INVALID_REQUEST', status: 400 };
+    if (body.success === 'too-large') {
+      return { ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 };
+    }
+    if (!body.success) return { ok: false, code: 'INVALID_REQUEST', status: 400 };
+    return parseJsonBody(body.success, schema);
+  }).pipe(Effect.withSpan('workshop.http.parse-json'));
+}
 
+function parseJsonBody<Value>(body: string, schema: z.ZodType<Value>): ParsedWorkshopJson<Value> {
   try {
     const parsed = schema.safeParse(
       JSON.parse(body),
@@ -251,16 +266,19 @@ export async function parseWorkshopJson<Value>(
 }
 
 /** Parses dynamic route parameters; an invalid or unavailable value is null. */
-export async function readWorkshopRouteParameters<Parameters>(
+export function readWorkshopRouteParameters<Parameters>(
   params: Promise<unknown>,
   schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
+): Effect.Effect<Parameters | null> {
+  return awaitPort(params).pipe(
+    Effect.map((value) => {
+      const parsed = schema.safeParse(value);
+      return parsed.success ? parsed.data : null;
+    }),
+    Effect.catchDefect(Effect.fail),
+    // An unavailable or unreadable parameter set answers like an invalid one: the route is not found.
+    Effect.orElseSucceed(() => null),
+  );
 }
 
 export function hasNoQueryParameters(request: Request): boolean {

@@ -6,6 +6,7 @@ import {
   notificationSendRequestCodec,
   notificationSendResultCodec,
 } from '@daoyuan/notifications/contracts';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { parseWorkshopJson } from '@/app/workshop/api/_lib/http';
 import { createWorkshopNotificationAdministrationHandlers } from './handlers';
 
@@ -21,7 +22,7 @@ function setup() {
     environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     requireAccess: async () => undefined,
     evaluateMutation: () => ({ ok: true }),
-    parseJson: parseWorkshopJson,
+    parseJson: (request, schema, options) => runPromise(parseWorkshopJson(request, schema, options)),
     readSender: async () => ({ key: 'administrator:pub_v1_baize', kind: 'administrator', name: '白泽', username: 'baize' }),
     people: { byDiscordIds: vi.fn(), search: vi.fn(), roleMembers: vi.fn() },
     backend: { announcements: vi.fn(), send: create, edit: vi.fn(), get: vi.fn(), messages: vi.fn(), remove: vi.fn(), retract: vi.fn(), senders: vi.fn(), pauseSender: vi.fn() },
