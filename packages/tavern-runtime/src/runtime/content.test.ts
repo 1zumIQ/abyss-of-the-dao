@@ -205,12 +205,31 @@ describe('Workshop Tavern content runtime', () => {
         ),
       },
     });
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
     const runtime = createWorkshopContentRuntime();
     runtime.replaceContent(content, workshopOrigin, enabledBuiltinEntryUids);
 
     await expect(runPromise(runtime.characters.rand(seed))).resolves.toBeNull();
     await expect(runPromise(runtime.characters.randLegacy(seed))).resolves.toBeNull();
     expect([await runPromise(runtime.characters.rand(seed)), await runPromise(runtime.characters.randLegacy(seed))]).toEqual(expected);
+    // A refused digest is an expected platform answer, not a bug.
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
+  it('reports a defect in the selection and still answers null', async () => {
+    // A digest with no bytes leaves the ranking nothing to read: `getUint32` throws.
+    vi.stubGlobal('crypto', {
+      getRandomValues: crypto.getRandomValues.bind(crypto),
+      subtle: { digest: () => Promise.resolve(new ArrayBuffer(0)) },
+    });
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const runtime = createWorkshopContentRuntime();
+    runtime.replaceContent([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin, enabledBuiltinEntryUids);
+
+    await expect(runPromise(runtime.characters.rand(seed))).resolves.toBeNull();
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.any(RangeError));
   });
   it('keeps random Character results deterministic and excludes Worldbooks', async () => {
     const first = createWorkshopContentRuntime();
