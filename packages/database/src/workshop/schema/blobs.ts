@@ -36,9 +36,9 @@ import { jsSafeNonnegativeIntegerCheck, storedEntryResourceKindCheck } from './s
 const WORKSHOP_IMAGE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE = 4_096;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
-// The domain resource bound: the 3 MiB authoring entry budget plus the exact
+// The domain resource bound: the 6 MiB authoring entry budget plus the exact
 // 19-byte `,"contentVersion":N` tag a canonical resource adds to its entry.
-const WORKSHOP_ENTRY_CONTENT_MAX_BYTES = 3 * 1024 * 1024 + 19;
+const WORKSHOP_ENTRY_CONTENT_MAX_BYTES = 6 * 1024 * 1024 + 19;
 const WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE = 'application/json';
 const WORKSHOP_ENTRY_CONTENT_PROFILE = 'entry-content-canonical-json-v1';
 export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents', {

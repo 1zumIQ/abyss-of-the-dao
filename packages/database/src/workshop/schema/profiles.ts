@@ -17,7 +17,7 @@ import { jsSafeNonnegativeIntegerCheck } from './shared';
 
 // The PostgreSQL copy of the author private storage quota in
 // @daoyuan/domain/assets; shipped migrations keep the earlier values.
-const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 512 * 1024 * 1024;
+const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 2 * 1024 * 1024 * 1024;
 
 /**
  * The row lock for serializing against a Profile's status and roles. It does not
@@ -108,7 +108,7 @@ export const workshopProfileUsage = pgTable('workshop_profile_usage', {
 }, (table) => [
   check(
     'workshop_profile_usage_unpublished_content_bytes_range',
-    sql`${table.unpublishedContentBytes} between 0 and 8388608`,
+    sql`${table.unpublishedContentBytes} between 0 and 16777216`,
   ),
   // The quota caps the sum, which also bounds each nonnegative counter.
   check(

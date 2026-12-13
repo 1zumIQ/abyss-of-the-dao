@@ -1703,7 +1703,7 @@ async function captureZeroImageSealRecord(): Promise<SealPublicationBuildRecord>
 }
 
 const maximumInventoryAssetIds = Array.from(
-  { length: 100 },
+  { length: 1_024 },
   (_, index) => publicationFixtureUuid(0x6000 + index),
 );
 
@@ -1716,7 +1716,7 @@ async function seedMaximumInventoryAssetIdentities(): Promise<void> {
   });
 }
 
-/** Extends a captured zero-image record to the 100-image archive limit. */
+/** Extends a captured zero-image record to the 1,024-image release limit. */
 function withMaximumAssetInventory(
   record: SealPublicationBuildRecord,
 ): SealPublicationBuildRecord {

@@ -1188,6 +1188,10 @@ describe('Workshop Tavern controller', () => {
   }, 30_000);
 
   describe('installation snapshot capacity', () => {
+    // A NUL expands to six canonical bytes. Each complete row contributes
+    // 24 MiB to the snapshot regardless of the per-field text allowance.
+    const escapedRowLength = 4 * 1_024 * 1_024;
+
     // The four package shapes and artifact sizes that exposed #421.
     const shapes = [
       { entries: 6, contentBytes: 2_794_756, artifactBytes: 16_780_366, script: false },
@@ -1284,7 +1288,7 @@ describe('Workshop Tavern controller', () => {
       const adapter = new FakeAdapter();
       adapter.state = { ...adapter.state, regexes: [
         ...Array.from({ length: 6 }, (_, index) => ({
-          ...builtinRegex(0, capacityText('\u0000', WORKSHOP_TAVERN_READ_LIMITS.text)), id: `local_${index}`,
+          ...builtinRegex(0, capacityText('\u0000', escapedRowLength)), id: `local_${index}`,
         })),
         builtinRegex(1, capacityText('x', 1_024 * 1_024)),
       ] };
@@ -1353,7 +1357,7 @@ describe('Workshop Tavern controller', () => {
       await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'capacity_install_script');
       adapter.state = { ...adapter.state, regexes: Array.from({ length: 6 }, (_, index) => ({
         ...builtinRegex(0, capacityText('\u0000', index < 5
-          ? WORKSHOP_TAVERN_READ_LIMITS.text : Math.floor(23 * 1_024 * 1_024 / 6))),
+          ? escapedRowLength : Math.floor(23 * 1_024 * 1_024 / 6))),
         id: `local_${index}`,
       })) };
       const snapshot = await capture(harness);
