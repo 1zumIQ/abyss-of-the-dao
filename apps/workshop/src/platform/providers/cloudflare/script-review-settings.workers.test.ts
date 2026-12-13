@@ -26,14 +26,14 @@ function sqliteStorage() {
 it('creates its tables with defaults and reads the operator-edited rows undecoded', async () => {
   const { database, storage } = sqliteStorage();
   const settings = new WorkshopScriptReviewSettings({ storage, waitUntil: () => undefined } as never, {} as never);
-  await expect(settings.readAgentSettings()).resolves.toEqual({ agent: null, providers: [] });
+  expect(settings.readAgentSettings()).toEqual({ agent: null, providers: [] });
 
   // Operators insert rows directly, as the Cloudflare data studio does.
   database.exec(`INSERT INTO providers (provider, access, api_key_secret)
     VALUES ('anthropic', 'anthropic', 'SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC')`);
   database.exec(`INSERT INTO agent (id, provider, model, effort, sdk_revision)
     VALUES (1, 'anthropic', 'claude-opus-5-5', 'high', 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8')`);
-  const rows = await settings.readAgentSettings();
+  const rows = settings.readAgentSettings();
   expect(rows).toEqual({
     agent: {
       provider: 'anthropic',
@@ -57,10 +57,10 @@ it('creates its tables with defaults and reads the operator-edited rows undecode
   expect(() => database.exec(`INSERT INTO agent (id, provider, model) VALUES (2, 'anthropic', 'x')`)).toThrow();
   database.exec(`INSERT INTO providers (provider, access) VALUES ('other', 'ftp')`);
   database.exec(`UPDATE agent SET provider = 'other'`);
-  expect(scriptReviewAgentSettingsPolicy.decode(await settings.readAgentSettings())).toMatchObject({ kind: 'invalid' });
+  expect(scriptReviewAgentSettingsPolicy.decode(settings.readAgentSettings())).toMatchObject({ kind: 'invalid' });
   database.exec(`UPDATE agent SET provider = 'anthropic'`);
   database.exec(`DELETE FROM providers WHERE provider = 'other'`);
   // Constructing it again keeps the rows.
   new WorkshopScriptReviewSettings({ storage, waitUntil: () => undefined } as never, {} as never);
-  await expect(settings.readAgentSettings()).resolves.toEqual(rows);
+  expect(settings.readAgentSettings()).toEqual(rows);
 });

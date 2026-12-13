@@ -17,11 +17,11 @@ function configuration() {
   };
 }
 
-export async function sendWorkshopRegistryMetadataQueueMessage(
+export function sendWorkshopRegistryMetadataQueueMessage(
   message: RegistryMetadataQueueMessageV1,
   options: WorkshopCloudflareQueueSendOptions = {},
 ): Promise<void> {
-  await sendWorkshopCloudflareQueueMessage(
+  return sendWorkshopCloudflareQueueMessage(
     configuration(),
     workshopRegistryMetadataQueueNames.preview,
     message,
