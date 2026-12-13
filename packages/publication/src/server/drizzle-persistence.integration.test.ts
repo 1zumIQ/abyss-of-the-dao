@@ -14,6 +14,8 @@ import {
   type PublicationObjectDescriptor,
 } from '@daoyuan/publication/domain';
 import {
+  PUBLICATION_MAX_ASSET_OBJECTS,
+  PUBLICATION_MAX_OBJECTS,
   publicationObjectPathnameSchema,
   publicationObjectUrl,
   privateStoreIdentityForEnvironment,
@@ -688,7 +690,7 @@ describe('Drizzle Publication persistence', () => {
 
   it.each([
     { images: 0 },
-    { images: 1_024 },
+    { images: PUBLICATION_MAX_ASSET_OBJECTS },
   ])('seals a $images-image inventory with one guarded multi-row write', async ({ images }) => {
     const captured = await captureZeroImageSealRecord();
     if (images > 0) await seedMaximumInventoryAssetIdentities();
@@ -761,6 +763,32 @@ describe('Drizzle Publication persistence', () => {
     });
   });
 
+  it('keeps sealed plan counts positive and tied to their seal independently of policy', async () => {
+    const setPlan = (count: number, hash: string | null) => withReplicaFixtureWrites(testDatabase.database, () => (
+      testDatabase.database.query(`
+        update workshop_release_publications
+        set object_plan_count = $2, object_plan_hash = $3, object_plan_sealed_at = created_at
+        where release_publication_id = $1 returning object_plan_count
+      `, [ids.publication, count, hash])
+    ));
+    const invalid = { code: '23514', constraint: 'workshop_release_publications_object_plan_shape' };
+    const hash = 'a'.repeat(64);
+    await expect(setPlan(0, hash)).rejects.toMatchObject(invalid);
+    await expect(setPlan(1, null)).rejects.toMatchObject(invalid);
+    // A future plan with 2,048 images and an artifact fits the same storage.
+    expect((await setPlan(2049, hash)).rows).toEqual([{ object_plan_count: 2049 }]);
+  });
+
+  it('refuses a gap in the inventory before writing the seal', async () => {
+    const record = await captureZeroImageSealRecord();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
+    await expect(inTransaction(transaction => persistence.sealBuild(transaction, {
+      ...record,
+      objects: record.objects.map(object => ({ ...object, ordinal: 1 })),
+    }))).resolves.toMatchObject({ ok: false, code: 'object_conflict' });
+    expect(await readSealedInventoryCounts()).toEqual({ objects: 0, builds: 0, sealed: false });
+  });
+
   it('rolls back a failed maximum-image seal completely and permits retry', async () => {
     const record = withMaximumAssetInventory(
       await captureZeroImageSealRecord(),
@@ -773,7 +801,7 @@ describe('Drizzle Publication persistence', () => {
     const conflicting: SealPublicationBuildRecord = {
       ...record,
       objects: record.objects.map((object, index) => (
-        index === 99 && object.object.kind === 'asset' && first?.object.kind === 'asset'
+        index === PUBLICATION_MAX_ASSET_OBJECTS - 1 && object.object.kind === 'asset' && first?.object.kind === 'asset'
           ? {
               ...object,
               pathname: first.pathname,
@@ -795,7 +823,7 @@ describe('Drizzle Publication persistence', () => {
     await expect(inTransaction((transaction) => persistence.sealBuild(transaction, record)))
       .resolves.toMatchObject({ ok: true });
     await expect(readSealedInventoryCounts()).resolves.toEqual({
-      objects: 1_025,
+      objects: PUBLICATION_MAX_OBJECTS,
       builds: 1,
       sealed: true,
     });
@@ -820,7 +848,7 @@ describe('Drizzle Publication persistence', () => {
       rows = result.rows[0]!.objects;
       throw rollback;
     })).rejects.toBe(rollback);
-    expect(rows).toHaveLength(1_025);
+    expect(rows).toHaveLength(PUBLICATION_MAX_OBJECTS);
     await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 0, sealed: false });
 
     const insertRows = (value: readonly Record<string, unknown>[]) => testDatabase.database.query(`
@@ -837,8 +865,12 @@ describe('Drizzle Publication persistence', () => {
       .rejects.toMatchObject({ code: '23514' });
     await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 0 });
 
-    await insertRows(rows);
-    await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 1_025 });
+    await expect(insertRows(withLastRow({ ordinal: -1 }))).rejects.toMatchObject({
+      code: '23514', constraint: 'workshop_release_publication_objects_inventory',
+    });
+    // SQL accepts future inventories. The service enforces the current plan.
+    await insertRows(withLastRow({ ordinal: 4096 }));
+    await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: PUBLICATION_MAX_OBJECTS });
   });
 
   it('continues to reject corrupted frozen Submission content', async () => {

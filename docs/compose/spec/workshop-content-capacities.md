@@ -1,6 +1,6 @@
 # Workshop content capacities
 
-Source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md): Domain owns the shared content contracts/constants, Rules owns deterministic scenario judgments, and complete Editor, Validation, Publication, Registry, Previewer and Tavern Runtime capabilities consume them. Database owns matching schema constraints; feature repositories stay with their capabilities. This target ownership does not change the capacities or claim every package extraction is complete.
+Source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md): Domain owns the shared content contracts/constants, Rules owns deterministic scenario judgments, and complete Editor, Validation, Publication, Registry, Previewer and Tavern Runtime capabilities consume them. Database owns durable integrity checks and accounting triggers; feature repositories stay with their capabilities. This target ownership does not change the capacities or claim every package extraction is complete.
 
 Issue #250 raised content validation limits that rejected otherwise readable Tavern and Workshop content. One long Worldbook comment, such as AutoCardUpdater metadata appended to SillyTavern's `comment`, previously made a whole character snapshot unreadable. This document records the supported capacities and their owners. Package counts, Draft counts and rate limits are unchanged.
 
@@ -96,6 +96,30 @@ script resources and outstanding reservations. This gives an author space to
 replace assets while an earlier version is still charged. The separate 16 MiB
 unpublished MOD Draft allowance counts stored reference documents instead of
 duplicating the bodies. Neither allowance measures browser heap usage.
+
+### Admission and accounting
+
+| Decision | Owner and enforcement |
+| --- | --- |
+| New release | Rules checks the reference count and distinct bytes against Domain's `WORKSHOP_DYMOD_LIMITS.imageCount` and `releaseImageBytes`. Publication derives the maximum asset inventory from the same count and adds one artifact. Sealing checks ordered ordinals and binds the objects to the build. |
+| Private storage | Assets locks the resource owner's usage row. It compares used bytes plus all outstanding reservations and the new request with Domain's `WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES`. Converting an image consumes at most its reserved output. Entry preparation checks the replacement charge against the remaining reservations. Reuse releases the reservation without a second charge. |
+| Unpublished content | Editor and Validation lock the MOD owner's usage row. Creation, new versions, saves, submission and rejected revision recovery charge the new encoded size less any allocation being replaced against Governance's `WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES`. The SQL allocation trigger applies the delta in the same transaction. |
+| Release and cleanup | Finalization retires the unpublished allocation. Retained entry resources, expired intents and deleted objects release their respective charges once. An unpublished package deletion hands off every locked publication object and Registry document. Cleanup reads bounded pages ordered by source ordinal and item ID. The Registry ordinal 101 is a historical sort key pinned by the deletion guard. It can coincide with an image ordinal. |
+
+The SQL checks keep positive resource sizes, nonnegative counters and an
+exact private total up to `Number.MAX_SAFE_INTEGER`. PostgreSQL integers
+represent counts and ordinals. No per-release allowance bounds a cleanup
+batch. The upload command, HTTP framing check before body reads and
+normalizer enforce Domain's source image limit. SQL retains the normalized
+WebP profile, including dimensions and output size. The output size is the
+reservation unit in shipped intents and transition guards. Changing that
+unit requires a compatibility plan for outstanding uploads.
+
+After the migration below, changing a release or account quota alone needs
+no further SQL change. Check reader compatibility, validation ruleset
+invalidation, archive metadata, Workflow steps and statement sizes before
+raising admission. Preserve readers for earlier inventories if admission
+later shrinks.
 
 ## Script, package and installation budgets
 
@@ -198,8 +222,9 @@ admission limits outside the frozen ZIP profile.
 
 Workshop and Scripts deploy independently. Release Scripts with the wider
 image and text readers before enabling larger publications in Workshop.
-Apply `20261213135535_contract_workshop_content_capacities` before deploying
-the Workshop writer. Refresh open editors. The new ruleset `2026-12-13.v1`
+Drain older Workshop writers before applying the one-time migration
+`20261213135535_contract_workshop_content_capacities`. Enable the updated
+writer with its locked recovery check after the migration. Refresh open editors. The new ruleset `2026-12-13.v1`
 uses `resources.references` v2 so validations made under the old quotas
 cannot be reused. Readers still admit old bytes and signatures. Older clients
 may reject a larger release or fail to read a character containing larger
