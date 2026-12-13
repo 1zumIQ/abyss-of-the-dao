@@ -1,4 +1,5 @@
 /** Other cards' saved Workshop links for installation maintenance. */
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 import {
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
@@ -6,7 +7,7 @@ import {
 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 
-import { readAbortReason, WorkshopTavernHostError } from '../host-operations/errors';
+import { WorkshopTavernHostError } from '../host-operations/errors';
 import type { TavernFrame } from '../host-operations/tavern-frame';
 import {
   workshopTavernCharacterIdSchema,
@@ -16,6 +17,7 @@ import {
 } from '../domain';
 import { isRecord, projectPersistedCharacterLinks, readPersistedCharacter, type PersistedSettingsReader } from './owner-host';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
+import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
 
 // The Tavern host decodes the request again at its own trust boundary.
 const characterLinksRequestSchema = z.object({
@@ -26,6 +28,8 @@ const characterLinksRequestSchema = z.object({
   )).optional(),
 });
 
+type CardRow = { displayName: string | null; primary: string | null | undefined };
+
 /**
  * Every card's Workshop links: additional links from persisted settings and
  * primary links from the characters, which also name the cards. Lists
@@ -33,29 +37,41 @@ const characterLinksRequestSchema = z.object({
  * Workshop-prefixed names leave the owner. Incomplete cards are read from
  * persistence once; an unreadable or malformed primary link leaves partial coverage.
  */
-export async function describeWorkshopCharacterLinks(
+export function describeWorkshopCharacterLinks(
   frame: TavernFrame,
   input: unknown,
   readSettings: PersistedSettingsReader,
-  readCharacter = (avatar: string, signal?: AbortSignal) => readPersistedCharacter(frame, avatar, signal),
-  readRoster = (signal?: AbortSignal) => frame.fetchCharacters({ signal }),
-): Promise<unknown> {
-  const { characterIds, signal } = characterLinksRequestSchema.parse(input);
-  // The caller bounds the read and aborts it through `signal`. A read scope
-  // shares its settings read with the scan that asked for these links.
+  readCharacter = (avatar: string) => hostCall((signal) => readPersistedCharacter(frame, avatar, signal)),
+  readRoster = () => hostCall((signal) => frame.fetchCharacters({ signal })),
+): Effect.Effect<unknown, unknown> {
+  return Effect.suspend(() => {
+    const { characterIds, signal } = characterLinksRequestSchema.parse(input);
+    // The caller bounds the read and aborts it through `signal`. A read scope
+    // shares its settings read with the scan that asked for these links.
+    return untilAborted(collectCharacterLinks(frame, characterIds, readSettings, readCharacter, readRoster), signal);
+  }).pipe(thrownAsFailure);
+}
+
+const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
+  frame: TavernFrame,
+  characterIds: readonly string[],
+  readSettings: PersistedSettingsReader,
+  readCharacter: (avatar: string) => Effect.Effect<unknown, unknown>,
+  readRoster: () => Effect.Effect<unknown, unknown>,
+) {
   let diagnostic: WorkshopTavernFailureDiagnostic | undefined;
   const describeFailure = (error: unknown): WorkshopTavernFailureDiagnostic => ({
     stage: 'ownership-scan',
     field: 'worldbook-bindings',
     ...diagnoseTavernHostFailure(error),
   });
-  let records: ReturnType<typeof projectPersistedCharacterLinks> = [];
-  try {
-    records = projectPersistedCharacterLinks(await readSettings(signal));
-  } catch (error) {
-    diagnostic = describeFailure(error);
-  }
-  if (signal?.aborted) throw readAbortReason(signal);
+  const records = yield* readSettings().pipe(
+    Effect.flatMap((settings) => Effect.try({ try: () => projectPersistedCharacterLinks(settings), catch: (error) => error })),
+    Effect.catch((error) => Effect.sync((): ReturnType<typeof projectPersistedCharacterLinks> => {
+      diagnostic = describeFailure(error);
+      return [];
+    })),
+  );
   const loaded = new Map<string, Readonly<{ characterId: string; displayName: string | null }>>();
   const linkedNames = new Map<string, string[]>();
   const link = (characterKey: string, worldbookName: string) => {
@@ -69,7 +85,7 @@ export async function describeWorkshopCharacterLinks(
   const invalid = () => {
     diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'character-response-invalid' };
   };
-  const candidates = new Map<string, { displayName: string | null; primary: string | null | undefined }>();
+  const candidates = new Map<string, CardRow>();
   function discover(row: unknown, durable: boolean) {
     const avatar = isRecord(row) ? row.avatar : undefined;
     if (!isRecord(row) || typeof avatar !== 'string' || !workshopTavernCharacterIdSchema.safeParse(avatar).success) {
@@ -83,14 +99,16 @@ export async function describeWorkshopCharacterLinks(
     });
   }
 
-  try {
-    const roster = await readRoster(signal);
-    if (!Array.isArray(roster)) invalid();
-    else for (const row of roster) discover(row, true);
-  } catch (error) {
-    diagnostic ??= describeFailure(error);
-  }
-  if (signal?.aborted) throw readAbortReason(signal);
+  yield* readRoster().pipe(
+    Effect.flatMap((roster) => Effect.try({
+      try: () => {
+        if (!Array.isArray(roster)) invalid();
+        else for (const row of roster) discover(row, true);
+      },
+      catch: (error) => error,
+    })),
+    Effect.catch((error) => Effect.sync(() => { diagnostic ??= describeFailure(error); })),
+  );
   // Stock filters cards it failed to process out of /all. A known page avatar
   // missing there still needs an addressed, durable read.
   const { characters } = frame.readCharacters();
@@ -103,22 +121,23 @@ export async function describeWorkshopCharacterLinks(
     diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
   }
   const fallback = missing.slice(0, limit);
-  for (let i = 0; i < fallback.length; i += concurrency) {
-    await Promise.all(fallback.slice(i, i + concurrency).map(async ([avatar, card]) => {
-      if (signal?.aborted) throw readAbortReason(signal);
-      try {
-        const row = await readCharacter(avatar, signal);
+  const readFallback = ([avatar, card]: readonly [string, CardRow]) => readCharacter(avatar).pipe(
+    Effect.flatMap((row) => Effect.try({
+      try: () => {
         if (!isRecord(row) || row.shallow === true || (row.avatar !== undefined && row.avatar !== avatar)) {
           throw new WorkshopTavernHostError('character-response-invalid', 'Unexpected character readback');
         }
         card.primary = readCharacterPrimaryWorldbook(row);
         if (card.primary === undefined) invalid();
         if (typeof row.name === 'string' && row.name.length <= WORKSHOP_TAVERN_READ_LIMITS.name) card.displayName = row.name;
-      } catch (error) {
-        diagnostic ??= describeFailure(error);
-      }
-    }));
-    if (signal?.aborted) throw readAbortReason(signal);
+      },
+      catch: (error) => error,
+    })),
+    Effect.catch((error) => Effect.sync(() => { diagnostic ??= describeFailure(error); })),
+  );
+  // One batch at a time, as SillyTavern's own character loads go.
+  for (let i = 0; i < fallback.length; i += concurrency) {
+    yield* Effect.forEach(fallback.slice(i, i + concurrency), readFallback, { concurrency: 'unbounded', discard: true });
   }
   for (const [avatar, { displayName, primary }] of candidates) {
     const key = workshopTavernCharacterLinkKey(avatar);
@@ -146,7 +165,7 @@ export async function describeWorkshopCharacterLinks(
     complete: diagnostic === undefined,
     ...(diagnostic === undefined ? {} : { diagnostic }),
   };
-}
+}, thrownAsFailure);
 
 /**
  * A card's primary Worldbook, `null` when it has none, or `undefined`

@@ -1,0 +1,43 @@
+{
+  "daoyuan-effect/no-promise-plumbing": {
+    "src/domains/acceptance/cleanup.ts": 2,
+    "src/domains/acceptance/invoke.ts": 1,
+    "src/domains/acceptance/store.ts": 1,
+    "src/domains/deploy/active-deployment.ts": 1,
+    "src/domains/deploy/wait.ts": 1,
+    "src/domains/deploy/watch-paths.ts": 2,
+    "src/domains/dev/start.ts": 1,
+    "src/domains/verify/suite.ts": 1,
+    "src/domains/version/steps.ts": 1,
+    "src/domains/workshop/client.ts": 2,
+    "src/domains/workshop/draft/entry/import.ts": 1,
+    "src/kernel/run-outcome.ts": 2,
+    "src/kernel/supervisor.ts": 2,
+    "src/kernel/worker.ts": 3
+  },
+  "daoyuan-effect/no-try-await": {
+    "src/domains/acceptance/cleanup.ts": 1,
+    "src/domains/acceptance/store.ts": 4,
+    "src/domains/auth/check.ts": 2,
+    "src/domains/creator/artifact.ts": 1,
+    "src/domains/creator/release-verification.ts": 5,
+    "src/domains/deploy/active-deployment.ts": 4,
+    "src/domains/deploy/check.ts": 1,
+    "src/domains/deploy/deployment-input.ts": 1,
+    "src/domains/deploy/watch-paths.ts": 1,
+    "src/domains/dev/start.ts": 1,
+    "src/domains/sentry/reconcile.ts": 1,
+    "src/domains/storage/response-store/apply.ts": 2,
+    "src/domains/verify/suite.ts": 1,
+    "src/domains/version/bump.ts": 1,
+    "src/domains/version/summaries/shared.ts": 1,
+    "src/domains/wiki/cloudflare.ts": 3,
+    "src/domains/wiki/publish.ts": 1,
+    "src/domains/workshop/client.ts": 2,
+    "src/domains/workshop/draft/entry/import.ts": 1,
+    "src/kernel/run-directory.ts": 2,
+    "src/kernel/supervisor.ts": 2,
+    "src/kernel/worker.ts": 2,
+    "src/main.ts": 1
+  }
+}

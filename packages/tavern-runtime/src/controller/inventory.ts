@@ -8,6 +8,7 @@ import {
 
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import * as Effect from 'effect/Effect';
 
 import type {
   CapturedWorkshopTavernState,
@@ -27,6 +28,7 @@ import {
   type WorkshopTavernComponentSelection,
 } from '../domain';
 import type { WorkshopRuntimeEntity } from '../runtime/content';
+import { thrownAsFailure } from '../shared/host-effect';
 
 import {
   isControlEntry,
@@ -117,7 +119,7 @@ export function readCharacterWorldbook(
   reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
   name: string,
   managedName: string | undefined,
-): Promise<WorkshopTavernWorldbookProjection> {
+): Effect.Effect<WorkshopTavernWorldbookProjection, unknown> {
   return reader.readWorldbook(name, { skipUnusableEntries: name !== managedName });
 }
 
@@ -534,74 +536,44 @@ export type WorkshopTavernRuntimeContent = Readonly<{
   worldbookNames: readonly string[];
 }>;
 
-function cancelledRuntimeContentRead(): Error {
-  return new TypeError('Workshop runtime content read was cancelled');
-}
-
-function throwIfCancelled(signal: AbortSignal | undefined): void {
-  if (signal?.aborted === true) throw cancelledRuntimeContentRead();
-}
-
-export async function readWorkshopTavernRuntimeContent(
+/**
+ * What this Tavern session uses, read through one session scope. Interrupting
+ * the read closes the scope, which aborts its HTTP reads; a legacy bridge that
+ * cannot abort a pending call is no longer waited for, and no later read starts.
+ */
+export function readWorkshopTavernRuntimeContent(
   adapter: WorkshopTavernAdapter,
-  signal?: AbortSignal,
-): Promise<WorkshopTavernRuntimeContent> {
-  throwIfCancelled(signal);
-  // Runtime content describes what this Tavern session uses, not durable proof.
-  const reader = adapter.createReadScope({ freshness: 'session' });
-  let closed = false;
-  const close = (): void => {
-    if (closed) return;
-    closed = true;
-    reader.close();
-  };
-  let cancel = close;
-  const cancelled = signal === undefined ? undefined : new Promise<never>((_resolve, reject) => {
-    cancel = () => {
-      close();
-      reject(cancelledRuntimeContentRead());
-    };
-  });
-  // Close HTTP reads immediately. Legacy bridges cannot abort their pending call,
-  // so also end this wait and check cancellation before each subsequent stage.
-  signal?.addEventListener('abort', cancel);
-  try {
-    // The signal may have aborted while the scope was being created.
-    throwIfCancelled(signal);
-    const read = readRuntimeContent(reader, signal);
-    return await (cancelled === undefined ? read : Promise.race([read, cancelled]));
-  } finally {
-    signal?.removeEventListener('abort', cancel);
-    close();
-  }
+): Effect.Effect<WorkshopTavernRuntimeContent, unknown> {
+  return Effect.acquireUseRelease(
+    // Runtime content describes what this Tavern session uses, not durable proof.
+    Effect.try({ try: () => adapter.createReadScope({ freshness: 'session' }), catch: (error) => error }),
+    readRuntimeContent,
+    (reader) => Effect.sync(() => reader.close()),
+  );
 }
 
-async function readRuntimeContent(
+const readRuntimeContent = Effect.fn('tavern.runtime-content.read')(function* (
   reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
-  signal?: AbortSignal,
-): Promise<WorkshopTavernRuntimeContent> {
-  const scan = await reader.scanOwnership();
-  throwIfCancelled(signal);
+): Effect.fn.Return<WorkshopTavernRuntimeContent, unknown> {
+  const scan = yield* reader.scanOwnership();
   const ownership = inspectManagedWorldbook(scan);
   if (ownership.ownershipBlocked) {
-    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+    return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError());
   }
   const managed = ownership.managed;
   const primary = scan.bindings.primary === null || isPrimaryWorldbookMissing(scan, managed?.name)
     ? null
-    : await readCharacterWorldbook(reader, scan.bindings.primary, managed?.name);
-  throwIfCancelled(signal);
+    : yield* readCharacterWorldbook(reader, scan.bindings.primary, managed?.name);
   if (managed !== null && !managed.bound) {
-    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+    return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError());
   }
-  const worldbook = managed === null ? null : await reader.readWorldbook(managed.name);
-  throwIfCancelled(signal);
+  const worldbook = managed === null ? null : yield* reader.readWorldbook(managed.name);
   const inventory = managed === null ? null : inventoryMaps(managed.ledger);
   if (worldbook !== null && inventory !== null && !validateWorldbookInventory(worldbook, inventory)) {
-    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+    return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError());
   }
   return projectRuntimeContent(scan, primary, managed, worldbook, inventory);
-}
+}, thrownAsFailure);
 
 /** Projects verified captured bytes without opening another host read scope. */
 export function projectWorkshopTavernRuntimeContent(

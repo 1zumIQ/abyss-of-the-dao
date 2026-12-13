@@ -1,0 +1,14 @@
+{
+  "daoyuan-effect/no-promise-plumbing": {
+    "src/command.ts": 1,
+    "src/operator.ts": 2,
+    "src/sentry.ts": 2
+  },
+  "daoyuan-effect/no-try-await": {
+    "src/credentials.ts": 2,
+    "src/operation-testing.ts": 1,
+    "src/operator.ts": 2,
+    "src/sentry.ts": 1,
+    "src/target.ts": 3
+  }
+}

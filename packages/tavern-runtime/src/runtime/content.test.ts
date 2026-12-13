@@ -9,6 +9,7 @@ import {
   type RuntimeCharacterSeed,
   type WorkshopContentRuntime,
 } from './content';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const seed = Object.freeze({
   coreVersion: '5.3.0',
@@ -55,7 +56,7 @@ async function findInstalledSeed(
 ): Promise<RuntimeCharacterSeed> {
   for (let turn = 0; turn < 512; turn += 1) {
     const candidate = Object.freeze({ ...seed, turn });
-    if ((await runtime.characters.randLegacy(candidate))?.includes(displayName)) {
+    if ((await runPromise(runtime.characters.randLegacy(candidate)))?.includes(displayName)) {
       return candidate;
     }
   }
@@ -69,16 +70,16 @@ describe('Workshop Tavern content runtime', () => {
     const runtime = createWorkshopContentRuntime();
     for (const coreVersion of ['5.2.0', '5.3.0', '5.4.0', '5.4.2']) {
       runtime.replaceContent([], workshopOrigin, [uid]);
-      await expect(runtime.characters.rand({ ...seed, coreVersion })).resolves.toBe(name);
+      await expect(runPromise(runtime.characters.rand({ ...seed, coreVersion }))).resolves.toBe(name);
       runtime.replaceContent([], workshopOrigin, []);
-      await expect(runtime.characters.rand({ ...seed, coreVersion })).resolves.toBeNull();
+      await expect(runPromise(runtime.characters.rand({ ...seed, coreVersion }))).resolves.toBeNull();
     }
   });
 
   it('keeps the shipped compound choice only while both source characters are enabled', async () => {
     const runtime = createWorkshopContentRuntime();
     const selections = () => Promise.all(Array.from({ length: 32 }, (_, turn) => (
-      runtime.characters.rand({ ...seed, coreVersion: '5.2.0', turn })
+      runPromise(runtime.characters.rand({ ...seed, coreVersion: '5.2.0', turn }))
     )));
     runtime.replaceContent([], workshopOrigin, [259, 306]);
     expect(await selections()).toContain('柳青螭,顾清清');
@@ -91,42 +92,42 @@ describe('Workshop Tavern content runtime', () => {
   it('filters builtins by source entry identity and restores deterministic selections on re-enable', async () => {
     const runtime = createWorkshopContentRuntime();
     runtime.replaceContent([], workshopOrigin, enabledBuiltinEntryUids);
-    const original = await runtime.characters.randLegacy(seed);
-    const single = await runtime.characters.rand(seed);
+    const original = await runPromise(runtime.characters.randLegacy(seed));
+    const single = await runPromise(runtime.characters.rand(seed));
     expect(original).toHaveLength(8);
     expect(single).not.toBeNull();
 
     // uid 42 is 林雪, independent of the displayed entry name or trigger aliases.
     runtime.replaceContent([], workshopOrigin, [42]);
-    await expect(runtime.characters.rand(seed)).resolves.toBe('林雪');
-    expect(await runtime.characters.randLegacy(seed)).toContain('林雪');
+    await expect(runPromise(runtime.characters.rand(seed))).resolves.toBe('林雪');
+    expect(await runPromise(runtime.characters.randLegacy(seed))).toContain('林雪');
     runtime.replaceContent([], workshopOrigin, []);
-    await expect(runtime.characters.rand(seed)).resolves.toBeNull();
+    await expect(runPromise(runtime.characters.rand(seed))).resolves.toBeNull();
 
     runtime.replaceContent([], workshopOrigin, enabledBuiltinEntryUids);
-    await expect(runtime.characters.randLegacy(seed)).resolves.toEqual(original);
-    await expect(runtime.characters.rand(seed)).resolves.toBe(single);
+    await expect(runPromise(runtime.characters.randLegacy(seed))).resolves.toEqual(original);
+    await expect(runPromise(runtime.characters.rand(seed))).resolves.toBe(single);
     runtime.replaceContent([], workshopOrigin, [999_999]);
-    await expect(runtime.characters.rand(seed)).resolves.toBeNull();
-    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    await expect(runPromise(runtime.characters.rand(seed))).resolves.toBeNull();
+    await expect(runPromise(runtime.characters.randLegacy(seed))).resolves.toBeNull();
   });
 
   it('keeps installed characters independent of builtin switches and clears every candidate', async () => {
     const runtime = createWorkshopContentRuntime();
     const characters = Array.from({ length: 8 }, (_, index) => installed(`工坊角色${index}`, `entry-${index}`));
     runtime.replaceContent(characters, workshopOrigin, []);
-    expect(new Set(await runtime.characters.randLegacy(seed)))
+    expect(new Set(await runPromise(runtime.characters.randLegacy(seed))))
       .toEqual(new Set(characters.map(({ displayName }) => displayName)));
-    expect(characters.map(({ displayName }) => displayName)).toContain(await runtime.characters.rand(seed));
+    expect(characters.map(({ displayName }) => displayName)).toContain(await runPromise(runtime.characters.rand(seed)));
 
     runtime.replaceContent(characters.slice(1), workshopOrigin, []);
-    const partial = await runtime.characters.randLegacy(seed);
+    const partial = await runPromise(runtime.characters.randLegacy(seed));
     expect(partial?.filter((name) => name.startsWith('[RANDOM_'))).toHaveLength(1);
     expect(partial).not.toContain(characters[0].displayName);
-    expect(await runtime.characters.rand(seed)).not.toBe(characters[0].displayName);
+    expect(await runPromise(runtime.characters.rand(seed))).not.toBe(characters[0].displayName);
     runtime.clear();
-    await expect(runtime.characters.rand(seed)).resolves.toBeNull();
-    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    await expect(runPromise(runtime.characters.rand(seed))).resolves.toBeNull();
+    await expect(runPromise(runtime.characters.randLegacy(seed))).resolves.toBeNull();
   });
 
   it.each([[4, 0], [0, 4], [4, 2], [2, 4]])(
@@ -142,7 +143,7 @@ describe('Workshop Tavern content runtime', () => {
       runtime.replaceContent([
         ...encounterOnly, ...rankingOnly, ...make(1, 'Story', { beautyRankings: false, automaticEncounters: false }),
       ], workshopOrigin, []);
-      const names = await runtime.characters.randLegacy(seed);
+      const names = await runPromise(runtime.characters.randLegacy(seed));
       if (!names) throw new Error('Expected a partial selection');
       for (const [offset, candidates] of [[0, encounterOnly], [4, rankingOnly]] as const) {
         const group = names.slice(offset, offset + 4);
@@ -162,7 +163,7 @@ describe('Workshop Tavern content runtime', () => {
     runtime.replaceContent([installed('Legacy', 'old'), ...Array.from({ length: 4 }, (_, index) => ({
       ...installed(`Peer ${index}`, `peer-${index}`), injection,
     }))], workshopOrigin, []);
-    const selected = await runtime.characters.randLegacy(seed);
+    const selected = await runPromise(runtime.characters.randLegacy(seed));
     expect(selected?.slice(offset, offset + 4)).toContain('Legacy');
   });
 
@@ -171,7 +172,7 @@ describe('Workshop Tavern content runtime', () => {
     const ranking = { ...installed('Shared', 'rank'), uid: 10, primaryKeys: ['Rank key'], injection: { automaticEncounters: false } };
     const encounter = { ...installed('Shared', 'meet'), uid: 11, primaryKeys: ['Meet key'], injection: { beautyRankings: false } };
     runtime.replaceContent([ranking, encounter], workshopOrigin, []);
-    const names = await runtime.characters.randLegacy(seed);
+    const names = await runPromise(runtime.characters.randLegacy(seed));
     if (!names) throw new Error('Expected one selected slot');
     const slot = names.indexOf('Shared');
     const eligible = slot < 4 ? encounter : ranking;
@@ -182,18 +183,18 @@ describe('Workshop Tavern content runtime', () => {
   it('preserves seeded character selections without SubtleCrypto', async () => {
     const runtime = createWorkshopContentRuntime();
     runtime.replaceContent([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin, enabledBuiltinEntryUids);
-    const native = [await runtime.characters.rand(seed), await runtime.characters.randLegacy(seed)];
+    const native = [await runPromise(runtime.characters.rand(seed)), await runPromise(runtime.characters.randLegacy(seed))];
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
     const insecureRuntime = createWorkshopContentRuntime();
     insecureRuntime.replaceContent([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin, enabledBuiltinEntryUids);
-    expect([await insecureRuntime.characters.rand(seed), await insecureRuntime.characters.randLegacy(seed)]).toEqual(native);
+    expect([await runPromise(insecureRuntime.characters.rand(seed)), await runPromise(insecureRuntime.characters.randLegacy(seed))]).toEqual(native);
   });
 
   it('retries seeded character selections after a failed digest', async () => {
     const content = [installed('青禾', 'entry-a'), installed('林雪', 'entry-b')];
     const reference = createWorkshopContentRuntime();
     reference.replaceContent(content, workshopOrigin, enabledBuiltinEntryUids);
-    const expected = [await reference.characters.rand(seed), await reference.characters.randLegacy(seed)];
+    const expected = [await runPromise(reference.characters.rand(seed)), await runPromise(reference.characters.randLegacy(seed))];
     const native = nativeSubtleForTest();
     let failures = 2;
     vi.stubGlobal('crypto', {
@@ -204,12 +205,31 @@ describe('Workshop Tavern content runtime', () => {
         ),
       },
     });
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
     const runtime = createWorkshopContentRuntime();
     runtime.replaceContent(content, workshopOrigin, enabledBuiltinEntryUids);
 
-    await expect(runtime.characters.rand(seed)).resolves.toBeNull();
-    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
-    expect([await runtime.characters.rand(seed), await runtime.characters.randLegacy(seed)]).toEqual(expected);
+    await expect(runPromise(runtime.characters.rand(seed))).resolves.toBeNull();
+    await expect(runPromise(runtime.characters.randLegacy(seed))).resolves.toBeNull();
+    expect([await runPromise(runtime.characters.rand(seed)), await runPromise(runtime.characters.randLegacy(seed))]).toEqual(expected);
+    // A refused digest is an expected platform answer, not a bug.
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
+  it('reports a defect in the selection and still answers null', async () => {
+    // A digest with no bytes leaves the ranking nothing to read: `getUint32` throws.
+    vi.stubGlobal('crypto', {
+      getRandomValues: crypto.getRandomValues.bind(crypto),
+      subtle: { digest: () => Promise.resolve(new ArrayBuffer(0)) },
+    });
+    const reportError = vi.fn();
+    vi.stubGlobal('reportError', reportError);
+    const runtime = createWorkshopContentRuntime();
+    runtime.replaceContent([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin, enabledBuiltinEntryUids);
+
+    await expect(runPromise(runtime.characters.rand(seed))).resolves.toBeNull();
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(expect.any(RangeError));
   });
   it('keeps random Character results deterministic and excludes Worldbooks', async () => {
     const first = createWorkshopContentRuntime();
@@ -219,8 +239,8 @@ describe('Workshop Tavern content runtime', () => {
       installed('甲', 'entry-c'),
       installed('不参与随机的世界书', 'entry-worldbook', 'worldbook'),
     ], workshopOrigin, enabledBuiltinEntryUids);
-    const firstTuple = await first.characters.randLegacy(seed);
-    const firstSingle = await first.characters.rand(seed);
+    const firstTuple = await runPromise(first.characters.randLegacy(seed));
+    const firstSingle = await runPromise(first.characters.rand(seed));
 
     const second = createWorkshopContentRuntime();
     second.replaceContent([
@@ -232,8 +252,8 @@ describe('Workshop Tavern content runtime', () => {
       chatId: seed.chatId,
       coreVersion: seed.coreVersion,
     };
-    const secondSingle = await second.characters.rand(reorderedSeed);
-    const secondTuple = await second.characters.randLegacy(reorderedSeed);
+    const secondSingle = await runPromise(second.characters.rand(reorderedSeed));
+    const secondTuple = await runPromise(second.characters.randLegacy(reorderedSeed));
 
     expect(firstTuple).toEqual(secondTuple);
     expect(firstSingle).toBe(secondSingle);
@@ -244,18 +264,18 @@ describe('Workshop Tavern content runtime', () => {
   it('fails closed for unknown cores and malformed seeds', async () => {
     const runtime = createWorkshopContentRuntime();
 
-    await expect(runtime.characters.randLegacy({
+    await expect(runPromise(runtime.characters.randLegacy({
       ...seed,
       coreVersion: '9.9.9',
-    })).resolves.toBeNull();
-    await expect(runtime.characters.rand({
+    }))).resolves.toBeNull();
+    await expect(runPromise(runtime.characters.rand({
       ...seed,
       turn: -1,
-    })).resolves.toBeNull();
-    await expect(runtime.characters.randLegacy({
+    }))).resolves.toBeNull();
+    await expect(runPromise(runtime.characters.randLegacy({
       ...seed,
       chatId: '',
-    })).resolves.toBeNull();
+    }))).resolves.toBeNull();
   });
 
   it('publishes entries and images in one content snapshot', () => {
@@ -456,7 +476,7 @@ describe('Workshop Tavern content runtime', () => {
       runtime,
       '同名实体',
     );
-    expect((await runtime.characters.randLegacy(ambiguousSeed))?.includes(
+    expect((await runPromise(runtime.characters.randLegacy(ambiguousSeed)))?.includes(
       '同名实体',
     )).toBe(true);
 

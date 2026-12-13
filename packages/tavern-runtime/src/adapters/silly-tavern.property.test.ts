@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createSillyTavernWorkshopAdapter } from './silly-tavern';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type RawEntry = Record<string, unknown> & {
   strategy: Record<string, unknown> & { keys_secondary: Record<string, unknown> };
@@ -74,7 +75,7 @@ function host(entries: readonly unknown[]) {
 }
 
 async function read(entry: RawEntry, skipUnusableEntries = false) {
-  return createSillyTavernWorkshopAdapter(host([entry])).readWorldbook('Current', { skipUnusableEntries });
+  return runPromise(createSillyTavernWorkshopAdapter(host([entry])).readWorldbook('Current', { skipUnusableEntries }));
 }
 
 /** Every subset of `items`, by bitmask. */

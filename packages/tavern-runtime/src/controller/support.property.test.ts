@@ -12,6 +12,7 @@ import {
   nextFreeUid,
   observedRegexEvidence,
 } from './support';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 describe('Tavern controller support', () => {
   it('allocates the smallest UID not in use, records it, and never repeats one', () => {
@@ -55,9 +56,9 @@ describe('Tavern controller support', () => {
         async (domain, otherDomain, value) => {
           // {"domain","value"} keys are already in canonical order; ASCII strings escape identically.
           const expected = createHash('sha256').update(JSON.stringify({ domain, value })).digest('hex');
-          await expect(domainHash(domain, value)).resolves.toBe(expected);
+          await expect(runPromise(domainHash(domain, value))).resolves.toBe(expected);
           if (otherDomain !== domain) {
-            expect(await domainHash(otherDomain, value)).not.toBe(expected);
+            expect(await runPromise(domainHash(otherDomain, value))).not.toBe(expected);
           }
         },
       ),

@@ -1,0 +1,8 @@
+{
+  "daoyuan-effect/no-promise-plumbing": {
+    "src/request-body.ts": 1
+  },
+  "daoyuan-effect/no-try-await": {
+    "src/request-body.ts": 2
+  }
+}

@@ -7,6 +7,7 @@ import {
   createTavernHelperHostFixture,
   type TavernHelperHostFixtureOptions,
 } from './__fixtures__/tavern-helper-host';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
  * The owner compares the scripts SillyTavern loaded for the current card with
@@ -33,7 +34,7 @@ describe('Workshop Tavern character script synchronization', () => {
     const host = createTavernHelperHostFixture({ tavernHelper: { scripts }, ...options });
     const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window));
     const capture = async () => {
-      const captured = await adapter.captureCharacterScripts();
+      const captured = await runPromise(adapter.captureCharacterScripts());
       if (captured === null) throw new TypeError('Expected a script capture');
       return captured;
     };

@@ -1,9 +1,11 @@
 import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
+import * as Effect from 'effect/Effect';
 
 import type {
   WorkshopTavernAdapter,
   WorkshopTavernCharacterBindings,
 } from '../../adapters';
+import { thrownAsFailure } from '../../shared/host-effect';
 import type { createApplyWriter } from '../apply-writer';
 
 import { inspectCurrentCardOwnership } from './classify';
@@ -32,13 +34,13 @@ function sameBindings(a: WorkshopTavernCharacterBindings, b: WorkshopTavernChara
  * order: detach, rebind, delete. `write` fences and records every host call;
  * `stage` names the step a failure belongs to before it starts.
  */
-export async function persistMaintenancePlan(input: Readonly<{
+export const persistMaintenancePlan = Effect.fn('tavern.maintenance.persist')(function* (input: Readonly<{
   adapter: WorkshopTavernAdapter;
   plan: MaintenanceRepairPlan;
   preflight: MaintenanceRead;
   write: ReturnType<typeof createApplyWriter>['write'];
   stage: (diagnostic: WorkshopTavernFailureDiagnostic) => void;
-}>): Promise<void> {
+}>): Effect.fn.Return<void, unknown> {
   const { adapter, plan, preflight, write, stage } = input;
   const expected = (name: string) => {
     const book = preflight.books.get(name);
@@ -50,11 +52,11 @@ export async function persistMaintenancePlan(input: Readonly<{
     stage({ stage: 'apply-write', field: 'worldbook-control-entry' });
     // The owner removes only the Binding from the raw book: the Ledger, user
     // entries and unmodelled fields stay as stored.
-    await write('managed-worldbook', (assertCanSubmit) => adapter.detachWorldbookBinding(name, book, assertCanSubmit));
+    yield* write('managed-worldbook', (assertCanSubmit) => adapter.detachWorldbookBinding(name, book, assertCanSubmit));
   }
   if (!sameBindings(plan.bindings, plan.targetBindings)) {
     stage({ stage: 'apply-write', field: 'worldbook-bindings' });
-    await write('character-binding', (assertCanSubmit) => adapter.rebindCurrentCharacter(
+    yield* write('character-binding', (assertCanSubmit) => adapter.rebindCurrentCharacter(
       plan.characterId, preflight.view.observation.scan.bindings, plan.targetBindings, assertCanSubmit,
     ));
   }
@@ -62,9 +64,9 @@ export async function persistMaintenancePlan(input: Readonly<{
     const book = expected(name);
     stage({ stage: 'apply-write', field: 'worldbook' });
     // The owner rereads the book right before deleting it.
-    await write('worldbook-deletion', (assertCanSubmit) => adapter.deleteWorldbook(name, book, assertCanSubmit));
+    yield* write('worldbook-deletion', (assertCanSubmit) => adapter.deleteWorldbook(name, book, assertCanSubmit));
   }
-}
+}, thrownAsFailure);
 
 /**
  * The final durable inspection must show every planned change: deleted books

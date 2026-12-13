@@ -1,7 +1,9 @@
 import { type WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
+import * as Effect from 'effect/Effect';
 import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
+  WorkshopTavernAdapterEffect,
   WorkshopTavernCharacterBindings,
   WorkshopTavernCharacterRegexCapture,
   WorkshopTavernCharacterRegexMutation,
@@ -19,6 +21,8 @@ import {
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   type WorkshopTavernHostWorldbookEntry,
 } from '../../domain';
+import { fromAsync } from '../../shared/__fixtures__/from-async';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 
 function isPlainFixtureObject(value: object): value is Record<string, unknown> {
@@ -189,86 +193,102 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   beforeWorldbookReplacement: (() => void) | null = null;
   beforeRebind: (() => void) | null = null;
 
-  async getCurrentCharacterId(): Promise<string> {
-    return this.state.characterId;
+  getCurrentCharacterId(): WorkshopTavernAdapterEffect<string> {
+    return fromAsync(async () => {
+      return this.state.characterId;
+    });
   }
 
-  async scanOwnership(): Promise<WorkshopTavernOwnershipScan> {
-    this.scanCount += 1;
-    this.beforeOwnershipScan?.();
-    if (this.scanError !== null) throw this.scanError;
-    return cloneFixture({
-      characterId: this.state.characterId,
-      cardName: this.state.cardName,
-      bindings: this.state.bindings,
-      worldbookNames: this.state.worldbooks.map(({ name }) => name),
-      ownershipWorldbooks: this.state.worldbooks.map((worldbook) => ({
-        name: worldbook.name,
-        controls: worldbook.entries.flatMap((candidate) => {
-          const kind = candidate.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
-            ? 'binding' as const
-            : candidate.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME
-              ? 'ledger' as const
-              : null;
-          return kind === null
-            ? []
-            : [{ kind, status: 'valid' as const, entry: candidate }];
-        }),
-      })),
+  scanOwnership(): WorkshopTavernAdapterEffect<WorkshopTavernOwnershipScan> {
+    return fromAsync(async () => {
+      this.scanCount += 1;
+      this.beforeOwnershipScan?.();
+      if (this.scanError !== null) throw this.scanError;
+      return cloneFixture({
+        characterId: this.state.characterId,
+        cardName: this.state.cardName,
+        bindings: this.state.bindings,
+        worldbookNames: this.state.worldbooks.map(({ name }) => name),
+        ownershipWorldbooks: this.state.worldbooks.map((worldbook) => ({
+          name: worldbook.name,
+          controls: worldbook.entries.flatMap((candidate) => {
+            const kind = candidate.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
+              ? 'binding' as const
+              : candidate.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME
+                ? 'ledger' as const
+                : null;
+            return kind === null
+              ? []
+              : [{ kind, status: 'valid' as const, entry: candidate }];
+          }),
+        })),
+      });
     });
   }
 
   readonly installationMaintenance = { characterLinks: false, detachWorldbookBinding: false, deleteWorldbook: false } as const;
 
   /** Every fixture book is a Workshop book; maintenance reads them like the ownership scan. */
-  async scanInstallations() {
-    const scan = await this.scanOwnership();
-    return {
-      characterId: scan.characterId,
-      cardName: scan.cardName,
-      bindings: scan.bindings,
-      workshopWorldbookNames: scan.worldbookNames,
-      books: scan.ownershipWorldbooks.map((book) => ({ ...book, status: 'read' as const })),
-      omittedBookCount: 0,
-    };
-  }
-
-  async describeCharacterLinks(): Promise<never> {
-    throw new Error('Fixture character links are unavailable');
-  }
-
-  async detachWorldbookBinding(): Promise<void> {
-    throw new Error('Fixture cannot detach Worldbooks');
-  }
-
-  async deleteWorldbook(): Promise<void> {
-    throw new Error('Fixture cannot delete Worldbooks');
-  }
-
-  async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
-    const worldbook = this.state.worldbooks.find(
-      (candidate) => candidate.name === name,
-    );
-    if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
-    return cloneFixture({
-      ...worldbook,
-      unusableItems: worldbook.unusableItems ?? [],
-      rawFingerprint: worldbook.rawFingerprint
-        ?? JSON.stringify(worldbook.entries),
+  scanInstallations() {
+    return fromAsync(async () => {
+      const scan = await runPromise(this.scanOwnership());
+      return {
+        characterId: scan.characterId,
+        cardName: scan.cardName,
+        bindings: scan.bindings,
+        workshopWorldbookNames: scan.worldbookNames,
+        books: scan.ownershipWorldbooks.map((book) => ({ ...book, status: 'read' as const })),
+        omittedBookCount: 0,
+      };
     });
   }
 
-  async captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture> {
-    const regexes = cloneFixture(this.state.regexes);
-    return {
-      target: {
-        sessionIndex: this.sessionIndex,
-        avatar: this.state.characterId,
-      },
-      rawRegexes: cloneFixture(this.state.regexes),
-      regexes,
-      unusableItems: this.unusableRegexes('characterRegexes'),
-    };
+  describeCharacterLinks(): WorkshopTavernAdapterEffect<never> {
+    return fromAsync(async () => {
+      throw new Error('Fixture character links are unavailable');
+    });
+  }
+
+  detachWorldbookBinding(): WorkshopTavernAdapterEffect<void> {
+    return fromAsync(async () => {
+      throw new Error('Fixture cannot detach Worldbooks');
+    });
+  }
+
+  deleteWorldbook(): WorkshopTavernAdapterEffect<void> {
+    return fromAsync(async () => {
+      throw new Error('Fixture cannot delete Worldbooks');
+    });
+  }
+
+  readWorldbook(name: string): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection> {
+    return fromAsync(async () => {
+      const worldbook = this.state.worldbooks.find(
+        (candidate) => candidate.name === name,
+      );
+      if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
+      return cloneFixture({
+        ...worldbook,
+        unusableItems: worldbook.unusableItems ?? [],
+        rawFingerprint: worldbook.rawFingerprint
+          ?? JSON.stringify(worldbook.entries),
+      });
+    });
+  }
+
+  captureCharacterRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernCharacterRegexCapture> {
+    return fromAsync(async () => {
+      const regexes = cloneFixture(this.state.regexes);
+      return {
+        target: {
+          sessionIndex: this.sessionIndex,
+          avatar: this.state.characterId,
+        },
+        rawRegexes: cloneFixture(this.state.regexes),
+        regexes,
+        unusableItems: this.unusableRegexes('characterRegexes'),
+      };
+    });
   }
 
   /** The host's unusable Regex of one collection, as the adapter locates them. */
@@ -278,8 +298,10 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     )));
   }
 
-  async readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
-    return (await this.captureCharacterRegexes()).regexes;
+  readCharacterRegexes(): WorkshopTavernAdapterEffect<readonly WorkshopTavernObservedRegexV1[]> {
+    return fromAsync(async () => {
+      return (await runPromise(this.captureCharacterRegexes())).regexes;
+    });
   }
 
   /**
@@ -289,52 +311,60 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   scriptHost: WorkshopTavernAdapter | null = null;
   afterScriptMutation: (() => void) | null = null;
 
-  async captureCharacterScripts(options?: Readonly<{ compareActive?: boolean }>) {
-    return this.scriptHost === null ? null : this.scriptHost.captureCharacterScripts(options);
+  captureCharacterScripts(options?: Readonly<{ compareActive?: boolean }>) {
+    return this.scriptHost === null ? Effect.succeed(null) : this.scriptHost.captureCharacterScripts(options);
   }
 
-  async mutateCharacterScripts(
+  mutateCharacterScripts(
     mutation: WorkshopTavernCharacterScriptMutation,
-  ): Promise<void> {
-    this.calls.push('scripts');
-    if (this.scriptHost === null) throw new TypeError('Fixture host cannot write scripts');
-    await this.scriptHost.mutateCharacterScripts(mutation);
-    this.afterScriptMutation?.();
+  ): WorkshopTavernAdapterEffect<void> {
+    return fromAsync(async () => {
+      this.calls.push('scripts');
+      if (this.scriptHost === null) throw new TypeError('Fixture host cannot write scripts');
+      await runPromise(this.scriptHost.mutateCharacterScripts(mutation));
+      this.afterScriptMutation?.();
+    });
   }
 
-  async readGlobalRegexes(): Promise<WorkshopTavernRegexCollection> {
-    if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
-    return {
-      regexes: cloneFixture(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'global' ? [regex] : []))),
-      unusableItems: this.unusableRegexes('globalRegexes'),
-    };
+  readGlobalRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernRegexCollection> {
+    return fromAsync(async () => {
+      if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
+      return {
+        regexes: cloneFixture(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'global' ? [regex] : []))),
+        unusableItems: this.unusableRegexes('globalRegexes'),
+      };
+    });
   }
 
-  async readPresetRegexes(): Promise<WorkshopTavernRegexCollection> {
-    return {
-      regexes: cloneFixture(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'preset' ? [regex] : []))),
-      unusableItems: this.unusableRegexes('presetRegexes'),
-    };
+  readPresetRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernRegexCollection> {
+    return fromAsync(async () => {
+      return {
+        regexes: cloneFixture(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'preset' ? [regex] : []))),
+        unusableItems: this.unusableRegexes('presetRegexes'),
+      };
+    });
   }
 
-  async readEnvironment() {
-    if (this.failEnvironment) throw new Error('fixture environment failure');
-    const scriptExecution = this.scriptHost === null
-      ? null
-      : (await this.scriptHost.readEnvironment()).environment.scriptExecution;
-    return cloneFixture({
-      environment: {
-        ...this.state.environment,
-        ...(this.scriptHost === null ? {} : { scriptExecution }),
-      },
-      coverage: {
-        runtime: this.state.coverage.runtime,
-        extensions: this.state.coverage.extensions,
-        regexExecution: this.state.coverage.regexExecution,
-        scriptExecution: this.scriptHost === null
-          ? this.state.coverage.scriptExecution
-          : scriptExecution !== null,
-      },
+  readEnvironment() {
+    return fromAsync(async () => {
+      if (this.failEnvironment) throw new Error('fixture environment failure');
+      const scriptExecution = this.scriptHost === null
+        ? null
+        : (await runPromise(this.scriptHost.readEnvironment())).environment.scriptExecution;
+      return cloneFixture({
+        environment: {
+          ...this.state.environment,
+          ...(this.scriptHost === null ? {} : { scriptExecution }),
+        },
+        coverage: {
+          runtime: this.state.coverage.runtime,
+          extensions: this.state.coverage.extensions,
+          regexExecution: this.state.coverage.regexExecution,
+          scriptExecution: this.scriptHost === null
+            ? this.state.coverage.scriptExecution
+            : scriptExecution !== null,
+        },
+      });
     });
   }
 
@@ -342,154 +372,164 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   readonly chatReloads: string[] = [];
   reloadChatError: Error | null = null;
 
-  async reloadChat(characterId: string): Promise<void> {
-    this.chatReloads.push(characterId);
-    if (this.reloadChatError !== null) throw this.reloadChatError;
+  reloadChat(characterId: string): WorkshopTavernAdapterEffect<void> {
+    return fromAsync(async () => {
+      this.chatReloads.push(characterId);
+      if (this.reloadChatError !== null) throw this.reloadChatError;
+    });
   }
 
-  async mutateCharacterRegexes(
+  mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
-  ): Promise<void> {
-    this.calls.push('regex');
-    this.regexMutations.push(cloneFixture(mutation));
-    this.beforeRegexMutation?.();
-    if (
-      !Object.is(this.sessionIndex, mutation.target.sessionIndex)
-      || this.state.characterId !== mutation.target.avatar
-      || !sameFixtureJson(this.state.regexes, mutation.expectedRawRegexes)
-    ) {
-      throw new WorkshopTavernMutationConflictError();
-    }
-    const removeIds = new Set(mutation.removals.map(({ expected }) => {
-      const matches = this.state.regexes.filter((candidate) => (
-        candidate.id === expected.id
-      ));
-      if (matches.length !== 1 || !sameFixtureJson(matches[0], expected)) {
+  ): WorkshopTavernAdapterEffect<void> {
+    return fromAsync(async () => {
+      this.calls.push('regex');
+      this.regexMutations.push(cloneFixture(mutation));
+      this.beforeRegexMutation?.();
+      if (
+        !Object.is(this.sessionIndex, mutation.target.sessionIndex)
+        || this.state.characterId !== mutation.target.avatar
+        || !sameFixtureJson(this.state.regexes, mutation.expectedRawRegexes)
+      ) {
         throw new WorkshopTavernMutationConflictError();
       }
-      return expected.id;
-    }));
-    const regexes = this.state.regexes.filter((regex) => !removeIds.has(regex.id));
-    for (const update of mutation.updates) {
-      const expected = update.expected;
-      const targetId = update.kind === 'enabled'
-        ? update.expected.id
-        : update.regex.id;
-      const targetName = update.kind === 'enabled'
-        ? update.expected.scriptName
-        : update.regex.scriptName;
-      const locator = expected ?? { id: targetId, scriptName: targetName };
-      const matches = regexes.filter((candidate) => (
-        candidate.id === locator.id
-      ));
-      if (
-        (expected === null && matches.length !== 0)
-        || (
-          expected !== null
-          && (matches.length !== 1 || !sameFixtureJson(matches[0], expected))
-        )
-      ) throw new WorkshopTavernMutationConflictError();
-      const target = update.kind === 'enabled'
-        ? {
-          ...expected,
-          enabled: update.enabled,
+      const removeIds = new Set(mutation.removals.map(({ expected }) => {
+        const matches = this.state.regexes.filter((candidate) => (
+          candidate.id === expected.id
+        ));
+        if (matches.length !== 1 || !sameFixtureJson(matches[0], expected)) {
+          throw new WorkshopTavernMutationConflictError();
         }
-        : update.regex;
-      const index = regexes.findIndex((regex) => (
-        regex.id === (expected?.id ?? target.id)
-      ));
-      if (index === -1) regexes.push(cloneFixture(target as WorkshopTavernObservedRegexV1));
-      else regexes[index] = cloneFixture(target as WorkshopTavernObservedRegexV1);
-    }
-    const ordered = new Map(regexes.filter(({ id }) => (
-      mutation.managedOrderIds.includes(id)
-    )).map((regex) => [regex.id, regex]));
-    let orderIndex = 0;
-    this.state = {
-      ...this.state,
-      regexes: regexes.map((regex) => (
-        mutation.managedOrderIds.includes(regex.id)
-          ? ordered.get(mutation.managedOrderIds[orderIndex++]!)!
-          : regex
-      )),
-    };
+        return expected.id;
+      }));
+      const regexes = this.state.regexes.filter((regex) => !removeIds.has(regex.id));
+      for (const update of mutation.updates) {
+        const expected = update.expected;
+        const targetId = update.kind === 'enabled'
+          ? update.expected.id
+          : update.regex.id;
+        const targetName = update.kind === 'enabled'
+          ? update.expected.scriptName
+          : update.regex.scriptName;
+        const locator = expected ?? { id: targetId, scriptName: targetName };
+        const matches = regexes.filter((candidate) => (
+          candidate.id === locator.id
+        ));
+        if (
+          (expected === null && matches.length !== 0)
+          || (
+            expected !== null
+            && (matches.length !== 1 || !sameFixtureJson(matches[0], expected))
+          )
+        ) throw new WorkshopTavernMutationConflictError();
+        const target = update.kind === 'enabled'
+          ? {
+            ...expected,
+            enabled: update.enabled,
+          }
+          : update.regex;
+        const index = regexes.findIndex((regex) => (
+          regex.id === (expected?.id ?? target.id)
+        ));
+        if (index === -1) regexes.push(cloneFixture(target as WorkshopTavernObservedRegexV1));
+        else regexes[index] = cloneFixture(target as WorkshopTavernObservedRegexV1);
+      }
+      const ordered = new Map(regexes.filter(({ id }) => (
+        mutation.managedOrderIds.includes(id)
+      )).map((regex) => [regex.id, regex]));
+      let orderIndex = 0;
+      this.state = {
+        ...this.state,
+        regexes: regexes.map((regex) => (
+          mutation.managedOrderIds.includes(regex.id)
+            ? ordered.get(mutation.managedOrderIds[orderIndex++]!)!
+            : regex
+        )),
+      };
+    });
   }
 
-  async setWorldbookEntriesEnabled(
+  setWorldbookEntriesEnabled(
     name: string,
     changes: readonly WorkshopTavernWorldbookEnabledChange[],
     _expected?: WorkshopTavernWorldbookProjection,
-  ): Promise<WorkshopTavernWriteResult> {
-    this.calls.push(`worldbook-switch:${name}`);
-    this.beforeWorldbookSwitch?.();
-    const worldbook = this.state.worldbooks.find((candidate) => candidate.name === name);
-    if (!worldbook) throw new WorkshopTavernMutationConflictError();
-    const byUid = new Map(changes.map((change) => [change.uid, change]));
-    this.state = {
-      ...this.state,
-      worldbooks: this.state.worldbooks.map((candidate) => candidate.name === name
-        ? {
-          ...candidate,
-          entries: candidate.entries.map((entry) => {
-            const change = byUid.get(entry.uid);
-            if (!change) return entry;
-            if (entry.enabled !== change.expectedEnabled) throw new Error('stale fixture');
-            return { ...entry, enabled: change.enabled };
-          }),
-        }
-        : candidate),
-    };
-    return this.worldbookWritesSubmitted ? 'submitted' : undefined;
+  ): WorkshopTavernAdapterEffect<WorkshopTavernWriteResult> {
+    return fromAsync(async () => {
+      this.calls.push(`worldbook-switch:${name}`);
+      this.beforeWorldbookSwitch?.();
+      const worldbook = this.state.worldbooks.find((candidate) => candidate.name === name);
+      if (!worldbook) throw new WorkshopTavernMutationConflictError();
+      const byUid = new Map(changes.map((change) => [change.uid, change]));
+      this.state = {
+        ...this.state,
+        worldbooks: this.state.worldbooks.map((candidate) => candidate.name === name
+          ? {
+            ...candidate,
+            entries: candidate.entries.map((entry) => {
+              const change = byUid.get(entry.uid);
+              if (!change) return entry;
+              if (entry.enabled !== change.expectedEnabled) throw new Error('stale fixture');
+              return { ...entry, enabled: change.enabled };
+            }),
+          }
+          : candidate),
+      };
+      return this.worldbookWritesSubmitted ? 'submitted' : undefined;
+    });
   }
 
-  async replaceWorldbook(
+  replaceWorldbook(
     name: string,
     expected: WorkshopTavernWorldbookProjection | null,
     entries: readonly WorkshopTavernHostWorldbookEntry[],
-  ): Promise<WorkshopTavernWriteResult> {
-    this.calls.push(`worldbook:${name}`);
-    this.beforeWorldbookReplacement?.();
-    const current = this.state.worldbooks.filter((candidate) => (
-      candidate.name === name
-    ));
-    if (
-      current.length > 1
-      || (expected === null && current.length !== 0)
-      || (
-        expected !== null
-        && (
-          current.length !== 1
-          || !sameFixtureJson(
-            await this.readWorldbook(name),
-            expected,
+  ): WorkshopTavernAdapterEffect<WorkshopTavernWriteResult> {
+    return fromAsync(async () => {
+      this.calls.push(`worldbook:${name}`);
+      this.beforeWorldbookReplacement?.();
+      const current = this.state.worldbooks.filter((candidate) => (
+        candidate.name === name
+      ));
+      if (
+        current.length > 1
+        || (expected === null && current.length !== 0)
+        || (
+          expected !== null
+          && (
+            current.length !== 1
+            || !sameFixtureJson(
+              await runPromise(this.readWorldbook(name)),
+              expected,
+            )
           )
         )
-      )
-    ) throw new WorkshopTavernMutationConflictError();
-    this.state = {
-      ...this.state,
-      worldbooks: [
-        ...this.state.worldbooks.filter((worldbook) => worldbook.name !== name),
-        { name, entries: cloneFixture([...entries]) },
-      ],
-    };
-    return this.worldbookWritesSubmitted ? 'submitted' : undefined;
+      ) throw new WorkshopTavernMutationConflictError();
+      this.state = {
+        ...this.state,
+        worldbooks: [
+          ...this.state.worldbooks.filter((worldbook) => worldbook.name !== name),
+          { name, entries: cloneFixture([...entries]) },
+        ],
+      };
+      return this.worldbookWritesSubmitted ? 'submitted' : undefined;
+    });
   }
 
-  async rebindCurrentCharacter(
+  rebindCurrentCharacter(
     expectedCharacterId: string,
     expectedBindings: WorkshopTavernCharacterBindings,
     targetBindings: WorkshopTavernCharacterBindings,
-  ): Promise<void> {
-    this.beforeRebind?.();
-    if (this.state.characterId !== expectedCharacterId) {
-      throw new WorkshopTavernMutationConflictError();
-    }
-    if (!sameFixtureJson(this.state.bindings, expectedBindings)) {
-      throw new WorkshopTavernMutationConflictError();
-    }
-    this.calls.push('rebind');
-    if (this.failRebind) throw new Error('fixture rebind failure');
-    this.state = { ...this.state, bindings: cloneFixture(targetBindings) };
+  ): WorkshopTavernAdapterEffect<void> {
+    return fromAsync(async () => {
+      this.beforeRebind?.();
+      if (this.state.characterId !== expectedCharacterId) {
+        throw new WorkshopTavernMutationConflictError();
+      }
+      if (!sameFixtureJson(this.state.bindings, expectedBindings)) {
+        throw new WorkshopTavernMutationConflictError();
+      }
+      this.calls.push('rebind');
+      if (this.failRebind) throw new Error('fixture rebind failure');
+      this.state = { ...this.state, bindings: cloneFixture(targetBindings) };
+    });
   }
 }

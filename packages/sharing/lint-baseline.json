@@ -1,0 +1,6 @@
+{
+  "daoyuan-effect/no-try-await": {
+    "src/og/render.tsx": 1,
+    "src/ui/ShareButton.tsx": 1
+  }
+}

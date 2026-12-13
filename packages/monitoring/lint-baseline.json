@@ -1,0 +1,23 @@
+{
+  "daoyuan-effect/no-promise-plumbing": {
+    "src/browser-failure-channel.ts": 3,
+    "src/browser-sentry-loader.ts": 6,
+    "src/browser-sentry.ts": 1,
+    "src/entry.ts": 1,
+    "src/invocation.ts": 1,
+    "src/tracing/cloudflare.ts": 1
+  },
+  "daoyuan-effect/no-timer-seam": {
+    "src/browser-failure-channel.ts": 3,
+    "src/browser-sentry.ts": 3
+  },
+  "daoyuan-effect/no-try-await": {
+    "src/browser-failure-channel.ts": 1,
+    "src/entry.ts": 1,
+    "src/failure-phase.ts": 1,
+    "src/invocation.ts": 1,
+    "src/request-lifetime.ts": 1,
+    "src/server.ts": 1,
+    "src/tracing/cloudflare.ts": 1
+  }
+}

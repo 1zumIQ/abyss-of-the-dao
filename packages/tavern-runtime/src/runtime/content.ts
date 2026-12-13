@@ -19,6 +19,12 @@ import {
   type WorkshopEntryIndexEnvelopeV1,
 } from '@daoyuan/domain/entry-index';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import * as Deferred from 'effect/Deferred';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+
+import { reportDefect } from '@daoyuan/effect-kit/defect';
+
 
 const RUNTIME_CACHE_LIMIT = 128;
 const utf8Encoder = new TextEncoder();
@@ -29,18 +35,27 @@ export type RuntimeCharacterSeed = Readonly<{
   turn: number;
 }>;
 
+export type LegacyCharacterSelection = readonly [
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+];
+
+/** The runtime's character API for Tavern scripts; a selection settles `null` when none can be made. */
 export type WorkshopCharacters = Readonly<{
   rand(seed: RuntimeCharacterSeed): Promise<string | null>;
-  randLegacy(seed: RuntimeCharacterSeed): Promise<readonly [
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-  ] | null>;
+  randLegacy(seed: RuntimeCharacterSeed): Promise<LegacyCharacterSelection | null>;
+}>;
+
+/** The content runtime's selections, as Effects; `WorkshopCharacters` runs them for scripts. */
+export type WorkshopCharacterSelection = Readonly<{
+  rand(seed: RuntimeCharacterSeed): Effect.Effect<string | null>;
+  randLegacy(seed: RuntimeCharacterSeed): Effect.Effect<LegacyCharacterSelection | null>;
 }>;
 
 export type WorkshopRuntimeEntity = Readonly<{
@@ -69,7 +84,7 @@ export type WorkshopContentSnapshot = Readonly<{
 }>;
 
 export type WorkshopContentRuntime = Readonly<{
-  characters: WorkshopCharacters;
+  characters: WorkshopCharacterSelection;
   replaceContent(
     entities: readonly WorkshopRuntimeEntity[],
     workshopOrigin: string,
@@ -245,10 +260,11 @@ function builtinKeysByDisplayName(
   return keys;
 }
 
-async function digest(value: string): Promise<Uint8Array> {
-  return new Uint8Array(await digestSha256(
-    utf8Encoder.encode(value),
-  ));
+function digest(value: string): Effect.Effect<Uint8Array, unknown> {
+  return Effect.tryPromise({
+    try: () => digestSha256(utf8Encoder.encode(value)),
+    catch: (cause) => cause,
+  }).pipe(Effect.map((bytes) => new Uint8Array(bytes)));
 }
 
 function stableCandidateRank(seed: number, value: string): number {
@@ -333,24 +349,27 @@ function uniqueLegacySelection(
   ];
 }
 
+/** One computation per key: later callers wait for the first one's value. */
 function cacheResult<Value>(
-  cache: Map<string, Promise<Value>>,
+  cache: Map<string, Deferred.Deferred<Value, unknown>>,
   key: string,
-  create: () => Promise<Value>,
-): Promise<Value> {
-  const existing = cache.get(key);
-  if (existing) return existing;
-  const value = create();
-  cache.set(key, value);
-  // A failed digest must not answer this seed again; the next call retries.
-  void value.catch(() => {
-    if (cache.get(key) === value) cache.delete(key);
+  create: Effect.Effect<Value, unknown>,
+): Effect.Effect<Value, unknown> {
+  return Effect.suspend(() => {
+    const existing = cache.get(key);
+    if (existing) return Deferred.await(existing);
+    const value = Deferred.makeUnsafe<Value, unknown>();
+    cache.set(key, value);
+    if (cache.size > RUNTIME_CACHE_LIMIT) {
+      const oldest = cache.keys().next().value as string | undefined;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    return create.pipe(Effect.onExit((exit) => Effect.sync(() => {
+      // A failed digest must not answer this seed again; the next call retries.
+      if (!Exit.isSuccess(exit) && cache.get(key) === value) cache.delete(key);
+      Deferred.doneUnsafe(value, exit);
+    })));
   });
-  if (cache.size > RUNTIME_CACHE_LIMIT) {
-    const oldest = cache.keys().next().value as string | undefined;
-    if (oldest !== undefined) cache.delete(oldest);
-  }
-  return value;
 }
 
 function compareEntryIdentity(
@@ -411,10 +430,10 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     signature: string;
     value: WorkshopContentSnapshot;
   }> | null = null;
-  const randomCache = new Map<string, Promise<string | null>>();
-  const legacyCache = new Map<string, Promise<ReturnType<
+  const randomCache = new Map<string, Deferred.Deferred<string | null, unknown>>();
+  const legacyCache = new Map<string, Deferred.Deferred<ReturnType<
     typeof uniqueLegacySelection
-  >>>();
+  >, unknown>>();
 
   const snapshot = (seed: RuntimeCharacterSeed): Readonly<{
     slots: readonly (readonly string[])[];
@@ -440,52 +459,54 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     };
   };
 
-  const characters: WorkshopCharacters = Object.freeze({
-    async rand(seed: RuntimeCharacterSeed): Promise<string | null> {
-      try {
-        if (!validSeed(seed)) return null;
-        const current = snapshot(seed);
-        if (!current) return null;
-        return await cacheResult(
-          randomCache,
-          `rand\u0000${current.signature}`,
-          async () => {
-            const candidates = normalizedDisplayNames(current.slots.flat());
-            if (candidates.length === 0) return null;
-            const seedBytes = await digest(
-              `daoyuan.workshop.characters.rand.v1\u0000${current.signature}`,
-            );
+  /**
+   * A selection for a valid seed of a known core, or `null`. Its only failure
+   * is a digest the platform refuses, which is `null` too. A throw in the
+   * snapshot or the ranking is a bug: it is reported, and the public answer
+   * stays `null`.
+   */
+  const select = <Value>(
+    seed: RuntimeCharacterSeed,
+    choose: (current: NonNullable<ReturnType<typeof snapshot>>) => Effect.Effect<Value | null, unknown>,
+  ): Effect.Effect<Value | null> => Effect.suspend(() => {
+    if (!validSeed(seed)) return Effect.succeed(null);
+    const current = snapshot(seed);
+    return current ? choose(current) : Effect.succeed(null);
+  }).pipe(
+    // A refused digest leaves this seed without a selection; the next call retries it.
+    Effect.orElseSucceed(() => null),
+    Effect.catchDefect((defect) => Effect.sync(() => {
+      reportDefect(defect);
+      return null;
+    })),
+  );
+
+  const characters: WorkshopCharacterSelection = Object.freeze({
+    rand: (seed: RuntimeCharacterSeed) => select(seed, (current) => cacheResult(
+      randomCache,
+      `rand\u0000${current.signature}`,
+      Effect.suspend(() => {
+        const candidates = normalizedDisplayNames(current.slots.flat());
+        if (candidates.length === 0) return Effect.succeed(null);
+        return digest(`daoyuan.workshop.characters.rand.v1\u0000${current.signature}`).pipe(
+          Effect.map((seedBytes) => {
             const index = new DataView(
               seedBytes.buffer,
               seedBytes.byteOffset,
               seedBytes.byteLength,
             ).getUint32(0, false) % candidates.length;
             return candidates[index] ?? null;
-          },
+          }),
         );
-      } catch {
-        return null;
-      }
-    },
-    async randLegacy(seed: RuntimeCharacterSeed) {
-      try {
-        if (!validSeed(seed)) return null;
-        const current = snapshot(seed);
-        if (!current) return null;
-        return await cacheResult(
-          legacyCache,
-          `legacy\u0000${current.signature}`,
-          async () => uniqueLegacySelection(
-            current.slots,
-            await digest(
-              `daoyuan.workshop.characters.rand-legacy.v1\u0000${current.signature}`,
-            ),
-          ),
-        );
-      } catch {
-        return null;
-      }
-    },
+      }),
+    )),
+    randLegacy: (seed: RuntimeCharacterSeed) => select(seed, (current) => cacheResult(
+      legacyCache,
+      `legacy\u0000${current.signature}`,
+      digest(`daoyuan.workshop.characters.rand-legacy.v1\u0000${current.signature}`).pipe(
+        Effect.map((seedBytes) => uniqueLegacySelection(current.slots, seedBytes)),
+      ),
+    )),
   });
 
   const replaceCandidates = (

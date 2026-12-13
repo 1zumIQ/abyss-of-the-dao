@@ -1,0 +1,6 @@
+{
+  "daoyuan-effect/no-try-await": {
+    "src/ed25519-keys.ts": 1,
+    "src/p256.ts": 3
+  }
+}
