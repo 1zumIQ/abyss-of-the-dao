@@ -1,12 +1,14 @@
 import 'server-only';
 
 import { tool } from 'ai';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { AGENT_ANALYSIS_ROOTS, AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { agentWorkspaceRelativePath } from '@daoyuan/agent-runtime/workspace';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
 import { scriptReviewWorkflowInputCodec, scriptReviewWorkflowRunId } from '@daoyuan/script-review/domain/attempt';
 import {
@@ -32,9 +34,6 @@ import {
   scriptReviewDerivedViewPath,
 } from '@daoyuan/script-review/workflow/sandbox';
 import type { ScriptReviewDerivedView } from '@daoyuan/script-review/workflow/stages';
-import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** Where the Agent keeps what its answer is checked against, fixed with the settings. */
 const ANSWER_CONTEXT_KEY = 'answer-context';
@@ -93,7 +92,7 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
   /** Starts the attempt's analysis Workflow under the run ID its attempt ID fixes. */
   startAnalysis(): Promise<void> {
     const attemptId = this.name;
-    return runPromise(Effect.asVoid(portStep(() => this.startAttemptWorkflow({
+    return this.runAgentEffect(Effect.asVoid(portStep(() => this.startAttemptWorkflow({
       workflowBinding: this.delivery.workflowBinding,
       agentBinding: this.delivery.agentBinding,
       workflowRunId: scriptReviewWorkflowRunId(attemptId),
@@ -103,15 +102,15 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
   }
 
   clearDerivedViews(): Promise<void> {
-    return runPromise(portStep(() => this.workspace.fs.rm(SCRIPT_REVIEW_DERIVED_VIEW_ROOT, { recursive: true, force: true })));
+    return this.runAgentEffect(portStep(() => this.workspace.fs.rm(SCRIPT_REVIEW_DERIVED_VIEW_ROOT, { recursive: true, force: true })));
   }
 
   writeDerivedView(view: ScriptReviewDerivedView, code: string): Promise<void> {
-    return runPromise(portStep(() => this.writeWorkspaceFile(scriptReviewDerivedViewPath(view), code)));
+    return this.runAgentEffect(portStep(() => this.writeWorkspaceFile(scriptReviewDerivedViewPath(view), code)));
   }
 
   readDerivedView(view: ScriptReviewDerivedView): Promise<string | null> {
-    return runPromise(portStep(() => this.readWorkspaceFile(scriptReviewDerivedViewPath(view))));
+    return this.runAgentEffect(portStep(() => this.readWorkspaceFile(scriptReviewDerivedViewPath(view))));
   }
 
   /**
@@ -123,36 +122,40 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
    * containers.
    */
   prepareReview(input: ScriptReviewAgentPreparation): Promise<boolean> {
-    return runPromise(Effect.gen({ self: this }, function* () {
-      yield* portStep(() => this.replaceMaterials(
-        SCRIPT_REVIEW_MATERIALS_ROOT,
-        SCRIPT_REVIEW_MATERIAL_ROOTS,
-        input.files,
-        (path) => `Refusing the Script Review material path ${JSON.stringify(path)}`,
-      ));
-      const manifest = yield* portStep(() => this.seedTrustedFiles(input.settings.sdkRevision));
-      yield* portStep(() => this.storeTurnSettings(input.settings));
-      // The attempt's one conversation, corrections and restart included, draws on this budget.
-      this.openConversationBudget(input.settings);
-      yield* portStep(() => this.ctx.storage.put(this.storageKey(ANSWER_CONTEXT_KEY), input.answerContext));
-      this.ctx.storage.kv.put(this.storageKey(CLASSIFIES_KEY), input.classifies);
-      // The sandbox holds a copy of the materials and of every listed derived view.
-      return yield* portStep((signal) => this.prepareSandbox(manifest, (write) => runPromise(Effect.gen({ self: this }, function* () {
-        for (const { path, content } of input.files) {
-          yield* portStep(() => write(`${SCRIPT_REVIEW_MATERIALS_ROOT}/${path}`, content));
-        }
-        for (const view of input.answerContext.derivedViews) {
-          const code = yield* portStep(() => this.readDerivedView(view));
-          if (code === null) return yield* Effect.fail(new Error(`The review workspace is missing ${scriptReviewDerivedViewPath(view)}`));
-          yield* portStep(() => write(scriptReviewDerivedViewPath(view), code));
-        }
-      }), { signal })));
-    }));
+    return this.runAgentEffect(this.prepareReviewWorkspace(input));
   }
+
+  private readonly prepareReviewWorkspace = Effect.fn('script-review.prepare-workspace')({ self: this }, function* (
+    input: ScriptReviewAgentPreparation,
+  ) {
+    yield* portStep(() => this.replaceMaterials(
+      SCRIPT_REVIEW_MATERIALS_ROOT,
+      SCRIPT_REVIEW_MATERIAL_ROOTS,
+      input.files,
+      (path) => `Refusing the Script Review material path ${JSON.stringify(path)}`,
+    ));
+    const manifest = yield* portStep(() => this.seedTrustedFiles(input.settings.sdkRevision));
+    yield* this.storeTurnSettings(input.settings);
+    // The attempt's one conversation, corrections and restart included, draws on this budget.
+    this.openConversationBudget(input.settings);
+    yield* portStep(() => this.ctx.storage.put(this.storageKey(ANSWER_CONTEXT_KEY), input.answerContext));
+    this.ctx.storage.kv.put(this.storageKey(CLASSIFIES_KEY), input.classifies);
+    // The sandbox holds a copy of the materials and of every listed derived view.
+    return yield* this.prepareSandbox(manifest, (write) => Effect.gen({ self: this }, function* () {
+      for (const { path, content } of input.files) {
+        yield* write(`${SCRIPT_REVIEW_MATERIALS_ROOT}/${path}`, content);
+      }
+      for (const view of input.answerContext.derivedViews) {
+        const code = yield* portStep(() => this.readDerivedView(view));
+        if (code === null) return yield* Effect.fail(new Error(`The review workspace is missing ${scriptReviewDerivedViewPath(view)}`));
+        yield* write(scriptReviewDerivedViewPath(view), code);
+      }
+    }));
+  });
 
   /** Releases the attempt's Agent, its workspace and its sandbox once its analysis is settled. */
   releaseReview(): Promise<void> {
-    return runPromise(portStep(() => this.releaseAttempt()));
+    return this.runAgentEffect(this.releaseAttempt());
   }
 
   /** The tools a review turn adds to the SDK's file tools. */
@@ -177,11 +180,11 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
           + `returning triage probabilities for the ${SCRIPT_REVIEW_RISK_QUESTIONS.length} risk questions. Calls are limited per attempt; a range over the request `
           + 'budget is refused without using one.',
         inputSchema: scriptReviewClassifierToolInputSchema,
-        execute: (input, { abortSignal }) => runPromise(classifyScriptReviewAgentExcerpt(input, {
+        execute: (input, { abortSignal }) => this.runAgentEffect(classifyScriptReviewAgentExcerpt(input, {
           attemptId: this.name,
           signal: abortSignal,
           classifier: this.delivery.classifier(this.env),
-          readView: (entryId, view) => runPromise(Effect.gen({ self: this }, function* () {
+          readView: (entryId, view) => this.runAgentEffect(Effect.gen({ self: this }, function* () {
             const context = yield* portStep(() => this.answerContext());
             return yield* portStep(() => this.readView(context, entryId, view));
           })),
@@ -193,7 +196,7 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
   }
 
   private answerContext(): Promise<ScriptReviewAgentAnswerContext> {
-    return runPromise(Effect.gen({ self: this }, function* () {
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
       const context = yield* portStep(() => this.ctx.storage.get<ScriptReviewAgentAnswerContext>(this.storageKey(ANSWER_CONTEXT_KEY)));
       if (context === undefined) return yield* Effect.fail(new Error('The Script Review Agent has no prepared review'));
       return context;
@@ -201,7 +204,7 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
   }
 
   private checkAnswer(answer: unknown) {
-    return runPromise(Effect.gen({ self: this }, function* () {
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
       const context = yield* portStep(() => this.answerContext());
       return yield* checkScriptReviewAgentAnswer(answer, context, (entryId, view) => this.readView(context, entryId, view));
     }));
