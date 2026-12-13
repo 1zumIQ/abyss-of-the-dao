@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { expectContained, expectContainedHorizontally, expectDisjoint, expectNoOverflow, expectNoPageOverflow } from '@daoyuan/config/testing/browser-geometry';
+import { expectContained, expectContainedHorizontally, expectDisjoint, expectNoOverflow, expectNoPageOverflow, settleAnimations } from '@daoyuan/config/testing/browser-geometry';
 import { DEFAULT_OPENING_CORE_VERSION } from '@daoyuan/content/versioning/cards';
 import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import { OPENING_LINE_MAX_LENGTH, OPENING_NAME_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
@@ -503,6 +503,8 @@ test.describe('accepted values at their limits keep the controls inside the fram
       const controls = surface === 'dock' ? page : page.getByRole(surface === 'sheet' ? 'dialog' : 'complementary');
       const start = controls.getByRole('button', { name: ccText('Start game') });
       await start.hover();
+      // Hover can finish while the sheet is still sliding into place.
+      if (surface === 'sheet') await settleAnimations(page);
       const startBox = (await start.boundingBox())!;
       await start.dblclick();
       const starting = controls.getByRole('button', { name: ccText('Starting story…') });
