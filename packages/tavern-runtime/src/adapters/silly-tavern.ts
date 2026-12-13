@@ -1175,8 +1175,8 @@ function readExecutionSwitch<Value>(
 ): Effect.Effect<Value | null> {
   if (capture === undefined) return Effect.succeed(null);
   return withDeadline(timers, hostOperation, () => capture()).pipe(
-    Effect.map((value) => schema.parse(value)),
-    thrownAsFailure,
+    Effect.flatMap((value) => Effect.try({ try: () => schema.parse(value), catch: (cause) => cause })),
+    // A refused, late or malformed answer leaves the switch unknown.
     Effect.orElseSucceed(() => null),
   );
 }
