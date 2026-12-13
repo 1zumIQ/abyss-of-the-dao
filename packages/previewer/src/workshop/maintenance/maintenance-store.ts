@@ -6,6 +6,10 @@ import type {
   WorkshopTavernMaintenanceRepairV1,
 } from '@daoyuan/domain/tavern';
 
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { WorkshopTavernBridgeActionError } from '@daoyuan/previewer/workshop/client/errors';
 import {
   shouldReportWorkshopTavernActionError,
@@ -106,6 +110,26 @@ function sameBridgeSession(left: WorkshopTavernBridgeState, right: WorkshopTaver
  * dialog so a repair in flight keeps its terminal, and it drops every handle
  * when the session changes, another mutation ends or the host accepts a cancel.
  */
+
+/**
+ * Runs a bridge command and hands its outcome to the store: `onSuccess`, or
+ * `onFailure` when the command or `onSuccess` failed, then `onSettled`.
+ */
+function runBridgeCall<A>(
+  call: () => Promise<A>,
+  onSuccess: (value: A) => void,
+  onFailure: (error: unknown) => void,
+  onSettled: () => void = () => {},
+): Promise<void> {
+  return runPromise(Effect.try({ try: call, catch: (error) => error }).pipe(
+    Effect.flatMap(awaitPort),
+    Effect.flatMap((value) => Effect.sync(() => onSuccess(value))),
+    Effect.catchDefect(Effect.fail),
+    Effect.catch((error) => Effect.sync(() => onFailure(error))),
+    Effect.ensuring(Effect.sync(onSettled)),
+  ));
+}
+
 export function createWorkshopTavernMaintenanceStore(
   bridge: WorkshopTavernBridgeClient,
   options: Readonly<{ activateBridge?: () => void }> = {},
@@ -198,56 +222,53 @@ export function createWorkshopTavernMaintenanceStore(
       bridge.subscribeCancellations(invalidateHandles);
       onBridgeState();
     },
-    async inspect(): Promise<void> {
-      if (isWorking(state.operation)) return;
+    inspect(): Promise<void> {
+      if (isWorking(state.operation)) return Promise.resolve();
       const current = ++generation;
       publish({ operation: Object.freeze({ status: 'inspecting' }), failure: null, completed: null });
-      try {
-        const inspection = await bridge.inspectInstallations();
+      return runBridgeCall(() => bridge.inspectInstallations(), (inspection) => {
         if (current !== generation) return;
         publish({ inspection, operation: IDLE });
-      } catch (error) {
+      }, (error) => {
         if (current !== generation) return;
         fail('inspect', error);
-      }
+      });
     },
-    async prepare(intent, repairs): Promise<void> {
+    prepare(intent, repairs): Promise<void> {
       const inspection = state.inspection;
-      if (inspection === null || isWorking(state.operation)) return;
+      if (inspection === null || isWorking(state.operation)) return Promise.resolve();
       const current = ++generation;
       publish({ operation: Object.freeze({ status: 'preparing', intent }), failure: null, completed: null });
-      try {
-        const prepared = await bridge.prepareMaintenance(inspection.inspectionId, repairs);
+      return runBridgeCall(() => bridge.prepareMaintenance(inspection.inspectionId, repairs), (prepared) => {
         if (current !== generation) return;
         publish({ operation: Object.freeze({ status: 'prepared', intent, prepared }) });
-      } catch (error) {
+      }, (error) => {
         if (current !== generation) return;
         fail('prepare-maintenance', error);
-      }
+      });
     },
-    async apply(): Promise<void> {
+    apply(): Promise<void> {
       const operation = state.operation;
-      if (operation.status !== 'prepared') return;
+      if (operation.status !== 'prepared') return Promise.resolve();
       const { intent, prepared } = operation;
       const session = state.bridge;
       const current = ++generation;
       publish({ operation: Object.freeze({ status: 'applying', intent, prepared, phase: null }) });
-      try {
-        const result = await bridge.applyMaintenance(prepared.previewId, prepared.planHash, ({ state: phase }) => {
-          if (current !== generation) return;
-          publish({ operation: Object.freeze({ status: 'applying', intent, prepared, phase }) });
-        });
+      return runBridgeCall(() => bridge.applyMaintenance(prepared.previewId, prepared.planHash, ({ state: phase }) => {
+        if (current !== generation) return;
+        publish({ operation: Object.freeze({ status: 'applying', intent, prepared, phase }) });
+      }), (result) => {
         if (current !== generation) return;
         publish({ inspection: result.inspection, operation: IDLE, completed: intent });
-      } catch (error) {
+      }, (error) => {
         if (current !== generation) return;
         // A failed or unknown repair discarded every handle with it.
         publish({ inspection: null });
         fail('apply-maintenance', error);
-      } finally {
+      }, () => {
         // A session change deferred while the apply ran takes effect now.
         if (!sameBridgeSession(session, bridge.getSnapshot())) reset(bridge.getSnapshot());
-      }
+      });
     },
     discardPrepared(): void {
       if (state.operation.status !== 'prepared') return;

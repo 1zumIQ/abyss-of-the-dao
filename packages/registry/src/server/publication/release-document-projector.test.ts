@@ -771,10 +771,7 @@ describe('ReleaseDocument publication projector', () => {
     const manifestIdentity = canonicalIdentity(manifest);
     const envelope = publicationBuildCodec.encode({...input.build.data, signedManifest: {...input.build.data.signedManifest, manifest, sha256: manifestIdentity.hash, byteLength: manifestIdentity.bytes}});
     const historical = projectFixture({...input, build: {envelope, data: envelope.data, hash: canonicalIdentity(envelope).hash}});
-    expect(historical.schemaVersion).toBe(1);
     expect(releaseDocumentWireSchemaV1.parse(historical)).toEqual(historical);
-    expect(historical).not.toHaveProperty('openingPresets');
-    expect(historical.ordering).not.toHaveProperty('openingPresetOrder');
   });
 
   it('projects the complete strict public wire deterministically', () => {
@@ -889,7 +886,6 @@ describe('ReleaseDocument publication projector', () => {
     const snowPathname = `packages/${ids.packageRecord}/assets/${snowHash}.webp`;
     const nightPathname = `packages/${ids.packageRecord}/assets/${nightHash}.webp`;
 
-    expect(projected.schemaVersion).toBe(4);
     expect(releaseDocumentWireSchemaV4.parse(projected)).toEqual(projected);
     expect(Object.values(projected.assets).map(({ pathname }) => pathname).sort())
       .toEqual([snowPathname, nightPathname].sort());

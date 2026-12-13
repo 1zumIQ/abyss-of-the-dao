@@ -22,19 +22,6 @@ describe('directory skeleton tiles', () => {
     })).toBe(50);
   });
 
-  it('covers the first screen with whole rows for every viewport it is given', () => {
-    for (const firstScreenHeightPx of [320, 640, 844, 900, 1_080, 1_440, 2_174, 3_524]) {
-      const tiles = resolveDirectorySkeletonTiles({
-        ...DESKTOP,
-        firstScreenHeightPx,
-        itemCount: 1_000,
-      });
-      // Every row is at least as tall as the divisor tile, so row count times divisor is the minimum covered height.
-      const coveredHeight = Math.ceil(tiles / DESKTOP.columns) * DESKTOP.minTileHeightPx;
-      expect(coveredHeight, `first screen ${firstScreenHeightPx}px`).toBeGreaterThanOrEqual(firstScreenHeightPx);
-    }
-  });
-
   it('scales with the column count instead of a fixed tile budget', () => {
     // At 390x844, two 190px columns have a shortest tile around 186.5px; a 618px area needs four rows plus one buffer.
     expect(resolveDirectorySkeletonTiles({

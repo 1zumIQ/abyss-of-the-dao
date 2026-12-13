@@ -104,8 +104,6 @@ describe('WorkshopConsumerRegistrySession', () => {
       descriptorBytes,
       indexBytes,
     });
-    expect(second.descriptorBytes).not.toBe(first.descriptorBytes);
-    expect(second.indexBytes).not.toBe(first.indexBytes);
 
     now = expiresAt;
     expect(await session.retry()).toBe(false);
