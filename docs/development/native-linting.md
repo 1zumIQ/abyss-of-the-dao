@@ -257,6 +257,10 @@ Effect-free.
 `tooling/cli` follows in one step: its credential store, operator client,
 target files, commands and Sentry release helpers run on Effect behind the
 Promise functions the ops CLI and the Apps' build tooling call.
+`packages/workshop-client` follows in one step: its data reads, mutations,
+projection refreshes and auth checks run on Effect, while the functions and
+hooks the Workshop App and Editor call keep their Promise signatures for SWR
+and React handlers.
 
 ### Baselines
 

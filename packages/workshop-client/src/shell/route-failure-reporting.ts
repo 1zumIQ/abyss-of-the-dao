@@ -1,7 +1,11 @@
 'use client';
 
 import type { RouteFailureReporting } from '@daoyuan/ui/route-error';
+import * as Effect from 'effect/Effect';
 import { useMemo } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
 import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
@@ -25,13 +29,16 @@ export function useWorkshopRouteFailureReporting(
     const loadReporter = () => import('@daoyuan/workshop-observability/browser-reporter');
     return {
       initialDiagnostics: formatWorkshopFailureDetails({ operation }),
-      report: (error) => loadReporter()
-        .then(({ reportWorkshopClientFailure }) => reportWorkshopClientFailure(error, context))
-        .catch(() => reportCaughtWorkshopBrowserFailure(error, context))
-        .then((failureId) => formatWorkshopFailureDetails({ failureId, operation, occurredAt: Date.now(), error })),
+      report: (error) => runPromise(portStep(loadReporter).pipe(
+        Effect.flatMap(({ reportWorkshopClientFailure }) => portStep(() => reportWorkshopClientFailure(error, context))),
+        // The reporter that could not load or report is replaced by the caught-failure report, which still names a reference.
+        Effect.catch(() => portStep(() => reportCaughtWorkshopBrowserFailure(error, context))),
+        Effect.map((failureId) => formatWorkshopFailureDetails({ failureId, operation, occurredAt: Date.now(), error })),
+      )),
       ...(reportingAvailable ? {
-        upload: (error: Error) => loadReporter()
-          .then(({ sendWorkshopClientFailure }) => sendWorkshopClientFailure(error, context)),
+        upload: (error: Error) => runPromise(portStep(loadReporter).pipe(
+          Effect.flatMap(({ sendWorkshopClientFailure }) => portStep(() => sendWorkshopClientFailure(error, context))),
+        )),
       } : {}),
     };
   }, [operation, reportingAvailable, subsystem]);
