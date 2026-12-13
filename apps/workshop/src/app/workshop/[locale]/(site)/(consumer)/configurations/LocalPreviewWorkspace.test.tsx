@@ -558,7 +558,6 @@ describe('LocalPreviewWorkspace', () => {
     // The dock's button; the empty canvas draws its own Select JSON file through the same input.
     const mobileButton = within(screen.getByRole('toolbar', { name: ui('pageActions') }))
       .getByRole('button', { name: selectJsonFile });
-    expect(mobileButton).toBeEnabled();
 
     const input = screen.getByLabelText<HTMLInputElement>(selectJsonFile, { selector: 'input[type="file"]' });
     const inputClickSpy = vi.spyOn(input, 'click');

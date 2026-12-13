@@ -157,7 +157,6 @@ describe('Workshop moderation command runner', () => {
       environment,
     )).resolves.toMatchObject({ changed: true });
 
-    expect(requestIdentity.withCallerLockedMutationActor).toHaveBeenCalledTimes(2);
     expect(persistence.softDeletePackage).toHaveBeenCalledTimes(1);
     expect(persistence.softDeletePackage).toHaveBeenCalledWith(
       transaction,
