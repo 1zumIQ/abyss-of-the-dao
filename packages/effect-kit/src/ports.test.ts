@@ -1,4 +1,6 @@
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import { describe, expect, it } from 'vitest';
 
@@ -111,18 +113,99 @@ describe('lent resources', () => {
     expect(outcomes).toEqual(['begin serializable', 'rollback']);
   });
 
-  it('interrupts the lent operation with the step', async () => {
-    let finalized = false;
+  it('interrupts the operation and waits for the lender to roll back', async () => {
+    const events: string[] = [];
+    const rollback = gate();
+    const transactions: TransactionalDatabase<'transaction', never> = {
+      transaction: async (body) => {
+        events.push('begin');
+        try {
+          return await body('transaction');
+        } catch (error) {
+          await rollback.opened;
+          events.push('rollback');
+          throw error;
+        }
+      },
+    };
+    const fiber = fork(inTransaction(transactions, () => Effect.never.pipe(
+      Effect.ensuring(Effect.sync(() => events.push('body interrupted'))),
+    )));
+    await settleTasks();
+
+    const interrupted = runPromise(Fiber.interrupt(fiber)).then(() => events.push('interrupt returned'));
+    await settleTasks();
+    expect(events).toEqual(['begin', 'body interrupted']);
+
+    rollback.open();
+    await interrupted;
+    expect(events).toEqual(['begin', 'body interrupted', 'rollback', 'interrupt returned']);
+  });
+
+  it('runs nothing in a callback the lender starts after interruption', async () => {
+    const events: string[] = [];
+    const begin = gate();
+    const transactions: TransactionalDatabase<'transaction', never> = {
+      transaction: async (body) => {
+        await begin.opened;
+        events.push('begin');
+        try {
+          const result = await body('transaction');
+          events.push('commit');
+          return result;
+        } catch (error) {
+          events.push('rollback');
+          throw error;
+        }
+      },
+    };
+    const fiber = fork(inTransaction(transactions, () => Effect.sync(() => events.push('body'))));
+    await settleTasks();
+
+    const interrupted = runPromise(Fiber.interrupt(fiber)).then(() => events.push('interrupt returned'));
+    await settleTasks();
+    begin.open();
+    await interrupted;
+
+    expect(events).toEqual(['begin', 'rollback', 'interrupt returned']);
+  });
+
+  it('keeps a failed cleanup as a defect of the interruption', async () => {
+    const cleanupFailure = new PortClosed('rollback failed');
     const fiber = fork(withLent(
-      (use) => use('connection'),
-      () => Effect.never.pipe(Effect.ensuring(Effect.sync(() => {
-        finalized = true;
-      }))),
+      async (use) => {
+        try {
+          return await use('connection');
+        } catch {
+          throw cleanupFailure;
+        }
+      },
+      () => Effect.never,
     ));
-    await new Promise((resolve) => setImmediate(resolve));
+    await settleTasks();
 
     await runPromise(Fiber.interrupt(fiber));
+    const exit = await runPromise(Fiber.await(fiber));
 
-    expect(finalized).toBe(true);
+    expect(Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)).toBe(true);
+    expect(Exit.isFailure(exit) && exit.cause.reasons.some((reason) => (
+      Cause.isDieReason(reason) && reason.defect === cleanupFailure
+    ))).toBe(true);
   });
 });
+
+/** A Promise the test opens by hand, standing in for a database round trip. */
+function gate(): Readonly<{ opened: Promise<void>; open: () => void }> {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+}
+
+/** Lets every pending Promise callback and Effect step run. */
+async function settleTasks(): Promise<void> {
+  for (let turn = 0; turn < 5; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
