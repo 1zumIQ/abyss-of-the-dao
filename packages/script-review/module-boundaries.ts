@@ -45,8 +45,9 @@ export default {
     // attempt persistence and report store.
     'script-review.agent': [
       'agent-runtime.attempt-agent',
+      // The gateway classifier's budget runs on an injected Effect runner's clock;
+      // the Agent's RPC methods run their Effects through the shared ports.
       'effect-kit.ports',
-      // The gateway classifier's budget runs on an injected Effect runner's clock.
       'effect-kit.run',
       'agent-runtime.model-access',
       'agent-runtime.prompt-deadline',
@@ -70,7 +71,9 @@ export default {
       'database.workshop.schema',
       'domain.entry-content.facts',
       'domain.submission',
-      // Report deletes run under an Effect deadline on an injected runner's clock.
+      // Persistence and report storage run as Effects over Promise ports; report
+      // deletes run under an Effect deadline on an injected runner's clock.
+      'effect-kit.ports',
       'effect-kit.run',
       'script-review.domain',
       // Analysis views and retries are gated by the actor's Script Review capability.
@@ -83,8 +86,11 @@ export default {
     'script-review.ui': [
       // The report names the Agent model by the shared model identity.
       'agent-runtime.settings',
-      // The analysis view polls in a scoped Effect on the injected runner's clock.
+      // The analysis view polls in a scoped Effect on the injected runner's clock;
+      // handlers and the data client run their Effects through the shared ports.
+      'effect-kit.ports',
       'effect-kit.react',
+      'effect-kit.run',
       'i18n.core',
       'i18n.react',
       'release-presentation.ui',
@@ -114,6 +120,9 @@ export default {
       // The Agent stage reads which upstream models answered from the shared usage record.
       'agent-runtime.usage',
       'agent-runtime.workspace',
+      // Stages and the analysis core run as Effects over Promise ports and durable steps.
+      'effect-kit.ports',
+      'effect-kit.run',
       // Each stage step opens a Cloudflare span correlated by the attempt's identities.
       'monitoring.tracing',
       // The Tavern Helper module text that scans examine, as publishing validation reads it.

@@ -76,10 +76,12 @@ export function createScriptReviewGatewayClassifier(binding: Readonly<{
 }> = {}): ScriptReviewClassifier {
   const runner = options.runner ?? liveRunner;
   return Object.freeze({
-    async decide(call) {
-      if (binding.ai === undefined || !binding.gateway) return { kind: 'unavailable' };
+    decide(call) {
+      const answer: ReturnType<typeof callGateway> = binding.ai === undefined || !binding.gateway
+        ? Effect.succeed({ kind: 'unavailable' })
+        : callGateway(binding.ai, binding.gateway, call);
       // The caller's abort interrupts the call, which rejects with the caller's reason.
-      return runPromise(callGateway(binding.ai, binding.gateway, call), {
+      return runPromise(answer, {
         runner,
         ...(call.signal === undefined ? {} : { signal: call.signal }),
       });
