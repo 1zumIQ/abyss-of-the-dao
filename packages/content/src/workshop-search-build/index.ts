@@ -1,3 +1,6 @@
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   buildSearchShards,
@@ -86,19 +89,19 @@ function searchDocument(entry: WorkshopSearchEntry): CatalogSearchDocument {
   });
 }
 
-export async function buildWorkshopSearch(
+export function buildWorkshopSearch(
   entries: readonly WorkshopSearchEntry[],
   previous: Readonly<Record<string, CatalogSearchScopeDescriptor>>,
   writeArtifacts: (artifacts: readonly WorkshopSearchArtifact[]) => Promise<void>,
 ): Promise<WorkshopSearch> {
-  const groups = [];
-  const failures: string[] = [];
-  for (const scope of WIKI_ENTRY_SEARCH_SCOPES) {
-    const documents = canonicalizeCatalogSearchDocuments(entries
-      .filter((entry) => entry.kind === CATALOG_SEARCH_SCOPE_ENTRY_KIND[scope])
-      .map(searchDocument));
-    try {
-      const leaves = await runPromise(buildSearchShards({
+  return runPromise(Effect.gen(function* () {
+    const groups = [];
+    const failures: string[] = [];
+    for (const scope of WIKI_ENTRY_SEARCH_SCOPES) {
+      const documents = canonicalizeCatalogSearchDocuments(entries
+        .filter((entry) => entry.kind === CATALOG_SEARCH_SCOPE_ENTRY_KIND[scope])
+        .map(searchDocument));
+      const built = yield* Effect.result(buildSearchShards({
         sourceVersion: WORKSHOP_SEARCH_SOURCE,
         scope,
         documents,
@@ -110,32 +113,36 @@ export async function buildWorkshopSearch(
         writeShard: (name, payloads) => writeArtifacts(artifactKinds.map((kind) => ({
           ...artifactReference(name, kind, payloads[kind].sha256), bytes: payloads[kind].bytes,
         }))),
-      }));
-      groups.push({ scope, leaves });
-    } catch (error) {
-      if (!(error instanceof SearchArtifactBudgetError)) throw error;
+      }).pipe(Effect.catchDefect(Effect.fail)));
+      if (Result.isSuccess(built)) {
+        groups.push({ scope, leaves: built.success });
+        continue;
+      }
+      const error = built.failure;
+      if (!(error instanceof SearchArtifactBudgetError)) return yield* Effect.fail(error);
       failures.push(`${scope}: ${error.message}`);
     }
-  }
 
-  for (;;) {
-    const leaves = groups.flatMap((group) => group.leaves);
-    try {
-      const { manifestPayload, searchRevision } = await runPromise(buildSearchManifest({
+    for (;;) {
+      const leaves = groups.flatMap((group) => group.leaves);
+      const built = yield* Effect.result(buildSearchManifest({
         sourceVersion: WORKSHOP_SEARCH_SOURCE,
         generatedAt: WORKSHOP_SEARCH_GENERATED_AT,
         scopes: Object.fromEntries(leaves.map(({ name, descriptor }) => [name, descriptor])),
         policy: workshopSearchArtifactPolicy,
-      }));
-      const artifacts = leaves.flatMap(({ name, descriptor }) => artifactKinds.map((kind) =>
-        artifactReference(name, kind, descriptor.artifacts[kind].sha256)));
-      return { manifest: manifestPayload.bytes, searchRevision, artifacts, failures };
-    } catch (error) {
-      if (!(error instanceof SearchArtifactBudgetError)) throw error;
+      }).pipe(Effect.catchDefect(Effect.fail)));
+      if (Result.isSuccess(built)) {
+        const { manifestPayload, searchRevision } = built.success;
+        const artifacts = leaves.flatMap(({ name, descriptor }) => artifactKinds.map((kind) =>
+          artifactReference(name, kind, descriptor.artifacts[kind].sha256)));
+        return { manifest: manifestPayload.bytes, searchRevision, artifacts, failures };
+      }
+      const error = built.failure;
+      if (!(error instanceof SearchArtifactBudgetError)) return yield* Effect.fail(error);
       // A manifest can also exceed its own budget. Keep the smaller kind available.
       const omitted = groups.sort((a, b) => b.leaves.length - a.leaves.length).shift();
-      if (!omitted) throw error;
+      if (!omitted) return yield* Effect.fail(error);
       failures.push(`${omitted.scope}: ${error.message}`);
     }
-  }
+  }));
 }
