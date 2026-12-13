@@ -838,6 +838,19 @@ describe('rejected submission authoring revision persistence', () => {
     await expect(readCreationState()).resolves.toEqual(before);
   });
 
+  it('refuses recovery when other allocations already fill the current allowance', async () => {
+    // A previously admitted submission can survive a reduction in the quota.
+    const submission = encodeEnvelope(createSubmissionEnvelope('mod'));
+    await seedRejectedSubmission({
+      unpublishedContentBytes: WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES + submission.payloadBytes,
+    });
+    const before = await readCreationState();
+    await expect(createRevision()).resolves.toEqual({
+      ok: false, code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
+    });
+    expect(await readCreationState()).toEqual(before);
+  });
+
   it('transfers the same rejected work while content and image quota are fully occupied', async () => {
     await seedRejectedSubmission({
       unpublishedContentBytes: WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,

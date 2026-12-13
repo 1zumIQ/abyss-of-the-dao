@@ -16,7 +16,6 @@ import {
 } from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
 import {
-  PUBLICATION_MAX_OBJECTS,
   blobCleanupBatchIdSchema,
   blobCleanupItemIdSchema,
   publicationEnvironmentSchema,
@@ -123,7 +122,8 @@ const blobCleanupItemIdentityShapeV1 = {
   cleanupBatchId: blobCleanupBatchIdSchema,
   sourceReleasePublicationId: releasePublicationIdSchema,
   sourceObjectId: publicationObjectIdSchema,
-  ordinal: z.number().int().nonnegative().max(PUBLICATION_MAX_OBJECTS).safe(),
+  // A source-local sort key survives changes to new publication limits.
+  ordinal: z.number().int().nonnegative().safe(),
   buildPlanHash: sha256Schema.nullable(),
   objectInventoryHash: sha256Schema.nullable(),
   environment: publicationEnvironmentSchema,
