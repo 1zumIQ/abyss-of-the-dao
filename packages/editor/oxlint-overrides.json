@@ -1,0 +1,29 @@
+{
+  "$schema": "../../tooling/verification/node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": [
+        "src/authoring/ui/state/draft-editor-provider.tsx"
+      ],
+      "rules": {
+        "daoyuan-effect/no-raw-timers": "off"
+      }
+    },
+    {
+      "files": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": [
+        "**/*.test.{ts,tsx}",
+        "**/__fixtures__/**",
+        "src/**/testing/**"
+      ],
+      "rules": {
+        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
+        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
+        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
+        "daoyuan-effect/no-async-outside-effect": "error"
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, delimiter, join } from 'node:path';
+import { basename, delimiter, join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 
@@ -65,6 +65,21 @@ describe('compiler, native and residual lint ownership', () => {
         rmSync(git, { recursive: true, force: true });
       }
     }, 'apps/wiki/src');
+  }, lintChildTimeout);
+
+  it('applies a workspace’s own overrides through its lint command', () => {
+    // Tavern runtime's oxlint-overrides.json holds its finished Effect migration; the root file does not.
+    const workspace = join(root, 'packages/tavern-runtime');
+    withFixtures({ 'read.ts': 'export async function read(): Promise<number> { return 1; }\n' }, (directory) => {
+      const shared = nativeLint(directory);
+      expect(shared.status, shared.stdout + shared.stderr).toBe(0);
+      const result = spawnSync(process.execPath, [runner, relative(workspace, directory), '--max-warnings=0'], {
+        cwd: workspace,
+        encoding: 'utf8',
+      });
+      expect(result.status, result.stdout + result.stderr).toBe(1);
+      expect(result.stdout + result.stderr).toContain('no-async-outside-effect');
+    }, 'packages/tavern-runtime/src');
   }, lintChildTimeout);
 
   it('propagates errors from either lint engine and checks gitignored inputs', () => {

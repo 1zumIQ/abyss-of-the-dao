@@ -27,14 +27,16 @@ export type WorkspaceKnipConfig = WorkspaceProjectConfig;
  * registry, the frozen-fixture registrations, App declarations (which the CLI
  * kernel loads; see its `kernel/declarations.ts`), the lint ratchet baseline
  * (which the ratchet rules and `pnpm lint:baseline` read; see
- * `lint-baseline/baseline.mjs`) and the Knip declaration itself. Each is an
- * entry of every workspace that has it.
+ * `lint-baseline/baseline.mjs`), the workspace's own Oxlint overrides (which
+ * `lint-config/oxlint.mjs` composes) and the Knip declaration itself. Each is
+ * an entry of every workspace that has it.
  */
 const registrationFiles = [
   'module-boundaries.ts',
   'frozen-fixtures.ts',
   'daoyuan.config.ts',
   'lint-baseline.json',
+  'oxlint-overrides.json',
   workspaceKnipFile,
 ];
 
