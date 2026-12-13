@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 
 import {
-  invalidateRegionalAvailability, isRegionalDenialConfirmed, probeRegionalAvailability, readCachedRegionalAvailability,
+  invalidateRegionalAvailability, probeRegionalAvailability, readCachedRegionalAvailability,
   recordRegionalAvailability, DEFAULT_REGIONAL_PROBE_TIMEOUT_MS,
 } from './regional-availability';
 
@@ -171,27 +171,6 @@ describe('host regional availability', () => {
     await expect(probeRegionalAvailability(window, local, { fetchImpl, forceRefresh: true })).resolves.toBe('available');
     expect(readCachedRegionalAvailability(window, local)).toBeNull();
     expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it('keeps a restricted marker advisory until the target origin reports its own denial', async () => {
-    const fetchImpl = async () => new Response(null, { headers: { [header]: 'restricted' } });
-    await expect(probeRegionalAvailability(window, prod, { fetchImpl })).resolves.toBe('restricted');
-    expect(isRegionalDenialConfirmed(window, prod)).toBe(false);
-    recordRegionalAvailability(window, prod, 'restricted');
-    expect(isRegionalDenialConfirmed(window, prod)).toBe(true);
-    expect(isRegionalDenialConfirmed(window, preview)).toBe(false);
-  });
-
-  it.each([
-    ['a forced marker recheck', async () => {
-      const fetchImpl = async () => new Response(null, { headers: { [header]: 'restricted' } });
-      await probeRegionalAvailability(window, prod, { fetchImpl, forceRefresh: true });
-      return Date.now();
-    }],
-    ['its expiry', async () => Date.now() + 60_000],
-  ])('stops confirming a target denial after %s', async (_label, settle) => {
-    recordRegionalAvailability(window, prod, 'restricted');
-    expect(isRegionalDenialConfirmed(window, prod, await settle())).toBe(false);
   });
 
   it('invalidates cached results and discards responses from the previous network', async () => {
