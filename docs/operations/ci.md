@@ -31,7 +31,26 @@ dispatches Check with these exact SHAs. The dispatcher runs only trusted
 workflow code and never checks out PR code. Check constructs a deterministic
 local merge without writing refs or changing the PR branch. Each selected
 runner rebuilds that same candidate and refuses a different revision or a
-moved base. All selected Fast and Full jobs must pass.
+moved base. The requested base must also match the dispatch SHA before
+checkout. The candidate uses the read-only Turbo environment and restores
+pnpm and Cargo caches without saving them to the default branch. All
+selected Fast and Full jobs must pass.
+
+When editing Check, validate its Actions expressions and the complete
+parsed run name. A plain YAML scalar can silently lose everything after
+a space followed by `#`. From the repository root with actionlint and
+PyYAML installed, run
+
+```bash
+actionlint .github/workflows/check{,-current-pr}.yml
+python3 - <<'PYTHON'
+import yaml
+
+with open(".github/workflows/check.yml") as workflow:
+    name = yaml.safe_load(workflow)["run-name"]
+assert name == "${{ inputs.candidate_pr && format('Check PR #{0} on current dev-cf', inputs.candidate_pr) || 'Check' }}", name
+PYTHON
+```
 
 Use the dispatched run's **Current PR candidate** log (PR, base, head,
 revision and tree), not its Actions event SHA, which points to the dispatch
