@@ -16,6 +16,8 @@ export default {
   ],
   allowedEdges: {
     'publishing.markdown': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'content.character.domain',
       'content.character.routes',
       'content.lore.domain',
@@ -28,7 +30,7 @@ export default {
       'content.workshop-identity',
     ],
     'publishing.paths': ['content.lore.domain', 'content.lore.routes', 'content.versioning', 'content.wiki-dataset'],
-    'publishing.agent-knowledge-client': ['publishing.agent-knowledge-contracts', 'publishing.agent-knowledge-paths'],
+    'publishing.agent-knowledge-client': ['effect-kit.ports', 'effect-kit.run', 'publishing.agent-knowledge-contracts', 'publishing.agent-knowledge-paths'],
     'publishing.agent-knowledge-contracts': [
       'publishing.agent-knowledge-paths',
       'content.character.domain',
@@ -38,9 +40,11 @@ export default {
       'schema.versioned-envelope',
     ],
     'publishing.agent-knowledge-paths': ['content.character.routes', 'content.lore.domain', 'content.lore.routes', 'content.versioning'],
-    'publishing.agent-knowledge-ui': ['webmcp.registration', 'publishing.agent-knowledge-ui-tools'],
+    'publishing.agent-knowledge-ui': ['effect-kit.ports', 'effect-kit.run', 'webmcp.registration', 'publishing.agent-knowledge-ui-tools'],
     'publishing.agent-knowledge-ui-tools': ['webmcp.registration', 'publishing.agent-knowledge-client', 'publishing.agent-knowledge-contracts'],
     'publishing.agent-knowledge-server': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'data.search',
       'content.lore.domain',
       'publishing.agent-knowledge-contracts',

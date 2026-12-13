@@ -46,6 +46,20 @@ const RULE_LISTS_BY_RULESET_VERSION: Readonly<Record<string, readonly string[]>>
     'archive.payload-limits@1:error',
     'resources.unused-assets@1:warning',
   ],
+  '2026-12-13.v1': [
+    'submission.schema@3:error',
+    'character.name@1:error',
+    'character.authoring@1:error',
+    'character.injection-dependency@2:error',
+    'tavern.installability@1:error',
+    'script.code@1:warning',
+    'package.identity-semver@1:error',
+    'relations.graph@3:error',
+    'resources.references@2:error',
+    'archive.submission-closure@3:error',
+    'archive.payload-limits@1:error',
+    'resources.unused-assets@1:warning',
+  ],
 };
 
 describe('active Workshop submission ruleset', () => {

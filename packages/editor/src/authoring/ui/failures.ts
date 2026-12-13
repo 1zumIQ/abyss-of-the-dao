@@ -7,6 +7,7 @@ import {
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
 } from '@daoyuan/domain/assets';
 
+import { WORKSHOP_ENTRY_SOURCE_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import {
   withWorkshopFailureUpload,
@@ -257,7 +258,9 @@ export function presentWorkshopAuthoringFailure(
     case 'ENTRY_CONTENT_INVALID':
       return translate(messages, locale, 'failure.entryContentInvalid');
     case 'ENTRY_CONTENT_SIZE_EXCEEDED':
-      return translate(messages, locale, 'failure.entryContentSizeExceeded');
+      return translate(messages, locale, 'failure.entryContentSizeExceeded', {
+        value1: WORKSHOP_ENTRY_SOURCE_MAX_BYTES / (1024 * 1024),
+      });
     case 'ENTRY_CONTENT_KIND_MISMATCH':
       return translate(messages, locale, 'failure.entryContentKindMismatch');
     case 'PRIVATE_RESOURCE_BUSY':

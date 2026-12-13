@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import {
   calculateJwkThumbprint,
@@ -25,6 +26,7 @@ import {
   authenticateDpopConsumerRequest,
   verifyDpopGrantExchangeProof,
 } from './verifier';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const NOW = new Date('2026-07-24T08:00:00.000Z');
 const SUBJECT = 'a'.repeat(64);
@@ -124,7 +126,7 @@ describe('shared DPoP proof verifier', () => {
       clock: CLOCK,
     } as const;
 
-    await expect(authenticateDpopConsumerRequest(request, verifierInput))
+    await expect(runPromise(authenticateDpopConsumerRequest(request, verifierInput)))
       .resolves.toMatchObject({
         kind: 'authenticated',
         subject: SUBJECT,
@@ -136,7 +138,7 @@ describe('shared DPoP proof verifier', () => {
       proofId: 'p'.repeat(22),
       ttlSeconds: 71,
     }]);
-    await expect(authenticateDpopConsumerRequest(request, verifierInput))
+    await expect(runPromise(authenticateDpopConsumerRequest(request, verifierInput)))
       .resolves.toEqual({ kind: 'unauthorized' });
   });
 
@@ -159,13 +161,13 @@ describe('shared DPoP proof verifier', () => {
       },
     );
 
-    await expect(authenticateDpopConsumerRequest(request, {
+    await expect(runPromise(authenticateDpopConsumerRequest(request, {
       policy: WIKI_APPLAUSE_CONSUMER_POLICY,
       tokenConfig: CONFIG,
       publicOrigin: PUBLIC_ORIGIN,
       replay: new MemoryReplayPort(),
       clock: CLOCK,
-    })).resolves.toEqual({ kind: 'unauthorized' });
+    }))).resolves.toEqual({ kind: 'unauthorized' });
   });
 
   it('verifies an ath-free exchange proof and rejects resource proof shape', async () => {
@@ -179,7 +181,7 @@ describe('shared DPoP proof verifier', () => {
       htu: `${PUBLIC_ORIGIN}/api/auth/dpop/token`,
       accessToken: undefined,
     });
-    await expect(verifyDpopGrantExchangeProof({
+    await expect(runPromise(verifyDpopGrantExchangeProof({
       proof,
       requestUrl,
       expectedJkt: fixture.jkt,
@@ -187,7 +189,7 @@ describe('shared DPoP proof verifier', () => {
       policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       replay,
       clock: CLOCK,
-    })).resolves.toMatchObject({ kind: 'verified', jkt: fixture.jkt });
+    }))).resolves.toMatchObject({ kind: 'verified', jkt: fixture.jkt });
 
     const resourceProof = await createProof({
       ...fixture,
@@ -196,7 +198,7 @@ describe('shared DPoP proof verifier', () => {
       htu: `${PUBLIC_ORIGIN}/api/auth/dpop/token`,
       accessToken: fixture.accessToken,
     });
-    await expect(verifyDpopGrantExchangeProof({
+    await expect(runPromise(verifyDpopGrantExchangeProof({
       proof: resourceProof,
       requestUrl,
       expectedJkt: fixture.jkt,
@@ -204,7 +206,7 @@ describe('shared DPoP proof verifier', () => {
       policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       replay: new MemoryReplayPort(),
       clock: CLOCK,
-    })).resolves.toEqual({ kind: 'invalid' });
+    }))).resolves.toEqual({ kind: 'invalid' });
   });
 
   describe('Ed25519 proofs', () => {
@@ -222,7 +224,7 @@ describe('shared DPoP proof verifier', () => {
       const { x } = publicKey.export({ format: 'jwk' });
       return { privateKey, jwk: { kty: 'OKP', crv: 'Ed25519', x: x! } };
     }
-    const exchange = (proof: string, expectedJkt: string, replay = new MemoryReplayPort()) => verifyDpopGrantExchangeProof({
+    const exchange = (proof: string, expectedJkt: string, replay = new MemoryReplayPort()) => runPromise(verifyDpopGrantExchangeProof({
       proof,
       requestUrl: 'https://wiki.internal/api/auth/dpop/token',
       expectedJkt,
@@ -230,7 +232,7 @@ describe('shared DPoP proof verifier', () => {
       policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       replay,
       clock: CLOCK,
-    });
+    }));
 
     it('verifies the fully specified identifier and claims replay once', async () => {
       const { privateKey, jwk } = okpKey();
@@ -262,7 +264,7 @@ describe('shared DPoP proof verifier', () => {
         ath: createHash('sha256').update(accessToken, 'ascii').digest('base64url'),
       })}`;
       const proof = `${input}.${sign(null, Buffer.from(input), privateKey).toString('base64url')}`;
-      await expect(authenticateDpopConsumerRequest(new Request(`https://workshop.internal${ARTIFACT_PATH}`, {
+      await expect(runPromise(authenticateDpopConsumerRequest(new Request(`https://workshop.internal${ARTIFACT_PATH}`, {
         headers: { Authorization: `DPoP ${accessToken}`, DPoP: proof },
       }), {
         policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
@@ -270,7 +272,7 @@ describe('shared DPoP proof verifier', () => {
         publicOrigin: PUBLIC_ORIGIN,
         replay: new MemoryReplayPort(),
         clock: CLOCK,
-      })).resolves.toMatchObject({ kind: 'authenticated', subject: SUBJECT });
+      }))).resolves.toMatchObject({ kind: 'authenticated', subject: SUBJECT });
     });
 
     it('rejects a valid signature from a key other than the bound one', async () => {
@@ -313,11 +315,11 @@ describe('shared DPoP proof verifier', () => {
       const { privateKey, jwk } = okpKey();
       vi.resetModules();
       vi.doMock('@daoyuan/crypto/ed25519-keys', () => ({
-        isStrictEd25519PublicKey: () => Promise.reject(new Error('chunk unavailable')),
+        isStrictEd25519PublicKey: () => Effect.fail(new Error('chunk unavailable')),
       }));
       try {
         const isolated = await import('@daoyuan/auth/server/dpop-consumer');
-        await expect(isolated.verifyDpopGrantExchangeProof({
+        await expect(runPromise(isolated.verifyDpopGrantExchangeProof({
           proof: compact({ typ: 'dpop+jwt', alg: 'Ed25519', jwk }, privateKey),
           requestUrl: 'https://wiki.internal/api/auth/dpop/token',
           expectedJkt: await calculateJwkThumbprint(jwk, 'sha256'),
@@ -325,7 +327,7 @@ describe('shared DPoP proof verifier', () => {
           policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
           replay: new MemoryReplayPort(),
           clock: CLOCK,
-        })).resolves.toMatchObject({ kind: 'unavailable' });
+        }))).resolves.toMatchObject({ kind: 'unavailable' });
       } finally {
         vi.doUnmock('@daoyuan/crypto/ed25519-keys');
       }

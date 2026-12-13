@@ -1,0 +1,33 @@
+name: Check current PR candidate
+description: Rebuild the pinned PR merge locally and verify every runner uses the same tree.
+inputs:
+  pr:
+    description: Pull request number.
+    required: true
+  base:
+    description: Exact current dev-cf commit requested by the dispatcher.
+    required: true
+  head:
+    description: Exact pull request head commit.
+    required: true
+  expected:
+    description: The planner's candidate revision; empty only in the planner.
+    required: false
+    default: ''
+outputs:
+  revision:
+    description: Deterministic local two-parent merge revision.
+    value: ${{ steps.merge.outputs.revision }}
+runs:
+  using: composite
+  steps:
+    - name: Build the pinned merge candidate
+      id: merge
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CANDIDATE_PR: ${{ inputs.pr }}
+        CANDIDATE_BASE: ${{ inputs.base }}
+        CANDIDATE_HEAD: ${{ inputs.head }}
+        CANDIDATE_EXPECTED: ${{ inputs.expected }}
+      run: bash "$GITHUB_ACTION_PATH/candidate.sh"

@@ -10,6 +10,7 @@ import type { DpopAttemptRepository } from '@daoyuan/auth/wiki/dpop-consumer';
 import type { ExternalEmbedAttemptRepository } from '@daoyuan/auth/wiki/external-embed';
 import { decryptOAuthState } from './oauth-state';
 import { startDiscordOAuthAttempt } from './start';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const config: DiscordOAuthRuntimeConfig = {
   environment: 'production',
@@ -101,7 +102,7 @@ function start(mode: Mode, attempt: StoredAttempt, cookie?: BrowserCookie) {
   }
   url.searchParams.set('attemptId', ATTEMPT_ID);
   const request = new Request(url, cookie ? { headers: { Cookie: `${cookie.name}=${cookie.value}` } } : {});
-  return startDiscordOAuthAttempt(request, config, repositories(attempt), () => undefined);
+  return runPromise(startDiscordOAuthAttempt(request, config, repositories(attempt), () => undefined));
 }
 
 const BINDINGS = {
@@ -115,7 +116,7 @@ async function expectBoundRedirect(
   started: Awaited<ReturnType<typeof start>>,
 ): Promise<void> {
   if (started.kind !== 'started') throw new Error(`Expected a started attempt, got ${started.kind}`);
-  const state = await decryptOAuthState(started.stateCookie.value, config);
+  const state = await runPromise(decryptOAuthState(started.stateCookie.value, config));
   expect(state).toMatchObject({ ...BINDINGS[mode], legalVersion: DAOYUAN_WIKI_LEGAL_VERSION });
   const redirect = new URL(started.authorizeUrl);
   expect(redirect.searchParams.get('state')).toBe(state.state);

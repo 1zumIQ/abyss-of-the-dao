@@ -52,11 +52,11 @@ export function LocalFilePicker({
   const hasCard = state.card !== null;
   const fileSelectionDisabled = importing || state.readOnly;
 
-  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
     const input = event.currentTarget;
     const file = input.files?.item(0);
-    if (!file) return;
-    await selection.importFile(file);
+    if (!file) return Promise.resolve();
+    return selection.importFile(file);
   }
 
   const fileActionLabel = importing

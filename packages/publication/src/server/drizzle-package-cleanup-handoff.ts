@@ -335,6 +335,7 @@ export const persistRegistryReleaseDocumentCleanup = Effect.fn('publication.pers
     sourceReleasePublicationId: object.releasePublicationId,
     sourceObjectId: object.objectId,
     sourceObjectStatus: object.status,
+    // The deletion trigger pins this Registry sort key. Cleanup breaks ties by item ID.
     ordinal: 101,
     buildPlanHash: null,
     objectInventoryHash: null,

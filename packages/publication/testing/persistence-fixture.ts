@@ -24,6 +24,7 @@ import {
   type PublicationBuildProfile,
 } from '@daoyuan/publication/domain/build-plan';
 import {
+  PUBLICATION_MAX_ASSET_OBJECTS,
   publicStoreIdentityForEnvironment,
 } from '@daoyuan/publication/domain/shared';
 import {
@@ -1703,7 +1704,7 @@ async function captureZeroImageSealRecord(): Promise<SealPublicationBuildRecord>
 }
 
 const maximumInventoryAssetIds = Array.from(
-  { length: 100 },
+  { length: PUBLICATION_MAX_ASSET_OBJECTS },
   (_, index) => publicationFixtureUuid(0x6000 + index),
 );
 
@@ -1716,7 +1717,7 @@ async function seedMaximumInventoryAssetIdentities(): Promise<void> {
   });
 }
 
-/** Extends a captured zero-image record to the 100-image archive limit. */
+/** Extends a captured zero-image record to the current image limit. */
 function withMaximumAssetInventory(
   record: SealPublicationBuildRecord,
 ): SealPublicationBuildRecord {

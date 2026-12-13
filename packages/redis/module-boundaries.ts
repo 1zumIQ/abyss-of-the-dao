@@ -19,7 +19,7 @@ export default {
     },
   ],
   allowedEdges: {
-    'redis.server': ['effect-kit.run', 'monitoring.failure-limits', 'monitoring.failure-phase', 'redis.config'],
+    'redis.server': ['effect-kit.ports', 'effect-kit.run', 'monitoring.effect', 'monitoring.failure-limits', 'redis.config'],
   },
   entryFamilies: {
     'schema-entry-family': ['redis.config'],

@@ -1,3 +1,4 @@
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { defineMessages, translate, translateDiagnosticCode, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import type { ValidationLocatorV1 } from './index';
 
@@ -33,8 +34,8 @@ const copy = defineMessages({
     relation_overlap: 'Remove this target from Dependencies or Conflicts; it can’t be in both.',
     dependency_candidate_invalid: 'Fix the dependency declarations so the resolver can represent this release.',
     dependency_graph_unresolvable: 'Adjust dependency ranges so they resolve to at least one supported core version.',
-    resource_count_exceeded: 'Reduce referenced managed images to the release limit.',
-    resource_bytes_exceeded: 'Reduce the total size of referenced images to the release limit.',
+    resource_count_exceeded: 'Each release can reference up to {value1} managed images, including the cover.',
+    resource_bytes_exceeded: 'Referenced images can total up to {value1} MiB per release after conversion to WebP.',
     asset_unused: 'Remove this unused image or reference it; otherwise it is left out of the release.',
     asset_blob_duplicate: 'Use one asset per image file; these assets contain the same image.',
     worldbook_order_incomplete: 'List every Worldbook and Character entry exactly once in the order.',
@@ -58,6 +59,8 @@ const copy = defineMessages({
     css_import_forbidden: 'Bundle the imported stylesheet; CSS @import isn’t allowed.',
     css_parse_failed: 'Fix the stylesheet syntax so resource references can be checked.',
     'field-invalid': 'Fix this field’s value before importing.',
+    'entry-too-large': 'Each entry must fit within {value1} after conversion, including its metadata.',
+    'string-too-large': 'Each JSON string can be up to {value1} in UTF-8.',
     'import-field-adjustment': 'This field can be saved as a draft but needs adjusting before publication.',
     'compatibility-conversion': 'Check that the converted entry is correct.',
     'text-normalized': 'Check that the normalized text is still correct.',
@@ -107,8 +110,8 @@ const copy = defineMessages({
     relation_overlap: '请从依赖或冲突中移除此目标；不能同时属于两者。',
     dependency_candidate_invalid: '请修正依赖声明，使解析目录能表示此版本。',
     dependency_graph_unresolvable: '请调整依赖范围，使其至少解析到一个受支持的核心版本。',
-    resource_count_exceeded: '请减少引用的托管图片数量，不超过版本上限。',
-    resource_bytes_exceeded: '请减小引用图片的总大小，不超过版本上限。',
+    resource_count_exceeded: '每个版本最多可引用 {value1} 张图片，含封面。',
+    resource_bytes_exceeded: '每个版本引用的图片转为 WebP 后，总大小不能超过 {value1} MiB。',
     asset_unused: '请移除此未使用图片或在内容中引用；否则不会包含在版本中。',
     asset_blob_duplicate: '同一图片文件请只使用一个资源；这些资源是相同图片。',
     worldbook_order_incomplete: '请在排序中将每个世界书和角色条目各列一次。',
@@ -132,6 +135,8 @@ const copy = defineMessages({
     css_import_forbidden: '请打包导入的样式；不允许使用 CSS @import。',
     css_parse_failed: '请修正样式表语法，以便检查资源引用。',
     'field-invalid': '请先修正此字段值再导入。',
+    'entry-too-large': '转换后每个条目最多占用 {value1}，包括条目的元数据。',
+    'string-too-large': '每个 JSON 字符串按 UTF-8 编码计算，不能超过 {value1}。',
     'import-field-adjustment': '此字段可存为草稿，但发布前仍需调整。',
     'compatibility-conversion': '请确认转换后的条目正确。',
     'text-normalized': '请确认规范化后的文本仍然正确。',
@@ -216,7 +221,12 @@ export function presentFindingCode(
     const key = code === 'field-invalid' && severity === 'warning'
       ? 'import-field-adjustment'
       : code;
-    message = translateDiagnosticCode(copy, locale, key, 'fallback', parameters);
+    const values = key === 'resource_count_exceeded'
+      ? { value1: WORKSHOP_DYMOD_LIMITS.imageCount }
+      : key === 'resource_bytes_exceeded'
+        ? { value1: WORKSHOP_DYMOD_LIMITS.releaseImageBytes / (1024 * 1024) }
+        : parameters;
+    message = translateDiagnosticCode(copy, locale, key, 'fallback', values);
   }
   return range
     ? translate(locationCopy, locale, 'located', { line: range.start.line, column: range.start.column, message })

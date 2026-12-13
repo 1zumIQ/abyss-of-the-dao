@@ -1302,7 +1302,7 @@ describe('Workshop preview Worker runtime', () => {
     [encoder.encode('{"private-content":'), 'LOCAL_SNAPSHOT_INVALID_JSON'],
     [encoder.encode('null'), 'LOCAL_SNAPSHOT_CARD_INVALID'],
     [encoder.encode('[' + '0,'.repeat(200_000) + '0]'), 'LOCAL_SNAPSHOT_JSON_NODE_LIMIT_EXCEEDED'],
-    [encoder.encode(JSON.stringify('x'.repeat(4 * 1024 * 1024 + 1))), 'LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED'],
+    [encoder.encode(JSON.stringify('x'.repeat(6 * 1024 * 1024 + 1))), 'LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED'],
     [encoder.encode(JSON.stringify({ data: { name: 'Card', character_book: { entries: Array(4097).fill(null) } } })), 'LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED'],
     [encoder.encode('['.repeat(33) + '0' + ']'.repeat(33)), 'LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED'],
   ] as const)('retains safe input rejection %#', async (cardBytes, reason) => {

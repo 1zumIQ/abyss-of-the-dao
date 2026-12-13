@@ -1,4 +1,5 @@
 import { registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { MAX_README_PREVIEW_BYTES } from '@daoyuan/domain/readme-preview/limits';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -91,7 +92,7 @@ export const MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS = 32;
 export const MAX_REGISTRY_TARGET_CORE_PATH_STEPS = 64;
 export const MAX_REGISTRY_SEARCH_QUERY_CHARS = 256;
 export const MAX_REGISTRY_CURSOR_CHARS = 1_024;
-export const MAX_PUBLIC_RELEASE_ASSET_ITEMS = 100;
+export const MAX_PUBLIC_RELEASE_ASSET_ITEMS = WORKSHOP_DYMOD_LIMITS.imageCount;
 export const MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS = 50;
 
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/u;

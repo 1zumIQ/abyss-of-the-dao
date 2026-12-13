@@ -84,6 +84,6 @@ describe('entry content resources', () => {
     expect(Math.max(...tags)).toBe(WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES);
     expect(WORKSHOP_ENTRY_CONTENT_MAX_BYTES).toBe(WORKSHOP_ENTRY_SOURCE_MAX_BYTES + WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES);
     // The literal the database CHECKs freeze for entry-content objects and upload intents.
-    expect(WORKSHOP_ENTRY_CONTENT_MAX_BYTES).toBe(3_145_747);
+    expect(WORKSHOP_ENTRY_CONTENT_MAX_BYTES).toBe(6_291_475);
   });
 });

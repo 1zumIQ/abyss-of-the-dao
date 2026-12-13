@@ -11,6 +11,7 @@ import { AUTH_POPUP_MESSAGE_TYPE, encodeAuthResultMessage } from '@daoyuan/auth/
 import { createOAuthState, decryptOAuthState, oauthStateCookieName } from './oauth-state';
 import { startDiscordOAuth } from './start';
 import { completeDiscordOAuthCallback } from './callback';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const rendering = vi.hoisted(() => ({ failNextSuccess: false }));
 vi.mock('./callback-response', async (importOriginal) => {
@@ -70,27 +71,27 @@ async function callback(
   query: Record<string, string>,
 ) {
   const common = { legalVersion: DAOYUAN_WIKI_LEGAL_VERSION, verifier: 'v'.repeat(48) };
-  const oauth = await createOAuthState(mode === 'dpop'
+  const oauth = await runPromise(createOAuthState(mode === 'dpop'
     ? { ...common, surface: 'embed', mode, returnTo: '/embed/applause', attempt }
     : mode === 'external'
       ? { ...common, surface: 'embed', mode, returnTo: '/embed/v52/characters/example', attemptId }
-      : { ...common, surface: 'embed', mode, returnTo: '/', requestId: 'p'.repeat(32) }, config);
+      : { ...common, surface: 'embed', mode, returnTo: '/', requestId: 'p'.repeat(32) }, config));
   const url = new URL(config.callbackUrl);
   for (const [key, value] of Object.entries({ state: oauth.value.state, ...query })) url.searchParams.set(key, value);
-  return completeDiscordOAuthCallback(new Request(url, {
+  return runPromise(completeDiscordOAuthCallback(new Request(url, {
     headers: { Cookie: `${oauthStateCookieName(config, oauth.value.state)}=${oauth.token}` },
-  }), config, dependencies);
+  }), config, dependencies));
 }
 
 function popupState(now?: Date) {
-  return createOAuthState({
+  return runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface: 'embed',
     mode: 'popup',
     returnTo: '/',
     requestId: 'p'.repeat(32),
-  }, config, now);
+  }, config, now));
 }
 
 function successfulDiscord() {
@@ -113,25 +114,25 @@ afterEach(() => vi.restoreAllMocks());
  * browser sends it once the response has cleared the state Cookie.
  */
 async function ordinaryCallback(mode: 'popup' | 'redirect', surface: 'settings' | 'embed') {
-  const oauth = await createOAuthState({
+  const oauth = await runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface,
     mode,
     returnTo: '/v52?tab=auth#account',
     requestId: 'p'.repeat(32),
-  }, config);
+  }, config));
   const url = new URL(config.callbackUrl);
   url.searchParams.set('state', oauth.value.state);
   url.searchParams.set('code', 'private-code');
   const cookieName = oauthStateCookieName(config, oauth.value.state);
-  const result = await completeDiscordOAuthCallback(new Request(url, {
+  const result = await runPromise(completeDiscordOAuthCallback(new Request(url, {
     headers: { Cookie: `${cookieName}=${oauth.token}` },
-  }), config, dependencies);
+  }), config, dependencies));
   return {
     cookieName,
     result,
-    replay: () => completeDiscordOAuthCallback(new Request(url), config, dependencies),
+    replay: () => runPromise(completeDiscordOAuthCallback(new Request(url), config, dependencies)),
   };
 }
 
@@ -224,12 +225,12 @@ describe('OAuth provider rejection', () => {
 describe('OAuth admission', () => {
   it('binds ordinary state to the admitted consent request', async () => {
     const input = { surface: 'settings' as const, mode: 'popup' as const, returnTo: '/', legalVersion: DAOYUAN_WIKI_LEGAL_VERSION };
-    const started = await startDiscordOAuth(new Request(config.authOrigin, {
+    const started = await runPromise(startDiscordOAuth(new Request(config.authOrigin, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(encodeDiscordAuthStartRequest(input)),
-    }), config, vi.fn());
+    }), config, vi.fn()));
     expect(started).not.toBeNull();
-    await expect(decryptOAuthState(started!.stateCookie.value, config)).resolves.toMatchObject(input);
+    await expect(runPromise(decryptOAuthState(started!.stateCookie.value, config))).resolves.toMatchObject(input);
   });
 
 });
@@ -315,9 +316,9 @@ describe('OAuth completion', () => {
     const url = new URL(config.callbackUrl);
     url.searchParams.set('state', state);
     url.searchParams.set('code', 'private-code');
-    const result = await completeDiscordOAuthCallback(new Request(url, token === undefined ? {} : {
+    const result = await runPromise(completeDiscordOAuthCallback(new Request(url, token === undefined ? {} : {
       headers: { Cookie: `${oauthStateCookieName(config, state)}=${token}` },
-    }), config, dependencies);
+    }), config, dependencies));
 
     const page = await result.response.text();
     expect(result.response.status).toBe(400);
@@ -334,7 +335,7 @@ describe('OAuth completion', () => {
   });
 
   it('recovers a callback without valid state without touching relays or cookies', async () => {
-    const result = await completeDiscordOAuthCallback(new Request(config.callbackUrl), config, dependencies);
+    const result = await runPromise(completeDiscordOAuthCallback(new Request(config.callbackUrl), config, dependencies));
     expect(result.stateCookieName).toBeUndefined();
     expect(result.sessionToken).toBeUndefined();
     expect(external.complete).not.toHaveBeenCalled();
