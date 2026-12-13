@@ -23,7 +23,7 @@
     "test:repo-docs": "vitest run --config vitest.config.ts --project repo-docs",
     "test:smoke:native-lint": "vitest run --config vitest.config.ts --project smoke:native-lint",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs check-affected.ts vitest-workers.ts run-parallel.ts change-surface ci-plan code-health commit-message docs effect-rules error-causes frozen-fixtures host-access isolate-state lint-baseline module-boundaries test-profile tests eslint-config.mjs lint.mjs typed-rule-parser.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
+    "lint": "node ../../tooling/verification/lint.mjs check-affected.ts vitest-workers.ts run-parallel.ts change-surface ci-plan code-health commit-message docs effect-rules error-causes frozen-fixtures host-access isolate-state lint-baseline lint-config module-boundaries test-profile tests eslint-config.mjs lint.mjs typed-rule-parser.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/build-analysis": "workspace:*",

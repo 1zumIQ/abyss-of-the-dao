@@ -17,6 +17,7 @@
     "host-access",
     "isolate-state",
     "lint-baseline",
+    "lint-config",
     "module-boundaries",
     "test-profile",
     "tests",

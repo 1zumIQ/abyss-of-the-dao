@@ -37,6 +37,30 @@ Native exceptions use `oxlint-disable` directives; retained rules use
 `eslint-disable`. Both engines reject unused directives. React/Next and Promise
 exceptions were migrated with their rules, preserving their reasons.
 
+### Workspace overrides
+
+Every workspace's Turbo `lint` task hashes the root `.oxlintrc.json`, so a rule
+kept there reruns all of them. A rule for one workspace lives in that
+workspace's `oxlint-overrides.json`, which holds only Oxlint `overrides` whose
+globs are relative to the workspace. `tooling/verification/lint-config/oxlint.mjs`
+appends the overrides of the workspaces a command lints, their globs prefixed
+with the workspace directory, after the root's, and writes the result next to
+the root file for that run, where Oxlint resolves globs, ignores and plugins the
+same way. A workspace without the file lints with `.oxlintrc.json` itself.
+Oxlint's own `extends` cannot do this: it resolves the extended file's globs
+from the extending file and drops `settings` and `ignorePatterns`.
+
+Of the workspace's tasks only `lint` hashes the file; builds, typechecks, unit,
+probe and browser suites exclude it, as they exclude `lint-baseline.json`. So
+changing one workspace's rule reruns that lint and the Verification suites that
+read every file, while a change to `.oxlintrc.json`, a JS plugin or the
+composition still reruns every lint. The pre-commit hook, `check:quick` and
+`pnpm lint:baseline` compose the overrides of the workspaces they lint the same
+way; an editor integration that reads `.oxlintrc.json` alone sees only the shared
+rules. The root file keeps the shared rules, plugins and scopes, and a test
+fails when it gains an override confined to one workspace or a finished Effect
+migration.
+
 ### Custom typed-rule exceptions
 
 `daoyuan-errors/caught-error-cause` resolves a custom error constructor's
@@ -122,7 +146,7 @@ Creator Vue files, which do not use Effect.
 | `daoyuan-effect/no-patched-time`: Vitest's fake-timer API (`vi.useFakeTimers`, `vi.setSystemTime`, `vi.advanceTimersByTime*`, `vi.runAllTimers*`, `vi.getTimerCount`, …) through `vi`, `vitest` or a renamed import, destructured or called, and clock spies (`vi.spyOn(Date, 'now')`, `vi.spyOn(performance, 'now')`) | Every linted file | Per workspace |
 | `daoyuan-errors/no-silent-swallow`: a `catch` whose body is empty, a comment, `;` or `void error;`, and a rejection handler (`.catch`, `['catch']`, `.then(_, handler)`) that returns nothing (`() => undefined`, `() => null`, `() => {}`, `noop`) | Production code, the scope of the other cause rules | Per workspace |
 | `daoyuan-errors/explained-effect-discard`: `Effect.ignore`/`ignoreCause`, and an `Effect.catch*` handler that only returns `Effect.void` or `Effect.succeed(undefined)`, without a comment on the line directly above the call or its statement | Production code | None |
-| `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (bare, on `globalThis`/`window`/`self`/`global`, or destructured from them), `AbortSignal.timeout`, and any import of `timers` or `timers/promises` | Non-test source of every workspace, except the files the override lists | None |
+| `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (bare, on `globalThis`/`window`/`self`/`global`, or destructured from them), `AbortSignal.timeout`, and any import of `timers` or `timers/promises` | Non-test source of every workspace, except the files a workspace's overrides list | None |
 | `daoyuan-effect/no-timer-seam`: a timer armed through any other object (`timers.setTimeout`, `scope.timers.clearTimeout`, `frame.window.setTimeout`), a timer method taken out of one (`const { setTimeout: schedule } = timers`, `const schedule = timers.setTimeout`), and a value import from `@daoyuan/effect-kit/timer-port` (`systemTimers`, `windowTimers`). A `TimerPort` type and `runnerTimers(runner)` are not seams | Effect-owned source: see [Effect-owned and Effect-free files](#effect-owned-and-effect-free-files) | Per workspace |
 | `daoyuan-effect/no-promise-plumbing`: `new Promise`, `Promise.race`/`any`/`withResolvers`, and `.then`/`.catch`/`.finally` on anything but an `effect/*` module (`Effect.catch` stays). A Zod schema's `.catch(fallback)` stays; the `.catch` of an async parse (`userSchema.parseAsync(input).catch(report)`) does not. A code-splitting loader that picks one export, `dynamic(() => import('./Page').then((module) => module.Page))` or the same under `lazy`, stays: React and Next.js need its Promise | Effect-owned source | Per workspace |
 | `daoyuan-effect/no-try-await`: a `try` whose block, `catch` or `finally` awaits outside the functions nested in it, and a `try` with a `catch` or `finally` around a `yield*` in an Effect generator (`Effect.gen`, `Effect.fn`), whose handlers never run when the step fails. A synchronous `try` (a parse with a fallback) and a native generator's `try` stay | Effect-owned source | Per workspace |
@@ -171,12 +195,12 @@ exemption.
 ### Finished workspaces
 
 A workspace that has finished the migration holds the three ratchets with
-`["error", { "baseline": false }]` in its own override in the root
-`.oxlintrc.json` and adds `no-async-outside-effect`. Every site then fails: `pnpm lint:baseline
+`["error", { "baseline": false }]` in an override in its own
+`oxlint-overrides.json` and adds `no-async-outside-effect`. Every site then fails: `pnpm lint:baseline
 --add` collects nothing for a scope held without a baseline, so no baseline
 entry can let one back in. A deliberate exception keeps an
 `oxlint-disable-next-line <rule> -- <reason>` directive, which review reads.
-The overrides that hold the rules this way are the list of finished
+The workspaces whose overrides hold the rules this way are the list of finished
 workspaces. The first is `packages/tavern-runtime`: its Effect-free files (the
 host-operations kernel and what the loaders bundle) keep their Promises, as
 any Effect-free file does. `packages/registry` follows; the snapshot client and
@@ -245,7 +269,7 @@ and `tooling/dev`. Test files and `src/**/testing` helpers are outside it, as
 are workspace `tooling` scripts and e2e fixtures, which run against real
 services in real time.
 
-The next override turns the rule off file by file, for code whose job is a
+A workspace's `oxlint-overrides.json` turns the rule off file by file, for code whose job is a
 platform timer. A comment at each call says why. Add a file there only for that reason. Then run
 `pnpm --filter <workspace> lint`.
 

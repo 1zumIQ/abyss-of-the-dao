@@ -536,6 +536,17 @@ describe('pnpm lint:baseline', () => {
     });
   });
 
+  it('collects nothing in a workspace whose own overrides hold the rule without a baseline', () => {
+    const root = staleTree();
+    writeFileSync(path.join(root, workspace, 'oxlint-overrides.json'), JSON.stringify({
+      overrides: [{ files: ['src/**'], rules: { 'daoyuan-effect/no-patched-time': ['error', { baseline: false }] } }],
+    }));
+
+    updateBaselines({ repoRoot: root, mode: 'add', sourceConfig: repositoryConfig });
+
+    expect(existsSync(path.join(root, workspace, 'lint-baseline.json'))).toBe(false);
+  });
+
   it('refuses to record violations in a file outside every workspace', () => {
     const root = staleTree();
     // E2E-style: a workspace's lint reaches a root file.

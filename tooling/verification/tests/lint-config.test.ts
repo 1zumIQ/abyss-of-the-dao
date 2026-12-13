@@ -1,0 +1,170 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { workspacePatterns } from '../lint-baseline/baseline.mjs';
+import { composeOxlintConfig, readWorkspaceOverrides, withOxlintConfig, workspaceOf } from '../lint-config/oxlint.mjs';
+
+const repositoryRoot = path.resolve('.');
+const oxlint = path.resolve('tooling/verification/node_modules/.bin/oxlint');
+const effectPlugin = path.resolve('tooling/verification/effect-rules/oxlint-plugin.mjs');
+
+const temporary: string[] = [];
+afterEach(() => {
+  for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function fixtureRepo(files: Readonly<Record<string, unknown>>): string {
+  const root = mkdtempSync(path.join(tmpdir(), 'daoyuan-lint-config-'));
+  temporary.push(root);
+  const tree: Record<string, unknown> = {
+    'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
+    '.oxlintrc.json': {
+      plugins: [],
+      categories: { correctness: 'off' },
+      options: { typeAware: false },
+      rules: { 'no-debugger': 'error' },
+      overrides: [{ files: ['packages/*/src/**'], rules: { 'no-console': 'error' } }],
+      jsPlugins: [{ name: 'daoyuan-effect', specifier: path.relative(root, effectPlugin) }],
+    },
+    'packages/finished/package.json': {},
+    'packages/other/package.json': {},
+    ...files,
+  };
+  for (const [file, content] of Object.entries(tree)) {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), typeof content === 'string' ? content : JSON.stringify(content));
+  }
+  return root;
+}
+
+const finishedOverrides = {
+  overrides: [{
+    files: ['src/**/*.ts'],
+    excludeFiles: ['**/*.test.ts'],
+    rules: { 'daoyuan-effect/no-async-outside-effect': 'error' },
+  }],
+};
+
+describe('workspace Oxlint overrides', () => {
+  it('rebases a workspace’s globs onto its directory', () => {
+    const root = fixtureRepo({ 'packages/finished/oxlint-overrides.json': finishedOverrides });
+
+    expect(readWorkspaceOverrides('packages/finished', root)).toEqual([{
+      files: ['packages/finished/src/**/*.ts'],
+      excludeFiles: ['packages/finished/**/*.test.ts'],
+      rules: { 'daoyuan-effect/no-async-outside-effect': 'error' },
+    }]);
+    expect(readWorkspaceOverrides('packages/other', root)).toEqual([]);
+  });
+
+  it.each([
+    ['shared settings', { plugins: ['react'], overrides: finishedOverrides.overrides }, /only a non-empty "overrides" list/u],
+    ['an empty list', { overrides: [] }, /only a non-empty "overrides" list/u],
+    ['other override keys', { overrides: [{ files: ['src/**'], env: { browser: true }, rules: {} }] }, /unsupported env/u],
+    ['a parent glob', { overrides: [{ files: ['../other/src/**'], rules: {} }] }, /stay inside it/u],
+    ['an absolute glob', { overrides: [{ files: ['/src/**'], rules: {} }] }, /stay inside it/u],
+    ['a negated glob', { overrides: [{ files: ['src/**'], excludeFiles: ['!src/a.ts'], rules: {} }] }, /stay inside it/u],
+    ['no files', { overrides: [{ files: [], rules: {} }] }, /at least one glob/u],
+  ])('rejects %s', (_name, overrides, message) => {
+    const root = fixtureRepo({ 'packages/finished/oxlint-overrides.json': overrides });
+
+    expect(() => readWorkspaceOverrides('packages/finished', root)).toThrow(message);
+  });
+
+  it('rejects overrides at the repository root', () => {
+    const root = fixtureRepo({ 'oxlint-overrides.json': finishedOverrides });
+
+    expect(() => composeOxlintConfig([], root)).toThrow(/belongs to a workspace/u);
+  });
+
+  it('appends only the named workspaces’ overrides after the shared ones', () => {
+    const root = fixtureRepo({
+      'packages/finished/oxlint-overrides.json': finishedOverrides,
+      'packages/other/oxlint-overrides.json': { overrides: [{ files: ['src/**'], rules: { 'no-alert': 'error' } }] },
+    });
+
+    const config = composeOxlintConfig(['packages/finished', '.'], root);
+
+    expect(config.overrides.map(({ files }) => files)).toEqual([['packages/*/src/**'], ['packages/finished/src/**/*.ts']]);
+    expect(config.jsPlugins).toEqual([{ name: 'daoyuan-effect', specifier: effectPlugin }]);
+    expect(config).not.toHaveProperty('$schema');
+  });
+
+  it('names the workspace that contains a path, the directory itself included', () => {
+    const root = fixtureRepo({});
+    const patterns = workspacePatterns(root);
+
+    expect(workspaceOf('packages/finished', root, patterns)).toBe('packages/finished');
+    expect(workspaceOf('packages/finished/src/a.ts', root, patterns)).toBe('packages/finished');
+    expect(workspaceOf('packages/missing/src/a.ts', root, patterns)).toBe('.');
+    expect(workspaceOf('playwright.config.ts', root, patterns)).toBe('.');
+  });
+
+  it('lints with the root file alone until a linted workspace has overrides', () => {
+    const root = fixtureRepo({ 'packages/finished/oxlint-overrides.json': finishedOverrides });
+
+    expect(withOxlintConfig({ paths: ['packages/other/src'], repoRoot: root }, (config) => config))
+      .toBe(path.join(root, '.oxlintrc.json'));
+    const composed = withOxlintConfig({ paths: ['packages/finished/src'], repoRoot: root }, (config) => {
+      // Next to the root file, where its globs resolve the same way, and named to stay out of Git and Turbo.
+      expect(path.dirname(config)).toBe(root);
+      expect(path.basename(config)).toMatch(/^\.oxlintrc\..+\.json$/u);
+      return { config, overrides: (JSON.parse(readFileSync(config, 'utf8')) as { overrides: unknown[] }).overrides.length };
+    });
+    expect(composed.overrides).toBe(2);
+    expect(existsSync(composed.config)).toBe(false);
+  });
+
+  it('fails a violation in the workspace that holds the rule and nowhere else', () => {
+    const asyncSource = 'export async function read(): Promise<number> { return 1; }\n';
+    const root = fixtureRepo({
+      'packages/finished/oxlint-overrides.json': finishedOverrides,
+      'packages/finished/src/read.ts': asyncSource,
+      'packages/finished/src/read.test.ts': asyncSource,
+      'packages/other/src/read.ts': asyncSource,
+    });
+    const files = ['packages/finished/src/read.ts', 'packages/finished/src/read.test.ts', 'packages/other/src/read.ts'];
+
+    const result = withOxlintConfig({ paths: files, repoRoot: root }, (config) => spawnSync(oxlint, [
+      '--config', config, '--no-ignore', '--format=json', ...files,
+    ], { cwd: root, encoding: 'utf8' }));
+
+    const { diagnostics } = JSON.parse(result.stdout) as { diagnostics: Array<{ filename: string; code: string }> };
+    expect(diagnostics.map(({ filename, code }) => [filename, code])).toEqual([
+      ['packages/finished/src/read.ts', 'daoyuan-effect(no-async-outside-effect)'],
+    ]);
+  });
+});
+
+describe('the shared Oxlint configuration', () => {
+  type Override = { files: string[]; rules?: Record<string, unknown> };
+  const shared = JSON.parse(readFileSync(path.join(repositoryRoot, '.oxlintrc.json'), 'utf8')) as { overrides: Override[] };
+  const patterns = workspacePatterns(repositoryRoot);
+  // The literal segments before a glob's first wildcard name the workspace it is confined to, if any.
+  const confinedTo = (glob: string) => {
+    const segments = glob.split('/');
+    const wildcard = segments.findIndex((segment) => /[*?{[]/u.test(segment));
+    return workspaceOf((wildcard === -1 ? segments : segments.slice(0, wildcard)).join('/'), repositoryRoot, patterns);
+  };
+
+  it('keeps every override that applies to one workspace in that workspace', () => {
+    const local = shared.overrides.flatMap(({ files }) => {
+      const owners = new Set(files.map(confinedTo));
+      return owners.size === 1 && !owners.has('.') ? [`${[...owners][0]}: ${files.join(', ')}`] : [];
+    });
+
+    expect(local, 'Move these to the workspace’s oxlint-overrides.json').toEqual([]);
+  });
+
+  it('records each finished Effect migration in its own workspace', () => {
+    const finished = shared.overrides.filter(({ rules = {} }) => Object.entries(rules).some(([rule, setting]) => (
+      rule === 'daoyuan-effect/no-async-outside-effect'
+      || (Array.isArray(setting) && (setting[1] as { baseline?: unknown } | undefined)?.baseline === false))));
+
+    expect(finished.map(({ files }) => files)).toEqual([]);
+  });
+});
