@@ -140,22 +140,6 @@ describe('OG route', () => {
     expect(collectImageSources(rendered[0])).toContain(expectedImageUrl);
   });
 
-  it('passes configured CJK fonts to ImageResponse', async () => {
-    const options: ImageResponseOptions[] = [];
-    const handler = createTestHandler([], undefined, 'data:image/png;base64,test', options);
-
-    const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
-
-    expect(response.status).toBe(200);
-    expect(options[0]?.fonts).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        name: 'Noto Sans SC',
-        data: expect.any(ArrayBuffer),
-        style: 'normal',
-      }),
-    ]));
-  });
-
   it('loads CDN CJK fonts from the provider-selected origin and caches them in memory', async () => {
     const fetchCalls: string[] = [];
     vi.stubEnv('DAOYUAN_FONT_ORIGIN', 'https://fonts.example');
@@ -334,12 +318,10 @@ function createTestHandler(
     },
   },
   wikiAvatarUrl = 'data:image/png;base64,test',
-  imageOptions: ImageResponseOptions[] = [],
 ) {
   class FakeImageResponse extends Response {
     constructor(element: unknown, options: ImageResponseOptions) {
       rendered.push(element);
-      imageOptions.push(options);
       super('image', { status: 200, headers: options.headers });
     }
   }

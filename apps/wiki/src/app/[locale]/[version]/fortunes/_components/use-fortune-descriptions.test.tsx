@@ -74,7 +74,6 @@ describe('useFortuneDescriptions', () => {
     expect(useWikiCatalogDataMock.mock.calls[0]?.[0])
       .toBe(fortuneDescriptionsPath('v52', revision));
     expect(useWikiCatalogDataMock.mock.calls[0]?.[3]).toBe(true);
-    expect(result.current.state.status).toBe('ready');
     if (result.current.state.status !== 'ready') throw new Error('Expected ready state');
     expect(result.current.state.byFortuneId).toEqual(new Map([
       [1, '甲'],
