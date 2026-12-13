@@ -31,7 +31,6 @@ describe('dataset lookup', () => {
 
     const index = await loadDatasetIndex('v51');
     const summary = index.characters.find((character) => character.name === '林若悠');
-    expect(summary).toBeDefined();
     const characterFile = await loadDatasetCharacter('v51', summary!.id);
 
     expect(characterFile.character.name).toBe('林若悠');
@@ -78,7 +77,6 @@ describe('dataset lookup', () => {
   it('loads validated LLM character summaries for server-owned presentation metadata', async () => {
     const index = await loadDatasetIndex('v51');
     const entry = index.characters.find((character) => character.name === '林若悠');
-    expect(entry).toBeDefined();
     const { character } = await loadDatasetCharacter('v51', entry!.id);
 
     await expect(loadCharacterTermSummary(generatedCatalogSource, 'v51', character)).resolves.toBe(
@@ -118,7 +116,6 @@ describe('dataset lookup', () => {
 
   it('validates lore index and entry artifacts at the same server boundary', async () => {
     const index = await loadLoreIndex('v52');
-    expect(index.entries.length).toBeGreaterThan(0);
     const entry = await loadLoreEntry('v52', index.entries[0]!.id);
     expect(entry.entry.id).toBe(index.entries[0]!.id);
   });

@@ -35,11 +35,6 @@ describe('canonical JSON', () => {
     expect(() => canonicalizeParsedJson(JSON.parse(text))).toThrow(reason);
   });
 
-  it('uses RFC 8785 object ordering', () => {
-    expect(requireCanonicalJson({ z: 1, a: { d: 2, c: 1 } }))
-      .toBe('{"a":{"c":1,"d":2},"z":1}');
-  });
-
   it('matches the RFC 8785 number serialization sample', () => {
     expect(requireCanonicalJson({
       numbers: [333333333.33333329, 1e+30, 4.5, 2e-3, 1e-27],

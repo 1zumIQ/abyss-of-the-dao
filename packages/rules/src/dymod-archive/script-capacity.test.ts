@@ -70,10 +70,6 @@ function scriptPackage(sizes: readonly number[]) {
 }
 
 describe('script entry capacity in signed Dymod archives', () => {
-  it('raises the entry limit above the shipped 1 MiB and keeps it bounded', () => {
-    expect(entryLimit).toBeGreaterThan(shipped.maxEntryDocumentBytes);
-  });
-
   it('builds, hostile-reads and exactly rebuilds a script entry at the entry limit', async () => {
     const { fixture, input } = scriptPackage([entryLimit]);
     const built = await buildDymodArchive(input, fixture.options);

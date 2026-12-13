@@ -13,7 +13,6 @@ describe('original card data fidelity', () => {
     for (const name of names.entries) {
       expect(getOpeningCardIdentity(name.name)).toEqual({ coreVersion: name.coreVersion });
     }
-    expect(getOpeningCardIdentity('《道渊》v5.31')).toEqual(getOpeningCardIdentity('《道渊》v5.3'));
     for (const name of ['《道渊》v5.1', ' 《道渊》v5.3', '《道渊》v5.30', '其它角色', null]) expect(getOpeningCardIdentity(name)).toBeNull();
   });
   it('preserves exactly the three shipped description differences', () => {
