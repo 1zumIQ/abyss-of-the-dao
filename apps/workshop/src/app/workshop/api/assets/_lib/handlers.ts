@@ -60,6 +60,11 @@ import {
   workshopAssetError,
 } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Cause from 'effect/Cause';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
 /** The provider's token becomes a response header, so it is checked here. */
 const privatePreviewEtagSchema = z.string().min(1).max(1_024).refine(
@@ -95,14 +100,16 @@ function previewEtagHeader(etag: string): string {
  * Streams a private image the preview operations verified against its decoded
  * identity; a read with an unsafe ETag is cancelled and thrown.
  */
-async function privatePreviewResponse(
+const privatePreviewResponse = Effect.fn('workshop.api.private-preview-response')(function* (
   preview: Awaited<ReturnType<WorkshopImagePreviewOperations['getPrivatePreview']>>,
-): Promise<Response> {
+): Effect.fn.Return<Response, unknown> {
   const etag = privatePreviewEtagSchema.safeParse(preview.metadata.etag);
   if (!etag.success) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The unsafe ETag is the failure thrown below; a failed cleanup cancel has nothing to add.
-    await preview.stream.cancel().catch(() => undefined);
-    throw etag.error;
+    yield* portStep(() => preview.stream.cancel()).pipe(
+      // The unsafe ETag is the failure raised below; a failed cleanup cancel has nothing to add.
+      Effect.ignore,
+    );
+    return yield* Effect.fail(etag.error);
   }
   return new Response(preview.stream, {
     headers: {
@@ -112,7 +119,7 @@ async function privatePreviewResponse(
       ETag: previewEtagHeader(etag.data),
     },
   });
-}
+});
 
 type DynamicParameter = Readonly<Record<string, string>>;
 type WorkshopAssetHandlerDependencies<Operations> = Readonly<{
@@ -140,7 +147,7 @@ function respondAssetRoute<Result extends Response | null>(
   operation: string,
   read: () => Promise<Result>,
 ): Promise<Result | Response> {
-  return respondWorkshopRoute('assets', read, {
+  return respondWorkshopRoute('assets', portStep(read), {
     request,
     subsystem: 'assets',
     operation,
@@ -155,18 +162,18 @@ function isWorkshopEnabled(
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
 }
 
-async function readCommand<Command>(
+function readCommand<Command>(
   request: Request,
   schema: z.ZodType<Command>,
-): Promise<Readonly<{ ok: true; command: Command }> | Readonly<{ ok: false; response: Response }>> {
+): Effect.Effect<Readonly<{ ok: true; command: Command }> | Readonly<{ ok: false; response: Response }>> {
   if (!hasNoQueryParameters(request)) {
-    return { ok: false, response: workshopAssetError('INVALID_REQUEST', 400) };
+    return Effect.succeed({ ok: false, response: workshopAssetError('INVALID_REQUEST', 400) });
   }
-  const body = await parseWorkshopJson(request, schema);
-  if (!body.ok) {
-    return { ok: false, response: workshopAssetError(body.code, body.status) };
-  }
-  return { ok: true, command: body.value };
+  return Effect.map(parseWorkshopJson(request, schema), (body) => (
+    body.ok
+      ? { ok: true, command: body.value } as const
+      : { ok: false, response: workshopAssetError(body.code, body.status) } as const
+  ));
 }
 
 /** Joins a decoded body with its decoded route locator; both were validated. */
@@ -201,65 +208,70 @@ function parseExactContentLength(request: Request): number | null {
   return Number.isSafeInteger(byteLength) ? byteLength : null;
 }
 
-async function readWithAbort(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  signal: AbortSignal,
-): Promise<ReadableStreamReadResult<Uint8Array>> {
-  signal.throwIfAborted();
-  let rejectAbort: ((reason: unknown) => void) | undefined;
-  const aborted = new Promise<never>((_resolve, reject) => {
-    rejectAbort = reject;
-  });
-  const onAbort = () => rejectAbort?.(signal.reason);
-  signal.addEventListener('abort', onAbort, { once: true });
-  try {
-    return await Promise.race([reader.read(), aborted]);
-  } finally {
-    signal.removeEventListener('abort', onAbort);
-  }
+/** Stops reading an upload body that failed; a cancel that also fails has nothing to add to the failure. */
+function cancelUpload(reader: ReadableStreamDefaultReader<Uint8Array>, reason: unknown): Effect.Effect<void> {
+  return portStep(() => reader.cancel(reason)).pipe(
+    // The read already failed or was abandoned; its own failure is the one raised.
+    Effect.ignore,
+  );
 }
 
-async function readExactBody(
+/** Reads exactly the declared bytes; a longer body fails as soon as it passes them, and an abort cancels the body with its reason. */
+function exactBody(
+  body: ReadableStream<Uint8Array>,
+  expectedByteLength: number,
+  signal: AbortSignal,
+): Effect.Effect<Uint8Array, unknown> {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => body.getReader()),
+    (reader) => Effect.gen(function* () {
+      const bytes = new Uint8Array(expectedByteLength);
+      let offset = 0;
+      for (;;) {
+        const chunk = yield* portStep(() => reader.read());
+        if (chunk.done) break;
+        if (offset + chunk.value.byteLength > expectedByteLength) {
+          return yield* Effect.fail(new WorkshopImageError(
+            'UPLOAD_DECLARED_SIZE_MISMATCH',
+            'The image upload body exceeds its declared byte length',
+          ));
+        }
+        bytes.set(chunk.value, offset);
+        offset += chunk.value.byteLength;
+      }
+      if (offset !== expectedByteLength) {
+        return yield* Effect.fail(new WorkshopImageError(
+          'UPLOAD_DECLARED_SIZE_MISMATCH',
+          'The image upload body is shorter than its declared byte length',
+        ));
+      }
+      return bytes;
+    }),
+    (reader, exit) => Effect.gen(function* () {
+      if (Exit.hasInterrupts(exit)) {
+        // The cancel starts before the lock is released; a stalled cancel must not hold the abandoned upload open.
+        fork(cancelUpload(reader, signal.reason));
+      } else if (Exit.isFailure(exit)) {
+        yield* cancelUpload(reader, Cause.squash(exit.cause));
+      }
+      reader.releaseLock();
+    }),
+  );
+}
+
+/** The upload body, read until `signal` aborts the read with its reason. */
+function readExactBody(
   request: Request,
   expectedByteLength: number,
   signal: AbortSignal,
 ): Promise<Uint8Array> {
-  if (request.body === null) {
-    throw new WorkshopImageError(
+  const { body } = request;
+  return runPromise(body === null
+    ? Effect.fail(new WorkshopImageError(
       'UPLOAD_DECLARED_SIZE_MISMATCH',
       'The image upload body is missing',
-    );
-  }
-  const reader = request.body.getReader();
-  const bytes = new Uint8Array(expectedByteLength);
-  let offset = 0;
-  try {
-    for (;;) {
-      const chunk = await readWithAbort(reader, signal);
-      if (chunk.done) break;
-      if (offset + chunk.value.byteLength > expectedByteLength) {
-        throw new WorkshopImageError(
-          'UPLOAD_DECLARED_SIZE_MISMATCH',
-          'The image upload body exceeds its declared byte length',
-        );
-      }
-      bytes.set(chunk.value, offset);
-      offset += chunk.value.byteLength;
-    }
-  } catch (error) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The read already failed; a cancel that also fails has nothing to add to the rethrown error.
-    await reader.cancel(error).catch(() => undefined);
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
-  if (offset !== expectedByteLength) {
-    throw new WorkshopImageError(
-      'UPLOAD_DECLARED_SIZE_MISMATCH',
-      'The image upload body is shorter than its declared byte length',
-    );
-  }
-  return bytes;
+    ))
+    : exactBody(body, expectedByteLength, signal), { signal });
 }
 
 /** An unusable binary request frame, answered with its fixed asset error. */
@@ -303,24 +315,26 @@ export function createWorkshopAssetUploadHttpHandlers(
   dependencies: WorkshopAssetHandlerDependencies<WorkshopImageUploadOperations>,
 ) {
   const operations = lazyOperations(dependencies);
-  async function beginUpload(request: Request): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies, 'begin_upload');
-    if (denied) return denied;
-    const parsed = await readCommand(request, beginImageUploadCommandCodec.decodedSchema);
-    if (!parsed.ok) return parsed.response;
-    return respondAssetRoute(dependencies, request, 'begin_upload', async () => {
-      const result = await operations().beginUpload(
-        request,
-        parsed.command,
-        dependencies.environment,
-      );
-      return workshopValidatedBrowserJsonResponse(result, {
-        status: 201,
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    });
+  function beginUpload(request: Request): Promise<Response> {
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled(dependencies);
+      if (unavailable) return unavailable;
+      const denied = guardBrowserMutation(request, dependencies, 'begin_upload');
+      if (denied) return denied;
+      const parsed = yield* readCommand(request, beginImageUploadCommandCodec.decodedSchema);
+      if (!parsed.ok) return parsed.response;
+      return yield* portStep(() => respondAssetRoute(dependencies, request, 'begin_upload', () => runPromise(Effect.gen(function* () {
+        const result = yield* portStep(() => operations().beginUpload(
+          request,
+          parsed.command,
+          dependencies.environment,
+        ));
+        return workshopValidatedBrowserJsonResponse(result, {
+          status: 201,
+          headers: WORKSHOP_API_NO_STORE_HEADERS,
+        });
+      }))));
+    }));
   }
   return Object.freeze({ beginUpload });
 }
@@ -329,37 +343,39 @@ export function createWorkshopAssetNormalizationHttpHandler(
   dependencies: WorkshopAssetHandlerDependencies<WorkshopImageNormalizationOperations>,
 ) {
   const operations = lazyOperations(dependencies);
-  return async function normalizeUpload(
+  return function normalizeUpload(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies, 'normalize_upload');
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(
-      params,
-      uploadIntentParametersSchema,
-    );
-    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    if (!hasNoQueryParameters(request)) {
-      return workshopAssetError('INVALID_REQUEST', 400);
-    }
-    const command = {
-      schemaVersion: 1 as const,
-      data: { uploadIntentId: parameters.uploadIntentId },
-    };
-    return respondAssetRoute(dependencies, request, 'normalize_upload', async () => {
-      const result = await operations().normalizeUpload(
-        request,
-        command,
-        () => openRequestImageSource(request),
-        dependencies.environment,
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled(dependencies);
+      if (unavailable) return unavailable;
+      const denied = guardBrowserMutation(request, dependencies, 'normalize_upload');
+      if (denied) return denied;
+      const parameters = yield* readWorkshopRouteParameters(
+        params,
+        uploadIntentParametersSchema,
       );
-      return workshopValidatedBrowserJsonResponse(result, {
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    });
+      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      if (!hasNoQueryParameters(request)) {
+        return workshopAssetError('INVALID_REQUEST', 400);
+      }
+      const command = {
+        schemaVersion: 1 as const,
+        data: { uploadIntentId: parameters.uploadIntentId },
+      };
+      return yield* portStep(() => respondAssetRoute(dependencies, request, 'normalize_upload', () => runPromise(Effect.gen(function* () {
+        const result = yield* portStep(() => operations().normalizeUpload(
+          request,
+          command,
+          () => openRequestImageSource(request),
+          dependencies.environment,
+        ));
+        return workshopValidatedBrowserJsonResponse(result, {
+          headers: WORKSHOP_API_NO_STORE_HEADERS,
+        });
+      }))));
+    }));
   };
 }
 
@@ -367,67 +383,71 @@ export function createWorkshopAssetAttachmentHttpHandlers(
   dependencies: WorkshopAssetHandlerDependencies<WorkshopImageAttachmentOperations>,
 ) {
   const operations = lazyOperations(dependencies);
-  async function attachImage(
+  function attachImage(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies, 'attach_image');
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(
-      params,
-      uploadIntentParametersSchema,
-    );
-    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    const { uploadIntentId } = parameters;
-    const parsed = await readCommand(
-      request,
-      attachNormalizedImageBodySchemaV1,
-    );
-    if (!parsed.ok) return parsed.response;
-    const command = assembleCommand(
-      parsed.command,
-      { uploadIntentId },
-    );
-    return respondAssetRoute(dependencies, request, 'attach_image', async () => {
-      const result = await operations().attachImage(
-        request,
-        command,
-        dependencies.environment,
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled(dependencies);
+      if (unavailable) return unavailable;
+      const denied = guardBrowserMutation(request, dependencies, 'attach_image');
+      if (denied) return denied;
+      const parameters = yield* readWorkshopRouteParameters(
+        params,
+        uploadIntentParametersSchema,
       );
-      return workshopValidatedBrowserJsonResponse(result, {
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    });
+      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      const { uploadIntentId } = parameters;
+      const parsed = yield* readCommand(
+        request,
+        attachNormalizedImageBodySchemaV1,
+      );
+      if (!parsed.ok) return parsed.response;
+      const command = assembleCommand(
+        parsed.command,
+        { uploadIntentId },
+      );
+      return yield* portStep(() => respondAssetRoute(dependencies, request, 'attach_image', () => runPromise(Effect.gen(function* () {
+        const result = yield* portStep(() => operations().attachImage(
+          request,
+          command,
+          dependencies.environment,
+        ));
+        return workshopValidatedBrowserJsonResponse(result, {
+          headers: WORKSHOP_API_NO_STORE_HEADERS,
+        });
+      }))));
+    }));
   }
 
-  async function cancelUpload(
+  function cancelUpload(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies, 'cancel_upload');
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(params, uploadIntentParametersSchema);
-    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    const parsed = await readCommand(request, cancelImageUploadBodySchemaV1);
-    if (!parsed.ok) return parsed.response;
-    const command = assembleCommand(
-      parsed.command,
-      parameters,
-    );
-    return respondAssetRoute(dependencies, request, 'cancel_upload', async () => {
-      const result = await operations().cancelUpload(
-        request,
-        command,
-        dependencies.environment,
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled(dependencies);
+      if (unavailable) return unavailable;
+      const denied = guardBrowserMutation(request, dependencies, 'cancel_upload');
+      if (denied) return denied;
+      const parameters = yield* readWorkshopRouteParameters(params, uploadIntentParametersSchema);
+      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      const parsed = yield* readCommand(request, cancelImageUploadBodySchemaV1);
+      if (!parsed.ok) return parsed.response;
+      const command = assembleCommand(
+        parsed.command,
+        parameters,
       );
-      return workshopValidatedBrowserJsonResponse(result, {
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    });
+      return yield* portStep(() => respondAssetRoute(dependencies, request, 'cancel_upload', () => runPromise(Effect.gen(function* () {
+        const result = yield* portStep(() => operations().cancelUpload(
+          request,
+          command,
+          dependencies.environment,
+        ));
+        return workshopValidatedBrowserJsonResponse(result, {
+          headers: WORKSHOP_API_NO_STORE_HEADERS,
+        });
+      }))));
+    }));
   }
 
   return Object.freeze({ attachImage, cancelUpload });
@@ -437,62 +457,66 @@ export function createWorkshopAssetPreviewHttpHandlers(
   dependencies: WorkshopAssetHandlerDependencies<WorkshopImagePreviewOperations>,
 ) {
   const operations = lazyOperations(dependencies);
-  async function getPrivatePreview(
+  function getPrivatePreview(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    if (!hasNoQueryParameters(request)) {
-      return workshopAssetError('INVALID_REQUEST', 400);
-    }
-    const parameters = await readWorkshopRouteParameters(
-      params,
-      privateObjectParametersSchema,
-    );
-    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    const { privateObjectId } = parameters;
-    const command = {
-      schemaVersion: 1 as const,
-      data: { privateObjectId },
-    };
-    return respondAssetRoute(dependencies, request, 'get_private_preview', async () => {
-      const preview = await operations().getPrivatePreview(
-        request,
-        command,
-        dependencies.environment,
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled(dependencies);
+      if (unavailable) return unavailable;
+      if (!hasNoQueryParameters(request)) {
+        return workshopAssetError('INVALID_REQUEST', 400);
+      }
+      const parameters = yield* readWorkshopRouteParameters(
+        params,
+        privateObjectParametersSchema,
       );
-      return await privatePreviewResponse(preview);
-    });
+      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      const { privateObjectId } = parameters;
+      const command = {
+        schemaVersion: 1 as const,
+        data: { privateObjectId },
+      };
+      return yield* portStep(() => respondAssetRoute(dependencies, request, 'get_private_preview', () => runPromise(Effect.gen(function* () {
+        const preview = yield* portStep(() => operations().getPrivatePreview(
+          request,
+          command,
+          dependencies.environment,
+        ));
+        return yield* privatePreviewResponse(preview);
+      }))));
+    }));
   }
 
-  async function getDraftAssetPreview(
+  function getDraftAssetPreview(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    if (
-      request.method !== 'GET'
-      || !hasNoQueryParameters(request)
-      || !hasNoRequestBody(request)
-    ) {
-      return workshopAssetError('INVALID_REQUEST', 400);
-    }
-    const parameters = await readWorkshopRouteParameters(params, draftAssetParametersSchema);
-    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    const command = {
-      schemaVersion: 1 as const,
-      data: parameters,
-    };
-    return respondAssetRoute(dependencies, request, 'get_draft_asset_preview', async () => {
-      const preview = await operations().getDraftAssetPreview(
-        request,
-        command,
-        dependencies.environment,
-      );
-      return await privatePreviewResponse(preview);
-    });
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled(dependencies);
+      if (unavailable) return unavailable;
+      if (
+        request.method !== 'GET'
+        || !hasNoQueryParameters(request)
+        || !hasNoRequestBody(request)
+      ) {
+        return workshopAssetError('INVALID_REQUEST', 400);
+      }
+      const parameters = yield* readWorkshopRouteParameters(params, draftAssetParametersSchema);
+      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      const command = {
+        schemaVersion: 1 as const,
+        data: parameters,
+      };
+      return yield* portStep(() => respondAssetRoute(dependencies, request, 'get_draft_asset_preview', () => runPromise(Effect.gen(function* () {
+        const preview = yield* portStep(() => operations().getDraftAssetPreview(
+          request,
+          command,
+          dependencies.environment,
+        ));
+        return yield* privatePreviewResponse(preview);
+      }))));
+    }));
   }
 
   return Object.freeze({ getDraftAssetPreview, getPrivatePreview });
@@ -527,69 +551,75 @@ export function createWorkshopEntryContentHttpHandlers(
 ) {
   const operations = lazyOperations(dependencies);
 
-  async function beginUpload(request: Request): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies, 'begin_entry_content_upload');
-    if (denied) return denied;
-    const parsed = await readCommand(request, beginEntryContentUploadCommandCodec.decodedSchema);
-    if (!parsed.ok) return parsed.response;
-    return respondAssetRoute(dependencies, request, 'begin_entry_content_upload', async () => {
-      const result = await operations().beginUpload(request, parsed.command, dependencies.environment);
-      return workshopValidatedBrowserJsonResponse(result, {
-        status: 201,
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    });
+  function beginUpload(request: Request): Promise<Response> {
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled(dependencies);
+      if (unavailable) return unavailable;
+      const denied = guardBrowserMutation(request, dependencies, 'begin_entry_content_upload');
+      if (denied) return denied;
+      const parsed = yield* readCommand(request, beginEntryContentUploadCommandCodec.decodedSchema);
+      if (!parsed.ok) return parsed.response;
+      return yield* portStep(() => respondAssetRoute(dependencies, request, 'begin_entry_content_upload', () => runPromise(Effect.gen(function* () {
+        const result = yield* portStep(() => operations().beginUpload(request, parsed.command, dependencies.environment));
+        return workshopValidatedBrowserJsonResponse(result, {
+          status: 201,
+          headers: WORKSHOP_API_NO_STORE_HEADERS,
+        });
+      }))));
+    }));
   }
 
-  async function uploadContent(
+  function uploadContent(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies, 'upload_entry_content');
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(params, uploadIntentParametersSchema);
-    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    if (!hasNoQueryParameters(request)) return workshopAssetError('INVALID_REQUEST', 400);
-    const command = {
-      schemaVersion: 1 as const,
-      data: { uploadIntentId: parameters.uploadIntentId },
-    };
-    return respondAssetRoute(dependencies, request, 'upload_entry_content', async () => {
-      const result = await operations().uploadContent(
-        request,
-        command,
-        () => openRequestEntryContent(request),
-        dependencies.environment,
-      );
-      return workshopValidatedBrowserJsonResponse(result, {
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    });
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled(dependencies);
+      if (unavailable) return unavailable;
+      const denied = guardBrowserMutation(request, dependencies, 'upload_entry_content');
+      if (denied) return denied;
+      const parameters = yield* readWorkshopRouteParameters(params, uploadIntentParametersSchema);
+      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      if (!hasNoQueryParameters(request)) return workshopAssetError('INVALID_REQUEST', 400);
+      const command = {
+        schemaVersion: 1 as const,
+        data: { uploadIntentId: parameters.uploadIntentId },
+      };
+      return yield* portStep(() => respondAssetRoute(dependencies, request, 'upload_entry_content', () => runPromise(Effect.gen(function* () {
+        const result = yield* portStep(() => operations().uploadContent(
+          request,
+          command,
+          () => openRequestEntryContent(request),
+          dependencies.environment,
+        ));
+        return workshopValidatedBrowserJsonResponse(result, {
+          headers: WORKSHOP_API_NO_STORE_HEADERS,
+        });
+      }))));
+    }));
   }
 
-  async function attachContent(
+  function attachContent(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request, dependencies, 'attach_entry_content');
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(params, uploadIntentParametersSchema);
-    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    const parsed = await readCommand(request, attachEntryContentBodySchemaV1);
-    if (!parsed.ok) return parsed.response;
-    const command = assembleCommand(parsed.command, parameters);
-    return respondAssetRoute(dependencies, request, 'attach_entry_content', async () => {
-      const result = await operations().attachContent(request, command, dependencies.environment);
-      return workshopValidatedBrowserJsonResponse(result, {
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    });
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled(dependencies);
+      if (unavailable) return unavailable;
+      const denied = guardBrowserMutation(request, dependencies, 'attach_entry_content');
+      if (denied) return denied;
+      const parameters = yield* readWorkshopRouteParameters(params, uploadIntentParametersSchema);
+      if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+      const parsed = yield* readCommand(request, attachEntryContentBodySchemaV1);
+      if (!parsed.ok) return parsed.response;
+      const command = assembleCommand(parsed.command, parameters);
+      return yield* portStep(() => respondAssetRoute(dependencies, request, 'attach_entry_content', () => runPromise(Effect.gen(function* () {
+        const result = yield* portStep(() => operations().attachContent(request, command, dependencies.environment));
+        return workshopValidatedBrowserJsonResponse(result, {
+          headers: WORKSHOP_API_NO_STORE_HEADERS,
+        });
+      }))));
+    }));
   }
 
   return Object.freeze({ attachContent, beginUpload, uploadContent });

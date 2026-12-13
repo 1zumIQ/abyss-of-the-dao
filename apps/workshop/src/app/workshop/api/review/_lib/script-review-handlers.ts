@@ -32,6 +32,9 @@ import {
   workshopScriptReviewHttpError,
 } from './script-review-http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
@@ -44,80 +47,80 @@ const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
  * read transaction and its private report after it. While Script Review is
  * unavailable the route does not exist.
  */
-export async function workshopScriptReviewAnalysisHttpHandler(
+export function workshopScriptReviewAnalysisHttpHandler(
   request: Request,
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
-  const parameters = await readRoute(params, submissionParametersSchema);
-  if (parameters instanceof Response) return parameters;
-  if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
-  if (!await evaluateWorkshopScriptReviewAvailability()) return workshopReviewHttpError('NOT_FOUND');
-  return respond(request, 'get_script_review_analysis', async () => {
-    const facts = await readAsActor(request, async (actor, transaction) => (
-      readWorkshopScriptReviewAnalysisFacts(
-        actor,
-        transaction,
-        await workshopReviewReadOperations.authorizeSubmissionAccess(
+  return runPromise(Effect.gen(function* () {
+    const parameters = yield* portStep(() => readRoute(params, submissionParametersSchema));
+    if (parameters instanceof Response) return parameters;
+    if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
+    if (!(yield* portStep(() => evaluateWorkshopScriptReviewAvailability()))) return workshopReviewHttpError('NOT_FOUND');
+    return yield* portStep(() => respond(request, 'get_script_review_analysis', () => runPromise(Effect.gen(function* () {
+      const facts = yield* portStep(() => readAsActor(request, (actor, transaction) => runPromise(Effect.gen(function* () {
+        const submission = yield* portStep(() => workshopReviewReadOperations.authorizeSubmissionAccess(
           actor,
           transaction,
           parameters.submissionId,
-        ),
-      )
-    ));
-    return workshopBrowserJsonResponse(
-      scriptReviewAnalysisViewCodec.currentSchema,
-      scriptReviewAnalysisViewCodec.encode(await presentWorkshopScriptReviewAnalysis(facts)),
-      { headers: WORKSHOP_API_NO_STORE_HEADERS },
-    );
-  }, 'script_review');
+        ));
+        return yield* portStep(() => readWorkshopScriptReviewAnalysisFacts(actor, transaction, submission));
+      }))));
+      return workshopBrowserJsonResponse(
+        scriptReviewAnalysisViewCodec.currentSchema,
+        scriptReviewAnalysisViewCodec.encode((yield* portStep(() => presentWorkshopScriptReviewAnalysis(facts)))),
+        { headers: WORKSHOP_API_NO_STORE_HEADERS },
+      );
+    })), 'script_review'));
+  }));
 }
 
 /** An administrator's retry, optionally skipping tool stages, of a failed analysis. */
-export async function workshopScriptReviewRetryHttpHandler(
+export function workshopScriptReviewRetryHttpHandler(
   request: Request,
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
-  if (
-    process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
-    || !await evaluateWorkshopScriptReviewAvailability()
-  ) {
-    return workshopScriptReviewHttpError('NOT_FOUND');
-  }
-  const rejected = rejectWorkshopBrowserMutation(
-    request, process.env, 'script_review', 'retry_script_review', workshopScriptReviewHttpError,
-  );
-  if (rejected) return rejected;
-  const parameters = await readWorkshopRouteParameters(params, submissionParametersSchema);
-  if (!parameters) return workshopScriptReviewHttpError('NOT_FOUND');
-  if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
-    return workshopScriptReviewHttpError('INVALID_REQUEST');
-  }
-  return respondWorkshopRoute('script_review', async () => {
-    // Retrying is administration, which never accepts the embed-session fallback.
-    await requirePrimaryAdministrationSession(request, process.env);
-    const body = await parseWorkshopJson(request, scriptReviewRetryCommandSchemaV1);
-    if (!body.ok) return workshopScriptReviewHttpError(body.code, body.status);
-    const result = await retryWorkshopScriptReview(
-      requestIdentity,
-      request,
-      { submissionId: parameters.submissionId, ...body.value.data },
-      process.env,
-    );
-    try {
-      return workshopBrowserJsonResponse(scriptReviewRetryResponseSchemaV1, {
-        schemaVersion: 1,
-        data: result,
-      }, {
-        status: result.changed ? 201 : 200,
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    } catch (error) {
-      throw new WorkshopMutationOutcomeUnknownError(error);
+  return runPromise(Effect.gen(function* () {
+    if (
+      process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
+      || !(yield* portStep(() => evaluateWorkshopScriptReviewAvailability()))
+    ) {
+      return workshopScriptReviewHttpError('NOT_FOUND');
     }
-  }, {
-    request,
-    subsystem: 'script_review',
-    operation: 'retry_script_review',
-    project: projectWorkshopScriptReviewHttpError,
-  });
+    const rejected = rejectWorkshopBrowserMutation(
+      request, process.env, 'script_review', 'retry_script_review', workshopScriptReviewHttpError,
+    );
+    if (rejected) return rejected;
+    const parameters = yield* readWorkshopRouteParameters(params, submissionParametersSchema);
+    if (!parameters) return workshopScriptReviewHttpError('NOT_FOUND');
+    if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
+      return workshopScriptReviewHttpError('INVALID_REQUEST');
+    }
+    return yield* portStep(() => respondWorkshopRoute('script_review', Effect.gen(function* () {
+      // Retrying is administration, which never accepts the embed-session fallback.
+      yield* portStep(() => requirePrimaryAdministrationSession(request, process.env));
+      const body = yield* parseWorkshopJson(request, scriptReviewRetryCommandSchemaV1);
+      if (!body.ok) return workshopScriptReviewHttpError(body.code, body.status);
+      const result = yield* portStep(() => retryWorkshopScriptReview(
+        requestIdentity,
+        request,
+        { submissionId: parameters.submissionId, ...body.value.data },
+        process.env,
+      ));
+      return yield* Effect.try({
+        try: () => workshopBrowserJsonResponse(scriptReviewRetryResponseSchemaV1, {
+          schemaVersion: 1,
+          data: result,
+        }, {
+          status: result.changed ? 201 : 200,
+          headers: WORKSHOP_API_NO_STORE_HEADERS,
+        }),
+        catch: (error) => new WorkshopMutationOutcomeUnknownError(error),
+      });
+    }), {
+      request,
+      subsystem: 'script_review',
+      operation: 'retry_script_review',
+      project: projectWorkshopScriptReviewHttpError,
+    }));
+  }));
 }

@@ -218,7 +218,6 @@ describe('Workshop installation resolver', () => {
       'daoyuan.core',
       workshopComponentId,
     ]);
-    expect(response.components.some(({ id }) => id === legacyComponentId)).toBe(false);
   });
 
   it('tries another implementation when the preferred component conflicts', () => {

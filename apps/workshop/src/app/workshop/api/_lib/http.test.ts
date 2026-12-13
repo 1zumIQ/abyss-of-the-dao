@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
   hasNoQueryParameters,
   parseWorkshopJson,
+  type WorkshopJsonParseOptions,
 } from './http';
+
+/** The parser as the routes run it, one Promise per request. */
+function parseJson<Value>(request: Request, schema: z.ZodType<Value>, options?: WorkshopJsonParseOptions) {
+  return runPromise(parseWorkshopJson(request, schema, options));
+}
 
 const bodySchema = z.strictObject({ value: z.string() });
 
@@ -21,20 +29,20 @@ describe('Workshop shared HTTP request parsing', () => {
   it('parses a strict UTF-8 JSON body by consuming the original request', async () => {
     const request = jsonRequest(JSON.stringify({ value: 'valid' }));
 
-    await expect(parseWorkshopJson(request, bodySchema)).resolves.toEqual({
+    await expect(parseJson(request, bodySchema)).resolves.toEqual({
       ok: true,
       value: { value: 'valid' },
     });
     expect(request.bodyUsed).toBe(true);
 
-    await expect(parseWorkshopJson(
+    await expect(parseJson(
       jsonRequest(JSON.stringify({ value: 'valid', extra: true })),
       bodySchema,
     )).resolves.toEqual({ ok: false, code: 'INVALID_REQUEST', status: 400 });
   });
 
   it('enforces content type, identity encoding, and the shared 64 KiB limit', async () => {
-    await expect(parseWorkshopJson(
+    await expect(parseJson(
       jsonRequest('{"value":"valid"}', { 'Content-Type': 'text/plain' }),
       bodySchema,
     )).resolves.toEqual({
@@ -42,7 +50,7 @@ describe('Workshop shared HTTP request parsing', () => {
       code: 'UNSUPPORTED_MEDIA_TYPE',
       status: 415,
     });
-    await expect(parseWorkshopJson(
+    await expect(parseJson(
       jsonRequest('{"value":"valid"}', { 'Content-Encoding': 'gzip' }),
       bodySchema,
     )).resolves.toEqual({
@@ -50,7 +58,7 @@ describe('Workshop shared HTTP request parsing', () => {
       code: 'UNSUPPORTED_MEDIA_TYPE',
       status: 415,
     });
-    await expect(parseWorkshopJson(
+    await expect(parseJson(
       jsonRequest(JSON.stringify({ value: 'x'.repeat(WORKSHOP_API_JSON_MAX_BYTES) })),
       bodySchema,
     )).resolves.toEqual({
@@ -80,7 +88,7 @@ describe('Workshop shared HTTP request parsing', () => {
       duplex: 'half',
     } as RequestInit & Readonly<{ duplex: 'half' }>);
 
-    await expect(parseWorkshopJson(request, bodySchema)).resolves.toEqual({
+    await expect(parseJson(request, bodySchema)).resolves.toEqual({
       ok: false,
       code: 'PAYLOAD_TOO_LARGE',
       status: 413,
@@ -95,7 +103,7 @@ describe('Workshop shared HTTP request parsing', () => {
     const exactBody = JSON.stringify({ value: 'x'.repeat(20) });
     expect(new TextEncoder().encode(exactBody)).toHaveLength(maxBytes);
 
-    await expect(parseWorkshopJson(
+    await expect(parseJson(
       jsonRequest(exactBody),
       bodySchema,
       { maxBytes },
@@ -104,7 +112,7 @@ describe('Workshop shared HTTP request parsing', () => {
     const contentLengthRejected = jsonRequest(exactBody, {
       'Content-Length': String(maxBytes + 1),
     });
-    await expect(parseWorkshopJson(
+    await expect(parseJson(
       contentLengthRejected,
       bodySchema,
       { maxBytes },
@@ -115,7 +123,7 @@ describe('Workshop shared HTTP request parsing', () => {
     });
     expect(contentLengthRejected.bodyUsed).toBe(false);
 
-    await expect(parseWorkshopJson(
+    await expect(parseJson(
       jsonRequest(`${exactBody} `),
       bodySchema,
       { maxBytes },
@@ -125,14 +133,14 @@ describe('Workshop shared HTTP request parsing', () => {
       status: 413,
     });
 
-    await expect(parseWorkshopJson(
+    await expect(parseJson(
       jsonRequest(JSON.stringify({ value: 'valid' })),
       bodySchema,
     )).resolves.toEqual({ ok: true, value: { value: 'valid' } });
   });
 
   it('reads a small payload without allocating its full route-specific budget', async () => {
-    await expect(parseWorkshopJson(
+    await expect(parseJson(
       jsonRequest(JSON.stringify({ value: 'valid' })),
       bodySchema,
       { maxBytes: Number.MAX_SAFE_INTEGER },
@@ -142,7 +150,7 @@ describe('Workshop shared HTTP request parsing', () => {
   it('rejects invalid route-specific byte limits before reading the body', async () => {
     const request = jsonRequest(JSON.stringify({ value: 'valid' }));
 
-    await expect(parseWorkshopJson(request, bodySchema, { maxBytes: 0 }))
+    await expect(parseJson(request, bodySchema, { maxBytes: 0 }))
       .rejects.toThrow(TypeError);
     expect(request.bodyUsed).toBe(false);
   });

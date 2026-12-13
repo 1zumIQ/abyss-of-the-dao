@@ -1,4 +1,7 @@
 import 'server-only';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type WorkshopReviewGetHandler<Arguments extends readonly unknown[]> = (
   request: Request,
@@ -14,16 +17,16 @@ export function createWorkshopReviewHeadHandler<
 >(
   get: WorkshopReviewGetHandler<Arguments>,
 ): WorkshopReviewGetHandler<Arguments> {
-  return async (request, ...arguments_) => {
-    const getResponse = await get(
+  return (request, ...arguments_) => runPromise(Effect.gen(function* () {
+    const getResponse = yield* portStep(() => get(
       new Request(request, { method: 'GET' }),
       ...arguments_,
-    );
+    ));
 
     return new Response(null, {
       status: getResponse.status,
       statusText: getResponse.statusText,
       headers: getResponse.headers,
     });
-  };
+  }));
 }

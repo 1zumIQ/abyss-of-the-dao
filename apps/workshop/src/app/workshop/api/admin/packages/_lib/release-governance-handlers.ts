@@ -19,6 +19,9 @@ import {
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createWorkshopModerationReader } from './reader';
 import {
@@ -81,37 +84,39 @@ export function createReleaseGovernanceHandlers(
     forbidden: 'The current Workshop profile cannot govern package releases',
   });
   return Object.freeze({
-    async readPackageReleases(
+    readPackageReleases(
       request: Request,
       params: Promise<DynamicParameters>,
     ): Promise<Response> {
-      const closed = await openWorkshopModerationRequest(
-        dependencies,
-        request,
-        'read_package_releases',
-      );
-      if (closed) return closed;
-      const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
-      if (!parameters) return workshopModerationHttpError('NOT_FOUND');
-      const query = parseReleaseGovernanceQuery(request);
-      if (!query) return workshopModerationHttpError('INVALID_REQUEST');
-      return respondWorkshopModerationRoute('read_package_releases', request, async () => {
-        const model = await read(
+      return runPromise(Effect.gen(function* () {
+        const closed = yield* portStep(() => openWorkshopModerationRequest(
+          dependencies,
           request,
-          dependencies.environment,
-          (actor, transaction) => readWorkshopPackageReleases(
-            actor,
-            transaction,
-            parameters.packageRecordId,
-            query,
-          ),
-        );
-        if (model === null) return workshopModerationHttpError('NOT_FOUND');
-        return workshopModerationJsonResponse(
-          workshopPackageReleaseGovernanceResponseCodec,
-          model,
-        );
-      });
+          'read_package_releases',
+        ));
+        if (closed) return closed;
+        const parameters = yield* readWorkshopRouteParameters(params, packageParametersSchema);
+        if (!parameters) return workshopModerationHttpError('NOT_FOUND');
+        const query = parseReleaseGovernanceQuery(request);
+        if (!query) return workshopModerationHttpError('INVALID_REQUEST');
+        return yield* portStep(() => respondWorkshopModerationRoute('read_package_releases', request, () => runPromise(Effect.gen(function* () {
+          const model = yield* portStep(() => read(
+            request,
+            dependencies.environment,
+            (actor, transaction) => readWorkshopPackageReleases(
+              actor,
+              transaction,
+              parameters.packageRecordId,
+              query,
+            ),
+          ));
+          if (model === null) return workshopModerationHttpError('NOT_FOUND');
+          return workshopModerationJsonResponse(
+            workshopPackageReleaseGovernanceResponseCodec,
+            model,
+          );
+        }))));
+      }));
     },
   });
 }

@@ -7,6 +7,7 @@ import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
@@ -23,6 +24,9 @@ import {
 } from './mutation-http';
 import { readWorkshopRouteParameters } from '../../_lib/http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 export type WorkshopSectionMutationHandlerDependencies = Readonly<{
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
@@ -58,57 +62,59 @@ export type WorkshopSectionMutationExecutor = Readonly<{
 export function createWorkshopSectionMutationExecutor(
   dependencies: WorkshopSectionMutationHandlerDependencies,
 ): WorkshopSectionMutationExecutor {
-  async function execute<Body extends AuthoringMutationBody, Locator, Command, Result>(
+  function execute<Body extends AuthoringMutationBody, Locator, Command, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
     method: WorkshopMutationMethod,
     command: Omit<WorkshopAuthoringCommand<Body, Locator, Command, Result>, 'resultSchema'>,
     respond: (result: Result) => Response,
   ): Promise<Response> {
-    return respondWorkshopRoute('authoring', async () => {
-      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
+    return runPromise(Effect.gen(function* () {
+      return yield* portStep(() => respondWorkshopRoute('authoring', Effect.gen(function* () {
+        const parsed = yield* portStep(() => readAuthoringCommand(
+          request,
+          method,
+          command.bodySchema,
+          dependencies.environment,
+          command.operation,
+          command.maxBytes,
+        )).pipe(withFailurePhase('request_decode'));
+        if (!parsed.ok) return parsed.response;
+        const parameters = yield* readWorkshopRouteParameters(params, command.parametersSchema);
+        if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+        const assembled = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
+          command.commandSchema,
+          parsed.command,
+          parameters as object,
+        ));
+        const result = yield* portStep(() => runCommittedWorkshopMutation(
+          dependencies.requestIdentity,
+          request,
+          (actor, transaction) => runFailurePhase('draft_persistence', () => (
+            command.invoke(actor, transaction, assembled)
+          )),
+          dependencies.environment,
+        ));
+        return respond(result);
+      }), {
         request,
-        method,
-        command.bodySchema,
-        dependencies.environment,
-        command.operation,
-        command.maxBytes,
-      ));
-      if (!parsed.ok) return parsed.response;
-      const parameters = await readWorkshopRouteParameters(params, command.parametersSchema);
-      if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-      const assembled = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
-        command.commandSchema,
-        parsed.command,
-        parameters as object,
-      ));
-      const result = await runCommittedWorkshopMutation(
-        dependencies.requestIdentity,
-        request,
-        (actor, transaction) => runFailurePhase('draft_persistence', () => (
-          command.invoke(actor, transaction, assembled)
-        )),
-        dependencies.environment,
-      );
-      return respond(result);
-    }, {
-      request,
-      subsystem: 'authoring',
-      operation: command.operation,
-      project: projectWorkshopAuthoringHttpError,
-    });
+        subsystem: 'authoring',
+        operation: command.operation,
+        project: projectWorkshopAuthoringHttpError,
+      }));
+    }));
   }
 
-  async function run<Body extends AuthoringMutationBody, Locator, Command, Result>(
+  function run<Body extends AuthoringMutationBody, Locator, Command, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
     method: WorkshopMutationMethod,
     command: WorkshopAuthoringCommand<Body, Locator, Command, Result>,
     status: 200 | 201 = 200,
   ): Promise<Response> {
-    return execute(request, params, method, command, result => (
-      workshopAuthoringDataResponse(command.resultSchema, result, status)
-    ));
+    return runPromise(portStep(() => execute(request, params, method, command, result => (
+        workshopAuthoringDataResponse(command.resultSchema, result, status)
+      ))));
   }
 
   return Object.freeze({ execute, run });

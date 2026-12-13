@@ -192,7 +192,6 @@ describe('persistent DPoP browser credential', () => {
 
     const rebuilt = createDefaultDpopStoragePort({ indexedDB: factory });
     const restored = await rebuilt.read();
-    expect(restored.kind).toBe('success');
     if (restored.kind !== 'success' || !restored.state.credential) {
       throw new Error('Expected the persisted DPoP credential');
     }
