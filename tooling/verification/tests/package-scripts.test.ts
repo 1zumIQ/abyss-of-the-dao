@@ -1036,6 +1036,11 @@ describe('monorepo operational safety', () => {
     ));
     // The lint ratchet suites read the root Oxlint configuration.
     expect(hashedFiles(graph, '@daoyuan/verification#test:repo-config')).toContain(resolve(root, '.oxlintrc.json'));
+    // lint-config checks every workspace's Effect exemptions and baselines, so a
+    // change to either reruns it.
+    for (const file of ['packages/script-review/oxlint-overrides.json', 'packages/ui/lint-baseline.json']) {
+      expect(hashedFiles(graph, '@daoyuan/verification#test:repo-config'), file).toContain(resolve(root, file));
+    }
     expect([...hashedFiles(graph, '@daoyuan/ops-cli#test:unit')]).toEqual(expect.arrayContaining(
       ['apps/wiki/wrangler.jsonc', 'tooling/data-operations/daoyuan.config.ts'].map((file) => resolve(root, file)),
     ));
@@ -1072,9 +1077,10 @@ describe('monorepo operational safety', () => {
       for (const { taskId } of lints) expect(hashedFiles(graph, taskId), `${taskId}: ${file}`).toContain(resolve(root, file));
     }
     // A workspace's overrides are in its own lint's cache key and those of the
-    // repository scanners that read every file, never in a typecheck, build,
+    // repository scanners that read every file (and the lint-config suite, which
+    // checks every workspace's Effect exemptions), never in a typecheck, build,
     // unit, probe or browser suite, directly or through a task it depends on.
-    const scanners = ['test:repo-tasks', 'test:repo-sources', 'test:repo-docs', 'validate:unused']
+    const scanners = ['test:repo-config', 'test:repo-tasks', 'test:repo-sources', 'test:repo-docs', 'validate:unused']
       .map((task) => `@daoyuan/verification#${task}`);
     const overrides = lints.filter(({ directory }) => existsSync(resolve(root, directory, 'oxlint-overrides.json')));
     expect(overrides.map(({ directory }) => directory)).toContain('packages/editor');
