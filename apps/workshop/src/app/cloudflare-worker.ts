@@ -1,4 +1,7 @@
+import * as Effect from 'effect/Effect';
 import handler from 'vinext/server/fetch-handler';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import type { InvocationMarker } from '@daoyuan/monitoring/invocation';
 import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 
@@ -97,8 +100,10 @@ const runScheduledPass = createWorkshopScheduledPass();
 
 type WorkshopQueueHandler = NonNullable<ExportedHandler<CloudflareEnv>['queue']>;
 
-async function consumeQueueBatch(...[batch, workerEnv, context]: Parameters<WorkshopQueueHandler>): Promise<void> {
-  const handled = await routeWorkshopRegistryMetadataQueueBatch(
+const consumeQueueBatch = Effect.fn('workshop.worker.consume-queue-batch')(function* (
+  ...[batch, workerEnv, context]: Parameters<WorkshopQueueHandler>
+): Effect.fn.Return<void, unknown> {
+  const handled = yield* portStep(() => routeWorkshopRegistryMetadataQueueBatch(
     batch,
     workerEnv,
     {
@@ -116,31 +121,33 @@ async function consumeQueueBatch(...[batch, workerEnv, context]: Parameters<Work
       sendQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
       startWikiWork: (requestId) => startWikiWorkAfterSourceEvent({ kind: 'availability_changed', requestId }),
     },
-  );
+  ));
   if (handled) return;
-  await routeWorkshopCleanupQueueBatch(batch, workerEnv, {
+  yield* portStep(() => routeWorkshopCleanupQueueBatch(batch, workerEnv, {
     getAssetService: loadWorkshopImageAssetMaintenanceOperations,
     getPublicationService: getWorkshopPublicationCleanupService,
     getScriptReviewReportCleanupService: getWorkshopScriptReviewReportCleanup,
-  });
-}
+  }));
+});
 
 const workshopCloudflareHandler = {
-  async fetch(request, workerEnv, context) {
-    const regionalResponse = checkWorkshopRegionalIngress(request);
-    if (regionalResponse) return regionalResponse;
-    const ingressResponse = await checkArtifactIngress(request, workerEnv);
-    if (ingressResponse) return ingressResponse;
-    // Request-error reports state the response progress and downstream cancellation.
-    return runObservedWorkshopRequest(
-      request,
-      async () => handler.fetch(request, workerEnv, context),
-    );
+  fetch(request, workerEnv, context) {
+    return runPromise(Effect.gen(function* () {
+      const regionalResponse = checkWorkshopRegionalIngress(request);
+      if (regionalResponse) return regionalResponse;
+      const ingressResponse = yield* portStep(() => checkArtifactIngress(request, workerEnv));
+      if (ingressResponse) return ingressResponse;
+      // Request-error reports state the response progress and downstream cancellation.
+      return yield* portStep(() => runObservedWorkshopRequest(
+        request,
+        () => runPromise(portStep(() => handler.fetch(request, workerEnv, context))),
+      ));
+    }));
   },
 
   scheduled: (controller, workerEnv, _context) => runScheduledPass(controller, workerEnv),
 
-  queue: (batch, workerEnv, context) => consumeQueueBatch(batch, workerEnv, context),
+  queue: (batch, workerEnv, context) => runPromise(consumeQueueBatch(batch, workerEnv, context)),
 } satisfies ExportedHandler<CloudflareEnv>;
 
 const cleanupQueueOwners = new Map<string, WorkshopFailureSubsystem>(Object.values(workshopCleanupQueueNames).flatMap((names) => (

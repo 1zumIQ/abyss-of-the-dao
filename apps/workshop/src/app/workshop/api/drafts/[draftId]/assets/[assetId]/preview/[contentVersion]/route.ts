@@ -1,6 +1,9 @@
 import {
   workshopAssetPreviewHttpHandlers,
 } from '@/app/workshop/api/assets/_lib/preview-handlers';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,13 +12,15 @@ type DraftAssetContentVersionedPreviewRouteContext = Readonly<{
   params: Promise<Readonly<{ draftId: string; assetId: string; contentVersion: string }>>;
 }>;
 
-export async function GET(
+export function GET(
   request: Request,
   context: DraftAssetContentVersionedPreviewRouteContext,
 ): Promise<Response> {
-  const { draftId, assetId, contentVersion } = await context.params;
-  return workshopAssetPreviewHttpHandlers.getDraftAssetPreview(
-    request,
-    Promise.resolve({ draftId, assetId, contentVersion }),
-  );
+  return runPromise(Effect.gen(function* () {
+    const { draftId, assetId, contentVersion } = yield* portStep(() => context.params);
+    return yield* portStep(() => workshopAssetPreviewHttpHandlers.getDraftAssetPreview(
+      request,
+      Promise.resolve({ draftId, assetId, contentVersion }),
+    ));
+  }));
 }

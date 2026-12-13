@@ -15,6 +15,9 @@ import {
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createWorkshopModerationReader } from './reader';
 import {
@@ -79,29 +82,31 @@ export function createPackageGovernanceHandlers(
     forbidden: 'The current Workshop profile cannot govern published packages',
   });
   return Object.freeze({
-    async listPublishedPackages(request: Request): Promise<Response> {
-      const closed = await openWorkshopModerationRequest(
-        dependencies,
-        request,
-        'list_published_packages',
-      );
-      if (closed) return closed;
-      const query = parsePackageGovernanceQuery(request);
-      if (!query) return workshopModerationHttpError('INVALID_REQUEST');
-      return respondWorkshopModerationRoute('list_published_packages', request, async () => {
-        return workshopModerationJsonResponse(
-          workshopPackageGovernanceResponseCodec,
-          await read(
-            request,
-            dependencies.environment,
-            (actor, transaction) => listWorkshopPublishedPackages(
-              actor,
-              transaction,
-              query,
-            ),
-          ),
-        );
-      });
+    listPublishedPackages(request: Request): Promise<Response> {
+      return runPromise(Effect.gen(function* () {
+        const closed = yield* portStep(() => openWorkshopModerationRequest(
+          dependencies,
+          request,
+          'list_published_packages',
+        ));
+        if (closed) return closed;
+        const query = parsePackageGovernanceQuery(request);
+        if (!query) return workshopModerationHttpError('INVALID_REQUEST');
+        return yield* portStep(() => respondWorkshopModerationRoute('list_published_packages', request, () => runPromise(Effect.gen(function* () {
+          return workshopModerationJsonResponse(
+            workshopPackageGovernanceResponseCodec,
+            (yield* portStep(() => read(
+              request,
+              dependencies.environment,
+              (actor, transaction) => listWorkshopPublishedPackages(
+                actor,
+                transaction,
+                query,
+              ),
+            ))),
+          );
+        }))));
+      }));
     },
   });
 }

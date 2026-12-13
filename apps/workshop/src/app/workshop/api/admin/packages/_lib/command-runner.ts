@@ -9,6 +9,9 @@ import {
   deferWorkshopRegistryMetadataRequest,
 } from '@/platform/registry/metadata-queue-publisher';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -28,21 +31,23 @@ export function createWorkshopModerationCommandRunner(
   deferRegistryRequest: (requestId: string) => void =
     deferWorkshopRegistryMetadataRequest,
 ) {
-  return async function run<Mutation>(
+  return function run<Mutation>(
     command: CommittedModerationCommand<Mutation>,
     request: Request,
     rawCommand: unknown,
     environment?: WorkshopEnvironment,
   ): Promise<Mutation> {
-    const committed = await runCommittedCallerLockedWorkshopMutation(
-      identity,
-      request,
-      (actor, transaction) => command(actor, transaction, rawCommand),
-      environment,
-    );
-    if (committed.registryRequestId !== null) {
-      deferRegistryRequest(committed.registryRequestId);
-    }
-    return committed.mutation;
+    return runPromise(Effect.gen(function* () {
+      const committed = yield* portStep(() => runCommittedCallerLockedWorkshopMutation(
+        identity,
+        request,
+        (actor, transaction) => command(actor, transaction, rawCommand),
+        environment,
+      ));
+      if (committed.registryRequestId !== null) {
+        deferRegistryRequest(committed.registryRequestId);
+      }
+      return committed.mutation;
+    }));
   };
 }

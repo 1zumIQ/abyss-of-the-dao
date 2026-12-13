@@ -2,6 +2,7 @@ import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifa
 import 'server-only';
 
 import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { z } from 'zod';
 
 import {
@@ -29,6 +30,7 @@ import {
   runWorkshopRoute,
   workshopRouteStep,
 } from '@/app/workshop/api/_lib/http-effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   projectWorkshopRegistryHttpError,
@@ -125,105 +127,107 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
     ), { ...input, method, consumerTransport: principal.transport }, dependencies.stepClock), projectArtifactAdmissionFailure);
   });
 
-  async function handle(
+  function handle(
     method: 'GET' | 'HEAD',
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return workshopRegistryHttpError('NOT_FOUND');
-    }
-    const input = await readWorkshopRouteParameters(params, artifactParametersSchema);
-    if (
-      input === null
-      || !hasCanonicalRequestShape(
-        request,
-        method,
-        input.packageId,
-        input.version,
-      )
-    ) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    const requestUrl = new URL(request.url);
-    const authentication = await dependencies.authenticate(request, {
-      method,
-      canonicalPath: requestUrl.pathname,
-    }, dependencies.environment);
-    if (authentication.kind === 'unauthenticated') {
-      return workshopRegistryHttpError('UNAUTHORIZED', {
-        'Referrer-Policy': 'no-referrer',
-      });
-    }
-    if (authentication.kind === 'unavailable') {
-      return mapAndReportWorkshopHttpFailure(
-        new Error('Artifact consumer authentication is unavailable', { cause: authentication.cause }),
-        'registry', 'authenticate_artifact_download',
-        () => workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
-          'Referrer-Policy': 'no-referrer', 'Retry-After': '5',
-        }),
-        request,
-      );
-    }
-
-    const admission = await runWorkshopRoute(admitArtifactDownload(input, method, authentication.principal), {
-      request,
-      subsystem: 'registry',
-      operation: 'admit_artifact_download',
-      project: projectArtifactAdmissionFailure,
-    });
-    if (admission instanceof Response) return admission;
-    if (!admission.allowed) {
-      return workshopRegistryHttpError('RATE_LIMITED', {
-        'Referrer-Policy': 'no-referrer',
-        'Retry-After': String(admission.retryAfterSeconds),
-      });
-    }
-
-    return respondWorkshopRoute('registry', async () => {
-      if (method === 'HEAD') {
-        const preflight = await dependencies.service.preflight(input);
-        const headers = privateHeaders();
-        headers.set('Content-Length', '0');
-        headers.set(
-          ARTIFACT_RESPONSE_HEADERS.sha256,
-          preflight.artifact.sha256,
-        );
-        headers.set(
-          ARTIFACT_RESPONSE_HEADERS.byteLength,
-          String(preflight.artifact.byteLength),
-        );
-        return new Response(null, { status: 200, headers });
+    return runPromise(Effect.gen(function* () {
+      if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+        return workshopRegistryHttpError('NOT_FOUND');
+      }
+      const input = yield* readWorkshopRouteParameters(params, artifactParametersSchema);
+      if (
+        input === null
+        || !hasCanonicalRequestShape(
+          request,
+          method,
+          input.packageId,
+          input.version,
+        )
+      ) {
+        return workshopRegistryHttpError('INVALID_REQUEST');
       }
 
-      const capability = await dependencies.service.issue({
-        ...input,
-        consumerIdentifier: authentication.principal.identifier,
-      });
-      // The service validated the capability; the consumer decodes the Envelope.
-      return workshopValidatedBrowserJsonResponse(
-        { schemaVersion: 1, data: capability },
-        { status: 200, headers: privateHeaders() },
-      );
-    }, {
-      request,
-      subsystem: 'registry',
-      operation: method === 'HEAD' ? 'preflight_private_artifact' : 'issue_private_artifact',
-      project: projectArtifactIssueFailure,
-    });
+      const requestUrl = new URL(request.url);
+      const authentication = yield* portStep(() => dependencies.authenticate(request, {
+        method,
+        canonicalPath: requestUrl.pathname,
+      }, dependencies.environment));
+      if (authentication.kind === 'unauthenticated') {
+        return workshopRegistryHttpError('UNAUTHORIZED', {
+          'Referrer-Policy': 'no-referrer',
+        });
+      }
+      if (authentication.kind === 'unavailable') {
+        return mapAndReportWorkshopHttpFailure(
+          new Error('Artifact consumer authentication is unavailable', { cause: authentication.cause }),
+          'registry', 'authenticate_artifact_download',
+          () => workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
+            'Referrer-Policy': 'no-referrer', 'Retry-After': '5',
+          }),
+          request,
+        );
+      }
+
+      const admission = yield* portStep(() => runWorkshopRoute(admitArtifactDownload(input, method, authentication.principal), {
+        request,
+        subsystem: 'registry',
+        operation: 'admit_artifact_download',
+        project: projectArtifactAdmissionFailure,
+      }));
+      if (admission instanceof Response) return admission;
+      if (!admission.allowed) {
+        return workshopRegistryHttpError('RATE_LIMITED', {
+          'Referrer-Policy': 'no-referrer',
+          'Retry-After': String(admission.retryAfterSeconds),
+        });
+      }
+
+      return yield* portStep(() => respondWorkshopRoute('registry', Effect.gen(function* () {
+        if (method === 'HEAD') {
+          const preflight = yield* portStep(() => dependencies.service.preflight(input));
+          const headers = privateHeaders();
+          headers.set('Content-Length', '0');
+          headers.set(
+            ARTIFACT_RESPONSE_HEADERS.sha256,
+            preflight.artifact.sha256,
+          );
+          headers.set(
+            ARTIFACT_RESPONSE_HEADERS.byteLength,
+            String(preflight.artifact.byteLength),
+          );
+          return new Response(null, { status: 200, headers });
+        }
+
+        const capability = yield* portStep(() => dependencies.service.issue({
+          ...input,
+          consumerIdentifier: authentication.principal.identifier,
+        }));
+        // The service validated the capability; the consumer decodes the Envelope.
+        return workshopValidatedBrowserJsonResponse(
+          { schemaVersion: 1, data: capability },
+          { status: 200, headers: privateHeaders() },
+        );
+      }), {
+        request,
+        subsystem: 'registry',
+        operation: method === 'HEAD' ? 'preflight_private_artifact' : 'issue_private_artifact',
+        project: projectArtifactIssueFailure,
+      }));
+    }));
   }
 
   return Object.freeze({
     GET: (request: Request, params: Promise<DynamicParameters>) => (
       handle('GET', request, params)
     ),
-    HEAD: async (request: Request, params: Promise<DynamicParameters>) => {
-      const response = await handle('HEAD', request, params);
+    HEAD: (request: Request, params: Promise<DynamicParameters>) => runPromise(Effect.gen(function* () {
+      const response = yield* portStep(() => handle('HEAD', request, params));
       return response.body === null ? response : new Response(null, {
         status: response.status,
         headers: response.headers,
       });
-    },
+    })),
   });
 }

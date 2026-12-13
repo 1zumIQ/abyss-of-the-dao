@@ -16,6 +16,8 @@ import {
   createDrizzlePublishedSigningKeyIdReader,
 } from '@daoyuan/registry/server/drizzle-published-signing-key-id-reader';
 import { runWorkshopRoute, workshopRouteStep } from '@/app/workshop/api/_lib/http-effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const PUBLIC_CORS_HEADERS = Object.freeze({
   'Access-Control-Allow-Origin': '*',
@@ -73,10 +75,10 @@ export function createWorkshopDymodKeyRegistryHttpHandlers(
 
   /** The key registry, checked to cover every signing key a release was published with. */
   const readCoveredRegistry = Effect.fn('registry.read_dymod_key_registry')(function* () {
-    return yield* workshopRouteStep(async (): Promise<DymodPublicKeyRegistryDocument> => {
+    return yield* workshopRouteStep((): Promise<DymodPublicKeyRegistryDocument> => runPromise(Effect.gen(function* () {
       const registry = readRegistry(dependencies.environment);
-      const publishedSigningKeyIds = await dependencies
-        .publishedSigningKeyIdReader(registry.envelope.data.trustDomain);
+      const publishedSigningKeyIds = yield* portStep(() => dependencies
+        .publishedSigningKeyIdReader(registry.envelope.data.trustDomain));
       assertDymodPublicKeyRegistryCoversPublishedKeys(
         registry.envelope,
         publishedSigningKeyIds,
@@ -85,42 +87,44 @@ export function createWorkshopDymodKeyRegistryHttpHandlers(
       // canonical serialization and apply the shared ceiling to those exact
       // bytes instead of re-encoding it with ordinary JSON.stringify.
       const canonicalByteLength = Buffer.byteLength(registry.canonicalJson, 'utf8');
-      if (canonicalByteLength !== registry.bytes.byteLength) throw new Error();
+      if (canonicalByteLength !== registry.bytes.byteLength) return yield* Effect.fail(new Error());
       assertWorkshopBrowserJsonByteLength(canonicalByteLength);
       return registry;
-    }, () => emptyResponse(503));
+    })), () => emptyResponse(503));
   });
 
-  async function get(request: Request): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    if (!hasNoQueryParameters(request)) return emptyResponse(400);
+  function get(request: Request): Promise<Response> {
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      if (!hasNoQueryParameters(request)) return emptyResponse(400);
 
-    const registry = await runWorkshopRoute(readCoveredRegistry(), {
-      request,
-      subsystem: 'registry',
-      operation: 'read_dymod_key_registry',
-      project: () => emptyResponse(503),
-    });
-    if (registry instanceof Response) return registry;
+      const registry = yield* portStep(() => runWorkshopRoute(readCoveredRegistry(), {
+        request,
+        subsystem: 'registry',
+        operation: 'read_dymod_key_registry',
+        project: () => emptyResponse(503),
+      }));
+      if (registry instanceof Response) return registry;
 
-    const headers = {
-      ...PUBLIC_CORS_HEADERS,
-      ...PUBLIC_REGISTRY_CACHE_HEADERS,
-      ETag: registry.etag,
-      'X-Content-Type-Options': 'nosniff',
-    };
-    if (matchesIfNoneMatch(request.headers.get('if-none-match'), registry.etag)) {
-      return new Response(null, { status: 304, headers });
-    }
+      const headers = {
+        ...PUBLIC_CORS_HEADERS,
+        ...PUBLIC_REGISTRY_CACHE_HEADERS,
+        ETag: registry.etag,
+        'X-Content-Type-Options': 'nosniff',
+      };
+      if (matchesIfNoneMatch(request.headers.get('if-none-match'), registry.etag)) {
+        return new Response(null, { status: 304, headers });
+      }
 
-    return new Response(registry.canonicalJson, {
-      headers: {
-        ...headers,
-        'Content-Type': 'application/json; charset=utf-8',
-        'Content-Length': String(registry.bytes.byteLength),
-      },
-    });
+      return new Response(registry.canonicalJson, {
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': String(registry.bytes.byteLength),
+        },
+      });
+    }));
   }
 
   function options(request: Request): Response {
