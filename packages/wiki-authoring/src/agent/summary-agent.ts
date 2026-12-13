@@ -107,7 +107,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
 
   /** The settings the run fixed; `null` when the Agent holds none, as after its release. */
   async readGenerationSettings(): Promise<AgentSettings | null> {
-    return await this.readTurnSettings() ?? null;
+    return this.readTurnSettings() ?? null;
   }
 
   /**
@@ -117,7 +117,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
    * `false` when this environment runs no containers.
    */
   async prepareGeneration(input: WikiSummaryAgentPreparation): Promise<boolean> {
-    const settings = await this.readTurnSettings();
+    const settings = this.readTurnSettings();
     if (settings === undefined) throw new Error('The WikiSummaryAgent has no settings to prepare with');
     await this.replaceMaterials(
       WIKI_SOURCE_ROOT,
@@ -139,7 +139,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
   async beginGroup(entryIds: readonly string[]): Promise<void> {
     await this.clearMessages();
     this.ctx.storage.kv.put(this.storageKey(GROUP_KEY), [...entryIds]);
-    const settings = await this.readTurnSettings();
+    const settings = this.readTurnSettings();
     if (settings !== undefined) this.openConversationBudget(settings);
   }
 
@@ -163,7 +163,7 @@ export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEn
    * holds no settings, released or never given any, has nothing to report.
    */
   async claimUsageReport(reporter: 'lane' | 'reconciliation'): Promise<WikiGenerationUsage | null> {
-    if (await this.readTurnSettings() === undefined) return null;
+    if (this.readTurnSettings() === undefined) return null;
     const { kv } = this.ctx.storage;
     const key = this.storageKey(USAGE_REPORTER_KEY);
     const claimed = kv.get<string>(key);
