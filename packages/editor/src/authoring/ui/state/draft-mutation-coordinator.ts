@@ -546,7 +546,15 @@ export class DraftMutationCoordinator {
       this.#publish();
       const comparison = yield* portStep(() => section.adapter.load()).pipe(
         Effect.flatMap((loaded) => Effect.try({
-          try: () => ({ loaded, equal: (section.adapter.equal ?? defaultEqual)(loaded.value, sentValue) }),
+          try: () => {
+            const equal = section.adapter.equal ?? defaultEqual;
+            return {
+              loaded,
+              saved: equal(loaded.value, sentValue),
+              // The server still holds the Draft this tab last acknowledged.
+              unchanged: loaded.revision === this.#revision && equal(loaded.value, section.acknowledgedValue),
+            };
+          },
           catch: (cause) => cause,
         })),
         Effect.catchDefect(Effect.fail),
@@ -556,8 +564,9 @@ export class DraftMutationCoordinator {
       if (loaded.revision < this.#revision) {
         return yield* this.#conflict(sectionId, 'draftsave.saveUnconfirmed');
       }
-      if (!comparison.equal) {
-        return yield* this.#conflict(sectionId, 'draftsave.contentChanged');
+      if (!comparison.saved) {
+        // Only a read that differs from the acknowledged Draft shows that it changed.
+        return yield* this.#conflict(sectionId, comparison.unchanged ? 'draftsave.saveUnconfirmed' : 'draftsave.contentChanged');
       }
       this.#revision = loaded.revision;
       section.savedGeneration = sentGeneration;

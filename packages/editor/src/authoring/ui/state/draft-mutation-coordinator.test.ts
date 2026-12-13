@@ -706,6 +706,28 @@ describe('DraftMutationCoordinator', () => {
     });
   });
 
+  it.each([
+    ['the server still holds the acknowledged Draft', { revision: 3, value: { title: '旧标题' } }, 'draftsave.saveUnconfirmed'],
+    ['a later revision holds different content', { revision: 4, value: { title: '其它内容' } }, 'draftsave.contentChanged'],
+  ] as const)('names an unconfirmed save as a conflict when %s', async (_case, read, messageKey) => {
+    const coordinator = coordinatorWith({
+      load: async () => read,
+      save: async () => {
+        throw new DraftMutationRequestError('connection lost', true);
+      },
+    });
+    coordinator.update('basic', { title: '新标题' });
+
+    await expect(coordinator.flush('basic')).rejects.toThrow(DraftRevisionConflictError);
+
+    expect(coordinator.getSnapshot()).toMatchObject({ revision: 3, blocked: true });
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
+      value: { title: '新标题' },
+      state: 'conflict',
+      message: { messageKey },
+    });
+  });
+
   it('turns an ambiguous mismatched reconcile into a conflict', async () => {
     const coordinator = coordinatorWith({
       load: async () => ({ revision: 4, value: { title: '其它内容' } }),
