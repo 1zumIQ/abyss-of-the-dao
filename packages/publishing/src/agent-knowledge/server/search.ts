@@ -32,6 +32,9 @@ import {
 import {
   rankCatalogSearchItems,
 } from '@daoyuan/search/ranking';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** The catalog and the published search resources that knowledge search reads. */
 export type AgentKnowledgeSearchSources = Readonly<{
@@ -116,38 +119,38 @@ function projectCharacterCandidate(
   };
 }
 
-async function searchCharacters(
+const searchCharacters = Effect.fn('publishing.search-characters')(function* (
   sources: AgentKnowledgeSearchSources,
   input: AgentKnowledgeSearchInput,
   request?: Request,
-): Promise<ScopeSearchResult> {
+): Effect.fn.Return<ScopeSearchResult, unknown> {
   // This uses the pure character dataset owner and projects the same public
   // summary fields as Gallery. It deliberately does not import gallery-data,
   // whose optional featured row owns Applause/Redis composition.
-  const dataset = await sources.catalog.getVersionDataset(input.version);
+  const dataset = yield* portStep(() => sources.catalog.getVersionDataset(input.version));
   const candidates = dataset.characters.map((character) => (
     projectCharacterCandidate(input.version, character)
   ));
-  const provider = await getServerCatalogSearchProvider(sources.searchAssets, {
+  const provider = yield* portStep(() => getServerCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
     scope: 'characters',
-  }, candidates.map(({ key }) => key), request);
+  }, candidates.map(({ key }) => key), request));
   return {
     candidates,
     resource: { scope: 'characters', generatedAt: dataset.generatedAt },
-    outcome: await provider.search(
+    outcome: (yield* portStep(() => provider.search(
       input.query,
       request?.signal ?? new AbortController().signal,
-    ),
+    ))),
   };
-}
+});
 
-async function searchLore(
+const searchLore = Effect.fn('publishing.search-lore')(function* (
   sources: AgentKnowledgeSearchSources,
   input: AgentKnowledgeSearchInput,
   request?: Request,
-): Promise<ScopeSearchResult> {
-  const index = await sources.catalog.getLoreIndexData(input.version);
+): Effect.fn.Return<ScopeSearchResult, unknown> {
+  const index = yield* portStep(() => sources.catalog.getLoreIndexData(input.version));
   const candidates: SearchCandidate[] = index.entries.map((entry) => ({
     key: wikiEntrySearchKey('lore', builtinWikiEntryId(entry.id)),
     result: {
@@ -159,36 +162,36 @@ async function searchLore(
       keys: [...entry.keys],
     },
   }));
-  const provider = await getServerCatalogSearchProvider(sources.searchAssets, {
+  const provider = yield* portStep(() => getServerCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
     scope: 'lore',
-  }, candidates.map(({ key }) => key), request);
+  }, candidates.map(({ key }) => key), request));
   return {
     candidates,
     resource: { scope: 'lore', generatedAt: index.generatedAt },
-    outcome: await provider.search(
+    outcome: (yield* portStep(() => provider.search(
       input.query,
       request?.signal ?? new AbortController().signal,
-    ),
+    ))),
   };
-}
+});
 
-async function searchCatalogKnowledge(
+const searchCatalogKnowledge = Effect.fn('publishing.search-catalog-knowledge')(function* (
   sources: AgentKnowledgeSearchSources,
   input: AgentKnowledgeSearchInput,
   request?: Request,
-): Promise<Readonly<{
+): Effect.fn.Return<Readonly<{
   results: AgentKnowledgeResult[];
   resources: AgentKnowledgeSearchCursor['resources'];
-}>> {
-  const searches: Promise<ScopeSearchResult>[] = [];
+}>, unknown> {
+  const searches: Effect.Effect<ScopeSearchResult, unknown>[] = [];
   if (input.scope === 'characters' || input.scope === 'all') {
     searches.push(searchCharacters(sources, input, request));
   }
   if (input.scope === 'lore' || input.scope === 'all') {
     searches.push(searchLore(sources, input, request));
   }
-  const scopeResults = await Promise.all(searches);
+  const scopeResults = yield* Effect.all(searches, { concurrency: 'unbounded' });
   const unavailable = scopeResults.find(
     ({ outcome }) => outcome.status === 'unavailable'
       && outcome.reason === 'stale-resource',
@@ -215,73 +218,77 @@ async function searchCatalogKnowledge(
       outcome.status === 'success' ? [{ ...resource, provider: outcome.provider }] : []
     )),
   };
-}
+});
 
-async function searchKnowledge(
+function searchKnowledge(
   sources: AgentKnowledgeSearchSources,
   input: AgentKnowledgeSearchInput,
   request?: Request,
 ): Promise<AgentKnowledgeSearchResponse> {
-  const { results } = await searchCatalogKnowledge(sources, input, request);
+  return runPromise(Effect.gen(function* () {
+    const { results } = yield* searchCatalogKnowledge(sources, input, request);
 
-  return agentKnowledgeSearchResponseCodec.encode({
-    query: input.query,
-    scope: input.scope,
-    version: input.version,
-    results: results.slice(0, input.limit),
-  });
+    return agentKnowledgeSearchResponseCodec.encode({
+      query: input.query,
+      scope: input.scope,
+      version: input.version,
+      results: results.slice(0, input.limit),
+    });
+  }));
 }
 
-async function searchKnowledgePage(
+function searchKnowledgePage(
   sources: AgentKnowledgeSearchSources,
   input: AgentKnowledgeSearchPageInput,
   request?: Request,
 ): Promise<AgentKnowledgeSearchPageResponse> {
-  let cursor: AgentKnowledgeSearchCursor | undefined;
-  if (input.cursor !== undefined) {
-    try {
-      cursor = decodeAgentKnowledgeSearchCursor(input.cursor);
-    } catch {
-      // eslint-disable-next-line daoyuan-errors/caught-error-cause -- decode errors can quote the cursor, which carries the reader's search query.
+  return runPromise(Effect.gen(function* () {
+    let cursor: AgentKnowledgeSearchCursor | undefined;
+    if (input.cursor !== undefined) {
+      try {
+        cursor = decodeAgentKnowledgeSearchCursor(input.cursor);
+      } catch {
+        // eslint-disable-next-line daoyuan-errors/caught-error-cause -- decode errors can quote the cursor, which carries the reader's search query.
+        throw new WikiAgentKnowledgeSearchInvalidCursorError();
+      }
+      if (!matchesAgentKnowledgeSearchCursor(cursor, input)) {
+        throw new WikiAgentKnowledgeSearchInvalidCursorError();
+      }
+    }
+    const [{ results, resources }, searchRevision] = yield* Effect.all([
+      searchCatalogKnowledge(sources, input, request),
+      portStep(() => sources.searchAssets.loadSearchRevision(input.version, request)),
+    ], { concurrency: 'unbounded' });
+    if (cursor && (
+      cursor.searchRevision !== searchRevision
+      || JSON.stringify(cursor.resources) !== JSON.stringify(resources)
+    )) {
+      throw new WikiAgentKnowledgeSearchUnavailableError('stale-resource');
+    }
+    const offset = cursor?.offset ?? 0;
+    if (cursor && offset >= results.length) {
       throw new WikiAgentKnowledgeSearchInvalidCursorError();
     }
-    if (!matchesAgentKnowledgeSearchCursor(cursor, input)) {
-      throw new WikiAgentKnowledgeSearchInvalidCursorError();
-    }
-  }
-  const [{ results, resources }, searchRevision] = await Promise.all([
-    searchCatalogKnowledge(sources, input, request),
-    sources.searchAssets.loadSearchRevision(input.version, request),
-  ]);
-  if (cursor && (
-    cursor.searchRevision !== searchRevision
-    || JSON.stringify(cursor.resources) !== JSON.stringify(resources)
-  )) {
-    throw new WikiAgentKnowledgeSearchUnavailableError('stale-resource');
-  }
-  const offset = cursor?.offset ?? 0;
-  if (cursor && offset >= results.length) {
-    throw new WikiAgentKnowledgeSearchInvalidCursorError();
-  }
-  const nextOffset = offset + input.limit;
-  return agentKnowledgeSearchPageResponseCodec.encode({
-    query: input.query,
-    scope: input.scope,
-    version: input.version,
-    results: results.slice(offset, nextOffset),
-    total: results.length,
-    nextCursor: nextOffset < results.length
-      ? encodeAgentKnowledgeSearchCursor({
-          query: input.query,
-          scope: input.scope,
-          version: input.version,
-          limit: input.limit,
-          offset: nextOffset,
-          searchRevision,
-          resources,
-        })
-      : null,
-  });
+    const nextOffset = offset + input.limit;
+    return agentKnowledgeSearchPageResponseCodec.encode({
+      query: input.query,
+      scope: input.scope,
+      version: input.version,
+      results: results.slice(offset, nextOffset),
+      total: results.length,
+      nextCursor: nextOffset < results.length
+        ? encodeAgentKnowledgeSearchCursor({
+            query: input.query,
+            scope: input.scope,
+            version: input.version,
+            limit: input.limit,
+            offset: nextOffset,
+            searchRevision,
+            resources,
+          })
+        : null,
+    });
+  }));
 }
 
 /** Ranked character and lore knowledge search over one catalog and its search resources. */

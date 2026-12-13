@@ -9,6 +9,9 @@ import {
   type AgentSandbox,
 } from '@daoyuan/agent-runtime/sandbox';
 import { AGENT_TRUSTED_ROOT } from '@daoyuan/agent-runtime/workspace';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 const pathSchema = z.string().min(1).max(1024);
 const readInput = z.object({
@@ -51,10 +54,10 @@ export function agentDocumentTools(
     read: tool({
       description: 'Read any document by its path. For a complete file, continue at nextOffset until it is null.',
       inputSchema: readInput,
-      execute: async ({ path, offset = 0, startLine, limit }) => {
+      execute: ({ path, offset = 0, startLine, limit }) => runPromise(Effect.gen(function* () {
         let bytes: Uint8Array;
         if (inside(path, materialRoot) || inside(path, AGENT_TRUSTED_ROOT)) {
-          const text = await workspaceRead(path);
+          const text = yield* awaitPort(workspaceRead(path));
           if (text === null) return { found: false, path };
           const file = new TextEncoder().encode(text);
           if (startLine !== undefined) offset = afterLines(file, startLine - 1);
@@ -62,7 +65,7 @@ export function agentDocumentTools(
         } else {
           const root = [AGENT_SANDBOX_SDK_ROOT, ...auxiliaryRoots].find((dir) => inside(path, dir));
           if (!root) return { found: false, path };
-          const page = await sandbox().readDocumentBytes({ root, path, offset, startLine });
+          const page = yield* awaitPort(sandbox().readDocumentBytes({ root, path, offset, startLine }));
           if (page === null) return { found: false, path };
           offset = page.offset;
           bytes = page.bytes;
@@ -74,15 +77,15 @@ export function agentDocumentTools(
         while (end < bytes.length && end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
         const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, end));
         return { found: true, path, text, nextOffset: end < bytes.length ? offset + end : null };
-      },
+      })),
     }),
     search_sdk: tool({
       description: 'Find SDK documents containing literal text. Open a returned path with read.',
       inputSchema: searchInput,
-      execute: async ({ directory, query }) => {
+      execute: ({ directory, query }) => runPromise(Effect.gen(function* () {
         if (directory !== AGENT_SANDBOX_SDK_ROOT && !inside(directory, AGENT_SANDBOX_SDK_ROOT)) return { paths: [] };
-        return { paths: await sandbox().searchSdkDocuments(directory, query) };
-      },
+        return { paths: (yield* awaitPort(sandbox().searchSdkDocuments(directory, query))) };
+      })),
     }),
   };
 }

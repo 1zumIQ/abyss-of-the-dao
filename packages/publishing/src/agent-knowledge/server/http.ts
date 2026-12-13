@@ -11,6 +11,9 @@ import {
   type AgentKnowledgeSearchResponse,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import { DEFAULT_VERSION_KEY, PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   WikiAgentKnowledgeSearchInvalidCursorError,
@@ -114,59 +117,56 @@ function readSearchInput(url: URL, paginated: boolean):
     : { status: 'invalid-request' };
 }
 
-async function getSearchResponse(
+function searchFailureResponse(error: unknown): Response {
+  if (error instanceof WikiAgentKnowledgeSearchInvalidCursorError) return invalidRequest();
+  if (error instanceof WikiAgentKnowledgeSearchUnavailableError && error.reason === 'stale-resource') {
+    return errorResponse(
+      503,
+      'STALE_RESOURCE',
+      'Wiki knowledge search resources are stale.',
+    );
+  }
+  return errorResponse(
+    503,
+    'PROVIDER_UNAVAILABLE',
+    'Wiki knowledge search is temporarily unavailable.',
+  );
+}
+
+function getSearchResponse(
   request: Request,
   options: AgentKnowledgeSearchHttpOptions | AgentKnowledgeSearchPageHttpOptions,
   paginated: boolean,
 ): Promise<Response> {
-  let enabled = false;
-  try {
-    enabled = options.isEnabled();
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Invalid runtime configuration must not accidentally expose Agent output.
-  } catch {}
-  if (!enabled) return notAvailable();
+  return runPromise(Effect.suspend(() => {
+    let enabled = false;
+    try {
+      enabled = options.isEnabled();
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Invalid runtime configuration must not accidentally expose Agent output.
+    } catch {}
+    if (!enabled) return Effect.succeed(notAvailable());
 
-  const decoded = readSearchInput(new URL(request.url), paginated);
-  if (decoded.status === 'invalid-request') return invalidRequest();
-  if (decoded.status === 'not-available') return notAvailable();
+    const decoded = readSearchInput(new URL(request.url), paginated);
+    if (decoded.status === 'invalid-request') return Effect.succeed(invalidRequest());
+    if (decoded.status === 'not-available') return Effect.succeed(notAvailable());
 
-  try {
-    const response = await options.search(
-      decoded.input,
-      request,
-    );
-    return jsonResponse(response, 200);
-  } catch (error) {
-    if (error instanceof WikiAgentKnowledgeSearchInvalidCursorError) return invalidRequest();
-    if (error instanceof WikiAgentKnowledgeSearchUnavailableError) {
-      return error.reason === 'stale-resource'
-        ? errorResponse(
-            503,
-            'STALE_RESOURCE',
-            'Wiki knowledge search resources are stale.',
-          )
-        : errorResponse(
-            503,
-            'PROVIDER_UNAVAILABLE',
-            'Wiki knowledge search is temporarily unavailable.',
-          );
-    }
-    return errorResponse(
-      503,
-      'PROVIDER_UNAVAILABLE',
-      'Wiki knowledge search is temporarily unavailable.',
-    );
-  }
+    return portStep((): Promise<AgentKnowledgeSearchResponse | AgentKnowledgeSearchPageResponse> => (
+      options.search(decoded.input, request)
+    )).pipe(Effect.match({
+      onSuccess: (response) => jsonResponse(response, 200),
+      onFailure: searchFailureResponse,
+    }));
+  }));
 }
 
-export async function getAgentKnowledgeSearchResponse(
+export function getAgentKnowledgeSearchResponse(
   request: Request,
   options: AgentKnowledgeSearchHttpOptions,
 ): Promise<Response> {
   return getSearchResponse(request, options, false);
 }
 
-export async function getAgentKnowledgeSearchPageResponse(
+export function getAgentKnowledgeSearchPageResponse(
   request: Request,
   options: AgentKnowledgeSearchPageHttpOptions,
 ): Promise<Response> {

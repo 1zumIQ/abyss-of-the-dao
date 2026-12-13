@@ -73,9 +73,10 @@ const ids = Object.freeze({
   mismatchedBaseDraft: '01990000-0000-7000-8000-000000000029',
   registryRequest: '01990000-0000-7000-8000-000000000031',
 });
-// Two uploads compete for the last normalized image allowance.
+// Race for the final reservation under a synthetic 5 GiB allowance. This must
+// work above int4 and independently of the product policy in Domain.
 const quotaReservationBytes = 8 * 1_024 * 1_024;
-const privateBlobQuotaBytes = 512 * 1_024 * 1_024;
+const fixtureAllowanceBytes = 5 * 1_024 * 1_024 * 1_024;
 const quotaPublisherId = `pub_v1_${'c'.repeat(32)}`;
 const draftBaseIdentityGuardMessage =
   'Workshop Draft base identity must equal its initial content identity';
@@ -229,17 +230,23 @@ commit;
 function quotaReservationSql(suffix: 'a' | 'b'): string {
   return `
 begin;
-with delay as materialized (
-  select pg_sleep(0.15)
-), changed as (
-  update workshop_profile_usage
-  set private_blob_reserved_bytes =
-        private_blob_reserved_bytes + ${quotaReservationBytes},
-      updated_at = greatest(updated_at + interval '1 microsecond', statement_timestamp())
-  from delay
+with locked as materialized (
+  select profile_id, unpublished_private_blob_bytes, private_blob_reserved_bytes
+  from workshop_profile_usage
   where profile_id = ${sqlLiteral(ids.quotaOwner)}::uuid
-    and unpublished_private_blob_bytes + private_blob_reserved_bytes
-      + ${quotaReservationBytes} <= ${privateBlobQuotaBytes}
+  for update
+), admitted as materialized (
+  select profile_id, private_blob_reserved_bytes + ${quotaReservationBytes} as reserved,
+    pg_sleep(0.15)
+  from locked
+  where unpublished_private_blob_bytes + private_blob_reserved_bytes
+    + ${quotaReservationBytes} <= ${fixtureAllowanceBytes}
+), changed as (
+  update workshop_profile_usage as usage
+  set private_blob_reserved_bytes = admitted.reserved,
+      updated_at = greatest(updated_at + interval '1 microsecond', statement_timestamp())
+  from admitted
+  where usage.profile_id = admitted.profile_id
   returning 1
 ), inserted as (
   insert into workshop_image_upload_intents (
@@ -255,7 +262,7 @@ with delay as materialized (
     ${sqlLiteral(ids.packageRecord)}::uuid,
     ${sqlLiteral(ids.draft)}::uuid,
     'preview',
-    8388608,
+    ${quotaReservationBytes},
     'image/png',
     ${quotaReservationBytes},
     '01990000-0000-7000-8000-00000000300${suffix}'::uuid,
@@ -345,7 +352,7 @@ insert into workshop_publisher_profiles (
   );
 
 insert into workshop_profile_usage (profile_id, unpublished_private_blob_bytes)
-values (${sqlLiteral(ids.quotaOwner)}::uuid, ${privateBlobQuotaBytes - quotaReservationBytes});
+values (${sqlLiteral(ids.quotaOwner)}::uuid, ${fixtureAllowanceBytes - quotaReservationBytes});
 
 insert into workshop_role_grants (
   role_grant_id, profile_id, role, grant_source, granted_by_profile_id

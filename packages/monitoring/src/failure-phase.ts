@@ -1,6 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { readInvocationFacts, type InvocationFacts } from '@daoyuan/monitoring/invocation';
@@ -142,19 +146,16 @@ const monotonicMillis: MonotonicMillis = () => performance.now();
  * elapsed time on `now` (the first, deepest phase wins). Tests pass their own
  * `now`; Effect code takes `withFailurePhase`, which reads the `Clock`.
  */
-export async function runFailurePhase<Result>(
+export function runFailurePhase<Result>(
   phase: string,
   operation: () => Result | Promise<Result>,
   now: MonotonicMillis = monotonicMillis,
 ): Promise<Result> {
-  return traceOperation(phase, async () => {
+  return traceOperation(phase, () => {
     const startedAt = now();
-    try {
-      return await operation();
-    } catch (error) {
-      recordFailurePhase(error, phase, now() - startedAt);
-      throw error;
-    }
+    return runPromise(portStep(operation).pipe(
+      Effect.tapError((error) => Effect.sync(() => recordFailurePhase(error, phase, now() - startedAt))),
+    ));
   });
 }
 

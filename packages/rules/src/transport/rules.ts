@@ -35,6 +35,9 @@ import {
   inspectWorkshopCssResources,
   inspectWorkshopMarkdownResources,
 } from '@daoyuan/domain/dymod/resource-inspector';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import {
   REGISTRY_INDEX_MAX_RELEASES,
   base64url,
@@ -74,17 +77,19 @@ const registryDescriptorSignatureRule = defineRule<
   ruleId: 'installation.registry.descriptor-signature',
   ruleVersion: '1',
   target: 'Registry snapshot descriptor',
-  async evaluate({ descriptor, registry }) {
-    if (registry.data.trustDomain !== descriptor.trustDomain) return rejected;
-    const trusted = registry.data.keys[descriptor.signature.keyId];
-    if (!trusted) return rejected;
-    return await verifyEd25519Signature({
-      publicKeyBytes: base64url(trusted.value, 'registry-snapshot'),
-      signatureBytes: base64url(descriptor.signature.value, 'registry-snapshot'),
-      protectedBytes: encoder.encode(requireCanonicalJson(
-        createRegistrySnapshotProtectedMessageV1(descriptor),
-      )),
-    }) ? [] : rejected;
+  evaluate({ descriptor, registry }) {
+    return runPromise(Effect.gen(function* () {
+      if (registry.data.trustDomain !== descriptor.trustDomain) return rejected;
+      const trusted = registry.data.keys[descriptor.signature.keyId];
+      if (!trusted) return rejected;
+      return (yield* portStep(() => verifyEd25519Signature({
+        publicKeyBytes: base64url(trusted.value, 'registry-snapshot'),
+        signatureBytes: base64url(descriptor.signature.value, 'registry-snapshot'),
+        protectedBytes: encoder.encode(requireCanonicalJson(
+          createRegistrySnapshotProtectedMessageV1(descriptor),
+        )),
+      }))) ? [] : rejected;
+    }));
   },
 });
 
@@ -95,20 +100,22 @@ const registrySnapshotIdentityRule = defineRule<
   ruleId: 'installation.registry.snapshot-identity',
   ruleVersion: '1',
   target: 'Registry snapshot identity and validity',
-  async evaluate({ descriptor, plan, transfer, observedAtEpochMilliseconds }) {
-    if (
-      !Number.isSafeInteger(observedAtEpochMilliseconds)
-      || observedAtEpochMilliseconds < Date.parse(descriptor.createdAt)
-      || observedAtEpochMilliseconds >= Date.parse(descriptor.expiresAt)
-      || !sameJson(plan.registry, {
-        trustDomain: descriptor.trustDomain,
-        generation: descriptor.generation,
-        indexSha256: descriptor.indexSha256,
-      })
-      || transfer.indexBytes.byteLength !== descriptor.indexByteLength
-      || await sha256(transfer.indexBytes) !== descriptor.indexSha256
-    ) return rejected;
-    return [];
+  evaluate({ descriptor, plan, transfer, observedAtEpochMilliseconds }) {
+    return runPromise(Effect.gen(function* () {
+      if (
+        !Number.isSafeInteger(observedAtEpochMilliseconds)
+        || observedAtEpochMilliseconds < Date.parse(descriptor.createdAt)
+        || observedAtEpochMilliseconds >= Date.parse(descriptor.expiresAt)
+        || !sameJson(plan.registry, {
+          trustDomain: descriptor.trustDomain,
+          generation: descriptor.generation,
+          indexSha256: descriptor.indexSha256,
+        })
+        || transfer.indexBytes.byteLength !== descriptor.indexByteLength
+        || (yield* portStep(() => sha256(transfer.indexBytes))) !== descriptor.indexSha256
+      ) return rejected;
+      return [];
+    }));
   },
 });
 
@@ -234,18 +241,20 @@ const releaseBytesRule = defineRule<Readonly<{
   ruleId: 'installation.transport.release-bytes',
   ruleVersion: '1',
   target: 'Selected artifact and ReleaseDocument bytes',
-  async evaluate({ membership, transfer }) {
-    if (
-      !sameJson(transfer.release, membership.release)
-      || transfer.artifactBytes.byteLength !== membership.release.artifact.byteLength
-      || transfer.artifactBytes.byteLength > WORKSHOP_DYMOD_LIMITS.artifactBytes
-      || await sha256(transfer.artifactBytes) !== membership.release.artifact.sha256
-      || await sha256(transfer.releaseDocumentBytes)
-        !== membership.release.releaseDocumentSha256
-      || transfer.releaseDocumentBytes.byteLength
-        > WORKSHOP_DYMOD_LIMITS.releaseDocumentBytes
-    ) return rejected;
-    return [];
+  evaluate({ membership, transfer }) {
+    return runPromise(Effect.gen(function* () {
+      if (
+        !sameJson(transfer.release, membership.release)
+        || transfer.artifactBytes.byteLength !== membership.release.artifact.byteLength
+        || transfer.artifactBytes.byteLength > WORKSHOP_DYMOD_LIMITS.artifactBytes
+        || (yield* portStep(() => sha256(transfer.artifactBytes))) !== membership.release.artifact.sha256
+        || (yield* portStep(() => sha256(transfer.releaseDocumentBytes)))
+          !== membership.release.releaseDocumentSha256
+        || transfer.releaseDocumentBytes.byteLength
+          > WORKSHOP_DYMOD_LIMITS.releaseDocumentBytes
+      ) return rejected;
+      return [];
+    }));
   },
 });
 
@@ -282,26 +291,28 @@ const manifestSignatureRule = defineRule<Readonly<{
   ruleId: 'installation.archive.manifest-signature',
   ruleVersion: '1',
   target: 'Archive manifest protected signature',
-  async evaluate({ manifest, registry }) {
-    const trusted = registry.data.keys[manifest.signature.keyId];
-    if (!trusted) return rejected;
-    const protectedValue = ({
-      1: workshopDymodProtectedSignatureSchemaV1,
-      2: workshopDymodProtectedSignatureSchemaV2,
-      3: workshopDymodProtectedSignatureSchemaV3,
-      4: workshopDymodProtectedSignatureSchemaV4,
-    } as const)[manifest.schemaVersion].parse({
-      context: WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
-      schemaVersion: manifest.schemaVersion,
-      algorithm: manifest.signature.algorithm,
-      keyId: manifest.signature.keyId,
-      payload: manifest.payload,
-    });
-    return await verifyEd25519Signature({
-      publicKeyBytes: base64url(trusted.value),
-      signatureBytes: base64url(manifest.signature.value),
-      protectedBytes: encoder.encode(requireCanonicalJson(protectedValue)),
-    }) ? [] : rejected;
+  evaluate({ manifest, registry }) {
+    return runPromise(Effect.gen(function* () {
+      const trusted = registry.data.keys[manifest.signature.keyId];
+      if (!trusted) return rejected;
+      const protectedValue = ({
+        1: workshopDymodProtectedSignatureSchemaV1,
+        2: workshopDymodProtectedSignatureSchemaV2,
+        3: workshopDymodProtectedSignatureSchemaV3,
+        4: workshopDymodProtectedSignatureSchemaV4,
+      } as const)[manifest.schemaVersion].parse({
+        context: WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
+        schemaVersion: manifest.schemaVersion,
+        algorithm: manifest.signature.algorithm,
+        keyId: manifest.signature.keyId,
+        payload: manifest.payload,
+      });
+      return (yield* portStep(() => verifyEd25519Signature({
+        publicKeyBytes: base64url(trusted.value),
+        signatureBytes: base64url(manifest.signature.value),
+        protectedBytes: encoder.encode(requireCanonicalJson(protectedValue)),
+      }))) ? [] : rejected;
+    }));
   },
 });
 
@@ -353,16 +364,18 @@ const fileIntegrityRule = defineRule<ArchiveFilesInput, TransportFinding>({
   ruleId: 'installation.archive.file-integrity',
   ruleVersion: '1',
   target: 'Signed archive file byte identities',
-  async evaluate({ manifest, files }) {
-    for (const declared of manifest.payload.files) {
-      const bytes = files.get(declared.path);
-      if (
-        !bytes
-        || bytes.byteLength !== declared.byteLength
-        || await sha256(bytes) !== declared.sha256
-      ) return rejected;
-    }
-    return [];
+  evaluate({ manifest, files }) {
+    return runPromise(Effect.gen(function* () {
+      for (const declared of manifest.payload.files) {
+        const bytes = files.get(declared.path);
+        if (
+          !bytes
+          || bytes.byteLength !== declared.byteLength
+          || (yield* portStep(() => sha256(bytes))) !== declared.sha256
+        ) return rejected;
+      }
+      return [];
+    }));
   },
 });
 

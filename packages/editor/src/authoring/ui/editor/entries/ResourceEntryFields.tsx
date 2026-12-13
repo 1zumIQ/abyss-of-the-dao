@@ -10,8 +10,10 @@ import { Check, RefreshCw } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 
 import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
+import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
+import { presentFindingCode, type FindingPresentation } from '@daoyuan/rules/findings/presentation';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
@@ -24,7 +26,7 @@ import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type Au
 import { messages } from './messages';
 import { entryTypeLabel } from './kinds';
 
-type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en> | { finding: FindingPresentation };
 
 const KIB = 1024;
 
@@ -69,7 +71,9 @@ export function ResourceEntryFields({
   const [replaceMessage, setReplaceMessage] = useState<FailureMessage | null>(null);
   const [replaceOutcome, setReplaceOutcome] = useState<ResourceReplacementOutcome | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const renderedReplaceMessage = presentAuthoringFailureNotice(replaceMessage, messages, locale);
+  const renderedReplaceMessage = replaceMessage && 'finding' in replaceMessage
+    ? presentFindingCode(replaceMessage.finding, locale)
+    : presentAuthoringFailureNotice(replaceMessage, messages, locale);
   const replaceFailureDetails = replaceMessage !== null && 'error' in replaceMessage
     ? workshopAuthoringFailureDetails(replaceMessage.error, 'attach_entry_content')
     : null;
@@ -82,6 +86,10 @@ export function ResourceEntryFields({
       if (!file || replacing) return;
       setReplaceMessage(null);
       setReplaceOutcome(null);
+      if (file.size > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
+        setReplaceMessage({ messageKey: 'tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport' });
+        return;
+      }
       setReplacing(true);
       yield* Effect.gen(function* () {
         const decoded = yield* Effect.result(portStep(() => file.arrayBuffer()).pipe(
@@ -98,7 +106,12 @@ export function ResourceEntryFields({
         const preview = parseTavernJsonImport(text, { mode: 'append', existingEntries: [], scriptEditingEnabled });
         const [candidate] = preview.entries;
         if (!preview.canImport || preview.entries.length !== 1 || candidate?.type !== entry.type) {
-          setReplaceMessage({ messageKey: "resourceentry.replaceNeedsOneEntry" });
+          const limit = preview.issues.find(({ code, diagnosticCode }) => (
+            code === 'entry-too-large' || diagnosticCode === 'string-too-large'
+          ));
+          setReplaceMessage(limit
+            ? { finding: { code: limit.diagnosticCode ?? limit.code, parameters: limit.presentationParameters } }
+            : { messageKey: 'resourceentry.replaceNeedsOneEntry' });
           return;
         }
         setReplaceOutcome((yield* awaitPort(replace(entryContentNativeJson(candidate as EntryContentImportCandidate)))));

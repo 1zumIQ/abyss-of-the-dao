@@ -132,6 +132,19 @@ describe('ResourceEntryFields', () => {
     expect(await screen.findByText(t('resourceentry.replaced'))).toBeInTheDocument();
   });
 
+  it.each([0, 1])('reports the entry or string limit before replacing oversized Regex content (%i extra bytes)', async (extra) => {
+    const user = userEvent.setup();
+    const props = renderFields();
+    await user.upload(replaceInput(), jsonFile({
+      scriptName: 'Exported', findRegex: 'rain', placement: [2], replaceString: 'x'.repeat(6 * 1024 * 1024 + extra),
+    }));
+    expect(props.replace).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', {
+      name: tUi('viewFeedback', { label: t('resourceentry.replaceResource'), tone: tUi('error') }),
+    }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(extra ? /JSON string.*6 MiB/u : /6 MiB.*metadata/u);
+  });
+
   it('refuses a file that is not exactly one entry of the same kind', async () => {
     const user = userEvent.setup();
     const props = renderFields();

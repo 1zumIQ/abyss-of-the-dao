@@ -1,7 +1,7 @@
 import 'server-only';
 import * as Effect from 'effect/Effect';
 
-import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { z } from 'zod';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
@@ -159,62 +159,66 @@ export function exchangeWithDiscord<Result>(
   fetchImpl: typeof fetch,
   input: string,
   init: RequestInit,
-  read: (response: Response) => Promise<Result>,
-  { timeoutMs = DISCORD_REQUEST_TIMEOUT_MS, runner }: Readonly<{ timeoutMs?: number; runner?: EffectRunner }> = {},
-): Promise<Result> {
-  const exchange = Effect.tryPromise({
-    try: async (signal) => read(await fetchImpl(input, { ...init, signal })),
-    catch: (cause) => cause,
-  }).pipe(
+  read: (response: Response) => Effect.Effect<Result, unknown>,
+  { timeoutMs = DISCORD_REQUEST_TIMEOUT_MS }: Readonly<{ timeoutMs?: number }> = {},
+): Effect.Effect<Result, unknown> {
+  const exchange = Effect.suspend(() => {
+    // One signal covers the request and its body, so an interruption mid-body aborts the download.
+    const controller = new AbortController();
+    return portStep(() => fetchImpl(input, { ...init, signal: controller.signal })).pipe(
+      Effect.flatMap(read),
+      Effect.onInterrupt(() => Effect.sync(() => { controller.abort(); })),
+    );
+  });
+  return exchange.pipe(
     Effect.timeoutOrElse({
       duration: timeoutMs,
       orElse: () => Effect.fail(new DiscordRequestTimedOut(request)),
     }),
     Effect.withSpan(`auth.discord-${request}`),
   );
-  return runPromise(exchange, runner === undefined ? {} : { runner });
 }
 
-async function rejectedResponse(response: Response, request: DiscordProviderRequest): Promise<DiscordProviderError> {
-  let providerBody: string | undefined;
-  let providerError: DiscordOAuthErrorCategory | undefined;
-  try {
-    const body = await response.text();
-    providerBody = body.length <= MAX_PROVIDER_BODY_LENGTH ? body : `${body.slice(0, MAX_PROVIDER_BODY_LENGTH)}…`;
-    // Only the token endpoint answers with an OAuth error object.
-    if (request === 'token') providerError = readDiscordOAuthErrorCategory(body);
-  } catch {
-    providerBody = undefined;
-  }
-  return new DiscordProviderError(request, 'status', {
-    providerStatus: response.status,
-    providerBody,
-    ...(providerError === undefined ? {} : { providerError }),
-  });
+function rejectedResponse(response: Response, request: DiscordProviderRequest): Effect.Effect<DiscordProviderError> {
+  return portStep(() => response.text()).pipe(
+    Effect.map((body) => ({
+      providerBody: body.length <= MAX_PROVIDER_BODY_LENGTH ? body : `${body.slice(0, MAX_PROVIDER_BODY_LENGTH)}…`,
+      // Only the token endpoint answers with an OAuth error object.
+      providerError: request === 'token' ? readDiscordOAuthErrorCategory(body) : undefined,
+    })),
+    // An unreadable body leaves the rejection without one; the status still records it.
+    Effect.orElseSucceed(() => ({ providerBody: undefined, providerError: undefined })),
+    Effect.map(({ providerBody, providerError }) => new DiscordProviderError(request, 'status', {
+      providerStatus: response.status,
+      providerBody,
+      ...(providerError === undefined ? {} : { providerError }),
+    })),
+  );
 }
 
-async function readJson(response: Response, request: DiscordProviderRequest): Promise<unknown> {
+function readJson(response: Response, request: DiscordProviderRequest): Effect.Effect<unknown, unknown> {
   const contentType = response.headers.get('content-type') ?? '';
   if (!contentType.toLowerCase().startsWith('application/json')) {
-    throw new DiscordProviderError(request, 'content_type', { providerStatus: response.status });
+    return Effect.fail(new DiscordProviderError(request, 'content_type', { providerStatus: response.status }));
   }
-  return response.json();
+  return portStep(() => response.json() as Promise<unknown>);
 }
 
-export async function exchangeDiscordCode(
+export const exchangeDiscordCode = Effect.fn('auth.exchange-discord-code')(function* (
   config: DiscordOAuthRuntimeConfig,
   input: { code: string; verifier: string },
   fetchImpl: typeof fetch = fetch,
-  runner?: EffectRunner,
-): Promise<DiscordIdentity> {
-  if (!/^[A-Za-z0-9_-]{1,256}$/u.test(input.code)) throw new DiscordProviderError('code', 'invalid_code');
+): Effect.fn.Return<DiscordIdentity, unknown> {
+  if (!/^[A-Za-z0-9_-]{1,256}$/u.test(input.code)) {
+    return yield* Effect.fail(new DiscordProviderError('code', 'invalid_code'));
+  }
   const body = new URLSearchParams({
     grant_type: 'authorization_code',
     code: input.code,
     redirect_uri: config.callbackUrl,
     code_verifier: input.verifier,
   });
-  const accessToken = await exchangeWithDiscord('token', fetchImpl, DISCORD_TOKEN_URL, {
+  const accessToken = yield* exchangeWithDiscord('token', fetchImpl, DISCORD_TOKEN_URL, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
@@ -223,29 +227,35 @@ export async function exchangeDiscordCode(
     },
     body,
     cache: 'no-store',
-  }, async (tokenResponse) => {
-    if (!tokenResponse.ok) throw await rejectedResponse(tokenResponse, 'token');
-    const tokenBody = discordTokenResponseSchema.safeParse(await readJson(tokenResponse, 'token'));
+  }, (tokenResponse) => Effect.gen(function* () {
+    if (!tokenResponse.ok) return yield* Effect.fail(yield* rejectedResponse(tokenResponse, 'token'));
+    const tokenBody = discordTokenResponseSchema.safeParse(yield* readJson(tokenResponse, 'token'));
     if (!tokenBody.success) {
-      throw new DiscordProviderError('token', 'schema', { providerStatus: tokenResponse.status, cause: tokenBody.error });
+      return yield* Effect.fail(new DiscordProviderError('token', 'schema', {
+        providerStatus: tokenResponse.status,
+        cause: tokenBody.error,
+      }));
     }
     return tokenBody.data.access_token;
-  }, { runner });
+  }));
 
-  const user = await exchangeWithDiscord('user', fetchImpl, DISCORD_CURRENT_USER_URL, {
+  const user = yield* exchangeWithDiscord('user', fetchImpl, DISCORD_CURRENT_USER_URL, {
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
     cache: 'no-store',
-  }, async (userResponse) => {
-    if (!userResponse.ok) throw await rejectedResponse(userResponse, 'user');
-    const parsed = discordCurrentUserResponseSchema.safeParse(await readJson(userResponse, 'user'));
+  }, (userResponse) => Effect.gen(function* () {
+    if (!userResponse.ok) return yield* Effect.fail(yield* rejectedResponse(userResponse, 'user'));
+    const parsed = discordCurrentUserResponseSchema.safeParse(yield* readJson(userResponse, 'user'));
     if (!parsed.success) {
-      throw new DiscordProviderError('user', 'schema', { providerStatus: userResponse.status, cause: parsed.error });
+      return yield* Effect.fail(new DiscordProviderError('user', 'schema', {
+        providerStatus: userResponse.status,
+        cause: parsed.error,
+      }));
     }
     return parsed.data;
-  }, { runner });
+  }));
   const displayName = user.global_name || user.username;
   return {
     id: user.id,
@@ -253,4 +263,4 @@ export async function exchangeDiscordCode(
     displayName,
     avatarHash: user.avatar,
   };
-}
+});

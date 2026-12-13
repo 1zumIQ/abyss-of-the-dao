@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import type {
   ActiveOperationSpan,
   CapturedAsyncContext,
@@ -7,12 +10,12 @@ import type {
 } from '#monitoring/control-flow';
 
 /** No second tracing SDK; retain the same result and rejection contract. */
-export async function traceOperation<Result>(
+export function traceOperation<Result>(
   _name: string,
   operation: () => Promise<Result>,
   _attributes?: OperationAttributes,
 ): Promise<Result> {
-  return operation();
+  return runPromise(portStep(operation));
 }
 
 /** No span to make active: no `enter`, so the work runs where it is. */

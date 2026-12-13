@@ -10,6 +10,7 @@ import {
   parseDpopAttemptCreateRequest,
   parseDpopAttemptResultRequest,
 } from './dpop-request';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const ATTEMPT = encodeBoundDpopAttempt({
   attemptId: 'a'.repeat(32),
@@ -28,14 +29,14 @@ function jsonRequest(body: unknown, headers?: Record<string, string>): Request {
 
 describe('DPoP attempt HTTP parsing', () => {
   it('decodes only current bounded Envelopes', async () => {
-    await expect(parseDpopAttemptCreateRequest(jsonRequest(ATTEMPT)))
+    await expect(runPromise(parseDpopAttemptCreateRequest(jsonRequest(ATTEMPT))))
       .resolves.toEqual(ATTEMPT);
-    await expect(parseDpopAttemptResultRequest(jsonRequest(
+    await expect(runPromise(parseDpopAttemptResultRequest(jsonRequest(
       encodeDpopAttemptResultRequest({
         attempt: ATTEMPT,
         pollSecret: 'p'.repeat(43),
       }),
-    ))).resolves.toEqual({
+    )))).resolves.toEqual({
       attempt: ATTEMPT,
       pollSecret: 'p'.repeat(43),
     });
@@ -49,29 +50,29 @@ describe('DPoP attempt HTTP parsing', () => {
     ['quota', { accountDaily: 1_000_000 }],
     ['rateLimit', { maxRequests: 1_000_000 }],
   ])('rejects a client policy override field %s', async (field, value) => {
-    await expect(parseDpopAttemptCreateRequest(jsonRequest({
+    await expect(runPromise(parseDpopAttemptCreateRequest(jsonRequest({
       ...ATTEMPT,
       data: {
         ...ATTEMPT.data,
         [field]: value,
       },
-    }))).resolves.toBeNull();
+    })))).resolves.toBeNull();
   });
 
   it('rejects flat, future, compressed and oversized requests', async () => {
-    await expect(parseDpopAttemptCreateRequest(jsonRequest(ATTEMPT.data)))
+    await expect(runPromise(parseDpopAttemptCreateRequest(jsonRequest(ATTEMPT.data))))
       .resolves.toBeNull();
-    await expect(parseDpopAttemptCreateRequest(jsonRequest({
+    await expect(runPromise(parseDpopAttemptCreateRequest(jsonRequest({
       schemaVersion: 99,
       data: ATTEMPT.data,
-    }))).resolves.toBeNull();
-    await expect(parseDpopAttemptCreateRequest(jsonRequest(
+    })))).resolves.toBeNull();
+    await expect(runPromise(parseDpopAttemptCreateRequest(jsonRequest(
       ATTEMPT,
       { 'Content-Encoding': 'gzip' },
-    ))).resolves.toBeNull();
-    await expect(parseDpopAttemptCreateRequest(jsonRequest(
+    )))).resolves.toBeNull();
+    await expect(runPromise(parseDpopAttemptCreateRequest(jsonRequest(
       ATTEMPT,
       { 'Content-Length': '9000' },
-    ))).resolves.toBeNull();
+    )))).resolves.toBeNull();
   });
 });
