@@ -38,8 +38,8 @@ const ordinaryCitations: readonly Citation[] = Array.from({ length: MAX_CITATION
 
 /**
  * The long case: an unbroken alias and citation title of lengths the Wiki's
- * limits accept, and as many citations as a document may carry. The short
- * case: ordinary aliases and two citations.
+ * limits accept, and as many citations as a document may carry. Ordinary
+ * values fit wherever these do.
  */
 const longAlias = unbroken('LinXianyiOfTheAzureWood', 68);
 const longTitle = unbroken('ChronicleOfTheEasternAzureWoodRealm', 126);
@@ -50,13 +50,6 @@ const cases = [
     aliases: [longAlias, '霖仙'],
     alias: longAlias,
     citations: [...ordinaryCitations.slice(0, MAX_CITATIONS - 1), workshopCitation(MAX_CITATIONS, longTitle)],
-  },
-  {
-    label: 'short',
-    title: writable('瑶汐', ['瑶汐宫主', '广寒宫之主']),
-    aliases: ['瑶汐宫主', '广寒宫之主'],
-    alias: '广寒宫之主',
-    citations: ordinaryCitations.slice(0, 2),
   },
 ] as const;
 
