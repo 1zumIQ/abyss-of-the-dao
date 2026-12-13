@@ -137,6 +137,39 @@ describe('browser Auth facade session reads and logout', () => {
       expect(harness.requests('session')).toHaveLength(1);
       expect(failures).toEqual([terminal]);
     });
+
+    it.each([
+      { surface: 'wiki-top-level', before: 'a failed read' },
+      { surface: 'wiki-iframe', before: 'a signed-in embed' },
+    ] as const)('lets a logout in flight on $before finish before a page return reads again', async ({ surface }) => {
+      const harness = createHarness();
+      harness.setDpopState(persistentDpopState());
+      if (surface === 'wiki-top-level') harness.respondOnce('session', async () => ({ kind: 'failure', failure: network }));
+      const { facade } = startFacade(harness, surface, { adoptGrantedStorageAccessOnStart: false });
+      await facade.loadSession();
+      await settle();
+      expect(facade.getSnapshot().status).toBe(surface === 'wiki-top-level' ? 'error' : 'authenticated');
+      const reads = harness.requests('session').length;
+      const posted = harness.hold('logout');
+
+      const logout = facade.logout();
+      await settle();
+      // The old Cookie is still valid while the logout POST is outstanding.
+      harness.emitVisible();
+      await settle();
+      expect(harness.requests('session')).toHaveLength(reads);
+
+      harness.signOut();
+      posted.resolve(success(undefined));
+      await expect(logout).resolves.toEqual({ kind: 'success' });
+      // Only the logout's own confirmation read the server.
+      expect(harness.requests('session')).toHaveLength(reads + 1);
+      expect(facade.getSnapshot().status).toBe('unauthenticated');
+
+      harness.emitVisible();
+      await settle();
+      expect(facade.getSnapshot().status).toBe('unauthenticated');
+    });
   });
 
   it('cancels replaced ambient reads and fences late results after stop and restart', async () => {
