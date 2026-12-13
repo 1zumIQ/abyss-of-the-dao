@@ -925,6 +925,7 @@ export const WORKSHOP_TAVERN_SNAPSHOT_NOTICE_CODES = Object.freeze([
   'third-party-scripts-unreadable',
   'primary-worldbook-missing',
   'component-selection-reset',
+  'script-activation-unconfirmed',
 ] as const);
 
 export type WorkshopTavernSnapshotNoticeCode = typeof WORKSHOP_TAVERN_SNAPSHOT_NOTICE_CODES[number];

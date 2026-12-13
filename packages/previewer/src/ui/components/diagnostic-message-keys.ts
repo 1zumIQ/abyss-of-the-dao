@@ -204,6 +204,10 @@ const localPreviewDiagnosticMessageKeys = {
     title: "character_scripts_are_turned_off",
     description: "enabled_scripts_run_only_after_you_turn_on_character_scripts_in_tavern_helper",
   },
+  TAVERN_SCRIPT_ACTIVATION_UNCONFIRMED: {
+    title: 'saved_scripts_may_not_be_running',
+    description: 'saved_scripts_may_not_be_running_detail',
+  },
   TAVERN_COMPONENT_SELECTION_INVALID: {
     title: "saved_component_selection_is_invalid",
     description: "back_up_the_current_tavern_data_first_restore_the_character_including_",

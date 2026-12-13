@@ -2850,6 +2850,12 @@ describe('Workshop Tavern controller', () => {
         // Neither preflight nor the final capture runs after a reload.
         expect(harness.adapter.chatReloads).toEqual([]);
       };
+      const reloadChat = harness.adapter.reloadChat.bind(harness.adapter);
+      harness.adapter.reloadChat = async (characterId) => {
+        // The last step: the verified result is recorded and published first.
+        expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', actionId: 'action_apply_reload_01' });
+        await reloadChat(characterId);
+      };
 
       await harness.send(applyMessage);
 
@@ -2861,6 +2867,39 @@ describe('Workshop Tavern controller', () => {
       await harness.send(applyMessage);
       expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
       expect(harness.adapter.chatReloads).toHaveLength(1);
+    });
+
+    it('reloads once for each apply that toggles or removes Regexes', async () => {
+      const harness = createHarness();
+      let snapshot = await capture(harness);
+      await apply(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]), 'action_apply_reload_install_01');
+      snapshot = await capture(harness);
+      await apply(harness, managedRegexPlan(snapshot.snapshotId, [0, 1], { enabled: false }), 'action_apply_reload_toggle_01');
+      snapshot = await capture(harness);
+      await apply(harness, removalPlan(snapshot.snapshotId, [packageId]), 'action_apply_reload_remove_01', []);
+
+      expect(harness.adapter.calls.filter((call) => call === 'regex')).toHaveLength(3);
+      expect(harness.adapter.chatReloads).toHaveLength(3);
+    });
+
+    it('does not reload a chat the user changed to during the apply', async () => {
+      const harness = createHarness();
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+      let changed = false;
+      harness.adapter.beforeOwnershipScan = () => {
+        // The same card's other chat: the session stays valid.
+        if (harness.adapter.calls.includes('regex') && !changed) {
+          changed = true;
+          void harness.controller.handleCharacterChange((event) => harness.emitted.push(event));
+        }
+      };
+
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_reload_chat_changed_01'));
+
+      expect(changed).toBe(true);
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', partial: false });
+      expect(harness.adapter.chatReloads).toEqual([]);
     });
 
     it('does not reload when the apply wrote no Regex', async () => {

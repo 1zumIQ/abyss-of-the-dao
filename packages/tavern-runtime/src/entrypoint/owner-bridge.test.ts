@@ -14,7 +14,7 @@ import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { connectCharacterPoolPreparation } from '../runtime/character-pool-preparation';
-import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { createWorkshopTavernOwnerBridge, type WorkshopTavernOwnerBridgeOptions } from './owner-bridge';
 import { persistedWorldbookEntry, projectedWorldbookEntry } from './__fixtures__/worldbook-entry';
 import { createTavernHelperHostFixture } from './__fixtures__/tavern-helper-host';
 import {
@@ -38,9 +38,11 @@ function ownerHost(options: Parameters<typeof createOwnerHost>[0] = {}): OwnerHo
 }
 
 /** The owner bridge over `host`, with its operations callable. */
-function ownerBridge(host: OwnerHost): Operations {
+function ownerBridge(host: OwnerHost, options: WorkshopTavernOwnerBridgeOptions = {}): Operations {
   host.globals.indexedDB ??= new IDBFactory();
-  return operations(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule, { timers: clock.port }));
+  return operations(createWorkshopTavernOwnerBridge(
+    host.window, undefined, host.loadWorldInfoModule, { timers: clock.port, ...options },
+  ));
 }
 
 /** The adapter a controller uses over `bridge`, its read deadlines on the test's clock. */
@@ -149,14 +151,24 @@ function withRequiredOwnerCapabilities(source: Window): Window {
   } as unknown as Window;
 }
 
-function setCharacterEditorJsonData(value: string): HTMLInputElement {
+/**
+ * SillyTavern's character form: the hidden card JSON, the edited card's
+ * avatar and one visible field. A null avatar puts it in create mode.
+ */
+function setCharacterEditorJsonData(value: string, editedAvatar: string | null = 'character.png'): HTMLInputElement {
   const form = document.createElement('form');
-  const field = document.createElement('input');
-  field.id = 'character_json_data';
-  field.name = 'json_data';
-  field.type = 'hidden';
-  field.value = value;
-  form.append(field);
+  form.id = 'form_create';
+  form.setAttribute('actiontype', editedAvatar === null ? 'createcharacter' : 'editcharacter');
+  const field = Object.assign(document.createElement('input'), {
+    id: 'character_json_data', name: 'json_data', type: 'hidden', value,
+  });
+  const avatar = Object.assign(document.createElement('input'), {
+    id: 'avatar_url_pole', name: 'avatar_url', type: 'hidden', value: editedAvatar ?? 'previous.png',
+  });
+  const description = Object.assign(document.createElement('textarea'), {
+    id: 'description_textarea', name: 'description', value: 'Unsaved draft',
+  });
+  form.append(field, avatar, description);
   document.body.replaceChildren(form);
   return field;
 }
@@ -1116,53 +1128,143 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(host.events.subscribed()).toEqual([]);
   });
 
-  it('re-renders the current chat without announcing its own chat change', async () => {
-    const host = ownerHost();
-    let chatId = 'chat-1';
-    const reloads: string[] = [];
-    Object.assign(host.context, {
-      getCurrentChatId: () => chatId,
-      // SillyTavern emits chat_id_changed while it re-renders the chat.
-      reloadCurrentChat: async () => {
-        reloads.push(chatId);
-        await host.events.emit('chat_id_changed', chatId);
-      },
+  describe('chat refresh after a verified apply', () => {
+    /** A host on chat `chat-1` whose reloads SillyTavern announces, and SillyTavern's live save flag. */
+    function chatHost() {
+      const host = ownerHost();
+      const page = { chatId: 'chat-1', reloads: [] as string[] };
+      const script = { isChatSaving: false };
+      const toasts: { message: string; options: { onclick?: () => void } }[] = [];
+      host.globals.toastr = {
+        warning: (message: string, _title: string, options: { onclick?: () => void }) => { toasts.push({ message, options }); },
+      };
+      Object.assign(host.context, {
+        getCurrentChatId: () => page.chatId,
+        // SillyTavern emits chat_id_changed while it re-renders the chat.
+        reloadCurrentChat: async () => {
+          page.reloads.push(page.chatId);
+          await host.events.emit('chat_id_changed', page.chatId);
+        },
+      });
+      const bridge = ownerBridge(host, { loadSillyTavernScript: async () => script });
+      const changes: unknown[] = [];
+      const subscription = bridge.onChatChanged!((id: unknown) => changes.push(id)) as { stop(): void };
+      return { host, page, script, toasts, bridge, changes, subscription };
+    }
+
+    it('re-renders the current chat without announcing its own chat change', async () => {
+      const { host, page, bridge, changes, subscription, toasts } = chatHost();
+
+      await bridge.reloadWorkshopChat!('character.png');
+      expect(page.reloads).toEqual(['chat-1']);
+      expect(changes).toEqual([]);
+
+      // Another card is current: nothing to re-render.
+      await bridge.reloadWorkshopChat!('other.png');
+      expect(page.reloads).toEqual(['chat-1']);
+
+      // A change of chat during the reload, and any change after it, still reach listeners.
+      host.context.reloadCurrentChat = async () => {
+        page.chatId = 'chat-2';
+        await host.events.emit('chat_id_changed', page.chatId);
+      };
+      await bridge.reloadWorkshopChat!('character.png');
+      await host.events.emit('chat_id_changed', page.chatId);
+      expect(changes).toEqual(['chat-2', 'chat-2']);
+      expect(toasts).toEqual([]);
+      expect(host.requests).toEqual([]);
+      subscription.stop();
     });
-    const bridge = ownerBridge(host);
-    const changes: unknown[] = [];
-    const subscription = bridge.onChatChanged!((id: unknown) => changes.push(id)) as { stop(): void };
 
-    await bridge.reloadWorkshopChat!('character.png');
-    expect(reloads).toEqual(['chat-1']);
-    expect(changes).toEqual([]);
+    it('ends its own reload when it fails, and offers a reload that writes nothing', async () => {
+      const { host, page, bridge, changes, subscription, toasts } = chatHost();
+      const reload = host.context.reloadCurrentChat as () => Promise<void>;
+      const failure = new Error('reload failed');
+      host.context.reloadCurrentChat = async () => { throw failure; };
 
-    // Another card is current: nothing to re-render.
-    await bridge.reloadWorkshopChat!('other.png');
-    expect(reloads).toEqual(['chat-1']);
+      await expect(bridge.reloadWorkshopChat!('character.png')).rejects.toBe(failure);
+      await host.events.emit('chat_id_changed', page.chatId);
+      expect(changes).toEqual(['chat-1']);
+      expect(toasts).toEqual([{
+        message: expect.stringContaining('Click here to refresh'),
+        options: expect.objectContaining({ timeOut: 0, onclick: expect.any(Function) }),
+      }]);
 
-    // A change of chat during the reload, and any change after it, still reach listeners.
-    host.context.reloadCurrentChat = async () => {
-      chatId = 'chat-2';
-      await host.events.emit('chat_id_changed', chatId);
-    };
-    await bridge.reloadWorkshopChat!('character.png');
-    await host.events.emit('chat_id_changed', chatId);
-    expect(changes).toEqual(['chat-2', 'chat-2']);
-    subscription.stop();
-  });
+      host.context.reloadCurrentChat = reload;
+      toasts[0]!.options.onclick!();
+      await vi.waitFor(() => expect(page.reloads).toEqual(['chat-1']));
+      expect(changes).toEqual(['chat-1']);
+      expect(toasts).toHaveLength(1);
+      expect(host.requests).toEqual([]);
+      subscription.stop();
+    });
 
-  it('ends its own reload when the reload fails', async () => {
-    const host = ownerHost();
-    const failure = new Error('reload failed');
-    host.context.reloadCurrentChat = async () => { throw failure; };
-    const bridge = ownerBridge(host);
-    let changes = 0;
-    const subscription = bridge.onChatChanged!(() => { changes += 1; }) as { stop(): void };
+    it('runs the reload SillyTavern skips after the user allows the card\'s Regexes', async () => {
+      const { host, page, bridge, changes } = chatHost();
+      const allowed: string[] = [];
+      host.context.extensionSettings = { character_allowed_regex: allowed };
+      const reload = host.context.reloadCurrentChat as () => Promise<void>;
+      // The chat load's consent prompt is answered while the reload runs.
+      host.context.reloadCurrentChat = async () => {
+        await reload();
+        if (allowed.length === 0) allowed.push('character.png');
+      };
 
-    await expect(bridge.reloadWorkshopChat!('character.png')).rejects.toBe(failure);
-    await host.events.emit('chat_id_changed');
-    expect(changes).toBe(1);
-    subscription.stop();
+      await bridge.reloadWorkshopChat!('character.png');
+      expect(page.reloads).toEqual(['chat-1', 'chat-1']);
+      expect(changes).toEqual([]);
+
+      // Consent given before: one reload.
+      await bridge.reloadWorkshopChat!('character.png');
+      expect(page.reloads).toHaveLength(3);
+    });
+
+    it('lets a native chat save in flight land before it reloads', async () => {
+      const { page, script, bridge } = chatHost();
+      script.isChatSaving = true;
+
+      const refreshed = bridge.reloadWorkshopChat!('character.png');
+      await clock.armed(100);
+      clock.advance(100);
+      await clock.armed(100);
+      expect(page.reloads).toEqual([]);
+
+      script.isChatSaving = false;
+      clock.advance(100);
+      await refreshed;
+      expect(page.reloads).toEqual(['chat-1']);
+    });
+
+    it('leaves a chat the user left while a save was in flight', async () => {
+      const { page, script, bridge, toasts } = chatHost();
+      script.isChatSaving = true;
+
+      const refreshed = bridge.reloadWorkshopChat!('character.png');
+      await clock.armed(100);
+      page.chatId = 'chat-2';
+      clock.advance(100);
+      await refreshed;
+      expect(page.reloads).toEqual([]);
+      expect(toasts).toEqual([]);
+    });
+
+    it('offers a reload when a save in flight does not land', async () => {
+      const { page, script, bridge, toasts } = chatHost();
+      script.isChatSaving = true;
+
+      const refreshed = bridge.reloadWorkshopChat!('character.png');
+      for (let waited = 0; waited < 60_000; waited += 100) {
+        await clock.armed(100);
+        clock.advance(100);
+      }
+      await refreshed;
+      expect(page.reloads).toEqual([]);
+      expect(toasts).toHaveLength(1);
+
+      script.isChatSaving = false;
+      toasts[0]!.options.onclick!();
+      await vi.waitFor(() => expect(page.reloads).toEqual(['chat-1']));
+    });
   });
 
   it('exposes no raw host writers', () => {
@@ -1470,10 +1572,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   it.each([
-    { refreshSource: 'context', withJsonData: true },
-    { refreshSource: 'native-module', withJsonData: false },
+    { refreshSource: 'context', shallow: false },
+    // A lazily loaded card has no json_data until SillyTavern reloads it.
+    { refreshSource: 'native-module', shallow: true },
   ])(
-    'writes partial managed Regex updates using $refreshSource refresh with same-name IDs and json_data=$withJsonData', async ({ refreshSource, withJsonData }) => {
+    'writes partial managed Regex updates using $refreshSource refresh with same-name IDs, shallow=$shallow', async ({ refreshSource, shallow }) => {
     // Items a write cannot address stay in place, exactly as stored.
     const unrelated = [...rulesWithoutIds, 'not a Regex'];
     const originalRegexes: unknown[] = [{
@@ -1496,7 +1599,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
           avatar: '《道渊》v5.31.png',
           chat: 'current-chat',
           data: { extensions: { regex_scripts: renderRegexPanel(originalRegexes) } },
-          ...(withJsonData && { json_data: JSON.stringify({
+          ...(!shallow && { json_data: JSON.stringify({
             chat: 'current-chat',
             data: { extensions: { regex_scripts: originalRegexes } },
           }) }),
@@ -1522,7 +1625,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         avatar: '《道渊》v5.31.png',
         chat: 'current-chat',
         data,
-        ...(withJsonData && { json_data: JSON.stringify({ chat: 'current-chat', data }) }),
+        json_data: JSON.stringify({ chat: 'current-chat', data }),
       };
     };
     // The writer neither reselects the character nor reloads the chat.
@@ -1565,7 +1668,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const editor = setCharacterEditorJsonData(JSON.stringify({
       chat: 'previous-chat',
       data: { extensions: { regex_scripts: originalRegexes } },
-    }));
+    }), '《道渊》v5.31.png');
     const source = ownerSource({
       document: document.implementation.createHTMLDocument(),
       parent: { document } as unknown as Window,
@@ -1609,11 +1712,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
     // One merge submission, confirmed, then one refresh; never the legacy writer.
     expect(persistenceEvents).toEqual(['merge', 'readback', 'refresh']);
-    // The form keeps what it held, apart from the confirmed collection.
+    // The form takes the confirmed card; the visible draft stays.
     expect(JSON.parse(editor.value)).toEqual({
-      chat: 'previous-chat',
+      chat: 'current-chat',
       data: { extensions: { regex_scripts: [...originalRegexes, { id: 'new-managed', scriptName: 'Managed', disabled: false }] } },
     });
+    expect(editor.form!.querySelector('textarea')!.value).toBe('Unsaved draft');
     const afterAddition = await (
       bridge.captureWorkshopCharacterRegexes as () => Promise<{
         target: { sessionIndex: number; avatar: string };
@@ -1643,7 +1747,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       originalRegexes[0],
     ]);
     expect(persistenceEvents).toEqual(['merge', 'readback', 'refresh']);
-    expect(JSON.parse(editor.value)).toEqual({ chat: 'previous-chat', data: { extensions: { regex_scripts: persistedRegexes } } });
+    expect(JSON.parse(editor.value)).toEqual({ chat: 'current-chat', data: { extensions: { regex_scripts: persistedRegexes } } });
   });
 
   it('captures final character Regex and bindings from persistent authority', async () => {
@@ -1820,10 +1924,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
     // submission, then the character refresh. Neither reselects nor reloads.
     ['request headers rejection', 'headers', { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' }, []],
     ['pre-write read rejection', 'before-write', { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' }, []],
-    // A native form save sends this form as the card's base, so a form that
-    // cannot take the collection stops the write before submission.
-    ['malformed editor form', 'malformed-editor', { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' }, []],
-    ['empty editor form', 'empty-editor', { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' }, []],
+    // A native form save sends the form as the card's base, so without a
+    // form to reconcile nothing is written.
+    ['missing editor form', 'missing-editor', { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' }, []],
     ['merge rejection', 'merge', { reason: 'host-response-invalid' }, ['merge']],
     ['readback rejection', 'readback', { reason: 'host-response-invalid' }, ['merge']],
     ['readback mismatch', 'readback-mismatch', { reason: 'character-response-invalid' }, ['merge']],
@@ -1832,6 +1935,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ['character refresh rejection', 'refresh', null, ['merge', 'refresh']],
     ['current character changed during refresh', 'identity', { reason: 'character-response-invalid' }, ['merge', 'refresh']],
     ['current memory desynchronization', 'memory', { reason: 'character-response-invalid' }, ['merge', 'refresh']],
+    ['reloaded card without its JSON', 'card-json', {
+      reason: 'character-response-invalid', hostOperation: 'refreshCharacterEditor', hostPhase: 'card-json',
+    }, ['merge', 'refresh']],
   ] as const)('fails closed for character persistence %s', async (
     _caseName,
     failure,
@@ -1890,8 +1996,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
     };
     const data = { extensions: { regex_scripts: rawRegexes } };
     const otherData = { extensions: { regex_scripts: [] } };
-    const formBefore = failure === 'malformed-editor' ? '{' : failure === 'empty-editor' ? '' : JSON.stringify({ data });
-    const editor = setCharacterEditorJsonData(formBefore);
+    const formBefore = JSON.stringify({ data });
+    const editor = setCharacterEditorJsonData(formBefore, 'target.png');
+    if (failure === 'missing-editor') document.body.replaceChildren();
     const context: Record<string, unknown> = {
       characterId: 1,
       characters: {
@@ -1926,7 +2033,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         (context.characters as Record<number, unknown>)[1] = {
           avatar: 'target.png',
           data: nextData,
-          json_data: JSON.stringify({ data: nextData }),
+          ...(failure !== 'card-json' && { json_data: JSON.stringify({ data: nextData }) }),
         };
       }
       if (failure === 'identity') context.characterId = 2;
@@ -1983,9 +2090,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
         code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
       });
     }
-    if (failure === 'malformed-editor' || failure === 'empty-editor') {
+    if (failure === 'missing-editor') {
       await expect(mutationResult).rejects.toMatchObject({
-        cause: { reason: 'character-response-invalid', hostOperation: 'refreshCharacterEditor', hostPhase: 'editor-json' },
+        cause: { reason: 'character-response-invalid', hostOperation: 'refreshCharacterEditor', hostPhase: 'editor-unavailable' },
       });
     }
     expect(hostSteps).toEqual(expectedSteps);
@@ -2563,180 +2670,108 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(hostCalls).toEqual([]);
   });
 
-  it.each([
-    { card: 'full', form: 'populated' },
-    { card: 'stripped', form: 'populated' },
-    { card: 'stripped', form: 'empty' },
-  ])('checks the $form editor form after the first managed Regex write on a $card card', async ({ card, form }) => {
-    const withJsonData = card === 'full';
-    const unrelated = withJsonData ? [] : rulesWithoutIds;
-    const initialData = { extensions: withJsonData ? {} : { regex_scripts: renderRegexPanel(unrelated) } };
-    // The host steps this write takes: never a legacy writer, one refresh after the merge.
+  /** A first managed Regex write against one stored card, with every request it makes. */
+  function firstRegexWrite(storedCard: { data: { description?: string; extensions: Record<string, unknown> } }) {
+    const card = { current: structuredClone(storedCard) };
     const hostSteps: string[] = [];
-    const writeExtensionField = async () => { hostSteps.push('legacy write'); };
-    let persistedRegexes: unknown[] = structuredClone(unrelated);
+    const loaded = () => ({ avatar: 'character.png', data: structuredClone(card.current.data), json_data: JSON.stringify(card.current) });
     const fetch = async (pathname: string, init: RequestInit) => {
       if (pathname === '/api/characters/merge-attributes') {
+        hostSteps.push('merge');
         const body = JSON.parse(String(init.body)) as Readonly<{
           avatar: string;
           data: { extensions: { regex_scripts: unknown[] } };
         }>;
         expect(body.avatar).toBe('character.png');
-        persistedRegexes = structuredClone(
-          body.data.extensions.regex_scripts,
-        );
+        const { data } = card.current;
+        card.current = { ...card.current, data: { ...data, extensions: { ...data.extensions, regex_scripts: body.data.extensions.regex_scripts } } };
         return { ok: true };
       }
       expect(pathname).toBe('/api/characters/get');
-      expect(JSON.parse(String(init.body))).toEqual({
-        avatar_url: 'character.png',
-      });
-      return {
-        ok: true,
-        json: async () => ({
-          data: {
-            extensions: {
-              regex_scripts: persistedRegexes,
-            },
-          },
-        }),
-      };
+      expect(JSON.parse(String(init.body))).toEqual({ avatar_url: 'character.png' });
+      return { ok: true, json: async () => structuredClone(card.current) };
     };
     const context: Record<string, unknown> = {
       characterId: 3,
-      characters: {
-        3: {
-          avatar: 'character.png',
-          data: initialData,
-          ...(withJsonData ? { json_data: JSON.stringify({ data: initialData }) } : {}),
-        },
-      },
-      extensionSettings: {
-        disabledExtensions: [],
-        character_allowed_regex: ['character.png'],
-      },
+      characters: { 3: loaded() },
+      extensionSettings: { disabledExtensions: [], character_allowed_regex: ['character.png'] },
       getRequestHeaders: () => ({}),
-      writeExtensionField,
-    };
-    // SillyTavern fills the form when it selects the card; other fields stay as they are.
-    const editor = setCharacterEditorJsonData(form === 'empty' ? '' : JSON.stringify({ chat: 'kept', data: { extensions: { regex_scripts: unrelated } } }));
-    const getOneCharacter = async (avatar: string) => {
-      hostSteps.push('refresh');
-      expect(avatar).toBe('character.png');
-      const data = {
-        extensions: { regex_scripts: renderRegexPanel(structuredClone(persistedRegexes)) },
-      };
-      (context.characters as Record<number, unknown>)[3] = {
-        avatar: 'character.png',
-        data,
-        ...(withJsonData ? { json_data: JSON.stringify({ data: { extensions: { regex_scripts: persistedRegexes } } }) } : {}),
-      };
-    };
-    const selectCharacterById = async () => { hostSteps.push('select'); };
-    const reloadCurrentChat = async () => { hostSteps.push('reload'); };
-    context.getOneCharacter = getOneCharacter;
-    context.selectCharacterById = selectCharacterById;
-    context.reloadCurrentChat = reloadCurrentChat;
-    const source = ownerSource({
-      fetch,
-      SillyTavern: {
-        getContext: () => context,
+      getOneCharacter: async (avatar: string) => {
+        hostSteps.push('refresh');
+        expect(avatar).toBe('character.png');
+        (context.characters as Record<number, unknown>)[3] = loaded();
       },
-    });
-    const bridge = createWorkshopTavernOwnerBridge(
-      withRequiredOwnerCapabilities(source),
-    );
-
-    const capture = await (
-      bridge.captureWorkshopCharacterRegexes as () => Promise<{
+    };
+    const bridge = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(ownerSource({
+      fetch,
+      SillyTavern: { getContext: () => context },
+    })));
+    const write = async () => {
+      const capture = await (bridge.captureWorkshopCharacterRegexes as () => Promise<{
         target: { sessionIndex: number; avatar: string };
         rawRegexes: unknown[];
-      }>
-    )();
-    expect(capture.rawRegexes).toStrictEqual(unrelated);
-    const write = (bridge.mutateWorkshopCharacterRegexes as (
-      input: unknown,
-    ) => Promise<void>)({
-      target: capture.target,
-      expectedRawRegexes: capture.rawRegexes,
-      removals: [],
-      updates: [{
-        id: 'first-install',
-        scriptName: 'First install',
-        expectedScriptName: null,
-        expected: null,
-        mode: 'replace',
-        fields: { disabled: false },
-      }],
-      managedOrderIds: ['first-install'],
-    });
-    // A native edit rebuilds the card without Regexes from an empty form, so nothing is written.
-    if (form === 'empty') await expect(write).rejects.toMatchObject({ code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' });
-    else await expect(write).resolves.toBeUndefined();
-    const expected = [...unrelated, { id: 'first-install', scriptName: 'First install', disabled: false }];
-    expect(persistedRegexes).toStrictEqual(form === 'empty' ? unrelated : expected);
-    expect(hostSteps).toEqual(form === 'empty' ? [] : ['refresh']);
-    // A subsequent native edit submits this form and rebuilds the card from its json_data.
-    const outgoing = new window.FormData(editor.form!);
-    const replacement = JSON.parse(String(outgoing.get('json_data')) || '{}') as {
-      chat?: string;
-      data?: { extensions?: { regex_scripts?: unknown[] } };
+      }>)();
+      await (bridge.mutateWorkshopCharacterRegexes as (input: unknown) => Promise<void>)({
+        target: capture.target,
+        expectedRawRegexes: capture.rawRegexes,
+        removals: [],
+        updates: [{
+          id: 'first-install', scriptName: 'First install', expectedScriptName: null, expected: null,
+          mode: 'replace', fields: { disabled: false },
+        }],
+        managedOrderIds: ['first-install'],
+      });
     };
-    expect(replacement.data?.extensions?.regex_scripts).toStrictEqual(form === 'empty' ? undefined : expected);
-    if (form !== 'empty') expect(replacement.chat).toBe('kept');
-    await expect((
-      bridge.captureWorkshopCharacterRegexes as () => Promise<{
-        rawRegexes: unknown[];
-      }>
-    )()).resolves.toMatchObject({ rawRegexes: persistedRegexes });
+    /**
+     * SillyTavern's next native edit (`charaFormatData`): the form's hidden
+     * card JSON, or an empty card, is the base of the whole stored card, and
+     * the visible fields replace theirs.
+     */
+    const nativeSave = (form: HTMLFormElement) => {
+      const json = form.querySelector('input')!.value;
+      const base = (json === '' ? {} : JSON.parse(json)) as { data?: Record<string, unknown> };
+      card.current = { ...base, data: { extensions: {}, ...base.data, description: form.querySelector('textarea')!.value } };
+    };
+    return { card, hostSteps, write, nativeSave };
+  }
+
+  it.each([
+    ['current', (stored: unknown) => JSON.stringify(stored)],
+    // Another client changed the card's variables after SillyTavern filled the form.
+    ['stale', (stored: unknown) => JSON.stringify({ data: { extensions: {
+      ...(stored as { data: { extensions: object } }).data.extensions, tavern_helper: { scripts: [], variables: { level: 2 } },
+    } } })],
+    ['empty', () => ''],
+  ] as const)('reconciles a %s editor form, so the next native save keeps every stored extension', async (_case, formFrom) => {
+    const stored = { data: { extensions: { regex_scripts: rulesWithoutIds, tavern_helper: { scripts: [], variables: { level: 7 } } } } };
+    const host = firstRegexWrite(stored);
+    const editor = setCharacterEditorJsonData(formFrom(stored));
+
+    await host.write();
+    expect(host.hostSteps).toEqual(['merge', 'refresh']);
+    host.nativeSave(editor.form!);
+
+    expect(host.card.current).toStrictEqual({ data: {
+      extensions: {
+        regex_scripts: [...rulesWithoutIds, { id: 'first-install', scriptName: 'First install', disabled: false }],
+        tavern_helper: { scripts: [], variables: { level: 7 } },
+      },
+      description: 'Unsaved draft',
+    } });
   });
 
-  it('classifies an editor form a native save would rebuild wrongly before submission', async () => {
-    const requests: string[] = [];
-    const fetch = async (pathname: string) => {
-      requests.push(pathname);
-      return {
-        ok: true,
-        json: async () => ({ data: { extensions: { regex_scripts: [] } } }),
-      };
-    };
-    const context: Record<string, unknown> = {
-      characterId: 3,
-      characters: {
-        3: { avatar: 'character.png', data: { extensions: {} } },
-      },
-      getRequestHeaders: () => ({}),
-    };
-    setCharacterEditorJsonData('{"data":[]}');
-    const source = ownerSource({
-      fetch,
-      SillyTavern: {
-        getContext: () => context,
-      },
-    });
-    const bridge = createWorkshopTavernOwnerBridge(
-      withRequiredOwnerCapabilities(source),
-    );
+  it.each([
+    ['another card', 'other.png'],
+    ['a new card', null],
+  ] as const)('leaves a form that edits %s as it is', async (_case, editedAvatar) => {
+    const host = firstRegexWrite({ data: { extensions: { regex_scripts: [] } } });
+    const formBefore = JSON.stringify({ data: { extensions: { other: true } } });
+    const editor = setCharacterEditorJsonData(formBefore, editedAvatar);
 
-    const failure: unknown = await ((
-      bridge.mutateWorkshopCharacterRegexes as (
-        input: unknown,
-      ) => Promise<void>
-    )({
-      target: { sessionIndex: 3, avatar: 'character.png' },
-      expectedRawRegexes: [],
-      removals: [],
-      updates: [{
-        id: 'first-install', scriptName: 'First install', expectedScriptName: null, expected: null, mode: 'replace', fields: {},
-      }],
-      managedOrderIds: ['first-install'],
-    })).catch((error: unknown) => error);
-    expect(failure).toMatchObject({ code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED' });
-    expect(diagnoseTavernHostFailure(failure)).toEqual({
-      reason: 'character-response-invalid',
-    });
-    // The pre-write read only; nothing is merged.
-    expect(requests).toEqual(['/api/characters/get']);
+    await host.write();
+
+    expect(host.hostSteps).toEqual(['merge', 'refresh']);
+    expect(editor.value).toBe(formBefore);
   });
 
   it.each(['legacy', 'apply'])('switches only selected raw Worldbook entries through %s writers', async (path) => {
@@ -3043,76 +3078,186 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     expect(host.helper.runningScripts()).toEqual([]);
   });
 
-  it('puts the confirmed scripts into a stale editor form without reselecting the character', async () => {
-    // With complete settings, Helper skips its equal-value save, and a busy
-    // chat save would skip a native reselection: only the writer updates the form.
+  it('gives a stale editor form the confirmed card without reselecting the character', async () => {
     const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored], variables: { mood: 'calm' } } });
     const capture = (await adapter.captureCharacterScripts())!;
     const activate = vi.spyOn(host.window as unknown as { replaceScriptTrees(trees: unknown, options: unknown): void }, 'replaceScriptTrees');
-    host.editor.chatSaving = true;
-    // Fields the form holds beyond the stored card: an unsaved draft and another extension.
-    const form = JSON.parse(host.editor.field.value) as { data: { extensions: Record<string, unknown> } };
-    host.editor.field.value = JSON.stringify({
-      ...form, draft: 'unsaved', data: { ...form.data, extensions: { ...form.data.extensions, other: { keep: true } } },
-    });
+    // Hidden fields the form holds beyond the stored card are replaced; the visible draft stays.
+    host.editor.field.value = JSON.stringify({ draft: 'stale', data: { extensions: { other: { stale: true } } } });
+    host.editor.description.value = 'Unsaved draft';
 
     await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
       removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] });
 
-    expect(JSON.parse(host.editor.field.value)).toEqual({
-      ...form,
-      draft: 'unsaved',
-      data: { ...form.data, extensions: {
-        ...form.data.extensions,
-        other: { keep: true },
-        tavern_helper: { scripts: [{ ...stored, enabled: false }], variables: { mood: 'calm' } },
-      } },
-    });
+    expect(host.editor.field.value).toBe(host.context.characters[0]!.json_data);
+    expect(JSON.parse(host.editor.field.value)).toEqual({ data: { extensions: {
+      world: '', tavern_helper: { scripts: [{ ...stored, enabled: false }], variables: { mood: 'calm' } },
+    } } });
+    expect(host.editor.description.value).toBe('Unsaved draft');
     expect(host.context.selectCharacterById).not.toHaveBeenCalled();
     expect(host.context.reloadCurrentChat).not.toHaveBeenCalled();
     expect(host.merges).toHaveLength(1);
     expect(activate).toHaveBeenCalledOnce();
     expect(clock.pending()).toBe(0);
-    await host.helper.settle();
-    expect(host.server.read().data.extensions.tavern_helper).toEqual({
-      scripts: [{ ...stored, enabled: false }], variables: { mood: 'calm' },
-    });
-  });
-
-  it('leaves a form that already holds the scripts as it is', async () => {
-    const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored], variables: {} } });
-    const capture = (await adapter.captureCharacterScripts())!;
-    const target = { ...stored, enabled: false };
-    const form = JSON.parse(host.editor.field.value) as { data: { extensions: Record<string, unknown> } };
-    // Formatting differs from what the writer would produce; the parsed value is equal.
-    const formatted = JSON.stringify({ ...form, data: { ...form.data, extensions: {
-      ...form.data.extensions, tavern_helper: { scripts: [target], variables: {} },
-    } } }, null, 2);
-    host.editor.field.value = formatted;
-
-    await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
-      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] });
-
-    expect(host.editor.field.value).toBe(formatted);
-    expect(host.merges).toHaveLength(1);
   });
 
   it.each([
-    ['without an editor form', (field: HTMLInputElement) => field.remove(), 'editor-unavailable'],
-    ['with an unreadable editor form', (field: HTMLInputElement) => { field.value = '{'; }, 'editor-json'],
-    ['with an entry-list Helper field in the form', (field: HTMLInputElement) => {
-      const form = JSON.parse(field.value) as { data: { extensions: Record<string, unknown> } };
-      field.value = JSON.stringify({ ...form, data: { ...form.data, extensions: { ...form.data.extensions, tavern_helper: [] } } });
-    }, 'editor-json'],
-  ] as const)('refuses a script write %s before submission', async (_case, breakForm, phase) => {
-    const { host, adapter } = scriptBridge();
+    // Stored and loaded variables changed after SillyTavern filled the form.
+    ['a stale form', 'toggle', (field: HTMLInputElement) => {
+      const form = JSON.parse(field.value) as { data: { extensions: { tavern_helper: { variables: object } } } };
+      form.data.extensions.tavern_helper.variables = { level: 2 };
+      field.value = JSON.stringify(form);
+    }],
+    ['an empty form', 'remove the last script', (field: HTMLInputElement) => { field.value = ''; }],
+  ] as const)('keeps Helper variables through the next native save after %s', async (_case, change, breakForm) => {
+    const { host, adapter } = scriptBridge({ tavernHelper: { scripts: [stored], variables: { level: 7 } } });
     const capture = (await adapter.captureCharacterScripts())!;
     breakForm(host.editor.field);
+    host.editor.description.value = 'Unsaved draft';
+
+    await adapter.mutateCharacterScripts(change === 'toggle'
+      ? { target: capture.target, expectedRawTrees: capture.rawTrees, removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }
+      : { target: capture.target, expectedRawTrees: capture.rawTrees, removals: [scriptId], updates: [] });
+    await host.helper.settle();
+    host.editor.nativeSave();
+
+    expect(host.server.read().data).toEqual({
+      extensions: { world: '', tavern_helper: {
+        scripts: change === 'toggle' ? [{ ...stored, enabled: false }] : [], variables: { level: 7 },
+      } },
+      description: 'Unsaved draft',
+    });
+  });
+
+  it('refuses a script write without an editor form before submission', async () => {
+    const { host, adapter } = scriptBridge();
+    const capture = (await adapter.captureCharacterScripts())!;
+    host.editor.form.remove();
     const failure = await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
       removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }).catch((error: unknown) => error);
     expect(failure).toMatchObject({ submission: 'not-submitted', diagnostic: { reason: 'character-response-invalid' } });
-    expect(readHostFailureEvidence(failure)).toMatchObject({ hostOperation: 'refreshCharacterEditor', hostPhase: phase });
+    expect(readHostFailureEvidence(failure)).toMatchObject({ hostOperation: 'refreshCharacterEditor', hostPhase: 'editor-unavailable' });
     expect(host.merges).toEqual([]);
+    expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
+  });
+
+  /** Stores a disabled script, then lets the write deadline refuse Helper activation. */
+  async function storedButNotActivated() {
+    const { host, adapter } = scriptBridge();
+    const capture = (await adapter.captureCharacterScripts())!;
+    let expired = false;
+    host.server.afterMerge = () => { expired = true; };
+    const assertCanSubmit = () => {
+      if (expired) throw new TypeError('Host write deadline expired before submission');
+    };
+    const late = await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }, assertCanSubmit)
+      .then(() => null, (error: unknown) => error);
+    return { host, adapter, late };
+  }
+
+  /** The mutation an apply sends when nothing changed but Helper must load the stored collection. */
+  async function activationOnly(adapter: ReturnType<typeof scriptBridge>['adapter']) {
+    const capture = (await adapter.captureCharacterScripts({ compareActive: true }))!;
+    return { capture, mutation: { target: capture.target, expectedRawTrees: capture.rawTrees, removals: [], updates: [] } };
+  }
+
+  it('refuses Helper activation once the write deadline passed during the write', async () => {
+    const { host, late } = await storedButNotActivated();
+
+    expect(late).toMatchObject({ submission: 'unknown' });
+    expect((late as Error).cause).toEqual(new TypeError('Host write deadline expired before submission'));
+    expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ scripts: [{ ...stored, enabled: false }] });
+    expect(host.loadedCard().data.extensions.tavern_helper).toMatchObject({ scripts: [{ ...stored, enabled: false }] });
+    expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
+  });
+
+  it('compares Helper\'s collection with the stored one only when asked', async () => {
+    const { adapter } = scriptBridge();
+    await expect(adapter.captureCharacterScripts()).resolves.not.toHaveProperty('activeMatchesStored');
+    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ activeMatchesStored: true });
+
+    const stale = await storedButNotActivated();
+    await expect(stale.adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ rawTrees: [{ enabled: false }], synchronized: true, activeMatchesStored: false });
+  });
+
+  it('ignores the state running scripts rewrite when comparing Helper\'s collection', async () => {
+    const { host, adapter } = scriptBridge();
+    const release = host.helper.holdSaves();
+    host.helper.replaceScriptData(scriptId, { notes: ['unsaved'] });
+    await host.helper.nextHeldSave();
+
+    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ activeMatchesStored: true });
+    release();
+    await host.helper.settle();
+  });
+
+  it('reports a Helper collection it cannot read as not activated', async () => {
+    const { host, adapter } = scriptBridge();
+    (host.window as unknown as Record<string, unknown>).getScriptTrees = () => { throw new Error('store unavailable'); };
+
+    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ rawTrees: [stored], activeMatchesStored: false });
+  });
+
+  it('has Helper load an already stored collection without writing it again', async () => {
+    const { host, adapter } = await storedButNotActivated();
+    const { mutation } = await activationOnly(adapter);
+    const assertCanSubmit = vi.fn();
+
+    await adapter.mutateCharacterScripts(mutation, assertCanSubmit);
+
+    expect(assertCanSubmit).toHaveBeenCalled();
+    expect(host.merges).toHaveLength(1);
+    expect(host.helper.runningScripts()).toEqual([]);
+    await host.helper.settle();
+    expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ scripts: [{ ...stored, enabled: false }] });
+    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ activeMatchesStored: true });
+  });
+
+  it('has Helper load a stored collection only before the write deadline', async () => {
+    const { host, adapter } = await storedButNotActivated();
+    const { mutation } = await activationOnly(adapter);
+
+    const failure = await adapter.mutateCharacterScripts(mutation, () => {
+      throw new TypeError('Host write deadline expired before submission');
+    }).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ submission: 'not-submitted' });
+    expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
+  });
+
+  it('keeps Helper\'s collection when the loaded card holds an unsaved edit', async () => {
+    const { host, adapter } = await storedButNotActivated();
+    const { mutation } = await activationOnly(adapter);
+    const release = host.helper.holdSaves();
+    // A running script saves its data: Helper's save carries its whole collection.
+    host.helper.replaceScriptData(scriptId, { notes: ['unsaved'] });
+    await host.helper.nextHeldSave();
+
+    const failure = await adapter.mutateCharacterScripts(mutation).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkshopTavernMutationConflictError);
+    expect(failure).toMatchObject({ conflict: 'cache-diverged' });
+    expect(host.merges).toHaveLength(1);
+    expect(host.helper.characterTrees()).toMatchObject([{ id: scriptId, enabled: true, data: { notes: ['unsaved'] } }]);
+    release();
+    await host.helper.settle();
+  });
+
+  it('refuses to have Helper load a collection captured for another character', async () => {
+    const { host, adapter } = await storedButNotActivated();
+    const { mutation } = await activationOnly(adapter);
+
+    const failure = await adapter.mutateCharacterScripts({
+      ...mutation, target: { ...mutation.target, avatar: 'another.png' },
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkshopTavernMutationConflictError);
     expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
   });
 

@@ -104,7 +104,7 @@ export interface TavernFrame {
   removeExtensionPrompt(key: string): void;
   /** Reads the context once; a missing context is a state, and a throwing `getContext` propagates. */
   readCharacterRefresh(): TavernCharacterRefreshState;
-  /** Re-renders the current chat; SillyTavern emits `chat_id_changed` while it does. */
+  /** Re-renders the current chat from storage; SillyTavern emits `chat_id_changed` while it does. */
   reloadChat(): Promise<void>;
   scheduleSettingsSave(): void;
   loadWorldbookDeletion(name: string): ReturnType<typeof loadWorldbookDeletion>;

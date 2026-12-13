@@ -95,23 +95,55 @@ It never writes a filtered list of successful observations. Existing host failur
 diagnostics report native write refusal without new error fields.
 
 A later Worldbook binding saves the character form, whose hidden
-`#character_json_data` card JSON is the base SillyTavern stores. In the same task
-as the activation check, the script owner puts the confirmed collection into that
-JSON's `tavern_helper.scripts`, as SillyTavern's `writeExtensionField` does;
-Helper's variables, other extensions and the form's drafts stay. A form that
-already holds the collection, formatting aside, stays as it is. Immediately
-before submission the owner checks that the form can take the collection: a
-missing editor, unreadable JSON or an entry-list Helper field refuses the write
-before any request. It never reselects the character, so a busy chat save cannot
-stall it. Failures identify the predicate through the existing content-free
-`hostOperation`/`hostPhase` evidence.
+`#character_json_data` card JSON is the base of the whole card SillyTavern
+stores. In the same task as the activation check, a form editing this card takes
+the confirmed card's `json_data`, as selecting the card does, so the next native
+save keeps Helper's variables and other extensions however stale or empty the
+form was; the visible fields and their drafts are separate inputs and stay. A
+form editing another card or creating one is left alone. Without a character
+form the owner refuses the write before any request. It never reselects the
+character, so a busy chat save cannot stall it. Failures identify the predicate
+through the existing content-free `hostOperation`/`hostPhase` evidence.
 
 The 60-second whole-write deadline starts before persistence. It bounds the
 caller's wait, reports an unknown outcome and stops the remaining apply;
 `pendingWrite` keeps the mutation latch until the owner settles. A submission
 that would start after the deadline elapsed on the clock is refused as not
-submitted, even before the deadline's timer callback runs. A late owner
-completion cannot replace the reported failure with success.
+submitted, even before the deadline's timer callback runs. Helper activation is
+such a submission. A late owner completion cannot replace the reported failure
+with success.
+
+So a script write that settles after its deadline can leave persistence and
+SillyTavern's loaded card on the target while Helper still runs the collection
+it loaded before. Until a capture or script write confirms otherwise, the
+controller asks each capture after a script write with an unknown outcome to
+compare Helper's collection with the stored one, as Helper loads both and apart
+from runtime state. A difference, or a Helper collection it cannot read, adds the
+open `script-activation-unconfirmed` notice: the page says the scripts are saved
+but may not run, and that applying again loads them. The next apply then calls
+the script writer even when nothing changed. A target persistence already holds
+is not written again: in the task of the writer's usual identity, reviewed-state
+and unsaved-edit checks, Helper loads it and the writer confirms Helper's
+collection. A refused check leaves Helper and the notice as they were, and a
+target captured for another character is refused. Nothing replays a write
+without the user's apply. Switching characters reloads Helper's collection from
+the loaded card and starts a new session. An owner bridge without the comparison
+omits its answer, and the controller then neither warns nor recovers.
+
+An apply that changes the character's scoped Regexes, whether it installs,
+updates, toggles or removes them, ends with one chat reload. The controller
+requests it after the final durable comparison has passed and the outcome is
+recorded for replay, and only when neither the card nor the chat changed during
+the apply; the writers never reload. The reload re-renders shown messages and
+lets SillyTavern rebuild its Regex panel, whose reorder stores the rows it
+shows, and ask its first-use consent for the card's Regexes. When the user
+allows them, SillyTavern's own follow-up reload is skipped by its reload lock
+while the refresh runs, so the owner runs that one reload itself. It reads the chat
+back from storage, so while SillyTavern reports a chat save in flight the owner
+waits for that save to land, up to 60 seconds. A failed reload, or a save that
+does not land, keeps the verified result and leaves a notice that reloads the
+chat on click without writing anything again. No-op, refused, failed and
+replayed applies never reload.
 
 ## Concurrency and terminal recovery
 

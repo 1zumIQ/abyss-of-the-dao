@@ -41,6 +41,7 @@ import {
   readHelperCharacterKey,
   projectPersistedAdditionalBindings,
   compareLoadedCharacterScripts,
+  sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
 import type { CharacterScriptSynchronization } from '../domain/character-script-synchronization';
 import { describeWorkshopCharacterLinks } from './character-links';
@@ -98,6 +99,8 @@ type CharacterScriptCapture = Readonly<{
    * false when the field is stored as an entry list. The writer checks again.
    */
   containerWritable: boolean;
+  /** Present when the capture was asked to compare Helper's collection with the stored one. */
+  activeMatchesStored?: boolean;
 }>;
 
 function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): readonly unknown[] {
@@ -361,6 +364,7 @@ export function createWorkshopReadBridge(
             frame,
             readCharacter,
             signal,
+            isRecord(options) && options.compareActive === true,
           );
       },
     }),
@@ -610,16 +614,35 @@ function helperIdentifiesCharacter(
 }
 
 /**
+ * Whether Tavern Helper's store holds the stored collection as Helper loads
+ * it, apart from the state running scripts rewrite. False when the store
+ * cannot be read: Helper's activation is then not confirmed.
+ */
+function helperHoldsStoredScripts(frame: TavernFrame, stored: readonly unknown[]): boolean {
+  let active: unknown;
+  try {
+    active = frame.readScriptTrees('character');
+  } catch {
+    return false;
+  }
+  return Array.isArray(active) && sameCharacterScriptsIgnoringRuntimeState(active, stored);
+}
+
+/**
  * Durable script capture. The persisted collection must agree with the card
  * this page loaded, apart from the state running scripts rewrite: Helper
  * saves those changes asynchronously, so an in-flight save is not a
  * disagreement. The persisted collection is the captured value; the
  * comparison's counts and difference classes go with it as evidence.
+ * `compareActive` also compares Helper's collection with it: the controller
+ * asks only after a script write whose outcome is unknown, when persistence
+ * can hold a collection Helper never loaded.
  */
 async function captureWorkshopCharacterScripts(
   frame: TavernFrame,
   readCharacter: PersistedCharacterReader,
   signal?: AbortSignal,
+  compareActive = false,
 ): Promise<CharacterScriptCapture> {
   const initial = getCurrentCharacterRegexState(frame);
   const persistedCharacter = await readCharacter(initial.avatar, signal);
@@ -645,6 +668,7 @@ async function captureWorkshopCharacterScripts(
     synchronized: comparison.loaded === 'compared' && comparison.differences?.length === 0,
     synchronization,
     ...(identifiesCharacter === undefined ? {} : { helperIdentifiesCharacter: identifiesCharacter }),
+    ...(compareActive ? { activeMatchesStored: helperHoldsStoredScripts(frame, persisted) } : {}),
     ...readTavernHelperScopeScriptIds(frame),
   });
 }

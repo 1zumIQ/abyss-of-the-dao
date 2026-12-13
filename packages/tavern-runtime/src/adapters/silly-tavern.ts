@@ -98,6 +98,8 @@ const characterScriptCaptureSchema = z.object({
   helperIdentifiesCharacter: z.boolean().optional(),
   // An older bridge omits it; its writer still refuses an unwritable field.
   containerWritable: z.boolean().optional(),
+  // Only when asked; an older bridge omits it.
+  activeMatchesStored: z.boolean().optional(),
 });
 /**
  * Bounded owner-bridge request timing attached to a read timeout. Times are
@@ -247,6 +249,13 @@ export type WorkshopTavernCharacterScriptCapture = TavernHelperScriptObservation
    * decides.
    */
   containerWritable?: boolean;
+  /**
+   * Whether Tavern Helper runs the stored collection, apart from the state
+   * running scripts rewrite. Present only when the capture was asked to
+   * compare (`compareActive`); an older owner bridge omits it, and its writer
+   * would write an already stored target again, so nothing recovers there.
+   */
+  activeMatchesStored?: boolean;
 }>;
 export type CapturedWorkshopTavernState =
   WorkshopTavernOwnershipScan & Readonly<{
@@ -332,8 +341,13 @@ type ReadAdapter = Readonly<{
   ): Promise<WorkshopTavernWorldbookProjection>;
   captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture>;
   readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
-  /** Null when the host cannot read and install Tavern Helper scripts. */
-  captureCharacterScripts(): Promise<WorkshopTavernCharacterScriptCapture | null>;
+  /**
+   * Null when the host cannot read and install Tavern Helper scripts.
+   * `compareActive` also compares Helper's collection with the stored one.
+   */
+  captureCharacterScripts(
+    options?: Readonly<{ compareActive?: boolean }>,
+  ): Promise<WorkshopTavernCharacterScriptCapture | null>;
   readGlobalRegexes(): Promise<WorkshopTavernRegexCollection>;
   readPresetRegexes(): Promise<WorkshopTavernRegexCollection>;
   readEnvironment(): Promise<EnvironmentCapture>;
@@ -363,8 +377,9 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   ): Promise<void>;
   /**
    * Re-renders the current chat with the stored scoped Regexes, once, after an
-   * apply that changed them is verified. Does nothing when `characterId` is no
-   * longer the current character. Optional for test doubles.
+   * apply that changed them is verified and recorded. Does nothing when
+   * `characterId` is no longer the current character; the owner lets a native
+   * chat save in flight land first. Optional for test doubles.
    */
   reloadChat?(characterId: string): Promise<void>;
   /** Resolves after durable readback, before which Helper never runs the change. */
@@ -1110,6 +1125,9 @@ function normalizeCharacterScriptCapture(
     ...(capture.containerWritable === undefined
       ? {}
       : { containerWritable: capture.containerWritable }),
+    ...(capture.activeMatchesStored === undefined
+      ? {}
+      : { activeMatchesStored: capture.activeMatchesStored }),
   });
 }
 
@@ -1700,7 +1718,7 @@ function createReadAdapter(
       return (await this.captureCharacterRegexes()).regexes;
     },
 
-    async captureCharacterScripts(): Promise<WorkshopTavernCharacterScriptCapture | null> {
+    async captureCharacterScripts(options): Promise<WorkshopTavernCharacterScriptCapture | null> {
       const capture = host.captureWorkshopCharacterScripts;
       if (capture === undefined) return null;
       return withDiagnostic(
@@ -1708,7 +1726,7 @@ function createReadAdapter(
         async () => normalizeCharacterScriptCapture(await withDeadline(
           timers,
           'captureWorkshopCharacterScripts',
-          (signal) => capture({ signal }),
+          (signal) => capture(options?.compareActive === true ? { signal, compareActive: true } : { signal }),
           undefined,
           host.describeWorkshopReads,
         )),

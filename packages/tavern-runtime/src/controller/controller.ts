@@ -26,6 +26,8 @@ import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
   WorkshopTavernCharacterLinks,
+  WorkshopTavernCharacterScriptCapture,
+  WorkshopTavernCharacterScriptMutation,
   WorkshopTavernReadFreshness,
   WorkshopTavernWorldbookProjection,
 } from '../adapters';
@@ -222,6 +224,18 @@ type ApplyOutcome =
     evidence: WorkshopTavernFailureEvidenceV3;
   }>;
 
+/** Changes nothing: the writer only has Tavern Helper load the stored collection. */
+function unchangedScriptMutation(
+  capture: WorkshopTavernCharacterScriptCapture,
+): WorkshopTavernCharacterScriptMutation {
+  return Object.freeze({
+    target: capture.target,
+    expectedRawTrees: capture.rawTrees,
+    removals: Object.freeze([]),
+    updates: Object.freeze([]),
+  });
+}
+
 function verifiedRegistryAuthorityIsCurrent(
   authority: WorkshopDymodVerifiedRegistryAuthority,
   now: () => number,
@@ -307,6 +321,19 @@ export class WorkshopTavernController {
    * it received this one, and the host keeps the terminal until it is acknowledged.
    */
   #lastOutcome: Readonly<{ actionId: string; outcome: ApplyOutcome }> | null = null;
+  /**
+   * Set when a script write ended with an unknown outcome: persistence can
+   * then hold a collection Tavern Helper never loaded. Captures compare
+   * Helper's collection with the stored one and report a difference, and an
+   * apply has Helper load what is stored. Cleared once a capture or a script
+   * write confirms that Helper runs the stored collection.
+   */
+  #scriptActivationUnconfirmed = false;
+  /**
+   * Chat changes the host reported. An apply re-renders the chat only when
+   * none arrived while it ran, so the chat it refreshes is the one it started in.
+   */
+  #chatChanges = 0;
   /** Running business actions; ending one releases its pending host reads. */
   readonly #actionScopes = new Set<HostOperationScope>();
 
@@ -383,6 +410,7 @@ export class WorkshopTavernController {
   }
 
   async handleCharacterChange(emit: Emit): Promise<void> {
+    this.#chatChanges += 1;
     if (this.#closed) return;
     const pinned = this.#sessionCharacterId;
     if (pinned === null) {
@@ -589,11 +617,13 @@ export class WorkshopTavernController {
    * persistence: a write whose reply was lost is stored but not loaded. Later
    * previews read persistence until another apply outcome replaces it, so a
    * confirmed change is not planned again and a loaded edit that persistence
-   * lacks is refused rather than overwritten.
+   * lacks is refused rather than overwritten. They also read it while Helper
+   * may not run the stored scripts, which only a durable capture compares.
    */
   #previewFreshness(): WorkshopTavernReadFreshness {
     const outcome = this.#lastOutcome?.outcome;
-    return outcome?.kind === 'failure' && (outcome.code === 'stale' || outcome.partial)
+    return this.#scriptActivationUnconfirmed
+      || (outcome?.kind === 'failure' && (outcome.code === 'stale' || outcome.partial))
       ? 'durable'
       : 'session';
   }
@@ -616,7 +646,9 @@ export class WorkshopTavernController {
     const reader = this.#adapter.createReadScope({ freshness });
     const withdraw = scope.defer(() => reader.close());
     try {
-      return await this.#captureFrom(reader, installationHint);
+      const capture = await this.#captureFrom(reader, installationHint, this.#scriptActivationUnconfirmed);
+      if (capture.characterScriptCapture?.activeMatchesStored === true) this.#scriptActivationUnconfirmed = false;
+      return capture;
     } finally {
       withdraw();
       reader.close();
@@ -626,6 +658,7 @@ export class WorkshopTavernController {
   async #captureFrom(
     reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
     installationHint?: string,
+    compareActiveScripts = false,
   ): Promise<CaptureRecord> {
     const scan = await reader.scanOwnership();
     if (
@@ -666,7 +699,7 @@ export class WorkshopTavernController {
       reader.captureCharacterRegexes(),
       // Required content when the host can install scripts, like character Regex.
       // A collection no one can read only turns script features off.
-      reader.captureCharacterScripts().catch((error: unknown) => {
+      reader.captureCharacterScripts(compareActiveScripts ? { compareActive: true } : undefined).catch((error: unknown) => {
         if (
           error instanceof WorkshopTavernAdapterError
           && error.diagnostic.field === 'character-scripts'
@@ -744,6 +777,7 @@ export class WorkshopTavernController {
     });
     const diagnostics: WorkshopTavernSnapshotKnownNoticeV1[] = [...ownership.diagnostics];
     if (scriptsUnreadable) diagnostics.push({ code: 'third-party-scripts-unreadable' });
+    if (characterScriptCapture?.activeMatchesStored === false) diagnostics.push({ code: 'script-activation-unconfirmed' });
     if (primaryWorldbookMissing) diagnostics.push({ code: 'primary-worldbook-missing' });
     let blocked = ownership.writeBlocked;
     const inventory = ownership.managed ? inventoryMaps(ownership.managed.ledger) : null;
@@ -1107,6 +1141,7 @@ export class WorkshopTavernController {
     let finalCaptureFailed = false;
     const writer = createApplyWriter(() => this.#isActionCurrent(actionEpoch), action.timers);
     const { writes } = writer.state;
+    const chatChanges = this.#chatChanges;
     let failureDiagnostic: WorkshopTavernFailureDiagnostic = {
       stage: 'apply-preflight',
       field: 'snapshot',
@@ -1222,12 +1257,21 @@ export class WorkshopTavernController {
       }
 
       // Character content first: the script writer confirms persistence and
-      // only then lets Tavern Helper start, restart or stop the scripts.
-      if (scriptMutation !== null && scriptMutationChangesState(scriptMutation)) {
+      // only then lets Tavern Helper start, restart or stop the scripts. When
+      // Helper does not run the stored collection, an unchanged mutation has
+      // the writer hand it to Helper without writing it again.
+      const scriptWrite = scriptMutation !== null && scriptMutationChangesState(scriptMutation)
+        ? scriptMutation
+        : preflight.characterScriptCapture?.activeMatchesStored === false
+          ? scriptMutation ?? unchangedScriptMutation(preflight.characterScriptCapture)
+          : null;
+      if (scriptWrite !== null) {
         await writeMutation(
           'character-scripts', 'character-scripts',
-          (assertCanSubmit) => this.#adapter.mutateCharacterScripts(scriptMutation, assertCanSubmit),
+          (assertCanSubmit) => this.#adapter.mutateCharacterScripts(scriptWrite, assertCanSubmit),
         );
+        // The writer confirmed that Helper loaded the stored collection.
+        this.#scriptActivationUnconfirmed = false;
       }
 
       for (const { name, changes, expected } of primaryWrites) {
@@ -1323,10 +1367,15 @@ export class WorkshopTavernController {
         snapshotBytes: Uint8Array.from(outcome.snapshotBytes),
         partial: false,
       });
-      // Shown messages were rendered with the replaced Regexes. Re-render the
-      // chat once, only now that the whole apply is verified; a failure leaves
-      // the verified result as it is.
-      if (this.#adapter.reloadChat && writes.some(({ target }) => target === 'character-regexes')) {
+      // Shown messages were rendered with the replaced scoped Regexes, and
+      // SillyTavern's Regex panel and consent check read them on a chat load.
+      // As the last step, re-render the chat this apply started in, once; a
+      // failure leaves the recorded result as it is and submits nothing again.
+      if (
+        this.#adapter.reloadChat
+        && this.#chatChanges === chatChanges
+        && writes.some(({ target }) => target === 'character-regexes')
+      ) {
         const { characterId } = prepared.capture;
         void runHostOperation(
           this.#operation('post-apply chat reload', message.actionId),
@@ -1380,6 +1429,9 @@ export class WorkshopTavernController {
   }>): void {
     const { action, actionEpoch, error, progress, refusal, ledger } = input;
     const { mutated, writes } = progress.writer.state;
+    if (writes.some(({ target, outcome }) => target === 'character-scripts' && outcome === 'unknown')) {
+      this.#scriptActivationUnconfirmed = true;
+    }
     const conflict = error instanceof WorkshopTavernMutationConflictError && !mutated;
     const diagnostic = refusal?.diagnostic ?? safeFailureDiagnostic(
       error instanceof WorkshopTavernFinalCaptureError ? error.cause : error,
