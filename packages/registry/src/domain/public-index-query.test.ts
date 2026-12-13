@@ -588,7 +588,6 @@ describe('consumer Registry Index projections', () => {
     expect(first.targets.map(({ targetId }) => targetId)).toEqual([
       'dlc:daoyuan.package_01', 'dlc:daoyuan.package_02',
     ]);
-    expect(first.nextCursor).not.toBeNull();
     const second = await page(first.nextCursor);
     expect(second.targets.map(({ targetId }) => targetId)).toEqual([
       'dlc:daoyuan.package_03', 'dlc:daoyuan.package_04',

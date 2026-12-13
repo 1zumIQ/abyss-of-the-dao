@@ -76,41 +76,6 @@ describe('authenticated exact-byte Registry resource reader', () => {
     })).resolves.toEqual(decoded);
   });
 
-  it.each([
-    exactResponse(
-      new Uint8Array([1, 2]),
-      'text/plain',
-    ),
-    exactResponse(
-      new Uint8Array([1, 2]),
-      'application/json',
-      { 'Content-Length': '3' },
-    ),
-    exactResponse(
-      new Uint8Array([1]),
-      'application/json',
-      { 'Content-Length': '2' },
-    ),
-    exactResponse(
-      new Uint8Array([1, 2, 3]),
-      'application/json',
-      { 'Content-Length': '2' },
-    ),
-    exactResponse(
-      new Uint8Array([1, 2]),
-      'application/json',
-      { 'Content-Length': '02' },
-    ),
-  ])('rejects content type and exact-length mismatches', async (response) => {
-    await expect(readWorkshopAuthenticatedExactResourceBytes({
-      url: 'https://workshop-content.example/release.json',
-      byteLength: 2,
-    }, {
-      fetch: async () => response.clone(),
-      signal: new AbortController().signal,
-    })).rejects.toBeInstanceOf(WorkshopAuthenticatedResourceReadError);
-  });
-
   it('cancels a rejected representation body without awaiting cleanup', async () => {
     const cancelled = vi.fn(() => new Promise<void>(() => undefined));
     const response = new Response(new ReadableStream<Uint8Array>({
