@@ -26,7 +26,10 @@ import {
   type WorkshopBlobStorePort,
   type WorkshopPublicBlobWrite,
 } from '@daoyuan/blob/workshop';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 import { isProjectedReleaseDocument, type ProjectedReleaseDocument } from './projected-document';
+import { awaitPort, portStep } from '../effect-ports';
 
 export const REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS = 31_536_000;
 export const REGISTRY_CANONICAL_JSON_CONTENT_TYPE = 'application/json' as const;
@@ -213,39 +216,32 @@ function metadataMatches(
     );
 }
 
-async function cancelQuietly(stream: ReadableStream<Uint8Array>): Promise<void> {
-  try {
-    await stream.cancel();
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the stable publication failure remains authoritative if cleanup also fails
-  } catch {}
+function cancelQuietly(stream: ReadableStream<Uint8Array>): Effect.Effect<void> {
+  // The stable publication failure remains authoritative if cleanup also fails.
+  return Effect.ignore(portStep(() => stream.cancel()));
 }
 
-async function verifyReadback(
+const verifyReadback = Effect.fn('registry.publication.verify-readback')(function* (
   object: WorkshopBlobRead<'public'>,
   prepared: PreparedRegistryObjectV1,
   written: WorkshopPublicBlobWrite | undefined,
-): Promise<RegistryImmutableObjectDestinationV1> {
+): Effect.fn.Return<RegistryImmutableObjectDestinationV1, unknown> {
   if (!metadataMatches(object.metadata, prepared, written)) {
-    await cancelQuietly(object.stream);
+    yield* cancelQuietly(object.stream);
     return fail('readback-metadata-invalid');
   }
 
-  try {
-    // Admission already enforces the lineage cap. Readback is bounded by the
-    // exact admitted length, which is at least as strict as that cap.
-    await verifyPublicationObjectStream(object.stream, prepared.identity);
-  } catch (error) {
+  // Admission already enforces the lineage cap. Readback is bounded by the
+  // exact admitted length, which is at least as strict as that cap.
+  yield* portStep(() => verifyPublicationObjectStream(object.stream, prepared.identity)).pipe(
     // Only a read that proves other bytes or another length is an integrity
     // failure. An interrupted transfer proves nothing about the object, so it
     // keeps its own (retryable) classification and a later exact read can pass.
-    if (
+    Effect.mapError((error) => (
       error instanceof PublicationObjectStorageError
       && error.code === 'OBJECT_IDENTITY_CONFLICT'
-    ) {
-      return fail('readback-content-invalid', error);
-    }
-    throw error;
-  }
+    ) ? new RegistryImmutableObjectPublicationError('readback-content-invalid', { cause: error }) : error),
+  );
 
   return Object.freeze({
     pathname: prepared.pathname,
@@ -256,20 +252,18 @@ async function verifyReadback(
     byteLength: prepared.identity.byteLength,
     cacheControl: object.metadata.cacheControl,
   });
-}
+});
 
-async function publishPreparedObject(
+const publishPreparedObject = Effect.fn('registry.publication.publish-prepared-object')(function* (
   store: WorkshopBlobStorePort<'public'>,
   prepared: PreparedRegistryObjectV1,
   signal: AbortSignal | undefined,
-): Promise<PublishedRegistryImmutableObjectV1> {
-  let written: WorkshopPublicBlobWrite | undefined;
-  let putFailure: Error | undefined;
-  try {
+): Effect.fn.Return<PublishedRegistryImmutableObjectV1, unknown> {
+  const put = yield* Effect.result(portStep(() => {
     // identity.bytes already returns an owned copy. Share its backing buffer
     // with the upload body rather than copying that entire document again.
     const bytes = prepared.identity.bytes;
-    written = await store.put({
+    return store.put({
       pathname: prepared.pathname,
       body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
       contentType: REGISTRY_CANONICAL_JSON_CONTENT_TYPE,
@@ -278,11 +272,12 @@ async function publishPreparedObject(
       waitForCompletion: true,
       signal,
     });
-  } catch (error) {
-    putFailure = error instanceof Error
-      ? error
-      : new Error('Registry immutable Blob write failed', { cause: error });
-  }
+  }));
+  // A failed or uncertain PUT may still have stored the object: the readback decides.
+  const written = Result.isSuccess(put) ? put.success : undefined;
+  const putFailure = Result.isSuccess(put) ? undefined : put.failure instanceof Error
+    ? put.failure
+    : new Error('Registry immutable Blob write failed', { cause: put.failure });
 
   if (written !== undefined && !writeMatches(written, prepared.pathname)) {
     return fail('provider-write-invalid');
@@ -290,12 +285,12 @@ async function publishPreparedObject(
 
   // Both a successful PUT and an uncertain/overwriting PUT use one fresh GET.
   // A missing object preserves the original PUT error on the recovery path.
-  const object = await store.get(prepared.pathname, { signal, bodyTimeoutMs: 45_000 });
+  const object = yield* awaitPort(store.get(prepared.pathname, { signal, bodyTimeoutMs: 45_000 }));
   if (object === null) {
     if (putFailure !== undefined) throw putFailure;
     return fail('readback-missing');
   }
-  const destination = await verifyReadback(object, prepared, written);
+  const destination = yield* verifyReadback(object, prepared, written);
   return Object.freeze({
     kind: prepared.kind,
     disposition: putFailure === undefined ? 'created' : 'replayed',
@@ -305,33 +300,33 @@ async function publishPreparedObject(
     }),
     destination,
   });
-}
+});
 
 /** Writes the exact uncompressed, canonical, hash-addressed Registry Index. */
-export async function publishRegistryIndexObjectV1(
+export const publishRegistryIndexObjectV1 = Effect.fn('registry.publication.publish-registry-index-object-v1')(function* (
   input: PublishRegistryIndexObjectV1Input,
-): Promise<PublishedRegistryImmutableObjectV1> {
+): Effect.fn.Return<PublishedRegistryImmutableObjectV1, unknown> {
   const prepared = prepareRegistryIndex(input);
-  return publishPreparedObject(input.store, prepared, input.signal);
-}
+  return yield* publishPreparedObject(input.store, prepared, input.signal);
+});
 
 /**
  * Writes one canonical ReleaseDocument only after the pinned Index authenticates
  * both its pathname and full duplicated release semantics.
  */
-export async function publishReleaseDocumentObjectV1(
+export const publishReleaseDocumentObjectV1 = Effect.fn('registry.publication.publish-release-document-object-v1')(function* (
   input: PublishReleaseDocumentObjectV1Input,
-): Promise<PublishedRegistryImmutableObjectV1> {
+): Effect.fn.Return<PublishedRegistryImmutableObjectV1, unknown> {
   const prepared = prepareReleaseDocument(input);
-  return publishPreparedObject(input.store, prepared, input.signal);
-}
+  return yield* publishPreparedObject(input.store, prepared, input.signal);
+});
 
 /** The directory is written and read back before its locator enters the sealed Index. */
-export async function publishOpeningDirectoryObjectV1(input: Readonly<{
+export const publishOpeningDirectoryObjectV1 = Effect.fn('registry.publication.publish-opening-directory-object-v1')(function* (input: Readonly<{
   store: WorkshopBlobStorePort<'public'>; pathname: ServerOwnedBlobPathname; verifiedDirectory: VerifiedOpeningDirectoryV1; signal?: AbortSignal;
-}>): Promise<PublishedRegistryImmutableObjectV1> {
-  const verified = await verifyOpeningDirectoryCanonicalBytes(input.verifiedDirectory.identity.bytes, input.verifiedDirectory.identity);
+}>): Effect.fn.Return<PublishedRegistryImmutableObjectV1, unknown> {
+  const verified = yield* awaitPort(verifyOpeningDirectoryCanonicalBytes(input.verifiedDirectory.identity.bytes, input.verifiedDirectory.identity));
   if (openingDirectoryLocator(verified).pathname !== input.pathname) return fail('unauthenticated-pathname');
   if (encodeRegistryCanonicalJson(openingDirectorySchemaV1, input.verifiedDirectory.wire).canonicalJson !== verified.identity.canonicalJson) return fail('invalid-canonical-input');
-  return publishPreparedObject(input.store, { kind: 'opening-directory', pathname: input.pathname, identity: verified.identity }, input.signal);
-}
+  return yield* publishPreparedObject(input.store, { kind: 'opening-directory', pathname: input.pathname, identity: verified.identity }, input.signal);
+});

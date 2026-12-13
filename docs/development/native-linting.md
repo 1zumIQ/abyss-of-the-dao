@@ -124,7 +124,7 @@ Creator Vue files, which do not use Effect.
 | `daoyuan-errors/explained-effect-discard`: `Effect.ignore`/`ignoreCause`, and an `Effect.catch*` handler that only returns `Effect.void` or `Effect.succeed(undefined)`, without a comment on the line directly above the call or its statement | Production code | None |
 | `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (bare, on `globalThis`/`window`/`self`/`global`, or destructured from them), `AbortSignal.timeout`, and any import of `timers` or `timers/promises` | Non-test source of every workspace, except the files the override lists | None |
 | `daoyuan-effect/no-timer-seam`: a timer armed through any other object (`timers.setTimeout`, `scope.timers.clearTimeout`, `frame.window.setTimeout`), a timer method taken out of one (`const { setTimeout: schedule } = timers`, `const schedule = timers.setTimeout`), and a value import from `@daoyuan/effect-kit/timer-port` (`systemTimers`, `windowTimers`). A `TimerPort` type and `runnerTimers(runner)` are not seams | Effect-owned source: see [Effect-owned and Effect-free files](#effect-owned-and-effect-free-files) | Per workspace |
-| `daoyuan-effect/no-promise-plumbing`: `new Promise`, `Promise.race`/`any`/`withResolvers`, and `.then`/`.catch`/`.finally` on anything but an `effect/*` module (`Effect.catch` stays). A Zod schema's `.catch(fallback)` stays; the `.catch` of an async parse (`userSchema.parseAsync(input).catch(report)`) does not | Effect-owned source | Per workspace |
+| `daoyuan-effect/no-promise-plumbing`: `new Promise`, `Promise.race`/`any`/`withResolvers`, and `.then`/`.catch`/`.finally` on anything but an `effect/*` module (`Effect.catch` stays). A Zod schema's `.catch(fallback)` stays; the `.catch` of an async parse (`userSchema.parseAsync(input).catch(report)`) does not. A code-splitting loader that picks one export, `dynamic(() => import('./Page').then((module) => module.Page))` or the same under `lazy`, stays: React and Next.js need its Promise | Effect-owned source | Per workspace |
 | `daoyuan-effect/no-try-await`: a `try` whose block, `catch` or `finally` awaits outside the functions nested in it, and a `try` with a `catch` or `finally` around a `yield*` in an Effect generator (`Effect.gen`, `Effect.fn`), whose handlers never run when the step fails. A synchronous `try` (a parse with a fallback) and a native generator's `try` stay | Effect-owned source | Per workspace |
 | `daoyuan-effect/no-async-outside-effect`: an `async` function anywhere but as the callback of `Effect.tryPromise` or `Effect.promise` | Effect-owned source of the [finished workspaces](#finished-workspaces) | None |
 
@@ -179,7 +179,8 @@ entry can let one back in. A deliberate exception keeps an
 The overrides that hold the rules this way are the list of finished
 workspaces. The first is `packages/tavern-runtime`: its Effect-free files (the
 host-operations kernel and what the loaders bundle) keep their Promises, as
-any Effect-free file does.
+any Effect-free file does. `packages/registry` follows; the snapshot client and
+what the preview Worker's byte acceptor bundles stay Effect-free the same way.
 
 ### Baselines
 

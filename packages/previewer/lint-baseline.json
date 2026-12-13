@@ -12,14 +12,10 @@
     "src/workshop/client/settle-before-abort.ts": 2,
     "src/workshop/client/tavern-bridge-startup.ts": 2,
     "src/workshop/client/tavern-bridge.ts": 1,
-    "src/workshop/maintenance/useTavernMigrationSettingsSection.tsx": 1,
     "src/workshop/panel/PanelActions.tsx": 2,
-    "src/workshop/panel/PreviewPanel.tsx": 1,
-    "src/workshop/panel/PreviewPanelContent.tsx": 2,
     "src/workshop/panel/TavernSnapshotPicker.tsx": 1,
     "src/workshop/session/WorkshopMigrationHandoffConsumer.tsx": 2,
     "src/workshop/session/WorkshopPreviewSession.tsx": 4,
-    "src/workshop/session/WorkshopTavernConnectionBadgeSlot.tsx": 1,
     "src/workshop/session/tavern-apply-controller.ts": 4
   },
   "daoyuan-effect/no-timer-seam": {

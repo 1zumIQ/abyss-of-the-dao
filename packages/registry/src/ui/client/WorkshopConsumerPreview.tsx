@@ -3,13 +3,14 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
+import * as Effect from 'effect/Effect';
 import { useCallback, useEffect, useState } from 'react';
-import { useEffectRunner } from '@daoyuan/effect-kit/react';
+import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { EmbedStatus } from '@daoyuan/modal/embed/ui/status';
-import { anyAbortSignal } from '@daoyuan/embed/host/abort-signal';
 import { Button } from '@daoyuan/ui/button';
 import { CircleAlert, FileQuestion, LockKeyhole } from 'lucide-react';
 import {
@@ -20,7 +21,7 @@ import {
 import { WorkshopBrowserAuthProvider, useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
 import { workshopEntryPreviewApiPath, type WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
-import { fetchOpeningDirectory, installOpeningDirectoryBridge, OpeningDirectoryBridgeError } from './opening-directory-bridge';
+import { installOpeningDirectoryBridge, OpeningDirectoryBridgeError, readOpeningDirectory } from './opening-directory-bridge';
 import { WorkshopModalContent } from './WorkshopModalContent';
 
 type PreviewContent = (
@@ -35,6 +36,49 @@ const fetchPublicPreview: typeof fetch = (input, init) => fetch(input, {
   ...init, credentials: 'omit', cache: 'default',
 });
 
+type PreviewFailureKind = 'login' | 'denied' | 'missing' | 'error';
+
+function directoryFailureKind(error: unknown): PreviewFailureKind {
+  if (!(error instanceof OpeningDirectoryBridgeError)) return 'error';
+  return error.code === 'unauthenticated' ? 'login' : error.code === 'forbidden' ? 'denied' : 'error';
+}
+
+function previewStatusKind(status: number): PreviewFailureKind {
+  return status === 401 ? 'login' : status === 403 ? 'denied' : status === 404 ? 'missing' : 'error';
+}
+
+type PreviewResponse = Readonly<{ ok: true; body: unknown }> | Readonly<{ ok: false; status: number }>;
+
+/**
+ * Reads one entry's published preview asset, refusing one that names another
+ * entry. The request and its body are one step under one signal, so
+ * interrupting it while the body streams still aborts the download.
+ */
+function readEntryPreview(
+  request: typeof fetch,
+  entry: WorkshopModalEntryRouteParams,
+): Effect.Effect<PreviewContent, unknown> {
+  return Effect.tryPromise({
+    try: async (signal): Promise<PreviewResponse> => {
+      const response = await request(workshopEntryPreviewApiPath(entry), { cache: 'no-store', signal });
+      return response.ok ? { ok: true, body: await response.json() } : { ok: false, status: response.status };
+    },
+    catch: (cause) => cause,
+  }).pipe(Effect.flatMap((response) => {
+    if (!response.ok) return Effect.succeed<PreviewContent>({ kind: previewStatusKind(response.status) });
+    return Effect.try({
+      try: (): PreviewContent => {
+        const asset = workshopModalAssetCodecV4.decode(response.body);
+        if (asset.data.packageId !== entry.packageId || asset.data.version !== entry.version || asset.data.entryId !== entry.entryId) {
+          throw new Error('Preview identity mismatch');
+        }
+        return { kind: 'entry', asset };
+      },
+      catch: (cause) => cause,
+    });
+  }));
+}
+
 function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: PreviewProps & Readonly<{
   request: typeof fetch; sessionRevision: string;
 }>) {
@@ -47,44 +91,29 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
     : WORKSHOP_OPENING_PRESETS_EMBED_PATH;
   const revision = `${sessionRevision}:${canonicalPath}`;
 
+  // The directory page answers its parent through the bridge; each read's
+  // outcome also decides what this page shows. Closing the bridge interrupts
+  // its read, so a stale read commits nothing.
   useEffect(() => {
-    const controller = new AbortController();
-    const commit = (value: PreviewContent) => {
-      if (!controller.signal.aborted) setState({ ...value, revision, retry });
-    };
-    const fetcher: typeof fetch = (input, init) => request(
-      input,
-      { ...init, signal: init?.signal ? anyAbortSignal([controller.signal, init.signal]) : controller.signal },
+    if (entry) return undefined;
+    const commit = (value: PreviewContent) => { setState({ ...value, revision, retry }); };
+    return installOpeningDirectoryBridge(window, (signal) => runPromise(
+      readOpeningDirectory(request, signal).pipe(
+        Effect.tap(() => Effect.sync(() => commit({ kind: 'directory' }))),
+        Effect.tapError((error) => Effect.sync(() => commit({ kind: directoryFailureKind(error) }))),
+      ),
+      { signal, runner },
+    ), undefined, { runner });
+  }, [request, entry, revision, retry, runner]);
+
+  useScopedEffect(() => {
+    if (!entry) return undefined;
+    return readEntryPreview(request, entry).pipe(
+      // Any failure to read the preview shows the retryable error state.
+      Effect.orElseSucceed((): PreviewContent => ({ kind: 'error' })),
+      Effect.flatMap((content) => Effect.sync(() => setState({ ...content, revision, retry }))),
     );
-    if (!entry) {
-      const dispose = installOpeningDirectoryBridge(window, async signal => {
-        try {
-          const bytes = await fetchOpeningDirectory(signal, fetcher);
-          commit({ kind: 'directory' });
-          return bytes;
-        } catch (error) {
-          commit({ kind: error instanceof OpeningDirectoryBridgeError
-            ? error.code === 'unauthenticated' ? 'login' : error.code === 'forbidden' ? 'denied' : 'error'
-            : 'error' });
-          throw error;
-        }
-      }, undefined, { runner });
-      return () => { controller.abort(); dispose(); };
-    }
-    const path = workshopEntryPreviewApiPath(entry);
-    void fetcher(path, { cache: 'no-store' }).then(async response => {
-      if (!response.ok) {
-        commit({ kind: response.status === 401 ? 'login' : response.status === 403 ? 'denied' : response.status === 404 ? 'missing' : 'error' });
-        return;
-      }
-      const asset = workshopModalAssetCodecV4.decode(await response.json());
-      if (asset.data.packageId !== entry.packageId || asset.data.version !== entry.version || asset.data.entryId !== entry.entryId) {
-        throw new Error('Preview identity mismatch');
-      }
-      if (!controller.signal.aborted) setState({ kind: 'entry', asset, revision, retry });
-    }).catch(() => commit({ kind: 'error' }));
-    return () => controller.abort();
-  }, [request, canonicalPath, entry, revision, retry, runner]);
+  }, [request, canonicalPath, entry, revision, retry]);
 
   const current = state.revision === revision && state.retry === retry ? state : { kind: 'loading' as const };
   if (current.kind === 'entry' && entry) return (

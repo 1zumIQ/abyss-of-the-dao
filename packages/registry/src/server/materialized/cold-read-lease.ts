@@ -3,9 +3,6 @@ import 'server-only';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { runServerEffect } from '@daoyuan/monitoring/effect';
-
 // Longer than a normal cold read (fetch, digest and decode) of the largest
 // shipped Index, so waiting reads rarely fetch a second copy.
 const COLD_READ_LEASE_MILLISECONDS = 3_000;
@@ -14,16 +11,11 @@ const COLD_READ_POLL_MILLISECONDS = 25;
 type ColdReadLease = Readonly<{ expiresAt: number }>;
 
 type ColdReadLeases = Readonly<{
-  /**
-   * Returns the settled value for `key`, or loads it while holding the key's
-   * lease. A concurrent cold read of the same key polls `readSettled` on its
-   * own timer instead of loading another copy.
-   */
-  read<Value>(
+  read<Value, E>(
     key: string,
     readSettled: () => Value | undefined,
-    load: () => Promise<Value>,
-  ): Promise<Value>;
+    load: Effect.Effect<Value, E>,
+  ): Effect.Effect<Value, E>;
 }>;
 
 /**
@@ -33,21 +25,18 @@ type ColdReadLeases = Readonly<{
  * its lease at once; a canceled request whose I/O never settles stops holding
  * the others back when its lease expires, and they then load themselves.
  * `load` must make its value visible to `readSettled` before it resolves.
- * Leases and polls run on `runner`'s clock.
+ * Leases and polls run on the clock of the runner that runs the read.
  */
-export function createColdReadLeases(
-  options: Readonly<{ runner?: EffectRunner }> = {},
-): ColdReadLeases {
-  const runner = options.runner ?? liveRunner;
+export function createColdReadLeases(): ColdReadLeases {
   const leases = new Map<string, ColdReadLease>();
 
   return Object.freeze({
-    read<Value>(
+    read<Value, E>(
       key: string,
       readSettled: () => Value | undefined,
-      load: () => Promise<Value>,
-    ): Promise<Value> {
-      return runServerEffect(Effect.gen(function* () {
+      load: Effect.Effect<Value, E>,
+    ): Effect.Effect<Value, E> {
+      return Effect.gen(function* () {
         for (;;) {
           const settled = readSettled();
           if (settled !== undefined) return settled;
@@ -63,12 +52,12 @@ export function createColdReadLeases(
         const lease: ColdReadLease = Object.freeze({ expiresAt: now + COLD_READ_LEASE_MILLISECONDS });
         leases.set(key, lease);
         // The load's own failure is the read's: it is passed on as raised.
-        return yield* Effect.tryPromise({ try: load, catch: (cause) => cause }).pipe(
+        return yield* load.pipe(
           Effect.ensuring(Effect.sync(() => {
             if (leases.get(key) === lease) leases.delete(key);
           })),
         );
-      }).pipe(Effect.withSpan('registry.cold-read')), { runner });
+      }).pipe(Effect.withSpan('registry.cold-read'));
     },
   });
 }

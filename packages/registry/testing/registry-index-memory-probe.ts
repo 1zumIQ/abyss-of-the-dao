@@ -13,6 +13,7 @@ import {
   registrySnapshotPublicationSourceCodec,
   type RegistryReleasePublishedMutationV5,
 } from '@daoyuan/registry/domain/snapshot-publication';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { composeRegistryIndexPublicationV1 } from '../src/server/publication/index-composer';
 import { publishRegistryIndexObjectV1 } from '../src/server/publication/object-publisher';
@@ -94,11 +95,11 @@ const composition = await composeRegistryIndexPublicationV1({
   },
 });
 const { identity } = composition.verifiedIndex;
-const published = await publishRegistryIndexObjectV1({
+const published = await runPromise(publishRegistryIndexObjectV1({
   store: memoryPublicStore(),
   pathname: registryIndexPathnameV1(identity.sha256) as ServerOwnedBlobPathname,
   verifiedIndex: composition.verifiedIndex,
-});
+}));
 await verifyRegistryIndexCanonicalBytes(identity.bytes, identity);
 process.stdout.write(`${JSON.stringify({
   indexBytes: bytes.byteLength,

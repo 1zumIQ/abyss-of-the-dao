@@ -3,6 +3,11 @@ import 'server-only';
 import { sql } from 'drizzle-orm';
 
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
+import { onDatabase, portStep } from '../effect-ports';
 
 import type { MaterializedRegistrySnapshot } from '../materialized/registry-reader';
 import {
@@ -57,28 +62,31 @@ function privateArtifactFactMatchesRelease(
  * matching Production private artifact fact. An empty catalog still proves
  * database reachability with a minimal query.
  */
-export async function probeRepresentativePrivateArtifact(
+const representativePrivateArtifactProbe = Effect.fn('registry.readiness.probe-private-artifact')(function* (
   snapshot: MaterializedRegistrySnapshot,
   execute: WorkshopDatabaseExecutor,
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   const release = selectRepresentativeDownloadRelease(snapshot);
   if (release === null) {
-    await execute(async (database) => {
-      await database.execute(sql`select 1`);
-    });
+    yield* onDatabase(execute, (database) => portStep(() => database.execute(sql`select 1`)));
     return;
   }
 
-  await execute(async (database) => {
-    const fact = await database.transaction(
-      (transaction) => readDrizzlePrivateArtifactFact(transaction, {
-        packageId: release.packageId,
-        version: release.version,
-        environment: 'production',
-      }),
-    );
-    if (fact === null || !privateArtifactFactMatchesRelease(fact, release)) {
-      throw new Error('Workshop private artifact fact is unavailable');
-    }
-  });
+  const fact = yield* onDatabase(execute, (database) => portStep(() => database.transaction(
+    (transaction) => readDrizzlePrivateArtifactFact(transaction, {
+      packageId: release.packageId,
+      version: release.version,
+      environment: 'production',
+    }),
+  )));
+  if (fact === null || !privateArtifactFactMatchesRelease(fact, release)) {
+    return yield* Effect.fail(new Error('Workshop private artifact fact is unavailable'));
+  }
+});
+
+export function probeRepresentativePrivateArtifact(
+  snapshot: MaterializedRegistrySnapshot,
+  execute: WorkshopDatabaseExecutor,
+): Promise<void> {
+  return runServerEffect(representativePrivateArtifactProbe(snapshot, execute));
 }

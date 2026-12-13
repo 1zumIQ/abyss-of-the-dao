@@ -5,7 +5,6 @@
   },
   "daoyuan-effect/no-promise-plumbing": {
     "src/app/cloudflare-worker.ts": 1,
-    "src/app/composition/AuthClientComposition.tsx": 1,
     "src/features/gallery/components/FilterPanel.tsx": 1,
     "src/features/preferences/DomainMigrationBanner.tsx": 1,
     "src/instrumentation-client.ts": 1,
