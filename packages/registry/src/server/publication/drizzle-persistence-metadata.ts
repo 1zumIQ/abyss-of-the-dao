@@ -16,6 +16,7 @@ import {
   workshopRegistrySnapshots,
 } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
 
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
 import {
@@ -35,22 +36,23 @@ import {
   type RegistryPublicationSnapshotRead,
   type RegistryReleasePackageProjectionRead,
 } from './persistence';
+import { awaitPort } from '../effect-ports';
 
-export async function readReleasePackageProjection(
+export const readReleasePackageProjection = Effect.fn('registry.publication.persistence.read-release-package-projection')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{
     packageRecordId: string;
     environment: RegistryPublicationEnvironment;
   }>,
   publication: RegistryPublicationPersistence<WorkshopDatabaseTransaction>,
-): Promise<RegistryReleasePackageProjectionRead | null> {
-  const authority = await createDrizzleRegistryAvailabilityAuthorityPersistence(
+): Effect.fn.Return<RegistryReleasePackageProjectionRead | null, unknown> {
+  const authority = yield* awaitPort(createDrizzleRegistryAvailabilityAuthorityPersistence(
     input.environment,
     publication,
   ).readCurrentReleasePackageAuthorityBase(
     transaction,
     input.packageRecordId,
-  );
+  ));
   if (authority.package.type === 'dlc') {
     if (authority.publisherAuthority.type !== 'dlc') {
       throw persistenceError(
@@ -81,25 +83,25 @@ export async function readReleasePackageProjection(
     availabilityUpdatedAt: authority.availabilityUpdatedAt,
     publisherAuthority: authority.publisherAuthority,
   });
-}
+});
 
-export async function lockPackageWithdrawalReservation(
+export const lockPackageWithdrawalReservation = Effect.fn('registry.publication.persistence.lock-package-withdrawal-reservation')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: Readonly<{
     packageRecordId: string;
     environment: RegistryPublicationEnvironment;
     trustDomain: RegistryPublicationEnvironment;
   }>,
-): Promise<RegistryPackageWithdrawalReservationRead> {
+): Effect.fn.Return<RegistryPackageWithdrawalReservationRead, unknown> {
   const input = parseInput(packageWithdrawalReservationInputSchema, inputValue);
   ensureExactEnvironment(input.environment, input.trustDomain);
   const packageRecordId = input.packageRecordId;
-  const [lockedPackage] = await transaction.select({
+  const [lockedPackage] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
   }).from(workshopPackages).where(eq(
     workshopPackages.packageRecordId,
     packageRecordId,
-  )).limit(1).for('update');
+  )).limit(1).for('update'));
   if (lockedPackage === undefined) {
     throw persistenceError(
       'not_found',
@@ -107,7 +109,7 @@ export async function lockPackageWithdrawalReservation(
     );
   }
 
-  const discoveredRequests = await transaction.select({
+  const discoveredRequests = yield* awaitPort(transaction.select({
     requestId: workshopRegistryPublicationRequests.requestId,
     environment: workshopRegistryPublicationRequests.environment,
     trustDomain: workshopRegistryPublicationRequests.trustDomain,
@@ -116,7 +118,7 @@ export async function lockPackageWithdrawalReservation(
   }).from(workshopRegistryPublicationRequests).where(and(
     eq(workshopRegistryPublicationRequests.packageRecordId, packageRecordId),
     eq(workshopRegistryPublicationRequests.kind, 'release_published'),
-  )).orderBy(asc(workshopRegistryPublicationRequests.requestId));
+  )).orderBy(asc(workshopRegistryPublicationRequests.requestId)));
   if (discoveredRequests.length === 0) return Object.freeze({ status: 'clear' });
   if (discoveredRequests.some((request) => (
     request.environment !== input.environment
@@ -136,15 +138,15 @@ export async function lockPackageWithdrawalReservation(
   )))].sort(compareBinaryText);
   const lockedPublicationIds = releasePublicationIds.length === 0
     ? []
-    : await transaction.select({
+    : (yield* awaitPort(transaction.select({
       releasePublicationId: workshopReleasePublications.releasePublicationId,
     }).from(workshopReleasePublications).where(inArray(
       workshopReleasePublications.releasePublicationId,
       releasePublicationIds,
-    )).orderBy(asc(workshopReleasePublications.releasePublicationId)).for('update');
+    )).orderBy(asc(workshopReleasePublications.releasePublicationId)).for('update')));
   const publications = lockedPublicationIds.length === 0
     ? []
-    : await transaction.select({
+    : (yield* awaitPort(transaction.select({
         releasePublicationId: workshopReleasePublications.releasePublicationId,
         packageRecordId: workshopReleasePublications.packageRecordId,
         packageId: workshopPackages.packageId,
@@ -160,24 +162,24 @@ export async function lockPackageWithdrawalReservation(
       ).where(inArray(
         workshopReleasePublications.releasePublicationId,
         lockedPublicationIds.map(({ releasePublicationId }) => releasePublicationId),
-      ));
+      ))));
   const publicationById = new Map(publications.map((publication) => [
     publication.releasePublicationId,
     publication,
   ]));
-  await transaction.select({
+  yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleases.releaseId,
   }).from(workshopPackageReleases).where(eq(
     workshopPackageReleases.packageRecordId,
     packageRecordId,
-  )).orderBy(asc(workshopPackageReleases.releaseId)).for('update');
+  )).orderBy(asc(workshopPackageReleases.releaseId)).for('update'));
 
-  const requestRows = await transaction.select().from(
+  const requestRows = yield* awaitPort(transaction.select().from(
     workshopRegistryPublicationRequests,
   ).where(and(
     eq(workshopRegistryPublicationRequests.packageRecordId, packageRecordId),
     eq(workshopRegistryPublicationRequests.kind, 'release_published'),
-  )).orderBy(asc(workshopRegistryPublicationRequests.requestId)).for('update');
+  )).orderBy(asc(workshopRegistryPublicationRequests.requestId)).for('update'));
   if (
     requestRows.length !== discoveredRequests.length
     || requestRows.some((request, index) => (
@@ -196,10 +198,10 @@ export async function lockPackageWithdrawalReservation(
   }
 
   const requestIds = requestRows.map(({ requestId }) => requestId);
-  const snapshotRows = await selectSnapshotRows(transaction).where(inArray(
+  const snapshotRows = yield* awaitPort(selectSnapshotRows(transaction).where(inArray(
     workshopRegistrySnapshots.requestId,
     requestIds,
-  )).orderBy(asc(workshopRegistrySnapshots.requestId)).for('update', { of: workshopRegistrySnapshots });
+  )).orderBy(asc(workshopRegistrySnapshots.requestId)).for('update', { of: workshopRegistrySnapshots }));
   const snapshotByRequest = new Map(snapshotRows.map((snapshot) => [
     snapshot.requestId,
     snapshot,
@@ -302,13 +304,13 @@ export async function lockPackageWithdrawalReservation(
     });
   }
   return blocked ?? Object.freeze({ status: 'clear' });
-}
+});
 
-export async function hasPublishedReleases(
+export const hasPublishedReleases = Effect.fn('registry.publication.persistence.has-published-releases')(function* (
   transaction: WorkshopDatabaseTransaction,
-): Promise<boolean> {
-  const [row] = await transaction.select({
+): Effect.fn.Return<boolean, unknown> {
+  const [row] = yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleases.releaseId,
-  }).from(workshopPackageReleases).limit(1);
+  }).from(workshopPackageReleases).limit(1));
   return row !== undefined;
-}
+});

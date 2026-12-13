@@ -9,6 +9,9 @@ import { identifyOpeningDirectory, selectOpeningDirectoryReleases, type Verified
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import { releaseDocumentLinkageUnchangedV1, verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import { awaitPort } from '../effect-ports';
 
 type OpeningDirectoryLocator = NonNullable<RegistryIndex['openingDirectory']>;
 type SelectedOpeningRelease = ReturnType<typeof selectOpeningDirectoryReleases>[number];
@@ -29,10 +32,10 @@ type OpeningDirectoryCompositionInput = Readonly<{
  * Sources the directory the previous Index pins can supply in place of their
  * ReleaseDocuments: those whose Index release facts are unchanged.
  */
-async function reusableSources(
+const reusableSources = Effect.fn('registry.publication.reusable-sources')(function* (
   input: OpeningDirectoryCompositionInput,
   selected: readonly SelectedOpeningRelease[],
-): Promise<ReadonlyMap<string, OpeningDirectoryRelease>> {
+): Effect.fn.Return<ReadonlyMap<string, OpeningDirectoryRelease>, unknown> {
   const reused = new Map<string, OpeningDirectoryRelease>();
   const previous = input.previous;
   if (previous === undefined) return reused;
@@ -52,7 +55,7 @@ async function reusableSources(
   // nothing extra.
   const candidateBytes = candidates.reduce((total, { release }) => total + release.releaseDocument.byteLength, 0);
   if (candidates.length === 0 || candidateBytes <= locator.byteLength) return reused;
-  const directory = await previous.readOpeningDirectory(locator);
+  const directory = yield* awaitPort(previous.readOpeningDirectory(locator));
   if (directory === null) return reused;
   // Slices are trusted because the signed current Index pins this exact
   // directory, the writer-version reader decoded it, and every Index fact the
@@ -69,14 +72,14 @@ async function reusableSources(
     ) reused.set(pkg.packageId, slice);
   }
   return reused;
-}
+});
 
 /** Resolves only each package's currently visible release, under its pinned Index identity. */
-export async function composeRegistryOpeningDirectory(
+export const composeRegistryOpeningDirectory = Effect.fn('registry.publication.compose-registry-opening-directory')(function* (
   input: OpeningDirectoryCompositionInput,
-): Promise<VerifiedOpeningDirectoryV1> {
+): Effect.fn.Return<VerifiedOpeningDirectoryV1, unknown> {
   const selected = selectOpeningDirectoryReleases(input.index);
-  const reused = await reusableSources(input, selected);
+  const reused = yield* reusableSources(input, selected);
   const releases: OpeningDirectoryRelease[] = [...reused.values()];
   const pending = selected.filter(({ pkg }) => !reused.has(pkg.packageId));
   // Bound both document count and bytes per batch.
@@ -90,26 +93,32 @@ export async function composeRegistryOpeningDirectory(
       byteLength += nextByteLength;
       end += 1;
     }
-    const batch = await Promise.allSettled(pending.slice(offset, end).map(async ({ pkg, release }) => {
-      const bytes = input.incoming?.packageId === pkg.packageId && input.incoming.version === release.version
-        ? input.incoming.bytes
-        : await input.readReleaseDocument(release.releaseDocument.pathname);
-      const { wire: document } = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(pkg, release.version, bytes);
-      return {
-        packageId: pkg.packageId,
-        version: release.version,
-        displayName: release.displayName,
-        openingPresets: document.openingPresets,
-        openingPresetOrder: document.ordering.openingPresetOrder,
-      };
-    }));
     // Finish all reads before propagating a failure; never emit a partial directory.
+    const batch = yield* Effect.forEach(
+      pending.slice(offset, end),
+      ({ pkg, release }) => Effect.result(Effect.gen(function* () {
+        const bytes = input.incoming?.packageId === pkg.packageId && input.incoming.version === release.version
+          ? input.incoming.bytes
+          : yield* awaitPort(input.readReleaseDocument(release.releaseDocument.pathname));
+        const { wire: document } = yield* awaitPort(
+          verifyReleaseDocumentBytesAgainstIndexReleaseV1(pkg, release.version, bytes),
+        );
+        return {
+          packageId: pkg.packageId,
+          version: release.version,
+          displayName: release.displayName,
+          openingPresets: document.openingPresets,
+          openingPresetOrder: document.ordering.openingPresetOrder,
+        };
+      }).pipe(Effect.catchDefect(Effect.fail))),
+      { concurrency: 'unbounded' },
+    );
     for (const result of batch) {
-      if (result.status === 'rejected') throw result.reason;
-      releases.push(result.value);
+      if (Result.isFailure(result)) return yield* Effect.fail(result.failure);
+      releases.push(result.success);
     }
     offset = end;
   }
   // Always rebuild, so reused and read sources yield self-consistent bytes.
-  return identifyOpeningDirectory(buildOpeningDirectory(releases));
-}
+  return yield* awaitPort(identifyOpeningDirectory(buildOpeningDirectory(releases)));
+});

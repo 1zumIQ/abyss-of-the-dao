@@ -34,6 +34,7 @@ import {
   publishReleaseDocumentObjectV1,
 } from './object-publisher';
 import { encodeProjectedReleaseDocument, type ProjectedReleaseDocument } from './projected-document';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const sha = (character: string) => character.repeat(64);
 const utf8Encoder = new TextEncoder();
@@ -297,11 +298,11 @@ describe('Registry immutable canonical object publisher', () => {
     const pathname = asPath(openingDirectoryLocator(verifiedDirectory).pathname);
     const harness = createPublicStore();
     const input = {store: harness.store, pathname, verifiedDirectory};
-    expect((await publishOpeningDirectoryObjectV1(input)).disposition).toBe('created');
-    expect((await publishOpeningDirectoryObjectV1(input)).disposition).toBe('replayed');
+    expect((await runPromise(publishOpeningDirectoryObjectV1(input))).disposition).toBe('created');
+    expect((await runPromise(publishOpeningDirectoryObjectV1(input))).disposition).toBe('replayed');
     const bytes = Uint8Array.from(verifiedDirectory.identity.bytes); bytes[0] = 0x20;
     storeObject(harness.objects, pathname, bytes);
-    await expect(publishOpeningDirectoryObjectV1(input)).rejects.toMatchObject({reason: 'readback-content-invalid'});
+    await expect(runPromise(publishOpeningDirectoryObjectV1(input))).rejects.toMatchObject({reason: 'readback-content-invalid'});
   });
 
   it('writes the uncompressed canonical Index once and verifies its readback', async () => {
@@ -309,11 +310,11 @@ describe('Registry immutable canonical object publisher', () => {
     const pathname = indexPathname(verified);
     const harness = createPublicStore();
 
-    const result = await publishRegistryIndexObjectV1({
+    const result = await runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname,
       verifiedIndex: verified,
-    });
+    }));
 
     expect(result).toMatchObject({
       kind: 'index',
@@ -354,11 +355,11 @@ describe('Registry immutable canonical object publisher', () => {
     const verified = await verifyRegistryIndexCanonicalBytes(frozenBytes);
     const harness = createPublicStore();
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname: indexPathname(verified),
       verifiedIndex: verified,
-    })).resolves.toMatchObject({ disposition: 'created' });
+    }))).resolves.toMatchObject({ disposition: 'created' });
 
     expect(verified.sourceSchemaVersion).toBe(2);
     expect(verified.current.schemaVersion).toBe(RegistryIndexSchemaVersion);
@@ -371,11 +372,11 @@ describe('Registry immutable canonical object publisher', () => {
     const harness = createPublicStore();
     storeObject(harness.objects, pathname, verified.identity.bytes);
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname,
       verifiedIndex: verified,
-    })).resolves.toMatchObject({ disposition: 'replayed' });
+    }))).resolves.toMatchObject({ disposition: 'replayed' });
     expect(harness.put).toHaveBeenCalledOnce();
     expect(harness.get).toHaveBeenCalledOnce();
   });
@@ -390,11 +391,11 @@ describe('Registry immutable canonical object publisher', () => {
       downloadUrl: getDownloadUrl(url),
     });
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname,
       verifiedIndex: verified,
-    })).resolves.toMatchObject({
+    }))).resolves.toMatchObject({
       disposition: 'replayed',
       destination: { url },
     });
@@ -405,11 +406,11 @@ describe('Registry immutable canonical object publisher', () => {
     const pathname = indexPathname(verified);
     const harness = createPublicStore('normalized-write-url');
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname,
       verifiedIndex: verified,
-    })).resolves.toMatchObject({
+    }))).resolves.toMatchObject({
       disposition: 'created',
       destination: {
         url: `https://Workshop-Public.example/${pathname}`,
@@ -424,11 +425,11 @@ describe('Registry immutable canonical object publisher', () => {
     const pathname = indexPathname(verified);
     const harness = createPublicStore('lost-response');
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname,
       verifiedIndex: verified,
-    })).resolves.toMatchObject({ disposition: 'replayed' });
+    }))).resolves.toMatchObject({ disposition: 'replayed' });
     expect(harness.objects.get(pathname)?.bytes).toEqual(verified.identity.bytes);
   });
 
@@ -436,28 +437,28 @@ describe('Registry immutable canonical object publisher', () => {
     const verified = await verifiedIndex();
     const harness = createPublicStore('reject');
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname: indexPathname(verified),
       verifiedIndex: verified,
-    })).rejects.toBe(harness.rejection);
+    }))).rejects.toBe(harness.rejection);
 
     const providerFailure = { code: 'R2_UNAVAILABLE', retryable: true };
     harness.put.mockRejectedValueOnce(providerFailure);
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname: indexPathname(verified),
       verifiedIndex: verified,
-    })).rejects.toMatchObject({ cause: providerFailure });
+    }))).rejects.toMatchObject({ cause: providerFailure });
   });
 
   it('reports missing readback after a successful PUT', async () => {
     const verified = await verifiedIndex();
     const harness = createPublicStore();
     harness.get.mockResolvedValueOnce(null);
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store, pathname: indexPathname(verified), verifiedIndex: verified,
-    })).rejects.toMatchObject({ reason: 'readback-missing' });
+    }))).rejects.toMatchObject({ reason: 'readback-missing' });
   });
 
   it.each([
@@ -472,9 +473,9 @@ describe('Registry immutable canonical object publisher', () => {
       if (object === null) throw new Error('Expected the written object');
       return { ...object, metadata: { ...object.metadata, ...changed } };
     } };
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store, pathname: indexPathname(verified), verifiedIndex: verified,
-    })).rejects.toMatchObject({ reason: 'readback-metadata-invalid' });
+    }))).rejects.toMatchObject({ reason: 'readback-metadata-invalid' });
   });
 
   it('fails closed when the provider conflict resolves to different bytes', async () => {
@@ -487,11 +488,11 @@ describe('Registry immutable canonical object publisher', () => {
       size: verified.identity.byteLength,
     });
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname,
       verifiedIndex: verified,
-    })).rejects.toMatchObject({
+    }))).rejects.toMatchObject({
       code: 'REGISTRY_IMMUTABLE_OBJECT_PUBLICATION_FAILED',
       reason: 'readback-content-invalid',
     });
@@ -518,11 +519,11 @@ describe('Registry immutable canonical object publisher', () => {
         };
       });
 
-      await expect(publishRegistryIndexObjectV1({
+      await expect(runPromise(publishRegistryIndexObjectV1({
         store: harness.store,
         pathname: indexPathname(verified),
         verifiedIndex: verified,
-      })).rejects.toMatchObject({ reason: 'readback-content-invalid' });
+      }))).rejects.toMatchObject({ reason: 'readback-content-invalid' });
       expect(harness.put).toHaveBeenCalledOnce();
       expect(harness.get).toHaveBeenCalledOnce();
     },
@@ -551,11 +552,11 @@ describe('Registry immutable canonical object publisher', () => {
       };
     });
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname: indexPathname(verified),
       verifiedIndex: verified,
-    })).rejects.toBe(interrupted);
+    }))).rejects.toBe(interrupted);
   });
 
   it.each([
@@ -569,22 +570,22 @@ describe('Registry immutable canonical object publisher', () => {
     const harness = createPublicStore();
     storeObject(harness.objects, pathname, verified.identity.bytes, overrides);
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname,
       verifiedIndex: verified,
-    })).rejects.toMatchObject({ reason: 'readback-metadata-invalid' });
+    }))).rejects.toMatchObject({ reason: 'readback-metadata-invalid' });
   });
 
   it('rejects a tampered successful provider write response without trusting readback', async () => {
     const verified = await verifiedIndex();
     const harness = createPublicStore('wrong-response');
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname: indexPathname(verified),
       verifiedIndex: verified,
-    })).rejects.toMatchObject({ reason: 'provider-write-invalid' });
+    }))).rejects.toMatchObject({ reason: 'provider-write-invalid' });
     expect(harness.get).not.toHaveBeenCalled();
   });
 
@@ -592,11 +593,11 @@ describe('Registry immutable canonical object publisher', () => {
     const verified = await verifiedIndex();
     const harness = createPublicStore();
 
-    await expect(publishRegistryIndexObjectV1({
+    await expect(runPromise(publishRegistryIndexObjectV1({
       store: harness.store,
       pathname: asPath(`workshop-static/registry/v1/indexes/${sha('f')}.json`),
       verifiedIndex: verified,
-    })).rejects.toMatchObject({ reason: 'unauthenticated-pathname' });
+    }))).rejects.toMatchObject({ reason: 'unauthenticated-pathname' });
     expect(harness.put).not.toHaveBeenCalled();
   });
 
@@ -604,13 +605,13 @@ describe('Registry immutable canonical object publisher', () => {
     const fixture = createReleaseFixture();
     const harness = createPublicStore();
 
-    await expect(publishReleaseDocumentObjectV1({
+    await expect(runPromise(publishReleaseDocumentObjectV1({
       store: harness.store,
       pathname: releaseDocumentPathname,
       verifiedDocument: fixture.verifiedDocument,
       indexPackage: fixture.indexPackage,
       releaseVersion,
-    })).resolves.toMatchObject({
+    }))).resolves.toMatchObject({
       kind: 'release-document',
       disposition: 'created',
       destination: { pathname: releaseDocumentPathname },
@@ -624,10 +625,10 @@ describe('Registry immutable canonical object publisher', () => {
 
     expect(() => { (fixture.verifiedDocument.wire as { summary: string }).summary = 'Changed after sealing'; })
       .toThrow(TypeError);
-    const published = await publishReleaseDocumentObjectV1({
+    const published = await runPromise(publishReleaseDocumentObjectV1({
       store: harness.store, pathname: releaseDocumentPathname,
       verifiedDocument: fixture.verifiedDocument, indexPackage: fixture.indexPackage, releaseVersion,
-    });
+    }));
 
     expect(published.identity).toEqual({ sha256: canonical.sha256, byteLength: canonical.byteLength });
     expect(harness.objects.get(releaseDocumentPathname)?.bytes).toEqual(canonical.bytes);
@@ -638,11 +639,11 @@ describe('Registry immutable canonical object publisher', () => {
     const bytes = fixture.verifiedDocument.identity.bytes;
     bytes[0] = 0x20;
     const harness = createPublicStore();
-    await expect(publishReleaseDocumentObjectV1({
+    await expect(runPromise(publishReleaseDocumentObjectV1({
       store: harness.store, pathname: releaseDocumentPathname,
       verifiedDocument: { ...fixture.verifiedDocument, identity: { ...fixture.verifiedDocument.identity, bytes } },
       indexPackage: fixture.indexPackage, releaseVersion,
-    })).rejects.toMatchObject({ reason: 'invalid-canonical-input' });
+    }))).rejects.toMatchObject({ reason: 'invalid-canonical-input' });
     expect(harness.put).not.toHaveBeenCalled();
     expect(harness.objects.size).toBe(0);
   });
@@ -657,14 +658,14 @@ describe('Registry immutable canonical object publisher', () => {
     corrupt[0] = 0x20;
     const corrupted = createPublicStore();
     storeObject(corrupted.objects, releaseDocumentPathname, corrupt);
-    await expect(publishReleaseDocumentObjectV1({ ...input, store: corrupted.store }))
+    await expect(runPromise(publishReleaseDocumentObjectV1({ ...input, store: corrupted.store })))
       .rejects.toMatchObject({ reason: 'readback-content-invalid' });
 
     const mislabeled = createPublicStore();
     storeObject(mislabeled.objects, releaseDocumentPathname, fixture.verifiedDocument.identity.bytes, {
       cacheControl: 'public, max-age=60',
     });
-    await expect(publishReleaseDocumentObjectV1({ ...input, store: mislabeled.store }))
+    await expect(runPromise(publishReleaseDocumentObjectV1({ ...input, store: mislabeled.store })))
       .rejects.toMatchObject({ reason: 'readback-metadata-invalid' });
   });
 
@@ -679,13 +680,13 @@ describe('Registry immutable canonical object publisher', () => {
       })),
     } as RegistryAvailablePackageV6;
 
-    await expect(publishReleaseDocumentObjectV1({
+    await expect(runPromise(publishReleaseDocumentObjectV1({
       store: harness.store,
       pathname: releaseDocumentPathname,
       verifiedDocument: fixture.verifiedDocument,
       indexPackage: mismatchedPackage,
       releaseVersion,
-    })).rejects.toMatchObject({ reason: 'invalid-canonical-input' });
+    }))).rejects.toMatchObject({ reason: 'invalid-canonical-input' });
     expect(harness.put).not.toHaveBeenCalled();
   });
 
@@ -693,7 +694,7 @@ describe('Registry immutable canonical object publisher', () => {
     const fixture = createReleaseFixture();
     const harness = createPublicStore();
 
-    await expect(publishReleaseDocumentObjectV1({
+    await expect(runPromise(publishReleaseDocumentObjectV1({
       store: harness.store,
       pathname: asPath(
         'packages/018f0000-0000-7000-8000-000000000003/releases/2.0.0/release-document.json',
@@ -701,7 +702,7 @@ describe('Registry immutable canonical object publisher', () => {
       verifiedDocument: fixture.verifiedDocument,
       indexPackage: fixture.indexPackage,
       releaseVersion,
-    })).rejects.toMatchObject({ reason: 'unauthenticated-pathname' });
+    }))).rejects.toMatchObject({ reason: 'unauthenticated-pathname' });
     expect(harness.put).not.toHaveBeenCalled();
   });
 });

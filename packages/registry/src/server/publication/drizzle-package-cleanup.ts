@@ -15,6 +15,9 @@ import {
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '../effect-ports';
 
 type RegistryReleaseDocumentCleanupObject = Readonly<{
   objectId: string;
@@ -74,212 +77,216 @@ function releaseDocumentDestination(
  * blocks any new package-backed Registry reservation; the request, snapshot
  * and object rows are then locked in that order.
  */
-export async function lockRegistryCleanupHandoff(
+export function lockRegistryCleanupHandoff(
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
 ): Promise<LockedRegistryCleanupHandoff> {
-  const requests = await transaction.select({
-    requestId: workshopRegistryPublicationRequests.requestId,
-    environment: workshopRegistryPublicationRequests.environment,
-    trustDomain: workshopRegistryPublicationRequests.trustDomain,
-    kind: workshopRegistryPublicationRequests.kind,
-    status: workshopRegistryPublicationRequests.status,
-    releasePublicationId: workshopRegistryPublicationRequests.releasePublicationId,
-    plannedReleaseId: workshopRegistryPublicationRequests.plannedReleaseId,
-  }).from(workshopRegistryPublicationRequests).where(eq(
-    workshopRegistryPublicationRequests.packageRecordId,
-    packageRecordId,
-  )).orderBy(asc(workshopRegistryPublicationRequests.requestId)).for('update');
-  if (requests.length === 0) return Object.freeze({ disposition: 'none' });
-  if (requests.some((request) => request.kind !== 'release_published')) {
-    return Object.freeze({ disposition: 'published' });
-  }
-  if (requests.some((request) => request.status === 'running')) {
-    return Object.freeze({ disposition: 'in_progress' });
-  }
-  if (requests.some((request) => request.status === 'succeeded')) {
-    return Object.freeze({ disposition: 'published' });
-  }
-  if (requests.some((request) => (
-    request.releasePublicationId === null
-    || request.plannedReleaseId === null
-    || request.environment !== request.trustDomain
-  ))) {
-    throw new Error('Registry release reservation lineage is incomplete');
-  }
-
-  const requestIds = requests.map(({ requestId }) => requestId);
-  const snapshots = await transaction.select({
-    snapshotId: workshopRegistrySnapshots.snapshotId,
-    requestId: workshopRegistrySnapshots.requestId,
-    status: workshopRegistrySnapshots.status,
-  }).from(workshopRegistrySnapshots).where(inArray(
-    workshopRegistrySnapshots.requestId,
-    requestIds,
-  )).orderBy(asc(workshopRegistrySnapshots.snapshotId)).for('update');
-  if (snapshots.some(({ status }) => status === 'published')) {
-    return Object.freeze({ disposition: 'published' });
-  }
-  if (snapshots.some(({ status }) => status === 'ready')) {
-    return Object.freeze({ disposition: 'in_progress' });
-  }
-  if (snapshots.some(({ status }) => status !== 'building' && status !== 'failed')) {
-    throw new Error('Registry snapshot cleanup state is unsupported');
-  }
-
-  const releasePublicationIds = requests.map((request) => request.releasePublicationId!);
-  const objects = await transaction.select({
-    objectId: workshopRegistryObjects.objectId,
-    releasePublicationId: workshopRegistryObjects.releasePublicationId,
-    plannedReleaseId: workshopRegistryObjects.plannedReleaseId,
-    environment: workshopRegistryObjects.environment,
-    trustDomain: workshopRegistryObjects.trustDomain,
-    storeIdentity: workshopRegistryObjects.storeIdentity,
-    kind: workshopRegistryObjects.kind,
-    pathname: workshopRegistryObjects.pathname,
-    canonicalSha256: workshopRegistryObjects.canonicalSha256,
-    canonicalByteLength: workshopRegistryObjects.canonicalByteLength,
-    representationSha256: workshopRegistryObjects.representationSha256,
-    representationByteLength: workshopRegistryObjects.representationByteLength,
-    mediaType: workshopRegistryObjects.mediaType,
-    contentEncoding: workshopRegistryObjects.contentEncoding,
-    status: workshopRegistryObjects.status,
-    url: workshopRegistryObjects.url,
-    etag: workshopRegistryObjects.etag,
-    packageRecordId: workshopReleasePublications.packageRecordId,
-    packageId: workshopPackages.packageId,
-    version: workshopReleasePublications.version,
-    publicationInputEnvelope: workshopReleasePublications.inputEnvelope,
-    publicationInputHash: workshopReleasePublications.inputHash,
-  }).from(workshopRegistryObjects).innerJoin(
-    workshopReleasePublications,
-    and(
-      eq(
-        workshopReleasePublications.releasePublicationId,
-        workshopRegistryObjects.releasePublicationId,
-      ),
-      eq(
-        workshopReleasePublications.plannedReleaseId,
-        workshopRegistryObjects.plannedReleaseId,
-      ),
-    ),
-  ).innerJoin(
-    workshopPackages,
-    eq(
-      workshopPackages.packageRecordId,
-      workshopReleasePublications.packageRecordId,
-    ),
-  ).where(and(
-    eq(workshopRegistryObjects.kind, 'release_document'),
-    inArray(workshopRegistryObjects.releasePublicationId, releasePublicationIds),
-  )).orderBy(asc(workshopRegistryObjects.objectId)).for('update');
-
-  const requestLineages = new Set(requests.map((request) => (
-    `${request.releasePublicationId}:${request.plannedReleaseId}`
-  )));
-  const objectLineages = new Set(objects.map((object) => (
-    `${object.releasePublicationId}:${object.plannedReleaseId}`
-  )));
-  const environment = requests[0]!.environment;
-  if (requests.some((request) => request.environment !== environment)) {
-    throw new Error('Registry cleanup cannot cross environment Stores');
-  }
-  if (
-    objectLineages.size !== requestLineages.size
-    || [...requestLineages].some((lineage) => !objectLineages.has(lineage))
-    || objects.some((object) => (
-      object.packageRecordId !== packageRecordId
-      || object.releasePublicationId === null
-      || object.plannedReleaseId === null
-      || object.kind !== 'release_document'
-      || object.environment !== environment
-      || object.environment !== object.trustDomain
-      || object.storeIdentity !== publicStoreIdentity(object.environment)
-      || object.canonicalSha256 !== object.representationSha256
-      || object.canonicalByteLength !== object.representationByteLength
-      || object.mediaType !== 'application/json'
-      || object.contentEncoding !== null
-    ))
-  ) {
-    throw new Error('Registry ReleaseDocument cleanup identity is inconsistent');
-  }
-
-  const storeIdentity = publicStoreIdentity(environment);
-  const cleanupObjects = objects.map((object) => {
-    const plan = decodePersistedPublicationBuildPlan(
-      object.publicationInputEnvelope,
-      object.publicationInputHash,
-    ).data;
-    if (
-      plan.configuration !== 'configured'
-      || plan.environment !== object.environment
-      || plan.publicStoreIdentity !== object.storeIdentity
-    ) {
-      throw new Error('Registry ReleaseDocument cleanup Store identity is inconsistent');
+  return runPromise(Effect.gen(function* () {
+    const requests = yield* awaitPort(transaction.select({
+      requestId: workshopRegistryPublicationRequests.requestId,
+      environment: workshopRegistryPublicationRequests.environment,
+      trustDomain: workshopRegistryPublicationRequests.trustDomain,
+      kind: workshopRegistryPublicationRequests.kind,
+      status: workshopRegistryPublicationRequests.status,
+      releasePublicationId: workshopRegistryPublicationRequests.releasePublicationId,
+      plannedReleaseId: workshopRegistryPublicationRequests.plannedReleaseId,
+    }).from(workshopRegistryPublicationRequests).where(eq(
+      workshopRegistryPublicationRequests.packageRecordId,
+      packageRecordId,
+    )).orderBy(asc(workshopRegistryPublicationRequests.requestId)).for('update'));
+    if (requests.length === 0) return Object.freeze({ disposition: 'none' });
+    if (requests.some((request) => request.kind !== 'release_published')) {
+      return Object.freeze({ disposition: 'published' });
     }
-    const destination = object.status === 'planned'
-      ? null
-      : (() => {
-          if (object.url === null || object.etag === null) {
-            throw new Error('Written Registry ReleaseDocument destination is incomplete');
-          }
-          const resolved = releaseDocumentDestination(
-            plan.publicOrigin,
-            object.url,
-            object.pathname,
-          );
-          return Object.freeze({ ...resolved, etag: object.etag });
-        })();
-    return Object.freeze({
-      objectId: object.objectId,
-      releasePublicationId: object.releasePublicationId!,
-      status: object.status,
-      environment: object.environment,
-      storeIdentity,
-      packageRecordId: object.packageRecordId,
-      packageId: object.packageId,
-      version: object.version,
-      publicOrigin: plan.publicOrigin,
-      pathname: object.pathname,
-      destination,
-      sha256: object.representationSha256,
-      byteLength: object.representationByteLength,
-    });
-  });
+    if (requests.some((request) => request.status === 'running')) {
+      return Object.freeze({ disposition: 'in_progress' });
+    }
+    if (requests.some((request) => request.status === 'succeeded')) {
+      return Object.freeze({ disposition: 'published' });
+    }
+    if (requests.some((request) => (
+      request.releasePublicationId === null
+      || request.plannedReleaseId === null
+      || request.environment !== request.trustDomain
+    ))) {
+      throw new Error('Registry release reservation lineage is incomplete');
+    }
 
-  return Object.freeze({
-    disposition: 'cleanup',
-    requestIds: Object.freeze(requestIds),
-    snapshotIds: Object.freeze(snapshots.map(({ snapshotId }) => snapshotId)),
-    releaseDocumentObjectIds: Object.freeze(objects.map(({ objectId }) => objectId)),
-    objects: Object.freeze(cleanupObjects),
-    environment,
-    storeIdentity,
-  });
+    const requestIds = requests.map(({ requestId }) => requestId);
+    const snapshots = yield* awaitPort(transaction.select({
+      snapshotId: workshopRegistrySnapshots.snapshotId,
+      requestId: workshopRegistrySnapshots.requestId,
+      status: workshopRegistrySnapshots.status,
+    }).from(workshopRegistrySnapshots).where(inArray(
+      workshopRegistrySnapshots.requestId,
+      requestIds,
+    )).orderBy(asc(workshopRegistrySnapshots.snapshotId)).for('update'));
+    if (snapshots.some(({ status }) => status === 'published')) {
+      return Object.freeze({ disposition: 'published' });
+    }
+    if (snapshots.some(({ status }) => status === 'ready')) {
+      return Object.freeze({ disposition: 'in_progress' });
+    }
+    if (snapshots.some(({ status }) => status !== 'building' && status !== 'failed')) {
+      throw new Error('Registry snapshot cleanup state is unsupported');
+    }
+
+    const releasePublicationIds = requests.map((request) => request.releasePublicationId!);
+    const objects = yield* awaitPort(transaction.select({
+      objectId: workshopRegistryObjects.objectId,
+      releasePublicationId: workshopRegistryObjects.releasePublicationId,
+      plannedReleaseId: workshopRegistryObjects.plannedReleaseId,
+      environment: workshopRegistryObjects.environment,
+      trustDomain: workshopRegistryObjects.trustDomain,
+      storeIdentity: workshopRegistryObjects.storeIdentity,
+      kind: workshopRegistryObjects.kind,
+      pathname: workshopRegistryObjects.pathname,
+      canonicalSha256: workshopRegistryObjects.canonicalSha256,
+      canonicalByteLength: workshopRegistryObjects.canonicalByteLength,
+      representationSha256: workshopRegistryObjects.representationSha256,
+      representationByteLength: workshopRegistryObjects.representationByteLength,
+      mediaType: workshopRegistryObjects.mediaType,
+      contentEncoding: workshopRegistryObjects.contentEncoding,
+      status: workshopRegistryObjects.status,
+      url: workshopRegistryObjects.url,
+      etag: workshopRegistryObjects.etag,
+      packageRecordId: workshopReleasePublications.packageRecordId,
+      packageId: workshopPackages.packageId,
+      version: workshopReleasePublications.version,
+      publicationInputEnvelope: workshopReleasePublications.inputEnvelope,
+      publicationInputHash: workshopReleasePublications.inputHash,
+    }).from(workshopRegistryObjects).innerJoin(
+      workshopReleasePublications,
+      and(
+        eq(
+          workshopReleasePublications.releasePublicationId,
+          workshopRegistryObjects.releasePublicationId,
+        ),
+        eq(
+          workshopReleasePublications.plannedReleaseId,
+          workshopRegistryObjects.plannedReleaseId,
+        ),
+      ),
+    ).innerJoin(
+      workshopPackages,
+      eq(
+        workshopPackages.packageRecordId,
+        workshopReleasePublications.packageRecordId,
+      ),
+    ).where(and(
+      eq(workshopRegistryObjects.kind, 'release_document'),
+      inArray(workshopRegistryObjects.releasePublicationId, releasePublicationIds),
+    )).orderBy(asc(workshopRegistryObjects.objectId)).for('update'));
+
+    const requestLineages = new Set(requests.map((request) => (
+      `${request.releasePublicationId}:${request.plannedReleaseId}`
+    )));
+    const objectLineages = new Set(objects.map((object) => (
+      `${object.releasePublicationId}:${object.plannedReleaseId}`
+    )));
+    const environment = requests[0]!.environment;
+    if (requests.some((request) => request.environment !== environment)) {
+      throw new Error('Registry cleanup cannot cross environment Stores');
+    }
+    if (
+      objectLineages.size !== requestLineages.size
+      || [...requestLineages].some((lineage) => !objectLineages.has(lineage))
+      || objects.some((object) => (
+        object.packageRecordId !== packageRecordId
+        || object.releasePublicationId === null
+        || object.plannedReleaseId === null
+        || object.kind !== 'release_document'
+        || object.environment !== environment
+        || object.environment !== object.trustDomain
+        || object.storeIdentity !== publicStoreIdentity(object.environment)
+        || object.canonicalSha256 !== object.representationSha256
+        || object.canonicalByteLength !== object.representationByteLength
+        || object.mediaType !== 'application/json'
+        || object.contentEncoding !== null
+      ))
+    ) {
+      throw new Error('Registry ReleaseDocument cleanup identity is inconsistent');
+    }
+
+    const storeIdentity = publicStoreIdentity(environment);
+    const cleanupObjects = objects.map((object) => {
+      const plan = decodePersistedPublicationBuildPlan(
+        object.publicationInputEnvelope,
+        object.publicationInputHash,
+      ).data;
+      if (
+        plan.configuration !== 'configured'
+        || plan.environment !== object.environment
+        || plan.publicStoreIdentity !== object.storeIdentity
+      ) {
+        throw new Error('Registry ReleaseDocument cleanup Store identity is inconsistent');
+      }
+      const destination = object.status === 'planned'
+        ? null
+        : (() => {
+            if (object.url === null || object.etag === null) {
+              throw new Error('Written Registry ReleaseDocument destination is incomplete');
+            }
+            const resolved = releaseDocumentDestination(
+              plan.publicOrigin,
+              object.url,
+              object.pathname,
+            );
+            return Object.freeze({ ...resolved, etag: object.etag });
+          })();
+      return Object.freeze({
+        objectId: object.objectId,
+        releasePublicationId: object.releasePublicationId!,
+        status: object.status,
+        environment: object.environment,
+        storeIdentity,
+        packageRecordId: object.packageRecordId,
+        packageId: object.packageId,
+        version: object.version,
+        publicOrigin: plan.publicOrigin,
+        pathname: object.pathname,
+        destination,
+        sha256: object.representationSha256,
+        byteLength: object.representationByteLength,
+      });
+    });
+
+    return Object.freeze({
+      disposition: 'cleanup',
+      requestIds: Object.freeze(requestIds),
+      snapshotIds: Object.freeze(snapshots.map(({ snapshotId }) => snapshotId)),
+      releaseDocumentObjectIds: Object.freeze(objects.map(({ objectId }) => objectId)),
+      objects: Object.freeze(cleanupObjects),
+      environment,
+      storeIdentity,
+    });
+  }));
 }
 
 /**
  * Deletes only the pre-publication ledger rows locked and classified above.
  * A ReleaseDocument object may leave only after the requests of its release.
  */
-export async function deleteRegistryCleanupLedger(
+export function deleteRegistryCleanupLedger(
   transaction: WorkshopDatabaseTransaction,
   handoff: Extract<LockedRegistryCleanupHandoff, { disposition: 'cleanup' }>,
 ): Promise<void> {
-  if (handoff.snapshotIds.length > 0) {
-    await transaction.delete(workshopRegistrySnapshots).where(inArray(
-      workshopRegistrySnapshots.snapshotId,
-      handoff.snapshotIds,
-    ));
-  }
-  await transaction.delete(workshopRegistryPublicationRequests).where(inArray(
-    workshopRegistryPublicationRequests.requestId,
-    handoff.requestIds,
-  ));
-  if (handoff.releaseDocumentObjectIds.length > 0) {
-    await transaction.delete(workshopRegistryObjects).where(inArray(
-      workshopRegistryObjects.objectId,
-      handoff.releaseDocumentObjectIds,
-    ));
-  }
+  return runPromise(Effect.gen(function* () {
+    if (handoff.snapshotIds.length > 0) {
+      yield* awaitPort(transaction.delete(workshopRegistrySnapshots).where(inArray(
+        workshopRegistrySnapshots.snapshotId,
+        handoff.snapshotIds,
+      )));
+    }
+    yield* awaitPort(transaction.delete(workshopRegistryPublicationRequests).where(inArray(
+      workshopRegistryPublicationRequests.requestId,
+      handoff.requestIds,
+    )));
+    if (handoff.releaseDocumentObjectIds.length > 0) {
+      yield* awaitPort(transaction.delete(workshopRegistryObjects).where(inArray(
+        workshopRegistryObjects.objectId,
+        handoff.releaseDocumentObjectIds,
+      )));
+    }
+  }));
 }

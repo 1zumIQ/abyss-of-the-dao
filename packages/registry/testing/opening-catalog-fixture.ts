@@ -14,6 +14,7 @@ import {
   type RegistryIndex,
   type VerifiedRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { composeRegistryOpeningDirectory } from '../src/server/publication/opening-directory-composer';
 
@@ -109,14 +110,14 @@ export async function publishOpeningCatalogIndex(
   index: RegistryIndex,
   documents: ReadonlyMap<string, Uint8Array>,
 ): Promise<Omit<OpeningCatalog, 'documents'>> {
-  const directory = await composeRegistryOpeningDirectory({
+  const directory = await runPromise(composeRegistryOpeningDirectory({
     index,
     readReleaseDocument: async (pathname) => {
       const bytes = documents.get(pathname);
       if (bytes === undefined) throw new Error('Missing exact catalog document');
       return bytes;
     },
-  });
+  }));
   const canonical = await identifyRegistryIndex(encodeRegistryIndexWire({
     ...index,
     openingDirectory: openingDirectoryLocator(directory),

@@ -175,7 +175,6 @@ export default {
     ],
     'registry.server': [
       'effect-kit.run',
-      'effect-kit.timers',
       'monitoring.effect',
       'schema.deep-freeze',
       'blob.workshop',
