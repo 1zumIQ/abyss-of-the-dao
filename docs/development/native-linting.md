@@ -218,6 +218,9 @@ persistence ports, release-image OG preparation and image normalizer keep the
 Promise shapes the Workshop App and Wiki authoring call, while the Editor,
 Publication and Validation call its Draft and release reference writes as
 Effects.
+`packages/notifications` follows in one step: its Worker entry, administration
+handlers and browser clients keep their Promise signatures for the Notification
+Worker, the Workshop App and the Wiki, and run Effects inside.
 
 ### Baselines
 
