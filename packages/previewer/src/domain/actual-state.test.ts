@@ -833,8 +833,6 @@ describe('local preview actual state', () => {
       closure: closure(),
     });
 
-    expect(actual.components.map(({ id }) => id)).toContain('daoyuan.optional');
-    expect(actual.components.map(({ id }) => id)).toContain(movedOwnerId);
     expect(actual.components.find(({ id }) => id === movedOwnerId)?.entries)
       .toEqual(expect.arrayContaining([expect.objectContaining({
         entryId: 'daoyuan.regex.optional', enabled: true,

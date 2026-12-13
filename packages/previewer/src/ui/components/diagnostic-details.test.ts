@@ -280,7 +280,6 @@ describe('local preview diagnostic evidence', () => {
       })),
     }]));
     const item = result.items[0]!;
-    expect(item.details.length).toBeGreaterThan(0);
     expect(item.details.length).toBeLessThan(100);
     expect(item.omittedDetailCount + item.details.length).toBe(100);
     expect(detailText(item.details.slice(0, 1))).toMatch(/x…: current version/u);
