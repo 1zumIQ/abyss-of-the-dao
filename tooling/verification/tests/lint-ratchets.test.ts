@@ -252,9 +252,16 @@ tester.run('no-async-outside-effect', native(effectRules['no-async-outside-effec
     // A named import is the same function, aliased or not.
     "import { tryPromise } from 'effect/Effect';\nconst load = tryPromise(async () => fetch(url));",
     "import { tryPromise as attempt } from 'effect/Effect';\nconst load = attempt({ try: async () => fetch(url), catch: (cause) => cause });",
+    // Next.js requires a `'use server'` module's exports to be async functions.
+    "'use server';\nexport async function save(input) { return runServerEffect(write(input)); }",
+    "'use server';\nexport const save = async (input) => runServerEffect(write(input));",
   ],
   invalid: [
     { code: 'async function refresh() { await reload(); }', errors: [{ messageId: 'async' }] },
+    // Only the exports of a server action module, and only there.
+    { code: "'use server';\nasync function write(input) { await store(input); }\nexport async function save(input) { return write(input); }", errors: [{ messageId: 'async' }] },
+    { code: "'use server';\nexport async function save(input) { await Promise.all(input.map(async (item) => store(item))); }", errors: [{ messageId: 'async' }] },
+    { code: "export async function save(input) { return runServerEffect(write(input)); }\n'use server';", errors: [{ messageId: 'async' }] },
     { code: 'const refresh = async () => reload();', errors: [{ messageId: 'async' }] },
     { code: 'const api = { async refresh() { await reload(); } };', errors: [{ messageId: 'async' }] },
     // Any other call's callback, or a `tryPromise` of something that is not Effect, runs outside Effect.
