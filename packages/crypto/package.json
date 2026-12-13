@@ -21,10 +21,12 @@
   "dependencies": {
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
+    "effect": "catalog:",
     "server-only": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "fast-check": "catalog:",

@@ -14,6 +14,8 @@ import {
   jwtVerify,
 } from 'jose';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import type {
   DpopConsumerClockPort,
   DpopConsumerReplayPort,
@@ -124,7 +126,7 @@ function readResourceAuthorization(request: Request): {
   return { accessToken: match[1], proof };
 }
 
-async function verifyProof(input: Readonly<{
+type ProofInput = Readonly<{
   proof: string;
   method: string;
   expectedHtu: string;
@@ -133,35 +135,54 @@ async function verifyProof(input: Readonly<{
   policy: DpopConsumerPolicy;
   replay: DpopConsumerReplayPort;
   clock: DpopConsumerClockPort;
-}>): Promise<DpopProofVerification> {
-  if (input.proof.length > 8_192) return { kind: 'invalid' };
-  try {
-    const rawHeader: unknown = decodeProtectedHeader(input.proof);
+}>;
+
+const INVALID_PROOF = { kind: 'invalid' } as const satisfies DpopProofVerification;
+
+/** A step whose failure leaves the proof's validity unknown: key validation or the replay store. */
+class ProofUnavailable {
+  constructor(readonly cause: unknown) {}
+}
+
+const verifyProof = Effect.fn('auth.verify-proof')(function* (input: ProofInput): Effect.fn.Return<DpopProofVerification> {
+  if (input.proof.length > 8_192) return INVALID_PROOF;
+  return yield* checkProof(input).pipe(
+    // A proof that cannot be decoded, imported or verified is invalid; only an
+    // unavailable dependency leaves its validity open.
+    Effect.catch((failure) => Effect.succeed<DpopProofVerification>(
+      failure instanceof ProofUnavailable ? { kind: 'unavailable', cause: failure.cause } : INVALID_PROOF,
+    )),
+  );
+});
+
+function checkProof(input: ProofInput): Effect.Effect<DpopProofVerification, unknown> {
+  return Effect.gen(function* () {
+    const rawHeader: unknown = yield* Effect.try({ try: () => decodeProtectedHeader(input.proof), catch: (cause) => cause });
     const header = dpopProtectedHeaderSchema.safeParse(rawHeader);
-    if (!header.success) return { kind: 'invalid' };
+    if (!header.success) return INVALID_PROOF;
+    const { jwk, alg } = header.data;
     // A proof by any key but the bound one is invalid whatever it signs, so it
     // never reaches key validation, import or signature verification.
-    const jkt = await calculateJwkThumbprint(header.data.jwk, 'sha256');
-    if (!sameDigest(jkt, input.expectedJkt)) return { kind: 'invalid' };
-    if (header.data.jwk.kty === 'OKP') {
-      const rawKey = decodeCanonicalBase64Url(header.data.jwk.x);
-      if (rawKey === null) return { kind: 'invalid' };
-      try {
-        if (!await isStrictEd25519PublicKey(rawKey)) return { kind: 'invalid' };
-      } catch (cause) {
-        return { kind: 'unavailable', cause };
-      }
+    const jkt = yield* portStep(() => calculateJwkThumbprint(jwk, 'sha256'));
+    if (!sameDigest(jkt, input.expectedJkt)) return INVALID_PROOF;
+    if (jwk.kty === 'OKP') {
+      const rawKey = decodeCanonicalBase64Url(jwk.x);
+      if (rawKey === null) return INVALID_PROOF;
+      const strict = yield* isStrictEd25519PublicKey(rawKey).pipe(
+        Effect.mapError((cause) => new ProofUnavailable(cause)),
+      );
+      if (!strict) return INVALID_PROOF;
     }
-    const publicKey = await importJWK(header.data.jwk, header.data.alg);
+    const publicKey = yield* portStep(() => importJWK(jwk, alg));
     const now = input.clock.now();
-    const verified = await jwtVerify(input.proof, publicKey, {
-      algorithms: [header.data.alg],
+    const verified = yield* portStep(() => jwtVerify(input.proof, publicKey, {
+      algorithms: [alg],
       currentDate: now,
-    });
+    }));
     const proof = input.expectedAth === undefined
       ? dpopExchangeProofPayloadSchema.safeParse(verified.payload)
       : dpopResourceProofPayloadSchema.safeParse(verified.payload);
-    if (!proof.success) return { kind: 'invalid' };
+    if (!proof.success) return INVALID_PROOF;
     const nowSeconds = Math.floor(now.getTime() / 1_000);
     const earliest = nowSeconds
       - input.policy.proofMaxAgeSeconds
@@ -172,7 +193,7 @@ async function verifyProof(input: Readonly<{
       || proof.data.htu !== input.expectedHtu
       || proof.data.iat < earliest
       || proof.data.iat > latest
-    ) return { kind: 'invalid' };
+    ) return INVALID_PROOF;
 
     if (
       input.expectedAth !== undefined
@@ -181,28 +202,22 @@ async function verifyProof(input: Readonly<{
         || typeof proof.data.ath !== 'string'
         || !sameDigest(proof.data.ath, input.expectedAth)
       )
-    ) return { kind: 'invalid' };
+    ) return INVALID_PROOF;
 
-    let claimed: boolean;
-    try {
-      claimed = await input.replay.claimProof({
-        policyId: input.policy.id,
-        jkt,
-        proofId: proof.data.jti,
-        ttlSeconds: input.policy.proofReplayTtlSeconds,
-      });
-    } catch (cause) {
-      return { kind: 'unavailable', cause };
-    }
+    const proofId = proof.data.jti;
+    const claimed = yield* portStep(() => input.replay.claimProof({
+      policyId: input.policy.id,
+      jkt,
+      proofId,
+      ttlSeconds: input.policy.proofReplayTtlSeconds,
+    })).pipe(Effect.mapError((cause) => new ProofUnavailable(cause)));
     return claimed
-      ? { kind: 'verified', jkt, proofId: proof.data.jti }
-      : { kind: 'invalid' };
-  } catch {
-    return { kind: 'invalid' };
-  }
+      ? { kind: 'verified', jkt, proofId }
+      : INVALID_PROOF;
+  });
 }
 
-export async function verifyDpopGrantExchangeProof(input: Readonly<{
+export const verifyDpopGrantExchangeProof = Effect.fn('auth.verify-dpop-grant-exchange-proof')(function* (input: Readonly<{
   proof: string;
   requestUrl: string;
   expectedJkt: string;
@@ -210,7 +225,7 @@ export async function verifyDpopGrantExchangeProof(input: Readonly<{
   policy: DpopConsumerPolicy;
   replay: DpopConsumerReplayPort;
   clock: DpopConsumerClockPort;
-}>): Promise<DpopProofVerification> {
+}>): Effect.fn.Return<DpopProofVerification, unknown> {
   const origin = canonicalPublicOrigin(input.publicOrigin);
   let url: URL;
   try {
@@ -225,7 +240,7 @@ export async function verifyDpopGrantExchangeProof(input: Readonly<{
     || url.search !== ''
     || url.hash !== ''
   ) return { kind: 'invalid' };
-  return verifyProof({
+  return yield* verifyProof({
     proof: input.proof,
     method: 'POST',
     expectedHtu: `${origin}/api/auth/dpop/token`,
@@ -234,9 +249,9 @@ export async function verifyDpopGrantExchangeProof(input: Readonly<{
     replay: input.replay,
     clock: input.clock,
   });
-}
+});
 
-export async function authenticateDpopConsumerRequest(
+export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop-consumer-request')(function* (
   request: Request,
   input: Readonly<{
     policy: DpopConsumerPolicy;
@@ -245,7 +260,7 @@ export async function authenticateDpopConsumerRequest(
     replay: DpopConsumerReplayPort;
     clock: DpopConsumerClockPort;
   }>,
-): Promise<DpopConsumerAuthentication> {
+): Effect.fn.Return<DpopConsumerAuthentication, unknown> {
   const origin = canonicalPublicOrigin(input.publicOrigin);
   let requestUrl: URL;
   try {
@@ -265,7 +280,7 @@ export async function authenticateDpopConsumerRequest(
   const authorization = readResourceAuthorization(request);
   if (!authorization) return { kind: 'unauthorized' };
 
-  const access = await verifyDpopAccessToken(
+  const access = yield* verifyDpopAccessToken(
     authorization.accessToken,
     input.policy,
     input.tokenConfig,
@@ -275,7 +290,7 @@ export async function authenticateDpopConsumerRequest(
   const ath = createHash('sha256')
     .update(authorization.accessToken, 'ascii')
     .digest('base64url');
-  const proof = await verifyProof({
+  const proof = yield* verifyProof({
     proof: authorization.proof,
     method: request.method,
     expectedHtu: `${origin}${requestUrl.pathname}`,
@@ -295,4 +310,4 @@ export async function authenticateDpopConsumerRequest(
     tokenId: access.tokenId,
     tokenExpiresAt: access.expiresAt,
   };
-}
+});

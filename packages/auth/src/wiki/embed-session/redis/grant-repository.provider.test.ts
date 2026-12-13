@@ -14,6 +14,7 @@ import { requireRedisRestConfig } from '@daoyuan/redis/config';
 import { createUpstashRedisStoreFromClient } from '@daoyuan/redis/server';
 import { EMBED_GRANT_TTL_SECONDS, redeemEmbedGrant } from '../embed-grant';
 import { RedisEmbedGrantRepository } from './grant-repository';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash Auth embed grant repository provider contract', () => {
   const environment = 'development' as const;
@@ -53,9 +54,9 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash Auth embed grant
     expect(ttl).toBeGreaterThan(EMBED_GRANT_TTL_SECONDS - 60);
     expect(ttl).toBeLessThanOrEqual(EMBED_GRANT_TTL_SECONDS);
 
-    await expect(redeemEmbedGrant(grants.oneShot, repository))
+    await expect(runPromise(redeemEmbedGrant(grants.oneShot, repository)))
       .resolves.toBe('provider-session-token');
-    await expect(redeemEmbedGrant(grants.oneShot, repository)).resolves.toBeNull();
+    await expect(runPromise(redeemEmbedGrant(grants.oneShot, repository))).resolves.toBeNull();
     await expect(redis.exists(grantKey(grants.oneShot))).resolves.toBe(0);
   });
 
@@ -76,7 +77,7 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash Auth embed grant
     const ttlAfterCollision = await redis.ttl(grantKey(grants.collision));
     expect(ttlAfterCollision).toBeGreaterThan(EMBED_GRANT_TTL_SECONDS - 60);
     expect(ttlAfterCollision).toBeLessThanOrEqual(ttlBeforeCollision);
-    await expect(redeemEmbedGrant(grants.collision, repository))
+    await expect(runPromise(redeemEmbedGrant(grants.collision, repository)))
       .resolves.toBe('original-session-token');
   });
 });
