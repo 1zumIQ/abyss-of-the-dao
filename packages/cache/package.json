@@ -13,6 +13,8 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/effect-kit": "workspace:*",
+    "effect": "catalog:",
     "server-only": "catalog:"
   },
   "devDependencies": {
