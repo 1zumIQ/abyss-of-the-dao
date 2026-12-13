@@ -1,9 +1,0 @@
-{
-  "daoyuan-effect/no-promise-plumbing": {
-    "src/agent/generation.ts": 4
-  },
-  "daoyuan-effect/no-try-await": {
-    "src/agent/generation.ts": 5,
-    "src/server/entry-revisions.ts": 2
-  }
-}

@@ -5,6 +5,9 @@ import type { WikiPublicationResult, WikiPublishedDatasets } from './publish';
 import { retainWikiDatasets, type WikiRetentionResult } from './retention';
 import { takeDownWikiEntry, WikiTakedownRefusedError, type WikiTakedownResult } from './takedown';
 import type { WikiPublicationWorkflowInput } from './workflow-input';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** What one run of the publication Workflow did, by its task. */
 export type WikiPublicationRun =
@@ -22,20 +25,22 @@ export type WikiPublicationRun =
  * it (an unpublish, a withdrawal, a yank) is in the catalog before it checks
  * that the catalog no longer lists the entry.
  */
-export async function runWikiPublicationTask(
+export function runWikiPublicationTask(
   input: WikiPublicationWorkflowInput,
   datasets: WikiPublishedDatasets,
   publish: (datasets: WikiPublishedDatasets) => Promise<WikiPublicationResult>,
 ): Promise<WikiPublicationRun> {
-  switch (input.task) {
-    case 'publish':
-      return { task: 'publish', ...await publish(datasets) };
-    case 'retain':
-      return { task: 'retain', ...await retainWikiDatasets(datasets) };
-    case 'takedown':
-      await publish(datasets);
-      return { task: 'takedown', ...await takeDownWikiEntry({ ...datasets, entry: input.entry }) };
-  }
+  return runPromise(Effect.gen(function* () {
+    switch (input.task) {
+      case 'publish':
+        return { task: 'publish', ...(yield* portStep(() => publish(datasets))) };
+      case 'retain':
+        return { task: 'retain', ...(yield* retainWikiDatasets(datasets)) };
+      case 'takedown':
+        yield* portStep(() => publish(datasets));
+        return { task: 'takedown', ...(yield* takeDownWikiEntry({ ...datasets, entry: input.entry })) };
+    }
+  }));
 }
 
 /**

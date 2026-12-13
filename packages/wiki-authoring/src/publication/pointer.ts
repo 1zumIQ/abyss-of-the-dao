@@ -7,6 +7,9 @@ import {
   type WikiCatalogPointerService,
   type WikiResourceRevision,
 } from '@daoyuan/content/wiki-dataset';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * The Wiki's catalog pointer as publication uses it. The Wiki keeps it in a
@@ -39,19 +42,23 @@ export class WikiCatalogPointerConflictError extends Error {
 /** The pointer over the Wiki's binding, decoding what crosses it. */
 export function createWikiCatalogPointerPort(service: WikiCatalogPointerService): WikiCatalogPointerPort {
   return Object.freeze({
-    async read() {
-      const json = await service.read();
-      if (json === null) return null;
-      const decoded = wikiCurrentPointerCodec.safeDecodeJson(json);
-      if (!decoded.success) throw new Error('The Wiki answered an invalid catalog pointer');
-      return decoded.data.data.catalog;
+    read() {
+      return runPromise(Effect.gen(function* () {
+        const json = yield* portStep(() => service.read());
+        if (json === null) return null;
+        const decoded = wikiCurrentPointerCodec.safeDecodeJson(json);
+        if (!decoded.success) return yield* Effect.fail(new Error('The Wiki answered an invalid catalog pointer'));
+        return decoded.data.data.catalog;
+      }));
     },
-    async advance(from, to) {
-      const answer = await service.advance(wikiCatalogPointerAdvanceCodec.encodeJson({ from, to }));
-      const decoded = wikiCatalogPointerAdvanceResultCodec.safeDecodeJson(answer);
-      if (!decoded.success) throw new Error('The Wiki answered an invalid catalog pointer advance');
-      const { outcome, catalog } = decoded.data.data;
-      if (outcome === 'conflict') throw new WikiCatalogPointerConflictError(catalog);
+    advance(from, to) {
+      return runPromise(Effect.gen(function* () {
+        const answer = yield* portStep(() => service.advance(wikiCatalogPointerAdvanceCodec.encodeJson({ from, to })));
+        const decoded = wikiCatalogPointerAdvanceResultCodec.safeDecodeJson(answer);
+        if (!decoded.success) return yield* Effect.fail(new Error('The Wiki answered an invalid catalog pointer advance'));
+        const { outcome, catalog } = decoded.data.data;
+        if (outcome === 'conflict') return yield* Effect.fail(new WikiCatalogPointerConflictError(catalog));
+      }));
     },
   });
 }

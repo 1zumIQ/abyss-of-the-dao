@@ -16,6 +16,9 @@ import {
   workshopPackages,
   workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
 import { wikiEntryContentEquals } from './release-source';
 
@@ -210,8 +213,8 @@ function queueTally(universe: Universe, queue: WikiQueue) {
 }
 
 /** Every queue's count under these filters, in one statement. */
-async function readQueueCounts(transaction: Transaction, universe: Universe, filters: readonly SQL[]): Promise<WikiQueueCounts> {
-  const [counts] = await transaction.with(universe)
+const readQueueCounts = Effect.fn('wiki-authoring.read-queue-counts')(function* (transaction: Transaction, universe: Universe, filters: readonly SQL[]): Effect.fn.Return<WikiQueueCounts, unknown> {
+  const [counts] = yield* portStep(() => transaction.with(universe)
     .select({
       unreviewed: queueTally(universe, 'unreviewed'),
       missing: queueTally(universe, 'missing'),
@@ -220,9 +223,9 @@ async function readQueueCounts(transaction: Transaction, universe: Universe, fil
       all: queueTally(universe, 'all'),
     })
     .from(universe)
-    .where(and(...filters));
+    .where(and(...filters)));
   return counts ?? { unreviewed: 0, missing: 0, outdated: 0, hidden: 0, all: 0 };
-}
+});
 
 function queueRow(row: Readonly<{
   entryId: string;
@@ -278,19 +281,19 @@ export function listWikiQueue(
   database: WorkshopDatabase,
   query: WikiQueueFilter & Readonly<{ cursor: WikiQueueCursor | null; limit: number }>,
 ): Promise<WikiQueuePage> {
-  return database.transaction(async (transaction) => {
+  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
     const universe = queueUniverse(transaction);
     const filters = filterPredicates(universe, query);
     const cursor = query.cursor === null ? [] : [or(
       lt(universe.sortAt, new Date(query.cursor.sortAt)),
       and(eq(universe.sortAt, new Date(query.cursor.sortAt)), lt(universe.entryId, query.cursor.entryId)),
     )!];
-    const rows = await transaction.with(universe).select().from(universe)
+    const rows = yield* portStep(() => transaction.with(universe).select().from(universe)
       .where(and(...filters, queuePredicate(universe, query.queue), ...cursor))
       .orderBy(desc(universe.sortAt), desc(universe.entryId))
-      .limit(query.limit + 1);
-    const counts = await readQueueCounts(transaction, universe, filters);
-    const works = await transaction.with(universe)
+      .limit(query.limit + 1));
+    const counts = yield* readQueueCounts(transaction, universe, filters);
+    const works = yield* portStep(() => transaction.with(universe)
       .select({
         packageRecordId: universe.packageRecordId,
         packageId: universe.packageId,
@@ -312,13 +315,13 @@ export function listWikiQueue(
         workshopPublisherProfiles.lastKnownDisplayName,
       )
       .orderBy(asc(universe.title), asc(universe.packageId))
-      .limit(WORK_OPTIONS_LIMIT);
-    const models = await transaction.with(universe)
+      .limit(WORK_OPTIONS_LIMIT));
+    const models = yield* portStep(() => transaction.with(universe)
       .selectDistinct({ model: universe.contentModel })
       .from(universe)
       .where(isNotNull(universe.contentModel))
       .orderBy(asc(universe.contentModel))
-      .limit(MODEL_OPTIONS_LIMIT);
+      .limit(MODEL_OPTIONS_LIMIT));
     const items = rows.slice(0, query.limit).map(queueRow);
     const last = rows.length > query.limit ? items.at(-1) : undefined;
     return {
@@ -329,14 +332,14 @@ export function listWikiQueue(
       models: models.flatMap(({ model }) => (model === null ? [] : [model])),
       nextCursor: last === undefined ? null : { sortAt: last.sortAt.toISOString(), entryId: last.entryId },
     };
-  }, SNAPSHOT);
+  }), SNAPSHOT));
 }
 
 /** Every queue's count over all queued entries, without the rows or filter options of a page. */
 export function countWikiQueues(database: WorkshopDatabase): Promise<WikiQueueCounts> {
-  return database.transaction((transaction) => (
+  return runPromise(inTransaction(database, (transaction) => (
     readQueueCounts(transaction, queueUniverse(transaction), [])
-  ), SNAPSHOT);
+  ), SNAPSHOT));
 }
 
 /** What a bulk action may change: unreviewed Agent pages for a review mark, listed pages for a hide. */
@@ -360,12 +363,12 @@ export function readWikiQueueTargets(
   scope: WikiQueueTargetScope,
   limit: number,
 ): Promise<readonly WikiQueueTarget[]> {
-  return database.transaction(async (transaction) => {
+  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
     const universe = queueUniverse(transaction);
     const scoped = scope === 'reviewable'
       ? queuePredicate(universe, 'unreviewed')
       : scope === 'listed' ? eq(universe.visibility, 'listed') : undefined;
-    return transaction.with(universe)
+    return yield* portStep(() => transaction.with(universe)
       .select({
         entryId: universe.entryId,
         packageId: universe.packageId,
@@ -375,8 +378,8 @@ export function readWikiQueueTargets(
       .from(universe)
       .where(and(...filterPredicates(universe, filter), queuePredicate(universe, filter.queue), scoped))
       .orderBy(desc(universe.sortAt), desc(universe.entryId))
-      .limit(limit);
-  }, SNAPSHOT);
+      .limit(limit));
+  }), SNAPSHOT));
 }
 
 /** The queued entries among these, with their works, for a bulk action that names them. */
@@ -385,9 +388,9 @@ export function readWikiQueueEntries(
   entryIds: readonly string[],
 ): Promise<readonly WikiQueueTarget[]> {
   if (entryIds.length === 0) return Promise.resolve([]);
-  return database.transaction(async (transaction) => {
+  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
     const universe = queueUniverse(transaction);
-    return transaction.with(universe)
+    return yield* portStep(() => transaction.with(universe)
       .select({
         entryId: universe.entryId,
         packageId: universe.packageId,
@@ -395,8 +398,8 @@ export function readWikiQueueEntries(
         headRevisionId: universe.headRevisionId,
       })
       .from(universe)
-      .where(inArray(universe.entryId, [...entryIds]));
-  }, SNAPSHOT);
+      .where(inArray(universe.entryId, [...entryIds])));
+  }), SNAPSHOT));
 }
 
 /**
@@ -405,25 +408,27 @@ export function readWikiQueueEntries(
  * on since it was read keeps its new revision unreviewed. Returns how many
  * changed.
  */
-export async function markWikiRevisionsReviewed(
+export function markWikiRevisionsReviewed(
   database: WorkshopDatabase,
   input: Readonly<{ revisionIds: readonly string[]; actorProfileId: string }>,
 ): Promise<number> {
-  if (input.revisionIds.length === 0) return 0;
-  const rows = await database
-    .update(wikiEntryRevisions)
-    .set({ reviewedAt: sql`statement_timestamp()`, reviewedByProfileId: input.actorProfileId })
-    .where(and(
-      inArray(wikiEntryRevisions.revisionId, [...input.revisionIds]),
-      eq(wikiEntryRevisions.contentAuthor, 'agent'),
-      isNull(wikiEntryRevisions.reviewedAt),
-      sql`exists (
-        select 1 from ${wikiEntries}
-        where ${wikiEntries.headRevisionId} = ${wikiEntryRevisions.revisionId}
-      )`,
-    ))
-    .returning({ revisionId: wikiEntryRevisions.revisionId });
-  return rows.length;
+  return runPromise(Effect.gen(function* () {
+    if (input.revisionIds.length === 0) return 0;
+    const rows = yield* portStep(() => database
+      .update(wikiEntryRevisions)
+      .set({ reviewedAt: sql`statement_timestamp()`, reviewedByProfileId: input.actorProfileId })
+      .where(and(
+        inArray(wikiEntryRevisions.revisionId, [...input.revisionIds]),
+        eq(wikiEntryRevisions.contentAuthor, 'agent'),
+        isNull(wikiEntryRevisions.reviewedAt),
+        sql`exists (
+          select 1 from ${wikiEntries}
+          where ${wikiEntries.headRevisionId} = ${wikiEntryRevisions.revisionId}
+        )`,
+      ))
+      .returning({ revisionId: wikiEntryRevisions.revisionId }));
+    return rows.length;
+  }));
 }
 
 /**

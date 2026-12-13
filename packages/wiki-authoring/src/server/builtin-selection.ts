@@ -6,6 +6,9 @@ import { wikiResourceRevisionSchema } from '@daoyuan/content/wiki-dataset';
 import { wikiDatasetIdSchema } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import { wikiBuiltinDatasets } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
 /** The manifest a builtin Dataset currently has selected. */
 export type WikiBuiltinSelection = Readonly<{ datasetId: string; manifestRevision: string }>;
@@ -55,28 +58,29 @@ export function selectWikiBuiltinDataset(
   input: WikiBuiltinSelectionRequest,
 ): Promise<WikiBuiltinSelectionOutcome> {
   const request = parseRequest(input);
-  return database.transaction(async (transaction) => {
-    if (request.expected !== request.manifestRevision) {
-      const written = request.expected === null
-        ? await transaction
+  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
+    const { expected } = request;
+    if (expected !== request.manifestRevision) {
+      const written = expected === null
+        ? (yield* portStep(() => transaction
           .insert(wikiBuiltinDatasets)
           .values({ datasetId: request.datasetId, manifestRevision: request.manifestRevision })
           .onConflictDoNothing()
-          .returning({ datasetId: wikiBuiltinDatasets.datasetId })
-        : await transaction
+          .returning({ datasetId: wikiBuiltinDatasets.datasetId })))
+        : (yield* portStep(() => transaction
           .update(wikiBuiltinDatasets)
           .set({ manifestRevision: request.manifestRevision, selectedAt: sql`now()` })
           .where(and(
             eq(wikiBuiltinDatasets.datasetId, request.datasetId),
-            eq(wikiBuiltinDatasets.manifestRevision, request.expected),
+            eq(wikiBuiltinDatasets.manifestRevision, expected),
           ))
-          .returning({ datasetId: wikiBuiltinDatasets.datasetId });
+          .returning({ datasetId: wikiBuiltinDatasets.datasetId })));
       if (written.length > 0) return 'selected';
     }
-    const [current] = await transaction
+    const [current] = yield* portStep(() => transaction
       .select({ manifestRevision: wikiBuiltinDatasets.manifestRevision })
       .from(wikiBuiltinDatasets)
-      .where(eq(wikiBuiltinDatasets.datasetId, request.datasetId));
+      .where(eq(wikiBuiltinDatasets.datasetId, request.datasetId)));
     return current?.manifestRevision === request.manifestRevision ? 'unchanged' : 'conflict';
-  });
+  })));
 }
