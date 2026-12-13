@@ -5339,6 +5339,12 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../../packages/data
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../../packages/effect-kit
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       semver:
         specifier: 'catalog:'
         version: 7.8.6
@@ -5506,6 +5512,12 @@ importers:
 
   tooling/workers-builds:
     dependencies:
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../../packages/effect-kit
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       jsonc-parser:
         specifier: 'catalog:'
         version: 3.3.1
