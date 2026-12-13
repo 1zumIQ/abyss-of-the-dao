@@ -221,7 +221,10 @@ functions until their owners move.
 moderation ports (request identity, profile and operator actors, moderation
 commands and persistence) stay Promise functions for the Workshop App, while
 transactions run through `withLent` instead of a callback that returns
-`runPromise`.
+`runPromise`. `packages/workshop-administration` follows with it: its access
+checks, cleanup operations and scheduled maintenance run on Effect behind the
+same Promise ports, and its pages' request clients and actions still hand
+Promises to SWR and React handlers.
 
 ### Baselines
 

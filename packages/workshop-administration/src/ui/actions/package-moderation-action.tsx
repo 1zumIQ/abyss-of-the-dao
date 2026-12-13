@@ -12,6 +12,9 @@ import {
   workshopPackageModerationHttpResponseCodec,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   buildPackageModerationMutation,
@@ -109,8 +112,8 @@ export function PackageModerationAction({
         packageId,
         reason,
       },
-      send: async (mutationId) => {
-        const response = await sendWorkshopMutation({
+      send: (mutationId) => runPromise(Effect.gen(function* () {
+        const response = yield* awaitPort(sendWorkshopMutation({
           report: { subsystem: 'moderation', operation: 'moderate_package' },
           ...buildPackageModerationMutation({
             availability,
@@ -122,7 +125,7 @@ export function PackageModerationAction({
           }),
           operationLabel: unlisting ? translateCopy("packagemoderationaction.contentRemoval") : translateCopy("packagemoderationaction.contentRestoration"),
           responseSchema: workshopPackageModerationHttpResponseCodec.decodedSchema,
-        });
+        }));
         assertModerationMutationOutcome({
           availability: nextAvailability,
           availabilityRevision,
@@ -135,7 +138,7 @@ export function PackageModerationAction({
           changed: response.data.changed,
           mutationId: response.data.mutationId,
         });
-      },
+      })),
     }),
   });
 

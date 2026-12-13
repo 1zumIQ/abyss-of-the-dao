@@ -12,6 +12,9 @@ import {
   cardManifestAdministrationViewSchemaV1,
   type CardManifestAdministrationViewV1,
 } from '@daoyuan/workshop-administration/domain';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 function projectManifestSummary(snapshot: PublishedCardManifestSnapshot) {
   return {
@@ -90,29 +93,33 @@ export function projectCardManifestAdministrationView(
   });
 }
 
-export async function readCardManifestAdministrationView(
+export function readCardManifestAdministrationView(
   requestedCoreVersion?: string,
 ): Promise<CardManifestAdministrationViewV1 | null> {
-  const selectedVersion = requestedCoreVersion
-    ?? CARD_MANIFEST_CORE_VERSIONS.at(-1);
-  if (!selectedVersion || !isPublishedCardCoreVersion(selectedVersion)) {
-    return null;
-  }
-  const snapshotsInPublishedOrder = await Promise.all(
-    CARD_MANIFEST_CORE_VERSIONS.map(loadPublishedCardManifestSnapshot),
-  );
-  const snapshotsByVersion = new Map(
-    snapshotsInPublishedOrder.map((snapshot) => [
-      snapshot.manifest.coreVersion,
-      snapshot,
-    ]),
-  );
-  const selected = snapshotsByVersion.get(selectedVersion);
-  if (!selected) {
-    throw new TypeError(`Published CardManifest is unavailable: ${selectedVersion}`);
-  }
-  return projectCardManifestAdministrationView(
-    selected,
-    snapshotsInPublishedOrder,
-  );
+  return runPromise(Effect.gen(function* () {
+    const selectedVersion = requestedCoreVersion
+      ?? CARD_MANIFEST_CORE_VERSIONS.at(-1);
+    if (!selectedVersion || !isPublishedCardCoreVersion(selectedVersion)) {
+      return null;
+    }
+    const snapshotsInPublishedOrder = yield* Effect.forEach(
+      CARD_MANIFEST_CORE_VERSIONS,
+      (coreVersion) => portStep(() => loadPublishedCardManifestSnapshot(coreVersion)),
+      { concurrency: 'unbounded' },
+    );
+    const snapshotsByVersion = new Map(
+      snapshotsInPublishedOrder.map((snapshot) => [
+        snapshot.manifest.coreVersion,
+        snapshot,
+      ]),
+    );
+    const selected = snapshotsByVersion.get(selectedVersion);
+    if (!selected) {
+      throw new TypeError(`Published CardManifest is unavailable: ${selectedVersion}`);
+    }
+    return projectCardManifestAdministrationView(
+      selected,
+      snapshotsInPublishedOrder,
+    );
+  }));
 }
