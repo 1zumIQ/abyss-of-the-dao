@@ -22,7 +22,7 @@ import * as Effect from 'effect/Effect';
 
 import { runServerEffect } from '@daoyuan/monitoring/effect';
 
-import { portStep } from './effect-ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type WorkshopModalEntryProjection = Readonly<{
   asset: WorkshopModalAssetEnvelopeV4;

@@ -19,7 +19,7 @@ import {
   type RegistryQueueWriteResult,
   type WorkshopRegistryQueueWriter,
 } from './metadata-queue';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 

@@ -44,6 +44,13 @@ and awaiting Promises.
   SQL and animation frames. A synchronous function that needs the time takes
   `now` as an argument.
 
+Promise ports (providers, stores, Drizzle queries) enter and leave Effect
+through `@daoyuan/effect-kit/ports`: `portStep` and `awaitPort` take a call
+as one step whose rejection stays the failure as raised, `onDatabase`,
+`inTransaction` and `withLent` run an Effect inside a callback that lends a
+database or transaction, and `promiseFunction` implements a port's Promise
+method with an Effect operation.
+
 An owner takes its runner as an option, defaulting to `liveRunner`:
 
 ```ts

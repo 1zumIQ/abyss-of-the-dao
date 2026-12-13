@@ -45,7 +45,7 @@ import {
   unwrapPublicationResult,
 } from './service-failure';
 import { exactCanonical } from './verified-current';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 type ReleasePublicationSource = Readonly<{
   relatedPackageRecords: PublicationFinalizationFacts['relationPackageRecords'];

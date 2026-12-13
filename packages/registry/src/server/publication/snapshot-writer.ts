@@ -54,7 +54,7 @@ import {
   type CurrentPointerObservation,
   type VerifiedRegistryReader,
 } from './verified-current';
-import { awaitPort, portStep, promiseFunction } from '../effect-ports';
+import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 type CurrentPointerWrite =
   | Awaited<ReturnType<WorkshopRegistryCurrentPointerStorePort['createIfAbsent']>>

@@ -65,7 +65,7 @@ import {
   type RegistryPublicationPersistence,
   type RegistryPublicationRequestRead,
 } from './persistence';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export const requireRunningRequest = Effect.fn('registry.publication.persistence.require-running-request')(function* (
   transaction: WorkshopDatabaseTransaction,

@@ -11,6 +11,7 @@ export default {
     'effect-kit.timers': ['effect-kit.defect', 'effect-kit.run', 'effect-kit.timer-port'],
     'effect-kit.lifetime': ['effect-kit.defect', 'effect-kit.dom', 'effect-kit.failure', 'effect-kit.run', 'effect-kit.timers'],
     'effect-kit.react': ['effect-kit.lifetime', 'effect-kit.run'],
+    'effect-kit.ports': ['effect-kit.run'],
     'effect-kit.testing': ['effect-kit.run'],
     'effect-kit.testing-react': ['effect-kit.react', 'effect-kit.run', 'effect-kit.testing'],
     'effect-kit.testing-virtual-timers': ['effect-kit.timer-port'],

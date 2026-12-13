@@ -36,7 +36,7 @@ import {
 import {
   type RegistrySnapshotWriter,
 } from './snapshot-writer';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /** Prepares the durable handoff and publishes it on the Registry Queue. */
 export function createRegistryReleasePublicationSteps<Transaction>(

@@ -11,7 +11,7 @@ import { releaseDocumentLinkageUnchangedV1, verifyReleaseDocumentBytesAgainstInd
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 type OpeningDirectoryLocator = NonNullable<RegistryIndex['openingDirectory']>;
 type SelectedOpeningRelease = ReturnType<typeof selectOpeningDirectoryReleases>[number];
