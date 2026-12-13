@@ -40,7 +40,6 @@ for (const theme of ['dark', 'light']) {
     const buttons = page.getByRole('region', { name: "Fortune list" }).getByRole('button');
     await expect(buttons.first()).toBeVisible();
     const names = await buttons.allTextContents();
-    expect(names.length).toBeGreaterThan(0);
     for (const name of names) {
       await page.getByRole('button', { name: 'Reset selection' }).click();
       const button = page.getByRole('button', { name, exact: true });

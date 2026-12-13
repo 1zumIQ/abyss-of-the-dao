@@ -205,7 +205,6 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
       await dialog.getByRole('button', { name: "portrait 2" }).click();
       await trigger.click();
       await expectCenteredPixels();
-      await page.screenshot({ path: `/tmp/modal-preview-pending-${viewport.width}.png` });
 
       // Activate the visible backing while the original is still pending. Its
       // interactive original layer must occupy the same visual position.
@@ -237,7 +236,6 @@ for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
         img.complete && img.naturalWidth > 0
       ))).toBe(true);
       await expectCenteredPixels();
-      await page.screenshot({ path: `/tmp/modal-preview-loaded-${viewport.width}.png` });
       await preview.getByRole('button', { name: "Close preview" }).click();
       await expect(preview).toBeHidden();
       await expect(trigger).toBeFocused();

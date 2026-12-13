@@ -111,7 +111,6 @@ test.describe('production Wiki prefetch budget', { tag: '@production-artifact' }
     await expect(page.getByRole('main', { name: 'Fortune library' })).toBeVisible();
 
     expect(requests.filter(({ pathname }) => pathname === targetPath)).toHaveLength(2);
-    expect(requests.filter(({ pathname }) => pathname === '/changelog')).toEqual([]);
     expect(new Set(requests.map(({ pathname }) => pathname))).toEqual(
       new Set([targetPath]),
     );

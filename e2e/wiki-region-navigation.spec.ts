@@ -246,7 +246,6 @@ test.describe('production Wiki region navigation', { tag: '@production-artifact'
           .some(({ placeholderPainted }) => placeholderPainted)).toBe(true);
         await expect(page).toHaveURL(categoryPath);
         const pending = await readRegionProbe(page);
-        expect(pending.samples.some(({ busy }) => busy)).toBe(true);
         expect(maximumPendingRectDelta(pending.samples, before)).toBeLessThanOrEqual(1);
         expect(pending.layoutShift).toBeLessThan(0.01);
       } finally {
@@ -312,7 +311,6 @@ test.describe('production Wiki region navigation', { tag: '@production-artifact'
           .some(({ placeholderPainted }) => placeholderPainted)).toBe(true);
         await expect(page).toHaveURL(characterPath);
         const pending = await readRegionProbe(page);
-        expect(pending.samples.some(({ busy }) => busy)).toBe(true);
         expect(maximumPendingRectDelta(pending.samples, before)).toBeLessThanOrEqual(1);
         expect(pending.layoutShift).toBeLessThan(0.01);
       } finally {

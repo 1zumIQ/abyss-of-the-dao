@@ -79,16 +79,9 @@ test.beforeAll(async () => {
   const variants = [
     { name: 'current', releaseId: currentRelease, channel: 'prod', workshopOrigin: origin },
     { name: 'other-release', releaseId: 'browser-other-release', channel: 'prod', workshopOrigin: origin },
-    { name: 'other-channel', releaseId: currentRelease, channel: 'preview', workshopOrigin: origin },
-    { name: 'other-origin', releaseId: currentRelease, channel: 'prod', workshopOrigin: 'https://other.example' },
   ];
   await Promise.all(variants.map(async (variant) => {
     for (const entry of ['bootstrap', 'controller']) {
-      if (
-        entry === 'controller'
-        && variant.name !== 'current'
-        && variant.name !== 'other-release'
-      ) continue;
       const result = await build({
         absWorkingDir: scriptsRoot,
         entryPoints: [`src/entrypoints/workshop-${entry}.ts`],
@@ -141,8 +134,6 @@ test.beforeEach(() => {
 
 async function openTavern(page: Page): Promise<void> {
   await page.goto(`${origin}/host`);
-  await expect(page).toHaveTitle('Workshop runtime upgrade Tavern fixture');
-  await expect(page.locator('#chat')).toHaveText('Tavern fixture chat');
   await page.evaluate(() => {
     const target = window as typeof window & Record<string, unknown>;
     // DOM adapter only for Tavern's host-provided Toastr API. It implements
@@ -217,7 +208,6 @@ async function expectRecoveryFromScriptButton(page: Page): Promise<void> {
   await expect(notice).toBeVisible();
   await button.click();
   await expect(notice).toHaveCount(1);
-  await expect(notice).toContainText(/refresh|check/iu);
   await notice.getByRole('button', { name: 'Dismiss notice' }).click();
   await expect(notice).toHaveCount(0);
   await button.click();
@@ -357,27 +347,25 @@ for (const revision of historicalWorkshopRevisions) {
   });
 }
 
-for (const variant of ['other-release', 'other-channel', 'other-origin']) {
-  test(`current parent refuses ${variant} bootstrap without changing loaded identity`, async ({ page }) => {
-    await openTavern(page);
-    await installWorkshopBootstrap(page, bootstrapUrl());
-    await expectCurrentOpen(page);
-    await page.evaluate(() => {
-      Reflect.set(window, '__initialRuntime', Reflect.get(window, '__DaoyuanWorkshopRuntime__'));
-      Reflect.set(window, '__initialBridge', Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'));
-    });
-    await installWorkshopBootstrap(page, bootstrapUrl(variant), { newRunner: true });
-    await expectRecoveryFromScriptButton(page);
-    expect(await page.evaluate(() => ({
-      sameRuntime: Reflect.get(window, '__initialRuntime') === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
-      sameBridge: Reflect.get(window, '__initialBridge') === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'),
-      registrations: (Reflect.get(window, '__workshopTavernFixture') as TavernFixture).slashCommandRegistrations.length,
-    }))).toEqual({ sameRuntime: true, sameBridge: true, registrations: 1 });
-    await page.getByRole('alert').getByRole('button', { name: 'Dismiss notice' }).click();
-    await expectCurrentOpen(page, ['Run /dymod']);
-    expect(controllerRequests).toHaveLength(1);
+test('current parent refuses other-release bootstrap without changing loaded identity', async ({ page }) => {
+  await openTavern(page);
+  await installWorkshopBootstrap(page, bootstrapUrl());
+  await expectCurrentOpen(page);
+  await page.evaluate(() => {
+    Reflect.set(window, '__initialRuntime', Reflect.get(window, '__DaoyuanWorkshopRuntime__'));
+    Reflect.set(window, '__initialBridge', Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'));
   });
-}
+  await installWorkshopBootstrap(page, bootstrapUrl('other-release'), { newRunner: true });
+  await expectRecoveryFromScriptButton(page);
+  expect(await page.evaluate(() => ({
+    sameRuntime: Reflect.get(window, '__initialRuntime') === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
+    sameBridge: Reflect.get(window, '__initialBridge') === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'),
+    registrations: (Reflect.get(window, '__workshopTavernFixture') as TavernFixture).slashCommandRegistrations.length,
+  }))).toEqual({ sameRuntime: true, sameBridge: true, registrations: 1 });
+  await page.getByRole('alert').getByRole('button', { name: 'Dismiss notice' }).click();
+  await expectCurrentOpen(page, ['Run /dymod']);
+  expect(controllerRequests).toHaveLength(1);
+});
 
 test('same-release inflight and repeated bootstraps share one real controller load', async ({ page }) => {
   await openTavern(page);

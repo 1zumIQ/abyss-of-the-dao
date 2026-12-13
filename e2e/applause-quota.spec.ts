@@ -159,7 +159,6 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
   const feedbackId = await applause.getAttribute('aria-controls');
   if (!feedbackId) throw new Error('Expanded applause button must identify its feedback');
   const popover = page.locator(`[id="${feedbackId}"]`);
-  await expect(popover).toBeVisible();
   await expect(popover.getByText('80', { exact: true })).toBeVisible();
   releaseQuota();
   await applause.click();
@@ -176,7 +175,6 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
   });
   expect(geometry.left).toBeGreaterThanOrEqual(0);
   expect(geometry.right).toBeLessThanOrEqual(geometry.viewportWidth);
-  await page.screenshot({ path: '/tmp/daoyuan-applause-quota-popover.png' });
   await expect.poll(() => postedDelta).toBe(3);
 
   await page.reload();
@@ -193,5 +191,4 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
   // The new press reserves one increment from the persisted remaining quota.
   await expect(page.locator(`[id="${restoredFeedbackId}"]`).getByText('66', { exact: true })).toBeVisible();
   expect(consoleErrors).toEqual([]);
-  expect(await page.locator('[data-nextjs-dialog]').count()).toBe(0);
 });

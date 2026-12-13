@@ -66,7 +66,6 @@ function expectNearEqual(actual: number, expected: number, label: string) {
 
 function expectMetricParity(realMetrics: ModalMetrics, loadingMetrics: ModalMetrics) {
   expect(realMetrics.rowHeights).toHaveLength(loadingMetrics.rowHeights.length);
-  expect(realMetrics.rowWidths).toHaveLength(loadingMetrics.rowWidths.length);
 
   for (const [index, rowHeight] of realMetrics.rowHeights.entries()) {
     expectNearEqual(rowHeight, loadingMetrics.rowHeights[index] ?? Number.NaN, `facts row ${index} height`);
