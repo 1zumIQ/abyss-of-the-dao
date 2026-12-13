@@ -41,7 +41,7 @@ import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({
   releasePublicationId: z.uuidv7(),

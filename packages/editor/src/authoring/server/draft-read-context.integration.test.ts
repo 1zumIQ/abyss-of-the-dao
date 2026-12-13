@@ -15,6 +15,7 @@ import {
 
 import { seedEncodedAuthoringDraft, seedPackageRelease } from './__fixtures__/authoring-seed';
 import { loadAuthoringDraftContext } from './draft-read-context';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac3a001',
@@ -190,7 +191,7 @@ function readsReleases(node: PlanNode): boolean {
 async function loadWithPlan(draftId: string) {
   const entries: QueryLogEntry[] = [];
   const context = await inLoggedTransaction(database, entries, (transaction) => (
-    loadAuthoringDraftContext(transaction, owner, draftId)
+    runPromise(loadAuthoringDraftContext(transaction, owner, draftId))
   ));
   const statements = entries.filter(({ query }) => query.includes('row_number()'));
   expect(statements).toHaveLength(1);

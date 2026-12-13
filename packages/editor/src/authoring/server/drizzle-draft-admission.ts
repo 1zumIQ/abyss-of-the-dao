@@ -9,6 +9,8 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 type Transaction = WorkshopDatabaseTransaction;
 
@@ -29,11 +31,11 @@ function editableDraft() {
   );
 }
 
-async function locateDraft(
+const locateDraft = Effect.fn('editor.locate-draft')(function* (
   transaction: Transaction,
   draftId: string,
-): Promise<LocatedDraft | null> {
-  const [located] = await transaction.select({
+): Effect.fn.Return<LocatedDraft | null, unknown> {
+  const [located] = yield* awaitPort(transaction.select({
     draftId: workshopAuthoringDrafts.draftId,
     workItemId: workshopPackageVersionWorkflows.workItemId,
     packageRecordId: workshopPackages.packageRecordId,
@@ -43,13 +45,13 @@ async function locateDraft(
   ).innerJoin(
     workshopPackages,
     eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
-  ).where(eq(workshopAuthoringDrafts.draftId, draftId));
+  ).where(eq(workshopAuthoringDrafts.draftId, draftId)));
   return located ?? null;
-}
+});
 
 /** The Draft's package unless it was deleted, read without locks. */
-async function readDraftPackage(transaction: Transaction, draftId: string) {
-  const [draftPackage] = await transaction.select({
+const readDraftPackage = Effect.fn('editor.read-draft-package')(function* (transaction: Transaction, draftId: string) {
+  const [draftPackage] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
@@ -62,13 +64,13 @@ async function readDraftPackage(transaction: Transaction, draftId: string) {
   ).where(and(
     eq(workshopAuthoringDrafts.draftId, draftId),
     isNull(workshopPackages.deletedAt),
-  )).limit(1);
+  )).limit(1));
   return draftPackage ?? null;
-}
+});
 
 /** Locks a Draft's package unless it was deleted; first in the package -> workflow -> Draft order. */
-async function lockDraftPackage(transaction: Transaction, draft: LockedDraftPackage) {
-  const [lockedPackage] = await transaction.select({
+const lockDraftPackage = Effect.fn('editor.lock-draft-package')(function* (transaction: Transaction, draft: LockedDraftPackage) {
+  const [lockedPackage] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
@@ -76,17 +78,17 @@ async function lockDraftPackage(transaction: Transaction, draft: LockedDraftPack
   }).from(workshopPackages).where(and(
     eq(workshopPackages.packageRecordId, draft.packageRecordId),
     isNull(workshopPackages.deletedAt),
-  )).for('update');
+  )).for('update'));
   return lockedPackage ?? null;
-}
+});
 
 /** Locks the Draft under its workflow's lock; when editableOnly, only while it is unfrozen. */
-async function lockDraftRow(
+const lockDraftRow = Effect.fn('editor.lock-draft-row')(function* (
   transaction: Transaction,
   draft: Readonly<{ draftId: string; workItemId: string }>,
   editableOnly: boolean,
 ) {
-  const [locked] = await transaction.select({
+  const [locked] = yield* awaitPort(transaction.select({
     draftId: workshopAuthoringDrafts.draftId,
     revision: workshopAuthoringDrafts.revision,
     contentHash: workshopAuthoringDrafts.contentHash,
@@ -96,24 +98,24 @@ async function lockDraftRow(
     eq(workshopAuthoringDrafts.draftId, draft.draftId),
     eq(workshopAuthoringDrafts.workItemId, draft.workItemId),
     editableOnly ? isNull(workshopAuthoringDrafts.frozenAt) : undefined,
-  )).for('update');
+  )).for('update'));
   if (!locked) return null;
   const { frozenAt, ...current } = locked;
   return { ...current, frozen: frozenAt !== null };
-}
+});
 
 /**
  * Locks the located Draft's version workflow and then the Draft, under its
  * package's lock; when editableOnly, the workflow only while it is in draft
  * and the Draft only while it is unfrozen.
  */
-async function lockWorkItem(
+const lockWorkItem = Effect.fn('editor.lock-work-item')(function* (
   transaction: Transaction,
   located: LocatedDraft,
   lockedPackage: LockedDraftPackage,
   editableOnly: boolean,
 ) {
-  const [workflow] = await transaction.select({
+  const [workflow] = yield* awaitPort(transaction.select({
     workItemId: workshopPackageVersionWorkflows.workItemId,
     status: workshopPackageVersionWorkflows.status,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
@@ -121,51 +123,51 @@ async function lockWorkItem(
     eq(workshopPackageVersionWorkflows.workItemId, located.workItemId),
     eq(workshopPackageVersionWorkflows.packageRecordId, lockedPackage.packageRecordId),
     editableOnly ? eq(workshopPackageVersionWorkflows.status, 'draft') : undefined,
-  )).for('update');
+  )).for('update'));
   if (!workflow) return null;
-  const draft = await lockDraftRow(
+  const draft = yield* lockDraftRow(
     transaction,
     { draftId: located.draftId, workItemId: workflow.workItemId },
     editableOnly,
   );
   return draft ? { workflow, draft } : null;
-}
+});
 
 /**
  * Locks the Draft's version workflow and then the Draft, under its package's
  * lock. A caller takes any locks it keeps between the package and the
  * workflow before this call.
  */
-async function lockDraftWorkItem(
+const lockDraftWorkItem = Effect.fn('editor.lock-draft-work-item')(function* (
   transaction: Transaction,
   located: LocatedDraft,
   lockedPackage: LockedDraftPackage,
 ) {
-  return await lockWorkItem(transaction, located, lockedPackage, false);
-}
+  return yield* lockWorkItem(transaction, located, lockedPackage, false);
+});
 
 /**
  * As lockDraftWorkItem, but locks the workflow only while it is in draft and
  * the Draft only while it is unfrozen; false when either is not editable.
  */
-async function lockEditableDraftWorkItem(
+const lockEditableDraftWorkItem = Effect.fn('editor.lock-editable-draft-work-item')(function* (
   transaction: Transaction,
   located: LocatedDraft,
   lockedPackage: LockedDraftPackage,
-): Promise<boolean> {
-  return await lockWorkItem(transaction, located, lockedPackage, true) !== null;
-}
+): Effect.fn.Return<boolean, unknown> {
+  return (yield* lockWorkItem(transaction, located, lockedPackage, true)) !== null;
+});
 
 /**
  * For a caller that recorded a Draft and its package instead of locating it:
  * under the package's lock, locks the Draft's version workflow while the
  * Draft is editable in that package, then the Draft.
  */
-async function lockEditableDraftOfPackage(
+const lockEditableDraftOfPackage = Effect.fn('editor.lock-editable-draft-of-package')(function* (
   transaction: Transaction,
   draft: Readonly<{ draftId: string; packageRecordId: string }>,
-): Promise<boolean> {
-  const [workflow] = await transaction.select({ workItemId: workshopPackageVersionWorkflows.workItemId })
+): Effect.fn.Return<boolean, unknown> {
+  const [workflow] = yield* awaitPort(transaction.select({ workItemId: workshopPackageVersionWorkflows.workItemId })
     .from(workshopPackageVersionWorkflows).innerJoin(
       workshopAuthoringDrafts,
       eq(workshopAuthoringDrafts.workItemId, workshopPackageVersionWorkflows.workItemId),
@@ -173,31 +175,31 @@ async function lockEditableDraftOfPackage(
       eq(workshopPackageVersionWorkflows.packageRecordId, draft.packageRecordId),
       eq(workshopAuthoringDrafts.draftId, draft.draftId),
       editableDraft(),
-    )).for('update', { of: workshopPackageVersionWorkflows });
+    )).for('update', { of: workshopPackageVersionWorkflows }));
   if (!workflow) return false;
-  return await lockDraftRow(
+  return (yield* lockDraftRow(
     transaction,
     { draftId: draft.draftId, workItemId: workflow.workItemId },
     true,
-  ) !== null;
-}
+  )) !== null;
+});
 
-async function readDraftState(transaction: Transaction, draftId: string) {
-  const [draft] = await transaction.select({
+const readDraftState = Effect.fn('editor.read-draft-state')(function* (transaction: Transaction, draftId: string) {
+  const [draft] = yield* awaitPort(transaction.select({
     draftId: workshopAuthoringDrafts.draftId,
     workItemId: workshopAuthoringDrafts.workItemId,
     revision: workshopAuthoringDrafts.revision,
     contentHash: workshopAuthoringDrafts.contentHash,
     frozenAt: workshopAuthoringDrafts.frozenAt,
-  }).from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, draftId));
+  }).from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, draftId)));
   if (!draft) return null;
   const { frozenAt, ...current } = draft;
   return { ...current, frozen: frozenAt !== null };
-}
+});
 
 /** Materializes the Draft's current content; read under its lock to admit that content. */
-async function readMaterializedDraft(transaction: Transaction, draftId: string) {
-  const [row] = await transaction.select({
+const readMaterializedDraft = Effect.fn('editor.read-materialized-draft')(function* (transaction: Transaction, draftId: string) {
+  const [row] = yield* awaitPort(transaction.select({
     draftId: workshopAuthoringDrafts.draftId,
     revision: workshopAuthoringDrafts.revision,
     contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
@@ -205,78 +207,78 @@ async function readMaterializedDraft(transaction: Transaction, draftId: string) 
     payloadBytes: workshopAuthoringDrafts.payloadBytes,
     baseContentHash: workshopAuthoringDrafts.baseContentHash,
     basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
-  }).from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, draftId));
+  }).from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, draftId)));
   if (!row) throw new Error('The Authoring Draft to materialize does not exist');
-  return readMaterializedAuthoringDraft(transaction, row);
-}
+  return yield* awaitPort(readMaterializedAuthoringDraft(transaction, row));
+});
 
-async function readEditableDraftIds(
+const readEditableDraftIds = Effect.fn('editor.read-editable-draft-ids')(function* (
   transaction: Transaction,
   draftIds: readonly string[],
-): Promise<ReadonlySet<string>> {
+): Effect.fn.Return<ReadonlySet<string>, unknown> {
   if (draftIds.length === 0) return new Set();
-  const rows = await transaction.select({ draftId: workshopAuthoringDrafts.draftId })
+  const rows = yield* awaitPort(transaction.select({ draftId: workshopAuthoringDrafts.draftId })
     .from(workshopAuthoringDrafts).innerJoin(
       workshopPackageVersionWorkflows,
       eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
-    ).where(and(inArray(workshopAuthoringDrafts.draftId, [...draftIds]), editableDraft()));
+    ).where(and(inArray(workshopAuthoringDrafts.draftId, [...draftIds]), editableDraft())));
   return new Set(rows.map(({ draftId }) => draftId));
-}
+});
 
 /**
  * Locks those of the Drafts that are still editable, skipping any Draft
  * another transaction holds, and returns the locked IDs. It never waits, so
  * it may follow locks taken in any order.
  */
-async function tryLockEditableDrafts(
+const tryLockEditableDrafts = Effect.fn('editor.try-lock-editable-drafts')(function* (
   transaction: Transaction,
   draftIds: readonly string[],
-): Promise<ReadonlySet<string>> {
+): Effect.fn.Return<ReadonlySet<string>, unknown> {
   if (draftIds.length === 0) return new Set();
-  const rows = await transaction.select({ draftId: workshopAuthoringDrafts.draftId })
+  const rows = yield* awaitPort(transaction.select({ draftId: workshopAuthoringDrafts.draftId })
     .from(workshopAuthoringDrafts).innerJoin(
       workshopPackageVersionWorkflows,
       eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
     ).where(and(inArray(workshopAuthoringDrafts.draftId, [...new Set(draftIds)]), editableDraft()))
     .orderBy(asc(workshopAuthoringDrafts.draftId))
-    .for('update', { of: workshopAuthoringDrafts, skipLocked: true });
+    .for('update', { of: workshopAuthoringDrafts, skipLocked: true }));
   return new Set(rows.map(({ draftId }) => draftId));
-}
+});
 
 /** The Draft's private image references, by asset. */
-async function readPrivateImageReferences(transaction: Transaction, draftId: string) {
-  return await transaction.select({
+const readPrivateImageReferences = Effect.fn('editor.read-private-image-references')(function* (transaction: Transaction, draftId: string) {
+  return yield* awaitPort(transaction.select({
     assetId: workshopDraftPrivateImageReferences.assetId,
     packageRecordId: workshopDraftPrivateImageReferences.packageRecordId,
     privateObjectId: workshopDraftPrivateImageReferences.privateObjectId,
   }).from(workshopDraftPrivateImageReferences).where(eq(
     workshopDraftPrivateImageReferences.draftId,
     draftId,
-  )).orderBy(asc(workshopDraftPrivateImageReferences.assetId));
-}
+  )).orderBy(asc(workshopDraftPrivateImageReferences.assetId)));
+});
 
-async function deletePrivateImageReferences(transaction: Transaction, draftId: string) {
-  await transaction.delete(workshopDraftPrivateImageReferences).where(eq(
+const deletePrivateImageReferences = Effect.fn('editor.delete-private-image-references')(function* (transaction: Transaction, draftId: string) {
+  yield* awaitPort(transaction.delete(workshopDraftPrivateImageReferences).where(eq(
     workshopDraftPrivateImageReferences.draftId,
     draftId,
-  ));
-}
+  )));
+});
 
 /** Freezes the Draft exactly at the revision and content a Submission admits; false if it changed or is frozen. */
-async function freezeDraft(
+const freezeDraft = Effect.fn('editor.freeze-draft')(function* (
   transaction: Transaction,
   draft: Readonly<{ draftId: string; revision: number; contentHash: string }>,
-): Promise<boolean> {
-  const [frozen] = await transaction.update(workshopAuthoringDrafts).set({
+): Effect.fn.Return<boolean, unknown> {
+  const [frozen] = yield* awaitPort(transaction.update(workshopAuthoringDrafts).set({
     frozenAt: sql`statement_timestamp()`,
   }).where(and(
     eq(workshopAuthoringDrafts.draftId, draft.draftId),
     eq(workshopAuthoringDrafts.revision, draft.revision),
     eq(workshopAuthoringDrafts.contentHash, draft.contentHash),
     isNull(workshopAuthoringDrafts.frozenAt),
-  )).returning({ draftId: workshopAuthoringDrafts.draftId });
+  )).returning({ draftId: workshopAuthoringDrafts.draftId }));
   return frozen !== undefined;
-}
+});
 
 /**
  * Authoring's Draft rows as capabilities that admit work against a Draft read
@@ -287,17 +289,17 @@ async function freezeDraft(
  * only the Draft and its package, lockEditableDraftOfPackage.
  */
 export const drizzleDraftAdmission = Object.freeze({
-  locateDraft,
-  readDraftPackage,
-  lockDraftPackage,
-  lockDraftWorkItem,
-  lockEditableDraftWorkItem,
-  lockEditableDraftOfPackage,
-  readDraftState,
-  readMaterializedDraft,
-  readEditableDraftIds,
-  tryLockEditableDrafts,
-  readPrivateImageReferences,
-  deletePrivateImageReferences,
-  freezeDraft,
+  locateDraft: promiseFunction(locateDraft),
+  readDraftPackage: promiseFunction(readDraftPackage),
+  lockDraftPackage: promiseFunction(lockDraftPackage),
+  lockDraftWorkItem: promiseFunction(lockDraftWorkItem),
+  lockEditableDraftWorkItem: promiseFunction(lockEditableDraftWorkItem),
+  lockEditableDraftOfPackage: promiseFunction(lockEditableDraftOfPackage),
+  readDraftState: promiseFunction(readDraftState),
+  readMaterializedDraft: promiseFunction(readMaterializedDraft),
+  readEditableDraftIds: promiseFunction(readEditableDraftIds),
+  tryLockEditableDrafts: promiseFunction(tryLockEditableDrafts),
+  readPrivateImageReferences: promiseFunction(readPrivateImageReferences),
+  deletePrivateImageReferences: promiseFunction(deletePrivateImageReferences),
+  freezeDraft: promiseFunction(freezeDraft),
 });

@@ -63,7 +63,7 @@ import {
   type RegistryPublicationSnapshotRead,
   registryPublicationFailureCodec,
 } from './persistence';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export const planIndexSnapshot = Effect.fn('registry.publication.persistence.plan-index-snapshot')(function* (
   transaction: WorkshopDatabaseTransaction,

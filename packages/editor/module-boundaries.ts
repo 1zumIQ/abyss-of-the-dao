@@ -42,6 +42,7 @@ export default {
     'editor.ui.components.keyword-chips': ['editor.ui', 'i18n.react', 'domain.dymod'],
     'editor.ui.components.sortable-list': ['editor.ui', 'i18n.react'],
     'editor.domain': [
+      'effect-kit.ports',
       'monitoring.expected-rejection',
       'content.images',
       'domain.entry-content.resource',
@@ -173,6 +174,9 @@ export default {
       'workshop-governance.identity.domain',
     ],
     'editor.authoring.server': [
+      'effect-kit.ports',
+      'effect-kit.run',
+      'monitoring.effect',
       'monitoring.expected-rejection',
       'content.workshop-identity',
       'domain.entry-content.resource',
@@ -214,6 +218,8 @@ export default {
       'workshop-observability.failure',
     ],
     'editor.drafts': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'schema.canonical-json',
       'database.workshop.contract',
       'database.workshop.schema',

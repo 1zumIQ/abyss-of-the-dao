@@ -25,7 +25,7 @@ import type {
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export type RegistryPackageAvailabilityTarget = Readonly<{
   sourceChangedAt: string;

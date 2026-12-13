@@ -9,6 +9,8 @@ import {
   type WorkshopEntryResourceMetadata,
 } from '@daoyuan/domain/entry-content/resource';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import * as Effect from 'effect/Effect';
+import { promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { parseTavernJsonImportEntry } from './tavern-json-import';
 
@@ -28,11 +30,11 @@ const utf8Encoder = new TextEncoder();
  * tagged Draft entry the resource stores. The server runs this; a client
  * preview never decides what is stored.
  */
-export async function prepareWorkshopEntryContentResource(input: Readonly<{
+export const prepareWorkshopEntryContentResource = promiseFunction(Effect.fn('editor.prepare-workshop-entry-content-resource')(function* (input: Readonly<{
   resourceKind: WorkshopEntryResourceKind;
   bytes: Uint8Array;
   scriptAuthoringEnabled: boolean;
-}>): Promise<PreparedWorkshopEntryContent> {
+}>): Effect.fn.Return<PreparedWorkshopEntryContent, unknown> {
   let text: string;
   try {
     text = utf8Decoder.decode(input.bytes);
@@ -64,4 +66,4 @@ export async function prepareWorkshopEntryContentResource(input: Readonly<{
     // The native Regex ID is an import value; a missing one gets a managed ID.
     seed: Object.freeze({ ...seedWorkshopEntryResourceMetadata(resource), localId: imported.sourceId }),
   });
-}
+}));

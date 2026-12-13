@@ -44,6 +44,9 @@ import { reviewDecisionEvidenceSubquery } from '@daoyuan/review/decision-evidenc
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { workshopAuthoringDashboardPageSchemaV1, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   assertAuthoringDraftFreezeByWorkflow,
@@ -449,272 +452,273 @@ function projectDashboardPackage(
   };
 }
 
-export async function readAuthoringDashboardPage(
+export function readAuthoringDashboardPage(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   query: WorkshopAuthoringDashboardQueryV1,
 ) {
-  if (query.ownership === 'others') requireWorkshopCapability(actor, 'edit_any_mod');
-  // MOD creation identity equals its immutable owner; DLC authorship is its creator.
-  const accessCondition = and(
-    authoringPackageAccessCondition(actor),
-    query.ownership === 'mine'
-      ? eq(workshopPackages.createdByProfileId, actor.profileId)
-      : ne(workshopPackages.createdByProfileId, actor.profileId),
-  );
-  // Scope each complete package partition before ranking historical rows.
-  const accessiblePackages = transaction.select({
-    packageRecordId: workshopPackages.packageRecordId,
-  }).from(workshopPackages).where(accessCondition);
-  const selectedWorkflow = latestAuthoringWorkflowSubquery(transaction, inArray(
-    workshopPackageVersionWorkflows.packageRecordId,
-    accessiblePackages,
-  ));
-  const latestValidation = latestAuthoringValidationSubquery(transaction, inArray(
-    workshopValidationRunLineage.packageRecordId,
-    accessiblePackages,
-  ));
-  const latestRelease = latestAuthoringReleaseSubquery(transaction, inArray(
-    workshopPackageReleases.packageRecordId,
-    accessiblePackages,
-  ));
-  const workItemRelease = authoringWorkItemReleaseSubquery(transaction);
-  const publications = releasePublicationEvidenceSubquery(transaction);
-  const latestAttempt = latestPublicationAttemptSubquery(transaction, accessiblePackages);
-  const decisions = reviewDecisionEvidenceSubquery(transaction, 'authoring_review_decisions');
+  return runPromise(Effect.gen(function* () {
+    if (query.ownership === 'others') requireWorkshopCapability(actor, 'edit_any_mod');
+    // MOD creation identity equals its immutable owner; DLC authorship is its creator.
+    const accessCondition = and(
+      authoringPackageAccessCondition(actor),
+      query.ownership === 'mine'
+        ? eq(workshopPackages.createdByProfileId, actor.profileId)
+        : ne(workshopPackages.createdByProfileId, actor.profileId),
+    );
+    // Scope each complete package partition before ranking historical rows.
+    const accessiblePackages = transaction.select({
+      packageRecordId: workshopPackages.packageRecordId,
+    }).from(workshopPackages).where(accessCondition);
+    const selectedWorkflow = latestAuthoringWorkflowSubquery(transaction, inArray(
+      workshopPackageVersionWorkflows.packageRecordId,
+      accessiblePackages,
+    ));
+    const latestValidation = latestAuthoringValidationSubquery(transaction, inArray(
+      workshopValidationRunLineage.packageRecordId,
+      accessiblePackages,
+    ));
+    const latestRelease = latestAuthoringReleaseSubquery(transaction, inArray(
+      workshopPackageReleases.packageRecordId,
+      accessiblePackages,
+    ));
+    const workItemRelease = authoringWorkItemReleaseSubquery(transaction);
+    const publications = releasePublicationEvidenceSubquery(transaction);
+    const latestAttempt = latestPublicationAttemptSubquery(transaction, accessiblePackages);
+    const decisions = reviewDecisionEvidenceSubquery(transaction, 'authoring_review_decisions');
 
-  const publication = publicationEvidenceSelection(publications, latestAttempt);
-  const fields = {
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    packageType: workshopPackages.type,
-    createdByProfileId: workshopPackages.createdByProfileId,
-    slug: workshopPackages.slug,
-    ownerProfileId: workshopPackages.ownerProfileId,
-    firstPublishedAt: workshopPackages.firstPublishedAt,
-    deletedAt: workshopPackages.deletedAt,
-    packageCreatedAt: workshopPackages.createdAt,
-    packageUpdatedAt: workshopPackages.updatedAt,
-    workItemId: selectedWorkflow.workItemId,
-    workflowStatus: selectedWorkflow.status,
-    workflowUpdatedAt: selectedWorkflow.updatedAt,
-    workflowCompletedAt: selectedWorkflow.completedAt,
-    draftId: workshopAuthoringDrafts.draftId,
-    revision: workshopAuthoringDrafts.revision,
-    contentHash: workshopAuthoringDrafts.contentHash,
-    payloadBytes: workshopAuthoringDrafts.payloadBytes,
-    baseContentHash: workshopAuthoringDrafts.baseContentHash,
-    basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
-    frozenAt: workshopAuthoringDrafts.frozenAt,
-    draftUpdatedAt: workshopAuthoringDrafts.updatedAt,
-    validationRunId: latestValidation.validationRunId,
-    validationRevision: latestValidation.revision,
-    validationStatus: latestValidation.status,
-    validationCreatedAt: latestValidation.createdAt,
-    validationStartedAt: latestValidation.startedAt,
-    validationCompletedAt: latestValidation.completedAt,
-    validationUpdatedAt: latestValidation.updatedAt,
-    submissionId: workshopSubmissionLineage.submissionId,
-    submissionDraftId: workshopSubmissionLineage.draftId,
-    submissionRevision: workshopSubmissionLineage.revision,
-    submissionContentProjection: sql<unknown>`case when ${workshopAuthoringDrafts.frozenAt} is not null
-      then jsonb_build_object(
-        'schemaVersion', ${workshopSubmissionLineage.contentEnvelope} #> '{schemaVersion}',
-        'data', jsonb_build_object(
-          'package', ${workshopSubmissionLineage.contentEnvelope} #> '{data,package}',
-          'assets', ${workshopSubmissionLineage.contentEnvelope} #> '{data,assets}'
-        )
-      ) else null end`,
-    submissionContentHash: workshopSubmissionLineage.contentHash,
-    submissionPayloadBytes: workshopSubmissionLineage.payloadBytes,
-    submissionVersion: workshopSubmissionLineage.version,
-    submittedAt: workshopSubmissionLineage.submittedAt,
-    decisionId: decisions.decisionId,
-    decisionOutcome: decisions.outcome,
-    decisionDetailsEnvelope: decisions.detailsEnvelope,
-    decisionDetailsHash: decisions.detailsHash,
-    decidedAt: decisions.decidedAt,
-    ...publication,
-    workItemReleaseId: workItemRelease.releaseId,
-    latestReleaseId: latestRelease.releaseId,
-    latestReleaseVersion: latestRelease.version,
-    latestReleasePublishedAt: latestRelease.publishedAt,
-  };
-  // This is a selection category; selected cards still validate their complete evidence.
-  const stage = sql<WorkshopAuthoringDashboardStageV1>`case
-    when ${workshopPackages.deletedAt} is not null then 'removed'
-    when ${selectedWorkflow.status} = 'draft'
-      and ${latestValidation.revision} = ${workshopAuthoringDrafts.revision}
-      and ${latestValidation.status} in ('queued', 'running') then 'validating'
-    when ${selectedWorkflow.status} in ('approved', 'published') then case
-      when ${publications.status} = 'running' then 'publishing'
-      when ${publications.status} = 'succeeded' then 'published'
-      when ${latestAttempt.status} = 'failed' then 'publish_failed'
-      else 'approved' end
-    else ${selectedWorkflow.status}::text end`;
-  const changedAt = sql<Date>`greatest(
-    ${workshopPackages.createdAt}, ${workshopPackages.updatedAt},
-    ${selectedWorkflow.updatedAt}, ${selectedWorkflow.completedAt}, ${workshopAuthoringDrafts.updatedAt},
-    ${latestValidation.createdAt}, ${latestValidation.startedAt}, ${latestValidation.completedAt}, ${latestValidation.updatedAt},
-    ${workshopSubmissionLineage.submittedAt}, ${decisions.decidedAt},
-    ${publication.publicationActivityUpdatedAt}, ${latestRelease.publishedAt}, ${workshopPackages.deletedAt}
-  )`;
-  const select = (includeName = false) => transaction.select({
-    ...fields,
-    dashboardStage: stage.as('dashboard_stage'),
-    dashboardName: (includeName
-      ? sql<string>`${currentAuthoringDraftFixedValueSql('basic')} ->> 'displayName'`
-      : sql<string>`''`).as('dashboard_name'),
-    dashboardChangedAt: changedAt.as('dashboard_changed_at'),
-  })
-    .from(workshopPackages).$dynamic().leftJoin(
-      selectedWorkflow,
-      and(
-        eq(selectedWorkflow.packageRecordId, workshopPackages.packageRecordId),
-        eq(selectedWorkflow.selectionRank, 1),
-      ),
-    ).leftJoin(
-      workshopAuthoringDrafts,
-      eq(workshopAuthoringDrafts.workItemId, selectedWorkflow.workItemId),
-    ).leftJoin(
-      latestValidation,
-      and(
-        eq(latestValidation.draftId, workshopAuthoringDrafts.draftId),
-        eq(latestValidation.selectionRank, 1),
-      ),
-    ).leftJoin(
-      workshopSubmissionLineage,
-      eq(workshopSubmissionLineage.workItemId, selectedWorkflow.workItemId),
-    ).leftJoin(
-      decisions,
-      eq(decisions.submissionId, workshopSubmissionLineage.submissionId),
-    ).leftJoin(
-      publications,
-      eq(publications.submissionId, workshopSubmissionLineage.submissionId),
-    ).leftJoin(
-      latestAttempt,
-      and(
-        eq(
-          latestAttempt.releasePublicationId,
-          publications.releasePublicationId,
+    const publication = publicationEvidenceSelection(publications, latestAttempt);
+    const fields = {
+      packageRecordId: workshopPackages.packageRecordId,
+      packageId: workshopPackages.packageId,
+      packageType: workshopPackages.type,
+      createdByProfileId: workshopPackages.createdByProfileId,
+      slug: workshopPackages.slug,
+      ownerProfileId: workshopPackages.ownerProfileId,
+      firstPublishedAt: workshopPackages.firstPublishedAt,
+      deletedAt: workshopPackages.deletedAt,
+      packageCreatedAt: workshopPackages.createdAt,
+      packageUpdatedAt: workshopPackages.updatedAt,
+      workItemId: selectedWorkflow.workItemId,
+      workflowStatus: selectedWorkflow.status,
+      workflowUpdatedAt: selectedWorkflow.updatedAt,
+      workflowCompletedAt: selectedWorkflow.completedAt,
+      draftId: workshopAuthoringDrafts.draftId,
+      revision: workshopAuthoringDrafts.revision,
+      contentHash: workshopAuthoringDrafts.contentHash,
+      payloadBytes: workshopAuthoringDrafts.payloadBytes,
+      baseContentHash: workshopAuthoringDrafts.baseContentHash,
+      basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
+      frozenAt: workshopAuthoringDrafts.frozenAt,
+      draftUpdatedAt: workshopAuthoringDrafts.updatedAt,
+      validationRunId: latestValidation.validationRunId,
+      validationRevision: latestValidation.revision,
+      validationStatus: latestValidation.status,
+      validationCreatedAt: latestValidation.createdAt,
+      validationStartedAt: latestValidation.startedAt,
+      validationCompletedAt: latestValidation.completedAt,
+      validationUpdatedAt: latestValidation.updatedAt,
+      submissionId: workshopSubmissionLineage.submissionId,
+      submissionDraftId: workshopSubmissionLineage.draftId,
+      submissionRevision: workshopSubmissionLineage.revision,
+      submissionContentProjection: sql<unknown>`case when ${workshopAuthoringDrafts.frozenAt} is not null
+        then jsonb_build_object(
+          'schemaVersion', ${workshopSubmissionLineage.contentEnvelope} #> '{schemaVersion}',
+          'data', jsonb_build_object(
+            'package', ${workshopSubmissionLineage.contentEnvelope} #> '{data,package}',
+            'assets', ${workshopSubmissionLineage.contentEnvelope} #> '{data,assets}'
+          )
+        ) else null end`,
+      submissionContentHash: workshopSubmissionLineage.contentHash,
+      submissionPayloadBytes: workshopSubmissionLineage.payloadBytes,
+      submissionVersion: workshopSubmissionLineage.version,
+      submittedAt: workshopSubmissionLineage.submittedAt,
+      decisionId: decisions.decisionId,
+      decisionOutcome: decisions.outcome,
+      decisionDetailsEnvelope: decisions.detailsEnvelope,
+      decisionDetailsHash: decisions.detailsHash,
+      decidedAt: decisions.decidedAt,
+      ...publication,
+      workItemReleaseId: workItemRelease.releaseId,
+      latestReleaseId: latestRelease.releaseId,
+      latestReleaseVersion: latestRelease.version,
+      latestReleasePublishedAt: latestRelease.publishedAt,
+    };
+    // This is a selection category; selected cards still validate their complete evidence.
+    const stage = sql<WorkshopAuthoringDashboardStageV1>`case
+      when ${workshopPackages.deletedAt} is not null then 'removed'
+      when ${selectedWorkflow.status} = 'draft'
+        and ${latestValidation.revision} = ${workshopAuthoringDrafts.revision}
+        and ${latestValidation.status} in ('queued', 'running') then 'validating'
+      when ${selectedWorkflow.status} in ('approved', 'published') then case
+        when ${publications.status} = 'running' then 'publishing'
+        when ${publications.status} = 'succeeded' then 'published'
+        when ${latestAttempt.status} = 'failed' then 'publish_failed'
+        else 'approved' end
+      else ${selectedWorkflow.status}::text end`;
+    const changedAt = sql<Date>`greatest(
+      ${workshopPackages.createdAt}, ${workshopPackages.updatedAt},
+      ${selectedWorkflow.updatedAt}, ${selectedWorkflow.completedAt}, ${workshopAuthoringDrafts.updatedAt},
+      ${latestValidation.createdAt}, ${latestValidation.startedAt}, ${latestValidation.completedAt}, ${latestValidation.updatedAt},
+      ${workshopSubmissionLineage.submittedAt}, ${decisions.decidedAt},
+      ${publication.publicationActivityUpdatedAt}, ${latestRelease.publishedAt}, ${workshopPackages.deletedAt}
+    )`;
+    const select = (includeName = false) => transaction.select({
+      ...fields,
+      dashboardStage: stage.as('dashboard_stage'),
+      dashboardName: (includeName
+        ? sql<string>`${currentAuthoringDraftFixedValueSql('basic')} ->> 'displayName'`
+        : sql<string>`''`).as('dashboard_name'),
+      dashboardChangedAt: changedAt.as('dashboard_changed_at'),
+    })
+      .from(workshopPackages).$dynamic().leftJoin(
+        selectedWorkflow,
+        and(
+          eq(selectedWorkflow.packageRecordId, workshopPackages.packageRecordId),
+          eq(selectedWorkflow.selectionRank, 1),
         ),
-        eq(latestAttempt.selectionRank, 1),
-      ),
-    ).leftJoin(
-      workItemRelease,
-      and(
-        eq(workItemRelease.packageRecordId, workshopPackages.packageRecordId),
-        eq(workItemRelease.workItemId, selectedWorkflow.workItemId),
-      ),
-    ).leftJoin(
-      latestRelease,
-      and(
-        eq(latestRelease.packageRecordId, workshopPackages.packageRecordId),
-        eq(latestRelease.semverRank, 1),
-      ),
-    ).where(accessCondition).$dynamic();
-  const candidates = select(true).as('dashboard_candidates');
-  const filters: SQL[] = [];
-  filters.push(query.stage === 'removed' ? eq(candidates.dashboardStage, 'removed') : ne(candidates.dashboardStage, 'removed'));
-  if (query.stage !== 'all') filters.push(eq(candidates.dashboardStage, query.stage));
-  if (query.type !== 'all') filters.push(eq(candidates.packageType, query.type));
-  if (query.query) {
-    const search = `%${query.query.replace(/[\\%_]/g, '\\$&')}%`;
-    filters.push(sql`(${candidates.dashboardName} ilike ${search}
-      or ${candidates.packageId} ilike ${search})`);
-  }
-  switch (query.stat) {
-    case 'owned': filters.push(eq(candidates.packageType, 'mod')); break;
-    case 'dlc': filters.push(eq(candidates.packageType, 'dlc')); break;
-    case 'drafts': filters.push(inArray(candidates.dashboardStage, ['draft', 'validating'])); break;
-    case 'review': filters.push(eq(candidates.dashboardStage, 'awaiting_review')); break;
-    case 'published': filters.push(sql`${candidates.firstPublishedAt} is not null`); break;
-  }
-  const filter = and(...filters) ?? sql`true`;
-  const page = transaction.select({
-    packageRecordId: candidates.packageRecordId,
-    displayName: candidates.dashboardName,
-    changedAt: candidates.dashboardChangedAt,
-  }).from(candidates).where(filter).orderBy(
-    query.sort === 'name' ? asc(sql`lower(${candidates.dashboardName})`) : desc(candidates.dashboardChangedAt),
-    asc(candidates.packageId),
-  ).limit(query.limit).offset(query.offset).as('dashboard_selected_page');
-  const rowsQuery = select().innerJoin(page, eq(page.packageRecordId, workshopPackages.packageRecordId)).orderBy(
-    query.sort === 'name' ? asc(sql`lower(${page.displayName})`) : desc(page.changedAt),
-    asc(workshopPackages.packageId),
-  );
-  const summaryQuery = transaction.select({
-    totalCount: sql<number>`(count(*) filter (where ${filter}))::integer`,
-    modCount: sql<number>`(count(*) filter (where ${candidates.packageType} = 'mod'))::integer`,
-    ownedModCount: sql<number>`(count(*) filter (where ${candidates.packageType} = 'mod' and ${candidates.createdByProfileId} = ${actor.profileId}))::integer`,
-    manageableDlcCount: sql<number>`(count(*) filter (where ${candidates.packageType} = 'dlc'))::integer`,
-    mutableDraftCount: sql<number>`(count(*) filter (where ${candidates.dashboardStage} in ('draft', 'validating')))::integer`,
-    pendingReviewCount: sql<number>`(count(*) filter (where ${candidates.dashboardStage} = 'awaiting_review'))::integer`,
-    publishedPackageCount: sql<number>`(count(*) filter (where ${candidates.firstPublishedAt} is not null))::integer`,
-  }).from(candidates);
-  const [[usage], rows, summaries] = await Promise.all([
-    transaction.select({
-      unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
-      unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
-      privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
-    }).from(workshopProfileUsage).where(eq(
-      workshopProfileUsage.profileId,
-      actor.profileId,
-    )).limit(1),
-    rowsQuery,
-    summaryQuery,
-  ]);
+      ).leftJoin(
+        workshopAuthoringDrafts,
+        eq(workshopAuthoringDrafts.workItemId, selectedWorkflow.workItemId),
+      ).leftJoin(
+        latestValidation,
+        and(
+          eq(latestValidation.draftId, workshopAuthoringDrafts.draftId),
+          eq(latestValidation.selectionRank, 1),
+        ),
+      ).leftJoin(
+        workshopSubmissionLineage,
+        eq(workshopSubmissionLineage.workItemId, selectedWorkflow.workItemId),
+      ).leftJoin(
+        decisions,
+        eq(decisions.submissionId, workshopSubmissionLineage.submissionId),
+      ).leftJoin(
+        publications,
+        eq(publications.submissionId, workshopSubmissionLineage.submissionId),
+      ).leftJoin(
+        latestAttempt,
+        and(
+          eq(
+            latestAttempt.releasePublicationId,
+            publications.releasePublicationId,
+          ),
+          eq(latestAttempt.selectionRank, 1),
+        ),
+      ).leftJoin(
+        workItemRelease,
+        and(
+          eq(workItemRelease.packageRecordId, workshopPackages.packageRecordId),
+          eq(workItemRelease.workItemId, selectedWorkflow.workItemId),
+        ),
+      ).leftJoin(
+        latestRelease,
+        and(
+          eq(latestRelease.packageRecordId, workshopPackages.packageRecordId),
+          eq(latestRelease.semverRank, 1),
+        ),
+      ).where(accessCondition).$dynamic();
+    const candidates = select(true).as('dashboard_candidates');
+    const filters: SQL[] = [];
+    filters.push(query.stage === 'removed' ? eq(candidates.dashboardStage, 'removed') : ne(candidates.dashboardStage, 'removed'));
+    if (query.stage !== 'all') filters.push(eq(candidates.dashboardStage, query.stage));
+    if (query.type !== 'all') filters.push(eq(candidates.packageType, query.type));
+    if (query.query) {
+      const search = `%${query.query.replace(/[\\%_]/g, '\\$&')}%`;
+      filters.push(sql`(${candidates.dashboardName} ilike ${search}
+        or ${candidates.packageId} ilike ${search})`);
+    }
+    switch (query.stat) {
+      case 'owned': filters.push(eq(candidates.packageType, 'mod')); break;
+      case 'dlc': filters.push(eq(candidates.packageType, 'dlc')); break;
+      case 'drafts': filters.push(inArray(candidates.dashboardStage, ['draft', 'validating'])); break;
+      case 'review': filters.push(eq(candidates.dashboardStage, 'awaiting_review')); break;
+      case 'published': filters.push(sql`${candidates.firstPublishedAt} is not null`); break;
+    }
+    const filter = and(...filters) ?? sql`true`;
+    const page = transaction.select({
+      packageRecordId: candidates.packageRecordId,
+      displayName: candidates.dashboardName,
+      changedAt: candidates.dashboardChangedAt,
+    }).from(candidates).where(filter).orderBy(
+      query.sort === 'name' ? asc(sql`lower(${candidates.dashboardName})`) : desc(candidates.dashboardChangedAt),
+      asc(candidates.packageId),
+    ).limit(query.limit).offset(query.offset).as('dashboard_selected_page');
+    const rowsQuery = select().innerJoin(page, eq(page.packageRecordId, workshopPackages.packageRecordId)).orderBy(
+      query.sort === 'name' ? asc(sql`lower(${page.displayName})`) : desc(page.changedAt),
+      asc(workshopPackages.packageId),
+    );
+    const summaryQuery = transaction.select({
+      totalCount: sql<number>`(count(*) filter (where ${filter}))::integer`,
+      modCount: sql<number>`(count(*) filter (where ${candidates.packageType} = 'mod'))::integer`,
+      ownedModCount: sql<number>`(count(*) filter (where ${candidates.packageType} = 'mod' and ${candidates.createdByProfileId} = ${actor.profileId}))::integer`,
+      manageableDlcCount: sql<number>`(count(*) filter (where ${candidates.packageType} = 'dlc'))::integer`,
+      mutableDraftCount: sql<number>`(count(*) filter (where ${candidates.dashboardStage} in ('draft', 'validating')))::integer`,
+      pendingReviewCount: sql<number>`(count(*) filter (where ${candidates.dashboardStage} = 'awaiting_review'))::integer`,
+      publishedPackageCount: sql<number>`(count(*) filter (where ${candidates.firstPublishedAt} is not null))::integer`,
+    }).from(candidates);
+    const [[usage], rows, summaries] = yield* Effect.all([awaitPort(transaction.select({
+        unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
+        unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
+        privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
+      }).from(workshopProfileUsage).where(eq(
+        workshopProfileUsage.profileId,
+        actor.profileId,
+      )).limit(1)), awaitPort(rowsQuery), awaitPort(summaryQuery)], { concurrency: 'unbounded' });
 
-  if (!usage) {
-    return authoringReadIntegrityFailure('Workshop profile usage ledger is missing');
-  }
-  const typedRows = rows as readonly DashboardRow[];
-  const draftIds = (selectAssets: boolean) => typedRows.flatMap((row) => (
-    row.draftId && dashboardUsesDraftAssets(row) === selectAssets ? [row.draftId] : []
-  ));
-  // Frozen cards never read their Draft assets, so an undecodable unused
-  // section cannot fail the page.
-  const [withAssets, basicOnly] = await Promise.all([
-    readAuthoringDraftProjections(transaction, draftIds(true), { fixed: ['basic', 'assets'] }),
-    readAuthoringDraftProjections(transaction, draftIds(false), { fixed: ['basic'] }),
-  ]).catch(() => authoringReadIntegrityFailure(
-    'Workshop package card content projection is invalid',
-  ));
-  const projected = new Map([...withAssets, ...basicOnly]);
-  const packages = typedRows.map((row) => projectDashboardPackage(
-    row,
-    actor,
-    row.draftId ? projected.get(row.draftId) : undefined,
-  ));
-  const privateBlobUsedBytes = usage.unpublishedPrivateBlobBytes
-    + usage.privateBlobReservedBytes;
-  const summary = summaries[0];
-  // The one parse of this read model; each transport bounds the bytes it emits.
-  return workshopAuthoringDashboardPageSchemaV1.parse({
-    permissions: {
-      canCreateMod: hasWorkshopCapability(actor, 'create_mod'),
-      canCreateDlc: hasWorkshopCapability(actor, 'manage_dlc'),
-    },
-    usage: {
-      unpublishedContentBytes: usage.unpublishedContentBytes,
-      unpublishedContentQuotaBytes: WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
-      unpublishedPrivateBlobBytes: usage.unpublishedPrivateBlobBytes,
-      privateBlobReservedBytes: usage.privateBlobReservedBytes,
-      privateBlobUsedBytes,
-      privateBlobQuotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
-    },
-    counts: {
-      modCount: summary!.modCount,
-      ownedModCount: summary!.ownedModCount,
-      manageableDlcCount: summary!.manageableDlcCount,
-      mutableDraftCount: summary!.mutableDraftCount,
-      pendingReviewCount: summary!.pendingReviewCount,
-      publishedPackageCount: summary!.publishedPackageCount,
-    },
-    packages,
-    query,
-    pagination: {
-      totalCount: summary!.totalCount,
-    },
-  });
+    if (!usage) {
+      return authoringReadIntegrityFailure('Workshop profile usage ledger is missing');
+    }
+    const typedRows = rows as readonly DashboardRow[];
+    const draftIds = (selectAssets: boolean) => typedRows.flatMap((row) => (
+      row.draftId && dashboardUsesDraftAssets(row) === selectAssets ? [row.draftId] : []
+    ));
+    // Frozen cards never read their Draft assets, so an undecodable unused
+    // section cannot fail the page.
+    const [withAssets, basicOnly] = yield* Effect.all([
+      readAuthoringDraftProjections(transaction, draftIds(true), { fixed: ['basic', 'assets'] }),
+      readAuthoringDraftProjections(transaction, draftIds(false), { fixed: ['basic'] }),
+    ], { concurrency: 'unbounded' }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch(() => Effect.sync(() => authoringReadIntegrityFailure(
+        'Workshop package card content projection is invalid',
+      ))),
+    );
+    const projected = new Map([...withAssets, ...basicOnly]);
+    const packages = typedRows.map((row) => projectDashboardPackage(
+      row,
+      actor,
+      row.draftId ? projected.get(row.draftId) : undefined,
+    ));
+    const privateBlobUsedBytes = usage.unpublishedPrivateBlobBytes
+      + usage.privateBlobReservedBytes;
+    const summary = summaries[0];
+    // The one parse of this read model; each transport bounds the bytes it emits.
+    return workshopAuthoringDashboardPageSchemaV1.parse({
+      permissions: {
+        canCreateMod: hasWorkshopCapability(actor, 'create_mod'),
+        canCreateDlc: hasWorkshopCapability(actor, 'manage_dlc'),
+      },
+      usage: {
+        unpublishedContentBytes: usage.unpublishedContentBytes,
+        unpublishedContentQuotaBytes: WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+        unpublishedPrivateBlobBytes: usage.unpublishedPrivateBlobBytes,
+        privateBlobReservedBytes: usage.privateBlobReservedBytes,
+        privateBlobUsedBytes,
+        privateBlobQuotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
+      },
+      counts: {
+        modCount: summary!.modCount,
+        ownedModCount: summary!.ownedModCount,
+        manageableDlcCount: summary!.manageableDlcCount,
+        mutableDraftCount: summary!.mutableDraftCount,
+        pendingReviewCount: summary!.pendingReviewCount,
+        publishedPackageCount: summary!.publishedPackageCount,
+      },
+      packages,
+      query,
+      pagination: {
+        totalCount: summary!.totalCount,
+      },
+    });
+  }));
 }

@@ -31,14 +31,21 @@ const mocks = vi.hoisted(() => ({
   schedulePrivateImageGcHandoffs: vi.fn(),
 }));
 
-vi.mock('./current-draft-source', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./current-draft-source')>(),
-  readCurrentDraftSource: mocks.readCurrentDraftSource,
-}));
-vi.mock('./drizzle-persistence', () => ({
-  persistDraftAssetMutation: mocks.persistDraftAssetMutation,
-  schedulePrivateImageGcHandoffs: mocks.schedulePrivateImageGcHandoffs,
-}));
+// The mocked operations are Effects; each mock's Promise becomes one step.
+vi.mock('./current-draft-source', async (importOriginal) => {
+  const { awaitPort } = await import('@daoyuan/effect-kit/ports');
+  return {
+    ...await importOriginal<typeof import('./current-draft-source')>(),
+    readCurrentDraftSource: (...args: unknown[]) => awaitPort(mocks.readCurrentDraftSource(...args)),
+  };
+});
+vi.mock('./drizzle-persistence', async () => {
+  const { awaitPort } = await import('@daoyuan/effect-kit/ports');
+  return {
+    persistDraftAssetMutation: (...args: unknown[]) => awaitPort(mocks.persistDraftAssetMutation(...args)),
+    schedulePrivateImageGcHandoffs: (...args: unknown[]) => awaitPort(mocks.schedulePrivateImageGcHandoffs(...args)),
+  };
+});
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789abc',

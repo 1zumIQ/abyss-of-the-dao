@@ -27,7 +27,7 @@ import type {
   RegistryConsumerCacheRequestRead,
   RegistryPublicationEnvironment,
 } from './persistence';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 const requestIdsInputSchema = z.array(requestIdSchema)
   .min(1)

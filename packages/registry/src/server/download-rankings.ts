@@ -26,7 +26,7 @@ import type {
   AuthenticatedRegistryCurrent,
   MaterializedRegistrySnapshot,
 } from './materialized/registry-reader';
-import { portStep } from './effect-ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS = 15_000 as const;
 const DOWNLOAD_RANKING_CACHE_HEADROOM_MS = 4_000 as const;

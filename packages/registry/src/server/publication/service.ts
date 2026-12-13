@@ -24,7 +24,7 @@ import {
 } from './service-failure';
 import { createRegistrySnapshotWriter } from './snapshot-writer';
 import { createVerifiedRegistryReader } from './verified-current';
-import { awaitPort, promiseFunction } from '../effect-ports';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 type WorkshopRegistryPublicationService =
   & WorkshopRegistryQueueWriter

@@ -18,34 +18,38 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { v7 as uuidV7 } from 'uuid';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { persistWorkshopPackageDraft } from './drizzle-package-create';
 import { workshopCreationCommandHash } from './creation-command';
 import { unwrapWorkshopAuthoringPersistenceResult } from './persistence';
 
-export async function createWorkshopPackageDraft(
+export function createWorkshopPackageDraft(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   type: WorkshopPackageType,
   command: CreatePackageDraftCommandV1,
   generateId: () => string = uuidV7,
 ): Promise<CreatedPackageDraft> {
-  requireWorkshopCapability(actor, type === 'dlc' ? 'manage_dlc' : 'create_mod');
-  const draft = createBlankAuthoringDraft(command.data.displayName);
-  return unwrapWorkshopAuthoringPersistenceResult(await persistWorkshopPackageDraft(transaction, {
-    actor,
-    type,
-    slug: command.data.slug,
-    clientRequestId: command.data.clientRequestId,
-    creationCommandHash: workshopCreationCommandHash({
-      kind: 'initial_package',
-      packageType: type,
-      displayName: command.data.displayName,
+  return runPromise(Effect.gen(function* () {
+    requireWorkshopCapability(actor, type === 'dlc' ? 'manage_dlc' : 'create_mod');
+    const draft = createBlankAuthoringDraft(command.data.displayName);
+    return unwrapWorkshopAuthoringPersistenceResult((yield* persistWorkshopPackageDraft(transaction, {
+      actor,
+      type,
       slug: command.data.slug,
-    }),
-    packageRecordId: workshopPackageRecordIdSchema.parse(generateId()),
-    workItemId: workshopWorkItemIdSchema.parse(generateId()),
-    draftId: workshopDraftIdSchema.parse(generateId()),
-    encodedDraft: encodeAuthoringDraftForStorage(draft),
+      clientRequestId: command.data.clientRequestId,
+      creationCommandHash: workshopCreationCommandHash({
+        kind: 'initial_package',
+        packageType: type,
+        displayName: command.data.displayName,
+        slug: command.data.slug,
+      }),
+      packageRecordId: workshopPackageRecordIdSchema.parse(generateId()),
+      workItemId: workshopWorkItemIdSchema.parse(generateId()),
+      draftId: workshopDraftIdSchema.parse(generateId()),
+      encodedDraft: encodeAuthoringDraftForStorage(draft),
+    })));
   }));
 }

@@ -64,7 +64,12 @@ import {
   inArray,
   isNull,
 } from 'drizzle-orm';
-import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import type {
   AuthoringDraftIdentityDelta,
@@ -153,6 +158,25 @@ type DraftProposalFactory<Result> = (
   context: DraftProposalContext,
 ) => Awaitable<PersistenceFailure | DraftUpdateProposal<Result>>;
 
+/** A `DraftUpdateProposal` whose `afterWrite` is an Effect, run on the writer's fiber. */
+type DraftEffectProposal<Result> = Omit<DraftUpdateProposal<Result>, 'afterWrite'> & Readonly<{
+  afterWrite?: (context: DraftAfterWriteContext) => Effect.Effect<void, unknown>;
+}>;
+
+/** A `DraftProposalFactory` that is an Effect. */
+type DraftProposalEffect<Result> = (
+  context: DraftProposalContext,
+) => Effect.Effect<PersistenceFailure | DraftEffectProposal<Result>, unknown>;
+
+/** A Promise proposal as an Effect one: its `afterWrite` becomes a port step. */
+function effectProposal<Result>(
+  proposal: PersistenceFailure | DraftUpdateProposal<Result>,
+): PersistenceFailure | DraftEffectProposal<Result> {
+  if (isPersistenceFailure(proposal)) return proposal;
+  const { afterWrite, ...rest } = proposal;
+  return afterWrite === undefined ? rest : { ...rest, afterWrite: (context) => portStep(() => afterWrite(context)) };
+}
+
 const failure = (
   code: PersistenceFailure['code'],
   cause?: unknown,
@@ -181,8 +205,8 @@ function identityDeltaMismatch(
   });
 }
 
-function isPersistenceFailure<Result>(
-  value: PersistenceFailure | DraftUpdateProposal<Result>,
+function isPersistenceFailure<Proposal extends object>(
+  value: PersistenceFailure | Proposal,
 ): value is PersistenceFailure {
   return 'ok' in value && value.ok === false;
 }
@@ -291,12 +315,12 @@ type VerifiedEditableDraft = Readonly<{
   currentContentHash: string;
 }>;
 
-async function readEditableDraft(
+const readEditableDraft = Effect.fn('editor.read-editable-draft')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: EditableDraftLockRequest,
   profile?: DraftUpdateProfileRecorder,
-): Promise<PersistenceResult<VerifiedEditableDraft>> {
-  const [lookup] = await transaction
+): Effect.fn.Return<PersistenceResult<VerifiedEditableDraft>, unknown> {
+  const [lookup] = yield* awaitPort(transaction
     .select({
       workItemId: workshopAuthoringDrafts.workItemId,
       packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
@@ -325,7 +349,7 @@ async function readEditableDraft(
       eq(workshopAuthoringDrafts.draftId, record.draftId),
       isNull(workshopPackages.deletedAt),
     ))
-    .limit(1);
+    .limit(1));
   if (
     !lookup
     || !hasWorkshopPackageMutationCapability(
@@ -350,18 +374,18 @@ async function readEditableDraft(
 
   // Read and verify the content before taking package and shared account locks.
   // The locked identity below must still match before this value can be written.
-  let decodedDraft: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>;
   const materializeStartedAt = profile ? performance.now() : 0;
-  try {
-    decodedDraft = await runFailurePhase('draft_materialize', () => (
-      readMaterializedAuthoringDraft(transaction, lookup)
-    ));
-  } catch (cause) {
+  const materialized = yield* portStep(() => readMaterializedAuthoringDraft(transaction, lookup)).pipe(
+    withFailurePhase('draft_materialize'),
+    Effect.result,
+  );
+  if (Result.isFailure(materialized)) {
+    const cause = materialized.failure;
     // A concurrent writer may advance the parent between the two reads. Its
     // newer slices are a revision conflict, rather than corrupt Draft content.
-    const [current] = await transaction.select({
+    const [current] = yield* awaitPort(transaction.select({
       revision: workshopAuthoringDrafts.revision,
-    }).from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, record.draftId));
+    }).from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, record.draftId)));
     if (!current) return failure('DRAFT_NOT_FOUND');
     if (current.revision !== lookup.revision) {
       return failure('DRAFT_REVISION_CONFLICT', cause, check(
@@ -373,19 +397,20 @@ async function readEditableDraft(
     return failure('DRAFT_DATA_INVALID', cause);
   }
   profile?.('materialize', performance.now() - materializeStartedAt);
+  const decodedDraft = materialized.success;
   return {
     ok: true,
     value: { row: lookup, draft: decodedDraft.data, currentContentHash: decodedDraft.currentContentHash },
   };
-}
+});
 
-async function lockEditableDraft(
+const lockEditableDraft = Effect.fn('editor.lock-editable-draft')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: EditableDraftLockRequest,
   source: VerifiedEditableDraft,
-): Promise<PersistenceResult<LockedEditableDraft>> {
+): Effect.fn.Return<PersistenceResult<LockedEditableDraft>, unknown> {
   const lookup = source.row;
-  const [lockedPackage] = await transaction
+  const [lockedPackage] = yield* awaitPort(transaction
     .select({
       packageRecordId: workshopPackages.packageRecordId,
       packageType: workshopPackages.type,
@@ -397,7 +422,7 @@ async function lockEditableDraft(
       eq(workshopPackages.packageRecordId, lookup.packageRecordId),
       isNull(workshopPackages.deletedAt),
     ))
-    .for('update');
+    .for('update'));
   if (
     !lockedPackage
     || !hasWorkshopPackageMutationCapability(
@@ -416,7 +441,7 @@ async function lockEditableDraft(
   ])].sort();
   let usage: { unpublishedContentBytes: number } | undefined;
   if (requiredUsageProfileIds.length > 0) {
-    const usageRows = await transaction
+    const usageRows = yield* awaitPort(transaction
       .select({
         profileId: workshopProfileUsage.profileId,
         unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
@@ -424,7 +449,7 @@ async function lockEditableDraft(
       .from(workshopProfileUsage)
       .where(inArray(workshopProfileUsage.profileId, requiredUsageProfileIds))
       .orderBy(asc(workshopProfileUsage.profileId))
-      .for('update');
+      .for('update'));
     if (
       usageRows.length !== requiredUsageProfileIds.length
       || usageRows.some((row, index) => row.profileId !== requiredUsageProfileIds[index])
@@ -438,7 +463,7 @@ async function lockEditableDraft(
     }
   }
 
-  const [workItem] = await transaction
+  const [workItem] = yield* awaitPort(transaction
     .select({
       workItemId: workshopPackageVersionWorkflows.workItemId,
       status: workshopPackageVersionWorkflows.status,
@@ -448,10 +473,10 @@ async function lockEditableDraft(
       eq(workshopPackageVersionWorkflows.workItemId, lookup.workItemId),
       eq(workshopPackageVersionWorkflows.packageRecordId, lockedPackage.packageRecordId),
     ))
-    .for('update');
+    .for('update'));
   if (!workItem) return failure('DRAFT_NOT_FOUND');
 
-  const [allocation] = await transaction
+  const [allocation] = yield* awaitPort(transaction
     .select({
       workItemId: workshopUnpublishedQuotaAllocations.workItemId,
       contentOwnerProfileId: workshopUnpublishedQuotaAllocations.contentOwnerProfileId,
@@ -462,7 +487,7 @@ async function lockEditableDraft(
       workshopUnpublishedQuotaAllocations.packageRecordId,
       lockedPackage.packageRecordId,
     ))
-    .for('update');
+    .for('update'));
   if (!allocation) {
     return failure('DRAFT_DATA_INVALID', undefined, check(
       'quota_allocation_missing', { allocations: 1 }, { allocations: 0 },
@@ -495,7 +520,7 @@ async function lockEditableDraft(
     ));
   }
 
-  const [draft] = await transaction
+  const [draft] = yield* awaitPort(transaction
     .select({
       draftId: workshopAuthoringDrafts.draftId,
       revision: workshopAuthoringDrafts.revision,
@@ -511,7 +536,7 @@ async function lockEditableDraft(
       eq(workshopAuthoringDrafts.draftId, record.draftId),
       eq(workshopAuthoringDrafts.workItemId, workItem.workItemId),
     ))
-    .for('update');
+    .for('update'));
   if (!draft) return failure('DRAFT_NOT_FOUND');
   if (workItem.status !== 'draft' || draft.frozenAt !== null) {
     return failure('DRAFT_NOT_EDITABLE');
@@ -568,10 +593,10 @@ async function lockEditableDraft(
       usage,
     },
   };
-}
+});
 
 type PreparedDraftUpdate<Result> = Readonly<{
-  proposal: DraftUpdateProposal<Result>;
+  proposal: DraftEffectProposal<Result>;
   proposedDraft: AuthoringDraftData;
   write: Readonly<{
     encodedDraft: EncodedAuthoringDraft;
@@ -582,7 +607,7 @@ type PreparedDraftUpdate<Result> = Readonly<{
 
 function prepareDraftUpdate<Result>(
   current: VerifiedEditableDraft,
-  proposal: DraftUpdateProposal<Result>,
+  proposal: DraftEffectProposal<Result>,
   proposalStartedAt: number,
   profile?: DraftUpdateProfileRecorder,
 ): PreparedDraftUpdate<Result> {
@@ -606,17 +631,15 @@ function prepareDraftUpdate<Result>(
   return { proposal, proposedDraft, write, identityDelta };
 }
 
-async function updateEditableDraft<Result>(
+const updateEditableDraft = Effect.fn('editor.update-editable-draft')(function* <Result>(
   transaction: WorkshopDatabaseTransaction,
   record: EditableDraftLockRequest,
-  source: Readonly<{ createProposal: DraftProposalFactory<Result> }>
+  source: Readonly<{ propose: DraftProposalEffect<Result> }>
     | Readonly<{ reduce: MutateAuthoringDraftRecord<Result>['reduce'] }>,
   profile?: DraftUpdateProfileRecorder,
-): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
+): Effect.fn.Return<PersistenceResult<MutatedAuthoringDraft<Result>>, unknown> {
   // Each stage records the deepest failed phase; returned rejections carry a check instead.
-  const current = await runFailurePhase('draft_read', () => (
-    readEditableDraft(transaction, record, profile)
-  ));
+  const current = yield* readEditableDraft(transaction, record, profile).pipe(withFailurePhase('draft_read'));
   if (!current.ok) return current;
   const proposalStartedAt = profile ? performance.now() : 0;
   const pending = 'reduce' in source
@@ -628,9 +651,7 @@ async function updateEditableDraft<Result>(
       )) }
     : source;
   const lockStartedAt = profile ? performance.now() : 0;
-  const locked = await runFailurePhase('draft_lock', () => (
-    lockEditableDraft(transaction, record, current.value)
-  ));
+  const locked = yield* lockEditableDraft(transaction, record, current.value).pipe(withFailurePhase('draft_lock'));
   if (!locked.ok) return locked;
 
   const currentDraft = locked.value.draft;
@@ -639,9 +660,9 @@ async function updateEditableDraft<Result>(
     prepared = pending.prepared;
   } else {
     const proposalStartedAt = profile ? performance.now() : 0;
-    const proposal = await runFailurePhase('draft_proposal', () => (
-      pending.createProposal({ transaction, lockedDraft: locked.value })
-    ));
+    const proposal = yield* Effect.suspend(() => (
+      pending.propose({ transaction, lockedDraft: locked.value })
+    )).pipe(withFailurePhase('draft_proposal'));
     if (isPersistenceFailure(proposal)) return proposal;
     prepared = runFailurePhaseSync('draft_prepare', () => (
       prepareDraftUpdate(current.value, proposal, proposalStartedAt, profile)
@@ -692,7 +713,7 @@ async function updateEditableDraft<Result>(
     Date.now(),
     locked.value.updatedAt.getTime() + 1,
   ));
-  const [updated] = await runFailurePhase('draft_write', () => (
+  const [updated] = yield* portStep(() => (
     transaction.update(workshopAuthoringDrafts).set({
       revision: nextRevision,
       contentHash: encodedDraft.contentHash,
@@ -704,7 +725,7 @@ async function updateEditableDraft<Result>(
       eq(workshopAuthoringDrafts.revision, record.expectedRevision),
       isNull(workshopAuthoringDrafts.frozenAt),
     )).returning({ revision: workshopAuthoringDrafts.revision })
-  ));
+  )).pipe(withFailurePhase('draft_write'));
   if (!updated) {
     // The conditional write matched no row; the current revision was not read.
     return failure('DRAFT_REVISION_CONFLICT', undefined, check(
@@ -712,65 +733,65 @@ async function updateEditableDraft<Result>(
     ));
   }
 
-  await runFailurePhase('draft_slice_write', () => persistAuthoringDraftSlices(transaction, {
+  yield* persistAuthoringDraftSlices(transaction, {
     draftId: record.draftId,
     draftRevision: nextRevision,
     writes: sliceWrites,
     updatedAt,
-  }));
+  }).pipe(withFailurePhase('draft_slice_write'));
 
-  await runFailurePhase('draft_identity_write', async () => {
+  yield* Effect.gen(function* () {
     if (proposal.restoringPublishedSnapshot) {
       const entryIds = identityDelta.createdEntryIds.map((id) => id.slice('entry_'.length));
       const assetIds = identityDelta.createdAssetIds.map((id) => id.slice('asset_'.length));
-      const entries = entryIds.length === 0 ? [] : await transaction.select({ id: workshopPackageEntryIdentities.entryId })
+      const entries = entryIds.length === 0 ? [] : (yield* awaitPort(transaction.select({ id: workshopPackageEntryIdentities.entryId })
         .from(workshopPackageEntryIdentities).where(and(
           eq(workshopPackageEntryIdentities.packageRecordId, locked.value.packageRecordId),
           inArray(workshopPackageEntryIdentities.entryId, entryIds),
-        ));
-      const assets = assetIds.length === 0 ? [] : await transaction.select({ id: workshopPackageAssetIdentities.assetId })
+        ))));
+      const assets = assetIds.length === 0 ? [] : (yield* awaitPort(transaction.select({ id: workshopPackageAssetIdentities.assetId })
         .from(workshopPackageAssetIdentities).where(and(
           eq(workshopPackageAssetIdentities.packageRecordId, locked.value.packageRecordId),
           inArray(workshopPackageAssetIdentities.assetId, assetIds),
-        ));
+        ))));
       if (entries.length !== entryIds.length || assets.length !== assetIds.length) {
-        throw new Error('Release restoration contains an identity not registered to this package');
+        return yield* Effect.fail(new Error('Release restoration contains an identity not registered to this package'));
       }
       return;
     }
     if (identityDelta.createdEntryIds.length > 0) {
-      await transaction.insert(workshopPackageEntryIdentities).values(
+      yield* awaitPort(transaction.insert(workshopPackageEntryIdentities).values(
         identityDelta.createdEntryIds.map((entryId) => ({
           entryId: entryId.slice('entry_'.length),
           packageRecordId: locked.value.packageRecordId,
         })),
-      );
+      ));
     }
     if (identityDelta.createdAssetIds.length > 0) {
-      await transaction.insert(workshopPackageAssetIdentities).values(
+      yield* awaitPort(transaction.insert(workshopPackageAssetIdentities).values(
         identityDelta.createdAssetIds.map((assetId) => ({
           assetId: assetId.slice('asset_'.length),
           packageRecordId: locked.value.packageRecordId,
         })),
-      );
+      ));
     }
-  });
+  }).pipe(withFailurePhase('draft_identity_write'));
 
   // The Draft aggregate owns its effective resource bindings; base and slices
   // are storage details. Objects released here enter the existing GC path.
-  await runFailurePhase('draft_entry_content_write', () => syncDraftEntryContentReferences(transaction, {
+  yield* portStep(() => syncDraftEntryContentReferences(transaction, {
     draftId: record.draftId,
     packageRecordId: locked.value.packageRecordId,
     before: collectDraftEntryContentSources(currentDraft),
     after: collectDraftEntryContentSources(proposedDraft),
-  }));
+  })).pipe(withFailurePhase('draft_entry_content_write'));
 
   if (
     locked.value.packageType === 'mod'
     && nextUnpublishedContentBytes !== null
     && encodedDraft.payloadBytes !== locked.value.allocationContentBytes
   ) {
-    const [updatedAllocation] = await runFailurePhase('draft_quota_write', () => (
+    const [updatedAllocation] = yield* portStep(() => (
       transaction.update(
         workshopUnpublishedQuotaAllocations,
       ).set({
@@ -789,7 +810,7 @@ async function updateEditableDraft<Result>(
       )).returning({
         packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId,
       })
-    ));
+    )).pipe(withFailurePhase('draft_quota_write'));
     if (!updatedAllocation) {
       return failure('DRAFT_REVISION_CONFLICT', undefined, check(
         'quota_allocation_write_conflict',
@@ -807,12 +828,12 @@ async function updateEditableDraft<Result>(
   };
   if (proposal.afterWrite !== undefined) {
     const { afterWrite } = proposal;
-    await runFailurePhase('draft_after_write', () => afterWrite({
+    yield* Effect.suspend(() => afterWrite({
       transaction,
       lockedDraft: locked.value,
       proposedDraft,
       savedDraft,
-    }));
+    })).pipe(withFailurePhase('draft_after_write'));
   }
 
   profile?.('lock-held', performance.now() - lockStartedAt);
@@ -824,21 +845,33 @@ async function updateEditableDraft<Result>(
       result: proposal.result,
     },
   };
-}
+});
 
-export async function applyDraftUpdate<Result>(
+export function applyDraftUpdate<Result>(
   transaction: WorkshopDatabaseTransaction,
   record: EditableDraftLockRequest,
   createProposal: DraftProposalFactory<Result>,
   profile?: DraftUpdateProfileRecorder,
 ): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
-  return updateEditableDraft(transaction, record, { createProposal }, profile);
+  return runPromise(updateEditableDraft(transaction, record, {
+    propose: (context) => portStep(() => createProposal(context)).pipe(Effect.map(effectProposal)),
+  }, profile));
 }
 
-export async function persistWorkshopDraftMutation<Result>(
+/** `applyDraftUpdate` for a proposal built by an Effect. */
+export const updateDraft = Effect.fn('editor.update-draft')(function* <Result>(
+  transaction: WorkshopDatabaseTransaction,
+  record: EditableDraftLockRequest,
+  propose: DraftProposalEffect<Result>,
+  profile?: DraftUpdateProfileRecorder,
+): Effect.fn.Return<PersistenceResult<MutatedAuthoringDraft<Result>>, unknown> {
+  return yield* updateEditableDraft(transaction, record, { propose }, profile);
+});
+
+export const persistWorkshopDraftMutation = Effect.fn('editor.persist-workshop-draft-mutation')(function* <Result>(
   transaction: WorkshopDatabaseTransaction,
   record: MutateAuthoringDraftRecord<Result>,
   profile?: DraftUpdateProfileRecorder,
-): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
-  return updateEditableDraft(transaction, record, { reduce: record.reduce }, profile);
-}
+): Effect.fn.Return<PersistenceResult<MutatedAuthoringDraft<Result>>, unknown> {
+  return yield* updateEditableDraft(transaction, record, { reduce: record.reduce }, profile);
+});

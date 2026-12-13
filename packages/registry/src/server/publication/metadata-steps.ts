@@ -35,7 +35,7 @@ import {
   exactCanonical,
   type VerifiedRegistryReader,
 } from './verified-current';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 function nextMaintenanceRetryIncarnation(
   request: RegistryPublicationRequestRead,

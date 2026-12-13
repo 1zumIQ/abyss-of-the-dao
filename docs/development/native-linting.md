@@ -181,6 +181,9 @@ workspaces. The first is `packages/tavern-runtime`: its Effect-free files (the
 host-operations kernel and what the loaders bundle) keep their Promises, as
 any Effect-free file does. `packages/registry` follows; the snapshot client and
 what the preview Worker's byte acceptor bundles stay Effect-free the same way.
+A workspace can finish one directory at a time: `packages/editor` holds
+`src/authoring/server`, `src/domain` and `src/drafts` this way while its
+authoring UI keeps its baseline.
 
 ### Baselines
 
