@@ -81,13 +81,14 @@ function scriptHost() {
     const capture = (await adapter.captureCharacterScripts())!;
     const writer = createApplyWriter(() => true, clock.port);
     let ownerWrite!: Promise<void>;
-    const failure = writer.write('character-scripts', () => {
+    // As the controller does: the writer's guard goes with the mutation.
+    const failure = writer.write('character-scripts', (assertCanSubmit) => {
       ownerWrite = adapter.mutateCharacterScripts({
         target: capture.target,
         expectedRawTrees: capture.rawTrees,
         removals: [],
         updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
-      });
+      }, assertCanSubmit);
       return ownerWrite;
     }).then(() => null, (error: unknown) => error);
     return { writer, failure, ownerWrite: () => ownerWrite };
@@ -98,6 +99,35 @@ function scriptHost() {
   ).scripts[0]!.enabled;
 
   return { host, adapter, holdRequest, holdCardReload, startWrite, durableEnabled };
+}
+
+/**
+ * A call that outlives the write deadline stops at the writer's guard before
+ * Helper activation. Persistence holds the target while Helper still runs the
+ * original collection, and the next capture reads persistence: nothing on the
+ * page shows that the running scripts differ from the stored ones.
+ */
+async function expectLateActivationRefused(
+  stall: ReturnType<typeof scriptHost>,
+  writer: ReturnType<typeof createApplyWriter>,
+  ownerWrite: Promise<void>,
+) {
+  const { host, adapter, durableEnabled } = stall;
+  const late = await ownerWrite.then(() => null, (error: unknown) => error);
+  expect(late).toMatchObject({
+    submission: 'unknown',
+    diagnostic: { reason: 'unexpected-error', stage: 'apply-write', field: 'character-scripts' },
+  });
+  expect((late as Error).cause).toEqual(new TypeError('Host write deadline expired before submission'));
+  // The recorded outcome stays unknown; only a durable comparison confirms it.
+  expect(writer.state.writes).toMatchObject([{ outcome: 'unknown' }]);
+
+  expect(host.merges).toHaveLength(1);
+  expect(durableEnabled()).toBe(false);
+  expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
+  await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+    rawTrees: [{ id: scriptId, enabled: false }],
+  });
 }
 
 describe('character script write stalls (#1084)', () => {
@@ -152,9 +182,9 @@ describe('character script write stalls (#1084)', () => {
   it.each([
     ['submission', (stall: ReturnType<typeof scriptHost>) => stall.holdRequest('/api/characters/merge-attributes', 1)],
     ['card reload', (stall: ReturnType<typeof scriptHost>) => stall.holdCardReload()],
-  ] as const)('holds the writer past the write deadline while the %s is outstanding, then settles', async (step, hold) => {
+  ] as const)('holds the writer past the write deadline while the %s is outstanding, then refuses activation', async (step, hold) => {
     const stall = scriptHost();
-    const { host, adapter, startWrite, durableEnabled } = stall;
+    const { host, startWrite, durableEnabled } = stall;
     const held = hold(stall);
     const { writer, failure, ownerWrite } = await startWrite();
     await held.reached;
@@ -182,15 +212,42 @@ describe('character script write stalls (#1084)', () => {
 
     held.release();
     await writer.state.pendingWrite;
-    await expect(ownerWrite()).resolves.toBeUndefined();
-    // The recorded outcome stays unknown; only a durable comparison confirms it.
-    expect(writer.state.writes).toMatchObject([{ outcome: 'unknown' }]);
+    await expectLateActivationRefused(stall, writer, ownerWrite());
+  });
+
+  it('lets the write deadline expire during a durable readback that started late', async () => {
+    const stall = scriptHost();
+    const { host, holdRequest, startWrite, durableEnabled } = stall;
+    const submission = holdRequest('/api/characters/merge-attributes', 1);
+    const { writer, failure, ownerWrite } = await startWrite();
+    await submission.reached;
+    const submissionMs = 35_000;
+    clock.advance(submissionMs);
+    // The capture and the pre-read came before the submission; the readback is next.
+    const readback = holdRequest('/api/characters/get', 1);
+    submission.release();
+    await readback.reached;
     expect(host.merges).toHaveLength(1);
-    expect(durableEnabled()).toBe(false);
-    expect(host.helper.runningScripts()).toEqual([]);
-    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
-      rawTrees: [{ id: scriptId, enabled: false }],
+
+    // The readback's own 30 s deadline still has 5 s left.
+    clock.advance(HOST_WRITE_TIMEOUT_MS - submissionMs);
+    const error = await failure;
+
+    expect(error).toMatchObject({ reason: 'host-operation-timeout' });
+    const evidence = readHostFailureEvidence(error);
+    expect(evidence).toMatchObject({
+      writeTarget: 'character-scripts', timeoutMs: HOST_WRITE_TIMEOUT_MS, elapsedMs: HOST_WRITE_TIMEOUT_MS,
     });
+    expect(evidence).not.toHaveProperty('hostOperation');
+    expect(writer.state.writes).toEqual([
+      { target: 'character-scripts', outcome: 'unknown', elapsedMs: HOST_WRITE_TIMEOUT_MS },
+    ]);
+    expect(writer.state.pendingWrite).toBeDefined();
+    expect(durableEnabled()).toBe(false);
+
+    readback.release();
+    await writer.state.pendingWrite;
+    await expectLateActivationRefused(stall, writer, ownerWrite());
   });
 
   it('keeps the original collection when a submission outstanding at the deadline later fails', async () => {
