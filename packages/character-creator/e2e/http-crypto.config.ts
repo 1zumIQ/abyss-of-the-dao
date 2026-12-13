@@ -16,7 +16,8 @@ export default defineConfig({
     browserName: 'chromium',
     viewport: { width: 1000, height: 900 },
     launchOptions: {
-      args: ['--host-resolver-rules=MAP tavern-review.invalid 127.0.0.1', '--no-proxy-server'],
+      // The insecure origin is a loopback alias that only this browser can resolve.
+      args: ['--host-resolver-rules=MAP tavern-review.invalid 127.0.0.1', '--proxy-server=direct://'],
     },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
