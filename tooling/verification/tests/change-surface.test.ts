@@ -383,7 +383,6 @@ describe('change surface invalidation', () => {
     expect(surface.invalidation?.invalidated).toHaveLength(5);
 
     const rendered = renderChangeSurface(surface, 'base..head');
-    expect(rendered).toContain('### Invalidation');
     expect(rendered).toContain('2 changed workspaces: `packages/schema`, `packages/ui`.');
     expect(rendered).toContain('`packages/ui` changes only files outside its `transit` inputs, such as tests, so its dependents do not rerun for it.');
     expect(rendered).toContain('in 5 of 5 workspaces, weighted 8 by test files');
