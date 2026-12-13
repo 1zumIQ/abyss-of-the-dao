@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import {
   NOTIFICATION_MARK_LIMIT,
   NOTIFICATION_SHARED_FEED_NAME,
@@ -8,6 +10,9 @@ import {
   type NotificationUserRequest,
   type NotificationUserSnapshot,
 } from '@daoyuan/notifications/contracts';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { logNotificationFailure } from './diagnostics';
 import type { NotificationFeed } from './feed';
@@ -92,8 +97,10 @@ export class NotificationUser extends NotificationSocketObject<NotificationUserE
    */
   private forward(mark: NotificationMark): void {
     const feed = this.env.NOTIFICATION_FEED.getByName(NOTIFICATION_SHARED_FEED_NAME);
-    this.ctx.waitUntil(Promise.resolve(feed.recordMark(this.ctx.id.toString(), mark)).catch((error: unknown) => {
-      logNotificationFailure('mark_forward', error, { notificationId: mark.id });
-    }));
+    this.ctx.waitUntil(runPromise(portStep(() => feed.recordMark(this.ctx.id.toString(), mark)).pipe(
+      Effect.catch((error) => Effect.sync(() => {
+        logNotificationFailure('mark_forward', error, { notificationId: mark.id });
+      })),
+    )));
   }
 }
