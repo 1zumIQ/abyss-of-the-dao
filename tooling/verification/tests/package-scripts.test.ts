@@ -1091,16 +1091,14 @@ describe('monorepo operational safety', () => {
   });
 
   it('keys the native lint smoke on the workspace overrides its fixtures load', () => {
-    // Each fixture directory's workspace overrides apply when the smoke lints it
-    // through lint.mjs or the staged check, so its cache key must hold them.
+    // Each workspace path's overrides apply when the smoke lints a fixture or
+    // file there through lint.mjs or the staged check, so its cache key must hold them.
     const smoke = readFileSync(resolve(root, 'tooling/verification/tests/native-lint.smoke.test.ts'), 'utf8');
-    const workspaces = new Set(Array.from(smoke.matchAll(/\}, '((?:apps|packages|tooling)\/[^/']+)[^']*'\);/gu), (match) => match[1]!));
+    const workspaces = new Set(Array.from(smoke.matchAll(/'((?:apps|packages|tooling)\/[^/']+)\/[^']*'/gu), (match) => match[1]!));
     const overrides = [...workspaces].map((workspace) => resolve(root, workspace, 'oxlint-overrides.json')).filter((file) => existsSync(file));
     expect(overrides.map((file) => file.slice(root.length + 1)).sort()).toEqual([
-      'apps/wiki/oxlint-overrides.json',
-      'apps/workshop/oxlint-overrides.json',
+      'packages/auth/oxlint-overrides.json',
       'packages/character-creator/oxlint-overrides.json',
-      'packages/tavern-runtime/oxlint-overrides.json',
     ]);
     const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
       'run', 'test:smoke:native-lint', '--filter=@daoyuan/verification', '--dry=json',

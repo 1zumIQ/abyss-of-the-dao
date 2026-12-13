@@ -58,8 +58,9 @@ composition still reruns every lint. The pre-commit hook, `check:quick` and
 `pnpm lint:baseline` compose the overrides of the workspaces they lint the same
 way; an editor integration that reads `.oxlintrc.json` alone sees only the shared
 rules. The root file keeps the shared rules, plugins and scopes, and a test
-fails when it gains an override confined to one workspace or a finished Effect
-migration.
+fails when it gains an override confined to one workspace, or when a workspace
+widens an exemption from the [Effect rules](#effect-owned-and-effect-free-files)
+beyond named files.
 
 ### Custom typed-rule exceptions
 
@@ -147,18 +148,20 @@ Creator Vue files, which do not use Effect.
 | `daoyuan-errors/no-silent-swallow`: a `catch` whose body is empty, a comment, `;` or `void error;`, and a rejection handler (`.catch`, `['catch']`, `.then(_, handler)`) that returns nothing (`() => undefined`, `() => null`, `() => {}`, `noop`) | Production code, the scope of the other cause rules | Per workspace |
 | `daoyuan-errors/explained-effect-discard`: `Effect.ignore`/`ignoreCause`, and an `Effect.catch*` handler that only returns `Effect.void` or `Effect.succeed(undefined)`, without a comment on the line directly above the call or its statement | Production code | None |
 | `daoyuan-effect/no-raw-timers`: `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` (bare, on `globalThis`/`window`/`self`/`global`, or destructured from them), `AbortSignal.timeout`, and any import of `timers` or `timers/promises` | Non-test source of every workspace, except the files a workspace's overrides list | None |
-| `daoyuan-effect/no-timer-seam`: a timer armed through any other object (`timers.setTimeout`, `scope.timers.clearTimeout`, `frame.window.setTimeout`), a timer method taken out of one (`const { setTimeout: schedule } = timers`, `const schedule = timers.setTimeout`), and a value import from `@daoyuan/effect-kit/timer-port` (`systemTimers`, `windowTimers`). A `TimerPort` type and `runnerTimers(runner)` are not seams | Effect-owned source: see [Effect-owned and Effect-free files](#effect-owned-and-effect-free-files) | Per workspace |
-| `daoyuan-effect/no-promise-plumbing`: `new Promise`, `Promise.race`/`any`/`withResolvers`, and `.then`/`.catch`/`.finally` on anything but an `effect/*` module (`Effect.catch` stays). A Zod schema's `.catch(fallback)` stays; the `.catch` of an async parse (`userSchema.parseAsync(input).catch(report)`) does not. A code-splitting loader that picks one export, `dynamic(() => import('./Page').then((module) => module.Page))` or the same under `lazy`, stays: React and Next.js need its Promise | Effect-owned source | Per workspace |
-| `daoyuan-effect/no-try-await`: a `try` whose block, `catch` or `finally` awaits outside the functions nested in it, and a `try` with a `catch` or `finally` around a `yield*` in an Effect generator (`Effect.gen`, `Effect.fn`), whose handlers never run when the step fails. A synchronous `try` (a parse with a fallback) and a native generator's `try` stay | Effect-owned source | Per workspace |
-| `daoyuan-effect/no-async-outside-effect`: an `async` function anywhere but as the callback of `Effect.tryPromise` or `Effect.promise`, or as an export of a `'use server'` module, which Next.js requires to be async | Effect-owned source of the [finished workspaces](#finished-workspaces) | None |
+| `daoyuan-effect/no-timer-seam`: a timer armed through any other object (`timers.setTimeout`, `scope.timers.clearTimeout`, `frame.window.setTimeout`), a timer method taken out of one (`const { setTimeout: schedule } = timers`, `const schedule = timers.setTimeout`), and a value import from `@daoyuan/effect-kit/timer-port` (`systemTimers`, `windowTimers`). A `TimerPort` type and `runnerTimers(runner)` are not seams | Effect-owned source: see [Effect-owned and Effect-free files](#effect-owned-and-effect-free-files) | None |
+| `daoyuan-effect/no-promise-plumbing`: `new Promise`, `Promise.race`/`any`/`withResolvers`, and `.then`/`.catch`/`.finally` on anything but an `effect/*` module (`Effect.catch` stays). A Zod schema's `.catch(fallback)` stays; the `.catch` of an async parse (`userSchema.parseAsync(input).catch(report)`) does not. A code-splitting loader that picks one export, `dynamic(() => import('./Page').then((module) => module.Page))` or the same under `lazy`, stays: React and Next.js need its Promise | Effect-owned source | None |
+| `daoyuan-effect/no-try-await`: a `try` whose block, `catch` or `finally` awaits outside the functions nested in it, and a `try` with a `catch` or `finally` around a `yield*` in an Effect generator (`Effect.gen`, `Effect.fn`), whose handlers never run when the step fails. A synchronous `try` (a parse with a fallback) and a native generator's `try` stay | Effect-owned source | None |
+| `daoyuan-effect/no-async-outside-effect`: an `async` function anywhere but as the callback of `Effect.tryPromise` or `Effect.promise`, or as an export of a `'use server'` module, which Next.js requires to be async | Effect-owned source | None |
 
 The first ratchets kept time off the platform globals and named every
 swallowed failure. They could not see the rest of the decision: a `TimerPort`
 is an ordinary object, so a poll written as `new Promise` around
 `timers.setTimeout` passed, and a `catch` with any statement in it passed.
-`no-timer-seam`, `no-promise-plumbing` and `no-try-await` close that gap,
-counted against the same baselines, so the hand-written control flow that
-existed when they arrived is recorded per file and can only shrink.
+`no-timer-seam`, `no-promise-plumbing` and `no-try-await` close that gap.
+They were counted against the same baselines while the workspaces migrated, so
+the hand-written control flow that existed when they arrived could only shrink.
+Every workspace has now [finished](#finished-migration), so they hold without a
+baseline, beside `no-async-outside-effect`.
 
 The rules live in `tooling/verification/effect-rules/oxlint-plugin.mjs` and,
 for the swallow rule, beside the other cause rules in
@@ -174,8 +177,10 @@ discarding call.
 
 ### Effect-owned and Effect-free files
 
-The last three ratchets apply to the non-test source of every workspace (the
-`no-raw-timers` scope, without `__fixtures__` and `testing` helpers), except
+The last four rules (`no-timer-seam`, `no-promise-plumbing`, `no-try-await`
+and `no-async-outside-effect`) apply to the non-test source of every workspace
+(the `no-raw-timers` scope, without benchmarks, `__fixtures__`, `__tests__` and
+`testing` helpers, or Character Creator's test fixtures), except
 `packages/effect-kit`, which is the boundary itself, and the Effect-free
 files. A file is Effect-free when an entry closure that lists `effect` under
 `forbiddenPackages` reaches it through value imports: a loader, a bridge
@@ -192,23 +197,41 @@ reviewed with its measured bundle size as the
 [Effect guide](./effect.md#entries-that-stay-effect-free) asks, never a lint
 exemption.
 
-### Finished workspaces
+### Finished migration
 
-A workspace that has finished the migration holds the three ratchets with
-`["error", { "baseline": false }]` in an override in its own
-`oxlint-overrides.json` and adds `no-async-outside-effect`. Every site then fails: `pnpm lint:baseline
---add` collects nothing for a scope held without a baseline, so no baseline
-entry can let one back in. A deliberate exception keeps an
-`oxlint-disable-next-line <rule> -- <reason>` directive, which review reads.
-The workspaces whose overrides hold the rules this way are the list of finished
-workspaces. The first is `packages/tavern-runtime`: its Effect-free files (the
-host-operations kernel and what the loaders bundle) keep their Promises, as
-any Effect-free file does. `packages/registry` follows; the snapshot client and
+Every workspace has finished the migration, so one override in
+`.oxlintrc.json` holds `no-timer-seam`, `no-promise-plumbing` and
+`no-try-await` with `["error", { "baseline": false }]` and adds
+`no-async-outside-effect` over all Effect-owned source. Every site fails:
+`pnpm lint:baseline --add` collects nothing for a scope held without a
+baseline, so no baseline entry can let one back in, and a test fails when a
+`lint-baseline.json` records one of these rules. A deliberate exception keeps
+an `oxlint-disable-next-line <rule> -- <reason>` directive, which review reads.
+The remaining exemptions are narrow:
+
+- An export of a `'use server'` module stays `async`, as Next.js requires; its
+  body returns `runServerEffect(...)`.
+- Effect-free files, which an Effect-free entry closure reaches, keep their
+  Promises (see above).
+- Test support stays outside the scope: `*.test.*`, `*.spec.*`, benchmarks,
+  `__fixtures__`, `__tests__` and `testing` helpers, and Character Creator's
+  test fixtures.
+- Script Review's Sandbox runner (`packages/script-review/src/sandbox/runner.ts`)
+  is copied verbatim into a Sandbox image that installs no Effect, and an
+  Effect-free entry closure cannot target it, so that workspace's
+  `oxlint-overrides.json` switches the four rules off for that one file. A test
+  fails when a workspace's overrides set these rules to anything but `off`, or
+  for anything but named files.
+
+The workspaces finished one at a time, each first holding the rules in its own
+`oxlint-overrides.json`, and the notes below record what each kept on Promise
+signatures for its callers. The first is `packages/tavern-runtime`: its
+Effect-free files (the host-operations kernel and what the loaders bundle) keep
+their Promises, as any Effect-free file does. `packages/registry` follows; the snapshot client and
 what the preview Worker's byte acceptor bundles stay Effect-free the same way.
 `packages/editor` finished next, one directory at a time: its server
-directories first, then its authoring UI. A workspace that finishes this way
-lists its directories in its override until the last one finishes, and then
-holds its whole `src`.
+directories first, then its authoring UI. It listed its directories in its
+override until the last one finished, and then held its whole `src`.
 `packages/publication`, `packages/validation` and `packages/review` follow, each
 in one step; the Promise ports they declare for the Workshop App (persistence,
 catalogs, cleanup, Workflow steps, review reads) stay Promise functions built
@@ -245,7 +268,7 @@ snapshots and cache, HTTP handlers and client store keep their Promise ports for
 the Wiki, while the CDN widget stays Effect-free.
 `packages/script-review` follows in one step, except its Sandbox runner
 (`src/sandbox`): the Sandbox image copies that Node script verbatim and installs
-no Effect, so it stays outside the override under its baseline. The analysis
+no Effect, so it stays exempt, as above. The analysis
 core, its stages, persistence and report storage run on Effect behind the
 Promise ports the Workshop App wires (stages, persistence, the Agent's RPC
 methods), and each durable step runs its Effect body under the step's signal.
