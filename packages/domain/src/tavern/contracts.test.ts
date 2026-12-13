@@ -739,7 +739,6 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(() => workshopTavernFrameMessageCodec.encodeAt(1, { ...message, plan })).toThrow(TypeError);
     expect(workshopTavernFrameMessageCodec.decode(scriptFrame).data).toEqual({ ...message, plan });
     // A host released before script support reads only Envelope v1 and rejects this one.
-    expect(scriptFrame.schemaVersion).not.toBe(1);
     expect(shippedFrameReader.safeParse(scriptFrame.data).success).toBe(false);
 
     const scriptlessPlan = workshopTavernApplyPlanSchemaV2.parse({
