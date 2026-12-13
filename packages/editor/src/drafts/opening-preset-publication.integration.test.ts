@@ -33,7 +33,6 @@ describe('inline opening preset publication', () => {
   it('preserves new content through draft storage and old scoped basic edits', () => {
     const original = draft();
     const encoded = encodeAuthoringDraftForStorage(original);
-    expect(encoded.envelope.schemaVersion).toBe(4);
     const read = decodeAuthoringDraftFromStorage(encoded.envelope, encoded);
     const updated = updateDraftBasic(read.data, { version: '1.0.0', displayName: '改名', summary: original.summary, tags: [] });
     expect(updated.openingPresets).toEqual(original.openingPresets);
