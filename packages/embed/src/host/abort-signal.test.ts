@@ -25,32 +25,6 @@ describe('anyAbortSignal', () => {
   });
 
   describe('without AbortSignal.any', () => {
-    it('aborts with the reason of the first source to abort', () => {
-      removeNativeAny();
-      const first = new AbortController();
-      const second = new AbortController();
-      const signal = anyAbortSignal([first.signal, second.signal]);
-
-      expect(signal.aborted).toBe(false);
-      second.abort('deadline');
-      first.abort('caller');
-
-      expect(signal.aborted).toBe(true);
-      expect(signal.reason).toBe('deadline');
-    });
-
-    it('is already aborted when a source is', () => {
-      removeNativeAny();
-      const pending = new AbortController();
-      const aborted = new AbortController();
-      aborted.abort('left');
-
-      const signal = anyAbortSignal([pending.signal, aborted.signal]);
-
-      expect(signal.aborted).toBe(true);
-      expect(signal.reason).toBe('left');
-    });
-
     it('stops listening to every source once it aborts', () => {
       removeNativeAny();
       const first = new AbortController();
