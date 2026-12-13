@@ -178,6 +178,8 @@ type Relay = Readonly<{
   faults: Fault[];
   reportFailure: Mock<ReportFailure>;
   callback(): Promise<Effect.Success<ReturnType<typeof completeDiscordOAuthCallback>>>;
+  /** The same callback with a repository factory that throws, as a missing Redis config does. */
+  callbackWithoutStore(): Promise<Effect.Success<ReturnType<typeof completeDiscordOAuthCallback>>>;
   poll(): Promise<PollStatus>;
   attemptId: string;
   /** The grant or session token the callback tried to relay. */
@@ -228,6 +230,11 @@ async function openDpopRelay(resolveDpopSubject?: () => string): Promise<Relay> 
       config,
       callbackDependencies({ dpop: attempts }, reportFailure, resolveDpopSubject),
     )),
+    callbackWithoutStore: () => runPromise(completeDiscordOAuthCallback(
+      callbackRequest(oauth.value.state, oauth.token),
+      config,
+      callbackDependencies({}, reportFailure, resolveDpopSubject),
+    )),
     poll: async () => pollStatus(await pollDpopConsumerAttempt(ATTEMPT, created.pollSecret, attempts)),
     attemptId: ATTEMPT.data.attemptId,
     relayedCredential: () => attempts.completions.find((result) => result.ok)?.grant,
@@ -257,6 +264,11 @@ async function openExternalRelay(): Promise<Relay> {
       callbackRequest(oauth.value.state, oauth.token),
       config,
       callbackDependencies({ external: attempts }, reportFailure),
+    )),
+    callbackWithoutStore: () => runPromise(completeDiscordOAuthCallback(
+      callbackRequest(oauth.value.state, oauth.token),
+      config,
+      callbackDependencies({}, reportFailure),
     )),
     poll: async () => pollStatus(await pollExternalEmbedAuthAttempt(created.attemptId, created.pollSecret, attempts)),
     attemptId: created.attemptId,
@@ -342,6 +354,23 @@ describe.each(RELAYS)('%s relay outcome', (_relay, stage, openRelay) => {
     expect(result.response.status).toBe(scenario.status);
     expect(pageTitle(await result.response.text())).toBe(t(scenario.title));
     expect(polls).toEqual(scenario.polls);
+  });
+
+  it('reports the relay as unconfirmed when its repository factory throws', async () => {
+    const relay = await openRelay();
+    successfulDiscord();
+
+    const result = await relay.callbackWithoutStore();
+
+    expect(result.response.status).toBe(503);
+    expect(pageTitle(await result.response.text())).toBe(t('unconfirmed'));
+    expect(relay.reportFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ stage, relayOutcome: 'unconfirmed' }),
+      expect.objectContaining({ message: 'Repository not used by this relay' }),
+    );
+    if (stage === 'external-relay') {
+      await expect(decryptDiscordSessionToken(result.sessionToken!, config)).resolves.toMatchObject({ username: 'dao_user' });
+    }
   });
 
   it('reports relay writes whose errors echo the stored credential and attempt without them', async () => {
