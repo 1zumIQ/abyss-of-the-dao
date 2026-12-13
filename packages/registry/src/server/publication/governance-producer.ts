@@ -23,6 +23,9 @@ import type {
   RegistryPublicationRequestRead,
 } from './persistence';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '../effect-ports';
 
 export type RegistryPackageAvailabilityTarget = Readonly<{
   sourceChangedAt: string;
@@ -241,10 +244,10 @@ export function createRegistryAvailabilityGovernanceProducer<Transaction>(
     generateId: RegistryAvailabilityGovernanceIdGenerator;
   }>,
 ): RegistryAvailabilityGovernanceProducer<Transaction> {
-  async function prepareTarget(
+  const prepareTarget = Effect.fn('registry.publication.prepare-target')(function* (
     transaction: Transaction,
     target: AvailabilityTarget,
-  ): Promise<RegistryAvailabilityPreparedRequest> {
+  ): Effect.fn.Return<RegistryAvailabilityPreparedRequest, unknown> {
     const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode(target.source);
     const prefix = targetPrefix(target, sourceHash(sourceEnvelope));
     const visited = new Set<string>();
@@ -252,10 +255,10 @@ export function createRegistryAvailabilityGovernanceProducer<Transaction>(
 
     for (;;) {
       const idempotencyKey = `${prefix}:retry:${incarnation}`;
-      const existing = await input.publication.readRequestByIdempotencyKey(
+      const existing = yield* awaitPort(input.publication.readRequestByIdempotencyKey(
         transaction,
         { environment: input.environment, idempotencyKey },
-      );
+      ));
       if (existing !== null) {
         assertExactExisting(existing, target, sourceEnvelope);
         if (existing.status !== 'failed') {
@@ -274,7 +277,7 @@ export function createRegistryAvailabilityGovernanceProducer<Transaction>(
         : 'packageRecordId' in target.source
           ? target.source.packageRecordId
           : null;
-      const prepared = await input.publication.prepareRequest(transaction, {
+      const prepared = yield* awaitPort(input.publication.prepareRequest(transaction, {
         requestId: input.generateId(),
         environment: input.environment,
         trustDomain: input.environment,
@@ -282,7 +285,7 @@ export function createRegistryAvailabilityGovernanceProducer<Transaction>(
         sourceChangedAt: target.sourceChangedAt,
         sourceEnvelope,
         packageRecordId,
-      });
+      }));
       if (prepared.request.status === 'failed') {
         assertExactExisting(prepared.request, target, sourceEnvelope);
         incarnation = nextRetryIncarnation(prepared.request, visited);
@@ -290,7 +293,7 @@ export function createRegistryAvailabilityGovernanceProducer<Transaction>(
       }
       return preparedResult(prepared);
     }
-  }
+  });
 
   return Object.freeze({
     lockPackageWithdrawalReservation(
@@ -304,43 +307,49 @@ export function createRegistryAvailabilityGovernanceProducer<Transaction>(
       });
     },
 
-    async prepareCurrentPackageAvailability(
+    prepareCurrentPackageAvailability(
       transaction: Transaction,
       packageRecordId: string,
     ) {
-      return prepareTarget(
-        transaction,
-        await input.authority.readCurrentPackageAvailabilityTarget(
+      return runPromise(Effect.gen(function* () {
+        return yield* prepareTarget(
           transaction,
-          packageRecordId,
-        ),
-      );
+          (yield* awaitPort(input.authority.readCurrentPackageAvailabilityTarget(
+            transaction,
+            packageRecordId,
+          ))),
+        );
+      }));
     },
 
-    async prepareCurrentReleaseAvailability(
+    prepareCurrentReleaseAvailability(
       transaction: Transaction,
       targetInput: Readonly<{ packageRecordId: string; releaseId: string }>,
     ) {
-      return prepareTarget(
-        transaction,
-        await input.authority.readCurrentReleaseAvailabilityTarget(
+      return runPromise(Effect.gen(function* () {
+        return yield* prepareTarget(
           transaction,
-          targetInput,
-        ),
-      );
+          (yield* awaitPort(input.authority.readCurrentReleaseAvailabilityTarget(
+            transaction,
+            targetInput,
+          ))),
+        );
+      }));
     },
 
-    async prepareCurrentPublisherProfile(
+    prepareCurrentPublisherProfile(
       transaction: Transaction,
       publisherId: string,
     ) {
-      const target = await input.authority.readCurrentPublisherProfileTarget(
-        transaction,
-        publisherId,
-      );
-      return target === null
-        ? Object.freeze({ status: 'not_applicable' as const })
-        : prepareTarget(transaction, target);
+      return runPromise(Effect.gen(function* () {
+        const target = yield* awaitPort(input.authority.readCurrentPublisherProfileTarget(
+          transaction,
+          publisherId,
+        ));
+        return target === null
+          ? Object.freeze({ status: 'not_applicable' as const })
+          : yield* prepareTarget(transaction, target);
+      }));
     },
   });
 }

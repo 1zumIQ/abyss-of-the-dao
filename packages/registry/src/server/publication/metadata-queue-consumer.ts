@@ -7,6 +7,11 @@ import {
 import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import * as Cause from 'effect/Cause';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopRegistryMaintenanceService } from './maintenance';
 import {
@@ -14,6 +19,7 @@ import {
   type RegistryQueueWriteResult,
   type WorkshopRegistryQueueWriter,
 } from './metadata-queue';
+import { awaitPort } from '../effect-ports';
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 
@@ -96,43 +102,41 @@ function reportFailure(
   });
 }
 
-async function redrivePending(
+const redrivePending = Effect.fn('registry.publication.redrive-pending')(function* (
   writer: WorkshopRegistryQueueWriter,
   send: RegistryMetadataQueueConsumerBindings['sendQueueMessage'],
   afterRequestId?: string,
 ) {
-  const requestIds = await writer.readPendingRequestIds(afterRequestId);
+  const requestIds = yield* awaitPort(writer.readPendingRequestIds(afterRequestId));
   for (const requestId of requestIds.slice(0, REGISTRY_REDRIVE_PAGE_SIZE)) {
-    await send({ kind: 'request_committed', requestId });
+    yield* awaitPort(send({ kind: 'request_committed', requestId }));
   }
   if (requestIds.length > REGISTRY_REDRIVE_PAGE_SIZE) {
-    await send({ kind: 'redrive', afterRequestId: requestIds[REGISTRY_REDRIVE_PAGE_SIZE - 1] });
+    yield* awaitPort(send({ kind: 'redrive', afterRequestId: requestIds[REGISTRY_REDRIVE_PAGE_SIZE - 1] }));
   }
-}
+});
 
-async function consumeMessage(
+const consumeMessage = Effect.fn('registry.publication.consume-message')(function* (
   message: RegistryMetadataQueueDelivery,
   bindings: RegistryMetadataQueueConsumerBindings,
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   let operation = 'consume_registry_metadata_decode';
   let requestId: string | undefined;
   const changedRequests = new Set<string>();
   let refreshAll = false;
   // Wiki startup does not feed the consumer page refresh, so it runs beside
   // the rest of the message and is awaited before the message settles.
-  const wikiWork: Promise<void>[] = [];
-  function startWikiWork(changedRequestId: string): void {
-    wikiWork.push((async () => {
-      try {
-        await bindings.startWikiWork(changedRequestId);
-      } catch (error) {
-        // The next scheduled Wiki publication reads the current membership.
-        reportFailure(message, bindings, 'consume_registry_metadata_wiki_work', error, changedRequestId,
-          undefined, false);
-      }
-    })());
-  }
-  function noteResult(result: RegistryQueueWriteResult): void {
+  const wikiWork: Fiber.Fiber<unknown, unknown>[] = [];
+  const startWikiWork = (changedRequestId: string) => Effect.forkChild(
+    awaitPort(bindings.startWikiWork(changedRequestId)).pipe(
+      // The next scheduled Wiki publication reads the current membership.
+      Effect.catch((error) => Effect.sync(() => reportFailure(
+        message, bindings, 'consume_registry_metadata_wiki_work', error, changedRequestId, undefined, false,
+      ))),
+    ),
+    { startImmediately: true },
+  ).pipe(Effect.map((fiber) => { wikiWork.push(fiber); }));
+  const noteResult = (result: RegistryQueueWriteResult) => Effect.suspend(() => {
     if (result.status === 'unchanged') {
       if (result.refreshRequestId !== undefined) changedRequests.add(result.refreshRequestId);
     } else if (result.status === 'failed') {
@@ -140,88 +144,95 @@ async function consumeMessage(
         result.requestId, result.failure);
     } else if (result.kind !== 'snapshot_renewal') {
       changedRequests.add(result.requestId);
-      if (WIKI_MEMBERSHIP_REQUEST_KINDS.has(result.kind)) startWikiWork(result.requestId);
+      if (WIKI_MEMBERSHIP_REQUEST_KINDS.has(result.kind)) return startWikiWork(result.requestId);
     }
-  }
+    return Effect.void;
+  });
 
-  let failure: Readonly<{ operation: string; error: unknown }> | undefined;
-  try {
+  const refreshScoped = (target: RegistryConsumerCacheRefreshTarget) => awaitPort(
+    bindings.refreshConsumerPages(target),
+  ).pipe(Effect.catch((error) => {
+    if (message.attempts < REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT) return Effect.fail(error);
+    // A scoped refresh still refused this late falls back to the full one,
+    // so a failure only the scoped path has cannot exhaust the retries.
+    reportWorkshopFailure(error, {
+      level: 'warning',
+      boundary: 'maintenance',
+      subsystem: 'registry',
+      operation: 'consume_registry_metadata_scoped_refresh',
+      attempt: message.attempts,
+      ...(requestId === undefined ? {} : { workItemId: requestId }),
+      retryable: true,
+      errorProjection: bindings.projectRefreshFailure(error),
+    });
+    return awaitPort(bindings.refreshConsumerPages());
+  }));
+
+  const consume = Effect.gen(function* () {
     const decoded = registryMetadataQueueMessageCodec.safeDecode(message.body);
-    if (!decoded.success) throw new RegistryMetadataQueueMessageRejected({ cause: decoded.error });
+    if (!decoded.success) return yield* Effect.fail(new RegistryMetadataQueueMessageRejected({ cause: decoded.error }));
     const { data } = decoded.data;
     requestId = data.kind === 'request_committed' ? data.requestId : undefined;
     const writer = bindings.getWriter();
     operation = 'consume_registry_recover_snapshot';
-    const recovered = await writer.recoverReadySnapshot();
-    noteResult(recovered);
+    const recovered = yield* awaitPort(writer.recoverReadySnapshot());
+    yield* noteResult(recovered);
 
     switch (data.kind) {
       case 'request_committed':
         operation = 'consume_registry_publish_request';
         if (recovered.status === 'unchanged' || recovered.requestId !== data.requestId) {
-          noteResult(await writer.publishRequest(data.requestId));
+          yield* noteResult(yield* awaitPort(writer.publishRequest(data.requestId)));
         }
         break;
       case 'redrive':
         operation = 'consume_registry_redrive';
-        await redrivePending(writer, bindings.sendQueueMessage, data.afterRequestId);
+        yield* redrivePending(writer, bindings.sendQueueMessage, data.afterRequestId);
         break;
       case 'scheduled_reconciliation':
         operation = 'consume_registry_redrive';
-        await redrivePending(writer, bindings.sendQueueMessage);
+        yield* redrivePending(writer, bindings.sendQueueMessage);
         operation = 'consume_registry_metadata_maintenance';
-        await bindings.getMaintenanceService().runScheduledMaintenance();
+        yield* awaitPort(bindings.getMaintenanceService().runScheduledMaintenance());
         break;
       case 'card_manifest_reconciliation':
         operation = 'consume_registry_metadata_maintenance';
-        await bindings.getMaintenanceService().runCardManifestReconciliation();
+        yield* awaitPort(bindings.getMaintenanceService().runCardManifestReconciliation());
         // Deployment reconciliation also refreshes consumers of an unchanged catalog.
         refreshAll = true;
         break;
     }
 
     operation = 'consume_registry_metadata_refresh';
-    if (refreshAll) await bindings.refreshConsumerPages();
+    if (refreshAll) yield* awaitPort(bindings.refreshConsumerPages());
     else if (changedRequests.size > 0) {
-      const target: RegistryConsumerCacheRefreshTarget = { kind: 'requests', requestIds: [...changedRequests] };
-      try {
-        await bindings.refreshConsumerPages(target);
-      } catch (error) {
-        if (message.attempts < REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT) throw error;
-        // A scoped refresh still refused this late falls back to the full one,
-        // so a failure only the scoped path has cannot exhaust the retries.
-        reportWorkshopFailure(error, {
-          level: 'warning',
-          boundary: 'maintenance',
-          subsystem: 'registry',
-          operation: 'consume_registry_metadata_scoped_refresh',
-          attempt: message.attempts,
-          ...(requestId === undefined ? {} : { workItemId: requestId }),
-          retryable: true,
-          errorProjection: bindings.projectRefreshFailure(error),
-        });
-        await bindings.refreshConsumerPages();
-      }
+      yield* refreshScoped({ kind: 'requests', requestIds: [...changedRequests] });
     }
-  } catch (error) {
-    failure = { operation, error };
-  }
+  });
+  // The operation a failure names is the step that was running when it failed.
+  let failure: Readonly<{ operation: string; error: unknown }> | undefined = yield* consume.pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.match({
+      onSuccess: () => undefined,
+      onFailure: (error) => ({ operation, error }),
+    }),
+  );
 
   // A Wiki start failure is reported without redelivery; only the Registry
   // and consumer refresh branch decides between acknowledgement and retry.
   // A branch rejects only when reporting its own failure threw.
-  const wikiSettled = await Promise.allSettled(wikiWork);
-  const unreported = wikiSettled.find(settled => settled.status === 'rejected');
-  failure ??= unreported === undefined
+  const wikiSettled = yield* Fiber.awaitAll(wikiWork);
+  const unreported = wikiSettled.find((settled) => Exit.isFailure(settled));
+  failure ??= unreported === undefined || !Exit.isFailure(unreported)
     ? undefined
-    : { operation: 'consume_registry_metadata_wiki_work', error: unreported.reason };
+    : { operation: 'consume_registry_metadata_wiki_work', error: Cause.squash(unreported.cause) };
   if (failure === undefined) {
     message.ack();
     return;
   }
   reportFailure(message, bindings, failure.operation, failure.error, requestId);
   message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
-}
+});
 
 /**
  * Consumes one Registry Queue batch, a message at a time. Each message first
@@ -235,9 +246,11 @@ async function consumeMessage(
  * beside that refresh and settles before the message does. Any failure other
  * than a reported Wiki start redelivers the message after a minute.
  */
-export async function consumeRegistryMetadataQueueBatch(
+export function consumeRegistryMetadataQueueBatch(
   messages: readonly RegistryMetadataQueueDelivery[],
   bindings: RegistryMetadataQueueConsumerBindings,
 ): Promise<void> {
-  for (const message of messages) await consumeMessage(message, bindings);
+  return runPromise(Effect.gen(function* () {
+    for (const message of messages) yield* consumeMessage(message, bindings);
+  }));
 }

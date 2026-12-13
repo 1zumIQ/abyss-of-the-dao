@@ -29,6 +29,8 @@ import {
 } from '@daoyuan/registry/domain/snapshot-publication';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { buildRegistryReleaseDocumentBlobPathname, readWorkshopBlobWithinLimit, type ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type {
   RegistryPublicationRequestRead,
@@ -43,6 +45,7 @@ import {
   unwrapPublicationResult,
 } from './service-failure';
 import { exactCanonical } from './verified-current';
+import { awaitPort } from '../effect-ports';
 
 type ReleasePublicationSource = Readonly<{
   relatedPackageRecords: PublicationFinalizationFacts['relationPackageRecords'];
@@ -199,41 +202,41 @@ export function createReleasePublicationProjector<Transaction>(
   } = context;
 
   /** Rechecks mutable eligibility for facts this invocation already verified. */
-  async function lockReleasePublication(
+  const lockReleasePublication = Effect.fn('registry.publication.lock-release-publication')(function* (
     transaction: Transaction,
     fence: PublicationFence,
     finalization: PublicationFinalizationFacts,
-  ): Promise<string> {
+  ): Effect.fn.Return<string, unknown> {
     unwrapPublicationResult(
-      await publicationPersistence.lockCurrentEligibility(
+      (yield* awaitPort(publicationPersistence.lockCurrentEligibility(
         transaction,
         fence,
         finalization,
-      ),
+      ))),
     );
     const lock = unwrapPublicationResult(
-      await publicationPersistence.lockFinalization(
+      (yield* awaitPort(publicationPersistence.lockFinalization(
         transaction,
         fence,
         finalization,
-      ),
+      ))),
     );
     return lock.publishedAt;
-  }
+  });
 
-  async function readPackageFacts(
+  const readPackageFacts = Effect.fn('registry.publication.read-package-facts')(function* (
     transaction: Transaction,
     finalization: PublicationFinalizationFacts,
     defaultPublishedAt: string,
-  ): Promise<LockedReleasePublicationProjectionFacts> {
+  ): Effect.fn.Return<LockedReleasePublicationProjectionFacts, unknown> {
     const lineage = finalization.build.data.buildPlan.data.sourceLineage;
-    const packageProjection = await registryPersistence.readReleasePackageProjection(
+    const packageProjection = yield* awaitPort(registryPersistence.readReleasePackageProjection(
       transaction,
       {
         packageRecordId: lineage.packageRecordId,
         environment: blobPlatform.environment,
       },
-    );
+    ));
     if (
       packageProjection === null
       || packageProjection.packageId !== lineage.packageId
@@ -252,25 +255,25 @@ export function createReleasePublicationProjector<Transaction>(
       defaultPublishedAt,
       packageProjection,
     });
-  }
+  });
 
-  async function readLockedRelease(transaction: Transaction, fence: PublicationFence) {
-    const read = unwrapPublicationResult(await publicationPersistence.readFinalization(transaction, fence));
-    const publishedAt = await lockReleasePublication(transaction, fence, read);
+  const readLockedRelease = Effect.fn('registry.publication.read-locked-release')(function* (transaction: Transaction, fence: PublicationFence) {
+    const read = unwrapPublicationResult((yield* awaitPort(publicationPersistence.readFinalization(transaction, fence))));
+    const publishedAt = yield* lockReleasePublication(transaction, fence, read);
     return { read, publishedAt };
-  }
+  });
 
-  async function projectReleaseDescriptor(read: PublicationFinalizationRead) {
-    const object = await blobPlatform.privateStore.get(read.artifact.pathname as ServerOwnedBlobPathname, { bodyTimeoutMs: 45_000 });
+  const projectReleaseDescriptor = Effect.fn('registry.publication.project-release-descriptor')(function* (read: PublicationFinalizationRead) {
+    const object = yield* awaitPort(blobPlatform.privateStore.get(read.artifact.pathname as ServerOwnedBlobPathname, { bodyTimeoutMs: 45_000 }));
     if (object === null || object.metadata.pathname !== read.artifact.pathname
       || object.metadata.size !== read.artifact.object.byteLength
       || object.metadata.etag !== read.artifact.destination.etag
       || object.metadata.contentType !== read.artifact.destination.contentType) {
-      await object?.stream.cancel();
+      yield* awaitPort(object?.stream.cancel());
       throw releaseRequestInvalid();
     }
     const compiled = readVerifiedPublicationArtifact(
-      await readWorkshopBlobWithinLimit(object, read.artifact.object.byteLength),
+      (yield* awaitPort(readWorkshopBlobWithinLimit(object, read.artifact.object.byteLength))),
       read.build.data,
       createEd25519DymodManifestVerifier(context.trustedPublicKeys),
     );
@@ -296,24 +299,24 @@ export function createReleasePublicationProjector<Transaction>(
       },
     };
     return { release, verifiedDocument };
-  }
+  });
 
-  async function prepareReleaseDescriptor(fence: PublicationFence) {
-    const { read } = await runTransaction(transaction => readLockedRelease(transaction, fence));
-    const { release } = await projectReleaseDescriptor(read);
+  const prepareReleaseDescriptor = Effect.fn('registry.publication.prepare-release-descriptor')(function* (fence: PublicationFence) {
+    const { read } = yield* awaitPort(runTransaction((transaction) => runPromise(readLockedRelease(transaction, fence))));
+    const { release } = yield* projectReleaseDescriptor(read);
     return { release, finalization: publicationFinalizationCheckpoint(read) };
-  }
+  });
 
-  async function projectReleasePublication(
+  const projectReleasePublication = Effect.fn('registry.publication.project-release-publication')(function* (
     fenceInput: unknown,
     frozenPublishedAt?: string,
-  ): Promise<ReleasePublicationProjection> {
+  ): Effect.fn.Return<ReleasePublicationProjection, unknown> {
     const fence = publicationBusiness.parseExecutionFence(fenceInput);
-    const { read, facts } = await runTransaction(async transaction => {
-      const { read, publishedAt } = await readLockedRelease(transaction, fence);
-      return { read, facts: await readPackageFacts(transaction, read, publishedAt) };
-    });
-    const { release, verifiedDocument } = await projectReleaseDescriptor(read);
+    const { read, facts } = yield* awaitPort(runTransaction(transaction => runPromise(Effect.gen(function* () {
+      const { read, publishedAt } = yield* readLockedRelease(transaction, fence);
+      return { read, facts: (yield* readPackageFacts(transaction, read, publishedAt)) };
+    }))));
+    const { release, verifiedDocument } = yield* projectReleaseDescriptor(read);
     // Keep only the small checkpoint: the verified read and its payloads are
     // not retained past this projection.
     return Object.freeze({
@@ -321,28 +324,28 @@ export function createReleasePublicationProjector<Transaction>(
       finalization: publicationFinalizationCheckpoint(read),
       verifiedDocument,
     });
-  }
+  });
 
   /**
    * Rechecks, under lock, that the immutable identities still equal those the
    * projection read, before mutable eligibility is checked from its facts.
    */
-  async function recheckReleasePublication(
+  const recheckReleasePublication = Effect.fn('registry.publication.recheck-release-publication')(function* (
     transaction: Transaction,
     fenceInput: unknown,
     expected: PublicationFinalizationCheckpoint,
-  ): Promise<LockedReleasePublicationProjectionFacts> {
+  ): Effect.fn.Return<LockedReleasePublicationProjectionFacts, unknown> {
     const fence = publicationBusiness.parseExecutionFence(fenceInput);
     const relocked = unwrapPublicationResult(
-      await publicationPersistence.relockFinalization(transaction, fence, expected.build),
+      (yield* awaitPort(publicationPersistence.relockFinalization(transaction, fence, expected.build))),
     );
     if (publicationFinalizationIdentity(relocked) !== expected.identity) {
       throw serviceError('REGISTRY_RELEASE_SOURCE_DIVERGED', 'source_integrity', false,
         'Frozen publication identities changed before Registry publication');
     }
-    const publishedAt = await lockReleasePublication(transaction, fence, expected);
-    return readPackageFacts(transaction, expected, publishedAt);
-  }
+    const publishedAt = yield* lockReleasePublication(transaction, fence, expected);
+    return yield* readPackageFacts(transaction, expected, publishedAt);
+  });
 
   return Object.freeze({
     prepareReleaseDescriptor,

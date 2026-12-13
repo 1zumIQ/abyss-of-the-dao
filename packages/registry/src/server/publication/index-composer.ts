@@ -38,6 +38,10 @@ import {
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '../effect-ports';
 
 const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({
   releasePublicationId: z.uuidv7(),
@@ -512,17 +516,17 @@ function overlayMutation(
   }
 }
 
-async function verifyComposedIndex(
+const verifyComposedIndex = Effect.fn('registry.publication.verify-composed-index')(function* (
   input: RegistryIndex,
   kind: MaterializedRegistryIndexMutationKind,
   openingDirectory: VerifiedOpeningDirectoryV1,
-): Promise<RegistryIndexComposedPublicationV1> {
-  const verifiedIndex = await materializeRegistryIndex(() => encodeRegistryIndexWire({
+): Effect.fn.Return<RegistryIndexComposedPublicationV1, unknown> {
+  const verifiedIndex = yield* materializeRegistryIndex(() => encodeRegistryIndexWire({
     ...input,
     openingDirectory: openingDirectoryLocator(openingDirectory),
   }));
   return Object.freeze({ kind, openingDirectory, verifiedIndex });
-}
+});
 
 /**
  * Index v1-v3 releases are entry-content 1 and are not down-level
@@ -548,32 +552,36 @@ function asEntryContentV1Index(index: RegistryIndex) {
   };
 }
 
-async function materializeRegistryIndex(
+function materializeRegistryIndex(
   buildInput: () => unknown,
   expectedIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>,
-): Promise<VerifiedRegistryIndex> {
-  try {
+): Effect.Effect<VerifiedRegistryIndex, RegistryIndexCompositionError> {
+  return Effect.suspend(() => {
     const canonical = new TextEncoder().encode(requireCanonicalJson(buildInput()));
-    return await verifyRegistryIndexCanonicalBytes(canonical, expectedIdentity);
-  } catch (error) {
-    fail('composed-index-invalid', { cause: error });
-  }
+    return awaitPort(verifyRegistryIndexCanonicalBytes(canonical, expectedIdentity));
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((error) => new RegistryIndexCompositionError('composed-index-invalid', { cause: error })),
+    Effect.withSpan('registry.publication.materialize-registry-index'),
+  );
 }
 
 /**
  * The only raw Git/DB bootstrap boundary. Callers persist this verified base
  * and reuse it for retries instead of rebuilding from mutable catalog reads.
  */
-export async function composeRegistryBootstrapBaseV1(
+export function composeRegistryBootstrapBaseV1(
   input: RegistryIndexBootstrapInputV1,
 ): Promise<RegistryIndexBootstrapBaseV1> {
-  const bootstrapIndex = createBootstrapIndex(input);
-  const directory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
-  const verifiedIndex = await materializeRegistryIndex(() => encodeRegistryIndexWire({
-    ...bootstrapIndex,
-    openingDirectory: openingDirectoryLocator(directory),
+  return runPromise(Effect.gen(function* () {
+    const bootstrapIndex = createBootstrapIndex(input);
+    const directory = yield* awaitPort(identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}}));
+    const verifiedIndex = yield* materializeRegistryIndex(() => encodeRegistryIndexWire({
+      ...bootstrapIndex,
+      openingDirectory: openingDirectoryLocator(directory),
+    }));
+    return Object.freeze({ kind: 'bootstrap', verifiedIndex });
   }));
-  return Object.freeze({ kind: 'bootstrap', verifiedIndex });
 }
 
 function renewVerifiedIndex(
@@ -594,95 +602,93 @@ function renewVerifiedIndex(
 }
 
 /** Applies exactly one frozen mutation to one verified or explicit bootstrap Index. */
-export async function composeRegistryIndexPublicationV1(
+export function composeRegistryIndexPublicationV1(
   input: RegistryIndexCompositionInputV1,
 ): Promise<RegistryIndexPublicationCompositionV1> {
-  let source: RegistrySnapshotPublicationSourceReadData;
-  try {
-    source = registrySnapshotPublicationSourceCodec.decode(input.sourceEnvelope).data;
-  } catch (error) {
-    fail('invalid-source-envelope', { cause: error });
-  }
-  assertReleaseExecutionIdentity(input.expectedReleaseExecutionIdentity, source);
+  return runPromise(Effect.gen(function* () {
+    let source: RegistrySnapshotPublicationSourceReadData;
+    try {
+      source = registrySnapshotPublicationSourceCodec.decode(input.sourceEnvelope).data;
+    } catch (error) {
+      fail('invalid-source-envelope', { cause: error });
+    }
+    assertReleaseExecutionIdentity(input.expectedReleaseExecutionIdentity, source);
 
-  if (source.kind === 'snapshot_renewal') {
-    return renewVerifiedIndex(input.base, source);
-  }
-  if (
-    input.base.kind === 'bootstrap'
-    && source.kind !== 'release_published'
-    && source.kind !== 'card_manifests_changed'
-  ) {
-    fail('bootstrap-only-supports-release-published');
-  }
-  const previous = (
-    source.kind === 'release_published'
-    || source.kind === 'card_manifests_changed'
-  )
-    ? input.base.verifiedIndex.current
-    : requirePreviousIndex(input.base);
-  const target = overlayMutation(previous, source);
-  const sourceVersion = z.object({ schemaVersion: z.number() }).parse(input.sourceEnvelope).schemaVersion;
-  if (input.frozenIndexIdentity && sourceVersion === 1
-    && target.packages.every(pkg => pkg.availability === 'withdrawn' || pkg.releases.every(release => release.counts.openingPresets === 0))) {
-    // Built only for frozen replay: a fresh composition never reads it.
-    const scriptlessTarget = asEntryContentV1Index(target);
-    const historical = registryIndexWireSchemaV1.safeParse({
-      schemaVersion: 1, cardManifests: scriptlessTarget.cardManifests,
-      packages: scriptlessTarget.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
-        ...pkg, releases: pkg.releases.map(release => {
-          const counts: Partial<typeof release.counts> = { ...release.counts };
-          delete counts.openingPresets;
-          return { ...release, counts };
+    if (source.kind === 'snapshot_renewal') {
+      return renewVerifiedIndex(input.base, source);
+    }
+    if (
+      input.base.kind === 'bootstrap'
+      && source.kind !== 'release_published'
+      && source.kind !== 'card_manifests_changed'
+    ) {
+      fail('bootstrap-only-supports-release-published');
+    }
+    const previous = (
+      source.kind === 'release_published'
+      || source.kind === 'card_manifests_changed'
+    )
+      ? input.base.verifiedIndex.current
+      : requirePreviousIndex(input.base);
+    const target = overlayMutation(previous, source);
+    const sourceVersion = z.object({ schemaVersion: z.number() }).parse(input.sourceEnvelope).schemaVersion;
+    if (input.frozenIndexIdentity && sourceVersion === 1
+      && target.packages.every(pkg => pkg.availability === 'withdrawn' || pkg.releases.every(release => release.counts.openingPresets === 0))) {
+      // Built only for frozen replay: a fresh composition never reads it.
+      const scriptlessTarget = asEntryContentV1Index(target);
+      const historical = registryIndexWireSchemaV1.safeParse({
+        schemaVersion: 1, cardManifests: scriptlessTarget.cardManifests,
+        packages: scriptlessTarget.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
+          ...pkg, releases: pkg.releases.map(release => {
+            const counts: Partial<typeof release.counts> = { ...release.counts };
+            delete counts.openingPresets;
+            return { ...release, counts };
+          }),
         }),
-      }),
-    });
-    if (historical.success) {
-      const identity = await identifyRegistryIndex(historical.data);
-      if (identity.sha256 === input.frozenIndexIdentity.sha256 && identity.byteLength === input.frozenIndexIdentity.byteLength) {
-        const verifiedIndex = await materializeRegistryIndex(() => historical.data, input.frozenIndexIdentity);
-        return Object.freeze({ kind: source.kind, openingDirectory: null, verifiedIndex });
+      });
+      if (historical.success) {
+        const identity = yield* awaitPort(identifyRegistryIndex(historical.data));
+        if (identity.sha256 === input.frozenIndexIdentity.sha256 && identity.byteLength === input.frozenIndexIdentity.byteLength) {
+          const verifiedIndex = yield* materializeRegistryIndex(() => historical.data, input.frozenIndexIdentity);
+          return Object.freeze({ kind: source.kind, openingDirectory: null, verifiedIndex });
+        }
       }
     }
-  }
-  const openingDirectory = input.resolveOpeningDirectory
-    ? await input.resolveOpeningDirectory(target, input.base.kind === 'previous' ? previous : null)
-    : await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
-  if (!input.resolveOpeningDirectory && target.packages.some(pkg => pkg.availability === 'available' && pkg.releases.some(release => release.counts.openingPresets > 0))) fail('composed-index-invalid');
-  if (input.frozenIndexIdentity !== undefined) {
-    // A committed plan owns exact bytes. A historical source may already have
-    // produced a current plan, so select by its persisted identity, not source version.
-    const current = { ...target, openingDirectory: openingDirectoryLocator(openingDirectory) };
-    const historical = { ...asEntryContentV1Index(target), openingDirectory: current.openingDirectory };
-    // Try historical bytes before constructing compact wires: a compact
-    // representation must not become a new prerequisite for recovering an
-    // older frozen plan. Compact plans replay each registered version
-    // exactly, never re-choosing: v4 also reproduces plans frozen before v5,
-    // and v5 plans frozen before v6.
-    const candidates: (() => unknown)[] = [() => ({ ...historical, schemaVersion: 3 })];
-    if (sourceVersion <= 2) candidates.push(() => ({ ...historical, schemaVersion: 2 }));
-    candidates.push(
-      () => encodeRegistryIndexWireAt(4, current),
-      () => encodeRegistryIndexWireAt(5, current),
-      () => encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, current),
-    );
-    const causes: unknown[] = [];
-    for (const candidate of candidates) {
-      try {
-        const verifiedIndex = await materializeRegistryIndex(candidate, input.frozenIndexIdentity);
-        return Object.freeze({ kind: source.kind, openingDirectory, verifiedIndex });
-      } catch (cause) {
+    const openingDirectory = input.resolveOpeningDirectory
+      ? (yield* awaitPort(input.resolveOpeningDirectory(target, input.base.kind === 'previous' ? previous : null)))
+      : (yield* awaitPort(identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}})));
+    if (!input.resolveOpeningDirectory && target.packages.some(pkg => pkg.availability === 'available' && pkg.releases.some(release => release.counts.openingPresets > 0))) fail('composed-index-invalid');
+    if (input.frozenIndexIdentity !== undefined) {
+      // A committed plan owns exact bytes. A historical source may already have
+      // produced a current plan, so select by its persisted identity, not source version.
+      const current = { ...target, openingDirectory: openingDirectoryLocator(openingDirectory) };
+      const historical = { ...asEntryContentV1Index(target), openingDirectory: current.openingDirectory };
+      // Try historical bytes before constructing compact wires: a compact
+      // representation must not become a new prerequisite for recovering an
+      // older frozen plan. Compact plans replay each registered version
+      // exactly, never re-choosing: v4 also reproduces plans frozen before v5,
+      // and v5 plans frozen before v6.
+      const candidates: (() => unknown)[] = [() => ({ ...historical, schemaVersion: 3 })];
+      if (sourceVersion <= 2) candidates.push(() => ({ ...historical, schemaVersion: 2 }));
+      candidates.push(
+        () => encodeRegistryIndexWireAt(4, current),
+        () => encodeRegistryIndexWireAt(5, current),
+        () => encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, current),
+      );
+      const causes: unknown[] = [];
+      for (const candidate of candidates) {
+        const attempt = yield* Effect.result(materializeRegistryIndex(candidate, input.frozenIndexIdentity));
+        if (Result.isSuccess(attempt)) {
+          return Object.freeze({ kind: source.kind, openingDirectory, verifiedIndex: attempt.success });
+        }
         // A different historical representation may own the frozen identity.
-        causes.push(
-          cause instanceof RegistryIndexCompositionError && cause.reason === 'composed-index-invalid'
-            ? cause.cause
-            : cause,
-        );
+        const cause = attempt.failure;
+        causes.push(cause.reason === 'composed-index-invalid' ? cause.cause : cause);
       }
+      fail('composed-index-invalid', {
+        cause: new AggregateError(causes, 'Frozen Registry Index representations did not match'),
+      });
     }
-    fail('composed-index-invalid', {
-      cause: new AggregateError(causes, 'Frozen Registry Index representations did not match'),
-    });
-  }
-  return verifyComposedIndex(target, source.kind, openingDirectory);
+    return yield* verifyComposedIndex(target, source.kind, openingDirectory);
+  }));
 }

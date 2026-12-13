@@ -35,3 +35,27 @@ export function inTransaction<A>(
 ): Effect.Effect<A, unknown> {
   return portStep((signal) => database.transaction((transaction) => runPromise(body(transaction), { signal }), config));
 }
+
+/**
+ * What a port call returned, as one step: a Promise, a lazy Drizzle query or a
+ * plain value, as `await` takes them. A rejection stays the failure as raised.
+ * The value is created where the step is, as an awaited expression is, so type
+ * narrowing still applies.
+ */
+export function awaitPort<A>(pending: A | PromiseLike<A>): Effect.Effect<A, unknown> {
+  return isPromiseLike(pending)
+    ? Effect.tryPromise({ try: () => pending, catch: (cause) => cause })
+    : Effect.succeed(pending);
+}
+
+function isPromiseLike<A>(value: A | PromiseLike<A>): value is PromiseLike<A> {
+  return (typeof value === 'object' || typeof value === 'function') && value !== null
+    && typeof (value as { then?: unknown }).then === 'function';
+}
+
+/** An Effect operation as the Promise function a port declares. */
+export function promiseFunction<Args extends readonly unknown[], A>(
+  operation: (...args: Args) => Effect.Effect<A, unknown>,
+): (...args: Args) => Promise<A> {
+  return (...args) => runPromise(operation(...args));
+}
