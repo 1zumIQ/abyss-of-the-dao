@@ -6,6 +6,9 @@ import { z } from 'zod';
 
 import { workshopAuthoringOpeningPresetsReadModelSchemaV1 } from '@daoyuan/editor/authoring/domain';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   abortableRead, editorPath, expectedDraftRevisionSchema, executeSignal,
@@ -29,7 +32,7 @@ const inputSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
-export async function readOpeningPresets(runtime: DraftToolRuntime, signal: AbortSignal) {
+export const readOpeningPresets = Effect.fn('editor.webmcp.read-opening-presets')(function* (runtime: DraftToolRuntime, signal: AbortSignal) {
   throwIfAborted(signal);
   const local = runtime.getStructuralAnchor() === 'opening-presets'
     ? runtime.coordinator.getSectionSnapshot('opening-presets') : undefined;
@@ -38,13 +41,13 @@ export async function readOpeningPresets(runtime: DraftToolRuntime, signal: Abor
     revision: runtime.coordinator.getSnapshot().revision,
     ...collectionSchema.parse(local.value),
   };
-  const loaded = await abortableRead(runtime.api.getOpeningPresets(runtime.draftId), signal);
+  const loaded = yield* abortableRead(runtime.api.getOpeningPresets(runtime.draftId), signal);
   return {
     source: 'server' as const,
     revision: requireCurrentDraftRevision(runtime, loaded.revision),
     ...collectionSchema.parse(loaded),
   };
-}
+});
 
 export function requireOpeningPreset(presets: z.infer<typeof collectionSchema>['openingPresets'], entryId: string) {
   if (!Object.hasOwn(presets, entryId)) throw new WorkshopWebMcpError(
@@ -61,13 +64,13 @@ export function createOpeningPresetsTool(runtime: DraftToolRuntime): WebMcpTool 
     description: "Create, update, reorder, or delete complete-opening and partial-combination presets. Creation may include full content; updates replace only the selected preset, and deletion removes it. Read presets with inspect_draft first. Saves unsaved edits before execution.",
     inputSchema,
     annotations: mutationToolAnnotations(),
-    execute: (input, invocation) => safely("The opening preset action could not be completed.", async () => {
+    execute: (input, invocation) => safely("The opening preset action could not be completed.", Effect.gen(function* () {
       const signal = executeSignal(invocation);
       throwIfAborted(signal);
-      return structural(runtime, 'save_opening_presets', input.expectedRevision, async (revision) => {
+      return yield* awaitPort(structural(runtime, 'save_opening_presets', input.expectedRevision, (revision) => runPromise(Effect.gen(function* () {
         // Read after the coordinator has flushed human edits, then CAS the
         // existing collection. Other presets and their order remain intact.
-        const loaded = await abortableRead(runtime.api.getOpeningPresets(runtime.draftId), signal);
+        const loaded = yield* abortableRead(runtime.api.getOpeningPresets(runtime.draftId), signal);
         requireCurrentDraftRevision(runtime, loaded.revision);
         const value = collectionSchema.parse(loaded);
         let entryId: string | undefined;
@@ -95,14 +98,14 @@ export function createOpeningPresetsTool(runtime: DraftToolRuntime): WebMcpTool 
           }
         }
         throwIfAborted(signal);
-        const result = await runtime.api.saveOpeningPresets(runtime.draftId, revision, value);
+        const result = yield* awaitPort(runtime.api.saveOpeningPresets(runtime.draftId, revision, value));
         const path = editorPath(runtime.draftId, 'opening-presets');
         return {
           revision: result.revision, changed: result.changed, action: input.action, ...(entryId ? { entryId } : {}),
           editorPath: entryId && input.action !== 'delete'
             ? `${path}?${new URLSearchParams({ preset: entryId })}` : path,
         };
-      }, ['opening-presets']);
-    }),
+      })), ['opening-presets']));
+    })),
   });
 }

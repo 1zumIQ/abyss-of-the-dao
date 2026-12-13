@@ -19,6 +19,8 @@ import {
   shouldWithdrawWorkshopData,
   WorkshopDataError,
 } from '@daoyuan/workshop-client/data';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   getDraftDiff,
@@ -37,8 +39,8 @@ export function useDraftDiffProjection(
 
   const state = useSWR(
     revision === null ? null : authoringDataKeys.draftDiff(draftId, revision),
-    async () => {
-      const diff = await getDraftDiff(draftId);
+    () => runPromise(Effect.gen(function* () {
+      const diff = yield* awaitPort(getDraftDiff(draftId));
       if (diff.revision !== revision) {
         throw new WorkshopDataError(
           'decode',
@@ -47,7 +49,7 @@ export function useDraftDiffProjection(
         );
       }
       return diff;
-    },
+    })),
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,

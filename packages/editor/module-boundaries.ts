@@ -70,6 +70,7 @@ export default {
     ],
     'editor.authoring.ui': [
       'content.template-markdown',
+      'effect-kit.ports',
       'effect-kit.react',
       'effect-kit.run',
       'monitoring.failure-reference',

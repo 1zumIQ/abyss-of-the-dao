@@ -18,10 +18,15 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { useSWRConfig } from 'swr';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
+import * as Result from 'effect/Result';
 
 import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
-import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import { isWorkshopDataPaused } from '@daoyuan/workshop-client/data';
@@ -107,6 +112,55 @@ function heldTraversalAbandoned(end: HeldTraversalEnd): DOMException {
   );
 }
 
+/** A held traversal the popstate guard is waiting to land on. */
+type PendingTraversal = Readonly<{
+  target: SessionHistoryMarker;
+  resolve: () => void;
+  reject: (end: HeldTraversalEnd) => void;
+}>;
+
+/**
+ * Holds a traversal to `target`: the guard settles `pending` when the
+ * traversal lands or ends, and `arrived` waits for that answer.
+ */
+function heldTraversal(target: SessionHistoryMarker): Readonly<{
+  pending: PendingTraversal;
+  arrived: Effect.Effect<void, DOMException>;
+}> {
+  const landed = Deferred.makeUnsafe<void, DOMException>();
+  return {
+    pending: {
+      target,
+      resolve: () => { Deferred.doneUnsafe(landed, Exit.void); },
+      reject: (end) => { Deferred.doneUnsafe(landed, Exit.fail(heldTraversalAbandoned(end))); },
+    },
+    arrived: Deferred.await(landed),
+  };
+}
+
+/**
+ * Saves every section with pending changes, in order, until one fails while
+ * the Draft is blocked. Fails with the first failure, as an `Error`.
+ */
+function savePendingSections(coordinator: DraftMutationCoordinator): Effect.Effect<void, Error> {
+  return Effect.gen(function* () {
+    const sectionIds = draftPendingSaveSectionIds(coordinator.getSnapshot());
+    let firstFailure: { readonly error: unknown } | null = null;
+    for (const sectionId of sectionIds) {
+      const saved = yield* Effect.result(portStep(() => coordinator.flush(sectionId)));
+      if (Result.isSuccess(saved)) continue;
+      firstFailure ??= { error: saved.failure };
+      if (coordinator.getSnapshot().blocked) break;
+    }
+    if (firstFailure === null) return;
+    if (firstFailure.error instanceof Error) return yield* Effect.fail(firstFailure.error);
+    return yield* Effect.fail(new Error(translate(messages, 'en', "drafteditorprovider.draftSaveDidNotComplete"), { cause: firstFailure.error }));
+  });
+}
+
+/** A shared read's failure reaches every caller that joins it. */
+function callersReceiveFailure(): void {}
+
 const PUBLICATION_POLL_INTERVAL = '5 seconds';
 
 /**
@@ -152,18 +206,21 @@ class DraftEditorLifecycleStore {
   readonly #draftId: string;
   #editor: WorkshopAuthoringEditorReadModelV1 | null;
   #refreshGeneration = 0;
+  readonly #runner: EffectRunner;
   #refresh: Readonly<{
     generation: number;
-    request: Promise<WorkshopAuthoringEditorReadModelV1>;
+    request: Fiber.Fiber<WorkshopAuthoringEditorReadModelV1, unknown>;
   }> | null = null;
   readonly #listeners = new Set<() => void>();
 
   constructor(
     draftId: string,
     editor: WorkshopAuthoringEditorReadModelV1 | null,
+    runner: EffectRunner,
   ) {
     this.#draftId = draftId;
     this.#editor = editor;
+    this.#runner = runner;
   }
 
   readonly getSnapshot = () => this.#editor;
@@ -177,19 +234,23 @@ class DraftEditorLifecycleStore {
     let refresh = this.#refresh;
     if (fresh || !refresh || refresh.generation !== this.#refreshGeneration) {
       const generation = ++this.#refreshGeneration;
-      const request = getEditorShell(this.#draftId).finally(() => {
+      // Every caller of this read joins it and receives its failure.
+      const request = fork(portStep(() => getEditorShell(this.#draftId)), {
+        runner: this.#runner,
+        onFailure: callersReceiveFailure,
+      });
+      request.addObserver(() => {
         if (this.#refresh?.generation === generation) this.#refresh = null;
       });
       refresh = { generation, request };
       this.#refresh = refresh;
     }
     const { generation, request } = refresh;
-    return request.then((next) => {
+    return runPromise(Fiber.join(request).pipe(Effect.tap((next) => Effect.sync(() => {
       if (generation === this.#refreshGeneration) {
         this.#replaceCurrent(next, expectedRevision());
       }
-      return next;
-    });
+    }))), { runner: this.#runner });
   }
 
   replace(
@@ -250,10 +311,11 @@ export function DraftEditorProvider({
   const translateCopy = useTranslations(messages);
   const { showToast, closeToast } = useToast();
   const runner = useEffectRunner();
-  const [coordinator] = useState(() => new DraftMutationCoordinator({ draftId, revision }));
+  const [coordinator] = useState(() => new DraftMutationCoordinator({ draftId, revision, runner }));
   const [editorLifecycle] = useState(() => new DraftEditorLifecycleStore(
     draftId,
     editor ?? null,
+    runner,
   ));
   const currentEditor = useSyncExternalStore(
     editorLifecycle.subscribe,
@@ -326,9 +388,9 @@ export function DraftEditorProvider({
       ? activeElement
       : null;
   }, []);
-  const requestConflictDecision = useCallback(() => new Promise<boolean>((resolve) => {
+  const requestConflictDecision = useCallback(() => Effect.callback<boolean>((resume) => {
     conflictDecision.current?.(false);
-    conflictDecision.current = resolve;
+    conflictDecision.current = (reload) => { resume(Effect.succeed(reload)); };
     rememberConflictDialogReturnFocus();
     setConflictDialogOpen(true);
   }), [rememberConflictDialogReturnFocus]);
@@ -351,22 +413,11 @@ export function DraftEditorProvider({
     event.preventDefault();
     returnFocus.focus();
   }, []);
-  const savePendingChanges = useCallback(async (): Promise<void> => {
-    const sectionIds = draftPendingSaveSectionIds(coordinator.getSnapshot());
-    let firstFailure: { readonly error: unknown } | null = null;
-    for (const sectionId of sectionIds) {
-      try {
-        await coordinator.flush(sectionId);
-      } catch (error) {
-        firstFailure ??= { error };
-        if (coordinator.getSnapshot().blocked) break;
-      }
-    }
-    if (firstFailure === null) return;
-    if (firstFailure.error instanceof Error) throw firstFailure.error;
-    throw new Error(translate(messages, 'en', "drafteditorprovider.draftSaveDidNotComplete"), { cause: firstFailure.error });
-  }, [coordinator]);
-  const prepareProtectedNavigation = useCallback(async (): Promise<boolean> => {
+  const savePendingChanges = useCallback(
+    (): Promise<void> => runPromise(savePendingSections(coordinator), { runner }),
+    [coordinator, runner],
+  );
+  const prepareProtectedNavigation = useCallback((): Promise<boolean> => runPromise(Effect.gen(function* () {
     if (navigationPending.current) return false;
     const reason = draftNavigationBlockReason(coordinator.getSnapshot());
     if (!reason) return true;
@@ -378,17 +429,16 @@ export function DraftEditorProvider({
 
     navigationPending.current = true;
     setFlushPendingNavigation(true);
-    try {
-      await savePendingChanges();
-      return draftNavigationBlockReason(coordinator.getSnapshot()) === null;
-    } catch {
+    return yield* savePendingSections(coordinator).pipe(
+      Effect.map(() => draftNavigationBlockReason(coordinator.getSnapshot()) === null),
       // Failed saves retain their local values and visible recovery state.
-      return false;
-    } finally {
-      navigationPending.current = false;
-      setFlushPendingNavigation(false);
-    }
-  }, [coordinator, rememberConflictDialogReturnFocus, savePendingChanges]);
+      Effect.orElseSucceed(() => false),
+      Effect.ensuring(Effect.sync(() => {
+        navigationPending.current = false;
+        setFlushPendingNavigation(false);
+      })),
+    );
+  }), { runner }), [coordinator, rememberConflictDialogReturnFocus, runner]);
   const contextValue = useMemo(() => ({
     coordinator,
     editor: currentEditor,
@@ -460,23 +510,31 @@ export function DraftEditorProvider({
   useEffect(() => {
     let active = true;
     /** Resolves true only when the intended traversal may be replayed. */
-    const prepareTraversal = async (
+    const prepareTraversal = (
       reason: 'dirty' | 'saving' | 'conflict',
-    ): Promise<boolean> => {
+    ): Effect.Effect<boolean> => {
       if (reason === 'conflict') {
         // Conflict cannot be fixed by saving: the confirm dialog either reloads
         // the page (handleConflictConfirm) or keeps the author in place, so the
         // traversal itself is always abandoned here.
-        await requestConflictDecision();
-        return false;
+        return requestConflictDecision().pipe(Effect.as(false));
       }
-      try {
-        await savePendingChanges();
-        return draftNavigationBlockReason(coordinator.getSnapshot()) === null;
-      } catch {
+      return savePendingSections(coordinator).pipe(
+        Effect.map(() => draftNavigationBlockReason(coordinator.getSnapshot()) === null),
         // The coordinator retains the local value and publishes the failure state.
-        return false;
-      }
+        Effect.orElseSucceed(() => false),
+      );
+    };
+    /** Ends a held navigation: its failure is reported, and the guard opens again. */
+    const settleHeldNavigation = (replay: Effect.Effect<void, unknown>) => {
+      fork(replay.pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => { reportDraftNavigationReplayFailure(error); })),
+        Effect.ensuring(Effect.sync(() => {
+          navigationPending.current = false;
+          setFlushPendingNavigation(false);
+        })),
+      ), { runner });
     };
 
     const navigation = browserNavigation(window);
@@ -498,24 +556,23 @@ export function DraftEditorProvider({
         event.preventDefault();
         navigationPending.current = true;
         if (reason !== 'conflict') setFlushPendingNavigation(true);
-        void (async () => {
-          if (!await prepareTraversal(reason) || !active) return;
+        settleHeldNavigation(Effect.gen(function* () {
+          if (!(yield* prepareTraversal(reason)) || !active) return;
           // Chromium rejects traverseTo(destination.key) while the canceled
           // navigate dispatch is still settling, even though the key remains
           // in navigation.entries(). Replay from the next task instead.
-          await runPromise(waitForCanceledNavigationToSettle);
+          yield* waitForCanceledNavigationToSettle;
           if (!active) return;
           const result = navigation.traverseTo(targetKey, { info: bypassToken });
-          await result.committed;
+          yield* awaitPort(result.committed);
           // A later navigation or a stopped load may abort the replay after it
           // committed; the browser then shows wherever that one led.
-          void result.finished.catch(reportDraftNavigationReplayFailure);
+          yield* Effect.forkDetach(awaitPort(result.finished).pipe(
+            Effect.catch((error) => Effect.sync(() => { reportDraftNavigationReplayFailure(error); })),
+          ));
           // A replay the browser refuses leaves the author on this page with
           // their changes saved, which is the outcome of declining to leave.
-        })().catch(reportDraftNavigationReplayFailure).finally(() => {
-          navigationPending.current = false;
-          setFlushPendingNavigation(false);
-        });
+        }));
       };
 
       navigation.addEventListener('navigate', navigate);
@@ -531,11 +588,6 @@ export function DraftEditorProvider({
     const history = window.history;
     let currentMarker = tracker.current ?? sessionHistoryMarker(history.state);
     let reboundTarget: SessionHistoryMarker | null = null;
-    type PendingTraversal = {
-      target: SessionHistoryMarker;
-      resolve: () => void;
-      reject: (end: HeldTraversalEnd) => void;
-    };
     let restoring: PendingTraversal | null = null;
     let replaying: PendingTraversal | null = null;
 
@@ -633,30 +685,21 @@ export function DraftEditorProvider({
       if (reason !== 'conflict') setFlushPendingNavigation(true);
       const origin = currentMarker!;
       const intendedDestination = destination!;
-      const restored = new Promise<void>((resolve, reject) => {
-        restoring = { target: origin, resolve, reject: (end) => reject(heldTraversalAbandoned(end)) };
-      });
+      const restored = heldTraversal(origin);
+      restoring = restored.pending;
       history.go(-delta);
 
-      void (async () => {
-        await restored;
-        if (!await prepareTraversal(reason) || !active) return;
-        const replayed = new Promise<void>((resolve, reject) => {
-          replaying = {
-            target: intendedDestination,
-            resolve,
-            reject: (end) => reject(heldTraversalAbandoned(end)),
-          };
-        });
+      settleHeldNavigation(Effect.gen(function* () {
+        yield* restored.arrived;
+        if (!(yield* prepareTraversal(reason)) || !active) return;
+        const replayed = heldTraversal(intendedDestination);
+        replaying = replayed.pending;
         history.go(delta);
-        await replayed;
-        // Restoring or replaying rejects with an abort when the provider
+        yield* replayed.arrived;
+        // Restoring or replaying fails with an abort when the provider
         // unmounts or another navigation supersedes this one, which then
         // decides where the author is.
-      })().catch(reportDraftNavigationReplayFailure).finally(() => {
-        navigationPending.current = false;
-        setFlushPendingNavigation(false);
-      });
+      }));
     };
 
     window.addEventListener('popstate', popState, true);
@@ -668,7 +711,7 @@ export function DraftEditorProvider({
       restoring = null;
       replaying = null;
     };
-  }, [coordinator, requestConflictDecision, savePendingChanges]);
+  }, [coordinator, requestConflictDecision, runner]);
 
   useEffect(() => {
     const replayNavigation = (anchor: HTMLAnchorElement) => {
@@ -678,8 +721,10 @@ export function DraftEditorProvider({
       if (bypassNavigationGuard.current) bypassNavigationGuard.current = false;
     };
 
-    const saveThenReplay = async (anchor: HTMLAnchorElement) => {
-      if (await prepareProtectedNavigation()) replayNavigation(anchor);
+    const saveThenReplay = (anchor: HTMLAnchorElement) => {
+      fork(portStep(() => prepareProtectedNavigation()).pipe(
+        Effect.flatMap((ready) => Effect.sync(() => { if (ready) replayNavigation(anchor); })),
+      ), { runner });
     };
 
     const guardInternalNavigation = (event: MouseEvent) => {
@@ -722,11 +767,11 @@ export function DraftEditorProvider({
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      void saveThenReplay(anchor);
+      saveThenReplay(anchor);
     };
     document.addEventListener('click', guardInternalNavigation, true);
     return () => document.removeEventListener('click', guardInternalNavigation, true);
-  }, [coordinator, prepareProtectedNavigation]);
+  }, [coordinator, prepareProtectedNavigation, runner]);
 
   useEffect(() => {
     if (flushPendingNavigation && !navigationToastDismissed) {

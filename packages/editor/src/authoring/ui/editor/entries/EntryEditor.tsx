@@ -40,6 +40,9 @@ import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { entryContentPathForPointer, focusEditorElement, focusTextPosition } from '../navigation';
 import { CharacterDependencyNotice } from './CharacterDependencyNotice';
 import type { WorldbookFieldsHandle } from './kinds/EntryFields';
@@ -106,20 +109,22 @@ function useEntryDeletion({ draftId, entryId, controller, onDeleted, onPendingCh
   onPendingChange?: (pending: boolean) => void;
 }>) {
   const coordinator = useDraftCoordinator();
-  return useCallback(async () => {
+  return useCallback(() => runPromise(Effect.gen(function* () {
     onPendingChange?.(true);
-    try {
-      await coordinator.flush('entries');
-      await controller.structural(
+    yield* Effect.gen(function* () {
+      yield* awaitPort(coordinator.flush('entries'));
+      yield* awaitPort(controller.structural(
         'delete_draft_entry',
         (expectedRevision) => deleteEntry({ draftId, entryId, expectedRevision }),
         ['entries'],
-      );
+      ));
       onDeleted?.(entryId);
-    } finally {
-      onPendingChange?.(false);
-    }
-  }, [controller, coordinator, draftId, entryId, onDeleted, onPendingChange]);
+    }).pipe(
+      Effect.ensuring(Effect.sync(() => {
+        onPendingChange?.(false);
+      })),
+    );
+  })), [controller, coordinator, draftId, entryId, onDeleted, onPendingChange]);
 }
 
 function EntryDeleteDialog({ open, onOpenChange, busy, returnFocusRef, onConfirm }: Readonly<{
@@ -164,10 +169,10 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
   const editable = sectionEditable && !scriptLocked;
   const sectionId = `entry:${initial.entryId}`;
   const adapter = useMemo(() => ({
-    load: async () => {
-      const loaded = await getEntry(initial.draftId, initial.entryId);
+    load: () => runPromise(Effect.gen(function* () {
+      const loaded = yield* awaitPort(getEntry(initial.draftId, initial.entryId));
       return { revision: loaded.revision, value: loaded.entry as WorkshopEntryResourceReference };
-    },
+    })),
     // A metadata save sends only the name and default switch; it never carries content.
     save: (entry: WorkshopEntryResourceReference, expectedRevision: number) => updateEntryMetadata({
       draftId: initial.draftId,
@@ -206,24 +211,26 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
     onPendingChange: onEntryCollectionMutationPendingChange,
   });
 
-  async function replace(nativeJson: string): Promise<ResourceReplacementOutcome> {
-    const prepared = await prepareEntryContent({
-      draftId: initial.draftId,
-      resourceKind: entry.type,
-      nativeJson,
-    });
-    let outcome: ResourceReplacementOutcome = 'attached';
-    await controller.structural('attach_entry_content', async (expectedRevision) => {
-      const attached = await attachEntryContent({
-        prepared,
+  function replace(nativeJson: string): Promise<ResourceReplacementOutcome> {
+    return runPromise(Effect.gen(function* () {
+      const prepared = yield* awaitPort(prepareEntryContent({
         draftId: initial.draftId,
-        expectedRevision,
-        operation: { kind: 'replace', entryId: initial.entryId },
-      });
-      outcome = attached.status;
-      return attached;
-    }, [sectionId]);
-    return outcome;
+        resourceKind: entry.type,
+        nativeJson,
+      }));
+      let outcome: ResourceReplacementOutcome = 'attached';
+      yield* awaitPort(controller.structural('attach_entry_content', (expectedRevision) => runPromise(Effect.gen(function* () {
+        const attached = yield* awaitPort(attachEntryContent({
+          prepared,
+          draftId: initial.draftId,
+          expectedRevision,
+          operation: { kind: 'replace', entryId: initial.entryId },
+        }));
+        outcome = attached.status;
+        return attached;
+      })), [sectionId]));
+      return outcome;
+    }));
   }
 
   return (
@@ -288,9 +295,10 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
           if (deleting) return;
           setDeleting(true);
           settleDraftCommand(
-            removeEntry()
-              .then(() => setDeleteOpen(false))
-              .finally(() => setDeleting(false)),
+            portStep(() => removeEntry()).pipe(
+              Effect.tap(() => Effect.sync(() => { setDeleteOpen(false); })),
+              Effect.ensuring(Effect.sync(() => { setDeleting(false); })),
+            ),
             'delete_draft_entry',
           );
         }}
@@ -320,10 +328,10 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
   const scriptLocked = editorEntryKind(initial.entry.type).requiresScriptEditing && !scriptEditingEnabled;
   const editable = sectionEditable && !scriptLocked;
   const adapter = useMemo(() => ({
-    load: async () => {
-      const loaded = await getEntry(initial.draftId, initial.entryId);
+    load: () => runPromise(Effect.gen(function* () {
+      const loaded = yield* awaitPort(getEntry(initial.draftId, initial.entryId));
       return { revision: loaded.revision, value: loaded.entry as EditorEntityEntry };
-    },
+    })),
     save: (entry: EditorEntityEntry, expectedRevision: number) => updateEntry({
       draftId: initial.draftId,
       entryId: initial.entryId,
@@ -416,37 +424,45 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
     onPendingChange: onEntryCollectionMutationPendingChange,
   });
 
-  async function removeEntry() {
-    if (pending) return;
-    setPending('delete');
-    try {
-      await deleteEntryNow();
-      setDeleteOpen(false);
-    } finally {
-      setPending(null);
-    }
+  function removeEntry() {
+    return runPromise(Effect.gen(function* () {
+      if (pending) return;
+      setPending('delete');
+      yield* Effect.gen(function* () {
+        yield* awaitPort(deleteEntryNow());
+        setDeleteOpen(false);
+      }).pipe(
+        Effect.ensuring(Effect.sync(() => {
+          setPending(null);
+        })),
+      );
+    }));
   }
 
-  async function convert(targetType: WorkshopEntityEntryKind) {
-    if (pending) return;
-    setPending('convert');
-    onEntryCollectionMutationPendingChange?.(true);
-    try {
-      await coordinator.flush('entries');
-      await controller.structural(
-        'convert_draft_entry',
-        (expectedRevision) => convertEntry({
-          draftId: initial.draftId,
-          entryId: initial.entryId,
-          expectedRevision,
-          targetType,
-        }),
-        [`entry:${initial.entryId}`, 'entries'],
+  function convert(targetType: WorkshopEntityEntryKind) {
+    return runPromise(Effect.gen(function* () {
+      if (pending) return;
+      setPending('convert');
+      onEntryCollectionMutationPendingChange?.(true);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(coordinator.flush('entries'));
+        yield* awaitPort(controller.structural(
+          'convert_draft_entry',
+          (expectedRevision) => convertEntry({
+            draftId: initial.draftId,
+            entryId: initial.entryId,
+            expectedRevision,
+            targetType,
+          }),
+          [`entry:${initial.entryId}`, 'entries'],
+        ));
+      }).pipe(
+        Effect.ensuring(Effect.sync(() => {
+          onEntryCollectionMutationPendingChange?.(false);
+          setPending(null);
+        })),
       );
-    } finally {
-      onEntryCollectionMutationPendingChange?.(false);
-      setPending(null);
-    }
+    }));
   }
 
   function touchField(event: FocusEvent<HTMLElement>) {
@@ -471,7 +487,7 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
             <Form.Action
               editable={editable}
               pending={pending}
-              convert={(targetType) => settleDraftCommand(convert(targetType), 'convert_draft_entry')}
+              convert={(targetType) => settleDraftCommand(portStep(() => convert(targetType)), 'convert_draft_entry')}
             />
             <Button
               ref={deleteButtonRef}
@@ -576,7 +592,7 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
         onOpenChange={setDeleteOpen}
         busy={pending === 'delete'}
         returnFocusRef={deleteButtonRef}
-        onConfirm={() => settleDraftCommand(removeEntry(), 'delete_draft_entry')}
+        onConfirm={() => settleDraftCommand(portStep(() => removeEntry()), 'delete_draft_entry')}
       /> : null}
     </article>
   );

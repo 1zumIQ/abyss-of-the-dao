@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   editorPath,
@@ -47,12 +49,12 @@ function assetReferenceReloads(runtime: DraftToolRuntime): string[] {
   ));
 }
 
-async function manageAssets(
+const manageAssets = Effect.fn('editor.webmcp.manage-assets')(function* (
   runtime: DraftToolRuntime,
   input: z.infer<typeof manageAssetsInputSchema>,
   signal: AbortSignal,
 ) {
-  const assets = await readAssets(runtime, signal);
+  const assets = yield* readAssets(runtime, signal);
   const target = assets.assets.find(({ assetId }) => assetId === input.assetId);
   if (!target) {
     throw new WorkshopWebMcpError(
@@ -75,7 +77,7 @@ async function manageAssets(
   }
   switch (input.action) {
     case 'rename': {
-      const result = await structural(
+      const result = yield* awaitPort(structural(
         runtime,
         'rename_draft_asset',
         input.expectedRevision,
@@ -86,7 +88,7 @@ async function manageAssets(
           path: input.path,
         }),
         assetReferenceReloads(runtime),
-      );
+      ));
       return {
         action: input.action,
         assetId: result.assetId,
@@ -97,7 +99,7 @@ async function manageAssets(
       };
     }
     case 'delete': {
-      const result = await structural(
+      const result = yield* awaitPort(structural(
         runtime,
         'delete_draft_asset',
         input.expectedRevision,
@@ -107,7 +109,7 @@ async function manageAssets(
           expectedRevision,
         }),
         assetReferenceReloads(runtime),
-      );
+      ));
       return {
         action: input.action,
         assetId: result.assetId,
@@ -117,7 +119,7 @@ async function manageAssets(
       };
     }
     case 'delete_cover': {
-      const result = await structural(
+      const result = yield* awaitPort(structural(
         runtime,
         'delete_draft_cover',
         input.expectedRevision,
@@ -127,7 +129,7 @@ async function manageAssets(
           expectedRevision,
         }),
         assetReferenceReloads(runtime),
-      );
+      ));
       return {
         action: input.action,
         assetId: result.assetId,
@@ -137,7 +139,7 @@ async function manageAssets(
       };
     }
   }
-}
+});
 
 export function createAssetsTools(runtime: DraftToolRuntime): WebMcpTool[] {
   if (!runtime.mutationToolsEnabled || !runtime.editor.permissions.canEdit) return [];
@@ -150,7 +152,7 @@ export function createAssetsTools(runtime: DraftToolRuntime): WebMcpTool[] {
       annotations: mutationToolAnnotations(),
       execute: (input, invocation) => safely(
         "The draft image action could not be completed.",
-        () => manageAssets(runtime, input, executeSignal(invocation)),
+        manageAssets(runtime, input, executeSignal(invocation)),
       ),
     }),
   ];
