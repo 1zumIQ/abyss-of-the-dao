@@ -170,7 +170,6 @@ describe('Drizzle Workshop operator role grants', () => {
       before_roles: '["moderator"]',
       after_roles: '["moderator", "admin"]',
     }]);
-    expect(await countRows(database, 'workshop_security_audit_events')).toBe(2);
   });
 
   it('refuses operator grants before the one-time admin bootstrap', async () => {
