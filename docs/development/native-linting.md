@@ -261,6 +261,9 @@ SDK call, and run Effects inside.
 the Tavern transport verifier, keep their Promise signatures for Workflows, the
 Tavern runtime and the operator CLI, and release the ZIP reader with
 `Effect.ensuring`.
+`packages/publishing` follows in one step: the Markdown renderers, the Agent
+knowledge search, its HTTP handlers and its browser client keep their Promise
+signatures for the Wiki, and the WebMCP registration runs as a forked Effect.
 
 ### Baselines
 
