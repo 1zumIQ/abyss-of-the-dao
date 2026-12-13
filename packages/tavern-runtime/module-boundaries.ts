@@ -83,6 +83,43 @@ export default {
       ],
       forbiddenPackages: ['effect', 'zod'],
     },
+    // The Scripts bootstrap is the loader every Tavern page runs before it
+    // knows whether Workshop is wanted: it loads the controller module on
+    // demand and stays Effect-free (about 18 kB gzip it would otherwise add;
+    // apps/scripts' build test checks the bundle reads no Effect module). The
+    // controller code it hands off to owns its work with Effect.
+    {
+      entry: 'tavern-runtime',
+      importPaths: ['@daoyuan/tavern-runtime/entrypoint'],
+      allowedRoots: [
+        'packages/tavern-runtime/src/entrypoint/index.ts',
+        'packages/tavern-runtime/src/entrypoint/bootstrap.ts',
+        'packages/tavern-runtime/src/entrypoint/bootstrap-error.ts',
+        'packages/tavern-runtime/src/entrypoint/bootstrap-notice.ts',
+        'packages/tavern-runtime/src/entrypoint/character-refresh.ts',
+        'packages/tavern-runtime/src/entrypoint/open-button-event.ts',
+        'packages/tavern-runtime/src/host-operations',
+        'packages/tavern-runtime/src/messages.ts',
+        'packages/tavern-runtime/src/runtime/browser-requirements.ts',
+        'packages/tavern-runtime/src/runtime/console-diagnostics.ts',
+        'packages/tavern-runtime/src/runtime/contracts.ts',
+        'packages/tavern-runtime/src/runtime/daoyuan-workshop-sentry.ts',
+        'packages/tavern-runtime/src/runtime/entry-index-state.ts',
+        'packages/tavern-runtime/src/runtime/host-lifecycle.ts',
+        'packages/tavern-runtime/src/runtime/host-workload.ts',
+        'packages/tavern-runtime/src/runtime/sentry-reporter.ts',
+        'packages/content',
+        'packages/crypto',
+        'packages/domain',
+        'packages/effect-kit/src/failure-spans.ts',
+        'packages/effect-kit/src/timer-port.ts',
+        'packages/embed',
+        'packages/i18n',
+        'packages/monitoring',
+        'packages/schema',
+      ],
+      forbiddenPackages: ['effect'],
+    },
   ],
   entryFamilies: {
     'schema-entry-family': ['tavern-runtime', 'tavern-runtime.controller.support', 'tavern-runtime.domain'],

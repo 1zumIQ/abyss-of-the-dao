@@ -69,6 +69,12 @@ export type WorkspaceBoundaries = {
    */
   entryClosures?: readonly Readonly<{
     entry: string;
+    /**
+     * Only these import paths of the entry, when an entry groups several
+     * (a package's exports under `grouping: 'package'`): the closure then
+     * starts at their files alone.
+     */
+    importPaths?: readonly string[];
     allowedRoots: readonly string[];
     forbiddenPackages?: readonly string[];
   }>[];
@@ -399,9 +405,22 @@ function composeModuleBoundaryConfig(
       if (!entry) {
         throw new Error(`${dir}/${workspaceBoundaryFile} entry closure ${closure.entry} is not a public entry.`);
       }
+      const entryPaths = [
+        { importPath: entry.importPath, entryFile: entry.entryFile },
+        ...(entry.additionalEntries ?? []),
+      ];
+      const selected = closure.importPaths === undefined
+        ? entryPaths
+        : closure.importPaths.map((importPath) => {
+          const match = entryPaths.find((candidate) => candidate.importPath === importPath);
+          if (!match) {
+            throw new Error(`${dir}/${workspaceBoundaryFile} entry closure ${closure.entry} has no import path ${importPath}.`);
+          }
+          return match;
+        });
       entryClosures.push({
         entryId: entry.id,
-        entryFiles: [entry.entryFile, ...(entry.additionalEntries ?? []).map(({ entryFile }) => entryFile)],
+        entryFiles: selected.map(({ entryFile }) => entryFile),
         allowedRoots: closure.allowedRoots,
         forbiddenPackages: closure.forbiddenPackages ?? [],
         declaredBy: dir,
