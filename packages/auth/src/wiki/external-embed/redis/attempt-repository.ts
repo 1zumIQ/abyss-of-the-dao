@@ -1,5 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import {
@@ -143,32 +147,35 @@ export class RedisExternalEmbedAttemptRepository implements ExternalEmbedAttempt
     );
   }
 
-  async claim(attemptId: string, claimDigest: string): Promise<DaoyuanWikiLegalVersion | null> {
-    const claimed: unknown = await this.claimScript.execute(
+  claim(attemptId: string, claimDigest: string): Promise<DaoyuanWikiLegalVersion | null> {
+    return runPromise(portStep((): Promise<unknown> => this.claimScript.execute(
       [this.attemptKey(attemptId), this.claimKey(attemptId)],
       [DAOYUAN_WIKI_LEGAL_VERSION, secretDigestSchema.parse(claimDigest)],
-    );
-    const parsed = daoyuanWikiLegalVersionSchema.safeParse(claimed);
-    return parsed.success ? parsed.data : null;
+    )).pipe(Effect.map((claimed) => {
+      const parsed = daoyuanWikiLegalVersionSchema.safeParse(claimed);
+      return parsed.success ? parsed.data : null;
+    })));
   }
 
-  async complete(
+  complete(
     attemptId: string,
     result: ExternalEmbedAttemptCompletion,
   ): Promise<boolean> {
-    const completion = completionSchema.parse(result);
-    return didTransition(await this.completeScript.execute(
-      [this.attemptKey(attemptId)],
-      [JSON.stringify(completion)],
-    ));
+    return runPromise(portStep(() => {
+      const completion = completionSchema.parse(result);
+      return this.completeScript.execute(
+        [this.attemptKey(attemptId)],
+        [JSON.stringify(completion)],
+      );
+    }).pipe(Effect.map(didTransition)));
   }
 
-  async read(attemptId: string): Promise<ExternalEmbedAttemptState | null> {
-    return decodeState(await this.store.get(this.attemptKey(attemptId)));
+  read(attemptId: string): Promise<ExternalEmbedAttemptState | null> {
+    return runPromise(portStep(() => this.store.get(this.attemptKey(attemptId))).pipe(Effect.map(decodeState)));
   }
 
-  async consume(attemptId: string): Promise<ExternalEmbedAttemptState | null> {
-    return decodeState(await this.store.getAndDelete(this.attemptKey(attemptId)));
+  consume(attemptId: string): Promise<ExternalEmbedAttemptState | null> {
+    return runPromise(portStep(() => this.store.getAndDelete(this.attemptKey(attemptId))).pipe(Effect.map(decodeState)));
   }
 
   private attemptKey(attemptId: string): string {

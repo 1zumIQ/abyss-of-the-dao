@@ -50,18 +50,15 @@ export function createArtifactConsumerDpopVerifier(options: Readonly<{
     ) {
       return Object.freeze({ kind: 'unauthenticated' });
     }
-    const authentication = yield* Effect.tryPromise({
-      try: () => authenticateDpopConsumerRequest(request, {
-        policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
-        tokenConfig: {
-          environment: session.environment,
-          sessionSecret: session.sessionSecret,
-        },
-        publicOrigin: origin.authOrigin,
-        replay: options.replay,
-        clock,
-      }),
-      catch: (cause) => cause,
+    const authentication = yield* authenticateDpopConsumerRequest(request, {
+      policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
+      tokenConfig: {
+        environment: session.environment,
+        sessionSecret: session.sessionSecret,
+      },
+      publicOrigin: origin.authOrigin,
+      replay: options.replay,
+      clock,
     });
     switch (authentication.kind) {
       case 'authenticated':

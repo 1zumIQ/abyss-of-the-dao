@@ -5,6 +5,8 @@ import { parseCookie } from 'cookie';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import { claimDpopConsumerAttempt, type DpopAttemptRepository } from '@daoyuan/auth/wiki/dpop-consumer';
 import { claimExternalEmbedAuthAttempt, type ExternalEmbedAttemptRepository } from '@daoyuan/auth/wiki/external-embed';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { createDiscordAuthorizeUrl } from './discord';
 import { createOAuthState, createPkcePair, oauthStateCookieName } from './oauth-state';
 import { parseDiscordOAuthAttemptStartRequest, parseDiscordOAuthStartRequest } from './start-request';
@@ -50,33 +52,33 @@ function readClaimToken(request: Request, name: string): string | null {
   return value !== undefined && CLAIM_TOKEN_PATTERN.test(value) ? value : null;
 }
 
-async function authorize(
+const authorize = Effect.fn('auth.authorize')(function* (
   input: Parameters<typeof createOAuthState>[0],
   challenge: string,
   config: DiscordOAuthRuntimeConfig,
   stage: StartStage,
 ) {
-  const oauth = await createOAuthState(input, config);
+  const oauth = yield* createOAuthState(input, config);
   const authorizeUrl = createDiscordAuthorizeUrl(config, { state: oauth.value.state, challenge });
   stage('response');
   return {
     authorizeUrl,
     stateCookie: { name: oauthStateCookieName(config, oauth.value.state), value: oauth.token },
   };
-}
+});
 
-export async function startDiscordOAuth(
+export const startDiscordOAuth = Effect.fn('auth.start-discord-oauth')(function* (
   request: Request,
   config: DiscordOAuthRuntimeConfig,
   stage: StartStage,
 ) {
   stage('parse_request');
-  const parsed = await parseDiscordOAuthStartRequest(request, config.authOrigin);
+  const parsed = yield* parseDiscordOAuthStartRequest(request, config.authOrigin);
   if (!parsed) return null;
   stage('create_state');
   const pkce = createPkcePair();
-  return authorize({ ...parsed, verifier: pkce.verifier }, pkce.challenge, config, stage);
-}
+  return yield* authorize({ ...parsed, verifier: pkce.verifier }, pkce.challenge, config, stage);
+});
 
 /**
  * Starts Discord sign-in for a bound attempt. The claim moves the attempt from
@@ -87,12 +89,12 @@ export async function startDiscordOAuth(
  * cannot claim an attempt another browser started. Every start draws fresh
  * PKCE and OAuth state, and the attempt's expiry is unchanged.
  */
-export async function startDiscordOAuthAttempt(
+export const startDiscordOAuthAttempt = Effect.fn('auth.start-discord-oauth-attempt')(function* (
   request: Request,
   config: DiscordOAuthRuntimeConfig,
   repositories: DiscordOAuthAttemptRepositories,
   stage: StartStage,
-): Promise<DiscordOAuthAttemptStart> {
+): Effect.fn.Return<DiscordOAuthAttemptStart, unknown> {
   stage('parse_request');
   const parsed = parseDiscordOAuthAttemptStartRequest(new URL(request.url).searchParams, config.authOrigin);
   if (!parsed) return { kind: 'invalid' };
@@ -101,32 +103,36 @@ export async function startDiscordOAuthAttempt(
   const claimCookie = { name: cookieName, value: presentedToken ?? randomBytes(32).toString('base64url') };
   const claimDigest = createHash('sha256').update(claimCookie.value, 'ascii').digest('hex');
   const pkce = createPkcePair();
-  try {
+  const claimAndAuthorize = Effect.gen(function* () {
     stage('claim_attempt');
     const input = parsed.mode === 'dpop'
-      ? await claimDpopConsumerAttempt(parsed.attemptId, claimDigest, repositories.createDpopAttemptRepository())
-        .then(attempt => attempt ? {
+      ? yield* claimDpopConsumerAttempt(parsed.attemptId, claimDigest, repositories.createDpopAttemptRepository())
+        .pipe(Effect.map((attempt) => attempt ? {
           surface: 'embed' as const,
           mode: 'dpop' as const,
           returnTo: '/embed/applause' as const,
           legalVersion: attempt.data.legalVersion,
           attempt,
           verifier: pkce.verifier,
-        } : null)
-      : await claimExternalEmbedAuthAttempt(
+        } : null))
+      : yield* portStep(() => claimExternalEmbedAuthAttempt(
         parsed.attemptId,
         claimDigest,
         repositories.createExternalEmbedAttemptRepository(),
-      ).then(legalVersion => legalVersion ? { ...parsed, legalVersion, verifier: pkce.verifier } : null);
-    if (!input) return { kind: 'invalid' };
+      )).pipe(Effect.map((legalVersion) => legalVersion ? { ...parsed, legalVersion, verifier: pkce.verifier } : null));
+    if (!input) return { kind: 'invalid' } as const;
     stage('create_state');
-    const started = await authorize(input, pkce.challenge, config, stage);
+    const started = yield* authorize(input, pkce.challenge, config, stage);
     return {
       kind: 'started',
       ...started,
       ...(presentedToken === null ? {} : { claimCookieName: cookieName }),
-    };
-  } catch (error) {
-    return { kind: 'unsettled', error, claimCookie };
-  }
-}
+    } as const;
+  });
+  return yield* claimAndAuthorize.pipe(
+    // From the claim on, any failure may follow a committed claim, so each one is `unsettled`
+    // and keeps the claim Cookie; the route reports the error it carries.
+    Effect.catchDefect(Effect.fail),
+    Effect.catch((error) => Effect.succeed<DiscordOAuthAttemptStart>({ kind: 'unsettled', error, claimCookie })),
+  );
+});

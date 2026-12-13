@@ -14,6 +14,8 @@ import {
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { z } from 'zod';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export const OAUTH_STATE_SCHEMA_VERSION = 5 as const;
 export const OAUTH_STATE_AUDIENCE = 'daoyuan-discord-oauth-state';
@@ -73,43 +75,43 @@ export function createPkcePair(): { verifier: string; challenge: string } {
   return { verifier, challenge };
 }
 
-export async function createOAuthState(
+export const createOAuthState = Effect.fn('auth.create-oauth-state')(function* (
   input: OAuthStateInput,
   config: DiscordOAuthRuntimeConfig,
-  now = new Date(),
-): Promise<{ value: OAuthState; token: string }> {
+  now: Date = new Date(),
+): Effect.fn.Return<{ value: OAuthState; token: string }, unknown> {
   const state = randomBase64Url(24);
   const issuedAt = Math.floor(now.getTime() / 1000);
   const value = oauthStateValueSchema.parse({ state, ...input }) as OAuthState;
   const encryptionKey = new Uint8Array(config.sessionSecret);
-  const token = await new EncryptJWT(oauthStateCodec.encode(value))
+  const token = yield* portStep(() => new EncryptJWT(oauthStateCodec.encode(value))
     .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-oauth-state+jwe' })
     .setIssuer(`daoyuan:${config.environment}`)
     .setAudience(OAUTH_STATE_AUDIENCE)
     .setIssuedAt(issuedAt)
     .setExpirationTime(issuedAt + 10 * 60)
-    .encrypt(encryptionKey);
+    .encrypt(encryptionKey));
   return { value, token };
-}
+});
 
-export async function decryptOAuthState(
+export const decryptOAuthState = Effect.fn('auth.decrypt-oauth-state')(function* (
   token: string,
   config: DiscordOAuthRuntimeConfig,
-  now = new Date(),
-): Promise<OAuthState> {
-  const { payload, protectedHeader } = await jwtDecrypt(token, new Uint8Array(config.sessionSecret), {
+  now: Date = new Date(),
+): Effect.fn.Return<OAuthState, unknown> {
+  const { payload, protectedHeader } = yield* portStep(() => jwtDecrypt(token, new Uint8Array(config.sessionSecret), {
     issuer: `daoyuan:${config.environment}`,
     audience: OAUTH_STATE_AUDIENCE,
     currentDate: now,
     clockTolerance: 1,
-  });
-  if (protectedHeader.typ !== 'daoyuan-oauth-state+jwe') throw new Error('Invalid OAuth state');
-  const state = oauthStateCodec.decode(payload).data;
+  }));
+  if (protectedHeader.typ !== 'daoyuan-oauth-state+jwe') return yield* Effect.fail(new Error('Invalid OAuth state'));
+  const state = yield* Effect.try({ try: () => oauthStateCodec.decode(payload).data, catch: (cause) => cause });
   if (normalizeAuthReturnTo(state.returnTo, config.authOrigin) !== state.returnTo) {
-    throw new Error('Invalid OAuth state');
+    return yield* Effect.fail(new Error('Invalid OAuth state'));
   }
   return state;
-}
+});
 
 export function oauthStateCookieName(config: DiscordOAuthRuntimeConfig, state: string): string {
   if (!oauthStateIdSchema.safeParse(state).success) throw new Error('Invalid OAuth state');

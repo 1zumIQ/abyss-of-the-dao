@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import type * as Effect from 'effect/Effect';
 import { translate } from '@daoyuan/i18n/core';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -27,6 +28,7 @@ import {
 import { callbackMessages } from './callback-messages';
 import { completeDiscordOAuthCallback } from './callback';
 import { createOAuthState, oauthStateCookieName } from './oauth-state';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const config: DiscordOAuthRuntimeConfig = {
   environment: 'production',
@@ -175,7 +177,7 @@ function pollStatus(
 type Relay = Readonly<{
   faults: Fault[];
   reportFailure: Mock<ReportFailure>;
-  callback(): ReturnType<typeof completeDiscordOAuthCallback>;
+  callback(): Promise<Effect.Success<ReturnType<typeof completeDiscordOAuthCallback>>>;
   poll(): Promise<PollStatus>;
   attemptId: string;
   /** The grant or session token the callback tried to relay. */
@@ -208,24 +210,24 @@ function callbackDependencies(
 async function openDpopRelay(resolveDpopSubject?: () => string): Promise<Relay> {
   const attempts = new MemoryDpopAttempts();
   const created = await createDpopConsumerAttempt(ATTEMPT, config.authOrigin, attempts);
-  await claimDpopConsumerAttempt(ATTEMPT.data.attemptId, 'c'.repeat(64), attempts);
-  const oauth = await createOAuthState({
+  await runPromise(claimDpopConsumerAttempt(ATTEMPT.data.attemptId, 'c'.repeat(64), attempts));
+  const oauth = await runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface: 'embed',
     mode: 'dpop',
     returnTo: '/embed/applause',
     attempt: ATTEMPT,
-  }, config);
+  }, config));
   const reportFailure = vi.fn<ReportFailure>();
   return {
     faults: attempts.writes.faults,
     reportFailure,
-    callback: () => completeDiscordOAuthCallback(
+    callback: () => runPromise(completeDiscordOAuthCallback(
       callbackRequest(oauth.value.state, oauth.token),
       config,
       callbackDependencies({ dpop: attempts }, reportFailure, resolveDpopSubject),
-    ),
+    )),
     poll: async () => pollStatus(await pollDpopConsumerAttempt(ATTEMPT, created.pollSecret, attempts)),
     attemptId: ATTEMPT.data.attemptId,
     relayedCredential: () => attempts.completions.find((result) => result.ok)?.grant,
@@ -239,23 +241,23 @@ async function openExternalRelay(): Promise<Relay> {
     returnTo, DAOYUAN_WIKI_LEGAL_VERSION, config.authOrigin, attempts,
   );
   await claimExternalEmbedAuthAttempt(created.attemptId, 'c'.repeat(64), attempts);
-  const oauth = await createOAuthState({
+  const oauth = await runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface: 'embed',
     mode: 'external',
     returnTo,
     attemptId: created.attemptId,
-  }, config);
+  }, config));
   const reportFailure = vi.fn<ReportFailure>();
   return {
     faults: attempts.writes.faults,
     reportFailure,
-    callback: () => completeDiscordOAuthCallback(
+    callback: () => runPromise(completeDiscordOAuthCallback(
       callbackRequest(oauth.value.state, oauth.token),
       config,
       callbackDependencies({ external: attempts }, reportFailure),
-    ),
+    )),
     poll: async () => pollStatus(await pollExternalEmbedAuthAttempt(created.attemptId, created.pollSecret, attempts)),
     attemptId: created.attemptId,
     relayedCredential: () => attempts.completions.find((result) => result.ok)?.sessionToken,

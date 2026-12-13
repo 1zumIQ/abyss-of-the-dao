@@ -31,10 +31,10 @@ export default {
     'shared-auth.contracts': ['monitoring.failure-reference'],
     'shared-auth.consumer-subject-config': ['schema.base64', 'schema.runtime-environment', 'shared-auth.session-config'],
     'shared-auth.external-auth-host': ['shared-auth.contracts', 'embed.host'],
-    'shared-auth.browser': ['crypto.ed25519', 'crypto.ed25519-keys', 'crypto.errors', 'crypto.native', 'crypto.p256', 'crypto.sha256', 'effect-kit.defect', 'effect-kit.run', 'effect-kit.timer-runner', 'monitoring.request-lifetime', 'shared-auth.contracts'],
-    'shared-auth.session-server': ['shared-auth.contracts', 'shared-auth.session-config'],
-    'shared-auth.principal-server': ['shared-auth.contracts', 'shared-auth.session-config', 'shared-auth.session-server'],
-    'shared-auth.dpop-consumer-server': ['crypto.ed25519-keys', 'redis.server', 'shared-auth.contracts', 'shared-auth.session-config'],
+    'shared-auth.browser': ['crypto.ed25519', 'crypto.ed25519-keys', 'crypto.errors', 'crypto.native', 'crypto.p256', 'crypto.sha256', 'effect-kit.defect', 'effect-kit.run', 'effect-kit.timer-runner', 'monitoring.request-lifetime', 'shared-auth.contracts', 'effect-kit.ports'],
+    'shared-auth.session-server': ['shared-auth.contracts', 'shared-auth.session-config', 'effect-kit.ports', 'effect-kit.run'],
+    'shared-auth.principal-server': ['shared-auth.contracts', 'shared-auth.session-config', 'shared-auth.session-server', 'effect-kit.ports', 'effect-kit.run'],
+    'shared-auth.dpop-consumer-server': ['crypto.ed25519-keys', 'redis.server', 'shared-auth.contracts', 'shared-auth.session-config', 'effect-kit.ports', 'effect-kit.run'],
     'shared-auth.wiki-dpop-consumer': [
       'http.request-body',
       'redis.server',
@@ -42,8 +42,10 @@ export default {
       'shared-auth.contracts',
       'shared-auth.dpop-consumer-server',
       'shared-auth.session-config',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
-    'shared-auth.wiki-client': ['effect-kit.react', 'i18n.react', 'shared-auth.browser', 'shared-auth.contracts'],
+    'shared-auth.wiki-client': ['effect-kit.react', 'i18n.react', 'shared-auth.browser', 'shared-auth.contracts', 'effect-kit.ports', 'effect-kit.run'],
     'shared-auth.wiki-session': [
       'shared-auth.contracts',
       'shared-auth.session-config',
@@ -55,6 +57,8 @@ export default {
       'schema.versioned-envelope',
       'shared-auth.contracts',
       'shared-auth.session-config',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'shared-auth.wiki-embed-session': [
       'http.request-body',
@@ -62,6 +66,8 @@ export default {
       'schema.versioned-envelope',
       'shared-auth.contracts',
       'shared-auth.session-config',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'shared-auth.wiki-config': ['shared-auth.session-config'],
     'shared-auth.wiki-discord-oauth': [
@@ -76,6 +82,7 @@ export default {
       'shared-auth.contracts',
       'shared-auth.session-server',
       'shared-auth.wiki-config',
+      'effect-kit.ports',
     ],
   },
   entryFamilies: {
