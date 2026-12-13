@@ -25,6 +25,9 @@ import {
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { v7 as uuidV7 } from 'uuid';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
   canReadCurrentDraft,
@@ -58,30 +61,27 @@ type DraftAssetMutationTarget = DraftAssetCommand['data'] & Readonly<{
   toPath: string | null;
 }>;
 
-async function loadDraftForAssetMutation(
+const loadDraftForAssetMutation = Effect.fn('editor.load-draft-for-asset-mutation')(function* (
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
   request: Request,
   draftId: string,
   environment: WorkshopEnvironment | undefined,
-): Promise<CurrentDraftSource> {
-  async function readVisibleDraft(
+): Effect.fn.Return<CurrentDraftSource, unknown> {
+  const readVisibleDraft = Effect.fn('editor.read-visible-draft')(function* (
     actor: WorkshopActor,
     transaction: WorkshopDatabaseTransaction,
-  ): Promise<CurrentDraftSource> {
+  ): Effect.fn.Return<CurrentDraftSource, unknown> {
     requireWorkshopCapability(actor, 'edit_owned_mod');
-    let source: CurrentDraftSource | null;
-    try {
-      source = await readCurrentDraftSource(transaction, draftId);
-    } catch (error) {
-      if (error instanceof CurrentDraftSourceIntegrityError) {
-        throw new WorkshopAuthoringError(
+    const source = yield* readCurrentDraftSource(transaction, draftId).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError((error) => error instanceof CurrentDraftSourceIntegrityError
+        ? new WorkshopAuthoringError(
           'DRAFT_DATA_INVALID',
           'The persisted Workshop draft is invalid',
           { cause: error },
-        );
-      }
-      throw error;
-    }
+        )
+        : error),
+    );
     if (!source || !canReadCurrentDraft(actor, source)) {
       throw new WorkshopAuthoringError(
         'DRAFT_NOT_FOUND',
@@ -89,23 +89,23 @@ async function loadDraftForAssetMutation(
       );
     }
     return source;
-  }
+  });
 
-  const outcome = await requestIdentity.withExistingActor(
+  const outcome = yield* awaitPort(requestIdentity.withExistingActor(
     request,
-    readVisibleDraft,
+    promiseFunction(readVisibleDraft),
     environment,
-  );
+  ));
   if (outcome) return outcome.result;
   // Preserve mutation authentication semantics: no session is 401, while a verified identity
   // with no owning Draft rolls back lazy profile creation and resolves to DRAFT_NOT_FOUND.
-  return runCommittedWorkshopMutation(
+  return yield* awaitPort(runCommittedWorkshopMutation(
     requestIdentity,
     request,
-    readVisibleDraft,
+    promiseFunction(readVisibleDraft),
     environment,
-  );
-}
+  ));
+});
 
 function prepareAssetReferences(
   loaded: CurrentDraftSource,
@@ -178,7 +178,7 @@ function prepareAssetReferences(
  * Rewrites references from a pre-read of the visible Draft, then commits the mutation under the
  * mutation actor; persistence rechecks the revision and references under its locks.
  */
-export async function mutateWorkshopDraftAsset<Command extends DraftAssetCommand, Result>(
+export function mutateWorkshopDraftAsset<Command extends DraftAssetCommand, Result>(
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
   request: Request,
   command: Command,
@@ -191,22 +191,24 @@ export async function mutateWorkshopDraftAsset<Command extends DraftAssetCommand
   ) => Promise<Result>,
   environment?: WorkshopEnvironment,
 ): Promise<Result> {
-  const loaded = await loadDraftForAssetMutation(
-    requestIdentity,
-    request,
-    command.data.draftId,
-    environment,
-  );
-  const references = prepareAssetReferences(loaded, { ...command.data, toPath });
-  return runCommittedWorkshopMutation(
-    requestIdentity,
-    request,
-    (actor, transaction) => mutate(actor, transaction, command, references),
-    environment,
-  );
+  return runPromise(Effect.gen(function* () {
+    const loaded = yield* loadDraftForAssetMutation(
+      requestIdentity,
+      request,
+      command.data.draftId,
+      environment,
+    );
+    const references = prepareAssetReferences(loaded, { ...command.data, toPath });
+    return yield* awaitPort(runCommittedWorkshopMutation(
+      requestIdentity,
+      request,
+      (actor, transaction) => mutate(actor, transaction, command, references),
+      environment,
+    ));
+  }));
 }
 
-async function persistAssetMutation(
+const persistAssetMutation = Effect.fn('editor.persist-asset-mutation')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: DeleteDraftAssetCommandV1 | DeleteDraftCoverCommandV1 | RenameDraftAssetCommandV1,
@@ -214,45 +216,47 @@ async function persistAssetMutation(
   operation: MutateDraftAssetRecord['operation'],
 ) {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return unwrapWorkshopAuthoringPersistenceResult(await persistDraftAssetMutation(transaction, {
+  return unwrapWorkshopAuthoringPersistenceResult((yield* persistDraftAssetMutation(transaction, {
     actor,
     draftId: command.data.draftId,
     assetId: command.data.assetId,
     expectedRevision: command.data.expectedRevision,
     references,
     operation,
-  }));
-}
+  })));
+});
 
-export async function renameWorkshopDraftAsset(
+export function renameWorkshopDraftAsset(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: RenameDraftAssetCommandV1,
   references: PreparedDraftAssetReferenceRewrite,
 ): Promise<RenamedDraftAsset> {
-  return renamedDraftAssetSchemaV1.parse(await persistAssetMutation(
-    actor, transaction, command, references, { kind: 'rename', path: command.data.path },
-  ));
+  return runPromise(Effect.gen(function* () {
+    return renamedDraftAssetSchemaV1.parse((yield* persistAssetMutation(
+      actor, transaction, command, references, { kind: 'rename', path: command.data.path },
+    )));
+  }));
 }
 
-async function deleteAssetReferences(
+const deleteAssetReferences = Effect.fn('editor.delete-asset-references')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: DeleteDraftAssetCommandV1 | DeleteDraftCoverCommandV1,
   references: PreparedDraftAssetReferenceRewrite,
   operation: Readonly<{ kind: 'delete' | 'delete_cover' }>,
   generateId: () => string,
-): Promise<DeletedDraftAssetMutation> {
-  const result = await persistAssetMutation(actor, transaction, command, references, operation);
+): Effect.fn.Return<DeletedDraftAssetMutation, unknown> {
+  const result = yield* persistAssetMutation(actor, transaction, command, references, operation);
   return Object.freeze({
     response: deletedDraftAssetSchemaV1.parse(result),
-    cleanupOutboxIds: await schedulePrivateImageGcHandoffs(
+    cleanupOutboxIds: (yield* schedulePrivateImageGcHandoffs(
       transaction,
       result.gcHandoffs,
       generateId,
-    ),
+    )),
   });
-}
+});
 
 /** Cleanup outboxes in the result are deferred by the caller only after the transaction commits. */
 export function deleteWorkshopDraftAsset(
@@ -262,9 +266,9 @@ export function deleteWorkshopDraftAsset(
   references: PreparedDraftAssetReferenceRewrite,
   generateId: () => string = uuidV7,
 ): Promise<DeletedDraftAssetMutation> {
-  return deleteAssetReferences(
+  return runPromise(deleteAssetReferences(
     actor, transaction, command, references, { kind: 'delete' }, generateId,
-  );
+  ));
 }
 
 /** Cleanup outboxes in the result are deferred by the caller only after the transaction commits. */
@@ -275,7 +279,7 @@ export function deleteWorkshopDraftCover(
   references: PreparedDraftAssetReferenceRewrite,
   generateId: () => string = uuidV7,
 ): Promise<DeletedDraftAssetMutation> {
-  return deleteAssetReferences(
+  return runPromise(deleteAssetReferences(
     actor, transaction, command, references, { kind: 'delete_cover' }, generateId,
-  );
+  ));
 }

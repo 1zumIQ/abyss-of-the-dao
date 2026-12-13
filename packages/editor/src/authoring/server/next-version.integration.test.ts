@@ -68,6 +68,7 @@ import {
   type EntryContentResolver,
 } from '@daoyuan/domain/entry-content/resource';
 import { prepareWorkshopEntryContentResource } from '@daoyuan/editor/domain/entry-content-resource';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac38001',
@@ -464,7 +465,7 @@ function inTransaction<Result>(
 
 async function readCurrentDraft(draftId: string) {
   const source = await inTransaction((transaction) => (
-    readCurrentDraftSource(transaction, draftId)
+    runPromise(readCurrentDraftSource(transaction, draftId))
   ));
   if (!source) throw new Error('Expected the current next-version Draft source');
   return source;
@@ -896,7 +897,7 @@ describe('Workshop next-version Draft persistence', () => {
     await createNextVersion(foreignAdmin);
     await seedActivePrivateImage();
     const mixedDraft = await inTransaction(async (transaction) => {
-      const mutation = await persistWorkshopDraftMutation(transaction, {
+      const mutation = await runPromise(persistWorkshopDraftMutation(transaction, {
         actor: foreignAdmin,
         draftId: ids.draft,
         expectedRevision: 0,
@@ -932,7 +933,7 @@ describe('Workshop next-version Draft persistence', () => {
           },
           result: null,
         }),
-      });
+      }));
       if (!mutation.ok) throw new Error(`Mixed Draft mutation failed: ${mutation.code}`);
       await transaction.insert(workshopDraftPrivateImageReferences).values({
         draftId: ids.draft,
@@ -1167,15 +1168,15 @@ describe('Workshop next-version Draft persistence', () => {
   );
 
   it('conceals another publisher package and rejects an active workflow', async () => {
-    await expect(inTransaction((transaction) => persistNextVersionDraft(
+    await expect(inTransaction((transaction) => runPromise(persistNextVersionDraft(
       transaction,
       nextVersionRecord(other, ids.workItem),
-    ))).resolves.toEqual({ ok: false, code: 'PACKAGE_NOT_FOUND' });
+    )))).resolves.toEqual({ ok: false, code: 'PACKAGE_NOT_FOUND' });
 
-    await expect(inTransaction((transaction) => persistNextVersionDraft(
+    await expect(inTransaction((transaction) => runPromise(persistNextVersionDraft(
       transaction,
       nextVersionRecord(owner, ids.activeWorkItem),
-    ))).resolves.toMatchObject({ ok: true });
+    )))).resolves.toMatchObject({ ok: true });
     await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
@@ -1599,7 +1600,7 @@ describe('Workshop reset to the existing published baseline', () => {
       attachedEntryId: regexEntryId, objects: [regexResource],
     });
     await inTransaction(async tx => {
-      const mutation = await persistWorkshopDraftMutation(tx, {
+      const mutation = await runPromise(persistWorkshopDraftMutation(tx, {
         actor: owner, draftId: ids.draft, expectedRevision: 0,
         reduce: current => ({
           draft: {
@@ -1625,7 +1626,7 @@ describe('Workshop reset to the existing published baseline', () => {
           identityDelta: { createdEntryIds: [regexEntryId], deletedEntryIds: [entryId], createdAssetIds: [privateAssetId], deletedAssetIds: [assetId] },
           result: null,
         }),
-      });
+      }));
       if (!mutation.ok) throw new Error(mutation.code);
       await tx.insert(workshopDraftPrivateImageReferences).values({
         draftId: ids.draft, assetId: ids.privateAsset, privateObjectId: ids.privateObject, packageRecordId: ids.packageRecord,

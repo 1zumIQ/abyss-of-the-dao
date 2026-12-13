@@ -24,10 +24,14 @@ const mocks = vi.hoisted(() => ({
   loadTrustedCatalog: vi.fn(),
 }));
 
-vi.mock('./current-draft-source', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./current-draft-source')>(),
-  readCurrentDraftSource: mocks.readCurrentDraftSource,
-}));
+// The mocked operation is an Effect; the mock's Promise becomes one step.
+vi.mock('./current-draft-source', async (importOriginal) => {
+  const { awaitPort } = await import('@daoyuan/effect-kit/ports');
+  return {
+    ...await importOriginal<typeof import('./current-draft-source')>(),
+    readCurrentDraftSource: (...args: unknown[]) => awaitPort(mocks.readCurrentDraftSource(...args)),
+  };
+});
 vi.mock('@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog', () => ({
   createDrizzleWorkshopTrustedPackageCatalogReadPort: () => ({}),
 }));

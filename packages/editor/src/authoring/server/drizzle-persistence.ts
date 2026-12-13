@@ -64,8 +64,11 @@ import {
 } from 'drizzle-orm';
 import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { applyDraftUpdate } from './drizzle-draft-write';
+import { updateDraft } from './drizzle-draft-write';
 import {
   lockWorkshopPackageUsage,
   lockWorkshopProfileUsage,
@@ -107,12 +110,12 @@ function assetMutationChangedSlices(
   return Object.freeze(addresses);
 }
 
-export async function persistNextVersionDraft(
+export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-draft')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: CreateNextVersionDraftRecord,
-): Promise<PersistenceResult<CreatedNextVersionDraft>> {
-  return transaction.transaction(async (savepoint) => {
-    const replay = await lockAndReadWorkshopCreationReplay(
+): Effect.fn.Return<PersistenceResult<CreatedNextVersionDraft>, unknown> {
+  return yield* awaitPort(transaction.transaction((savepoint) => runPromise(Effect.gen(function* () {
+    const replay = yield* lockAndReadWorkshopCreationReplay(
       savepoint,
       record.actor.profileId,
       record.clientRequestId,
@@ -154,7 +157,7 @@ export async function persistNextVersionDraft(
      * their aggregate mutex. Taking the same lock before reading releases
      * makes "latest" stable and serializes creation of the sole active work item.
      */
-    const [lockedPackage] = await savepoint
+    const [lockedPackage] = yield* awaitPort(savepoint
       .select({
         packageRecordId: workshopPackages.packageRecordId,
         packageId: workshopPackages.packageId,
@@ -164,7 +167,7 @@ export async function persistNextVersionDraft(
       })
       .from(workshopPackages)
       .where(eq(workshopPackages.packageRecordId, record.packageRecordId))
-      .for('update');
+      .for('update'));
     if (
       !lockedPackage
       || !lockedPackage.packageId
@@ -179,14 +182,14 @@ export async function persistNextVersionDraft(
       return failure('PACKAGE_NOT_FOUND');
     }
 
-    const [activeWorkflow] = await savepoint
+    const [activeWorkflow] = yield* awaitPort(savepoint
       .select({ workItemId: workshopPackageVersionWorkflows.workItemId })
       .from(workshopPackageVersionWorkflows)
       .where(and(
         eq(workshopPackageVersionWorkflows.packageRecordId, record.packageRecordId),
         isNull(workshopPackageVersionWorkflows.completedAt),
       ))
-      .limit(1);
+      .limit(1));
     if (activeWorkflow) return failure('PACKAGE_WORKFLOW_ACTIVE');
 
     /*
@@ -197,7 +200,7 @@ export async function persistNextVersionDraft(
      * Rejected work that still owns the allocation keeps the package's single
      * unpublished slot: the author revises it rather than starting over.
      */
-    const [retainedAllocation] = await savepoint
+    const [retainedAllocation] = yield* awaitPort(savepoint
       .select({
         workItemId: workshopUnpublishedQuotaAllocations.workItemId,
         workflowStatus: workshopPackageVersionWorkflows.status,
@@ -216,7 +219,7 @@ export async function persistNextVersionDraft(
           ),
         ),
       )
-      .where(eq(workshopUnpublishedQuotaAllocations.packageRecordId, record.packageRecordId));
+      .where(eq(workshopUnpublishedQuotaAllocations.packageRecordId, record.packageRecordId)));
     if (retainedAllocation) {
       const { workflowStatus } = retainedAllocation;
       const rejected = workflowStatus === 'rejected';
@@ -239,7 +242,7 @@ export async function persistNextVersionDraft(
       };
     }
 
-    const releaseRows = await savepoint
+    const releaseRows = yield* awaitPort(savepoint
       .select({ releaseId: workshopPackageReleases.releaseId, version: workshopPackageReleases.version })
       .from(workshopPackageReleases)
       .innerJoin(
@@ -249,7 +252,7 @@ export async function persistNextVersionDraft(
           workshopPackageReleases.releaseId,
         ),
       )
-      .where(eq(workshopPackageReleases.packageRecordId, record.packageRecordId));
+      .where(eq(workshopPackageReleases.packageRecordId, record.packageRecordId)));
     if (releaseRows.length === 0) return failure('PACKAGE_RELEASE_NOT_FOUND');
     if (releaseRows.some(({ version }) => !packageVersionSchema.safeParse(version).success)) {
       return failure('PACKAGE_RELEASE_DATA_INVALID');
@@ -259,7 +262,7 @@ export async function persistNextVersionDraft(
     ))[0];
     if (!release) return failure('PACKAGE_RELEASE_DATA_INVALID');
 
-    const projectedDraft = await readPackageReleaseDraft(savepoint, {
+    const projectedDraft = yield* readPackageReleaseDraft(savepoint, {
       packageRecordId: record.packageRecordId,
       packageId: lockedPackage.packageId,
       packageType: lockedPackage.packageType,
@@ -276,7 +279,7 @@ export async function persistNextVersionDraft(
     if (lockedPackage.packageType === 'mod') {
       const usage = lockedPackage.ownerProfileId === null
         ? null
-        : await lockWorkshopProfileUsage(savepoint, lockedPackage.ownerProfileId);
+        : (yield* lockWorkshopProfileUsage(savepoint, lockedPackage.ownerProfileId));
       if (!usage) return failure('PROFILE_USAGE_NOT_FOUND');
       const unpublishedContentBytes = usage.unpublishedContentBytes
         + encodedDraft.payloadBytes;
@@ -285,14 +288,14 @@ export async function persistNextVersionDraft(
       }
     }
 
-    await savepoint.insert(workshopPackageVersionWorkflows).values({
+    yield* awaitPort(savepoint.insert(workshopPackageVersionWorkflows).values({
       workItemId: record.workItemId,
       packageRecordId: record.packageRecordId,
       baseReleaseId: release.releaseId,
       status: 'draft',
       createdByProfileId: record.actor.profileId,
-    });
-    await savepoint.insert(workshopAuthoringDrafts).values({
+    }));
+    yield* awaitPort(savepoint.insert(workshopAuthoringDrafts).values({
       draftId: record.draftId,
       workItemId: record.workItemId,
       revision: 0,
@@ -303,15 +306,15 @@ export async function persistNextVersionDraft(
       basePayloadBytes: encodedDraft.payloadBytes,
       createdByProfileId: record.actor.profileId,
       updatedByProfileId: record.actor.profileId,
-    });
-    await savepoint.insert(workshopPackageCreationIntents).values({
+    }));
+    yield* awaitPort(savepoint.insert(workshopPackageCreationIntents).values({
       createdByProfileId: record.actor.profileId,
       clientRequestId: record.clientRequestId,
       commandHash: record.creationCommandHash,
       packageRecordId: record.packageRecordId,
       workItemId: record.workItemId,
-    });
-    await savepoint.insert(workshopUnpublishedQuotaAllocations).values({
+    }));
+    yield* awaitPort(savepoint.insert(workshopUnpublishedQuotaAllocations).values({
       packageRecordId: record.packageRecordId,
       workItemId: record.workItemId,
       contentOwnerProfileId: lockedPackage.packageType === 'mod'
@@ -320,16 +323,16 @@ export async function persistNextVersionDraft(
       contentBytes: lockedPackage.packageType === 'mod'
         ? encodedDraft.payloadBytes
         : 0,
-    });
+    }));
 
     // The new Draft inherits the release's resource bindings by reference;
     // no content is fetched or uploaded.
-    await syncDraftEntryContentReferences(savepoint, {
+    yield* awaitPort(syncDraftEntryContentReferences(savepoint, {
       draftId: record.draftId,
       packageRecordId: record.packageRecordId,
       before: new Map(),
       after: collectDraftEntryContentSources(projectedDraft),
-    });
+    }));
     const value: CreatedNextVersionDraft = {
       packageRecordId: record.packageRecordId,
       packageId: lockedPackage.packageId,
@@ -340,29 +343,29 @@ export async function persistNextVersionDraft(
       baseVersion: release.version,
     };
     return { ok: true as const, value };
-  });
-}
+  }))));
+});
 
-export async function persistDraftAssetMutation(
+export const persistDraftAssetMutation = Effect.fn('editor.persist-draft-asset-mutation')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: MutateDraftAssetRecord,
-): Promise<PersistenceResult<PersistedDraftAssetMutation>> {
+): Effect.fn.Return<PersistenceResult<PersistedDraftAssetMutation>, unknown> {
   const assetRecordId = record.assetId.slice('asset_'.length);
   let gcHandoffs: readonly Readonly<{
     privateObjectId: string;
     availableAt: Date;
   }>[] = Object.freeze([]);
-  const mutation = await applyDraftUpdate(transaction, {
+  const mutation = yield* updateDraft<undefined>(transaction, {
     actor: record.actor,
     draftId: record.draftId,
     expectedRevision: record.expectedRevision,
-  }, async ({ transaction: readTransaction, lockedDraft }) => {
+  }, ({ transaction: readTransaction, lockedDraft }) => Effect.gen(function* () {
     const asset = lockedDraft.draft.assets[record.assetId];
     if (!asset) return failure('ASSET_NOT_FOUND');
 
     // The Draft lock serializes this Draft's references; neither a rename nor
     // a reference deletion changes billed bytes, which GC releases later.
-    const [lockedReference] = await readTransaction
+    const [lockedReference] = yield* awaitPort(readTransaction
       .select({
         privateObjectId: workshopDraftPrivateImageReferences.privateObjectId,
         packageRecordId: workshopDraftPrivateImageReferences.packageRecordId,
@@ -372,9 +375,9 @@ export async function persistDraftAssetMutation(
         eq(workshopDraftPrivateImageReferences.draftId, record.draftId),
         eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
       ))
-      .for('update');
+      .for('update'));
     const [lockedObject] = lockedReference
-      ? await readTransaction
+      ? (yield* awaitPort(readTransaction
           .select({
             privateObjectId: workshopPrivateImageObjects.privateObjectId,
             ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
@@ -384,7 +387,7 @@ export async function persistDraftAssetMutation(
           })
           .from(workshopPrivateImageObjects)
           .where(eq(workshopPrivateImageObjects.privateObjectId, lockedReference.privateObjectId))
-          .for('update')
+          .for('update')))
       : [];
 
     if (asset.source.kind === 'draft_private') {
@@ -432,38 +435,40 @@ export async function persistDraftAssetMutation(
       },
       result: undefined,
       ...(deleting && lockedReference ? {
-        async afterWrite({ transaction: writeTransaction }) {
-          const deletedReferences = await writeTransaction
-            .delete(workshopDraftPrivateImageReferences)
-            .where(and(
-            eq(workshopDraftPrivateImageReferences.draftId, record.draftId),
-            eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
-            eq(
-              workshopDraftPrivateImageReferences.privateObjectId,
+        afterWrite({ transaction: writeTransaction }) {
+          return runPromise(Effect.gen(function* () {
+            const deletedReferences = yield* awaitPort(writeTransaction
+              .delete(workshopDraftPrivateImageReferences)
+              .where(and(
+              eq(workshopDraftPrivateImageReferences.draftId, record.draftId),
+              eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
+              eq(
+                workshopDraftPrivateImageReferences.privateObjectId,
+                lockedReference.privateObjectId,
+              ),
+              ))
+              .returning({ assetId: workshopDraftPrivateImageReferences.assetId }));
+            if (deletedReferences.length !== 1) {
+              throw new Error('Draft private image reference changed during asset deletion');
+            }
+            // The reference trigger already updated the locked object; the
+            // conditional transition hands it to GC only once nothing holds it.
+            const pendingDelete = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(
+              writeTransaction,
               lockedReference.privateObjectId,
-            ),
-            ))
-            .returning({ assetId: workshopDraftPrivateImageReferences.assetId });
-          if (deletedReferences.length !== 1) {
-            throw new Error('Draft private image reference changed during asset deletion');
-          }
-          // The reference trigger already updated the locked object; the
-          // conditional transition hands it to GC only once nothing holds it.
-          const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
-            writeTransaction,
-            lockedReference.privateObjectId,
-            new Date(),
-          );
-          if (pendingDelete) {
-            gcHandoffs = Object.freeze([Object.freeze({
-              privateObjectId: pendingDelete.privateObjectId,
-              availableAt: pendingDelete.pendingDeleteAt,
-            })]);
-          }
+              new Date(),
+            ));
+            if (pendingDelete) {
+              gcHandoffs = Object.freeze([Object.freeze({
+                privateObjectId: pendingDelete.privateObjectId,
+                availableAt: pendingDelete.pendingDeleteAt,
+              })]);
+            }
+          }));
         },
       } : {}),
     };
-  });
+  }));
   if (!mutation.ok) return mutation;
   return {
     ok: true as const,
@@ -478,14 +483,14 @@ export async function persistDraftAssetMutation(
       gcHandoffs,
     }),
   };
-}
+});
 
 /** Ids are drawn in handoff order, then scheduling locks objects in a stable order. */
-export async function schedulePrivateImageGcHandoffs(
+export const schedulePrivateImageGcHandoffs = Effect.fn('editor.schedule-private-image-gc-handoffs')(function* (
   transaction: WorkshopDatabaseTransaction,
   handoffs: readonly PrivateImageGcHandoff[],
   generateId: () => string,
-): Promise<readonly string[]> {
+): Effect.fn.Return<readonly string[], unknown> {
   if (handoffs.length === 0) return Object.freeze([]);
   const records = handoffs.map(handoff => Object.freeze({
     ...handoff,
@@ -496,26 +501,26 @@ export async function schedulePrivateImageGcHandoffs(
     left.privateObjectId.localeCompare(right.privateObjectId)
   ));
   for (const record of sortedRecords) {
-    const scheduled = await scheduleAssetGcCleanup(transaction, record);
+    const scheduled = yield* awaitPort(scheduleAssetGcCleanup(transaction, record));
     if (scheduled.created) outboxIds.push(scheduled.outboxId);
   }
   return Object.freeze(outboxIds);
-}
+});
 
-export async function persistUnpublishedPackageDeletion(
+export const persistUnpublishedPackageDeletion = Effect.fn('editor.persist-unpublished-package-deletion')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: DeleteUnpublishedPackageRecord,
   generateCleanupRecordId: () => string = uuidV7,
   participant?: UnpublishedPackageDeletionParticipant<WorkshopDatabaseTransaction>,
-): Promise<PersistenceResult<PersistedDeletedUnpublishedPackageMutation>> {
-  const [lookup] = await transaction
+): Effect.fn.Return<PersistenceResult<PersistedDeletedUnpublishedPackageMutation>, unknown> {
+  const [lookup] = yield* awaitPort(transaction
     .select({
       packageType: workshopPackages.type,
       ownerProfileId: workshopPackages.ownerProfileId,
     })
     .from(workshopPackages)
     .where(eq(workshopPackages.packageRecordId, record.packageRecordId))
-    .limit(1);
+    .limit(1));
   if (
     !lookup
     || (lookup.packageType === 'mod' && lookup.ownerProfileId !== record.actor.profileId)
@@ -529,25 +534,25 @@ export async function persistUnpublishedPackageDeletion(
     return failure('PACKAGE_NOT_FOUND');
   }
 
-  const [lockedPackage] = await transaction
+  const [lockedPackage] = yield* awaitPort(transaction
     .select({
       packageRecordId: workshopPackages.packageRecordId,
       firstPublishedAt: workshopPackages.firstPublishedAt,
     })
     .from(workshopPackages)
     .where(eq(workshopPackages.packageRecordId, record.packageRecordId))
-    .for('update');
+    .for('update'));
   if (!lockedPackage) return failure('PACKAGE_NOT_FOUND');
   if (lockedPackage.firstPublishedAt !== null) return failure('PACKAGE_ALREADY_PUBLISHED');
 
-  const cleanupHandoff = await lockPublicationCleanupHandoff(
+  const cleanupHandoff = yield* awaitPort(lockPublicationCleanupHandoff(
     transaction,
     record.packageRecordId,
-  );
-  const registryHandoff = await lockRegistryCleanupHandoff(
+  ));
+  const registryHandoff = yield* awaitPort(lockRegistryCleanupHandoff(
     transaction,
     record.packageRecordId,
-  );
+  ));
   if (registryHandoff.disposition === 'in_progress') {
     return failure('PACKAGE_WORKFLOW_ACTIVE');
   }
@@ -562,7 +567,7 @@ export async function persistUnpublishedPackageDeletion(
     throw new Error('Package cleanup handoffs cross an environment boundary');
   }
 
-  const packageUsage = await lockWorkshopPackageUsage(
+  const packageUsage = yield* lockWorkshopPackageUsage(
     transaction,
     record.packageRecordId,
     lookup.packageType === 'mod' ? [record.actor.profileId] : [],
@@ -573,14 +578,14 @@ export async function persistUnpublishedPackageDeletion(
     : undefined;
   if (lookup.packageType === 'mod' && !usage) return failure('PROFILE_USAGE_NOT_FOUND');
 
-  const [allocation] = await transaction.select({
+  const [allocation] = yield* awaitPort(transaction.select({
     workItemId: workshopUnpublishedQuotaAllocations.workItemId,
     contentOwnerProfileId: workshopUnpublishedQuotaAllocations.contentOwnerProfileId,
     contentBytes: workshopUnpublishedQuotaAllocations.contentBytes,
   }).from(workshopUnpublishedQuotaAllocations).where(eq(
     workshopUnpublishedQuotaAllocations.packageRecordId,
     record.packageRecordId,
-  )).for('update');
+  )).for('update'));
   if (
     !allocation
     || (lookup.packageType === 'mod'
@@ -591,7 +596,7 @@ export async function persistUnpublishedPackageDeletion(
   }
   // Deletion needs only the relational Draft/workflow link. The reclaimed bytes
   // come from the allocation, so a malformed Draft body must not block deletion.
-  const [draftRow] = await transaction.select({
+  const [draftRow] = yield* awaitPort(transaction.select({
     draftId: workshopAuthoringDrafts.draftId,
   })
     .from(workshopAuthoringDrafts)
@@ -613,61 +618,61 @@ export async function persistUnpublishedPackageDeletion(
       eq(workshopPackages.packageRecordId, record.packageRecordId),
       eq(workshopPackageVersionWorkflows.workItemId, allocation.workItemId),
     ))
-    .for('update', { of: workshopAuthoringDrafts });
+    .for('update', { of: workshopAuthoringDrafts }));
   if (!draftRow) return failure('DRAFT_DATA_INVALID');
   const reclaimedDraftBytes = allocation.contentBytes;
-  const affectedPrivateObjects = await transaction.select({
+  const affectedPrivateObjects = yield* awaitPort(transaction.select({
     privateObjectId: workshopPrivateImageObjects.privateObjectId,
   }).from(workshopPrivateImageObjects).where(and(
     eq(workshopPrivateImageObjects.packageRecordId, record.packageRecordId),
     inArray(workshopPrivateImageObjects.state, ['planned', 'active']),
-  )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
+  )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update'));
 
   let hasCleanupBatch = false;
   if (cleanupHandoff) {
-    await persistPublicationCleanupHandoff(transaction, {
+    yield* awaitPort(persistPublicationCleanupHandoff(transaction, {
       handoff: cleanupHandoff,
       cleanupBatchId: record.cleanupBatchId,
       packageRecordId: record.packageRecordId,
       requestedAt: new Date(record.requestedAt),
       generateCleanupRecordId,
-    });
+    }));
     hasCleanupBatch = true;
   }
   if (registryHandoff.disposition === 'cleanup') {
-    hasCleanupBatch = await persistRegistryReleaseDocumentCleanup(transaction, {
+    hasCleanupBatch = (yield* awaitPort(persistRegistryReleaseDocumentCleanup(transaction, {
       handoff: registryHandoff,
       cleanupBatchId: record.cleanupBatchId,
       packageRecordId: record.packageRecordId,
       requestedAt: new Date(record.requestedAt),
       existingBatch: hasCleanupBatch,
       generateCleanupRecordId,
-    }) || hasCleanupBatch;
-    await deleteRegistryCleanupLedger(transaction, registryHandoff);
+    }))) || hasCleanupBatch;
+    yield* awaitPort(deleteRegistryCleanupLedger(transaction, registryHandoff));
   }
   const cleanupBatchIds = hasCleanupBatch ? [record.cleanupBatchId] : [];
   const cleanupOutboxId = hasCleanupBatch
-    ? (await schedulePublicationCleanup(transaction, {
+    ? (yield* awaitPort(schedulePublicationCleanup(transaction, {
         outboxId: record.cleanupOutboxId,
         cleanupBatchId: record.cleanupBatchId,
         availableAt: new Date(record.requestedAt),
-      })).outboxId
+      }))).outboxId
     : null;
 
   // The cascade below removes rows that recorded objects outside this aggregate.
   const participantOutboxIds = participant === undefined
     ? []
-    : await participant(transaction, {
+    : (yield* awaitPort(participant(transaction, {
         packageRecordId: record.packageRecordId,
         requestedAt: new Date(record.requestedAt),
-      });
+      })));
 
-  const [deleted] = await transaction.delete(workshopPackages)
+  const [deleted] = yield* awaitPort(transaction.delete(workshopPackages)
     .where(and(
       eq(workshopPackages.packageRecordId, record.packageRecordId),
       isNull(workshopPackages.firstPublishedAt),
     ))
-    .returning({ packageRecordId: workshopPackages.packageRecordId });
+    .returning({ packageRecordId: workshopPackages.packageRecordId }));
   if (!deleted) return failure('PACKAGE_ALREADY_PUBLISHED');
 
   const affectedPrivateObjectIds = affectedPrivateObjects.map(
@@ -675,7 +680,7 @@ export async function persistUnpublishedPackageDeletion(
   );
   const finalPrivateObjects = affectedPrivateObjectIds.length === 0
     ? []
-    : await transaction.select({
+    : (yield* awaitPort(transaction.select({
         privateObjectId: workshopPrivateImageObjects.privateObjectId,
         state: workshopPrivateImageObjects.state,
         referenceCount: workshopPrivateImageObjects.referenceCount,
@@ -683,7 +688,7 @@ export async function persistUnpublishedPackageDeletion(
       }).from(workshopPrivateImageObjects).where(inArray(
         workshopPrivateImageObjects.privateObjectId,
         affectedPrivateObjectIds,
-      )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
+      )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update')));
   const gcHandoffs: PrivateImageGcHandoff[] = [];
   for (const object of finalPrivateObjects) {
     if (
@@ -691,11 +696,11 @@ export async function persistUnpublishedPackageDeletion(
       || (object.state === 'active' && object.unreferencedAt === null)
       || !['planned', 'active'].includes(object.state)
     ) continue;
-    const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+    const pendingDelete = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(
       transaction,
       object.privateObjectId,
       object.unreferencedAt ?? new Date(record.requestedAt),
-    );
+    ));
     if (!pendingDelete) {
       throw new Error('Deleted package private image could not enter GC');
     }
@@ -720,4 +725,4 @@ export async function persistUnpublishedPackageDeletion(
       gcHandoffs: Object.freeze(gcHandoffs),
     }),
   };
-}
+});

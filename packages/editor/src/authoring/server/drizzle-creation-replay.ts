@@ -11,6 +11,8 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 type WorkshopCreationReplay =
   | Readonly<{
@@ -31,21 +33,21 @@ type WorkshopCreationReplay =
       baseVersion: string | null;
     }>;
 
-export async function lockAndReadWorkshopCreationReplay(
+export const lockAndReadWorkshopCreationReplay = Effect.fn('editor.lock-and-read-workshop-creation-replay')(function* (
   transaction: WorkshopDatabaseTransaction,
   actorProfileId: string,
   clientRequestId: string,
-): Promise<WorkshopCreationReplay | null> {
+): Effect.fn.Return<WorkshopCreationReplay | null, unknown> {
   const lockIdentity = [
     'daoyuan.workshop.authoring.creation',
     actorProfileId,
     clientRequestId,
   ].join(':');
-  await transaction.execute(sql`
+  yield* awaitPort(transaction.execute(sql`
     select pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0))
-  `);
+  `));
 
-  const [row] = await transaction.select({
+  const [row] = yield* awaitPort(transaction.select({
     commandHash: workshopPackageCreationIntents.commandHash,
     intentPackageRecordId: workshopPackageCreationIntents.packageRecordId,
     intentWorkItemId: workshopPackageCreationIntents.workItemId,
@@ -97,7 +99,7 @@ export async function lockAndReadWorkshopCreationReplay(
   ).where(and(
     eq(workshopPackageCreationIntents.createdByProfileId, actorProfileId),
     eq(workshopPackageCreationIntents.clientRequestId, clientRequestId),
-  )).limit(1);
+  )).limit(1));
   if (!row) return null;
   if (row.intentPackageRecordId === null && row.intentWorkItemId === null) {
     return { disposition: 'discarded', commandHash: row.commandHash };
@@ -126,4 +128,4 @@ export async function lockAndReadWorkshopCreationReplay(
     baseReleaseId: row.baseReleaseId,
     baseVersion: row.baseVersion,
   };
-}
+});
