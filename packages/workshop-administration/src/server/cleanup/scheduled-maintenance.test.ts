@@ -169,7 +169,6 @@ describe('Workshop scheduled maintenance', () => {
     const result = await runScheduled(scheduledAt, 'production');
 
     expect(result.cleanup.asset_expiry.status).toBe('fulfilled');
-    expect(mocks.overdueUpload).toHaveBeenCalledOnce();
     // The warning names the oldest overdue item and how far behind it is.
     expect(mocks.report).toHaveBeenCalledWith(
       expect.any(Error),

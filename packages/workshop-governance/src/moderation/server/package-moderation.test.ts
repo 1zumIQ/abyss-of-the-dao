@@ -58,7 +58,7 @@ function currentCommand(reason = 'Policy violation') {
   };
 }
 
-const persistence: Persistence = {
+const persistence: Pick<Persistence, 'softDeletePackage'> = {
   softDeletePackage: async (_transaction, record) => ({
     ok: true as const,
     registryRequestId: ids.audit,
@@ -78,30 +78,10 @@ const persistence: Persistence = {
       changed: true,
     },
   }),
-  restorePackage: async (_transaction, record) => ({
-    ok: true as const,
-    registryRequestId: ids.audit,
-    value: {
-      sourceCommandSchemaVersion: 1 as const,
-      mutationId: record.command.mutationId,
-      state: {
-        packageRecordId: ids.packageRecord,
-        packageId,
-        availability: 'available' as const,
-        availabilityRevision: 2,
-        availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
-        deletedAt: null,
-        deletedByProfileId: null,
-        updatedAt: '2026-07-19T02:00:00.000Z',
-      },
-      changed: true,
-    },
-  }),
 };
 
 beforeEach(() => {
   adapter.softDeletePackage.mockReset().mockImplementation(persistence.softDeletePackage);
-  adapter.restorePackage.mockReset().mockImplementation(persistence.restorePackage);
 });
 
 describe('Workshop package moderation commands', () => {
