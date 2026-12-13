@@ -174,6 +174,22 @@ const verificationTestTasks = ['test:repo-config', 'test:repo-tasks', 'test:repo
 const testTasks = ['test:unit', 'test:probes', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
 const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
 
+/** Runs the affected gate's static and test tasks in every workspace with extra Turbo flags. */
+function gate(flags: readonly string[]): string {
+  return execFileSync(resolve(root, 'node_modules/.bin/turbo'), ['run', ...staticTasks, ...testTasks, ...flags], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+let gateGraph: { tasks: DryRunTask[] } | undefined;
+/** One hashing dry run of the gate, shared by the tests that read its cache keys. */
+function gateTasks(): DryRunTask[] {
+  gateGraph ??= JSON.parse(gate(['--dry=json'])) as { tasks: DryRunTask[] };
+  return gateGraph.tasks;
+}
+
 describe('monorepo operational safety', () => {
   it('keeps build cache inputs independent of tests and registrations', () => {
     // Resolve the real task graph: inherited inputs and explicit upstream globs
@@ -195,6 +211,7 @@ describe('monorepo operational safety', () => {
       expect([...files].filter((file) => file.endsWith('/frozen-fixtures.ts')), task).toEqual([]);
       expect([...files].filter((file) => file.endsWith('/knip.workspace.ts')), task).toEqual([]);
       expect([...files].filter((file) => file.endsWith('/lint-baseline.json')), task).toEqual([]);
+      expect([...files].filter((file) => file.endsWith('/oxlint-overrides.json')), task).toEqual([]);
       expect(files.has(resolve(root, 'packages/schema/src/text.test.ts')), task).toBe(false);
       expect(files.has(resolve(root, 'packages/applause/vitest-setup.ts')), task).toBe(false);
       for (const testSupport of [
@@ -818,11 +835,18 @@ describe('monorepo operational safety', () => {
     }
     expect(appTurbo.scripts.tasks?.['build:script']?.inputs).toContain('!lint-baseline.json');
     expect(turbo.tasks?.lint?.inputs).not.toContain('!lint-baseline.json');
+    // So are a workspace's own Oxlint overrides; the root configuration stays an input of every lint.
+    for (const task of ['build', 'build:data', 'transit', 'typecheck', 'test:unit']) {
+      expect(turbo.tasks?.[task]?.inputs, task).toContain('!oxlint-overrides.json');
+    }
+    expect(appTurbo.scripts.tasks?.['build:script']?.inputs).toContain('!oxlint-overrides.json');
+    expect(turbo.tasks?.lint?.inputs).not.toContain('!oxlint-overrides.json');
     expect(turbo.tasks?.lint).toMatchObject({
       dependsOn: ['transit', '^boundaries'],
       inputs: expect.arrayContaining([
         '$TURBO_ROOT$/.oxlintrc.json',
         '$TURBO_ROOT$/tooling/verification/lint.mjs',
+        '$TURBO_ROOT$/tooling/verification/lint-config/oxlint.mjs',
         '$TURBO_ROOT$/tooling/verification/oxlint-boundaries.mjs',
         '$TURBO_ROOT$/tooling/verification/oxlint-compat.mjs',
         '$TURBO_ROOT$/tooling/verification/typed-rule-parser.mjs',
@@ -997,15 +1021,7 @@ describe('monorepo operational safety', () => {
   });
 
   it('widens the affected gate when its filter would skip a changed input', () => {
-    const gate = (flags: readonly string[]) => execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
-      'run', ...staticTasks, ...testTasks, ...flags,
-    ], {
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const graph = (JSON.parse(gate(['--dry=json'])) as { tasks: DryRunTask[] }).tasks;
+    const graph = gateTasks();
     // Cache keys come from the one dry run above. Which tasks a filter selects
     // is in Turbo's task graph, which it prints without hashing a file.
     const selectedBy = (filters: readonly string[]) => new Set(Array.from(
@@ -1037,6 +1053,59 @@ describe('monorepo operational safety', () => {
     expect(skippedBy('apps/scripts/wrangler.jsonc', '@daoyuan/scripts'))
       .toBe('apps/scripts/wrangler.jsonc is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
     expect(skippedBy('packages/schema/src/text.ts', '@daoyuan/schema')).toBeNull();
+    // A workspace's own lint rules stay inside its filter; shared ones widen it.
+    expect(skippedBy('packages/editor/oxlint-overrides.json', '@daoyuan/editor')).toBeNull();
+    expect(skippedBy('.oxlintrc.json', '@daoyuan/editor')).toMatch(/#lint, which the filter skips$/u);
+  });
+
+  it('reruns only a workspace’s lint for its own Oxlint overrides, and every lint for shared ones', () => {
+    const graph = gateTasks();
+    const lints = graph.filter(({ taskId }) => taskId.endsWith('#lint'));
+    expect(lints.length).toBeGreaterThan(60);
+    // A shared rule, plugin or the composition itself is in every lint's cache key.
+    for (const file of [
+      '.oxlintrc.json',
+      'tooling/verification/lint.mjs',
+      'tooling/verification/lint-config/oxlint.mjs',
+      'tooling/verification/effect-rules/oxlint-plugin.mjs',
+    ]) {
+      for (const { taskId } of lints) expect(hashedFiles(graph, taskId), `${taskId}: ${file}`).toContain(resolve(root, file));
+    }
+    // A workspace's overrides are in its own lint's cache key and those of the
+    // repository scanners that read every file, never in a typecheck, build,
+    // unit, probe or browser suite, directly or through a task it depends on.
+    const scanners = ['test:repo-tasks', 'test:repo-sources', 'test:repo-docs', 'validate:unused']
+      .map((task) => `@daoyuan/verification#${task}`);
+    const overrides = lints.filter(({ directory }) => existsSync(resolve(root, directory, 'oxlint-overrides.json')));
+    expect(overrides.map(({ directory }) => directory)).toContain('packages/editor');
+    for (const [tasks, everyLint] of [[graph, true], [browserSuiteTasks(), false]] as const) {
+      const keys = tasks.map(({ taskId }) => [taskId, hashedFiles(tasks, taskId)] as const);
+      for (const { taskId: lint, directory } of overrides) {
+        const file = resolve(root, directory, 'oxlint-overrides.json');
+        const reached = keys.filter(([, files]) => files.has(file)).map(([taskId]) => taskId)
+          .filter((taskId) => !scanners.includes(taskId));
+        // The browser run selects a few workspaces, so it may not include this lint.
+        expect(reached, file).toEqual(everyLint || reached.length > 0 ? [lint] : []);
+      }
+    }
+  });
+
+  it('keys the native lint smoke on the workspace overrides its fixtures load', () => {
+    // Each fixture directory's workspace overrides apply when the smoke lints it
+    // through lint.mjs or the staged check, so its cache key must hold them.
+    const smoke = readFileSync(resolve(root, 'tooling/verification/tests/native-lint.smoke.test.ts'), 'utf8');
+    const workspaces = new Set(Array.from(smoke.matchAll(/\}, '((?:apps|packages|tooling)\/[^/']+)[^']*'\);/gu), (match) => match[1]!));
+    const overrides = [...workspaces].map((workspace) => resolve(root, workspace, 'oxlint-overrides.json')).filter((file) => existsSync(file));
+    expect(overrides.map((file) => file.slice(root.length + 1)).sort()).toEqual([
+      'apps/wiki/oxlint-overrides.json',
+      'packages/character-creator/oxlint-overrides.json',
+      'packages/tavern-runtime/oxlint-overrides.json',
+    ]);
+    const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+      'run', 'test:smoke:native-lint', '--filter=@daoyuan/verification', '--dry=json',
+    ], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })) as { tasks: DryRunTask[] };
+    const files = hashedFiles(tasks, '@daoyuan/verification#test:smoke:native-lint');
+    for (const file of overrides) expect(files, file).toContain(file);
   });
 
   it('caches the generated preview fixture but always checks external fixtures', () => {

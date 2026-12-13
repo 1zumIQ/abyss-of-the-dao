@@ -22,6 +22,7 @@
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
         "!lint-baseline.json",
+        "!oxlint-overrides.json",
         "!module-boundaries.ts",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/tsconfig.json",

@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { composeOxlintConfig } from '../lint-config/oxlint.mjs';
 import {
   baselineFileName,
   formatBaseline,
@@ -146,7 +147,8 @@ function collectViolations(
   workspaces: readonly WorkspaceLint[],
   sourceConfig = path.join(repoRoot, '.oxlintrc.json'),
 ): Map<string, Baseline> {
-  const source = JSON.parse(readFileSync(sourceConfig, 'utf8')) as OxlintConfig;
+  // The root configuration with every linted workspace's own overrides, as each lint command loads them.
+  const source = composeOxlintConfig(workspaces.map(({ dir }) => dir), repoRoot, sourceConfig) as OxlintConfig;
   // Oxlint resolves override globs and ignores relative to its configuration file.
   const configFile = path.join(repoRoot, `.oxlintrc.lint-baseline-${process.pid}.json`);
   const targets = workspaces.flatMap(({ dir, targets: own }) => own

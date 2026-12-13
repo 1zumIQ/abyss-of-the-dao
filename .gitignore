@@ -83,3 +83,6 @@ blob-report/
 /CODE_REVIEW.md
 
 .workbuddy/
+
+# Oxlint configurations composed for one lint run (tooling/verification/lint-config/oxlint.mjs, pnpm lint:baseline)
+/.oxlintrc.*.json
