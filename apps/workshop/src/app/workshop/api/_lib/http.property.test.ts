@@ -2,7 +2,14 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { parseWorkshopJson } from './http';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
+import { parseWorkshopJson, type WorkshopJsonParseOptions } from './http';
+
+/** The parser as the routes run it, one Promise per request. */
+function parseJson<Value>(request: Request, schema: z.ZodType<Value>, options?: WorkshopJsonParseOptions) {
+  return runPromise(parseWorkshopJson(request, schema, options));
+}
 
 const anyJson = z.unknown();
 
@@ -47,7 +54,7 @@ describe('Workshop bounded JSON request bodies', () => {
         const bytes = new TextEncoder().encode(text);
         const maxBytes = Math.max(1, bytes.byteLength + slack);
 
-        const result = await parseWorkshopJson(streamedJsonRequest(chunksAt(bytes, cuts)), anyJson, { maxBytes });
+        const result = await parseJson(streamedJsonRequest(chunksAt(bytes, cuts)), anyJson, { maxBytes });
 
         if (bytes.byteLength > maxBytes) {
           expect(result).toEqual({ ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 });
@@ -71,7 +78,7 @@ describe('Workshop bounded JSON request bodies', () => {
           const text = JSON.stringify({ value });
           const bytes = new TextEncoder().encode(text);
 
-          const result = await parseWorkshopJson(streamedJsonRequest(chunksAt(bytes, cuts)), anyJson, {
+          const result = await parseJson(streamedJsonRequest(chunksAt(bytes, cuts)), anyJson, {
             maxBytes: bytes.byteLength,
           });
 
@@ -102,7 +109,7 @@ describe('Workshop bounded JSON request bodies', () => {
           ...valid.subarray(position),
         ]);
 
-        const result = await parseWorkshopJson(streamedJsonRequest(chunksAt(bytes, cuts)), anyJson, {
+        const result = await parseJson(streamedJsonRequest(chunksAt(bytes, cuts)), anyJson, {
           maxBytes: bytes.byteLength,
         });
 
@@ -129,9 +136,9 @@ describe('Workshop bounded JSON request bodies', () => {
 
     await fc.assert(
       fc.asyncProperty(acceptedType, refusedType, async (accepted, refused) => {
-        await expect(parseWorkshopJson(streamedJsonRequest(body, accepted), anyJson))
+        await expect(parseJson(streamedJsonRequest(body, accepted), anyJson))
           .resolves.toEqual({ ok: true, value: { value: 1 } });
-        await expect(parseWorkshopJson(streamedJsonRequest(body, refused), anyJson))
+        await expect(parseJson(streamedJsonRequest(body, refused), anyJson))
           .resolves.toEqual({ ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 });
       }),
       { numRuns: 150, seed: 20261211 },

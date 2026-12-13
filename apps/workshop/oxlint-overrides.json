@@ -3,12 +3,12 @@
   "overrides": [
     {
       "files": [
-        "src/platform/**/*.{ts,tsx}",
-        "src/proxy.ts"
+        "src/**/*.{ts,tsx}"
       ],
       "excludeFiles": [
         "**/*.test.{ts,tsx}",
-        "**/__fixtures__/**"
+        "**/__fixtures__/**",
+        "**/__tests__/**"
       ],
       "rules": {
         "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],

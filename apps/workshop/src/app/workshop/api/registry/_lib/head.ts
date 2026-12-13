@@ -1,4 +1,7 @@
 import 'server-only';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type WorkshopRegistryGetHandler<Arguments extends readonly unknown[]> = (
   request: Request,
@@ -14,8 +17,8 @@ export function createWorkshopRegistryHeadHandler<
 >(
   get: WorkshopRegistryGetHandler<Arguments>,
 ): WorkshopRegistryGetHandler<Arguments> {
-  return async (request, ...arguments_) => {
-    const getResponse = await get(
+  return (request, ...arguments_) => runPromise(Effect.gen(function* () {
+    const getResponse = yield* portStep(() => get(
       // Frameworks may wrap incoming Requests in a tracking Proxy. Construct
       // from public HTTP fields so native Request brand checks cannot reject it.
       new Request(request.url, {
@@ -24,12 +27,12 @@ export function createWorkshopRegistryHeadHandler<
         signal: request.signal,
       }),
       ...arguments_,
-    );
+    ));
 
     return new Response(null, {
       status: getResponse.status,
       statusText: getResponse.statusText,
       headers: getResponse.headers,
     });
-  };
+  }));
 }

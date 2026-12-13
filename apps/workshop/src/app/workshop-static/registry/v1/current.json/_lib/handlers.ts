@@ -12,6 +12,9 @@ import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export const WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES = 64 * 1_024;
 
@@ -55,48 +58,50 @@ function strongEtag(bytes: Uint8Array): string {
 export function createWorkshopRegistryCurrentPointerHttpHandlers(
   dependencies: WorkshopRegistryCurrentPointerHttpHandlerDependencies,
 ) {
-  async function respond(request: Request, includeBody: boolean): Promise<Response> {
-    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return emptyResponse(404);
-    }
-
-    return respondWorkshopRoute('registry', async () => {
-      const pointerStore = dependencies.getPointerStore();
-      // The pointer is private, so `readFresh` performs an origin-consistent
-      // provider read instead of consulting the public Blob cache path.
-      const pointer = await pointerStore.readFresh({
-        signal: request.signal,
-        bodyTimeoutMs: WORKSHOP_REGISTRY_CURRENT_BODY_TIMEOUT_MS,
-      });
-      if (pointer === null) return emptyResponse(404);
-
-      const bytes = await readWorkshopBlobWithinLimit(
-        pointer,
-        WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES,
-      );
-      const etag = strongEtag(bytes);
-      const headers = {
-        ...PUBLIC_POINTER_CACHE_HEADERS,
-        'Content-Type': 'application/json; charset=utf-8',
-        'Content-Length': String(bytes.byteLength),
-        ETag: etag,
-        'X-Content-Type-Options': 'nosniff',
-      };
-
-      if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) {
-        return new Response(null, { status: 304, headers });
+  function respond(request: Request, includeBody: boolean): Promise<Response> {
+    return runPromise(Effect.gen(function* () {
+      if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+        return emptyResponse(404);
       }
 
-      // Copy into an ArrayBuffer-backed view accepted by the Web Response API;
-      // the bytes themselves remain the exact verified Blob representation.
-      const responseBytes = Uint8Array.from(bytes);
-      return new Response(includeBody ? responseBytes : null, { headers });
-    }, {
-      request,
-      subsystem: 'registry',
-      operation: 'read_registry_current_pointer',
-      project: () => emptyResponse(503),
-    });
+      return yield* portStep(() => respondWorkshopRoute('registry', Effect.gen(function* () {
+        const pointerStore = dependencies.getPointerStore();
+        // The pointer is private, so `readFresh` performs an origin-consistent
+        // provider read instead of consulting the public Blob cache path.
+        const pointer = yield* portStep(() => pointerStore.readFresh({
+          signal: request.signal,
+          bodyTimeoutMs: WORKSHOP_REGISTRY_CURRENT_BODY_TIMEOUT_MS,
+        }));
+        if (pointer === null) return emptyResponse(404);
+
+        const bytes = yield* portStep(() => readWorkshopBlobWithinLimit(
+          pointer,
+          WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES,
+        ));
+        const etag = strongEtag(bytes);
+        const headers = {
+          ...PUBLIC_POINTER_CACHE_HEADERS,
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': String(bytes.byteLength),
+          ETag: etag,
+          'X-Content-Type-Options': 'nosniff',
+        };
+
+        if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) {
+          return new Response(null, { status: 304, headers });
+        }
+
+        // Copy into an ArrayBuffer-backed view accepted by the Web Response API;
+        // the bytes themselves remain the exact verified Blob representation.
+        const responseBytes = Uint8Array.from(bytes);
+        return new Response(includeBody ? responseBytes : null, { headers });
+      }), {
+        request,
+        subsystem: 'registry',
+        operation: 'read_registry_current_pointer',
+        project: () => emptyResponse(503),
+      }));
+    }));
   }
 
   return Object.freeze({

@@ -1,6 +1,10 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
 import { useCallback } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { ReviewSubmissionSectionQueryV2 } from '@daoyuan/review/domain';
 import { getReviewSubmissionEntry } from '@daoyuan/review/ui/data/client';
@@ -21,13 +25,15 @@ export function ReviewSubmissionWithAnalysis({
   submissionId: string;
 }>) {
   const analysis = useScriptReviewAnalysis(submissionId);
-  const readScriptSource = useCallback(async (entryId: string) => {
-    const { type, content } = await getReviewSubmissionEntry(submissionId, entryId);
-    const source = type === 'script' && typeof content === 'object' && content !== null && 'content' in content
-      ? content.content
-      : null;
-    return typeof source === 'string' ? source : null;
-  }, [submissionId]);
+  const readScriptSource = useCallback((entryId: string) => runPromise(Effect.map(
+    portStep(() => getReviewSubmissionEntry(submissionId, entryId)),
+    ({ type, content }) => {
+      const source = type === 'script' && typeof content === 'object' && content !== null && 'content' in content
+        ? content.content
+        : null;
+      return typeof source === 'string' ? source : null;
+    },
+  )), [submissionId]);
   return (
     <SubmissionData
       analysis={{

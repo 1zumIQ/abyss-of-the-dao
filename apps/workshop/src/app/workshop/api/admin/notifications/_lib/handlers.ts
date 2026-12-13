@@ -9,6 +9,9 @@ import { workshopBrowserJsonResponse, WORKSHOP_API_RESPONSE_SECURITY_HEADERS } f
 import { reportWorkshopHttpFailure } from '@daoyuan/workshop-observability/failure';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type WorkshopNotificationAdministrationInput = Pick<
   NotificationAdministrationDependencies,
@@ -30,17 +33,17 @@ export function createWorkshopNotificationSenderReader(
   identity: WorkshopActorReader,
   profiles: PublisherProfileReader,
 ): NotificationAdministrationDependencies['readSender'] {
-  return async (request, environment) => {
-    const actor = await identity.readActor(request, environment);
-    if (!actor) throw new WorkshopIdentityError('FORBIDDEN', 'Notification administration permission is required');
-    const profile = await profiles.byPublisherId(actor.publisherId);
+  return (request, environment) => runPromise(Effect.gen(function* () {
+    const actor = yield* portStep(() => identity.readActor(request, environment));
+    if (!actor) return yield* Effect.fail(new WorkshopIdentityError('FORBIDDEN', 'Notification administration permission is required'));
+    const profile = yield* portStep(() => profiles.byPublisherId(actor.publisherId));
     return {
       key: `administrator:${actor.publisherId}`,
       kind: 'administrator',
       name: profile?.displayName ?? actor.publisherId,
       username: profile?.username ?? null,
     };
-  };
+  }));
 }
 
 /** Notification administration behind the Workshop zone flag, identity, JSON and failure reporting. */

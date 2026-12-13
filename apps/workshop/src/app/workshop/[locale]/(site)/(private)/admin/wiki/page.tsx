@@ -1,14 +1,19 @@
 import { notFound } from 'next/navigation';
 
 import { WikiQueueData } from '@daoyuan/workshop-administration/ui/wiki/WikiQueueData';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { parseWikiQueuePageQuery } from '../_lib/wiki-query';
 
-export default async function WorkshopWikiQueuePage({
+export default function WorkshopWikiQueuePage({
   searchParams,
 }: Readonly<{
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>) {
-  const query = parseWikiQueuePageQuery(await searchParams);
-  if (!query) notFound();
-  return <WikiQueueData query={query} />;
+  return runPromise(Effect.gen(function* () {
+    const query = parseWikiQueuePageQuery((yield* portStep(() => searchParams)));
+    if (!query) notFound();
+    return <WikiQueueData query={query} />;
+  }));
 }
