@@ -25,8 +25,9 @@ import {
 } from '@daoyuan/domain/submission/validation-snapshot';
 import * as Clock from 'effect/Clock';
 import { v7 as uuidV7 } from 'uuid';
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type {
@@ -40,6 +41,8 @@ import type {
 } from './persistence';
 import { runValidationRuleset, type ValidationRunnerFailureDiagnostics } from './runner';
 import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep, withLent } from '@daoyuan/effect-kit/ports';
 import { unwrapValidationPersistenceResult } from './persistence-result';
 import { projectPersistedValidationRun } from './run-read-model';
 
@@ -202,13 +205,20 @@ export function createWorkshopValidationService<Transaction>(
   const runner = options.runner ?? liveRunner;
   const currentTimeMillis = () => runner.runSync(Clock.currentTimeMillis);
 
-  async function finishAttempt(
+  /** Runs `operation` in one transaction; its failure rolls the transaction back. */
+  function runInTransaction<A>(
+    operation: (transaction: Transaction) => Effect.Effect<A, unknown>,
+  ): Effect.Effect<A, unknown> {
+    return withLent((use) => options.runTransaction(use), operation);
+  }
+
+  const finishAttempt = Effect.fn('validation.finish-attempt')(function* (
     execution: BeginValidationExecutionResult,
     settleOnly: boolean,
     executionId: string,
     stepAttempt: number | undefined,
     finalAttempt: boolean,
-  ): Promise<WorkshopValidationExecutionAttemptResult> {
+  ): Effect.fn.Return<WorkshopValidationExecutionAttemptResult, unknown> {
     if (execution.kind === 'obsolete') return execution;
     if (execution.kind === 'settled') return settledResult(execution.run);
     const active = execution.value;
@@ -240,7 +250,7 @@ export function createWorkshopValidationService<Transaction>(
       : settleOnly
         ? failedReport('rule_execution_failed', 'The validation execution attempts were exhausted')
         : active.rulesetVersion === options.registry.rulesetVersion
-          ? await runValidationRuleset({
+          ? (yield* awaitPort(runValidationRuleset({
               validationRunId: active.validationRunId,
               snapshotId: active.snapshotId,
               snapshot: active.snapshot,
@@ -252,7 +262,7 @@ export function createWorkshopValidationService<Transaction>(
               aggregateDeadlineAt: active.deadlineAt,
               onFailure: (error, projection) => { observed.failure = { error, projection }; },
               runner,
-            })
+            })))
           : failedReport('ruleset_integrity_failed', 'The validation ruleset could not be verified');
 
     const shouldRetry = report.status === 'failed'
@@ -279,66 +289,59 @@ export function createWorkshopValidationService<Transaction>(
       : report.status === 'failed' && report.failure.retryable
         ? { ...report, failure: { ...report.failure, retryable: false } }
         : report;
-    const persisted = await runFailurePhase('validation_finalize', () => (
-      options.runTransaction(async (transaction) => (
-        unwrapValidationPersistenceResult(
-          await options.persistence.finalizeRun(transaction, {
-            execution: active,
-            report: terminalReport,
-          }),
-        )
-      ))
-    ));
+    const persisted = yield* runInTransaction((transaction) => portStep(() => options.persistence.finalizeRun(transaction, {
+      execution: active,
+      report: terminalReport,
+    })).pipe(Effect.map(unwrapValidationPersistenceResult))).pipe(withFailurePhase('validation_finalize'));
     return persisted === null
       ? Object.freeze({ kind: 'obsolete' as const })
       : settledResult(persisted);
-  }
+  });
 
-  async function executeAttempt(
+  const executeAttempt = Effect.fn('validation.execute-attempt')(function* (
     validationRunId: string,
     executionId: string,
     settleOnly: boolean,
     stepAttempt?: number,
-    finalAttempt = false,
-  ): Promise<WorkshopValidationExecutionAttemptResult> {
-    try {
-      const execution = await runFailurePhase('validation_execution', () => (
-        options.runTransaction(async (transaction) => (
-          unwrapValidationPersistenceResult(
-            await options.persistence.beginExecution(transaction, validationRunId),
-          )
-        ))
-      ));
-      return await finishAttempt(execution, settleOnly, executionId, stepAttempt, finalAttempt);
-    } catch (error) {
-      // A failure the step retries is otherwise unseen, so report it before
-      // the framework serializes the error and loses its original cause chain.
-      // The Workflow step reports the failure of its final attempt.
-      if (!finalAttempt) {
-        reportWorkshopFailure(error, {
-          level: 'warning',
-          boundary: 'workflow',
-          subsystem: 'validation',
-          operation: settleOnly ? 'settle_validation' : 'execute_validation',
-          executionId,
-          workItemId: validationRunId,
-          ...(stepAttempt === undefined ? {} : { attempt: stepAttempt }),
-          retryable: true,
-        });
-      }
-      throw error;
-    }
-  }
+    finalAttempt: boolean = false,
+  ): Effect.fn.Return<WorkshopValidationExecutionAttemptResult, unknown> {
+    return yield* Effect.gen(function* () {
+      const execution = yield* runInTransaction((transaction) => (
+        portStep(() => options.persistence.beginExecution(transaction, validationRunId))
+          .pipe(Effect.map(unwrapValidationPersistenceResult))
+      )).pipe(withFailurePhase('validation_execution'));
+      return yield* finishAttempt(execution, settleOnly, executionId, stepAttempt, finalAttempt);
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.tapError((error) => Effect.sync(() => {
+        // A failure the step retries is otherwise unseen, so report it before
+        // the framework serializes the error and loses its original cause chain.
+        // The Workflow step reports the failure of its final attempt.
+        if (!finalAttempt) {
+          reportWorkshopFailure(error, {
+            level: 'warning',
+            boundary: 'workflow',
+            subsystem: 'validation',
+            operation: settleOnly ? 'settle_validation' : 'execute_validation',
+            executionId,
+            workItemId: validationRunId,
+            ...(stepAttempt === undefined ? {} : { attempt: stepAttempt }),
+            retryable: true,
+          });
+        }
+      })),
+    );
+  });
 
   return Object.freeze({
     ...createWorkshopValidationRequestOperations(options),
 
     executeValidationAttempt(validationRunId, executionId, stepAttempt, finalAttempt) {
-      return executeAttempt(validationRunId, executionId, false, stepAttempt, finalAttempt);
+      return runPromise(executeAttempt(validationRunId, executionId, false, stepAttempt, finalAttempt), { runner });
     },
 
     settleValidationRun(validationRunId, executionId, stepAttempt, finalAttempt) {
-      return executeAttempt(validationRunId, executionId, true, stepAttempt, finalAttempt);
+      return runPromise(executeAttempt(validationRunId, executionId, true, stepAttempt, finalAttempt), { runner });
     },
   });
 }
@@ -350,162 +353,136 @@ export function createWorkshopValidationRequestOperations<Transaction>(
   const currentIdentity = createValidationCurrentIdentity(options.registry);
 
   return Object.freeze({
-    async prepareValidationRun(actor, transaction, command) {
-      runFailurePhaseSync('validation_admission', () => (
-        requireWorkshopCapability(actor, 'submit_owned_mod')
-      ));
-      const identity = {
-        actor,
-        draftId: command.data.draftId,
-        expectedRevision: command.data.expectedRevision,
-        rulesetVersion: options.registry.rulesetVersion,
-      } as const;
-      let catalog: FrozenWorkshopValidationCatalog | null = null;
-      let admission = await runFailurePhase('validation_admission', async () => (
-        unwrapValidationPersistenceResult(
-          await options.persistence.admitRunPreparation(transaction, identity),
-        )
-      ));
-      if (admission.kind === 'catalog_required') {
-        catalog = await runFailurePhase('catalog_snapshot', () => (
-          options.catalog.readCurrent(transaction)
+    prepareValidationRun(actor, transaction, command) {
+      return runPromise(Effect.gen(function* () {
+        runFailurePhaseSync('validation_admission', () => (
+          requireWorkshopCapability(actor, 'submit_owned_mod')
         ));
-        const catalogHash = catalog.catalogHash;
-        admission = await runFailurePhase('validation_admission', async () => (
-          unwrapValidationPersistenceResult(
-            await options.persistence.admitRunPreparation(transaction, {
-              ...identity,
-              catalogHash,
-            }),
-          )
-        ));
-      }
-      if (admission.kind === 'reused') {
-        const reused = admission.prepared;
-        const reusedIdentity = runFailurePhaseSync('validation_admission', () => {
-          if (catalog === null) {
-            throw new WorkshopValidationError(
-              'VALIDATION_INFRASTRUCTURE_FAILED',
-              'An exact reusable validation run is missing its catalog identity',
-            );
-          }
-          return currentIdentity(catalog.catalogHash);
-        });
-        return Object.freeze({
-          validationRunId: reused.validationRunId,
-          created: false,
-          run: runFailurePhaseSync('response_projection', () => projectPersistedValidationRun(
-            reused.run,
-            reusedIdentity,
-          )),
-        });
-      }
-      const admitted = runFailurePhaseSync('validation_admission', () => {
-        if (admission.kind !== 'admitted') {
-          throw new WorkshopValidationError(
-            'VALIDATION_INFRASTRUCTURE_FAILED',
-            'Workshop validation admission did not reach a stable decision',
-          );
+        const identity = {
+          actor,
+          draftId: command.data.draftId,
+          expectedRevision: command.data.expectedRevision,
+          rulesetVersion: options.registry.rulesetVersion,
+        } as const;
+        let catalog: FrozenWorkshopValidationCatalog | null = null;
+        let admission = yield* portStep(() => options.persistence.admitRunPreparation(transaction, identity)).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('validation_admission'));
+        if (admission.kind === 'catalog_required') {
+          catalog = yield* portStep(() => options.catalog.readCurrent(transaction)).pipe(withFailurePhase('catalog_snapshot'));
+          const catalogHash = catalog.catalogHash;
+          admission = yield* portStep(() => options.persistence.admitRunPreparation(transaction, {
+            ...identity,
+            catalogHash,
+          })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('validation_admission'));
         }
-        return admission;
-      });
-      catalog ??= await runFailurePhase('catalog_snapshot', () => (
-        options.catalog.readCurrent(transaction)
-      ));
-      const frozenCatalog = catalog;
-      const prepared = await runFailurePhase('validation_snapshot', async () => (
-        unwrapValidationPersistenceResult(
-          await options.persistence.prepareRun(transaction, {
-            actor,
-            draftId: command.data.draftId,
-            expectedRevision: command.data.expectedRevision,
-            snapshotId: generateId(),
-            validationRunId: generateId(),
-            catalog: frozenCatalog,
-            registry: options.registry,
-            admission: admitted,
-          }),
-        )
-      ));
-      return Object.freeze({
-        validationRunId: prepared.validationRunId,
-        created: prepared.created,
-        run: runFailurePhaseSync('response_projection', () => projectPersistedValidationRun(
-          prepared.run,
-          currentIdentity(frozenCatalog.catalogHash),
-        )),
-      });
-    },
-
-    async promoteValidatedSubmission(actor, transaction, command) {
-      const begun = await runFailurePhase('submission_prepare', async () => {
-        requireWorkshopCapability(actor, 'submit_owned_mod');
-        return unwrapValidationPersistenceResult(
-          await options.persistence.beginSubmission(transaction, {
-            actor,
-            draftId: command.data.draftId,
-            expectedRevision: command.data.expectedRevision,
-          }),
-        );
-      });
-      if (begun.kind === 'replay') {
-        const boundRun = await runFailurePhase('submission_prepare', async () => (
-          unwrapValidationPersistenceResult(
-            await options.persistence.readRun(transaction, {
-              actor,
-              validationRunId: begun.submission.validationRunId,
-            }),
-          )
-        ));
-        return Object.freeze({
-          outcome: runFailurePhaseSync('submission_prepare', () => {
-            if (boundRun.report === null || boundRun.reportHash === null) {
+        if (admission.kind === 'reused') {
+          const reused = admission.prepared;
+          const reusedIdentity = runFailurePhaseSync('validation_admission', () => {
+            if (catalog === null) {
               throw new WorkshopValidationError(
                 'VALIDATION_INFRASTRUCTURE_FAILED',
-                'A replayed Workshop submission is missing its immutable report',
+                'An exact reusable validation run is missing its catalog identity',
               );
             }
-            return createSubmittedOutcome(
-              begun.submission,
-              boundRun.report,
-              boundRun.reportHash,
+            return currentIdentity(catalog.catalogHash);
+          });
+          return Object.freeze({
+            validationRunId: reused.validationRunId,
+            created: false,
+            run: runFailurePhaseSync('response_projection', () => projectPersistedValidationRun(
+              reused.run,
+              reusedIdentity,
+            )),
+          });
+        }
+        const admitted = runFailurePhaseSync('validation_admission', () => {
+          if (admission.kind !== 'admitted') {
+            throw new WorkshopValidationError(
+              'VALIDATION_INFRASTRUCTURE_FAILED',
+              'Workshop validation admission did not reach a stable decision',
             );
-          }),
-          cleanupOutboxIds: Object.freeze([]),
+          }
+          return admission;
         });
-      }
+        catalog ??= (yield* portStep(() => options.catalog.readCurrent(transaction)).pipe(withFailurePhase('catalog_snapshot')));
+        const frozenCatalog = catalog;
+        const prepared = yield* portStep(() => options.persistence.prepareRun(transaction, {
+          actor,
+          draftId: command.data.draftId,
+          expectedRevision: command.data.expectedRevision,
+          snapshotId: generateId(),
+          validationRunId: generateId(),
+          catalog: frozenCatalog,
+          registry: options.registry,
+          admission: admitted,
+        })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('validation_snapshot'));
+        return Object.freeze({
+          validationRunId: prepared.validationRunId,
+          created: prepared.created,
+          run: runFailurePhaseSync('response_projection', () => projectPersistedValidationRun(
+            prepared.run,
+            currentIdentity(frozenCatalog.catalogHash),
+          )),
+        });
+      }));
+    },
 
-      const catalog = await runFailurePhase('catalog_snapshot', () => (
-        options.catalog.readCurrent(transaction)
-      ));
-      const candidate = await runFailurePhase('submission_candidate', async () => (
-        unwrapValidationPersistenceResult(
-          await options.persistence.loadSubmissionCandidate(transaction, {
-            target: begun.target,
-            catalogHash: catalog.catalogHash,
-            registry: options.registry,
-          }),
-        )
-      ));
-      const promoted = await runFailurePhase('submission_promote', async () => (
-        unwrapValidationPersistenceResult(
-          await options.persistence.promoteSubmission(transaction, {
+    promoteValidatedSubmission(actor, transaction, command) {
+      return runPromise(Effect.gen(function* () {
+        const begun = yield* Effect.gen(function* () {
+          requireWorkshopCapability(actor, 'submit_owned_mod');
+          return unwrapValidationPersistenceResult(
+            (yield* portStep(() => options.persistence.beginSubmission(transaction, {
+              actor,
+              draftId: command.data.draftId,
+              expectedRevision: command.data.expectedRevision,
+            }))),
+          );
+        }).pipe(withFailurePhase('submission_prepare'));
+        if (begun.kind === 'replay') {
+          const boundRun = yield* portStep(() => options.persistence.readRun(transaction, {
             actor,
-            target: begun.target,
-            candidate,
-            submissionId: generateId(),
-            content: candidate.content,
-          }),
-        )
-      ));
-      return Object.freeze({
-        outcome: runFailurePhaseSync('submission_promote', () => createSubmittedOutcome(
-          promoted.submission,
-          candidate.report,
-          candidate.reportHash,
-        )),
-        cleanupOutboxIds: promoted.cleanupOutboxIds,
-      });
+            validationRunId: begun.submission.validationRunId,
+          })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('submission_prepare'));
+          return Object.freeze({
+            outcome: runFailurePhaseSync('submission_prepare', () => {
+              if (boundRun.report === null || boundRun.reportHash === null) {
+                throw new WorkshopValidationError(
+                  'VALIDATION_INFRASTRUCTURE_FAILED',
+                  'A replayed Workshop submission is missing its immutable report',
+                );
+              }
+              return createSubmittedOutcome(
+                begun.submission,
+                boundRun.report,
+                boundRun.reportHash,
+              );
+            }),
+            cleanupOutboxIds: Object.freeze([]),
+          });
+        }
+
+        const catalog = yield* portStep(() => options.catalog.readCurrent(transaction)).pipe(withFailurePhase('catalog_snapshot'));
+        const candidate = yield* portStep(() => options.persistence.loadSubmissionCandidate(transaction, {
+          target: begun.target,
+          catalogHash: catalog.catalogHash,
+          registry: options.registry,
+        })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('submission_candidate'));
+        const promoted = yield* portStep(() => options.persistence.promoteSubmission(transaction, {
+          actor,
+          target: begun.target,
+          candidate,
+          submissionId: generateId(),
+          content: candidate.content,
+        })).pipe(Effect.map(unwrapValidationPersistenceResult), withFailurePhase('submission_promote'));
+        return Object.freeze({
+          outcome: runFailurePhaseSync('submission_promote', () => createSubmittedOutcome(
+            promoted.submission,
+            candidate.report,
+            candidate.reportHash,
+          )),
+          cleanupOutboxIds: promoted.cleanupOutboxIds,
+        });
+      }));
     },
   });
 }

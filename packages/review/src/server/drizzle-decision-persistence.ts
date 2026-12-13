@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   hasWorkshopReviewCapability,
   workshopActorSchema,
@@ -234,11 +235,11 @@ async function lockSubmissionContext(
   )).for('update');
   if (!workflow) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
 
-  const submission = await loadWorkshopSubmissionLineage(
+  const submission = await runPromise(loadWorkshopSubmissionLineage(
     transaction,
     submissionId,
     true,
-  );
+  ));
   if (!submission || submission.packageId !== packageRow.packageId) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }

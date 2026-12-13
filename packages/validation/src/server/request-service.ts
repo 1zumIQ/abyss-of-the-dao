@@ -13,8 +13,11 @@ import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopValidationRequestOperations } from './service';
 
@@ -49,25 +52,24 @@ export function createWorkshopValidationRequestService<Transaction>(
     environment?: Readonly<Record<string, string | undefined>>,
   ) => void,
 ): WorkshopValidationRequestService {
-  async function prepareAndStart(
+  const prepareAndStart = Effect.fn('validation.prepare-and-start')(function* (
     request: Request,
     command: ValidateDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
     operation: 'validate_draft' | 'submit_draft',
-  ): Promise<ValidationRunReadModelV1> {
-    const prepared = await runCommittedWorkshopMutation(
+  ): Effect.fn.Return<ValidationRunReadModelV1, unknown> {
+    const prepared = yield* awaitPort(runCommittedWorkshopMutation(
       requestIdentity,
       request,
       (actor, transaction) => validation.prepareValidationRun(actor, transaction, command),
       environment,
-    );
+    ));
     if (prepared.run.status === 'queued') {
       // The database transaction commits before Workflow can start the run.
-      try {
-        await runFailurePhase('workflow_start', () => startValidationRun(prepared.validationRunId));
-      } catch (error) {
-        // Reconciliation handles a committed run if the fast start path fails.
-        reportWorkshopFailure(error, {
+      // Reconciliation handles a committed run if the fast start path fails.
+      yield* portStep(() => startValidationRun(prepared.validationRunId)).pipe(
+        withFailurePhase('workflow_start'),
+        Effect.catch((error) => Effect.sync(() => reportWorkshopFailure(error, {
           boundary: 'http',
           subsystem: 'validation',
           operation,
@@ -76,23 +78,23 @@ export function createWorkshopValidationRequestService<Transaction>(
           // The queued run is committed and answered; only the fast-path
           // Workflow start is left to reconciliation.
           outcome: 'committed',
-        }, request);
-      }
+        }, request))),
+      );
     }
     return prepared.run;
-  }
+  });
 
-  async function submitOnce(
+  const submitOnce = Effect.fn('validation.submit-once')(function* (
     request: Request,
     command: SubmitDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
-  ): Promise<SubmitDraftOutcomeV1> {
-    const mutation = await runCommittedWorkshopMutation(
+  ): Effect.fn.Return<SubmitDraftOutcomeV1, unknown> {
+    const mutation = yield* awaitPort(runCommittedWorkshopMutation(
       requestIdentity,
       request,
       (actor, transaction) => validation.promoteValidatedSubmission(actor, transaction, command),
       environment,
-    );
+    ));
     for (const outboxId of mutation.cleanupOutboxIds) {
       deferCleanupOutbox(outboxId, environment ?? process.env);
     }
@@ -100,35 +102,37 @@ export function createWorkshopValidationRequestService<Transaction>(
       afterSubmitted(mutation.outcome.submission, environment ?? process.env);
     }
     return mutation.outcome;
-  }
+  });
 
   return Object.freeze({
-    validateDraft: (request, command, environment) => (
-      prepareAndStart(request, command, environment, 'validate_draft')
-    ),
+    validateDraft: promiseFunction((
+      request: Request,
+      command: ValidateDraftCommandV1,
+      environment?: Readonly<Record<string, string | undefined>>,
+    ) => prepareAndStart(request, command, environment, 'validate_draft')),
 
-    async submitDraft(request, command, environment) {
-      try {
-        // Exact awaiting_review replays return here without trying to validate a frozen Draft.
-        return await submitOnce(request, command, environment);
-      } catch (error) {
-        if (
-          !(error instanceof WorkshopValidationError)
-          || (
-            error.code !== 'VALIDATION_RUN_STALE'
-            && error.code !== 'VALIDATION_BLOCKED'
-          )
-        ) {
-          throw error;
-        }
-      }
+    submitDraft: promiseFunction(Effect.fn('validation.submit-draft')(function* (
+      request: Request,
+      command: SubmitDraftCommandV1,
+      environment?: Readonly<Record<string, string | undefined>>,
+    ): Effect.fn.Return<SubmitDraftOutcomeV1, unknown> {
+      // Exact awaiting_review replays return here without trying to validate a frozen Draft.
+      const replayed = yield* submitOnce(request, command, environment).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catchIf(
+          (error) => error instanceof WorkshopValidationError
+            && (error.code === 'VALIDATION_RUN_STALE' || error.code === 'VALIDATION_BLOCKED'),
+          () => Effect.succeed(null),
+        ),
+      );
+      if (replayed !== null) return replayed;
 
-      const run = await prepareAndStart(request, command, environment, 'submit_draft');
+      const run = yield* prepareAndStart(request, command, environment, 'submit_draft');
       if (run.isStale) {
-        throw new WorkshopValidationError(
+        return yield* Effect.fail(new WorkshopValidationError(
           'VALIDATION_RUN_STALE',
           'The Workshop validation run is no longer current',
-        );
+        ));
       }
       const outcome = runFailurePhaseSync('response_projection', () => {
         if (run.status === 'failed') {
@@ -151,7 +155,7 @@ export function createWorkshopValidationRequestService<Transaction>(
         }
         return null;
       });
-      return outcome ?? submitOnce(request, command, environment);
-    },
+      return outcome ?? (yield* submitOnce(request, command, environment));
+    })),
   });
 }

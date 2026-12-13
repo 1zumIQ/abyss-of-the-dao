@@ -12,6 +12,9 @@ import {
   workshopReleasePublicationObjects,
   workshopTrustedCatalogIdentity,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   projectTrustedPackage,
@@ -56,14 +59,14 @@ function aggregateRows<Row>(query: SQL): SQL<Row[]> {
     from (${query}) as catalog_row), '[]'::json)`;
 }
 
-async function loadCatalog(
+const loadCatalog = Effect.fn('validation.load-catalog')(function* (
   transaction: WorkshopDatabaseTransaction,
   identity: SQL<string> = sql`''`,
 ) {
-  try {
+  return yield* Effect.gen(function* () {
     // Every bounded subquery and the optional cache identity share this SQL
     // statement's MVCC snapshot, including under Read Committed.
-    const [rows] = await transaction.select({
+    const [rows] = yield* awaitPort(transaction.select({
       identity,
       packages: aggregateRows<JsonDates<WorkshopCatalogPackageRecord>>(sql`
         select package_record_id as "packageRecordId", package_id as "packageId",
@@ -101,7 +104,7 @@ async function loadCatalog(
         order by release_id, asset_id
         limit ${WORKSHOP_TRUSTED_CATALOG_LIMITS.assets + 1}
       `),
-    }).from(sql`(select 1) as catalog_snapshot`);
+    }).from(sql`(select 1) as catalog_snapshot`));
 
     for (const kind of ['packages', 'releases', 'relations', 'entries', 'assets'] as const) {
       if (rows[kind].length > WORKSHOP_TRUSTED_CATALOG_LIMITS[kind]) {
@@ -149,16 +152,19 @@ async function loadCatalog(
         return projected === null ? [] : [projected];
       })),
     };
-  } catch (error) {
-    if (error instanceof WorkshopTrustedPackageCatalogIntegrityError) throw error;
-    throw new WorkshopTrustedPackageCatalogIntegrityError({ cause: error });
-  }
-}
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.catch((error) => Effect.gen(function* () {
+      if (error instanceof WorkshopTrustedPackageCatalogIntegrityError) return yield* Effect.fail(error);
+      return yield* Effect.fail(new WorkshopTrustedPackageCatalogIntegrityError({ cause: error }));
+    })),
+  );
+});
 
 export function createDrizzleWorkshopTrustedPackageCatalogReadPort() {
   return Object.freeze({
-    async loadTrustedPackages(transaction: WorkshopDatabaseTransaction) {
-      return (await loadCatalog(transaction)).packages;
+    loadTrustedPackages(transaction: WorkshopDatabaseTransaction) {
+      return runPromise(loadCatalog(transaction).pipe(Effect.map(({ packages }) => packages)));
     },
     loadSnapshot(transaction: WorkshopDatabaseTransaction) {
       return loadCatalog(transaction, sql<string>`(
