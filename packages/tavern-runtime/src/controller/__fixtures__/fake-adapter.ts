@@ -338,6 +338,15 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
+  /** Characters the controller re-rendered the chat for, apart from `calls`. */
+  readonly chatReloads: string[] = [];
+  reloadChatError: Error | null = null;
+
+  async reloadChat(characterId: string): Promise<void> {
+    this.chatReloads.push(characterId);
+    if (this.reloadChatError !== null) throw this.reloadChatError;
+  }
+
   async mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
   ): Promise<void> {

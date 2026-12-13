@@ -2,7 +2,7 @@ import { readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { test, expect as baseExpect, type Page } from '@playwright/test';
+import { test, expect as baseExpect, type Page, type Request } from '@playwright/test';
 import { z } from 'zod';
 import type { WorkshopTavernSnapshotV4 } from '@daoyuan/domain/tavern';
 import type { ScriptInstallTarget } from '../src/entrypoint/__fixtures__/install-scripts-native';
@@ -64,11 +64,11 @@ function nativeScript(id: string, name: string, extra: Record<string, unknown> =
     button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true }, ...extra };
 }
 
-async function importCard(page: Page, name: string, tavernHelper: Record<string, unknown> | null) {
+async function importCard(page: Page, name: string, tavernHelper: Record<string, unknown> | null, extensions: Record<string, unknown> = {}) {
   const card = { spec: 'chara_card_v2', spec_version: '2.0', name, description: '', personality: '', scenario: '', first_mes: `Hello from ${name}`, mes_example: '',
     data: { name, description: '', personality: '', scenario: '', first_mes: `Hello from ${name}`, mes_example: '', creator_notes: '', system_prompt: '',
       post_history_instructions: '', alternate_greetings: [], tags: [], creator: 'DaoYuan acceptance', character_version: '1',
-      extensions: { talkativeness: '0.5', fav: false, world: '', depth_prompt: { prompt: '', depth: 4, role: 'system' }, ...(tavernHelper ? { tavern_helper: tavernHelper } : {}) } } };
+      extensions: { talkativeness: '0.5', fav: false, world: '', depth_prompt: { prompt: '', depth: 4, role: 'system' }, ...(tavernHelper ? { tavern_helper: tavernHelper } : {}), ...extensions } } };
   const token = z.object({ token: z.string() }).parse(await (await page.request.get(`${fixture.url}/csrf-token`)).json()).token;
   const imported = await page.request.post(`${fixture.url}/api/characters/import`, { headers: { 'X-CSRF-Token': token }, multipart: { file_type: 'json', avatar: { name: 'script-install.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(card)) } } });
   expect(imported.ok()).toBe(true);
@@ -169,7 +169,88 @@ const expectSignedBody = (actual: Record<string, unknown> | undefined, key: stri
   expect(actual && withoutRuntimeState(actual)).toEqual(withoutRuntimeState({ type: 'script', id, ...signed(key, entryId), enabled }));
 };
 
-test('first installation keeps its scripts and unsaved chat messages through a busy chat save and the native Worldbook binding save', async ({ page }) => {
+/** Opens the card with the Workshop realm running; `allowRegexes` stands for the user's earlier consent to its scoped Regexes. */
+async function openCard(page: Page, avatar: string, allowRegexes: boolean) {
+  await page.goto(fixture.url);
+  await page.waitForFunction(avatar => {
+    const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
+    return Reflect.get(window, 'TavernHelper') && context?.characters.some((character: { avatar: string }) => character.avatar === avatar);
+  }, avatar);
+  await page.evaluate(async ({ avatar, realm, allowRegexes }) => {
+    const context = Reflect.get(window, 'SillyTavern').getContext();
+    if (allowRegexes) {
+      const regex = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);
+      regex.allowScopedScripts(context.characters.find((character: { avatar: string }) => character.avatar === avatar));
+    }
+    const helper = Reflect.get(window, 'TavernHelper');
+    helper.replaceScriptTrees([...helper.getScriptTrees({ type: 'global' }).filter((tree: { name: string }) => (
+      tree.name !== realm.name && tree.name !== 'Imported global')), realm], { type: 'global' });
+  }, { avatar, realm: nativeScript(realmId, 'Workshop realm', { content: '' }), allowRegexes });
+  await selectCharacter(page, avatar);
+  await connect(page);
+}
+
+/** The mixed package with its Regex and Worldbook on and its script off, so Helper asks no consent. */
+function mixedWithoutScript(): ScriptInstallTarget {
+  const { worldbook, regex, mixedScript } = input.entryIds;
+  return [{ release: 'mixed@1.0.0', entries: [worldbook, regex, mixedScript].map(entryId => ({
+    entryId, enabled: entryId !== mixedScript, body: 'restore-signed' as const,
+  })) }];
+}
+
+/**
+ * The page's requests from now on, in order, as apply steps: a character
+ * Regex or script write, a Worldbook write, a durable card read and a chat
+ * load, which only a chat reload sends.
+ */
+function observeSteps(page: Page) {
+  const steps: string[] = [];
+  const observe = (request: Request) => {
+    if (request.method() !== 'POST') return;
+    const { pathname } = new URL(request.url());
+    if (pathname === '/api/characters/merge-attributes') {
+      const extensions = object.parse(object.parse(object.parse(request.postDataJSON()).data).extensions);
+      if (extensions.regex_scripts !== undefined) steps.push('regex');
+      if (extensions.tavern_helper !== undefined) steps.push('scripts');
+    } else if (pathname === '/api/worldinfo/edit') {
+      steps.push('worldbook');
+    } else if (pathname === '/api/characters/get') {
+      steps.push('readback');
+    } else if (pathname === '/api/chats/get') {
+      steps.push('chat-load');
+    }
+  };
+  page.on('request', observe);
+  return { steps, stop: () => { page.off('request', observe); } };
+}
+
+/**
+ * The apply wrote in this order, then a durable read preceded exactly one chat
+ * reload, and nothing loaded the chat again in the second after it.
+ */
+async function expectOneRefreshAfter(page: Page, observed: ReturnType<typeof observeSteps>, writes: readonly string[]) {
+  await expect.poll(() => observed.steps.filter(step => step === 'chat-load').length).toBe(1);
+  await page.waitForTimeout(1_000);
+  observed.stop();
+  const { steps } = observed;
+  expect(steps.filter(step => step === 'chat-load')).toHaveLength(1);
+  const written = steps.filter(step => writes.includes(step));
+  expect(written.filter((step, index) => step !== written[index - 1]), steps.join(' ')).toEqual(writes);
+  const refresh = steps.indexOf('chat-load');
+  const lastWrite = Math.max(...writes.map(step => steps.lastIndexOf(step)));
+  expect(refresh, steps.join(' ')).toBeGreaterThan(lastWrite);
+  expect(steps.slice(lastWrite + 1, refresh), steps.join(' ')).toContain('readback');
+}
+
+/** The text of every message the chat shows. */
+const shownMessages = (page: Page) => page.evaluate(() => Array.from(
+  document.querySelectorAll('#chat .mes .mes_text'), element => element.textContent?.trim() ?? '',
+));
+const allowsCardRegexes = (page: Page, avatar: string) => page.evaluate(avatar => (
+  Reflect.get(window, 'SillyTavern').getContext().extensionSettings.character_allowed_regex?.includes(avatar) === true
+), avatar);
+
+test('first installation keeps its scripts and unsaved chat messages through a busy chat save, the native Worldbook binding save and the chat refresh', async ({ page }) => {
   test.setTimeout(300_000);
   expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
   const avatar = await importCard(page, `Disabled script install ${Date.now()}`, { scripts: [], variables: {} });
@@ -211,8 +292,9 @@ test('first installation keeps its scripts and unsaved chat messages through a b
       // Start an actual native chat save after Regex has finished, carrying
       // message B, which is not stored yet. It stays in flight for the rest of
       // the installation; the script writer reconciles the editor form itself,
-      // so it neither reselects the character nor waits, and nothing reloads
-      // the chat from storage, which would drop B from the page.
+      // so it neither reselects the character nor waits. The final chat
+      // refresh reads the chat back from storage, so it waits for this save:
+      // reloading earlier would drop B from the page.
       await Promise.all([
         page.waitForRequest('**/api/chats/save'),
         page.evaluate(message => {
@@ -224,6 +306,7 @@ test('first installation keeps its scripts and unsaved chat messages through a b
     }
     await route.continue();
   });
+  const observed = observeSteps(page);
   // The binding's form save is debounced; assert only after it has landed.
   const installation = Promise.all([
     page.waitForResponse(async response => {
@@ -245,12 +328,21 @@ test('first installation keeps its scripts and unsaved chat messages through a b
   let installed: Awaited<typeof installation>[1];
   const heldChatSaveLanded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chats/save');
   heldChatSaveLanded.catch(() => undefined);
+  const chatReloaded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chats/get');
+  chatReloaded.catch(() => undefined);
   try {
     [formSaved, installed] = await installation;
+    // The verified result is out; the refresh waits while the save is in flight.
+    await page.waitForTimeout(1_000);
+    expect(observed.steps).not.toContain('chat-load');
   } finally {
     releaseChatSave();
   }
   expect((await heldChatSaveLanded).ok()).toBe(true);
+  // Then it reloads the chat once, from storage that now holds B.
+  expect((await chatReloaded).ok()).toBe(true);
+  await expectOneRefreshAfter(page, observed, ['regex', 'scripts', 'worldbook']);
+  await expect.poll(() => shownMessages(page)).toContain(chatMessages[0]);
   // The page still holds B, so the next save stores it beside C.
   await page.evaluate(async message => {
     const context = Reflect.get(window, 'SillyTavern').getContext();
@@ -272,6 +364,93 @@ test('first installation keeps its scripts and unsaved chat messages through a b
   expectSignedBody((await storedScripts(page, avatar)).find(item => item.id === id), 'mixed@1.0.0', mixedScript, id, false);
   await page.reload();
   expectSignedBody((await storedScripts(page, avatar)).find(item => item.id === id), 'mixed@1.0.0', mixedScript, id, false);
+});
+
+test('a Regex install and its removal each end with one chat refresh that re-renders shown messages and asks first-time consent', async ({ page }) => {
+  test.setTimeout(300_000);
+  expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
+  // A card without Regexes, so SillyTavern has never asked about them.
+  const avatar = await importCard(page, `Regex refresh ${Date.now()}`, { scripts: [], variables: {} });
+  await openCard(page, avatar, false);
+  // Replies the package's Regex rewrites on display, shown before it is installed.
+  const replies = ['[MIXED] first reply', '[MIXED] second reply'] as const;
+  await page.evaluate(async replies => {
+    const context = Reflect.get(window, 'SillyTavern').getContext();
+    for (const mes of replies) context.chat.push({ name: context.name2, is_user: false, mes, send_date: Date.now(), extra: {} });
+    await context.saveChat();
+    await context.reloadCurrentChat();
+  }, replies);
+  const shownReplies = async () => (await shownMessages(page)).filter(text => text.endsWith(' reply'));
+  await expect.poll(shownReplies).toEqual([...replies]);
+  expect(await allowsCardRegexes(page, avatar)).toBe(false);
+
+  // When the refresh loads the chat, everything the apply wrote is stored.
+  let storedAtRefresh: { regexes: unknown[]; scripts: unknown[] } | undefined;
+  await page.route('**/api/chats/get', async route => {
+    storedAtRefresh ??= { regexes: await storedRegexes(page, avatar), scripts: await storedScripts(page, avatar) };
+    await route.continue();
+  });
+  const installation = observeSteps(page);
+  const installed = await apply(page, mixedWithoutScript());
+  expectApplied(installed);
+  // The refresh's chat load asks for consent to the card's first Regex.
+  const consent = page.locator('dialog.popup[open]').filter({ has: page.locator('[data-i18n="This character has embedded regex script(s)."]') });
+  await expect(consent).toBeVisible();
+  await expectOneRefreshAfter(page, installation, ['regex', 'scripts', 'worldbook']);
+  expect(storedAtRefresh?.regexes).toHaveLength(1);
+  expect(storedAtRefresh?.scripts).toHaveLength(1);
+  await page.unroute('**/api/chats/get');
+  await expect.poll(shownReplies).toEqual([...replies]);
+  // Allowing them keeps the choice and shows every reply rewritten.
+  await consent.locator('.popup-button-ok').click();
+  await expect(consent).not.toBeVisible();
+  await expect.poll(() => allowsCardRegexes(page, avatar)).toBe(true);
+  await expect.poll(shownReplies).toEqual(replies.map(reply => reply.replace('[MIXED]', 'mixed-1.0.0')));
+
+  // Removal re-renders the same replies without the Regex.
+  const removal = observeSteps(page);
+  expectApplied(await apply(page, []));
+  await expectOneRefreshAfter(page, removal, ['regex', 'scripts', 'worldbook']);
+  await expect.poll(shownReplies).toEqual([...replies]);
+  expect(await storedRegexes(page, avatar)).toEqual([]);
+  expect(await allowsCardRegexes(page, avatar)).toBe(true);
+});
+
+test('after a Regex install the native Regex panel lists every row, so reordering it keeps the installed Regex', async ({ page }) => {
+  test.setTimeout(300_000);
+  expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
+  const scoped = (id: string, name: string) => ({
+    id, scriptName: name, findRegex: `/${name}/gu`, replaceString: name.toLowerCase(), trimStrings: [], placement: [2],
+    disabled: false, markdownOnly: true, promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null,
+  });
+  const a = scoped('6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c01', 'ALPHA');
+  const b = scoped('6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c02', 'BETA');
+  const avatar = await importCard(page, `Regex panel ${Date.now()}`, { scripts: [], variables: {} }, { regex_scripts: [a, b] });
+  await openCard(page, avatar, true);
+  const panelRows = () => page.evaluate(() => Array.from(
+    document.querySelectorAll('#saved_scoped_scripts > .regex-script-label'), row => row.id,
+  ));
+  await expect.poll(panelRows).toEqual([a.id, b.id]);
+
+  const installation = observeSteps(page);
+  expectApplied(await apply(page, mixedWithoutScript()));
+  await expectOneRefreshAfter(page, installation, ['regex', 'scripts', 'worldbook']);
+  const installedIds = (await storedRegexes(page, avatar)).map(regex => regex.id);
+  expect(installedIds.slice(0, 2)).toEqual([a.id, b.id]);
+  expect(installedIds).toHaveLength(3);
+  const c = installedIds[2]!;
+  await expect.poll(panelRows).toEqual([a.id, b.id, c]);
+
+  // Dragging B above A ends in the panel's sortable stop handler, which
+  // stores the rows the panel shows in their new order.
+  await page.evaluate(({ first, second }) => {
+    const list = document.querySelector('#saved_scoped_scripts')!;
+    list.insertBefore(document.getElementById(second)!, document.getElementById(first));
+    const jquery = Reflect.get(window, '$') as (selector: string) => { sortable(method: 'option', name: 'stop'): (this: Element) => Promise<void> };
+    void jquery('#saved_scoped_scripts').sortable('option', 'stop').call(list);
+  }, { first: a.id, second: b.id });
+  await expect.poll(async () => (await storedRegexes(page, avatar)).map(regex => regex.id)).toEqual([b.id, a.id, c]);
+  await expect.poll(panelRows).toEqual([b.id, a.id, c]);
 });
 
 test('native Tavern Helper installs, switches, upgrades, restores and removes package scripts', async ({ page }, info) => {
@@ -306,7 +485,7 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
       tree.name !== realm.name && tree.name !== 'Imported global')), realm], { type: 'global' });
   }, nativeScript(realmId, 'Workshop realm', { content: '' }));
   // Like the creator acceptance, the user has allowed this card's scoped Regex. Otherwise the
-  // first Regex write opens SillyTavern's embedded-Regex confirmation, and the apply waits for it.
+  // first Regex install's chat refresh opens SillyTavern's embedded-Regex confirmation.
   await page.evaluate(async avatar => {
     const context = Reflect.get(window, 'SillyTavern').getContext();
     const regex: { allowScopedScripts(character: unknown): void } = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);

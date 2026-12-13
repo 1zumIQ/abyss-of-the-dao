@@ -121,10 +121,10 @@ button changes kept as local state, same-release `preserve-current`, upgrade,
 downgrade, explicit restore, Helper's ID rewrite on a character switch with
 recovery that neither adopts nor deletes the rewritten copy, uninstall, and an
 installed but not running script while the character switch is off. Like the
-creator suite it allows the card's scoped Regex first; otherwise SillyTavern's
-embedded-Regex prompt opens during the first Regex write and the apply waits
-for the user. Evidence is attached as `native-script-install.json`. Global
-scripts persist in the fixture's settings, so use a fresh Tavern per run.
+creator suite it allows the card's scoped Regex first, so the final chat
+refresh's embedded-Regex prompt does not open. Evidence is attached as
+`native-script-install.json`. Global scripts persist in the fixture's settings,
+so use a fresh Tavern per run.
 
 A further case holds one real Helper `/api/characters/edit` request (a changed
 script variable) before it reaches the server and applies the mixed package:
@@ -135,10 +135,23 @@ must keep both switches and the variable, checked again after a reload
 
 Another case holds a native chat save, carrying a message not stored yet,
 across a first mixed installation. Nothing waits on it or reports SillyTavern's
-"still saving" notice, the Worldbook binding's form save keeps the scripts, and
-nothing reloads the chat from storage: once the save lands, the next chat save
-stores that message beside a later one
+"still saving" notice, and the Worldbook binding's form save keeps the scripts.
+The final chat refresh waits while the save is in flight, then reloads the chat
+once from storage that holds the message, and the next chat save stores it
+beside a later one
 ([#1091](https://github.com/1zumIQ/abyss-of-the-dao/issues/1091)).
+
+Every Regex apply ends with one chat refresh
+([#1099](https://github.com/1zumIQ/abyss-of-the-dao/issues/1099)). The cases
+record the page's requests and check that the Regex, script and Worldbook
+writes come in that order, that a durable card read follows them, and that
+exactly one chat load comes after it. On a card SillyTavern has never asked
+about, the install's refresh opens the embedded-Regex prompt while storage
+already holds the Regex and the script; allowing it is kept and every shown
+reply is rewritten, and the removal's refresh shows them as before. On a card
+with two scoped Regexes, the native Regex panel lists the installed third after
+the refresh, so reordering the first two through the panel's sortable handler
+stores all three in the new order.
 
 A slower case (over a minute) holds a script switch's character write past the
 60-second write deadline. Once it lands, the next capture reports

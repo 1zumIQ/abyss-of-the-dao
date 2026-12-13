@@ -33,6 +33,7 @@ import {
 } from '../domain';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
+import { createWorkshopChatRefresh, loadSillyTavernScript, type SillyTavernScriptLoader } from './chat-refresh';
 import {
   readOptionalSignal,
   readScopeFreshness,
@@ -102,6 +103,7 @@ const requiredOwnerFunctions: readonly TavernFrameCapability[] = [
 
 const requiredOwnerContextFunctions: readonly TavernFrameCapability[] = [
   'getRequestHeaders',
+  'reloadCurrentChat',
   'saveSettingsDebounced',
 ];
 
@@ -666,6 +668,8 @@ export type WorkshopTavernOwnerBridgeOptions = Readonly<{
   timers?: TimerPort;
   /** The bridge's lifetime: when it aborts, every owner write still running ends with its reason. */
   signal?: AbortSignal;
+  /** Loads SillyTavern's evaluated `script.js` for its chat save state; tests pass a double. */
+  loadSillyTavernScript?: SillyTavernScriptLoader;
 }>;
 
 /** Runs one owner write in its own operation scope. */
@@ -1308,10 +1312,8 @@ function otherCharacterRows(rows: readonly unknown[], characterId: string): read
  * The only writer of the current character's scoped Regexes. The collection
  * is persisted, read back and loaded into SillyTavern's character memory, and
  * a form editing the card takes the confirmed card, so a later native form
- * save keeps it. Shown messages are not re-rendered: SillyTavern's chat reload
- * cancels a pending chat save and reads the chat back from storage, which
- * drops messages not saved yet. SillyTavern applies the Regexes to messages it
- * renders next, and to the whole chat when it next loads it.
+ * save keeps it. Re-rendering the chat with the new Regexes is the
+ * controller's, once the whole apply is verified and recorded.
  */
 async function mutateWorkshopCharacterRegexes(
   write: HostOperationScope,
@@ -1746,17 +1748,22 @@ export function createWorkshopTavernOwnerBridge(
     ),
     rebindWorkshopCharacterWorldbooks: rebind,
   });
+  const chatRefresh = createWorkshopChatRefresh(frame, timers, options.loadSillyTavernScript ?? loadSillyTavernScript);
+  // The refresh's own reload is no chat change: listeners would only read
+  // again what the verified apply just captured.
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop chat listener must be a function');
     }
-    return subscribeTavernEvent(
-      timers,
-      events,
-      'chat_id_changed',
-      listener as (...args: unknown[]) => void,
-    );
+    return subscribeTavernEvent(timers, events, 'chat_id_changed', (...args: unknown[]) => {
+      if (!chatRefresh.isOwnReload()) (listener as (...args: unknown[]) => void)(...args);
+    });
   };
+  // Additive live ABI: once an apply that changed scoped Regexes is verified
+  // and recorded, its controller re-renders the chat so shown messages use them.
+  bridge.reloadWorkshopChat = (expectedCharacterId: unknown): Promise<void> => (
+    chatRefresh.refresh(expectedCharacterId)
+  );
   bridge.readCurrentBindingIdentity = () => {
     const character = frame.readCurrentCharacterId();
     if (character == null) return null;

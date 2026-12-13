@@ -14,7 +14,7 @@ import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { connectCharacterPoolPreparation } from '../runtime/character-pool-preparation';
-import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { createWorkshopTavernOwnerBridge, type WorkshopTavernOwnerBridgeOptions } from './owner-bridge';
 import { persistedWorldbookEntry, projectedWorldbookEntry } from './__fixtures__/worldbook-entry';
 import { createTavernHelperHostFixture } from './__fixtures__/tavern-helper-host';
 import {
@@ -38,9 +38,11 @@ function ownerHost(options: Parameters<typeof createOwnerHost>[0] = {}): OwnerHo
 }
 
 /** The owner bridge over `host`, with its operations callable. */
-function ownerBridge(host: OwnerHost): Operations {
+function ownerBridge(host: OwnerHost, options: WorkshopTavernOwnerBridgeOptions = {}): Operations {
   host.globals.indexedDB ??= new IDBFactory();
-  return operations(createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule, { timers: clock.port }));
+  return operations(createWorkshopTavernOwnerBridge(
+    host.window, undefined, host.loadWorldInfoModule, { timers: clock.port, ...options },
+  ));
 }
 
 /** The adapter a controller uses over `bridge`, its read deadlines on the test's clock. */
@@ -1126,6 +1128,145 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(host.events.subscribed()).toEqual([]);
   });
 
+  describe('chat refresh after a verified apply', () => {
+    /** A host on chat `chat-1` whose reloads SillyTavern announces, and SillyTavern's live save flag. */
+    function chatHost() {
+      const host = ownerHost();
+      const page = { chatId: 'chat-1', reloads: [] as string[] };
+      const script = { isChatSaving: false };
+      const toasts: { message: string; options: { onclick?: () => void } }[] = [];
+      host.globals.toastr = {
+        warning: (message: string, _title: string, options: { onclick?: () => void }) => { toasts.push({ message, options }); },
+      };
+      Object.assign(host.context, {
+        getCurrentChatId: () => page.chatId,
+        // SillyTavern emits chat_id_changed while it re-renders the chat.
+        reloadCurrentChat: async () => {
+          page.reloads.push(page.chatId);
+          await host.events.emit('chat_id_changed', page.chatId);
+        },
+      });
+      const bridge = ownerBridge(host, { loadSillyTavernScript: async () => script });
+      const changes: unknown[] = [];
+      const subscription = bridge.onChatChanged!((id: unknown) => changes.push(id)) as { stop(): void };
+      return { host, page, script, toasts, bridge, changes, subscription };
+    }
+
+    it('re-renders the current chat without announcing its own chat change', async () => {
+      const { host, page, bridge, changes, subscription, toasts } = chatHost();
+
+      await bridge.reloadWorkshopChat!('character.png');
+      expect(page.reloads).toEqual(['chat-1']);
+      expect(changes).toEqual([]);
+
+      // Another card is current: nothing to re-render.
+      await bridge.reloadWorkshopChat!('other.png');
+      expect(page.reloads).toEqual(['chat-1']);
+
+      // A change of chat during the reload, and any change after it, still reach listeners.
+      host.context.reloadCurrentChat = async () => {
+        page.chatId = 'chat-2';
+        await host.events.emit('chat_id_changed', page.chatId);
+      };
+      await bridge.reloadWorkshopChat!('character.png');
+      await host.events.emit('chat_id_changed', page.chatId);
+      expect(changes).toEqual(['chat-2', 'chat-2']);
+      expect(toasts).toEqual([]);
+      expect(host.requests).toEqual([]);
+      subscription.stop();
+    });
+
+    it('ends its own reload when it fails, and offers a reload that writes nothing', async () => {
+      const { host, page, bridge, changes, subscription, toasts } = chatHost();
+      const reload = host.context.reloadCurrentChat as () => Promise<void>;
+      const failure = new Error('reload failed');
+      host.context.reloadCurrentChat = async () => { throw failure; };
+
+      await expect(bridge.reloadWorkshopChat!('character.png')).rejects.toBe(failure);
+      await host.events.emit('chat_id_changed', page.chatId);
+      expect(changes).toEqual(['chat-1']);
+      expect(toasts).toEqual([{
+        message: expect.stringContaining('Click here to refresh'),
+        options: expect.objectContaining({ timeOut: 0, onclick: expect.any(Function) }),
+      }]);
+
+      host.context.reloadCurrentChat = reload;
+      toasts[0]!.options.onclick!();
+      await vi.waitFor(() => expect(page.reloads).toEqual(['chat-1']));
+      expect(changes).toEqual(['chat-1']);
+      expect(toasts).toHaveLength(1);
+      expect(host.requests).toEqual([]);
+      subscription.stop();
+    });
+
+    it('runs the reload SillyTavern skips after the user allows the card\'s Regexes', async () => {
+      const { host, page, bridge, changes } = chatHost();
+      const allowed: string[] = [];
+      host.context.extensionSettings = { character_allowed_regex: allowed };
+      const reload = host.context.reloadCurrentChat as () => Promise<void>;
+      // The chat load's consent prompt is answered while the reload runs.
+      host.context.reloadCurrentChat = async () => {
+        await reload();
+        if (allowed.length === 0) allowed.push('character.png');
+      };
+
+      await bridge.reloadWorkshopChat!('character.png');
+      expect(page.reloads).toEqual(['chat-1', 'chat-1']);
+      expect(changes).toEqual([]);
+
+      // Consent given before: one reload.
+      await bridge.reloadWorkshopChat!('character.png');
+      expect(page.reloads).toHaveLength(3);
+    });
+
+    it('lets a native chat save in flight land before it reloads', async () => {
+      const { page, script, bridge } = chatHost();
+      script.isChatSaving = true;
+
+      const refreshed = bridge.reloadWorkshopChat!('character.png');
+      await clock.armed(100);
+      clock.advance(100);
+      await clock.armed(100);
+      expect(page.reloads).toEqual([]);
+
+      script.isChatSaving = false;
+      clock.advance(100);
+      await refreshed;
+      expect(page.reloads).toEqual(['chat-1']);
+    });
+
+    it('leaves a chat the user left while a save was in flight', async () => {
+      const { page, script, bridge, toasts } = chatHost();
+      script.isChatSaving = true;
+
+      const refreshed = bridge.reloadWorkshopChat!('character.png');
+      await clock.armed(100);
+      page.chatId = 'chat-2';
+      clock.advance(100);
+      await refreshed;
+      expect(page.reloads).toEqual([]);
+      expect(toasts).toEqual([]);
+    });
+
+    it('offers a reload when a save in flight does not land', async () => {
+      const { page, script, bridge, toasts } = chatHost();
+      script.isChatSaving = true;
+
+      const refreshed = bridge.reloadWorkshopChat!('character.png');
+      for (let waited = 0; waited < 60_000; waited += 100) {
+        await clock.armed(100);
+        clock.advance(100);
+      }
+      await refreshed;
+      expect(page.reloads).toEqual([]);
+      expect(toasts).toHaveLength(1);
+
+      script.isChatSaving = false;
+      toasts[0]!.options.onclick!();
+      await vi.waitFor(() => expect(page.reloads).toEqual(['chat-1']));
+    });
+  });
+
   it('exposes no raw host writers', () => {
     const bridge = ownerBridge(ownerHost());
 
@@ -1159,7 +1300,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   it.each([
-    'getOneCharacter', 'saveSettingsDebounced',
+    'getOneCharacter', 'reloadCurrentChat', 'saveSettingsDebounced',
   ] as const)('identifies the missing SillyTavern context function %s', (capability) => {
     const host = ownerHost();
     delete host.context[capability];
