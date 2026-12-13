@@ -15,27 +15,28 @@ import {
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';
 
 const loadSelectedEditorPage = privateWorkshopPageLoader(
-  cache(async (draftId: string, section: WorkshopAuthoringEditorPageSection, selection?: string) => {
-    const request = await createPrivateWorkshopPageRequest(
+  cache((draftId: string, section: WorkshopAuthoringEditorPageSection, selection?: string) => runPromise(Effect.gen(function* () {
+    const request = yield* portStep(() => createPrivateWorkshopPageRequest(
       `/workshop/drafts/${encodeURIComponent(draftId)}`,
-    );
+    ));
     const page = workshopAuthoringEditorPageRequest(section, selection);
-    try {
-      const outcome = await workshopPageRequestIdentity.withReadOnlyActor(
-        request,
-        (actor, transaction) => runFailurePhase('draft_read', () => (
-          readAuthoringEditorPageBundle(transaction, actor, draftId, page, {
-            validationCatalog: workshopValidationCatalog,
-          })
-        )),
-      );
-      return outcome?.result ?? null;
-    } catch (error) {
+    const outcome = yield* portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
+      request,
+      (actor, transaction) => runFailurePhase('draft_read', () => (
+        readAuthoringEditorPageBundle(transaction, actor, draftId, page, {
+          validationCatalog: workshopValidationCatalog,
+        })
+      )),
+    )).pipe(Effect.tapError((error) => Effect.sync(() => {
+      // A Next.js control signal (redirect, not found) leaves unreported.
       unstable_rethrow(error);
       reportWorkshopFailure(error, {
         boundary: 'next-request',
@@ -45,9 +46,9 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
         method: request.method,
         errorProjection: projectWorkshopAuthoringReadModelError(error),
       }, request);
-      throw error;
-    }
-  }),
+    })));
+    return outcome?.result ?? null;
+  }))),
 );
 
 /**
@@ -55,22 +56,24 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
  * draft's authoring mode shows instead. `redirectSearchParams` travel with that
  * redirect.
  */
-export async function loadEditorPageBundle<Section extends WorkshopAuthoringEditorPageSection>(
+export function loadEditorPageBundle<Section extends WorkshopAuthoringEditorPageSection>(
   draftId: string,
   section: Section,
   selection?: string,
   redirectSearchParams?: Readonly<Record<string, string | string[] | undefined>>,
 ): Promise<WorkshopAuthoringEditorPageBundle<Section> | null> {
-  // Scalar cache arguments preserve request-local reuse.
-  const bundle = await loadSelectedEditorPage(draftId, section, selection);
-  if (bundle && bundle.section !== 'shell' && bundle.redirectSection) {
-    const search = new URLSearchParams();
-    for (const [key, value] of Object.entries(redirectSearchParams ?? {})) {
-      if (typeof value === 'string') search.set(key, value);
+  return runPromise(Effect.gen(function* () {
+    // Scalar cache arguments preserve request-local reuse.
+    const bundle = yield* portStep(() => loadSelectedEditorPage(draftId, section, selection));
+    if (bundle && bundle.section !== 'shell' && bundle.redirectSection) {
+      const search = new URLSearchParams();
+      for (const [key, value] of Object.entries(redirectSearchParams ?? {})) {
+        if (typeof value === 'string') search.set(key, value);
+      }
+      const query = search.size > 0 ? `?${search.toString()}` : '';
+      redirect(publicPageRoute(`${workshopDraftEditorPath(draftId, bundle.redirectSection)}${query}`));
     }
-    const query = search.size > 0 ? `?${search.toString()}` : '';
-    redirect(publicPageRoute(`${workshopDraftEditorPath(draftId, bundle.redirectSection)}${query}`));
-  }
-  // The query returns exactly the selected page; this keeps that relation after React.cache.
-  return bundle as WorkshopAuthoringEditorPageBundle<Section> | null;
+    // The query returns exactly the selected page; this keeps that relation after React.cache.
+    return bundle as WorkshopAuthoringEditorPageBundle<Section> | null;
+  }));
 }

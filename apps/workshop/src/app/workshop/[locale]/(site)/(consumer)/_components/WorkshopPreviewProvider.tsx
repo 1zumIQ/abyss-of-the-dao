@@ -1,7 +1,10 @@
 'use client';
 import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 
+import * as Effect from 'effect/Effect';
 import { useMemo, type ReactNode } from 'react';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 
@@ -40,15 +43,17 @@ export function WorkshopPreviewProvider({ children }: Readonly<{
     ),
   }), [facade, requestConsumerAuthorization]);
   const createSession = useMemo(() => createBrowserWorkshopPreviewSessionFactory({
-    loadWorkerFactory: () => import(
-      '#workshop/provider/preview-worker'
-    ).then((provider) => provider.createWorkshopPreviewWorker),
-    loadRegistryResourceReader: () => import(
-      '@daoyuan/registry/client/authenticated-resource-reader'
-    ).then((reader) => ({
-      assertResource: reader.assertWorkshopAuthenticatedExactResource,
-      readBytes: reader.readWorkshopAuthenticatedExactResourceBytes,
-    })),
+    loadWorkerFactory: () => runPromise(Effect.map(
+      portStep(() => import('#workshop/provider/preview-worker')),
+      (provider) => provider.createWorkshopPreviewWorker,
+    )),
+    loadRegistryResourceReader: () => runPromise(Effect.map(
+      portStep(() => import('@daoyuan/registry/client/authenticated-resource-reader')),
+      (reader) => ({
+        assertResource: reader.assertWorkshopAuthenticatedExactResource,
+        readBytes: reader.readWorkshopAuthenticatedExactResourceBytes,
+      }),
+    )),
     registryBytes: Object.freeze({
       loadForWorker: registry.copyPinnedBytesForPreview,
     }),

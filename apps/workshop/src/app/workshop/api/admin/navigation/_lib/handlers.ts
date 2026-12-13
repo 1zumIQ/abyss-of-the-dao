@@ -26,6 +26,9 @@ import {
   workshopPublisherAdminHttpError,
 } from '../../_lib/http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -42,30 +45,32 @@ export function createWorkshopAdministrationNavigationHttpHandlers(
   dependencies: WorkshopAdministrationNavigationHandlerDependencies,
 ) {
   return Object.freeze({
-    async getNavigation(request: Request): Promise<Response> {
-      if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-        return workshopPublisherAdminHttpError('NOT_FOUND');
-      }
-      if (
-        request.method !== 'GET'
-        || !hasNoRequestBody(request)
-        || !hasNoQueryParameters(request)
-      ) {
-        return workshopPublisherAdminHttpError('INVALID_REQUEST');
-      }
-      return respondWorkshopRoute('administration', async () => {
-        const view = await dependencies.readNavigation(request, dependencies.environment);
-        return workshopBrowserJsonResponse(
-          workshopAdministrationNavigationResponseCodec.currentSchema,
-          workshopAdministrationNavigationResponseCodec.encode(view),
-          { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
-        );
-      }, {
-        request,
-        subsystem: 'administration',
-        operation: 'get_navigation',
-        project: projectWorkshopPublisherAdminHttpError,
-      });
+    getNavigation(request: Request): Promise<Response> {
+      return runPromise(Effect.gen(function* () {
+        if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+          return workshopPublisherAdminHttpError('NOT_FOUND');
+        }
+        if (
+          request.method !== 'GET'
+          || !hasNoRequestBody(request)
+          || !hasNoQueryParameters(request)
+        ) {
+          return workshopPublisherAdminHttpError('INVALID_REQUEST');
+        }
+        return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
+          const view = yield* portStep(() => dependencies.readNavigation(request, dependencies.environment));
+          return workshopBrowserJsonResponse(
+            workshopAdministrationNavigationResponseCodec.currentSchema,
+            workshopAdministrationNavigationResponseCodec.encode(view),
+            { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
+          );
+        }), {
+          request,
+          subsystem: 'administration',
+          operation: 'get_navigation',
+          project: projectWorkshopPublisherAdminHttpError,
+        }));
+      }));
     },
   });
 }

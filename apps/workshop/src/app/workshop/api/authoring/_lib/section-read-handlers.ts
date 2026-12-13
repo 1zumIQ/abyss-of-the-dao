@@ -10,6 +10,9 @@ import { workshopDraftEntryLocatorSchema } from '@daoyuan/editor/domain/contract
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { readWorkshopRouteParameters } from '../../_lib/http';
 
 import { workshopAuthoringHttpError } from './http';
@@ -21,51 +24,55 @@ import {
 } from './read-http';
 
 /** Serves one Draft section read under the read-only actor. */
-export async function readWorkshopDraftSection<Locator, Result>(
+export function readWorkshopDraftSection<Locator, Result>(
   request: Request,
   params: Promise<DynamicParameters>,
   section: WorkshopDraftSectionRead<Locator, Result>,
 ): Promise<Response> {
-  const rejected = preflightAuthoringRead(request, process.env);
-  if (rejected) return rejected;
-  const parameters = await readWorkshopRouteParameters(params, section.parametersSchema);
-  if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-  return respondAuthoringRead(section.operation, request, async () => {
-    const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
-      request,
-      (actor, transaction) => section.read(transaction, actor, parameters),
-      process.env,
-    );
-    const result = outcome?.result;
-    if (!result) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    return workshopAuthoringReadResponse(section.section, result, section.schemaVersion);
-  });
+  return runPromise(Effect.gen(function* () {
+    const rejected = preflightAuthoringRead(request, process.env);
+    if (rejected) return rejected;
+    const parameters = yield* readWorkshopRouteParameters(params, section.parametersSchema);
+    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+    return yield* portStep(() => respondAuthoringRead(section.operation, request, () => runPromise(Effect.gen(function* () {
+      const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
+        request,
+        (actor, transaction) => section.read(transaction, actor, parameters),
+        process.env,
+      ));
+      const result = outcome?.result;
+      if (!result) return workshopAuthoringHttpError('NOT_FOUND', 404);
+      return workshopAuthoringReadResponse(section.section, result, section.schemaVersion);
+    }))));
+  }));
 }
 
 /**
  * Readonly source of one Regex/script entry. The reference is read in the
  * read-only transaction; its resource is fetched and verified after it.
  */
-export async function readWorkshopDraftEntrySource(
+export function readWorkshopDraftEntrySource(
   request: Request,
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
-  const rejected = preflightAuthoringRead(request, process.env);
-  if (rejected) return rejected;
-  const parameters = await readWorkshopRouteParameters(params, workshopDraftEntryLocatorSchema);
-  if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-  return respondAuthoringRead('get_entry_source', request, async () => {
-    const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
-      request,
-      (actor, transaction) => readAuthoringEntryResourceReference(transaction, actor, parameters),
-      process.env,
-    );
-    const reference = outcome?.result;
-    if (!reference) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    const source = await materializeAuthoringEntrySource(reference, createEntryContentResolver({
-      privateStore: createWorkshopBlobReadPlatform().privateStore,
-      packageRecordId: reference.packageRecordId,
-    }));
-    return workshopAuthoringReadResponse('entry source', source, WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION);
-  });
+  return runPromise(Effect.gen(function* () {
+    const rejected = preflightAuthoringRead(request, process.env);
+    if (rejected) return rejected;
+    const parameters = yield* readWorkshopRouteParameters(params, workshopDraftEntryLocatorSchema);
+    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+    return yield* portStep(() => respondAuthoringRead('get_entry_source', request, () => runPromise(Effect.gen(function* () {
+      const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
+        request,
+        (actor, transaction) => readAuthoringEntryResourceReference(transaction, actor, parameters),
+        process.env,
+      ));
+      const reference = outcome?.result;
+      if (!reference) return workshopAuthoringHttpError('NOT_FOUND', 404);
+      const source = yield* portStep(() => materializeAuthoringEntrySource(reference, createEntryContentResolver({
+        privateStore: createWorkshopBlobReadPlatform().privateStore,
+        packageRecordId: reference.packageRecordId,
+      })));
+      return workshopAuthoringReadResponse('entry source', source, WORKSHOP_AUTHORING_ENTRY_SOURCE_SCHEMA_VERSION);
+    }))));
+  }));
 }

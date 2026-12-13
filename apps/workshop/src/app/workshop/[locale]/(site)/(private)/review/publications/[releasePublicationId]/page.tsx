@@ -6,17 +6,22 @@ import {
 import {
   PublicationData,
 } from '@daoyuan/review/ui/data/PublicationData';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 interface ReviewPublicationPageProps {
   params: Promise<{ releasePublicationId: string }>;
 }
 
-export default async function ReviewPublicationPage({
+export default function ReviewPublicationPage({
   params,
 }: ReviewPublicationPageProps) {
-  const publicationId = releasePublicationIdSchema.safeParse(
-    (await params).releasePublicationId,
-  );
-  if (!publicationId.success) notFound();
-  return <PublicationData releasePublicationId={publicationId.data} />;
+  return runPromise(Effect.gen(function* () {
+    const publicationId = releasePublicationIdSchema.safeParse(
+      (yield* portStep(() => params)).releasePublicationId,
+    );
+    if (!publicationId.success) notFound();
+    return <PublicationData releasePublicationId={publicationId.data} />;
+  }));
 }
