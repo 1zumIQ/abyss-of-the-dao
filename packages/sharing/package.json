@@ -20,11 +20,13 @@
   },
   "dependencies": {
     "@daoyuan/content": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
     "@daoyuan/redis": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
+    "effect": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
