@@ -3829,6 +3829,9 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -3844,6 +3847,9 @@ importers:
       acorn:
         specifier: 'catalog:'
         version: 8.17.0
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       semver:
         specifier: 'catalog:'
         version: 7.8.6

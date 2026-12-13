@@ -257,6 +257,10 @@ packages call.
 and Workflow helpers, the conversation loop, the prompt deadline and the SDK
 reads keep the Promise signatures that Agent subclasses, Workflows and the AI
 SDK call, and run Effects inside.
+`packages/rules` follows in one step: the `.dymod` archive build and read, and
+the Tavern transport verifier, keep their Promise signatures for Workflows, the
+Tavern runtime and the operator CLI, and release the ZIP reader with
+`Effect.ensuring`.
 
 ### Baselines
 
