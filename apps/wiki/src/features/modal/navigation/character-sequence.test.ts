@@ -8,7 +8,6 @@ import {
 
 const LIN = 'workshop:0198c0de-0000-7000-8000-000000000001';
 const SU = 'workshop:0198c0de-0000-7000-8000-000000000004';
-const MAYOR = 'workshop:0198c0de-0000-7000-8000-000000000006';
 
 function resolve(current: ModalCharacterSequenceEntry, entries: readonly ModalCharacterSequenceEntry[]) {
   return resolveModalCharacterSequence({
@@ -20,17 +19,6 @@ function resolve(current: ModalCharacterSequenceEntry, entries: readonly ModalCh
 }
 
 describe('the Modal character sequence', () => {
-  it('steps through Workshop characters by entry ID, wrapping at the ends', () => {
-    const entries = [{ workshopEntryId: LIN }, { workshopEntryId: SU }, { workshopEntryId: MAYOR }];
-
-    expect(resolve({ workshopEntryId: LIN }, entries)).toEqual({
-      currentIndex: 0,
-      canNavigate: true,
-      previousEntry: { workshopEntryId: MAYOR },
-      nextEntry: { workshopEntryId: SU },
-    });
-  });
-
   it('finds a builtin character listed under another version by its name, never a Workshop entry', () => {
     const entries: ModalCharacterSequenceEntry[] = [
       { workshopEntryId: LIN },

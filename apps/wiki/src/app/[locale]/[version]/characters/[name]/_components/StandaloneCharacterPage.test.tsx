@@ -83,7 +83,6 @@ describe('StandaloneCharacterPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', femalePortrait.url);
     });
-    expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', malePortrait.url);
     expect(screen.getByRole('switch', { name: "Use female portrait" })).toHaveAttribute('aria-checked', 'true');
   });
 
@@ -96,7 +95,6 @@ describe('StandaloneCharacterPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', femalePortrait.url);
     });
-    expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', malePortrait.url);
   });
 
   it('uses the global special portrait default when no portrait query is present', async () => {

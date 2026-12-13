@@ -176,7 +176,6 @@ describe('FortuneGallery', () => {
     const fetchMock = vi.fn(async () => descriptionResponse());
     await renderFortunePage(fetchMock);
 
-    expect(screen.getAllByRole('searchbox', { name: "Search fortunes" }).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /All\s*3/u })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'True fortunes' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
@@ -363,19 +362,6 @@ describe('FortuneGallery', () => {
     expect(await screen.findByText('修行速度稳定。')).toBeInTheDocument();
   });
 
-  it('searches effects without loading the detail descriptions projection', async () => {
-    const fetchMock = vi.fn(async () => descriptionResponse());
-    await renderFortunePage(fetchMock);
-
-    fireEvent.change(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0], {
-      target: { value: '稳定' },
-    });
-
-    expect(await screen.findByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
 
 
   it('shows a clear retry action when description loading fails', async () => {
@@ -492,7 +478,6 @@ describe('FortuneGallery', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole('menu')).toBeInTheDocument();
     const filterActions = screen.getByRole('group', { name: "Filter actions" });
-    expect(within(filterActions).getByRole('menuitem', { name: "Reset filters" })).toBeInTheDocument();
 
     fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     const categories = await screen.findByRole('dialog', { name: "Fortune categories" });

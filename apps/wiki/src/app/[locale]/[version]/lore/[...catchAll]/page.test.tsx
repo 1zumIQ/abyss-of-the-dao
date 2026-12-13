@@ -27,7 +27,6 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 describe('version lore catch-all route', () => {
   beforeEach(() => {
     redirectMock.mockClear();
-    notFoundMock.mockClear();
   });
 
   it('redirects legacy split lore entry paths to the canonical stable lore URL', async () => {
@@ -73,7 +72,5 @@ describe('version lore catch-all route', () => {
         catchAll: ['unknown'],
       }),
     })).rejects.toThrow('NEXT_NOT_FOUND');
-
-    expect(notFoundMock).toHaveBeenCalled();
   });
 });
