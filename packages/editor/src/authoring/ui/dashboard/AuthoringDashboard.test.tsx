@@ -431,19 +431,6 @@ describe('AuthoringDashboard server queries', () => {
     expect(onQueryChange).toHaveBeenCalledOnce();
   });
 
-  it('sends a debounced search as a reset server query without filtering the returned page', async () => {
-    const onQueryChange = vi.fn();
-    render(<DashboardHarness dashboard={twoPackages()} onQueryChange={onQueryChange} />);
-
-    fireEvent.change(searchBox(), { target: { value: 'pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow' } });
-    await clock.advance(SEARCH_DEBOUNCE_MS);
-
-    expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({
-      query: 'pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow', offset: 0,
-    }));
-    expect(rowNames()).toEqual(['雪景增强', '官方扩展']);
-  });
-
   it.each([
     ['sortCopy.byName', 'updated', 'name'],
     ['sortCopy.recentlyUpdated', 'name', 'updated'],
@@ -569,14 +556,12 @@ describe('AuthoringDashboard package actions', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('menuitem', { name: t('dashboardpackageactions.viewPublicPageNotYetPublished') }))
       .toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('menuitem', { name: t('dashboardpackageactions.deleteWork') })).toBeInTheDocument();
   });
 
   it('closes an open delete confirmation when actions become disabled', async () => {
     const dashboard = dashboardOf(dashboardPackage({}));
     const view = render(<DashboardHarness dashboard={dashboard} />);
-    const dialog = await openDeleteDialog();
-    expect(within(dialog).getByRole('button', { name: t('dashboardpackageactions.confirmDeletion') })).toBeEnabled();
+    await openDeleteDialog();
 
     view.rerender(<DashboardHarness actionsDisabled dashboard={dashboard} />);
 

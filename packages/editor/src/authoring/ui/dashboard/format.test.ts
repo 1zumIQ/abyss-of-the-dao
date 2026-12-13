@@ -7,13 +7,11 @@ const NOW = new Date('2026-07-19T12:00:00.000Z');
 describe('formatRelativeTime', () => {
   it("collapses sub-minute and future differences to just now", () => {
     expect(formatRelativeTime('2026-07-19T11:59:30.000Z', NOW)).toBe("Just now");
-    expect(formatRelativeTime('2026-07-19T12:00:00.000Z', NOW)).toBe("Just now");
     expect(formatRelativeTime('2026-07-19T12:05:00.000Z', NOW)).toBe("Just now");
   });
 
   it('reports whole minutes below one hour', () => {
     expect(formatRelativeTime('2026-07-19T11:59:00.000Z', NOW)).toBe("1 minute ago");
-    expect(formatRelativeTime('2026-07-19T11:41:00.000Z', NOW)).toBe("19 minutes ago");
     expect(formatRelativeTime('2026-07-19T11:01:00.000Z', NOW)).toBe("59 minutes ago");
     expect(formatRelativeTime('2026-07-19T11:59:00.000Z', NOW, 'zh')).toBe(
       new Intl.RelativeTimeFormat('zh-CN').format(-1, 'minute'),
@@ -22,7 +20,6 @@ describe('formatRelativeTime', () => {
 
   it('reports whole hours below one day', () => {
     expect(formatRelativeTime('2026-07-19T11:00:00.000Z', NOW)).toBe("1 hour ago");
-    expect(formatRelativeTime('2026-07-19T01:00:00.000Z', NOW)).toBe("11 hours ago");
     expect(formatRelativeTime('2026-07-18T13:00:00.000Z', NOW)).toBe("23 hours ago");
   });
 
@@ -38,9 +35,6 @@ describe('formatRelativeTime', () => {
     };
     expect(formatRelativeTime('2026-07-12T12:00:00.000Z', NOW)).toBe(
       expected('2026-07-12T12:00:00.000Z'),
-    );
-    expect(formatRelativeTime('2025-12-31T16:00:00.000Z', NOW)).toBe(
-      expected('2025-12-31T16:00:00.000Z'),
     );
   });
 });

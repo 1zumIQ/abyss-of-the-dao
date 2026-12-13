@@ -1,3 +1,5 @@
+import * as Effect from 'effect/Effect';
+
 import type {
   ImageProvider,
   ImageProviderContext,
@@ -22,10 +24,10 @@ export function isManagedImageProviderUrl(sourceUrl: string): boolean {
   return findImageProvider(parsedSourceUrl)?.sourceKind === 'managed';
 }
 
-export async function resolveImageProviderSource(
+export const resolveImageProviderSource = Effect.fn('data.resolve-image-provider-source')(function* (
   sourceUrl: string,
   context: ImageProviderContext,
-): Promise<ResolvedImageProviderSource> {
+): Effect.fn.Return<ResolvedImageProviderSource, unknown> {
   const parsedSourceUrl = new URL(sourceUrl);
   const provider = findImageProvider(parsedSourceUrl);
   if (!provider) {
@@ -36,6 +38,6 @@ export async function resolveImageProviderSource(
   }
   return {
     sourceKind: provider.sourceKind,
-    url: await provider.resolveSourceUrl(parsedSourceUrl, context),
+    url: yield* provider.resolveSourceUrl(parsedSourceUrl, context),
   };
-}
+});

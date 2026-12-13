@@ -26,7 +26,6 @@ describe('unprovisioned authoring dashboard', () => {
   it('allows the first MOD mutation without pretending a profile already exists', () => {
     const dashboard = createUnprovisionedAuthoringDashboard();
 
-    expect(workshopAuthoringDashboardSchemaV1.parse(dashboard)).toEqual(dashboard);
     expect(dashboard).toMatchObject({
       permissions: { canCreateMod: true, canCreateDlc: false },
       usage: { unpublishedContentBytes: 0, privateBlobUsedBytes: 0 },

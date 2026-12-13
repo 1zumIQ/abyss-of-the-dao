@@ -19,6 +19,9 @@ import {
   wikiPackageAdministrationRoute,
   wikiRunsAdministrationRoute,
 } from '@daoyuan/workshop-administration/routes';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { useAdministrationMutation } from '../actions/administration-mutation';
@@ -95,25 +98,27 @@ function RunOutcomes({ run, actionsDisabled, onReadModelChanged }: Readonly<{
   const state = useWikiRun(run.runId);
   const [view, setView] = useState<OutcomeView | null>(null);
   const [notice, setNotice] = useState<AdministrationNoticeState | null>(null);
-  const accept = useAdministrationMutation(async () => {
-    await state.mutate();
-    await onReadModelChanged?.();
-  });
-  async function acceptSummary(entryId: string, base: string | null) {
-    setNotice(null);
-    const result = await accept.run({ runId: run.runId, entryId, base }, (operationId) => selectWikiEntryRevision(entryId, {
-      operationId, base, action: { type: 'accept_generated_summary', runId: run.runId },
+  const accept = useAdministrationMutation(() => runPromise(Effect.gen(function* () {
+    yield* awaitPort(state.mutate());
+    yield* awaitPort(onReadModelChanged?.());
+  })));
+  function acceptSummary(entryId: string, base: string | null) {
+    return runPromise(Effect.gen(function* () {
+      setNotice(null);
+      const result = yield* awaitPort(accept.run({ runId: run.runId, entryId, base }, (operationId) => selectWikiEntryRevision(entryId, {
+        operationId, base, action: { type: 'accept_generated_summary', runId: run.runId },
+      })));
+      if (result.status === 'committed') {
+        const reloaded = yield* awaitPort(result.reloaded);
+        setNotice({
+          tone: reloaded && result.value.publication === 'started' ? 'success' : 'error',
+          text: selectMessage(messages, !reloaded ? 'queue.reloadFailed'
+            : result.value.publication === 'started' ? 'runs.proposalAccepted' : 'runs.proposalPublicationPending'),
+        });
+      } else if (result.status !== 'ignored') {
+        setNotice({ tone: 'error', text: selectMessage(messages, 'runs.proposalAcceptFailed'), error: result.error });
+      }
     }));
-    if (result.status === 'committed') {
-      const reloaded = await result.reloaded;
-      setNotice({
-        tone: reloaded && result.value.publication === 'started' ? 'success' : 'error',
-        text: selectMessage(messages, !reloaded ? 'queue.reloadFailed'
-          : result.value.publication === 'started' ? 'runs.proposalAccepted' : 'runs.proposalPublicationPending'),
-      });
-    } else if (result.status !== 'ignored') {
-      setNotice({ tone: 'error', text: selectMessage(messages, 'runs.proposalAcceptFailed'), error: result.error });
-    }
   }
   const listedRunning = run.status === 'running';
   const settled = state.data !== undefined && state.data.run.status !== 'running';
@@ -252,28 +257,30 @@ export function WikiRuns({
   const filtered = query.search !== '' || query.status !== 'all' || query.startedBy !== 'anyone';
   const href = (next: Partial<WikiRunsQuery>) => wikiRunsAdministrationRoute({ ...query, cursor: null, ...next });
 
-  async function retryFailed(run: WikiRunView) {
-    setNotice(null);
-    const outcome = await retry.run({ retry: run.runId }, (operationId) => retryWikiRun(run.runId, operationId));
-    if (outcome.status === 'committed') {
-      const started = outcome.value.status === 'ready'
-        ? outcome.value.runs.reduce((total, planned) => total + planned.entries, 0)
-        : 0;
-      const reloaded = await outcome.reloaded;
-      setNotice(outcome.value.status !== 'ready'
-        ? { tone: 'error', text: selectMessage(messages, 'runs.retryUnavailable') }
-        : !reloaded
-          ? { tone: 'error', text: selectMessage(messages, 'queue.reloadFailed') }
-          : {
-            tone: 'success',
-            text: {
-              en: translate(messages, 'en', 'runs.retried', { count: String(started) }),
-              zh: translate(messages, 'zh', 'runs.retried', { count: String(started) }),
-            },
-          });
-    } else if (outcome.status !== 'ignored') {
-      setNotice({ tone: 'error', text: selectMessage(messages, 'runs.retryFailed'), error: outcome.error });
-    }
+  function retryFailed(run: WikiRunView) {
+    return runPromise(Effect.gen(function* () {
+      setNotice(null);
+      const outcome = yield* awaitPort(retry.run({ retry: run.runId }, (operationId) => retryWikiRun(run.runId, operationId)));
+      if (outcome.status === 'committed') {
+        const started = outcome.value.status === 'ready'
+          ? outcome.value.runs.reduce((total, planned) => total + planned.entries, 0)
+          : 0;
+        const reloaded = yield* awaitPort(outcome.reloaded);
+        setNotice(outcome.value.status !== 'ready'
+          ? { tone: 'error', text: selectMessage(messages, 'runs.retryUnavailable') }
+          : !reloaded
+            ? { tone: 'error', text: selectMessage(messages, 'queue.reloadFailed') }
+            : {
+              tone: 'success',
+              text: {
+                en: translate(messages, 'en', 'runs.retried', { count: String(started) }),
+                zh: translate(messages, 'zh', 'runs.retried', { count: String(started) }),
+              },
+            });
+      } else if (outcome.status !== 'ignored') {
+        setNotice({ tone: 'error', text: selectMessage(messages, 'runs.retryFailed'), error: outcome.error });
+      }
+    }));
   }
 
   const status = (run: WikiRunView) => (

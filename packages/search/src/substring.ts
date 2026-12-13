@@ -1,7 +1,10 @@
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import {
+  runSearch,
   searchUnavailableReason,
-  throwIfSearchAborted,
   type SearchOutcome,
   type SearchProvider,
   type SearchOptions,
@@ -30,28 +33,48 @@ export function createSubstringSearchProvider<
     | readonly SubstringSearchMatch<TKey>[]
     | Promise<readonly SubstringSearchMatch<TKey>[]>;
 }>): SearchProvider<TKey, TProvider> {
+  return createSubstringSearchProviderOf({
+    provider,
+    search: (query, options) => portStep((signal) => search(query, signal, options)),
+  });
+}
+
+/** `createSubstringSearchProvider` for matches an Effect finds; its failure is the provider's failure. */
+export function createSubstringSearchProviderOf<
+  TKey extends string,
+  TProvider extends string,
+>({
+  provider,
+  search,
+}: Readonly<{
+  provider: TProvider;
+  search(
+    query: string,
+    options?: SearchOptions,
+  ): Effect.Effect<readonly SubstringSearchMatch<TKey>[], unknown>;
+}>): SearchProvider<TKey, TProvider> {
   return Object.freeze({
     preload(): void {},
 
-    async search(
+    search(
       query: string,
       signal: AbortSignal,
       options?: SearchOptions,
     ): Promise<SearchOutcome<TKey, TProvider>> {
-      throwIfSearchAborted(signal);
-      try {
-        const matches = await search(query, signal, options);
-        throwIfSearchAborted(signal);
-        const hits = matches.map((match) => Object.freeze({ ...match, provider }));
-        return Object.freeze({
-          status: 'success',
-          provider,
-          hits: Object.freeze(hits),
-        });
-      } catch (error) {
-        if (signal.aborted) throw signal.reason ?? error;
-        return { status: 'unavailable', reason: searchUnavailableReason(error) };
-      }
+      return runSearch(search(query, options).pipe(
+        Effect.map((matches): SearchOutcome<TKey, TProvider> => {
+          const hits = matches.map((match) => Object.freeze({ ...match, provider }));
+          return Object.freeze({
+            status: 'success',
+            provider,
+            hits: Object.freeze(hits),
+          });
+        }),
+        Effect.catch((error) => Effect.succeed<SearchOutcome<TKey, TProvider>>({
+          status: 'unavailable',
+          reason: searchUnavailableReason(error),
+        })),
+      ), signal);
     },
   });
 }

@@ -6,6 +6,9 @@ import {
   type WorkshopDataError,
 } from '@daoyuan/workshop-client/data';
 import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 import {
   wikiBulkResponseSchema,
   wikiGenerationResponseCodec,
@@ -52,6 +55,13 @@ export const wikiAdministrationDataKeys = Object.freeze({
   ),
 });
 
+/** Waits for one Workshop data envelope and returns its data. */
+function envelopeData<Value>(
+  request: Promise<{ readonly data: Value }>,
+): Promise<Value> {
+  return runPromise(Effect.map(awaitPort(request), (response) => response.data));
+}
+
 function withQuery(pathname: string, values: Readonly<Record<string, string | null | undefined>>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) if (value) search.set(key, value);
@@ -59,8 +69,8 @@ function withQuery(pathname: string, values: Readonly<Record<string, string | nu
   return encoded === '' ? pathname : `${pathname}?${encoded}`;
 }
 
-async function readWikiQueue(query: WikiQueueQuery): Promise<WikiQueueView> {
-  return (await requestWorkshopData(
+function readWikiQueue(query: WikiQueueQuery): Promise<WikiQueueView> {
+  return envelopeData(requestWorkshopData(
     withQuery(`${API_ROOT}/queue`, {
       queue: query.queue,
       q: query.search,
@@ -71,7 +81,7 @@ async function readWikiQueue(query: WikiQueueQuery): Promise<WikiQueueView> {
       cursorEntryId: query.cursor?.entryId,
     }),
     wikiQueueResponseSchema,
-  )).data;
+  ));
 }
 
 /**
@@ -89,7 +99,7 @@ export function useWikiQueue(query: WikiQueueQuery | null) {
 export function useWikiRuns(query: WikiRunsQuery) {
   return useSWR<WikiRunsView, WorkshopDataError>(
     wikiAdministrationDataKeys.runs(query),
-    async () => (await requestWorkshopData(
+    () => envelopeData(requestWorkshopData(
       withQuery(`${API_ROOT}/runs`, {
         q: query.search,
         status: query.status === 'all' ? null : query.status,
@@ -98,7 +108,7 @@ export function useWikiRuns(query: WikiRunsQuery) {
         cursorRunId: query.cursor?.runId,
       }),
       wikiRunsResponseSchema,
-    )).data,
+    )),
     { keepPreviousData: true },
   );
 }
@@ -107,81 +117,81 @@ export function useWikiRuns(query: WikiRunsQuery) {
 export function useWikiRun(runId: string | null) {
   return useSWR<WikiRunDetailView, WorkshopDataError>(
     runId === null ? null : wikiAdministrationDataKeys.run(runId),
-    async () => (await requestWorkshopData(`${API_ROOT}/runs/${runId}`, wikiRunResponseSchema)).data,
+    () => envelopeData(requestWorkshopData(`${API_ROOT}/runs/${runId}`, wikiRunResponseSchema)),
     { refreshInterval: (detail) => detail?.run.status === 'running' ? 5_000 : 0 },
   );
 }
 
-export async function sendWikiBulkAction(command: WikiBulkCommand['data']): Promise<WikiBulkResult> {
-  return (await sendWorkshopMutation({
+export function sendWikiBulkAction(command: WikiBulkCommand['data']): Promise<WikiBulkResult> {
+  return envelopeData(sendWorkshopMutation({
     report: { subsystem: 'administration', operation: 'wiki_queue_bulk' },
     pathname: `${API_ROOT}/queue/bulk`,
     body: { schemaVersion: 1, data: command } satisfies WikiBulkCommand,
     responseSchema: wikiBulkResponseSchema,
     operationLabel: 'Wiki bulk action',
-  })).data;
+  }));
 }
 
 /** Plans, and with `apply` starts, the generation runs of one work. */
-export async function requestWikiGeneration(command: WikiGenerationCommand['data'], operationId?: string): Promise<WikiGenerationView> {
-  return (await sendWorkshopMutation({
+export function requestWikiGeneration(command: WikiGenerationCommand['data'], operationId?: string): Promise<WikiGenerationView> {
+  return envelopeData(sendWorkshopMutation({
     report: { subsystem: 'administration', operation: 'start_wiki_generation' },
     pathname: `${API_ROOT}/generation`,
     body: { schemaVersion: 1, data: command } satisfies WikiGenerationCommand,
     idempotencyKey: operationId,
     responseSchema: wikiGenerationResponseCodec.decodedSchema,
     operationLabel: 'Wiki generation',
-  })).data;
+  }));
 }
 
-export async function retryWikiRun(runId: string, operationId: string): Promise<WikiGenerationView> {
-  return (await sendWorkshopMutation({
+export function retryWikiRun(runId: string, operationId: string): Promise<WikiGenerationView> {
+  return envelopeData(sendWorkshopMutation({
     report: { subsystem: 'administration', operation: 'retry_wiki_generation' },
     pathname: `${API_ROOT}/runs/${runId}/retry`,
     body: {},
     idempotencyKey: operationId,
     responseSchema: wikiGenerationResponseCodec.decodedSchema,
     operationLabel: 'Wiki generation retry',
-  })).data;
+  }));
 }
 
 /** A work as its pages head it, with the character and Worldbook entries of its highest available release. */
 export function useWikiPackageEntries(packageRecordId: string) {
   return useSWR<WikiPackageEntriesView, WorkshopDataError>(
     wikiAdministrationDataKeys.packageEntries(packageRecordId),
-    async () => (await requestWorkshopData(
+    () => envelopeData(requestWorkshopData(
       `${API_ROOT}/packages/${encodeURIComponent(packageRecordId)}/entries`,
       wikiPackageEntriesResponseSchema,
-    )).data,
+    )),
   );
 }
 
 export function useWikiEntryEditor(entryId: string) {
   return useSWR<WikiEntryEditorView, WorkshopDataError>(
     wikiAdministrationDataKeys.entry(entryId),
-    async () => (await requestWorkshopData(
+    () => envelopeData(requestWorkshopData(
       `${API_ROOT}/entries/${entryId}`,
       wikiEntryEditorResponseSchema,
-    )).data,
+    )),
   );
 }
 
-export async function getWikiEntryRevision(
+export function getWikiEntryRevision(
   entryId: string,
   revisionId: string,
 ): Promise<WikiEntryRevisionContentView> {
-  return (await requestWorkshopData(
+  return envelopeData(requestWorkshopData(
     `${API_ROOT}/entries/${entryId}/revisions/${revisionId}`,
     wikiEntryRevisionResponseSchema,
-  )).data;
+  ));
 }
 
-export async function selectWikiEntryRevision(entryId: string, command: WikiEntryRevisionCommand['data']) {
-  return (await sendWorkshopMutation({
+export function selectWikiEntryRevision(entryId: string, command: WikiEntryRevisionCommand['data']) {
+  return envelopeData(sendWorkshopMutation({
     report: { subsystem: 'administration', operation: 'revise_wiki_entry' },
     pathname: `${API_ROOT}/entries/${entryId}/revisions`,
     body: { schemaVersion: 1, data: command } satisfies WikiEntryRevisionCommand,
     responseSchema: wikiEntryRevisionMutationResponseSchema,
     operationLabel: 'Wiki entry revision',
-  })).data;
+  }));
 }

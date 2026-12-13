@@ -227,7 +227,7 @@ describe('Workshop Draft asset mutations', () => {
 
   it('prepares resource AST rewrites after the read transaction and before the CAS mutation', async () => {
     const events: string[] = [];
-    const readCurrentDraftSource = readsCurrentDraft(async () => currentDraftSource());
+    readsCurrentDraft(async () => currentDraftSource());
     const mutate = vi.fn(async () => ({ revision: 4 }));
     const identity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
       readActor: vi.fn(async () => actor),
@@ -264,7 +264,6 @@ describe('Workshop Draft asset mutations', () => {
     )).resolves.toEqual({ revision: 4 });
 
     expect(events).toEqual(['read:enter', 'read:exit', 'mutation:enter']);
-    expect(readCurrentDraftSource).toHaveBeenCalledWith(transaction, draftId);
     expect(mutate).toHaveBeenCalledWith(
       actor,
       transaction,

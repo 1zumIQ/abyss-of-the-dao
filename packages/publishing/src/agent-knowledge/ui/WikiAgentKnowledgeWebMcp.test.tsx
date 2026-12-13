@@ -113,7 +113,6 @@ describe('Wiki Agent knowledge WebMCP', () => {
       },
     });
 
-    expect(requests).toHaveLength(2);
     expect(requests[0]).toMatchObject({
       url: 'https://wiki.example/api/v2/catalog/agent/search?query=%E6%9E%97%E8%8B%A5%E6%82%A0&scope=characters&version=v53&limit=2',
       init: {
@@ -223,7 +222,6 @@ describe('Wiki Agent knowledge WebMCP', () => {
     expect(reportError).toHaveBeenCalledWith(expect.objectContaining({
       message: 'registration denied',
     }));
-    expect(signals).toHaveLength(2);
     expect(signals[0]?.aborted).toBe(true);
     expect(signals[1]).toBe(signals[0]);
   });

@@ -7,6 +7,8 @@ import {
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 type WorkshopAdministratorState = Readonly<{
   status: 'active' | 'banned';
@@ -30,15 +32,15 @@ export function removesActiveWorkshopAdministrator(
  * Evaluates the last-admin invariant after the caller has serialized role
  * mutations. Error and transport mapping remain with the calling application.
  */
-export async function wouldRemoveLastActiveWorkshopAdministrator(
+export const wouldRemoveLastActiveWorkshopAdministrator = Effect.fn('governance.would-remove-last-active-workshop-administrator')(function* (
   transaction: WorkshopDatabaseTransaction,
   transition: Readonly<{
     before: WorkshopAdministratorState;
     after: WorkshopAdministratorState;
   }>,
-): Promise<boolean> {
+): Effect.fn.Return<boolean, unknown> {
   if (!removesActiveWorkshopAdministrator(transition)) return false;
-  const [row] = await transaction
+  const [row] = yield* awaitPort(transaction
     .select({ count: sql<number>`count(*)::integer` })
     .from(workshopRoleGrants)
     .innerJoin(
@@ -49,6 +51,6 @@ export async function wouldRemoveLastActiveWorkshopAdministrator(
       eq(workshopRoleGrants.role, 'admin'),
       isNull(workshopRoleGrants.revokedAt),
       eq(workshopPublisherProfiles.status, 'active'),
-    ));
+    )));
   return (row?.count ?? 0) <= 1;
-}
+});

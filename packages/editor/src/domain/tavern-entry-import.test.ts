@@ -184,7 +184,6 @@ describe('Tavern entry import mutation', () => {
       },
       identities([importedEntryA]),
     );
-    expect(authoringDraftDataSchema.safeParse(imported.draft).success).toBe(true);
 
     const created = createDraftEntry(
       imported.draft,

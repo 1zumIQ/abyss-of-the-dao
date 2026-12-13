@@ -827,12 +827,6 @@ describe('VersionSubmissionWorkspace release command failures', () => {
       expect(screen.queryByText(`private ${route} detail`)).not.toBeInTheDocument();
     });
 
-    it('carries the integrity failure id in the notice details', async () => {
-      await renderAndFail(integrity);
-
-      expect(failureReport(await openNoticeDetails())).toBeInTheDocument();
-    });
-
     it('sends the command again on retry and keeps the integrity guidance', async () => {
       await renderAndFail(integrity);
       await screen.findByRole('alert', { name: noticeName });

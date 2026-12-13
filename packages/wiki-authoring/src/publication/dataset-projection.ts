@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
 import { managedImageSchema } from '@daoyuan/content/images';
@@ -62,6 +63,6 @@ export const wikiWorkshopDatasetProjectionCodec = createSingleVersionEnvelopeCod
 export function readWorkshopDatasetProjection(
   store: WikiDatasetStore,
   revision: WikiResourceRevision,
-): Promise<WikiWorkshopDatasetProjection | null> {
+): Effect.Effect<WikiWorkshopDatasetProjection | null, unknown> {
   return readVerifiedStored(store, wikiDatasetKeys.resource(revision), revision, wikiWorkshopDatasetProjectionCodec);
 }
