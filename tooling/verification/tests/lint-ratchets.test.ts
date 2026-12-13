@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { Rule } from 'eslint';
 import { RuleTester as NativeRuleTester } from 'oxlint/plugins-dev';
@@ -115,6 +116,93 @@ tester.run('no-raw-timers', native(effectRules['no-raw-timers']), {
     { code: "import { setTimeout as sleep } from 'timers/promises';", errors: [{ messageId: 'timer' }] },
     { code: "import { setInterval } from 'node:timers';", errors: [{ messageId: 'timer', data: { name: 'node:timers' } }] },
     { code: 'const { setTimeout: later } = globalThis;', errors: [{ messageId: 'timer', data: { name: 'globalThis.setTimeout' } }] },
+  ],
+});
+
+tester.run('no-timer-seam', native(effectRules['no-timer-seam']), {
+  valid: [
+    { code: "import * as Effect from 'effect/Effect';\nEffect.sleep('100 millis');", options: noBaseline },
+    // Handing an Effect-free module the runner's clock is how an owner drives it.
+    { code: "import type { TimerPort } from '@daoyuan/effect-kit/timer-port';\nconst timers: TimerPort = runnerTimers(runner);", options: noBaseline },
+    { code: "import { type TimerPort } from '@daoyuan/effect-kit/timer-port';\ncreateHostOperationScope({ operation, timers });", options: noBaseline },
+    // A port's members name timers; they arm none.
+    { code: 'const port = { setTimeout: (callback, delay) => fiber, clearTimeout: (handle) => undefined };', options: noBaseline },
+    // The platform globals are `no-raw-timers`' sites.
+    { code: 'globalThis.setTimeout(callback, 5);', options: noBaseline },
+    // An Effect-free entry closure reaches the host-operations kernel, which keeps its TimerPort.
+    {
+      code: 'timers.setTimeout(callback, 5);\nawait new Promise((resolve) => { timers.setTimeout(resolve, 5); });',
+      options: noBaseline,
+      filename: fileURLToPath(new URL('../../../packages/tavern-runtime/src/host-operations/deadline.ts', import.meta.url)),
+    },
+  ],
+  invalid: [
+    {
+      // chat-refresh.ts in #1103: a hand-written poll on a TimerPort.
+      code: 'while (isChatSaving()) {\n  await new Promise((resolve) => { timers.setTimeout(resolve, 100); });\n}',
+      options: noBaseline,
+      errors: [{ messageId: 'seam', data: { name: 'timers.setTimeout' } }],
+    },
+    { code: 'scope.timers.clearTimeout(handle);', options: noBaseline, errors: [{ messageId: 'seam', data: { name: 'scope.timers.clearTimeout' } }] },
+    { code: 'frame.window.setTimeout(callback, 0);', options: noBaseline, errors: [{ messageId: 'seam' }] },
+    { code: 'this.timers?.setInterval(tick, 5);', options: noBaseline, errors: [{ messageId: 'seam' }] },
+    {
+      code: "import { systemTimers, windowTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';",
+      options: noBaseline,
+      errors: [{ messageId: 'port', data: { name: 'systemTimers' } }, { messageId: 'port', data: { name: 'windowTimers' } }],
+    },
+    { code: "const port = await import('@daoyuan/effect-kit/timer-port');", options: noBaseline, errors: [{ messageId: 'port' }] },
+  ],
+});
+
+tester.run('no-promise-plumbing', native(effectRules['no-promise-plumbing']), {
+  valid: [
+    { code: "import * as Effect from 'effect/Effect';\nconst saved = save.pipe(Effect.catch(() => Effect.succeed(cached)));", options: noBaseline },
+    { code: "import * as Stream from 'effect/Stream';\nconst lines = input.pipe(Stream.catch(() => Stream.empty));", options: noBaseline },
+    { code: 'const [a, b] = await Promise.all([readA(), readB()]);', options: noBaseline },
+    { code: 'const resolved = Promise.resolve(value);', options: noBaseline },
+    // A local `Promise` is not the platform's.
+    { code: 'function wrap(Promise) { return new Promise(() => undefined); }', options: noBaseline },
+  ],
+  invalid: [
+    { code: 'await new Promise((resolve) => { setTimeout(resolve, 100); });', options: noBaseline, errors: [{ messageId: 'construct' }] },
+    { code: 'const result = await Promise.race([read(), timeout(5_000)]);', options: noBaseline, errors: [{ messageId: 'control', data: { name: 'race' } }] },
+    { code: 'const { promise, resolve } = Promise.withResolvers();', options: noBaseline, errors: [{ messageId: 'control', data: { name: 'withResolvers' } }] },
+    { code: 'void reload(chat).catch(report);', options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'catch' } }] },
+    { code: 'void drain.then(slot.release).catch(slot.close);', options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'then' } }, { messageId: 'chain', data: { name: 'catch' } }] },
+    { code: 'await write().finally(() => { owned = null; });', options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'finally' } }] },
+    { code: 'const loaded = import(url)?.then((module) => module.default);', options: noBaseline, errors: [{ messageId: 'chain' }] },
+  ],
+});
+
+tester.run('no-try-await', native(effectRules['no-try-await']), {
+  valid: [
+    { code: 'function parse(text) { try { return JSON.parse(text); } catch { return undefined; } }', options: noBaseline },
+    // An await inside a function the try only defines is that function's business.
+    { code: 'try { register(async () => { await save(); }); } catch (error) { report(error); }', options: noBaseline },
+  ],
+  invalid: [
+    { code: 'async function f() { try { await frame.reloadChat(); } catch (error) { offerReload(); throw error; } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
+    { code: 'async function f() { try { run(); } finally { await release(); } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
+    { code: 'async function f() { try { run(); } catch (error) { await report(error); } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
+    { code: 'async function f() { try { for await (const chunk of body) use(chunk); } catch { stop(); } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
+  ],
+});
+
+tester.run('no-async-outside-effect', native(effectRules['no-async-outside-effect']), {
+  valid: [
+    "import * as Effect from 'effect/Effect';\nconst load = Effect.tryPromise({ try: async (signal) => (await fetch(url, { signal })).json(), catch: (cause) => new LoadFailed({ cause }) });",
+    "import * as Effect from 'effect/Effect';\nconst load = Effect.tryPromise(async () => (await read()).value);",
+    "import * as Effect from 'effect/Effect';\nconst load = Effect.promise(async () => settled());",
+    "import { runPromise } from '@daoyuan/effect-kit/run';\nconst api = { refresh: (id) => runPromise(refresh(id), { runner }) };",
+  ],
+  invalid: [
+    { code: 'async function refresh() { await reload(); }', errors: [{ messageId: 'async' }] },
+    { code: 'const refresh = async () => reload();', errors: [{ messageId: 'async' }] },
+    { code: 'const api = { async refresh() { await reload(); } };', errors: [{ messageId: 'async' }] },
+    // Any other call's callback, or a `tryPromise` of something that is not Effect, runs outside Effect.
+    { code: 'register(async () => { await save(); });', errors: [{ messageId: 'async' }] },
+    { code: 'client.tryPromise({ try: async () => read(), catch: () => failure });', errors: [{ messageId: 'async' }] },
   ],
 });
 

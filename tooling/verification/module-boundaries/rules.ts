@@ -149,6 +149,8 @@ export function expandEntryPatterns(
   }
   const areaOf = createAreaLookup(createSourceAreas(config));
   const sources = [...graph.nodes.values()].map((node) => projectRelativePath(graph, node.file));
+  // The files each declared pattern stands for, keyed by entry and pattern.
+  const expandedPatterns = new Map<string, string[]>();
   const publicEntries = config.publicEntries.map((entry) => {
     const declared = publicEntriesOf(entry);
     if (!declared.some(isPatternEntry)) return entry;
@@ -164,6 +166,7 @@ export function expandEntryPatterns(
         && areaOf(file)?.id === entry.id
       ));
       if (matched.length === 0) byFile.set(pattern.entryFile, pattern);
+      expandedPatterns.set(`${entry.id}\0${pattern.entryFile}`, matched.length === 0 ? [pattern.entryFile] : matched);
       for (const file of matched) {
         if (byFile.has(file)) continue;
         byFile.set(file, {
@@ -176,18 +179,17 @@ export function expandEntryPatterns(
     const [main, ...additionalEntries] = [...byFile.values()];
     return { ...entry, entryFile: main.entryFile, importPath: main.importPath, additionalEntries };
   });
-  const entryFilesById = new Map(publicEntries.map((entry) => [
-    entry.id,
-    publicEntriesOf(entry).map(({ entryFile }) => entryFile),
-  ]));
   return {
     expanded: {
       ...config,
       publicEntries,
       ...(config.entryClosures ? {
+        // A closure keeps the entry files it selected, each pattern standing for its matches.
         entryClosures: config.entryClosures.map((closure) => ({
           ...closure,
-          entryFiles: entryFilesById.get(closure.entryId) ?? closure.entryFiles,
+          entryFiles: [...new Set(closure.entryFiles.flatMap((file) => (
+            expandedPatterns.get(`${closure.entryId}\0${file}`) ?? [file]
+          )))],
         })),
       } : {}),
     },
