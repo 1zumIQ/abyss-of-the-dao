@@ -315,6 +315,14 @@ the packages' ports call; reads that a request shares (the request's catalog
 loads, KV bulk entry reads, the search provider load) run once as a forked
 fiber that every caller joins. The pre-hydration Sentry loader keeps its
 dynamic import under a directive.
+`tooling/dev`, `tooling/response-store`, `tooling/data-operations` and
+`tooling/workers-builds` follow, each in one step. The development launchers
+run their startup and teardown as Effects (`tooling/dev` holds every script in
+the workspace, as it has no `src`); the Response Store inventory and
+retirement return Effects that the operator CLI yields, over the Promise
+bucket and deployment ports its Cloudflare client implements; the data
+provisions and the Workers Builds artifact checks keep the Promise signatures
+the CLI kernel and the Apps' build tooling call.
 
 ### Baselines
 
