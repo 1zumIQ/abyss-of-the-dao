@@ -13,6 +13,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { hasNativeSubtleCrypto } from '@daoyuan/crypto/native';
 import { signP256, verifyP256 } from '@daoyuan/crypto/p256';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 export type DpopBrowserScenario = 'wiki' | 'workshop';
 
@@ -285,8 +286,8 @@ async function startDpopBrowserRestoreAcceptance(
   if (!state.credential) throw new Error('Expected a restored DPoP credential.');
   const message = new TextEncoder().encode('dpop-browser-restart-signature');
   const credential = nativeCredential(state);
-  const signature = await signP256(credential.privateKey, message);
-  const restoredSignatureValid = await verifyP256(credential.publicJwk, signature, message);
+  const signature = await runPromise(signP256(credential.privateKey, message));
+  const restoredSignatureValid = await runPromise(verifyP256(credential.publicJwk, signature, message));
   return {
     authorizationCount: restoredFacade.getSnapshot().consumerAuthorizations.length,
     fullSessionAuthenticated: restoredFacade.getSnapshot().session !== undefined,
