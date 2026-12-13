@@ -1,3 +1,4 @@
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   buildSearchShards,
   buildSearchManifest,
@@ -97,7 +98,7 @@ export async function buildWorkshopSearch(
       .filter((entry) => entry.kind === CATALOG_SEARCH_SCOPE_ENTRY_KIND[scope])
       .map(searchDocument));
     try {
-      const leaves = await buildSearchShards({
+      const leaves = await runPromise(buildSearchShards({
         sourceVersion: WORKSHOP_SEARCH_SOURCE,
         scope,
         documents,
@@ -109,7 +110,7 @@ export async function buildWorkshopSearch(
         writeShard: (name, payloads) => writeArtifacts(artifactKinds.map((kind) => ({
           ...artifactReference(name, kind, payloads[kind].sha256), bytes: payloads[kind].bytes,
         }))),
-      });
+      }));
       groups.push({ scope, leaves });
     } catch (error) {
       if (!(error instanceof SearchArtifactBudgetError)) throw error;
@@ -120,12 +121,12 @@ export async function buildWorkshopSearch(
   for (;;) {
     const leaves = groups.flatMap((group) => group.leaves);
     try {
-      const { manifestPayload, searchRevision } = await buildSearchManifest({
+      const { manifestPayload, searchRevision } = await runPromise(buildSearchManifest({
         sourceVersion: WORKSHOP_SEARCH_SOURCE,
         generatedAt: WORKSHOP_SEARCH_GENERATED_AT,
         scopes: Object.fromEntries(leaves.map(({ name, descriptor }) => [name, descriptor])),
         policy: workshopSearchArtifactPolicy,
-      });
+      }));
       const artifacts = leaves.flatMap(({ name, descriptor }) => artifactKinds.map((kind) =>
         artifactReference(name, kind, descriptor.artifacts[kind].sha256)));
       return { manifest: manifestPayload.bytes, searchRevision, artifacts, failures };

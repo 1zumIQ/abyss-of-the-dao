@@ -1,3 +1,5 @@
+import * as Effect from 'effect/Effect';
+
 import type { ImageProvider } from '../image-provider-contract';
 
 export const DAOYUAN_CDN_ORIGIN = 'https://cdn.daoyuan.mayuworld.com';
@@ -9,5 +11,5 @@ export const daoyuanCdnImageProvider = Object.freeze({
     && sourceUrl.username === ''
     && sourceUrl.password === ''
   ),
-  resolveSourceUrl: (sourceUrl: URL) => Promise.resolve(sourceUrl),
+  resolveSourceUrl: (sourceUrl: URL) => Effect.succeed(sourceUrl),
 }) satisfies ImageProvider;

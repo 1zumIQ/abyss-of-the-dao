@@ -1,5 +1,8 @@
+import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   buildOramaSnapshot,
   createOramaSearchProvider,
@@ -38,21 +41,21 @@ const documents = [
 ] as const satisfies readonly OramaSearchDocument<string>[];
 
 async function restored(input: readonly OramaSearchDocument<string>[] = documents) {
-  const snapshot = await buildOramaSnapshot(input);
-  return restoreOramaSnapshot({
+  const snapshot = await runPromise(buildOramaSnapshot(input));
+  return runPromise(restoreOramaSnapshot({
     snapshot: JSON.parse(snapshot) as unknown,
     documentCount: input.length,
     validateDocuments(value) {
       expect(value).toHaveLength(input.length);
     },
-  });
+  }));
 }
 
 function searchProvider(input: readonly OramaSearchDocument<string>[] = documents) {
   return createOramaSearchProvider({
     provider: 'orama',
     documentCount: input.length,
-    loadIndex: () => restored(input),
+    loadIndex: () => awaitPort(restored(input)),
     tiers: {
       titleExact: 0,
       important: 1,
@@ -71,7 +74,7 @@ describe('Orama search adapter', () => {
       documentCount: documents.length,
       loadIndex: () => {
         loads += 1;
-        return loads === 1 ? Promise.reject(new TypeError('Failed to fetch')) : restored();
+        return loads === 1 ? Effect.fail(new TypeError('Failed to fetch')) : awaitPort(restored());
       },
       tiers: { titleExact: 0, important: 1, pinyin: 2, content: 3, pinyinInitials: 4 },
     });
@@ -85,8 +88,38 @@ describe('Orama search adapter', () => {
     expect(loads).toBe(2);
   });
 
+  it('keeps loading the index for the next search after an aborted search stopped waiting', async () => {
+    let loads = 0;
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const provider = createOramaSearchProvider({
+      provider: 'orama',
+      documentCount: documents.length,
+      loadIndex: () => {
+        loads += 1;
+        return awaitPort(released.then(() => restored()));
+      },
+      tiers: { titleExact: 0, important: 1, pinyin: 2, content: 3, pinyinInitials: 4 },
+    });
+    const controller = new AbortController();
+    const reason = new Error('superseded');
+    const aborted = provider.search('林若悠', controller.signal);
+    controller.abort(reason);
+    await expect(aborted).rejects.toBe(reason);
+
+    const next = provider.search('林若悠', new AbortController().signal);
+    release();
+    await expect(next).resolves.toMatchObject({
+      status: 'success',
+      hits: expect.arrayContaining([expect.objectContaining({ key: 'character:1' })]),
+    });
+    expect(loads).toBe(1);
+  });
+
   it('omits unused property sorting indexes from persisted snapshots', async () => {
-    const snapshot: unknown = JSON.parse(await buildOramaSnapshot(documents));
+    const snapshot: unknown = JSON.parse(await runPromise(buildOramaSnapshot(documents)));
     expect(snapshot).toHaveProperty('sorting', { enabled: false });
   });
 

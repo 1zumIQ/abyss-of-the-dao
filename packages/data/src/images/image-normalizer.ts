@@ -8,6 +8,9 @@ import sharp, {
   type SharpOptions,
   type WebpOptions,
 } from 'sharp';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export type StaticWebpNormalizerProfile = Readonly<{
   resize: Readonly<{
@@ -55,65 +58,67 @@ export function inspectStaticImage(
   return run(pipeline, () => pipeline.metadata());
 }
 
-export async function normalizeStaticWebp(
+export function normalizeStaticWebp(
   sourceBytes: Uint8Array,
   profile: StaticWebpNormalizationProfile,
   decodeOptions: SharpOptions,
   run: SharpOperationRunner = runDirectly,
 ): Promise<NormalizedStaticWebp> {
-  // Sharp removes source metadata unless keepMetadata()/withMetadata() is used.
-  const oriented = sharp(sourceBytes, {
-    ...decodeOptions,
-    animated: false,
-  }).autoOrient();
+  return runPromise(Effect.gen(function* () {
+    // Sharp removes source metadata unless keepMetadata()/withMetadata() is used.
+    const oriented = sharp(sourceBytes, {
+      ...decodeOptions,
+      animated: false,
+    }).autoOrient();
 
-  const imagePipeline = oriented.clone()
-    .resize(profile.image.resize)
-    .webp(profile.image.webp);
-  const image = await run(
-    imagePipeline,
-    () => imagePipeline.toBuffer({ resolveWithObject: true }),
-  );
-  if (
-    image.info.format !== 'webp'
-    || image.info.width === undefined
-    || image.info.height === undefined
-  ) {
-    throw new Error('Image normalization did not produce a valid static WebP');
-  }
+    const imagePipeline = oriented.clone()
+      .resize(profile.image.resize)
+      .webp(profile.image.webp);
+    const image = yield* awaitPort(run(
+      imagePipeline,
+      () => imagePipeline.toBuffer({ resolveWithObject: true }),
+    ));
+    if (
+      image.info.format !== 'webp'
+      || image.info.width === undefined
+      || image.info.height === undefined
+    ) {
+      return yield* Effect.fail(new Error('Image normalization did not produce a valid static WebP'));
+    }
 
-  const lqipPipeline = oriented.clone()
-    .resize(profile.lqip.resize)
-    .webp(profile.lqip.webp);
-  const lqip = await run(
-    lqipPipeline,
-    () => lqipPipeline.toBuffer({ resolveWithObject: true }),
-  );
-  if (
-    lqip.info.format !== 'webp'
-    || lqip.info.width === undefined
-    || lqip.info.height === undefined
-    || lqip.info.width > profile.lqip.resize.width
-    || lqip.info.height > profile.lqip.resize.height
-  ) {
-    throw new Error('Image normalization did not produce a valid WebP LQIP');
-  }
+    const lqipPipeline = oriented.clone()
+      .resize(profile.lqip.resize)
+      .webp(profile.lqip.webp);
+    const lqip = yield* awaitPort(run(
+      lqipPipeline,
+      () => lqipPipeline.toBuffer({ resolveWithObject: true }),
+    ));
+    if (
+      lqip.info.format !== 'webp'
+      || lqip.info.width === undefined
+      || lqip.info.height === undefined
+      || lqip.info.width > profile.lqip.resize.width
+      || lqip.info.height > profile.lqip.resize.height
+    ) {
+      return yield* Effect.fail(new Error('Image normalization did not produce a valid WebP LQIP'));
+    }
 
-  const bytes = Buffer.from(image.data);
-  const blurDataURL = `data:image/webp;base64,${lqip.data.toString('base64')}`;
-  if (blurDataURL.length > profile.blurDataURLMaxLength) {
-    throw new Error('Image normalization produced an oversized WebP LQIP');
-  }
+    const bytes = Buffer.from(image.data);
+    const blurDataURL = `data:image/webp;base64,${lqip.data.toString('base64')}`;
+    if (blurDataURL.length > profile.blurDataURLMaxLength) {
+      return yield* Effect.fail(new Error('Image normalization produced an oversized WebP LQIP'));
+    }
 
-  return Object.freeze({
-    bytes,
-    metadata: Object.freeze({
-      sha256: createHash('sha256').update(bytes).digest('hex'),
-      mimeType: 'image/webp' as const,
-      width: image.info.width,
-      height: image.info.height,
-      byteLength: bytes.byteLength,
-      blurDataURL,
-    }),
-  });
+    return Object.freeze({
+      bytes,
+      metadata: Object.freeze({
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+        mimeType: 'image/webp' as const,
+        width: image.info.width,
+        height: image.info.height,
+        byteLength: bytes.byteLength,
+        blurDataURL,
+      }),
+    });
+  }));
 }

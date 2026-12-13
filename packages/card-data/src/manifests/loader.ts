@@ -1,4 +1,7 @@
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 import semver from 'semver';
 
 import {
@@ -19,6 +22,16 @@ import {
 } from '@daoyuan/rules/card-manifest-integrity';
 
 export type PublishedCardManifestSource = () => unknown | Promise<unknown>;
+
+/** Adapts a lazy module import to a source that yields the module's default export. */
+export function defaultExportOf(
+  load: () => Promise<Readonly<{ default: unknown }>>,
+): PublishedCardManifestSource {
+  return () => runPromise(Effect.tryPromise({
+    try: load,
+    catch: (cause) => cause,
+  }).pipe(Effect.map((module) => module.default)));
+}
 export type PublishedCardManifestSources = Readonly<
   Record<string, PublishedCardManifestSource>
 >;
@@ -134,6 +147,35 @@ export function createPublishedCardManifestLoader(
     && Object.hasOwn(sources, coreVersion)
   );
 
+  const reviewedSnapshot = Effect.fn('card-data.load-reviewed-manifest-snapshot')(function* (
+    coreVersion: CardCoreVersion,
+  ) {
+    const source = sources[coreVersion];
+    const rawManifest = yield* portStep(() => {
+      if (!source) throw new Error('Published CardManifest source is missing');
+      return source();
+    }).pipe(Effect.mapError((error) => (
+      new InvalidPublishedCardManifestError(coreVersion, { cause: error })
+    )));
+
+    const decoded = cardManifestCodec.safeDecode(rawManifest);
+    if (!decoded.success || decoded.data.data.coreVersion !== coreVersion) {
+      return yield* Effect.fail(new InvalidPublishedCardManifestError(coreVersion, {
+        cause: decoded.success
+          ? new Error(`Manifest declares core ${decoded.data.data.coreVersion}`)
+          : decoded.error,
+      }));
+    }
+
+    const envelope = deepFreeze(decoded.data);
+    const cardManifestHash = yield* portStep(() => computeDecodedCardManifestHash(envelope));
+    return Object.freeze({
+      cardManifestHash,
+      envelope,
+      manifest: envelope.data,
+    });
+  });
+
   const reviewedSnapshotPromises = new Map<
     CardCoreVersion,
     Promise<PublishedCardManifestReviewedSnapshot>
@@ -148,36 +190,27 @@ export function createPublishedCardManifestLoader(
     const cached = reviewedSnapshotPromises.get(coreVersion);
     if (cached) return cached;
 
-    const pending = (async (): Promise<PublishedCardManifestReviewedSnapshot> => {
-      let rawManifest: unknown;
-      try {
-        const source = sources[coreVersion];
-        if (!source) throw new Error('Published CardManifest source is missing');
-        rawManifest = await source();
-      } catch (error) {
-        throw new InvalidPublishedCardManifestError(coreVersion, { cause: error });
-      }
-
-      const decoded = cardManifestCodec.safeDecode(rawManifest);
-      if (!decoded.success || decoded.data.data.coreVersion !== coreVersion) {
-        throw new InvalidPublishedCardManifestError(coreVersion, {
-          cause: decoded.success
-            ? new Error(`Manifest declares core ${decoded.data.data.coreVersion}`)
-            : decoded.error,
-        });
-      }
-
-      const envelope = deepFreeze(decoded.data);
-      const cardManifestHash = await computeDecodedCardManifestHash(envelope);
-      return Object.freeze({
-        cardManifestHash,
-        envelope,
-        manifest: envelope.data,
-      });
-    })();
+    const pending = runPromise(reviewedSnapshot(coreVersion));
     reviewedSnapshotPromises.set(coreVersion, pending);
     return pending;
   };
+
+  const snapshot = Effect.fn('card-data.load-manifest-snapshot')(function* (
+    coreVersion: CardCoreVersion,
+  ) {
+    const reviewed = yield* portStep(() => loadReviewedSnapshot(coreVersion));
+    const validatedManifest = yield* Effect.try({
+      try: () => validateDecodedCardManifestCatalogIntegrity(
+        reviewed.manifest,
+        externalNodesByCoreVersion[coreVersion] ?? [],
+      ),
+      catch: (error) => new InvalidPublishedCardManifestError(coreVersion, { cause: error }),
+    });
+    return Object.freeze({
+      cardManifestHash: reviewed.cardManifestHash,
+      manifest: validatedManifest,
+    });
+  });
 
   const snapshotPromises = new Map<CardCoreVersion, Promise<PublishedCardManifestSnapshot>>();
   const loadSnapshot = (coreVersion: unknown): Promise<PublishedCardManifestSnapshot> => {
@@ -188,21 +221,7 @@ export function createPublishedCardManifestLoader(
     const cached = snapshotPromises.get(coreVersion);
     if (cached) return cached;
 
-    const pending = (async (): Promise<PublishedCardManifestSnapshot> => {
-      const reviewed = await loadReviewedSnapshot(coreVersion);
-      try {
-        const validatedManifest = validateDecodedCardManifestCatalogIntegrity(
-          reviewed.manifest,
-          externalNodesByCoreVersion[coreVersion] ?? [],
-        );
-        return Object.freeze({
-          cardManifestHash: reviewed.cardManifestHash,
-          manifest: validatedManifest,
-        });
-      } catch (error) {
-        throw new InvalidPublishedCardManifestError(coreVersion, { cause: error });
-      }
-    })();
+    const pending = runPromise(snapshot(coreVersion));
     snapshotPromises.set(coreVersion, pending);
     return pending;
   };
@@ -212,8 +231,10 @@ export function createPublishedCardManifestLoader(
     has,
     loadReviewedSnapshot,
     loadSnapshot,
-    async load(coreVersion: unknown): Promise<CardManifestDataV1> {
-      return (await loadSnapshot(coreVersion)).manifest;
+    load(coreVersion: unknown): Promise<CardManifestDataV1> {
+      return runPromise(portStep(() => loadSnapshot(coreVersion)).pipe(
+        Effect.map(({ manifest }) => manifest),
+      ));
     },
   });
 }

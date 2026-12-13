@@ -46,6 +46,9 @@ import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
 import { CATALOG_SEARCH_ARTIFACT_KINDS } from '@daoyuan/search/resource';
 
 import { catalogVersionSourceInputs, getSourceCommitForSourceFiles } from '@daoyuan/data/catalog-sources';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import {
   readValidatedTermSummary,
   termSummaryFileCodec,
@@ -181,15 +184,17 @@ function loreDocument(entry: LoreRecord, source: WikiEntryOwnSource, summaries: 
 }
 
 /** The search manifest bytes and the scope artifacts it binds; versions without search have none. */
-async function readSearch(
+const readSearch = Effect.fn('data.read-search')(function* (
   version: ConcreteVersionKey,
   producer: Producer,
-): Promise<Readonly<{ manifest: string | null; search: WikiDatasetSearchReference[] }>> {
+): Effect.fn.Return<Readonly<{ manifest: string | null; search: WikiDatasetSearchReference[] }>, unknown> {
   const path = (name: string) => catalogDataPath('generated', 'catalog', version, 'search', name);
   if (!existsSync(path('manifest.json'))) return { manifest: null, search: [] };
-  const readBytes = async (name: string) => new Uint8Array(await readFile(path(name)));
-  const manifestBytes = await readBytes('manifest.json');
-  const { manifest } = await decodeCatalogSearchManifestResource(
+  const readBytes = (name: string) => portStep(() => readFile(path(name))).pipe(
+    Effect.map((bytes) => new Uint8Array(bytes)),
+  );
+  const manifestBytes = yield* readBytes('manifest.json');
+  const { manifest } = yield* decodeCatalogSearchManifestResource(
     version,
     catalogSearchRevisions[version],
     manifestBytes,
@@ -199,8 +204,8 @@ async function readSearch(
     for (const artifact of CATALOG_SEARCH_ARTIFACT_KINDS) {
       const kind = WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[artifact];
       // The decoder verifies the bytes against the hash the manifest records.
-      const resource = await decodeCatalogSearchArtifactResource(
-        version, scope, artifact, await readBytes(`${scope}.${artifact}.json`), manifest,
+      const resource = yield* decodeCatalogSearchArtifactResource(
+        version, scope, artifact, yield* readBytes(`${scope}.${artifact}.json`), manifest,
       );
       const revision = resource.sha256.slice('sha256:'.length);
       producer.add(wikiDatasetKeys.search(revision, scope), utf8.decode(resource.bytes));
@@ -208,13 +213,13 @@ async function readSearch(
     }
   }
   return { manifest: utf8.decode(manifestBytes), search };
-}
+});
 
-async function produceDataset(
+const produceDataset = Effect.fn('data.produce-dataset')(function* (
   version: ConcreteVersionKey,
   gitRevision: string,
   changelog: string,
-): Promise<ProducedBuiltinWikiDataset> {
+): Effect.fn.Return<ProducedBuiltinWikiDataset, unknown> {
   const read = (...segments: string[]) => readFile(
     catalogDataPath('generated', 'catalog', version, ...segments),
     'utf8',
@@ -222,39 +227,39 @@ async function produceDataset(
   const producer = createProducer();
   const source: WikiEntryOwnSource = { kind: 'builtin', version, gitRevision };
 
-  const indexBytes = await read('index.json');
+  const indexBytes = yield* awaitPort(read('index.json'));
   const index = decodeJson(datasetIndexCodec, indexBytes, `${version} dataset index`);
   assertSourceVersion(index.sourceVersion, version, 'dataset index');
-  const loreIndexBytes = await read('lore', 'index.json');
+  const loreIndexBytes = yield* awaitPort(read('lore', 'index.json'));
   const loreIndex = decodeJson(datasetLoreIndexCodec, loreIndexBytes, `${version} Lore index`);
   assertSourceVersion(loreIndex.sourceVersion, version, 'Lore index');
-  const fortuneIndexBytes = await read('fortunes', 'index.json');
+  const fortuneIndexBytes = yield* awaitPort(read('fortunes', 'index.json'));
   assertSourceVersion(
     decodeJson(datasetFortuneIndexCodec, fortuneIndexBytes, `${version} Fortune index`).sourceVersion,
     version,
     'Fortune index',
   );
-  const termSummaryBytes = await read('term-summaries.json');
+  const termSummaryBytes = yield* awaitPort(read('term-summaries.json'));
   const summaries = decodeJson(termSummaryFileCodec, termSummaryBytes, `${version} term summaries`);
   assertSourceVersion(summaries.version, version, 'term summaries');
 
   const entries: WikiDatasetEntrySummary[] = [];
   for (const { id } of index.characters) {
-    const file = decodeJson(datasetCharacterCodec, await read('characters', `${id}.json`), `${version} character ${id}`);
+    const file = decodeJson(datasetCharacterCodec, (yield* awaitPort(read('characters', `${id}.json`))), `${version} character ${id}`);
     assertSourceVersion(file.sourceVersion, version, `character ${id}`);
-    if (file.character.id !== id) throw new Error(`Generated ${version} character ${id} names ${file.character.id}`);
+    if (file.character.id !== id) return yield* Effect.fail(new Error(`Generated ${version} character ${id} names ${file.character.id}`));
     entries.push(addDocument(producer, characterDocument(file.character, source, summaries), source));
   }
   for (const { id } of loreIndex.entries) {
-    const file = decodeJson(datasetLoreFileCodec, await read('lore', `${id}.json`), `${version} Lore entry ${id}`);
+    const file = decodeJson(datasetLoreFileCodec, (yield* awaitPort(read('lore', `${id}.json`))), `${version} Lore entry ${id}`);
     assertSourceVersion(file.sourceVersion, version, `Lore entry ${id}`);
-    if (file.entry.id !== id) throw new Error(`Generated ${version} Lore entry ${id} names ${file.entry.id}`);
+    if (file.entry.id !== id) return yield* Effect.fail(new Error(`Generated ${version} Lore entry ${id} names ${file.entry.id}`));
     entries.push(addDocument(producer, loreDocument(file.entry, source, summaries), source));
   }
   // Every ID above is a builtin one, so each has its record number.
   entries.sort((left, right) => builtinWikiEntryNumber(left.id)! - builtinWikiEntryNumber(right.id)!);
 
-  const { manifest: searchManifest, search } = await readSearch(version, producer);
+  const { manifest: searchManifest, search } = yield* readSearch(version, producer);
   const named: [string, string | null][] = [
     [WIKI_DATASET_RESOURCES.changelog, changelog],
     [WIKI_DATASET_RESOURCES.datasetIndex, indexBytes],
@@ -286,24 +291,26 @@ async function produceDataset(
     entryCount: entries.length,
     resources: producer.resources().sort((left, right) => compareText(left.key, right.key)),
   };
-}
+});
 
 /**
  * One builtin Dataset per registered catalog version (or the selected
  * versions), with every immutable resource its manifest reaches. The
  * cross-version changelog is the same resource in every manifest.
  */
-export async function produceBuiltinWikiDatasets(
+export function produceBuiltinWikiDatasets(
   options: BuiltinWikiDatasetOptions = {},
 ): Promise<readonly ProducedBuiltinWikiDataset[]> {
-  const versions = options.versions ?? REGISTERED_VERSION_KEYS;
-  const sourceRevision = options.sourceRevision
-    ?? ((version: ConcreteVersionKey) => getSourceCommitForSourceFiles(catalogVersionSourceInputs(version)));
-  const changelog = await readFile(catalogDataPath('generated', 'catalog', 'changelog.json'), 'utf8');
-  decodeJson(catalogChangelogCodec, changelog, 'Catalog changelog');
-  const datasets: ProducedBuiltinWikiDataset[] = [];
-  for (const version of versions) {
-    datasets.push(await produceDataset(version, sourceRevision(version), changelog));
-  }
-  return datasets;
+  return runPromise(Effect.gen(function* () {
+    const versions = options.versions ?? REGISTERED_VERSION_KEYS;
+    const sourceRevision = options.sourceRevision
+      ?? ((version: ConcreteVersionKey) => getSourceCommitForSourceFiles(catalogVersionSourceInputs(version)));
+    const changelog = yield* awaitPort(readFile(catalogDataPath('generated', 'catalog', 'changelog.json'), 'utf8'));
+    decodeJson(catalogChangelogCodec, changelog, 'Catalog changelog');
+    const datasets: ProducedBuiltinWikiDataset[] = [];
+    for (const version of versions) {
+      datasets.push((yield* produceDataset(version, sourceRevision(version), changelog)));
+    }
+    return datasets;
+  }));
 }
