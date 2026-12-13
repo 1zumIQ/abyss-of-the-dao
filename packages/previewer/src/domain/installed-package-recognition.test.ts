@@ -636,7 +636,6 @@ describe('installed PackageRelease recognition', () => {
       ],
     }), registryIndex);
 
-    expect(result.releases).toHaveLength(2);
     expect(result.releases.map((release) => release.artifactSha256Prefix)).toEqual([
       '0'.repeat(16),
       AVAILABLE_SHA.slice(0, 16),
