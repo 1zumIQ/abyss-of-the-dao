@@ -528,6 +528,7 @@ describe('Gallery application integration', () => {
     const searchbox = screen.getByRole('searchbox', { name: galleryClient('searchCharacters') });
     await user.type(searchbox, '灵根设定');
     const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(galleryComponents('characterFullTextUnavailable'));
     searchMocks.search.mockResolvedValue(searchResult([1]));
     await user.click(within(alert).getByRole('button', { name: "Reload" }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
