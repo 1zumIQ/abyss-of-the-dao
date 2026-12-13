@@ -12,7 +12,6 @@ describe('CardManifest administration projector', () => {
     const selected = snapshots.find(
       ({ manifest }) => manifest.coreVersion === '5.1.0',
     );
-    expect(selected).toBeDefined();
     if (!selected) throw new Error('Expected the published v5.1.0 CardManifest');
     expect(selected.manifest.entries.some((entry) => (
       entry.provenance === 'source-backed'
@@ -46,7 +45,6 @@ describe('CardManifest administration projector', () => {
     const selected = snapshots.find(
       ({ manifest }) => manifest.coreVersion === '5.3.0',
     );
-    expect(selected).toBeDefined();
     if (!selected) throw new Error('Expected the published v5.3.0 CardManifest');
 
     const projected = projectCardManifestAdministrationView(selected, snapshots);
