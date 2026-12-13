@@ -1,7 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { z } from 'zod';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const TICKET_LIFETIME_SECONDS = 60;
 const TICKET_AUDIENCE = 'daoyuan-notification-ticket';
@@ -29,18 +32,25 @@ export function issueNotificationTicket(identity: NotificationIdentity, sessionS
     .encrypt(new Uint8Array(sessionSecret));
 }
 
-export async function verifyNotificationTicket(ticket: string, sessionSecret: Uint8Array, now: number): Promise<NotificationIdentity | null> {
-  try {
-    const { payload, protectedHeader } = await jwtDecrypt(ticket, new Uint8Array(sessionSecret), {
-      audience: TICKET_AUDIENCE,
-      currentDate: new Date(now),
-      keyManagementAlgorithms: ['dir'],
-      contentEncryptionAlgorithms: ['A256GCM'],
-    });
-    if (protectedHeader.typ !== TICKET_TYPE) return null;
-    const { account, sessionExpiresAt } = ticketClaimsSchema.parse(payload);
-    return sessionExpiresAt > now ? { account, expiresAt: sessionExpiresAt } : null;
-  } catch {
-    return null;
-  }
-}
+/** The ticket's identity, or null for any ticket that does not verify. */
+export const verifyNotificationTicket = Effect.fn('notifications.verify-ticket')(function* (
+  ticket: string,
+  sessionSecret: Uint8Array,
+  now: number,
+) {
+  const verified = portStep(() => jwtDecrypt(ticket, new Uint8Array(sessionSecret), {
+    audience: TICKET_AUDIENCE,
+    currentDate: new Date(now),
+    keyManagementAlgorithms: ['dir'],
+    contentEncryptionAlgorithms: ['A256GCM'],
+  })).pipe(Effect.flatMap(({ payload, protectedHeader }) => Effect.try({
+    try: (): NotificationIdentity | null => {
+      if (protectedHeader.typ !== TICKET_TYPE) return null;
+      const { account, sessionExpiresAt } = ticketClaimsSchema.parse(payload);
+      return sessionExpiresAt > now ? { account, expiresAt: sessionExpiresAt } : null;
+    },
+    catch: (cause) => cause,
+  })));
+  // A ticket that fails to decrypt or to parse is no ticket: the handshake is unauthenticated.
+  return yield* Effect.orElseSucceed(verified, () => null);
+});

@@ -26,9 +26,11 @@ export default {
     },
   ],
   allowedEdges: {
-    'notifications.administration-server': ['notifications.contracts'],
+    'notifications.administration-server': ['effect-kit.ports', 'effect-kit.run', 'notifications.contracts'],
     'notifications.administration-ui': [
+      'effect-kit.ports',
       'effect-kit.react',
+      'effect-kit.run',
       'i18n.core',
       'i18n.react',
       'notifications.contracts',
@@ -51,6 +53,7 @@ export default {
     'notifications.ui-notification-center': [
       'effect-kit.dom',
       'effect-kit.failure',
+      'effect-kit.ports',
       'effect-kit.react',
       'effect-kit.run',
       'monitoring.failure-report',
@@ -68,6 +71,8 @@ export default {
       'ui.toast',
     ],
     'notifications.worker': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'monitoring.failure-record',
       'notifications.contracts',
       'schema.canonical-json',

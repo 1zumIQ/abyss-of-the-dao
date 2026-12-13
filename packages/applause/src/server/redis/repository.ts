@@ -1,6 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import type {
   ApplauseCounts,
   ApplauseIncrement,
@@ -88,44 +91,48 @@ export class RedisApplauseRepository implements ApplauseRepository {
     this.keyspace = options.keyspace;
   }
 
-  private async execute<T>(operation: () => Promise<T>, workload: ApplauseStorageWorkload): Promise<T> {
-    try {
-      return await operation();
-    } catch (error) {
-      const storageError = error instanceof ApplauseStorageError
-        ? error
-        : new ApplauseStorageError({ cause: error });
-      storageError.workload ??= workload;
-      throw storageError;
-    }
+  private execute<T>(operation: Effect.Effect<T, unknown>, workload: ApplauseStorageWorkload): Promise<T> {
+    return runPromise(operation.pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError((error) => {
+        const storageError = error instanceof ApplauseStorageError
+          ? error
+          : new ApplauseStorageError({ cause: error });
+        storageError.workload ??= workload;
+        return storageError;
+      }),
+    ));
   }
 
-  private async readCountFields(fields: readonly string[]): Promise<Record<string, unknown> | null> {
-    if (!fields.length) return null;
-    return redisHashResultSchema.parse(await this.store.hmget(this.keyspace.counts, ...fields));
+  private readCountFields(fields: readonly string[]): Effect.Effect<Record<string, unknown> | null, unknown> {
+    if (!fields.length) return Effect.succeed(null);
+    return Effect.flatMap(
+      portStep(() => this.store.hmget(this.keyspace.counts, ...fields)),
+      (hash) => Effect.try(() => redisHashResultSchema.parse(hash)),
+    );
   }
 
-  async readPeriodRankings(
+  readPeriodRankings(
     characterIds: readonly number[],
     period: ApplauseRankingPeriod,
     periodId: string,
   ): Promise<Map<number, number>> {
-    return this.execute(async () => {
+    return this.execute(Effect.gen({ self: this }, function* () {
       const fields = characterIds.map((characterId) => getApplausePeriodField(characterId, period, periodId));
-      const hash = await this.readCountFields(fields);
+      const hash = yield* this.readCountFields(fields);
       return new Map(characterIds.map((id, index) => [id, parseStoredCount(hash?.[fields[index]])]));
-    }, { characterCount: characterIds.length, fieldCount: characterIds.length });
+    }), { characterCount: characterIds.length, fieldCount: characterIds.length });
   }
 
-  async readRankings(
+  readRankings(
     characterIds: readonly number[],
     periods: ApplausePeriods,
   ): Promise<Map<number, ApplauseCounts>> {
-    return this.execute(async () => {
+    return this.execute(Effect.gen({ self: this }, function* () {
       const fields = characterIds.flatMap((characterId) => (
         getApplauseCountFields(characterId, periods)
       ));
-      const result = await this.readCountFields(fields);
+      const result = yield* this.readCountFields(fields);
       const rankings = new Map<number, ApplauseCounts>();
       for (let index = 0; index < characterIds.length; index += 1) {
         const offset = index * 5;
@@ -136,46 +143,46 @@ export class RedisApplauseRepository implements ApplauseRepository {
         );
       }
       return rankings;
-    }, { characterCount: characterIds.length, fieldCount: characterIds.length * 5 });
+    }), { characterCount: characterIds.length, fieldCount: characterIds.length * 5 });
   }
 
-  async readQuota(
+  readQuota(
     accountIdentifier: string,
     characterId?: number,
   ): Promise<ApplauseQuotaSnapshot> {
-    return this.execute(async () => {
+    return this.execute(Effect.gen({ self: this }, function* () {
       const executor = this.quotaExecutor ??= this.store.createScript(this.options.quotaScript ?? APPLAUSE_QUOTA_SCRIPT);
-      const result = await executor.execute(
+      const result = yield* portStep(() => executor.execute(
         [this.keyspace.accountDayLimit(accountIdentifier)],
         [encodeApplauseQuotaCommand(characterId)],
-      );
+      ));
       const decoded = decodeApplauseQuotaResult(
         result,
         characterId === undefined ? [] : [characterId],
       );
       if (decoded.kind === 'failure') {
-        throw new ApplauseStorageError();
+        return yield* Effect.fail(new ApplauseStorageError());
       }
       return decoded.quota;
-    }, { characterCount: characterId === undefined ? 0 : 1 });
+    }), { characterCount: characterId === undefined ? 0 : 1 });
   }
 
-  async apply(
+  apply(
     increments: readonly ApplauseIncrement[],
     periods: ApplausePeriods,
     accountIdentifier: string,
   ): Promise<ApplauseApplyResult> {
     const characterIds = increments.map(({ characterId }) => characterId);
-    return this.execute(async () => {
+    return this.execute(Effect.gen({ self: this }, function* () {
       const executor = this.writeExecutor ??= this.store.createScript(this.options.writeScript ?? APPLAUSE_WRITE_SCRIPT);
-      const result = await executor.execute(
+      const result = yield* portStep(() => executor.execute(
         [this.keyspace.counts, this.keyspace.accountDayLimit(accountIdentifier)],
         [encodeApplauseWriteCommand({ periods, increments: [...increments] })],
-      );
+      ));
       // The script owns admission and its business limits atomically; its
       // decoded decision is final here.
       const data = decodeApplauseWriteResult(result, characterIds);
-      if (data.kind === 'failure') throw new ApplauseStorageError();
+      if (data.kind === 'failure') return yield* Effect.fail(new ApplauseStorageError());
       if (data.kind !== 'applied') return data;
       return {
         kind: 'applied' as const,
@@ -185,6 +192,6 @@ export class RedisApplauseRepository implements ApplauseRepository {
         })),
         quota: data.quota,
       };
-    }, { characterCount: increments.length });
+    }), { characterCount: increments.length });
   }
 }

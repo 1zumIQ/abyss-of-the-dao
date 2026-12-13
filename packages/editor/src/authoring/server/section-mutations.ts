@@ -429,7 +429,7 @@ const readImportReplay = Effect.fn('editor.read-import-replay')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: Parameters<typeof readEntryContentAttachmentReplay>[1],
 ): Effect.fn.Return<SavedAuthoringDraft | null, unknown> {
-  const replay = yield* awaitPort(readEntryContentAttachmentReplay(transaction, record));
+  const replay = yield* readEntryContentAttachmentReplay(transaction, record);
   if (replay.kind === 'none') return null;
   if (replay.kind === 'conflict') {
     throw new WorkshopAuthoringError(

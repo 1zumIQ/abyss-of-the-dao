@@ -684,11 +684,11 @@ const releaseSubmissionPrivateImageOwners = Effect.fn('publication.release-submi
     if (object.unreferencedAt === null) {
       throw new Error('Workshop released private object has no unreferenced time');
     }
-    const pendingDelete = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(
+    const pendingDelete = yield* transitionDisposablePrivateImageToPendingDelete(
       transaction,
       object.privateObjectId,
       object.unreferencedAt,
-    ));
+    );
     if (!pendingDelete) {
       throw new Error('Workshop successful Submission private object could not enter GC');
     }
@@ -880,12 +880,12 @@ const materializeVerifiedRelease = Effect.fn('publication.materialize-verified-r
   }));
   // The release retains its authoring resources, so later versions inherit
   // the same private objects without copying them.
-  yield* awaitPort(insertFrozenEntryContentReferences(
+  yield* insertFrozenEntryContentReferences(
     transaction,
     { kind: 'release', releaseId: release.releaseId },
     lineage.packageRecordId,
     collectDraftEntryContentSources(content),
-  ));
+  );
   if (release.relations.length > 0) {
     yield* awaitPort(transaction.insert(workshopPackageReleaseRelations).values(
       release.relations.map((relation) => ({
@@ -1049,10 +1049,10 @@ const completeVerifiedFinalization = Effect.fn('publication.complete-verified-fi
     privateImageReleasePlan,
     revisedImageReleasePlan,
   );
-  yield* awaitPort(retainReleasedEntryContentObjects(transaction, {
+  yield* retainReleasedEntryContentObjects(transaction, {
     packageRecordId: lineage.packageRecordId,
     retainedAt: publishedAt,
-  }));
+  });
   const [quotaReleased] = yield* awaitPort(transaction.delete(
     workshopUnpublishedQuotaAllocations,
   ).where(and(

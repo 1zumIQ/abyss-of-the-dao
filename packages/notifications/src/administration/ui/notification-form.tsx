@@ -24,6 +24,9 @@ import {
   type NotificationRecipientRole,
   type SendNotificationCommand,
 } from '@daoyuan/notifications/contracts';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { messages } from './messages';
 import { NotificationAdministrationClientError, type NotificationAdministrationClient } from './client';
 import { useNotificationAdministration } from './host';
@@ -96,104 +99,115 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
     setPolls((items) => items.map((poll, position) => position === index ? { ...poll, ...update } : poll));
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setFailure(null);
-    setFailureDetails(null);
-    try {
-      const closesAt = polls.length
-        ? current && deadline === localDateTime(current.closesAt)
-          ? current.closesAt
-          : new Date(deadline).getTime()
-        : null;
-      const content = {
-        title,
-        body,
-        polls: polls.map((poll) => ({
-          ...poll,
-          options: poll.options.map((option) => ({ ...option, images: parseOptionImages(imageText[option.id] ?? '', option.images) })),
-        })),
-        closesAt,
-      };
-      let saved: AdminNotification;
-      if (current) {
-        pendingEdit.current ??= editNotificationCommandCodec.encode({ ...content, expectedContentRevision: current.contentRevision });
-        saved = await editNotification(current.id, pendingEdit.current);
-        pendingEdit.current = null;
-      } else {
-        if (!pendingCreate.current) {
-          if (audience === 'people' && recipients.length === 0) { setFailure('noRecipients'); return; }
-          // One batch ID per send intent: every copy shares it, and a retry reuses it.
-          const command: SendNotificationCommand = {
-            ...content,
-            batchId: crypto.randomUUID(),
-            audience: audience === 'global' ? { type: 'global' }
-              : audience === 'people' ? { type: 'people', recipientDiscordIds: recipients.map((item) => item.discordId) }
-                : { type: 'role', role },
-          };
-          pendingCreate.current = sendNotificationCommandCodec.encode(command);
-        }
-        saved = (await sendNotification(pendingCreate.current)).first;
-        pendingCreate.current = null;
-        setRecipients([]);
-      }
-      setRetrying(false);
-      onSaved(saved);
-    } catch (error) {
-      if (error instanceof NotificationAdministrationClientError) {
-        if (onAccessFailure && (error.code === 'UNAUTHENTICATED' || error.code === 'FORBIDDEN')) {
-          onAccessFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired' : 'denied');
-          return;
-        }
-        const rejected = error.code === 'INVALID_REQUEST' || error.code === 'DEADLINE_CHANGE_NOT_ALLOWED' || error.code === 'INVALID_POLL_STRUCTURE'
-          || error.code === 'SENDER_PAUSED';
-        // These creation rejections occur before durable publication. A corrected
-        // form is a new intent; uncertain outcomes keep theirs.
-        if (!current && rejected) pendingCreate.current = null;
-        if (current && (rejected || error.code === 'CONTENT_REVISION_CONFLICT' || error.code === 'FORBIDDEN' || error.code === 'UNAUTHENTICATED')) pendingEdit.current = null;
-        setFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired'
-          : error.code === 'FORBIDDEN' ? 'denied'
-            : error.code === 'CONTENT_REVISION_CONFLICT' ? 'conflict'
-              : error.code === 'SENDER_PAUSED' ? 'senderPaused'
-              : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
-                : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
-        setFailureDetails(notificationFailureDetails(error, current ? 'edit_notification' : 'publish_notification'));
-        setRetrying(pendingCreate.current !== null || pendingEdit.current !== null);
-      } else setFailure('invalid');
-    } finally { setBusy(false); }
-  }
-
-  async function reloadCurrent() {
-    const id = current?.id;
-    if (!id) return;
-    setBusy(true);
-    try {
-      const latest = await loadNotification(id);
-      pendingCreate.current = null;
-      pendingEdit.current = null;
-      setRecipients([]);
-      setRetrying(false);
-      setCurrent(latest);
-      setTitle(latest.title);
-      setBody(latest.body);
-      setPolls(latest.polls);
-      setImageText(optionImageText(latest.polls));
-      setDeadline(localDateTime(latest.closesAt));
-      setAudience(latest.audience === 'personal' ? 'people' : 'global');
-      setNow(Date.now());
+  function submit(event: FormEvent) {
+    return runPromise(Effect.gen(function* () {
+      event.preventDefault();
+      if (busy) return;
+      setBusy(true);
       setFailure(null);
       setFailureDetails(null);
-    } catch (error) {
-      if (onAccessFailure && error instanceof NotificationAdministrationClientError && (error.code === 'UNAUTHENTICATED' || error.code === 'FORBIDDEN')) {
-        onAccessFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired' : 'denied');
-      } else {
-        setFailure('unavailable');
-        setFailureDetails(notificationFailureDetails(error, 'read_notification'));
-      }
-    }
-    finally { setBusy(false); }
+      return yield* Effect.gen(function* () {
+        const closesAt = polls.length
+          ? current && deadline === localDateTime(current.closesAt)
+            ? current.closesAt
+            : new Date(deadline).getTime()
+          : null;
+        const content = {
+          title,
+          body,
+          polls: polls.map((poll) => ({
+            ...poll,
+            options: poll.options.map((option) => ({ ...option, images: parseOptionImages(imageText[option.id] ?? '', option.images) })),
+          })),
+          closesAt,
+        };
+        let saved: AdminNotification;
+        if (current) {
+          pendingEdit.current ??= editNotificationCommandCodec.encode({ ...content, expectedContentRevision: current.contentRevision });
+          saved = yield* awaitPort(editNotification(current.id, pendingEdit.current));
+          pendingEdit.current = null;
+        } else {
+          if (!pendingCreate.current) {
+            if (audience === 'people' && recipients.length === 0) { setFailure('noRecipients'); return; }
+            // One batch ID per send intent: every copy shares it, and a retry reuses it.
+            const command: SendNotificationCommand = {
+              ...content,
+              batchId: crypto.randomUUID(),
+              audience: audience === 'global' ? { type: 'global' }
+                : audience === 'people' ? { type: 'people', recipientDiscordIds: recipients.map((item) => item.discordId) }
+                  : { type: 'role', role },
+            };
+            pendingCreate.current = sendNotificationCommandCodec.encode(command);
+          }
+          saved = (yield* awaitPort(sendNotification(pendingCreate.current))).first;
+          pendingCreate.current = null;
+          setRecipients([]);
+        }
+        setRetrying(false);
+        onSaved(saved);
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          if (error instanceof NotificationAdministrationClientError) {
+            if (onAccessFailure && (error.code === 'UNAUTHENTICATED' || error.code === 'FORBIDDEN')) {
+              onAccessFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired' : 'denied');
+              return;
+            }
+            const rejected = error.code === 'INVALID_REQUEST' || error.code === 'DEADLINE_CHANGE_NOT_ALLOWED' || error.code === 'INVALID_POLL_STRUCTURE'
+              || error.code === 'SENDER_PAUSED';
+            // These creation rejections occur before durable publication. A corrected
+            // form is a new intent; uncertain outcomes keep theirs.
+            if (!current && rejected) pendingCreate.current = null;
+            if (current && (rejected || error.code === 'CONTENT_REVISION_CONFLICT' || error.code === 'FORBIDDEN' || error.code === 'UNAUTHENTICATED')) pendingEdit.current = null;
+            setFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired'
+              : error.code === 'FORBIDDEN' ? 'denied'
+                : error.code === 'CONTENT_REVISION_CONFLICT' ? 'conflict'
+                  : error.code === 'SENDER_PAUSED' ? 'senderPaused'
+                  : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
+                    : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
+            setFailureDetails(notificationFailureDetails(error, current ? 'edit_notification' : 'publish_notification'));
+            setRetrying(pendingCreate.current !== null || pendingEdit.current !== null);
+          } else setFailure('invalid');
+        })),
+        Effect.ensuring(Effect.sync(() => { setBusy(false); })),
+      );
+    }));
+  }
+
+  function reloadCurrent() {
+    return runPromise(Effect.gen(function* () {
+      const id = current?.id;
+      if (!id) return;
+      setBusy(true);
+      yield* Effect.gen(function* () {
+        const latest = yield* awaitPort(loadNotification(id));
+        pendingCreate.current = null;
+        pendingEdit.current = null;
+        setRecipients([]);
+        setRetrying(false);
+        setCurrent(latest);
+        setTitle(latest.title);
+        setBody(latest.body);
+        setPolls(latest.polls);
+        setImageText(optionImageText(latest.polls));
+        setDeadline(localDateTime(latest.closesAt));
+        setAudience(latest.audience === 'personal' ? 'people' : 'global');
+        setNow(Date.now());
+        setFailure(null);
+        setFailureDetails(null);
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          if (onAccessFailure && error instanceof NotificationAdministrationClientError && (error.code === 'UNAUTHENTICATED' || error.code === 'FORBIDDEN')) {
+            onAccessFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired' : 'denied');
+          } else {
+            setFailure('unavailable');
+            setFailureDetails(notificationFailureDetails(error, 'read_notification'));
+          }
+        })),
+        Effect.ensuring(Effect.sync(() => { setBusy(false); })),
+      );
+    }));
   }
 
   const submitLabel = busy ? copy('saving') : retrying ? copy('retry') : current ? copy('save')

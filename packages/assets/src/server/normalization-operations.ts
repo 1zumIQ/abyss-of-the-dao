@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
@@ -23,11 +25,12 @@ import {
 } from '@daoyuan/blob/workshop';
 import { v7 as uuidV7 } from 'uuid';
 
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import {
-  runWorkshopAssetCallWithin,
-  runWorkshopAssetWorkWithDeadlineSignal,
+  workshopAssetCallWithin,
+  workshopAssetWorkWithDeadlineSignal,
   WorkshopAssetDeadlineExceeded,
 } from './deadline';
 import { WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS } from './image-normalization-policy';
@@ -38,8 +41,8 @@ import type {
 } from './image-normalizer-contract';
 import {
   deferCommittedCleanupOutbox,
+  imagePersistenceStep,
   runCommittedImageMutation,
-  unwrapImagePersistenceResult as unwrap,
   type WorkshopCleanupOutboxDeferrer,
   type WorkshopImageClock,
   type WorkshopImageIdGenerator,
@@ -48,7 +51,6 @@ import {
 import type {
   NormalizeImageAdmission,
   NormalizeImageClaim,
-  PersistedPrivateImageObject,
   WorkshopImageNormalizationPersistence,
 } from './persistence';
 
@@ -98,11 +100,14 @@ type WorkshopImageNormalizationBlobPort = Readonly<{
   privateStore: WorkshopBlobStorePort<'private'>;
 }>;
 
-/** Names one lifecycle stage for tracing and failure phases; must return the operation's result. */
+/**
+ * Names one lifecycle stage for tracing and failure phases; must keep the
+ * operation's outcome. A throw inside the stage reaches it as a failure.
+ */
 type WorkshopImageNormalizationStageRunner = <Result>(
   stage: WorkshopImageNormalizationStage,
-  operation: () => Promise<Result>,
-) => Promise<Result>;
+  operation: Effect.Effect<Result, unknown>,
+) => Effect.Effect<Result, unknown>;
 
 type WorkshopImageNormalizationStage =
   | 'image_admission'
@@ -125,7 +130,7 @@ export type WorkshopImageSupersededFailureReporter = (
   request: Request,
 ) => void;
 
-const runUntracedStage: WorkshopImageNormalizationStageRunner = (_stage, operation) => operation();
+const runUntracedStage: WorkshopImageNormalizationStageRunner = (_stage, operation) => operation;
 
 type CreateWorkshopImageNormalizationOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopImageNormalizationPersistence<Transaction>;
@@ -139,7 +144,7 @@ type CreateWorkshopImageNormalizationOperationsOptions<Transaction> = Readonly<{
   normalizationComputeTimeoutMs?: number;
   runStage?: WorkshopImageNormalizationStageRunner;
   reportSupersededFailure?: WorkshopImageSupersededFailureReporter;
-  /** Runs the upload deadlines; tests pass a runner with a virtual clock. */
+  /** Runs each normalization and its deadlines; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
 }>;
 
@@ -227,40 +232,42 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     runner = liveRunner,
   } = options;
 
+  /** Runs one stage; a throw inside it is the stage's failure, as a rejection was. */
+  function stage<Result>(
+    name: WorkshopImageNormalizationStage,
+    operation: Effect.Effect<Result, unknown>,
+  ): Effect.Effect<Result, unknown> {
+    return runStage(name, operation.pipe(Effect.catchDefect(Effect.fail)));
+  }
+
   /** Keeps the original failure when terminalizing the intent fails as well. */
-  async function settleAfterFailure(
+  function settleAfterFailure(
     request: Request,
     primary: unknown,
-    stage: 'image_intent_rejection' | 'image_failure_settlement',
-    settle: () => Promise<void>,
-  ): Promise<void> {
-    try {
-      await runStage(stage, settle);
-    } catch (settlementError) {
+    settlementStage: 'image_intent_rejection' | 'image_failure_settlement',
+    settle: Effect.Effect<void, unknown>,
+  ): Effect.Effect<void, unknown> {
+    return stage(settlementStage, settle).pipe(Effect.catch((settlementError) => {
       // The rejection stage traced the mismatched intent. Keep the original
       // HTTP error that led us to attempt cleanup.
-      if (stage === 'image_intent_rejection' && isAuthenticWorkshopImageError(settlementError)
-        && settlementError.code === 'DRAFT_NOT_EDITABLE') return;
+      if (settlementStage === 'image_intent_rejection' && isAuthenticWorkshopImageError(settlementError)
+        && settlementError.code === 'DRAFT_NOT_EDITABLE') return Effect.void;
       try {
-        reportSupersededFailure(primary, stage, request);
+        reportSupersededFailure(primary, settlementStage, request);
       // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The reporter must not throw; if it does, the settlement failure stays the thrown outcome.
       } catch {}
-      throw settlementError;
-    }
+      return Effect.fail(settlementError);
+    }));
   }
   const normalizationComputeTimeoutMs = requireNormalizationComputeTimeout(
     rawNormalizationComputeTimeoutMs,
   );
 
-  async function putNormalizedImage(
+  const putNormalizedImage = Effect.fn('assets.put-normalized-image')(function* (
     claim: NormalizeImageClaim,
     normalized: NormalizedWorkshopImage,
     operationSignal: AbortSignal,
-  ): Promise<Readonly<{
-    object: PersistedPrivateImageObject;
-    blobUrl: string;
-    etag: string;
-  }>> {
+  ) {
     operationSignal.throwIfAborted();
     const pathname = buildPrivateImageBlobPathname({
       packageRecordId: claim.packageRecordId,
@@ -269,8 +276,8 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       sha256: normalized.metadata.sha256,
     });
     // Unwrapping inside the stage attributes a returned rejection to it as well.
-    const planned = await runStage('image_canonical_plan', async () => unwrap(
-      await runTransaction((transaction) => persistence.planNormalizedImage(transaction, {
+    const planned = yield* stage('image_canonical_plan', imagePersistenceStep(
+      () => runTransaction((transaction) => persistence.planNormalizedImage(transaction, {
         claim,
         pathname,
         metadata: normalized.metadata,
@@ -278,14 +285,14 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       })),
     ));
     if (!sameNormalizedPrivateImageMetadata(planned.metadata, normalized.metadata)) {
-      throw new WorkshopImageError(
+      return yield* Effect.fail(new WorkshopImageError(
         'NORMALIZATION_FAILED',
         'The persisted image plan differs from the normalized bytes',
         { phase: 'canonical_plan' },
-      );
+      ));
     }
     operationSignal.throwIfAborted();
-    const written = await runStage('image_canonical_write', () => blobPlatform.privateStore.put({
+    const written = yield* stage('image_canonical_write', portStep(() => blobPlatform.privateStore.put({
       pathname,
       body: normalized.bytes,
       contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
@@ -293,28 +300,28 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       maximumSizeInBytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
       expectedSha256: normalized.metadata.sha256,
       signal: operationSignal,
-    }));
+    })));
     operationSignal.throwIfAborted();
     // The integrity-checked put already proved the pathname, bytes and ETag.
     if (written.contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
-      throw new WorkshopImageError(
+      return yield* Effect.fail(new WorkshopImageError(
         'NORMALIZATION_FAILED',
         'The canonical private image write metadata is invalid',
         { phase: 'canonical_write_verification' },
-      );
+      ));
     }
     return Object.freeze({
       object: planned,
       blobUrl: written.url,
       etag: written.etag,
     });
-  }
+  });
 
-  async function persistFailure(
+  const persistFailure = Effect.fn('assets.persist-normalization-failure')(function* (
     claim: NormalizeImageClaim,
     error: WorkshopImageError,
-  ): Promise<void> {
-    const failed = unwrap(await runTransaction((transaction) => persistence.failNormalization(
+  ) {
+    const failed = yield* imagePersistenceStep(() => runTransaction((transaction) => persistence.failNormalization(
       transaction,
       {
         claim,
@@ -324,169 +331,175 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       },
     )));
     deferCommittedCleanupOutbox(failed.gcOutboxId, deferCleanupOutbox);
-  }
+  });
 
   /** Terminalizes an authorized intent that never reached a normalization claim. */
-  async function rejectIntent(
+  function rejectIntent(
     request: Request,
     command: NormalizeImageUploadCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
-  ): Promise<void> {
-    try {
-      const rejected = await runCommittedImageMutation(
-        requestIdentity,
-        request,
-        environment,
-        async (actor, transaction) => {
-          return unwrap(await persistence.rejectNormalization(transaction, {
-            actor,
-            environment: blobPlatform.environment,
-            uploadIntentId: command.data.uploadIntentId,
-            rejectedAt: now(),
-            gcOutboxId: generateId(),
-          }));
-        },
-      );
-      deferCommittedCleanupOutbox(rejected.gcOutboxId, deferCleanupOutbox);
-    } catch (error) {
-      if (!isConcurrentIntentSettlement(error)) throw error;
-    }
+  ): Effect.Effect<void, unknown> {
+    return runCommittedImageMutation(
+      requestIdentity,
+      request,
+      environment,
+      (actor, transaction) => imagePersistenceStep(() => persistence.rejectNormalization(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        uploadIntentId: command.data.uploadIntentId,
+        rejectedAt: now(),
+        gcOutboxId: generateId(),
+      })),
+    ).pipe(
+      Effect.map((rejected) => deferCommittedCleanupOutbox(rejected.gcOutboxId, deferCleanupOutbox)),
+      // Another request already settled the intent; its own outcome stands.
+      Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
+    );
   }
 
-  async function readBeforeDeadline(
+  function readBeforeDeadline(
     source: WorkshopImageSourceUpload,
     uploadDeadlineAt: Date,
     callerSignal: AbortSignal,
-  ): Promise<Uint8Array> {
+  ): Effect.Effect<Uint8Array, unknown> {
     const remainingMs = remainingUploadWindowMs(uploadDeadlineAt, now());
-    if (remainingMs <= 0) throw uploadIntentExpired('The image upload deadline has expired');
-    return runWorkshopAssetCallWithin((signal) => source.readBytes(signal), {
+    if (remainingMs <= 0) return Effect.fail(uploadIntentExpired('The image upload deadline has expired'));
+    return workshopAssetCallWithin((signal) => source.readBytes(signal), {
       operation: 'image_source_read',
       durationMs: remainingMs,
       expired: () => uploadIntentExpired('The image upload exceeded its deadline'),
-    }, { signal: callerSignal, runner });
+    }, { signal: callerSignal });
   }
 
   /** Accepts only the body the intent declared, read before the intent deadline. */
-  async function acceptSource(
+  const acceptSource = Effect.fn('assets.accept-image-source')(function* (
     admission: NormalizeImageAdmission,
     openSource: WorkshopImageSourceOpener,
     callerSignal: AbortSignal,
-  ): Promise<AcceptedImageSource> {
+  ) {
     const source = openSource();
     if (
       source.byteLength !== admission.declaredByteLength
       || source.mediaType !== admission.declaredMediaType
     ) {
-      throw new WorkshopImageError(
+      return yield* Effect.fail(new WorkshopImageError(
         source.byteLength !== admission.declaredByteLength
           ? 'UPLOAD_DECLARED_SIZE_MISMATCH'
           : 'SOURCE_MEDIA_TYPE_MISMATCH',
         'The source body does not match its upload intent declaration',
-      );
+      ));
     }
     // The reader returns exactly the declared length, which admission bounded.
-    const bytes = await readBeforeDeadline(source, admission.uploadDeadlineAt, callerSignal);
-    return Object.freeze({ bytes, mediaType: source.mediaType });
-  }
+    const bytes = yield* readBeforeDeadline(source, admission.uploadDeadlineAt, callerSignal);
+    return Object.freeze({ bytes, mediaType: source.mediaType }) satisfies AcceptedImageSource;
+  });
+
+  /** Normalizes and stores the claimed source, then finalizes its intent. */
+  const completeClaim = Effect.fn('assets.complete-image-claim')(function* (
+    request: Request,
+    claim: NormalizeImageClaim,
+    source: AcceptedImageSource,
+  ) {
+    const remainingMs = remainingUploadWindowMs(claim.uploadDeadlineAt, now());
+    if (remainingMs <= 0) return yield* Effect.fail(uploadIntentExpired('The image upload deadline has expired'));
+    request.signal.throwIfAborted();
+    // Normalizing and storing finish within the intent's upload deadline. The
+    // deadline aborts their signal but the work is awaited: the plan
+    // transaction takes no signal, and the failure settlement below must
+    // run only after the plan and the put have stopped.
+    const prepared = yield* workshopAssetWorkWithDeadlineSignal((operationSignal) => Effect.gen(function* () {
+      const normalized = yield* stage('image_normalize', portStep(() => normalizeImage({
+        bytes: source.bytes,
+        declaredMediaType: claim.declaredMediaType,
+      }, {
+        signal: operationSignal,
+        timeoutMs: normalizationComputeTimeoutMs,
+      })));
+      operationSignal.throwIfAborted();
+      return yield* putNormalizedImage(claim, normalized, operationSignal);
+    }), {
+      operation: 'image_upload_deadline',
+      durationMs: remainingMs,
+      expired: () => new WorkshopAssetDeadlineExceeded({ operation: 'image_upload_deadline', durationMs: remainingMs }),
+    }, { signal: request.signal });
+    request.signal.throwIfAborted();
+    const completedAt = now();
+    const finalized = yield* stage('image_finalize', imagePersistenceStep(
+      () => runTransaction((transaction) => persistence.finalizeNormalization(transaction, {
+        claim,
+        pathname: prepared.object.pathname,
+        metadata: prepared.object.metadata,
+        blobUrl: prepared.blobUrl,
+        etag: prepared.etag,
+        completedAt,
+      })),
+    ));
+    return normalizedResponse(claim.uploadIntentId, finalized.metadata);
+  });
+
+  const normalizeUpload = Effect.fn('assets.normalize-image-upload')(function* (
+    request: Request,
+    command: NormalizeImageUploadCommandV1,
+    openSource: WorkshopImageSourceOpener,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) {
+    const admission = yield* stage('image_admission', runCommittedImageMutation(
+      requestIdentity,
+      request,
+      environment,
+      (actor, transaction) => imagePersistenceStep(() => persistence.authorizeNormalization(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        uploadIntentId: command.data.uploadIntentId,
+        authorizedAt: now(),
+      })),
+    ));
+
+    const source = yield* stage('image_source_read', acceptSource(admission, openSource, request.signal)).pipe(
+      Effect.catch((error) => settleAfterFailure(request, error, 'image_intent_rejection', (
+        rejectIntent(request, command, environment)
+      )).pipe(Effect.andThen(Effect.fail(error)))),
+    );
+
+    const claimedAt = now();
+    const claim = yield* stage('image_claim', runCommittedImageMutation(
+      requestIdentity,
+      request,
+      environment,
+      (actor, transaction) => imagePersistenceStep(() => persistence.claimNormalization(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        uploadIntentId: command.data.uploadIntentId,
+        claimedAt,
+        receivedByteLength: source.bytes.byteLength,
+        receivedMediaType: source.mediaType,
+      })),
+    )).pipe(Effect.catch((error) => {
+      const failure = committedFailure(error);
+      return settleAfterFailure(request, failure, 'image_intent_rejection', (
+        rejectIntent(request, command, environment)
+      )).pipe(Effect.andThen(Effect.fail(failure)));
+    }));
+
+    return yield* completeClaim(request, claim, source).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => {
+        const failure = committedFailure(error);
+        const settle = persistFailure(claim, failure).pipe(
+          // Another request already settled the intent; its own outcome stands.
+          Effect.catchIf(isConcurrentIntentSettlement, () => Effect.void),
+        );
+        return settleAfterFailure(request, failure, 'image_failure_settlement', settle).pipe(
+          Effect.andThen(Effect.fail(failure)),
+        );
+      }),
+    );
+  });
 
   return Object.freeze({
-    async normalizeUpload(request, command, openSource, environment) {
-      const admission = await runStage('image_admission', () => runCommittedImageMutation(
-        requestIdentity,
-        request,
-        environment,
-        async (actor, transaction) => unwrap(await persistence.authorizeNormalization(transaction, {
-          actor,
-          environment: blobPlatform.environment,
-          uploadIntentId: command.data.uploadIntentId,
-          authorizedAt: now(),
-        })),
-      ));
-
-      let source: AcceptedImageSource;
-      try {
-        source = await runStage('image_source_read', () => (
-          acceptSource(admission, openSource, request.signal)
-        ));
-      } catch (error) {
-        await settleAfterFailure(request, error, 'image_intent_rejection', () => (
-          rejectIntent(request, command, environment)
-        ));
-        throw error;
-      }
-
-      const claimedAt = now();
-      let claim: NormalizeImageClaim;
-      try {
-        claim = await runStage('image_claim', () => runCommittedImageMutation(
-          requestIdentity,
-          request,
-          environment,
-          async (actor, transaction) => unwrap(await persistence.claimNormalization(transaction, {
-            actor,
-            environment: blobPlatform.environment,
-            uploadIntentId: command.data.uploadIntentId,
-            claimedAt,
-            receivedByteLength: source.bytes.byteLength,
-            receivedMediaType: source.mediaType,
-          })),
-        ));
-      } catch (error) {
-        const failure = committedFailure(error);
-        await settleAfterFailure(request, failure, 'image_intent_rejection', () => (
-          rejectIntent(request, command, environment)
-        ));
-        throw failure;
-      }
-
-      try {
-        const remainingMs = remainingUploadWindowMs(claim.uploadDeadlineAt, now());
-        if (remainingMs <= 0) throw uploadIntentExpired('The image upload deadline has expired');
-        request.signal.throwIfAborted();
-        // Normalizing and storing finish within the intent's upload deadline. The
-        // deadline aborts their signal but the work is awaited: the plan
-        // transaction takes no signal, and the failure settlement below must
-        // run only after the plan and the put have stopped.
-        const prepared = await runWorkshopAssetWorkWithDeadlineSignal(async (operationSignal) => {
-          const normalized = await runStage('image_normalize', () => normalizeImage({
-            bytes: source.bytes,
-            declaredMediaType: claim.declaredMediaType,
-          }, {
-            signal: operationSignal,
-            timeoutMs: normalizationComputeTimeoutMs,
-          }));
-          operationSignal.throwIfAborted();
-          return putNormalizedImage(claim, normalized, operationSignal);
-        }, {
-          operation: 'image_upload_deadline',
-          durationMs: remainingMs,
-          expired: () => new WorkshopAssetDeadlineExceeded({ operation: 'image_upload_deadline', durationMs: remainingMs }),
-        }, { signal: request.signal, runner });
-        request.signal.throwIfAborted();
-        const completedAt = now();
-        const finalized = await runStage('image_finalize', async () => unwrap(
-          await runTransaction((transaction) => persistence.finalizeNormalization(transaction, {
-            claim,
-            pathname: prepared.object.pathname,
-            metadata: prepared.object.metadata,
-            blobUrl: prepared.blobUrl,
-            etag: prepared.etag,
-            completedAt,
-          })),
-        ));
-        return normalizedResponse(claim.uploadIntentId, finalized.metadata);
-      } catch (error) {
-        const failure = committedFailure(error);
-        await settleAfterFailure(request, failure, 'image_failure_settlement', async () => {
-          try {
-            await persistFailure(claim, failure);
-          } catch (settlementError) {
-            if (!isConcurrentIntentSettlement(settlementError)) throw settlementError;
-          }
-        });
-        throw failure;
-      }
-    },
+    normalizeUpload: (request, command, openSource, environment) => runPromise(
+      normalizeUpload(request, command, openSource, environment),
+      { runner },
+    ),
   });
 }

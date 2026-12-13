@@ -1,7 +1,6 @@
 'use client';
 
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import type {
   ApplauseCounts,
   ApplausePeriodKey,
@@ -140,14 +139,6 @@ export type ApplauseClientEnvironment = {
   wallNow?: () => number;
   /** @deprecated Pass a `runner` instead. Still used as the monotonic clock when given. */
   monoNow?: () => number;
-  /**
-   * @deprecated Pass a `runner` instead. Given together with `clearTimeout`
-   * and no `runner`, these timers still run the store's timers and request
-   * deadlines, measured on `monoNow`.
-   */
-  setTimeout?: TimerPort['setTimeout'];
-  /** @deprecated See `setTimeout`. */
-  clearTimeout?: TimerPort['clearTimeout'];
   sessionStorage?: ApplauseSessionStorage;
   createBroadcastChannel?: (name: string) => ApplauseBroadcastChannel;
 };

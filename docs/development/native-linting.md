@@ -232,6 +232,17 @@ App calls keep their Promise signatures, built from Effect operations, until
 the Wiki and Workshop Apps move; the generated CardManifest loaders reach the
 default export through `defaultExportOf`, and a Workflow step runs its Effect
 body under the step's signal.
+`packages/assets` follows in one step: its operation factories, Drizzle
+persistence ports, release-image OG preparation and image normalizer keep the
+Promise shapes the Workshop App and Wiki authoring call, while the Editor,
+Publication and Validation call its Draft and release reference writes as
+Effects.
+`packages/notifications` follows in one step: its Worker entry, administration
+handlers and browser clients keep their Promise signatures for the Notification
+Worker, the Workshop App and the Wiki, and run Effects inside.
+`packages/applause` follows in one step: its Redis repository, ranking
+snapshots and cache, HTTP handlers and client store keep their Promise ports for
+the Wiki, while the CDN widget stays Effect-free.
 
 ### Baselines
 
