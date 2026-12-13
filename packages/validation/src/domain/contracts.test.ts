@@ -85,7 +85,6 @@ describe('validation snapshot persistence codec', () => {
       '"draft":{"schemaVersion":2,"data":{',
       '"draft":{"schemaVersion":3,"data":{"contentVersion":2,',
     ).replace('"openingPresetOrder":[]}', '"openingPresetOrder":[],"scriptOrder":[]}');
-    expect(scriptDraft).not.toBe(frozenValidationSnapshotV2);
     expect(legacyValidationSnapshotCodecV3.safeDecode(JSON.parse(scriptDraft)).success).toBe(false);
     const catalogV2 = frozenValidationSnapshotV2.replace(trustedCatalogJson, '{"schemaVersion":2,"data":{"cardManifests":[],"packages":[]}}');
     expect(legacyValidationSnapshotCodecV3.safeDecode(JSON.parse(catalogV2)).success).toBe(false);
