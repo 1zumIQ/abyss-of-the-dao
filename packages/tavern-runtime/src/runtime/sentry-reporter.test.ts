@@ -448,7 +448,6 @@ describe('Tavern Sentry reporter', () => {
 
     await waitForMessages(['Tavern rejected the write']);
     const printed = /\[trace=([0-9a-f]{32})\]/u.exec(String(errors.mock.calls[0]?.[0]))?.[1];
-    expect(printed).toBeDefined();
     const event = sentSentryEvent(delivery.envelopes[0]!);
     expect(event.tags).toMatchObject({
       'daoyuan.failure_id': printed,

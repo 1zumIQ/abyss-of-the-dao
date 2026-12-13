@@ -38,6 +38,7 @@ vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
 }));
 
 import { GET } from './route';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const ORIGIN = 'https://daoyuan.mayuworld.com';
 const ATTEMPT_ID = 'a'.repeat(32);
@@ -57,14 +58,14 @@ const DPOP_ATTEMPTS = [
 
 async function externalCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
-  const oauth = await createOAuthState({
+  const oauth = await runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface: 'embed',
     mode: 'external',
     returnTo: '/embed/v52/characters/example',
     attemptId: ATTEMPT_ID,
-  }, config);
+  }, config));
   const url = new URL('/api/auth/discord/callback', ORIGIN);
   for (const [key, value] of Object.entries({ state: oauth.value.state, ...query })) {
     url.searchParams.set(key, value);
@@ -78,14 +79,14 @@ async function externalCallbackRequest(query: Record<string, string>): Promise<N
 
 async function homepagePopupCallbackRequest(query: Record<string, string>, surface: 'settings' | 'embed' = 'settings'): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
-  const oauth = await createOAuthState({
+  const oauth = await runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface,
     mode: 'popup',
     returnTo: '/',
     requestId: 'p'.repeat(32),
-  }, config);
+  }, config));
   const url = new URL('/api/auth/discord/callback', ORIGIN);
   for (const [key, value] of Object.entries({ state: oauth.value.state, ...query })) {
     url.searchParams.set(key, value);
@@ -102,14 +103,14 @@ async function dpopCallbackRequest(
   attempt = DPOP_ATTEMPT,
 ): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
-  const oauth = await createOAuthState({
+  const oauth = await runPromise(createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface: 'embed',
     mode: 'dpop',
     returnTo: '/embed/applause',
     attempt,
-  }, config);
+  }, config));
   const url = new URL('/api/auth/discord/callback', ORIGIN);
   for (const [key, value] of Object.entries({ state: oauth.value.state, ...query })) {
     url.searchParams.set(key, value);

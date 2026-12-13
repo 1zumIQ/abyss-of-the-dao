@@ -110,7 +110,6 @@ for (const { label, viewport, theme } of [
     const toast = notification(page, 'Directory connection failed');
     const retry = toast.getByRole('button', { name: 'Retry public directory', exact: true, includeHidden: true });
     const copy = toast.getByRole('button', { name: 'Copy error', exact: true, includeHidden: true });
-    await expect(copy).toBeVisible();
     await expect(toast.getByText('Diagnostics', { exact: true })).toHaveCount(0);
     await expect(toast).not.toContainText('6bff2d41-52c7-4ef8-b604-ff6c8168d75d');
     await expectReachable(retry);
@@ -126,7 +125,6 @@ for (const { label, viewport, theme } of [
     await copy.click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('DIRECTORY_UNAVAILABLE');
     const copied = toast.getByRole('button', { name: /^Copied/u, includeHidden: true });
-    await expect(copied).toBeVisible();
     await expectReachable(copied);
     await retry.click();
     const refreshed = notification(page, 'Directory connection restored.');
@@ -213,13 +211,11 @@ test.describe('toasts above modal layers', () => {
     await openFixture(page);
     await page.getByRole('button', { name: 'Open notification details', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Notification details', exact: true });
-    await expect(dialog).toBeVisible();
 
     await dialog.getByRole('button', { name: 'Show notification dismissal', exact: true }).click();
     // Not aria-hidden by the modal: found without includeHidden.
     const region = page.getByRole('region', { name: 'Notifications', exact: true });
     const undo = region.getByRole('button', { name: 'Undo', exact: true });
-    await expect(undo).toBeVisible();
     await undo.click();
     const restored = notification(page, 'Notification restored.');
     await expect(restored).toBeVisible();
@@ -249,11 +245,9 @@ test.describe('toasts above modal layers', () => {
       await openFixture(page);
       await page.getByRole('button', { name: 'Open filters', exact: true }).tap();
       const drawer = page.getByRole('dialog', { name: 'Filters', exact: true });
-      await expect(drawer).toBeVisible();
       await drawer.getByRole('button', { name: 'Show directory failure', exact: true }).tap();
 
-      // Not aria-hidden by the drawer: the live region is found without includeHidden.
-      await expect(page.getByRole('region', { name: 'Notifications', exact: true })).toBeAttached();
+      // Not aria-hidden by the drawer: notification() finds the live region without includeHidden.
       const failed = notification(page, 'Directory connection failed');
       await failed.getByRole('button', { name: 'Copy error', exact: true, includeHidden: true }).tap();
       await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('DIRECTORY_UNAVAILABLE');

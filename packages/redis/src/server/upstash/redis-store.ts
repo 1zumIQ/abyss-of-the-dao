@@ -1,8 +1,11 @@
 import 'server-only';
 
 import { Redis, type RedisConfigNodejs } from '@upstash/redis';
-import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import type { RedisRestConfig } from '@daoyuan/redis/config';
 import type { RedisExpiry } from '../contracts/redis-string-store';
 import { createRedisOperationDeadline } from '../operation-deadline';
@@ -58,15 +61,25 @@ function toUpstashSetOptions(expiry: RedisExpiry):
   throw new TypeError('Redis expiry must select exactly one unit');
 }
 
-/** Runs one command under its failure phase; its errors leave without command echoes. */
-function runCommand<T>(
+/**
+ * One command under its failure phase; its errors leave without command
+ * echoes. `check` validates the reply inside the phase.
+ */
+function commandStep<T, A = T>(
   operation: string,
   runOperation: RunRedisOperation,
   command: () => Promise<T>,
-): Promise<T> {
-  return runFailurePhase(operation, () => runOperation(command).catch((error: unknown) => {
-    throw redactCommandEcho(error, operation);
-  }));
+  check: (reply: T) => Effect.Effect<A, unknown> = (reply) => Effect.succeed(reply as unknown as A),
+): Effect.Effect<A, unknown> {
+  return portStep(() => runOperation(command)).pipe(
+    Effect.flatMap(check),
+    Effect.mapError((error) => redactCommandEcho(error, operation)),
+    withFailurePhase(operation),
+  );
+}
+
+function runCommand<T>(operation: string, runOperation: RunRedisOperation, command: () => Promise<T>): Promise<T> {
+  return runPromise(commandStep(operation, runOperation, command));
 }
 
 export function createUpstashRedisStoreFromClient(
@@ -81,15 +94,15 @@ export function createUpstashRedisStoreFromClient(
     get(key: string) {
       return runCommand(`${phase}.get`, runOperation, () => redis.get<unknown>(key));
     },
-    async setIfAbsentWithExpiry(key: string, value: unknown, expiry: RedisExpiry) {
-      const options = toUpstashSetOptions(expiry);
-      return runCommand(`${phase}.set`, runOperation, async () => {
-        const result = await redis.set(key, value, options);
-        if (result !== 'OK' && result !== null) {
-          throw new TypeError('Redis SET NX returned an invalid result');
-        }
-        return result === 'OK';
-      });
+    setIfAbsentWithExpiry(key: string, value: unknown, expiry: RedisExpiry) {
+      return runPromise(Effect.suspend(() => {
+        const options = toUpstashSetOptions(expiry);
+        return commandStep(`${phase}.set`, runOperation, () => redis.set(key, value, options), (result) => (
+          result === 'OK' || result === null
+            ? Effect.succeed(result === 'OK')
+            : Effect.fail(new TypeError('Redis SET NX returned an invalid result'))
+        ));
+      }));
     },
     getAndDelete(key: string) {
       return runCommand(`${phase}.getdel`, runOperation, () => redis.getdel<unknown>(key));
@@ -141,30 +154,32 @@ export function createUpstashRedisRuntime(
   });
 }
 
-export async function probeUpstashRedisReadinessFromClient(
+function readinessProbe(
   redis: UpstashRedisReadinessClient,
-  {
-    failurePhasePrefix: phase,
-    runOperation = (operation) => operation(),
-  }: UpstashRedisClientOptions,
-): Promise<void> {
-  const operation = `${phase}.ping`;
-  await runFailurePhase(operation, async () => {
-    const response = await runOperation(() => redis.ping()).catch((error: unknown) => {
-      throw redactCommandEcho(error, operation);
-    });
-    if (response !== 'PONG') throw new Error('Redis readiness response is invalid');
-  });
+  { failurePhasePrefix: phase, runOperation = (operation) => operation() }: UpstashRedisClientOptions,
+): Effect.Effect<void, unknown> {
+  return commandStep(`${phase}.ping`, runOperation, () => redis.ping(), (response) => (
+    response === 'PONG' ? Effect.void : Effect.fail(new Error('Redis readiness response is invalid'))
+  ));
 }
 
-export async function probeUpstashRedisReadiness(
+export function probeUpstashRedisReadinessFromClient(
+  redis: UpstashRedisReadinessClient,
+  options: UpstashRedisClientOptions,
+): Promise<void> {
+  return runPromise(readinessProbe(redis, options));
+}
+
+export function probeUpstashRedisReadiness(
   config: UpstashRedisStoreConfig,
 ): Promise<void> {
-  const runtime = createUpstashRedisRuntime(config);
-  await probeUpstashRedisReadinessFromClient(runtime.redis, {
-    failurePhasePrefix: config.failurePhasePrefix,
-    runOperation: runtime.runOperation,
-  });
+  return runPromise(Effect.suspend(() => {
+    const runtime = createUpstashRedisRuntime(config);
+    return readinessProbe(runtime.redis, {
+      failurePhasePrefix: config.failurePhasePrefix,
+      runOperation: runtime.runOperation,
+    });
+  }));
 }
 
 export function createUpstashRedisStore(config: UpstashRedisStoreConfig): RedisStore {

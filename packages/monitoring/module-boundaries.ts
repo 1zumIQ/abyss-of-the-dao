@@ -24,6 +24,8 @@ export default {
     'monitoring.failure-report': ['monitoring.failure-limits'],
     'monitoring.failure-phase': [
       'effect-kit.failure-spans',
+      'effect-kit.ports',
+      'effect-kit.run',
       'monitoring.failure-limits',
       'monitoring.invocation',
       'monitoring.redaction',
@@ -31,9 +33,9 @@ export default {
     ],
     'monitoring.failure-record': ['monitoring.failure-phase', 'monitoring.failure-reference'],
     'monitoring.effect': ['effect-kit.failure', 'effect-kit.failure-spans', 'effect-kit.run', 'monitoring.failure-phase', 'monitoring.tracing'],
-    'monitoring.entry': ['monitoring.invocation'],
-    'monitoring.response-lifecycle': ['monitoring.failure-phase'],
-    'monitoring.tracing': ['monitoring.expected-rejection', 'monitoring.invocation', 'monitoring.redaction'],
+    'monitoring.entry': ['effect-kit.ports', 'effect-kit.run', 'monitoring.invocation'],
+    'monitoring.response-lifecycle': ['effect-kit.ports', 'effect-kit.run', 'monitoring.failure-phase'],
+    'monitoring.tracing': ['effect-kit.ports', 'effect-kit.run', 'monitoring.expected-rejection', 'monitoring.invocation', 'monitoring.redaction'],
     'monitoring.sentry': ['crypto.native', 'monitoring.redaction'],
     'monitoring.sentry-error-data': ['monitoring.failure-limits', 'monitoring.redaction'],
     'monitoring.cloudflare-sentry': [
@@ -43,9 +45,11 @@ export default {
       'monitoring.sentry-collection',
       'monitoring.sentry-error-data',
     ],
-    'monitoring.browser-failure-channel': ['effect-kit.timer-port'],
+    'monitoring.browser-failure-channel': ['effect-kit.ports', 'effect-kit.run'],
+    'monitoring.request-lifetime': ['effect-kit.ports', 'effect-kit.run'],
+    'monitoring.invocation': ['effect-kit.ports', 'effect-kit.run'],
     'monitoring.browser-sentry': [
-      'effect-kit.timer-port',
+      'effect-kit.run',
       'monitoring.failure-limits',
       'monitoring.failure-reference',
       'monitoring.sentry-collection',
@@ -57,8 +61,18 @@ export default {
     'monitoring.browser-sentry-loader': ['monitoring.error-reporting-preference'],
     'monitoring.error-reporting-preference': ['schema.versioned-envelope'],
     'monitoring.production-readiness-secret': ['schema.base64'],
-    'monitoring.server': ['crypto.secret', 'monitoring.production-readiness-secret', 'schema.runtime-environment'],
+    'monitoring.server': ['crypto.secret', 'effect-kit.ports', 'effect-kit.run', 'monitoring.production-readiness-secret', 'schema.runtime-environment'],
   },
+  entryClosures: [
+    // The loader runs in every page's browser entry before hydration, so it
+    // loads no Effect: it only imports the consent store and the app's
+    // bootstrap when reporting may start.
+    {
+      entry: 'monitoring.browser-sentry-loader',
+      allowedRoots: ['packages'],
+      forbiddenPackages: ['effect'],
+    },
+  ],
   srcTopLevelRoots: ['packages/monitoring/src'],
   strictSourceRoots: ['packages/monitoring/src'],
 } satisfies WorkspaceBoundaries;

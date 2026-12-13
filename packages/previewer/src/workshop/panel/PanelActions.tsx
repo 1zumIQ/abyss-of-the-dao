@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
@@ -50,7 +54,7 @@ export function PanelActions({
         data-action="repair"
         disabled={mutationDisabled}
         onClick={() => {
-          void actions.repair().then(onRepairFeedback);
+          void runPromise(Effect.map(awaitPort(actions.repair()), onRepairFeedback));
         }}
         size="sm"
         type="button"
@@ -71,7 +75,7 @@ export function PanelActions({
             data-action="repair"
             disabled={mutationDisabled}
             onClick={() => {
-              void actions.repair().then(onRepairFeedback);
+              void runPromise(Effect.map(awaitPort(actions.repair()), onRepairFeedback));
             }}
             type="button"
             variant="outline"

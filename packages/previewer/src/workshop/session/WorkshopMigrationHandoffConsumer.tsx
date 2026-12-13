@@ -1,5 +1,8 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -121,11 +124,15 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
         persistent: true,
       });
     };
-    void migration.migratePackages(handoff)
-      .then(present, () => present({ status: 'blocked', reason: 'read-failed' }))
-      .finally(() => {
+    void runPromise(portStep(() => migration.migratePackages(handoff)).pipe(
+      Effect.match({
+        onSuccess: present,
+        onFailure: () => present({ status: 'blocked', reason: 'read-failed' }),
+      }),
+      Effect.ensuring(Effect.sync(() => {
         setCompletedRuns((count) => count + 1);
-      });
+      })),
+    ));
   }, [completedRuns, migration, pending, sessionReady, showToast, closeToast, t, locale, preview.presentMessage]);
 
   return null;

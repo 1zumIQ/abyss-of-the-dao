@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   workshopTavernStartupFailureCodec,
@@ -47,11 +51,12 @@ export function reportWorkshopTavernBridgeStartupFailure(
  */
 export function loadWorkshopTavernBridge(): Promise<WorkshopTavernBridgeModule> {
   // eslint-disable-next-line daoyuan-isolate/settled-isolate-state -- the Tavern bridge loads only in the browser document.
-  bridgeModule ??= import('@daoyuan/previewer/workshop/client/tavern-bridge')
-    .catch((error: unknown) => {
+  bridgeModule ??= runPromise(Effect.tapError(
+    awaitPort(import('@daoyuan/previewer/workshop/client/tavern-bridge')),
+    () => Effect.sync(() => {
       reportWorkshopTavernBridgeStartupFailure('bridge-unavailable');
-      throw error;
-    });
+    }),
+  ));
   return bridgeModule;
 }
 
@@ -63,15 +68,14 @@ export function loadWorkshopTavernBridge(): Promise<WorkshopTavernBridgeModule> 
 export function startWorkshopTavernBridgeForDocument(
   reportingAvailable: boolean,
 ): void {
-  void loadWorkshopTavernBridge().then(
-    (bridge) => {
+  // Loading already told the host why the bridge is unavailable.
+  fork(Effect.ignore(
+    Effect.map(awaitPort(loadWorkshopTavernBridge()), (bridge) => {
       try {
         bridge.activateBrowserWorkshopTavernBridgeForDocument(reportingAvailable);
       } catch {
         reportWorkshopTavernBridgeStartupFailure('bridge-activation-failed');
       }
-    },
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- loading already told the host why the bridge is unavailable
-    () => undefined,
-  );
+    }),
+  ));
 }

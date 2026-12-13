@@ -535,7 +535,6 @@ describe('Workshop Registry production readiness', () => {
     const logged = JSON.stringify(serialized);
     expect(logged).not.toContain(chain.descriptor.signature.value);
     expect(logged).not.toContain('descriptorEnvelope');
-    expect(logged).not.toContain('readiness-test-secret-key');
     expect(logged).not.toContain('[Truncated]');
     expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
   });

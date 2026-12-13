@@ -2,6 +2,11 @@ import 'server-only';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import * as Effect from 'effect/Effect';
+
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import {
   observeInvocation,
   runInvocation,
@@ -90,10 +95,7 @@ function returningFailures(run: () => unknown): unknown {
     throw error;
   }
   return isThenable(result)
-    ? Promise.resolve(result).catch((error: unknown) => {
-      markReturnedToCaller(error);
-      throw error;
-    })
+    ? runPromise(awaitPort(result).pipe(Effect.tapError((error) => Effect.sync(() => markReturnedToCaller(error)))))
     : result;
 }
 
@@ -118,20 +120,17 @@ function requestPath(request: Request): string | undefined {
   }
 }
 
-async function reportingUncaught<Result>(
+function reportingUncaught<Result>(
   observation: EntryObservation,
   marker: InvocationMarker,
   run: () => Result | Promise<Result>,
 ): Promise<Result> {
-  try {
-    return await run();
-  } catch (error) {
+  return runPromise(portStep(run).pipe(Effect.tapError((error) => Effect.sync(() => {
     try {
       observation.reportUncaught(error, marker);
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Reporting never replaces the failure the runtime receives.
     } catch {}
-    throw error;
-  }
+  }))));
 }
 
 type ScheduledControllerLike = Readonly<{ cron: string }>;
@@ -243,7 +242,7 @@ export function observeWorkflowClass<Base extends Constructor<WorkflowInstance>>
   const { operation, observation, identify } = options;
   const Parent = WorkflowClass as unknown as Extendable<{ run(event: unknown, step: unknown): Promise<unknown> }>;
   class ObservedWorkflow extends Parent {
-    override async run(event: unknown, step: unknown): Promise<unknown> {
+    override run(event: unknown, step: unknown): Promise<unknown> {
       const workflowEvent = event as WorkflowEventLike;
       let identity: Omit<Marker, 'operation'> = {};
       try {

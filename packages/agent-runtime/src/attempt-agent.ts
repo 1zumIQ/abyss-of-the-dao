@@ -202,7 +202,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   }
 
   /** Starts the attempt's Workflow under its stable run ID; a redelivered start finds the run an earlier one created. */
-  protected async startAttemptWorkflow(input: Readonly<{
+  protected startAttemptWorkflow(input: Readonly<{
     workflowBinding: string;
     // Named explicitly: the SDK otherwise derives the Agent binding from the
     // class name, which bundling need not preserve.
@@ -211,30 +211,27 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     params: unknown;
     metadata: Readonly<Record<string, string>>;
   }>): Promise<string> {
-    try {
-      return await this.runWorkflow(
-        input.workflowBinding,
-        input.params,
-        { id: input.workflowRunId, agentBinding: input.agentBinding, metadata: { ...input.metadata } },
-      );
-    } catch (error) {
-      if (this.getWorkflow(input.workflowRunId) !== undefined) return input.workflowRunId;
-      throw error;
-    }
+    return runPromise(portStep(() => this.runWorkflow(
+      input.workflowBinding,
+      input.params,
+      { id: input.workflowRunId, agentBinding: input.agentBinding, metadata: { ...input.metadata } },
+    )).pipe(Effect.catch((error) => (
+      this.getWorkflow(input.workflowRunId) !== undefined ? Effect.succeed(input.workflowRunId) : Effect.fail(error)
+    ))));
   }
 
-  protected async readWorkspaceFile(path: string): Promise<string | null> {
-    try {
-      return await this.workspace.fs.readFile(path, 'utf8');
-    } catch (error) {
-      if (agentWorkspaceFileMissing(error)) return null;
-      throw error;
-    }
+  protected readWorkspaceFile(path: string): Promise<string | null> {
+    return runPromise(portStep(() => this.workspace.fs.readFile(path, 'utf8')).pipe(
+      // A missing file reads as null; any other failure stays the caller's.
+      Effect.catchIf(agentWorkspaceFileMissing, () => Effect.succeed(null)),
+    ));
   }
 
-  protected async writeWorkspaceFile(path: string, content: string): Promise<void> {
-    await this.workspace.fs.mkdir(agentWorkspaceParent(path), { recursive: true });
-    await this.workspace.fs.writeFile(path, content);
+  protected writeWorkspaceFile(path: string, content: string): Promise<void> {
+    return runPromise(Effect.gen({ self: this }, function* () {
+      yield* portStep(() => this.workspace.fs.mkdir(agentWorkspaceParent(path), { recursive: true }));
+      yield* portStep(() => this.workspace.fs.writeFile(path, content));
+    }));
   }
 
   /**
@@ -242,32 +239,40 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
    * entries are replaced, so what another step keeps beside them stays, and a
    * path outside them is refused.
    */
-  protected async replaceMaterials(
+  protected replaceMaterials(
     root: string,
     topLevel: ReadonlySet<string>,
     files: readonly AgentWorkspaceFile[],
     refusal: (path: string) => string,
   ): Promise<void> {
-    for (const { path } of files) {
-      if (!topLevel.has(agentWorkspaceRelativePath(path).split('/')[0]!)) throw new Error(refusal(path));
-    }
-    for (const entry of topLevel) {
-      await this.workspace.fs.rm(`${root}/${entry}`, { recursive: true, force: true });
-    }
-    for (const { path, content } of files) await this.writeWorkspaceFile(`${root}/${path}`, content);
+    return runPromise(Effect.gen({ self: this }, function* () {
+      for (const { path } of files) {
+        if (!topLevel.has(agentWorkspaceRelativePath(path).split('/')[0]!)) return yield* Effect.fail(new Error(refusal(path)));
+      }
+      for (const entry of topLevel) {
+        yield* portStep(() => this.workspace.fs.rm(`${root}/${entry}`, { recursive: true, force: true }));
+      }
+      for (const { path, content } of files) yield* portStep(() => this.writeWorkspaceFile(`${root}/${path}`, content));
+    }));
   }
 
   /** Copies the published commit's trusted files where the Agent can read but not change them. */
-  protected async seedTrustedFiles(revision: string): Promise<AgentSdkManifest> {
-    const { manifest, files } = await readAgentSdkTrustedFiles(
-      this.delivery.sdkBucket(this.env),
-      this.delivery.sdk,
-      revision,
-    );
-    await this.workspace.fs.rm(AGENT_TRUSTED_ROOT, { recursive: true, force: true });
-    await Promise.all(files.map(({ path, content }) => this.writeWorkspaceFile(`${AGENT_TRUSTED_ROOT}/${path}`, content)));
-    this.ctx.storage.kv.put(this.storageKey('sdk-contract'), manifest.contract);
-    return manifest;
+  protected seedTrustedFiles(revision: string): Promise<AgentSdkManifest> {
+    return runPromise(Effect.gen({ self: this }, function* () {
+      const { manifest, files } = yield* portStep(() => readAgentSdkTrustedFiles(
+        this.delivery.sdkBucket(this.env),
+        this.delivery.sdk,
+        revision,
+      ));
+      yield* portStep(() => this.workspace.fs.rm(AGENT_TRUSTED_ROOT, { recursive: true, force: true }));
+      yield* Effect.forEach(
+        files,
+        ({ path, content }) => portStep(() => this.writeWorkspaceFile(`${AGENT_TRUSTED_ROOT}/${path}`, content)),
+        { concurrency: 'unbounded', discard: true },
+      );
+      this.ctx.storage.kv.put(this.storageKey('sdk-contract'), manifest.contract);
+      return manifest;
+    }));
   }
 
   /** Older prepared attempts have no contract marker and keep their original tool set. */
@@ -339,7 +344,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     return tool({
       description,
       inputSchema: agentSandboxCommandSchema,
-      execute: async (command): Promise<AgentSandboxCommandResult> => this.sandbox().runCommand(command),
+      execute: (command): Promise<AgentSandboxCommandResult> => runPromise(portStep(() => this.sandbox().runCommand(command))),
     });
   }
 
@@ -459,8 +464,8 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   }
 
   /** What the attempt's model requests spent so far, as the provider reported it. */
-  async readModelUsage(): Promise<AgentModelUsage> {
-    return readAgentModelUsage(this.ctx.storage.kv.get(this.storageKey(USAGE_KEY)));
+  readModelUsage(): Promise<AgentModelUsage> {
+    return runPromise(Effect.sync(() => readAgentModelUsage(this.ctx.storage.kv.get(this.storageKey(USAGE_KEY)))));
   }
 
   /**
@@ -485,8 +490,8 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
    * conversation budget was opened, and `unreadable` for a record that does
    * not decode, which counts as spent.
    */
-  async readConversationBudget(): Promise<AgentConversationBudget | null> {
-    return this.conversationBudget();
+  readConversationBudget(): Promise<AgentConversationBudget | null> {
+    return runPromise(Effect.sync(() => this.conversationBudget()));
   }
 
   private budgetRecord(): ConversationBudgetRecord | 'unreadable' | null {
