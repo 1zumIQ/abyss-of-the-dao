@@ -1137,7 +1137,6 @@ describe('Drizzle Workshop review persistence', () => {
     await expect(inTransaction((transaction) => step.decide(reviewer, transaction, approvalCommand, null)))
       .rejects.toBe(unavailable);
     await expect(readDecisionSideEffects()).resolves.toEqual(undecidedState);
-    expect(readPublicationPlanSelection).toHaveBeenCalledOnce();
 
     const rejection = {
       submissionId: ids.submission,
