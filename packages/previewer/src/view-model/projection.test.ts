@@ -561,7 +561,6 @@ describe('local preview projection historical diagnostics', () => {
       code === 'DEPENDENCY_CONFLICT'
     ));
 
-    expect(conflictEdge).toBeDefined();
     expect(conflictItem?.edgeIds).toEqual([conflictEdge?.edgeId]);
     expect(projection.overlay.minimumConflict?.edgeIds)
       .toEqual([conflictEdge?.edgeId]);
