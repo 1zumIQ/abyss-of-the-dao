@@ -59,7 +59,7 @@ import {
   uuidV7Schema,
 } from './drizzle-persistence-records';
 import type { RegistryPublicationPersistence, RegistryPublicationRequestRead } from './persistence';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 const isSuperseded = Effect.fn('registry.publication.persistence.is-superseded')(function* (
   transaction: WorkshopDatabaseTransaction,

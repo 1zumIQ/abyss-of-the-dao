@@ -23,7 +23,7 @@ import {
 import type { WorkshopPublicationTransactionRunner } from '@daoyuan/publication/server/persistence';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export interface WorkshopRegistryConsumerCacheInvalidationService {
   resolveConsumerCacheInvalidation(

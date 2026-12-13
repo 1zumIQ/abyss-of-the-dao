@@ -47,7 +47,7 @@ import {
   type RegistryPublicationRequestRead,
   type RegistryPublicationSnapshotRead,
 } from './persistence';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export type RequestRow = typeof workshopRegistryPublicationRequests.$inferSelect;
 export type ObjectRow = typeof workshopRegistryObjects.$inferSelect;

@@ -10,7 +10,7 @@ import * as Effect from 'effect/Effect';
 
 import { runServerEffect } from '@daoyuan/monitoring/effect';
 
-import { onDatabase, portStep } from '../effect-ports';
+import { onDatabase, portStep } from '@daoyuan/effect-kit/ports';
 
 type RegistryReadinessDatabaseRow = Readonly<{
   snapshotId: string;

@@ -29,7 +29,7 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { isProjectedReleaseDocument, type ProjectedReleaseDocument } from './projected-document';
-import { awaitPort, portStep } from '../effect-ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 export const REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS = 31_536_000;
 export const REGISTRY_CANONICAL_JSON_CONTENT_TYPE = 'application/json' as const;

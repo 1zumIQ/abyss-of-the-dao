@@ -14,6 +14,7 @@
     "./dom": "./src/dom.ts",
     "./react": "./src/react.tsx",
     "./timer-port": "./src/timer-port.ts",
+    "./ports": "./src/ports.ts",
     "./testing": "./src/testing.ts",
     "./testing/react": "./src/testing-react.ts",
     "./testing/virtual-timers": "./src/virtual-timers.ts"

@@ -36,7 +36,7 @@ import {
   type RegistryPublicationSnapshotRead,
   type RegistryReleasePackageProjectionRead,
 } from './persistence';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export const readReleasePackageProjection = Effect.fn('registry.publication.persistence.read-release-package-projection')(function* (
   transaction: WorkshopDatabaseTransaction,

@@ -12,7 +12,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { runServerEffect } from '@daoyuan/monitoring/effect';
 
-import { portStep } from './effect-ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const redisIntegerSchema = z.union([
   z.number(),

@@ -171,6 +171,7 @@ export default {
       'ui.intent-prefetch-link',
     ],
     'registry.server': [
+      'effect-kit.ports',
       'effect-kit.run',
       'monitoring.effect',
       'schema.deep-freeze',

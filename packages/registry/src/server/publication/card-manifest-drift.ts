@@ -23,7 +23,7 @@ import {
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
 import * as Effect from 'effect/Effect';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 type RegistryCardManifestDriftFailureReason =
   | 'catalog_invalid'

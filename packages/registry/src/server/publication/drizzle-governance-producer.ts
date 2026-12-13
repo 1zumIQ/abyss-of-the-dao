@@ -54,7 +54,7 @@ import {
   type RegistryPublicationEnvironment,
   type RegistryPublicationPersistence,
 } from './persistence';
-import { awaitPort, promiseFunction } from '../effect-ports';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 const uuidV7Schema = z.uuidv7();
 

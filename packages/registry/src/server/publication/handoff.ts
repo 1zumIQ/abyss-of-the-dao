@@ -6,7 +6,7 @@ import { workshopRegistryPublicationRequests } from '@daoyuan/database/workshop/
 import type { PublicationRegistryHandoff } from '@daoyuan/publication/server/registry-handoff';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort } from '../effect-ports';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /** A release request Registry has not failed: Registry owns that publication's settlement. */
 function heldReleaseRequest(releasePublicationId: string | SQLWrapper) {
