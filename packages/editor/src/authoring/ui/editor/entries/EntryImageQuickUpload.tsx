@@ -4,6 +4,9 @@ import { messages } from './messages';
 
 
 import { useEffect, useRef } from 'react';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { ImageQuickUpload } from '../../components/image-quick-upload';
 
@@ -38,19 +41,17 @@ export function EntryImageQuickUpload({
       ariaLabel={translateCopy("entryimagequickupload.uploadEntryImage")}
       pickerAriaLabel={translateCopy("entryimagequickupload.selectEntryImage")}
       disabled={disabled}
-      onUpload={async (file, onProgress) => {
+      onUpload={(file, onProgress) => runPromise(Effect.gen(function* () {
         onUploadingChange(true);
-        let assetId: string;
-        try {
-          assetId = await onUpload(file, onProgress);
-        } catch (error) {
-          if (mountedRef.current) onUploadingChange(false);
-          throw error;
-        }
+        const assetId = yield* portStep(() => onUpload(file, onProgress)).pipe(
+          Effect.tapError(() => Effect.sync(() => {
+            if (mountedRef.current) onUploadingChange(false);
+          })),
+        );
         if (!mountedRef.current) return;
         onUploadingChange(false);
         onUploaded(assetId);
-      }}
+      }))}
     />
   );
 }

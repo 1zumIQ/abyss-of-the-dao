@@ -34,6 +34,9 @@ import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
 import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { entryContentCandidateLabel, type TavernImportFailure } from './entry-import';
 
 
@@ -101,32 +104,37 @@ function TavernJsonImportSession({
   const [failures, setFailures] = useState<readonly TavernImportFailure[]>([]);
   const busy = importing || submitting;
 
-  async function readFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const file = event.currentTarget.files?.[0];
-    if (!file) return;
-    const sequence = ++fileReadSequence.current;
-    setFileName(file.name);
-    setSourceError(null);
-    if (file.size > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
-      setReadingFile(false);
-      setSource('');
-      setSourceError({ messageKey: "tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport" });
-      return;
-    }
-    setReadingFile(true);
-    try {
-      const bytes = await file.arrayBuffer();
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      if (sequence !== fileReadSequence.current) return;
-      setReadingFile(false);
-      setPreviewState(null);
-      setSource(text);
-    } catch {
-      if (sequence !== fileReadSequence.current) return;
-      setReadingFile(false);
-      setSource('');
-      setSourceError({ messageKey: "tavernjsonimportsession.theSelectedJsonFileCouldNotBeReadAs" });
-    }
+  function readFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    return runPromise(Effect.gen(function* () {
+      const file = event.currentTarget.files?.[0];
+      if (!file) return;
+      const sequence = ++fileReadSequence.current;
+      setFileName(file.name);
+      setSourceError(null);
+      if (file.size > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
+        setReadingFile(false);
+        setSource('');
+        setSourceError({ messageKey: "tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport" });
+        return;
+      }
+      setReadingFile(true);
+      return yield* Effect.gen(function* () {
+        const bytes = yield* awaitPort(file.arrayBuffer());
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        if (sequence !== fileReadSequence.current) return;
+        setReadingFile(false);
+        setPreviewState(null);
+        setSource(text);
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch(() => Effect.sync(() => {
+          if (sequence !== fileReadSequence.current) return;
+          setReadingFile(false);
+          setSource('');
+          setSourceError({ messageKey: "tavernjsonimportsession.theSelectedJsonFileCouldNotBeReadAs" });
+        })),
+      );
+    }));
   }
 
   function createPreview(): void {
@@ -138,26 +146,32 @@ function TavernJsonImportSession({
     });
   }
 
-  async function commit(
+  function commit(
     importMode: TavernJsonImportModeV1,
     entries: readonly TavernJsonImportEntryCandidateV2[],
   ): Promise<void> {
-    if (busy) return;
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      setFailures(await onImport({
-        mode: importMode,
-        entries,
-        onProgress: (completed, total) => setProgress({ completed, total }),
-      }));
-    } catch (error) {
-      setReplaceConfirmationOpen(false);
-      setSubmitError({ error, fallbackKey: "tavernjsonimportsession.tavernJsonCouldNotBeImported" });
-    } finally {
-      setProgress(null);
-      setSubmitting(false);
-    }
+    return runPromise(Effect.gen(function* () {
+      if (busy) return;
+      setSubmitting(true);
+      setSubmitError(null);
+      yield* Effect.gen(function* () {
+        setFailures((yield* awaitPort(onImport({
+          mode: importMode,
+          entries,
+          onProgress: (completed, total) => setProgress({ completed, total }),
+        }))));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setReplaceConfirmationOpen(false);
+          setSubmitError({ error, fallbackKey: "tavernjsonimportsession.tavernJsonCouldNotBeImported" });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setProgress(null);
+          setSubmitting(false);
+        })),
+      );
+    }));
   }
 
   function submitImport(): void {

@@ -77,6 +77,9 @@ import {
   workshopEntryKindsAt,
   type WorkshopDraftEntry,
 } from '@daoyuan/domain/entry-content';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 
 type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en; operation: string }>
@@ -155,10 +158,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const scriptEditingEnabled = useDraftScriptEditingEnabled();
   const { assetController, uploadEntryImage } = useEntryImageUpload(assets);
   const listAdapter = useMemo(() => ({
-    load: async () => {
-      const loaded = await getEntryList(initialList.draftId);
+    load: () => runPromise(Effect.gen(function* () {
+      const loaded = yield* awaitPort(getEntryList(initialList.draftId));
       return { revision: loaded.revision, value: entryCollectionValue(loaded.entries) };
-    },
+    })),
     save: (value: EntryCollectionValue, expectedRevision: number) => reorderEntries({
       draftId: initialList.draftId,
       expectedRevision,
@@ -324,124 +327,140 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     return () => window.cancelAnimationFrame(frame);
   }, [navigation?.entryId, navigation?.focusPointer]);
 
-  const flushSelected = useCallback(async () => {
+  const flushSelected = useCallback(() => runPromise(Effect.gen(function* () {
     if (!selected) return;
     const sectionId = `entry:${selected.entryId}`;
     const snapshot = coordinator.getSnapshot().sections[sectionId];
-    if (snapshot && snapshot.generation !== snapshot.savedGeneration) await coordinator.flush(sectionId);
-  }, [coordinator, selected]);
+    if (snapshot && snapshot.generation !== snapshot.savedGeneration) yield* awaitPort(coordinator.flush(sectionId));
+  })), [coordinator, selected]);
 
-  async function selectEntry(entryId: string) {
-    if (entryId === selected?.entryId) {
-      document.getElementById('entry-editor-title')?.focus({ preventScroll: true });
-      return;
-    }
-    const requestSequence = ++entryRequestSequence.current;
-    try {
-      await flushSelected();
-      if (requestSequence !== entryRequestSequence.current) return;
-      // Unmount the previous entry immediately to prevent further edits to it.
-      setSelected(null);
-      setLoading(true);
-      setMessage(null);
-      let nextEntry: WorkshopAuthoringEntryReadModel;
-      let revisionBeforeRead: number;
-      do {
-        revisionBeforeRead = coordinator.getSnapshot().revision;
-        nextEntry = await getEntry(initialList.draftId, entryId);
-        if (requestSequence !== entryRequestSequence.current) return;
-        // A save from this tab can commit while the read is in flight. Read
-        // again instead of mounting content older than that acknowledged
-        // revision; a read already older when it started still meets the
-        // coordinator's conflict check.
-      } while (
-        nextEntry.revision >= revisionBeforeRead
-        && nextEntry.revision < coordinator.getSnapshot().revision
-      );
-      setSelected(nextEntry);
-      replaceEntryUrlParam(entryId);
-      window.requestAnimationFrame(() => {
+  function selectEntry(entryId: string) {
+    return runPromise(Effect.gen(function* () {
+      if (entryId === selected?.entryId) {
         document.getElementById('entry-editor-title')?.focus({ preventScroll: true });
-      });
-    } catch (error) {
-      if (requestSequence === entryRequestSequence.current) {
-        setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeLoaded", operation: 'read_draft_entry' });
+        return;
       }
-    } finally {
-      if (requestSequence === entryRequestSequence.current) setLoading(false);
-    }
+      const requestSequence = ++entryRequestSequence.current;
+      return yield* Effect.gen(function* () {
+        yield* awaitPort(flushSelected());
+        if (requestSequence !== entryRequestSequence.current) return;
+        // Unmount the previous entry immediately to prevent further edits to it.
+        setSelected(null);
+        setLoading(true);
+        setMessage(null);
+        let nextEntry: WorkshopAuthoringEntryReadModel;
+        let revisionBeforeRead: number;
+        do {
+          revisionBeforeRead = coordinator.getSnapshot().revision;
+          nextEntry = yield* awaitPort(getEntry(initialList.draftId, entryId));
+          if (requestSequence !== entryRequestSequence.current) return;
+          // A save from this tab can commit while the read is in flight. Read
+          // again instead of mounting content older than that acknowledged
+          // revision; a read already older when it started still meets the
+          // coordinator's conflict check.
+        } while (
+          nextEntry.revision >= revisionBeforeRead
+          && nextEntry.revision < coordinator.getSnapshot().revision
+        );
+        setSelected(nextEntry);
+        replaceEntryUrlParam(entryId);
+        window.requestAnimationFrame(() => {
+          document.getElementById('entry-editor-title')?.focus({ preventScroll: true });
+        });
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          if (requestSequence === entryRequestSequence.current) {
+            setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeLoaded", operation: 'read_draft_entry' });
+          }
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          if (requestSequence === entryRequestSequence.current) setLoading(false);
+        })),
+      );
+    }));
   }
 
-  async function addEntry() {
-    if (isWorkshopEntryResourceKind(newType)) {
-      // A Regex/script entry is created from an uploaded resource.
+  function addEntry() {
+    return runPromise(Effect.gen(function* () {
+      if (isWorkshopEntryResourceKind(newType)) {
+        // A Regex/script entry is created from an uploaded resource.
+        setMessage(null);
+        setNotice(null);
+        setImportOpen(true);
+        return;
+      }
+      if (!newLabel || orderingDisabled) return;
+      setMessage(null);
+      setCreating(true);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(flushSelected());
+        let createdId = '';
+        yield* awaitPort(listController.structural('create_draft_entry', (expectedRevision) => runPromise(Effect.gen(function* () {
+          const created = yield* awaitPort(createEntry({
+            draftId: initialList.draftId,
+            expectedRevision,
+            type: newType,
+            label: newLabel,
+          }));
+          createdId = created.entryId;
+          return created;
+        }))));
+        setNewLabel('');
+        if (createdId) yield* awaitPort(selectEntry(createdId));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeCreated", operation: 'create_draft_entry' });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setCreating(false);
+        })),
+      );
+    }));
+  }
+
+  function commitTavernImport(input: TavernJsonImportCommitInput): Promise<readonly TavernImportFailure[]> {
+    return runPromise(Effect.gen(function* () {
+      if (importing) return [];
       setMessage(null);
       setNotice(null);
-      setImportOpen(true);
-      return;
-    }
-    if (!newLabel || orderingDisabled) return;
-    setMessage(null);
-    setCreating(true);
-    try {
-      await flushSelected();
-      let createdId = '';
-      await listController.structural('create_draft_entry', async (expectedRevision) => {
-        const created = await createEntry({
+      setImporting(true);
+      return yield* Effect.gen(function* () {
+        yield* awaitPort(flushSelected());
+        const failures = yield* awaitPort(importTavernEntries({
           draftId: initialList.draftId,
-          expectedRevision,
-          type: newType,
-          label: newLabel,
+          mode: input.mode,
+          entries: input.entries,
+          structural: (operation, mutate) => listController.structural(operation, mutate),
+          onProgress: input.onProgress,
+        }));
+        const reloadFailed = listController.readSnapshot().state === 'conflict';
+        setEntryListStale(reloadFailed);
+        if (input.mode === 'replace') {
+          entryRequestSequence.current += 1;
+          pendingListFocusRef.current = '';
+          setSelected(null);
+          replaceEntryUrlParam(null);
+        }
+        // The dialog stays open to list and retry the entries it could not create.
+        if (failures.length === 0) setImportOpen(false);
+        setNotice({
+          kind: 'import',
+          messageKey: reloadFailed
+            ? "entryworkspace.theImportWasSubmittedButTheEntryListCould"
+            : input.mode === 'replace'
+              ? "entryworkspace.replacedAndImportedEntries"
+              : "entryworkspace.appendedImportedEntries",
+          parameters: { value1: input.entries.length - failures.length },
         });
-        createdId = created.entryId;
-        return created;
-      });
-      setNewLabel('');
-      if (createdId) await selectEntry(createdId);
-    } catch (error) {
-      setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeCreated", operation: 'create_draft_entry' });
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  async function commitTavernImport(input: TavernJsonImportCommitInput): Promise<readonly TavernImportFailure[]> {
-    if (importing) return [];
-    setMessage(null);
-    setNotice(null);
-    setImporting(true);
-    try {
-      await flushSelected();
-      const failures = await importTavernEntries({
-        draftId: initialList.draftId,
-        mode: input.mode,
-        entries: input.entries,
-        structural: (operation, mutate) => listController.structural(operation, mutate),
-        onProgress: input.onProgress,
-      });
-      const reloadFailed = listController.readSnapshot().state === 'conflict';
-      setEntryListStale(reloadFailed);
-      if (input.mode === 'replace') {
-        entryRequestSequence.current += 1;
-        pendingListFocusRef.current = '';
-        setSelected(null);
-        replaceEntryUrlParam(null);
-      }
-      // The dialog stays open to list and retry the entries it could not create.
-      if (failures.length === 0) setImportOpen(false);
-      setNotice({
-        kind: 'import',
-        messageKey: reloadFailed
-          ? "entryworkspace.theImportWasSubmittedButTheEntryListCould"
-          : input.mode === 'replace'
-            ? "entryworkspace.replacedAndImportedEntries"
-            : "entryworkspace.appendedImportedEntries",
-        parameters: { value1: input.entries.length - failures.length },
-      });
-      return failures;
-    } finally {
-      setImporting(false);
-    }
+        return failures;
+      }).pipe(
+        Effect.ensuring(Effect.sync(() => {
+          setImporting(false);
+        })),
+      );
+    }));
   }
 
   // Reordering scripts is script editing; it follows the Editor availability.
@@ -484,40 +503,51 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     if (next) updateOrder(key, next);
   }
 
-  async function closeSelected() {
-    setMessage(null);
-    try {
-      await flushSelected();
-      entryRequestSequence.current += 1;
-      if (selected) {
-        pendingListFocusRef.current = entrySelectionControlId(selected.entryId);
-      }
-      setSelected(null);
-      replaceEntryUrlParam(null);
-    } catch (error) {
-      setMessage({ error, fallbackKey: "assetstylesworkspace.returnToTheListAfterSavingCompletes", operation: 'draft_save' });
-    }
+  function closeSelected() {
+    return runPromise(Effect.gen(function* () {
+      setMessage(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(flushSelected());
+        entryRequestSequence.current += 1;
+        if (selected) {
+          pendingListFocusRef.current = entrySelectionControlId(selected.entryId);
+        }
+        setSelected(null);
+        replaceEntryUrlParam(null);
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setMessage({ error, fallbackKey: "assetstylesworkspace.returnToTheListAfterSavingCompletes", operation: 'draft_save' });
+        })),
+      );
+    }));
   }
 
-  async function startBatchSelection() {
-    if (orderingDisabled || batchDisabled || loading) return;
-    setBatchPending('select');
-    setMessage(null);
-    setNotice(null);
-    try {
-      await flushSelected();
-      entryRequestSequence.current += 1;
-      setSelected(null);
-      replaceEntryUrlParam(null);
-      setBatchSelection(new Set());
-      window.requestAnimationFrame(() => {
-        document.getElementById('entry-select-all')?.focus({ preventScroll: true });
-      });
-    } catch (error) {
-      setMessage({ error, fallbackKey: "entryworkspace.waitForSavingToCompleteBeforeSelectingMultipleEntries", operation: 'draft_save' });
-    } finally {
-      setBatchPending(null);
-    }
+  function startBatchSelection() {
+    return runPromise(Effect.gen(function* () {
+      if (orderingDisabled || batchDisabled || loading) return;
+      setBatchPending('select');
+      setMessage(null);
+      setNotice(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(flushSelected());
+        entryRequestSequence.current += 1;
+        setSelected(null);
+        replaceEntryUrlParam(null);
+        setBatchSelection(new Set());
+        window.requestAnimationFrame(() => {
+          document.getElementById('entry-select-all')?.focus({ preventScroll: true });
+        });
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setMessage({ error, fallbackKey: "entryworkspace.waitForSavingToCompleteBeforeSelectingMultipleEntries", operation: 'draft_save' });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setBatchPending(null);
+        })),
+      );
+    }));
   }
 
   function exitBatchSelection() {
@@ -538,58 +568,68 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     });
   }
 
-  async function removeBatchEntries() {
-    if (batchDisabled || selectedBatchIds.length === 0) return;
-    const entryIds = selectedBatchIds;
-    setBatchPending('delete');
-    setMessage(null);
-    setNotice(null);
-    try {
-      await listController.structural('delete_draft_entries', (expectedRevision) => deleteEntries({
-        draftId: initialList.draftId,
-        expectedRevision,
-        entryIds,
-      }));
-      const reloadFailed = coordinator.getSnapshot().blocked;
-      setEntryListStale(reloadFailed);
-      setBatchSelection(null);
-      setNotice({
-        kind: 'delete',
-        messageKey: reloadFailed
-          ? "entryworkspace.deletionCompletedButTheEntryListCouldNotBe"
-          : "entryworkspace.deletedEntries",
-        parameters: { value1: entryIds.length },
-      });
-    } catch (error) {
-      setMessage({ error, fallbackKey: "entryworkspace.theSelectedEntriesCouldNotBeDeleted", operation: 'delete_draft_entries' });
-    } finally {
-      setBatchDeleteOpen(false);
-      setBatchPending(null);
-    }
+  function removeBatchEntries() {
+    return runPromise(Effect.gen(function* () {
+      if (batchDisabled || selectedBatchIds.length === 0) return;
+      const entryIds = selectedBatchIds;
+      setBatchPending('delete');
+      setMessage(null);
+      setNotice(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(listController.structural('delete_draft_entries', (expectedRevision) => deleteEntries({
+          draftId: initialList.draftId,
+          expectedRevision,
+          entryIds,
+        })));
+        const reloadFailed = coordinator.getSnapshot().blocked;
+        setEntryListStale(reloadFailed);
+        setBatchSelection(null);
+        setNotice({
+          kind: 'delete',
+          messageKey: reloadFailed
+            ? "entryworkspace.deletionCompletedButTheEntryListCouldNotBe"
+            : "entryworkspace.deletedEntries",
+          parameters: { value1: entryIds.length },
+        });
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setMessage({ error, fallbackKey: "entryworkspace.theSelectedEntriesCouldNotBeDeleted", operation: 'delete_draft_entries' });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setBatchDeleteOpen(false);
+          setBatchPending(null);
+        })),
+      );
+    }));
   }
 
-  const closeRecursionForAllEntries = useCallback(async () => {
+  const closeRecursionForAllEntries = useCallback(() => runPromise(Effect.gen(function* () {
     if (closingRecursion) return;
     setClosingRecursion(true);
     setMessage(null);
     setNotice(null);
-    try {
-      await flushSelected();
-      await listController.structural(
+    yield* Effect.gen(function* () {
+      yield* awaitPort(flushSelected());
+      yield* awaitPort(listController.structural(
         'disable_draft_entry_recursion',
         (expectedRevision) => disableEntryRecursion({
           draftId: initialList.draftId,
           expectedRevision,
         }),
         selected ? [`entry:${selected.entryId}`] : [],
-      );
+      ));
       setNotice({ kind: 'recursion', messageKey: "entryworkspace.recursiveActivationHasBeenDisabledForAllEntries" });
-    } catch (error) {
-      setMessage({ error, fallbackKey: "entryworkspace.entryRecursionCouldNotBeDisabled", operation: 'disable_draft_entry_recursion' });
-    } finally {
-      setClosingRecursion(false);
-    }
-  }, [closingRecursion, flushSelected, initialList.draftId, listController, selected]);
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => {
+        setMessage({ error, fallbackKey: "entryworkspace.entryRecursionCouldNotBeDisabled", operation: 'disable_draft_entry_recursion' });
+      })),
+      Effect.ensuring(Effect.sync(() => {
+        setClosingRecursion(false);
+      })),
+    );
+  })), [closingRecursion, flushSelected, initialList.draftId, listController, selected]);
 
   const handleDeleted = useCallback((deletedEntryId: string) => {
     const visible = mutationEntriesRef.current ?? visibleEntriesRef.current;

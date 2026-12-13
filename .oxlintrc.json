@@ -371,11 +371,13 @@
     },
     {
       "files": [
-        "packages/editor/src/authoring/server/**/*.{ts,tsx}",
-        "packages/editor/src/domain/**/*.{ts,tsx}",
-        "packages/editor/src/drafts/**/*.{ts,tsx}"
+        "packages/editor/src/**/*.{ts,tsx}"
       ],
-      "excludeFiles": ["**/*.test.{ts,tsx}", "**/__fixtures__/**"],
+      "excludeFiles": [
+        "**/*.test.{ts,tsx}",
+        "**/__fixtures__/**",
+        "packages/editor/src/**/testing/**"
+      ],
       "rules": {
         "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
         "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],

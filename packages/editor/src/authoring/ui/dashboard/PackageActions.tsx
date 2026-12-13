@@ -39,6 +39,9 @@ import {
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails } from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useOpenCreatedDraft } from '../open-created-draft';
 import { draftEditorPath } from '../routes';
 import {
@@ -129,70 +132,89 @@ export function PackageActions({ item, disabled = false, showDeleteAction = true
   // Rejected rows place the revision action in the summary instead of repeating it in the action area.
   const primaryInRejection = rejection !== null && primaryAction?.kind === 'revise';
 
-  async function nextVersion(packageRecordId: string) {
-    if (disabled) return;
-    setPending('next_version');
-    setMessage(null);
-    try {
-      await openReplayableCreatedDraft(
-        `next-version:${packageRecordId}`,
-        (clientRequestId) => createNextVersionDraft(packageRecordId, clientRequestId),
+  function nextVersion(packageRecordId: string) {
+    return runPromise(Effect.gen(function* () {
+      if (disabled) return;
+      setPending('next_version');
+      setMessage(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(openReplayableCreatedDraft(
+          `next-version:${packageRecordId}`,
+          (clientRequestId) => createNextVersionDraft(packageRecordId, clientRequestId),
+        ));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setMessage({ error, fallbackKey: "dashboardpackageactions.theEditorCouldNotBeOpened", operation: 'create_next_version' });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPending(null);
+        })),
       );
-    } catch (error) {
-      setMessage({ error, fallbackKey: "dashboardpackageactions.theEditorCouldNotBeOpened", operation: 'create_next_version' });
-    } finally {
-      setPending(null);
-    }
+    }));
   }
 
-  async function revise(submissionId: string) {
-    if (disabled) return;
-    setPending('revise');
-    setMessage(null);
-    try {
-      const rejectionDetails = await getSubmissionRejection(submissionId);
-      await openCreatedDraft(() => createRejectedRevision(
-        submissionId,
-        rejectionDetails.revisionCasToken,
-      ));
-    } catch (error) {
-      setMessage({ error, fallbackKey: "dashboardpackageactions.aRevisionDraftCouldNotBeCreated", operation: 'create_rejected_revision' });
-    } finally {
-      setPending(null);
-    }
+  function revise(submissionId: string) {
+    return runPromise(Effect.gen(function* () {
+      if (disabled) return;
+      setPending('revise');
+      setMessage(null);
+      yield* Effect.gen(function* () {
+        const rejectionDetails = yield* awaitPort(getSubmissionRejection(submissionId));
+        yield* awaitPort(openCreatedDraft(() => createRejectedRevision(
+          submissionId,
+          rejectionDetails.revisionCasToken,
+        )));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setMessage({ error, fallbackKey: "dashboardpackageactions.aRevisionDraftCouldNotBeCreated", operation: 'create_rejected_revision' });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPending(null);
+        })),
+      );
+    }));
   }
 
-  async function removePackage() {
-    if (disabled) return;
-    setPending('delete');
-    setDeleteError(null);
-    try {
-      await deleteUnpublishedPackage(item.packageRecordId);
-      setDeleteOpen(false);
-      const refreshed = await refreshWorkshopProjection(() => Promise.all(
-        authoringDataInvalidations.packageChanged()
-          .map((key) => mutate(key)),
-      ));
-      if (!refreshed) {
-        // The deletion committed; only the list refresh failed.
-        setMessage({
-          messageKey: "dashboardpackageactions.theDraftWasDeletedButTheWorkListCould",
-          details: { operation: 'delete_unpublished_package', stage: 'refresh', outcome: 'committed' },
-        });
-      }
-      setPending(null);
-    } catch (error) {
-      setDeleteError({ error, fallbackKey: "dashboardpackageactions.theDraftCouldNotBeDeleted", operation: 'delete_unpublished_package' });
-      setPending(null);
-    }
+  function removePackage() {
+    return runPromise(Effect.gen(function* () {
+      if (disabled) return;
+      setPending('delete');
+      setDeleteError(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(deleteUnpublishedPackage(item.packageRecordId));
+        setDeleteOpen(false);
+        const refreshed = yield* awaitPort(refreshWorkshopProjection(() => Promise.all(
+          authoringDataInvalidations.packageChanged()
+            .map((key) => mutate(key)),
+        )));
+        if (!refreshed) {
+          // The deletion committed; only the list refresh failed.
+          setMessage({
+            messageKey: "dashboardpackageactions.theDraftWasDeletedButTheWorkListCould",
+            details: { operation: 'delete_unpublished_package', stage: 'refresh', outcome: 'committed' },
+          });
+        }
+        setPending(null);
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setDeleteError({ error, fallbackKey: "dashboardpackageactions.theDraftCouldNotBeDeleted", operation: 'delete_unpublished_package' });
+          setPending(null);
+        })),
+      );
+    }));
   }
 
-  async function copyProfileId(profileId: string) {
-    setCopied(false);
-    const result = await writeClipboardText(profileId, { operation: 'copy-creator-profile-id' });
-    setCopied(result.ok);
-    // If every copy method fails, show the value for manual selection and copying.
-    setShowProfileId(!result.ok);
+  function copyProfileId(profileId: string) {
+    return runPromise(Effect.gen(function* () {
+      setCopied(false);
+      const result = yield* awaitPort(writeClipboardText(profileId, { operation: 'copy-creator-profile-id' }));
+      setCopied(result.ok);
+      // If every copy method fails, show the value for manual selection and copying.
+      setShowProfileId(!result.ok);
+    }));
   }
 
   function renderPrimary(action: WorkshopAuthoringDashboardActionV1) {

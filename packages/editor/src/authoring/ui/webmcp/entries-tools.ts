@@ -21,6 +21,8 @@ import {
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   currentBindingFor,
@@ -127,7 +129,7 @@ function manageEntriesInputSchema(scriptEditingEnabled: boolean) {
 
 type ManageEntriesInput = z.infer<ReturnType<typeof manageEntriesInputSchema>>;
 
-async function manageEntries(
+const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
   runtime: DraftToolRuntime,
   input: ManageEntriesInput,
   signal: AbortSignal,
@@ -135,7 +137,7 @@ async function manageEntries(
   throwIfAborted(signal);
   switch (input.action) {
     case 'create': {
-      const result = await structural(
+      const result = yield* awaitPort(structural(
         runtime,
         'create_draft_entry',
         input.expectedRevision,
@@ -146,7 +148,7 @@ async function manageEntries(
           label: input.label,
         }),
         ['entries'],
-      );
+      ));
       return {
         action: input.action,
         revision: result.revision,
@@ -156,7 +158,7 @@ async function manageEntries(
       };
     }
     case 'import': {
-      const entries = await readEntries(runtime, signal);
+      const entries = yield* readEntries(runtime, signal);
       const preview = parseTavernJsonImport(input.tavernJson, {
         mode: input.mode,
         existingEntries: entries.entries.map((entry) => ({
@@ -183,7 +185,7 @@ async function manageEntries(
         );
       }
       throwIfAborted(signal);
-      const result = await structural(
+      const result = yield* awaitPort(structural(
         runtime,
         'import_draft_entries',
         input.expectedRevision,
@@ -194,7 +196,7 @@ async function manageEntries(
           entries: preview.entries,
         }),
         ['entries'],
-      );
+      ));
       if (input.mode === 'replace') invalidateRemovedTarget(runtime, 'entry');
       return {
         action: input.action,
@@ -207,7 +209,7 @@ async function manageEntries(
     }
     case 'convert': {
       const binding = currentBindingFor(runtime, 'entry', input.entryId);
-      const result = await structural(
+      const result = yield* awaitPort(structural(
         runtime,
         'convert_draft_entry',
         input.expectedRevision,
@@ -218,7 +220,7 @@ async function manageEntries(
           targetType: input.targetType,
         }),
         ['entries', ...(binding ? [binding.sectionId] : [])],
-      );
+      ));
       return {
         action: input.action,
         targetType: input.targetType,
@@ -229,7 +231,7 @@ async function manageEntries(
       };
     }
     case 'update_metadata': {
-      const entry = (await readEntries(runtime, signal)).entries.find(({ entryId }) => entryId === input.entryId);
+      const entry = (yield* readEntries(runtime, signal)).entries.find(({ entryId }) => entryId === input.entryId);
       if (!entry || !isWorkshopEntryResourceKind(entry.type)) {
         throw new WorkshopWebMcpError(
           'ENTRY_NOT_RESOURCE',
@@ -240,7 +242,7 @@ async function manageEntries(
         throw new WorkshopWebMcpError('SCRIPT_AUTHORING_UNAVAILABLE', "Script editing is unavailable in this editor.");
       }
       const binding = currentBindingFor(runtime, 'entry', input.entryId);
-      const result = await structural(
+      const result = yield* awaitPort(structural(
         runtime,
         'update_entry_metadata',
         input.expectedRevision,
@@ -252,7 +254,7 @@ async function manageEntries(
           ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
         }),
         ['entries', ...(binding ? [binding.sectionId] : [])],
-      );
+      ));
       return {
         action: input.action,
         entryId: input.entryId,
@@ -267,14 +269,14 @@ async function manageEntries(
       const given: Partial<Record<WorkshopEntryOrderingKey, readonly string[]>> = input;
       const current = WORKSHOP_ENTRY_ORDERING_KEYS.every((key) => given[key] !== undefined)
         ? []
-        : (await readEntries(runtime, signal)).entries;
+        : (yield* readEntries(runtime, signal)).entries;
       const ordering = Object.fromEntries(WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => [
         key,
         given[key] ?? current
           .filter((entry) => workshopEntryOrderingKey(entry.type) === key)
           .map((entry) => entry.entryId),
       ])) as Record<WorkshopEntryOrderingKey, readonly string[]>;
-      const result = await structural(
+      const result = yield* awaitPort(structural(
         runtime,
         'reorder_draft_entries',
         input.expectedRevision,
@@ -284,7 +286,7 @@ async function manageEntries(
           ...ordering,
         }),
         ['entries'],
-      );
+      ));
       return {
         action: input.action,
         revision: result.revision,
@@ -294,7 +296,7 @@ async function manageEntries(
     }
     case 'delete': {
       const binding = currentBindingFor(runtime, 'entry', input.entryId);
-      const result = await structural(
+      const result = yield* awaitPort(structural(
         runtime,
         'delete_draft_entry',
         input.expectedRevision,
@@ -304,7 +306,7 @@ async function manageEntries(
           expectedRevision,
         }),
         ['entries'],
-      );
+      ));
       if (binding) invalidateRemovedTarget(runtime, 'entry', input.entryId);
       return {
         action: input.action,
@@ -315,7 +317,7 @@ async function manageEntries(
       };
     }
   }
-}
+});
 
 export function createEntriesTool(runtime: DraftToolRuntime): WebMcpTool | null {
   if (!runtime.mutationToolsEnabled || !runtime.editor.permissions.canEdit) return null;
@@ -329,7 +331,7 @@ export function createEntriesTool(runtime: DraftToolRuntime): WebMcpTool | null 
     annotations: mutationToolAnnotations(),
     execute: (input, invocation) => safely(
       "The draft entry action could not be completed.",
-      () => manageEntries(runtime, input, executeSignal(invocation)),
+      manageEntries(runtime, input, executeSignal(invocation)),
     ),
   });
 }

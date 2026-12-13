@@ -92,6 +92,8 @@ import {
 } from './asset-files';
 import { assetPathConflictMessage, presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
@@ -114,10 +116,10 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
   const coordinator = useDraftCoordinator();
   const runner = useEffectRunner();
   const adapter = useMemo(() => ({
-    load: async () => {
-      const loaded = await getStyle(draftId, initial.path);
+    load: () => runPromise(Effect.gen(function* () {
+      const loaded = yield* awaitPort(getStyle(draftId, initial.path));
       return { revision: loaded.revision, value: loaded.content };
-    },
+    })),
     save: (content: string, expectedRevision: number) => (
       updateStyle({ draftId, expectedRevision, path: initial.path, content })
     ),
@@ -160,21 +162,25 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
     editorRef.current?.replaceSelection(`url("${relativePath}")`);
   }
 
-  async function removeStyle() {
-    if (deleting) return;
-    setDeleting(true);
-    try {
-      await coordinator.flush('style-list');
-      await controller.structural(
-        'delete_draft_style',
-        (expectedRevision) => deleteStyle({ draftId, expectedRevision, path: initial.path }),
-        ['style-list'],
+  function removeStyle() {
+    return runPromise(Effect.gen(function* () {
+      if (deleting) return;
+      setDeleting(true);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(coordinator.flush('style-list'));
+        yield* awaitPort(controller.structural(
+          'delete_draft_style',
+          (expectedRevision) => deleteStyle({ draftId, expectedRevision, path: initial.path }),
+          ['style-list'],
+        ));
+        setDeleteConfirmOpen(false);
+        onDeleted();
+      }).pipe(
+        Effect.ensuring(Effect.sync(() => {
+          setDeleting(false);
+        })),
       );
-      setDeleteConfirmOpen(false);
-      onDeleted();
-    } finally {
-      setDeleting(false);
-    }
+    }));
   }
 
   return (
@@ -267,12 +273,13 @@ export function AssetStylesWorkspace({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const coordinator = useDraftCoordinator();
+  const runner = useEffectRunner();
   const assetController = useDraftAssets(assets);
   const styleListAdapter = useMemo(() => ({
-    load: async () => {
-      const loaded = await getStyleList(styles.draftId);
+    load: () => runPromise(Effect.gen(function* () {
+      const loaded = yield* awaitPort(getStyleList(styles.draftId));
       return { revision: loaded.revision, value: loaded.styles };
-    },
+    })),
     // Persist order through ordinary saving: update locally, then debounce into one PUT.
     save: (value: WorkshopAuthoringStyleListV1['styles'], expectedRevision: number) => (
       reorderStyles({
@@ -377,7 +384,7 @@ export function AssetStylesWorkspace({
     if (!styleOrderPending) return Effect.void;
     return Effect.sleep(WORKSHOP_AUTOSAVE_DEBOUNCE_MS).pipe(Effect.andThen(Effect.sync(() => {
       // The save outlives this wait: the saving state it publishes must not cancel it.
-      void styleListController.flush().catch(() => {
+      fork(portStep(() => styleListController.flush()).pipe(Effect.catch(() => Effect.sync(() => {
         // The failure is handled here: the list returns to the order the server
         // keeps and the workspace says so. The coordinator has already shown the
         // failed save in the save status.
@@ -393,57 +400,65 @@ export function AssetStylesWorkspace({
           styleListController.update(restored);
         }
         setWorkspaceMessage({ messageKey: "assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved" });
-      });
+      }))), { runner });
     })));
-  }, [styleListController, styleListController.snapshot.generation, styleOrderPending, styleItems]);
+  }, [runner, styleListController, styleListController.snapshot.generation, styleOrderPending, styleItems]);
 
-  async function flushLoadedStyle() {
-    if (!loadedStyle) return;
-    const sectionId = `style:${loadedStyle.path}`;
-    const snapshot = coordinator.getSnapshot().sections[sectionId];
-    if (snapshot && snapshot.generation !== snapshot.savedGeneration) {
-      await coordinator.flush(sectionId);
-    }
+  function flushLoadedStyle() {
+    return runPromise(Effect.gen(function* () {
+      if (!loadedStyle) return;
+      const sectionId = `style:${loadedStyle.path}`;
+      const snapshot = coordinator.getSnapshot().sections[sectionId];
+      if (snapshot && snapshot.generation !== snapshot.savedGeneration) {
+        yield* awaitPort(coordinator.flush(sectionId));
+      }
+    }));
   }
 
-  async function attachImage() {
-    if (!file || pendingAction || pathError) return;
-    setPendingAction('upload');
-    setUploadOutcome(null);
-    setProgress(0);
-    try {
-      await assetController.structural('attach_image', async (expectedRevision) => {
-        const outcome = await uploadAndAttachImage({
-          file,
-          draftId: assets.draftId,
-          expectedRevision,
-          operation: uploadMode === 'replace'
-            ? { kind: 'replace', assetId: replacementAssetId }
-            : { kind: 'create', label, path },
-          onProgress: setProgress,
-        });
-        return { revision: outcome.attached.revision };
-      });
-      setUploadOutcome({ kind: 'ok', text: { messageKey: "assetstylesworkspace.imageUploaded" } });
-      setFile(null);
-      // Reset the file input so selecting the same file again emits change.
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      setProgress(null);
-      if (uploadMode === 'create') {
-        // Suggest the next available path when adding consecutive images.
-        setPath(uniqueAssetPath(
-          assetController.readSnapshot().value.map((asset) => asset.path),
-        ));
-      }
-    } catch (error) {
-      setUploadOutcome({
-        kind: 'error',
-        text: { error, fallbackKey: "assetstylesworkspace.imageProcessingFailed" },
-      });
-      setProgress(null);
-    } finally {
-      setPendingAction(null);
-    }
+  function attachImage() {
+    return runPromise(Effect.gen(function* () {
+      if (!file || pendingAction || pathError) return;
+      setPendingAction('upload');
+      setUploadOutcome(null);
+      setProgress(0);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(assetController.structural('attach_image', (expectedRevision) => runPromise(Effect.gen(function* () {
+          const outcome = yield* awaitPort(uploadAndAttachImage({
+            file,
+            draftId: assets.draftId,
+            expectedRevision,
+            operation: uploadMode === 'replace'
+              ? { kind: 'replace', assetId: replacementAssetId }
+              : { kind: 'create', label, path },
+            onProgress: setProgress,
+          }));
+          return { revision: outcome.attached.revision };
+        }))));
+        setUploadOutcome({ kind: 'ok', text: { messageKey: "assetstylesworkspace.imageUploaded" } });
+        setFile(null);
+        // Reset the file input so selecting the same file again emits change.
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        setProgress(null);
+        if (uploadMode === 'create') {
+          // Suggest the next available path when adding consecutive images.
+          setPath(uniqueAssetPath(
+            assetController.readSnapshot().value.map((asset) => asset.path),
+          ));
+        }
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setUploadOutcome({
+            kind: 'error',
+            text: { error, fallbackKey: "assetstylesworkspace.imageProcessingFailed" },
+          });
+          setProgress(null);
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPendingAction(null);
+        })),
+      );
+    }));
   }
 
   function closeAssetDialog() {
@@ -453,110 +468,139 @@ export function AssetStylesWorkspace({
     setDeleteTarget(null);
   }
 
-  async function confirmRename(nextPath: string) {
-    const target = renameTarget;
-    if (!target || pendingAction) return;
-    setPendingAction('asset');
-    setWorkspaceMessage(null);
-    setAssetDialogError(null);
-    try {
-      await flushLoadedStyle();
-      await assetController.structural(
-        'rename_draft_asset',
-        (expectedRevision) => renameAsset({
-          draftId: assets.draftId,
-          assetId: target.assetId,
-          expectedRevision,
-          path: nextPath,
-        }),
-        ['assets', ...(loadedStyle ? [`style:${loadedStyle.path}`] : [])],
+  function confirmRename(nextPath: string) {
+    return runPromise(Effect.gen(function* () {
+      const target = renameTarget;
+      if (!target || pendingAction) return;
+      setPendingAction('asset');
+      setWorkspaceMessage(null);
+      setAssetDialogError(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(flushLoadedStyle());
+        yield* awaitPort(assetController.structural(
+          'rename_draft_asset',
+          (expectedRevision) => renameAsset({
+            draftId: assets.draftId,
+            assetId: target.assetId,
+            expectedRevision,
+            path: nextPath,
+          }),
+          ['assets', ...(loadedStyle ? [`style:${loadedStyle.path}`] : [])],
+        ));
+        setRenameTarget(null);
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setAssetDialogError({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeRenamed" });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPendingAction(null);
+        })),
       );
-      setRenameTarget(null);
-    } catch (error) {
-      setAssetDialogError({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeRenamed" });
-    } finally {
-      setPendingAction(null);
-    }
+    }));
   }
 
-  async function confirmDelete() {
-    const target = deleteTarget;
-    if (!target || pendingAction) return;
-    setPendingAction('asset');
-    setWorkspaceMessage(null);
-    setAssetDialogError(null);
-    try {
-      await flushLoadedStyle();
-      await assetController.structural(
-        'delete_draft_asset',
-        (expectedRevision) => deleteAsset({
-          draftId: assets.draftId,
-          assetId: target.assetId,
-          expectedRevision,
-        }),
-        ['assets', ...(loadedStyle ? [`style:${loadedStyle.path}`] : [])],
+  function confirmDelete() {
+    return runPromise(Effect.gen(function* () {
+      const target = deleteTarget;
+      if (!target || pendingAction) return;
+      setPendingAction('asset');
+      setWorkspaceMessage(null);
+      setAssetDialogError(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(flushLoadedStyle());
+        yield* awaitPort(assetController.structural(
+          'delete_draft_asset',
+          (expectedRevision) => deleteAsset({
+            draftId: assets.draftId,
+            assetId: target.assetId,
+            expectedRevision,
+          }),
+          ['assets', ...(loadedStyle ? [`style:${loadedStyle.path}`] : [])],
+        ));
+        setDeleteTarget(null);
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setAssetDialogError({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeDeleted" });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPendingAction(null);
+        })),
       );
-      setDeleteTarget(null);
-    } catch (error) {
-      setAssetDialogError({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeDeleted" });
-    } finally {
-      setPendingAction(null);
-    }
+    }));
   }
 
-  async function createNewStyle() {
-    if (pendingAction || styleNameError(newStyleName, locale)) return;
-    setPendingAction('style');
-    setWorkspaceMessage(null);
-    try {
-      await flushLoadedStyle();
-      const canonicalPath = `assets/${newStyleName}.css`;
-      await styleListController.structural(
-        'create_draft_style',
-        (expectedRevision) => createStyle({ draftId: styles.draftId, expectedRevision, path: canonicalPath, content: '' }),
+  function createNewStyle() {
+    return runPromise(Effect.gen(function* () {
+      if (pendingAction || styleNameError(newStyleName, locale)) return;
+      setPendingAction('style');
+      setWorkspaceMessage(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(flushLoadedStyle());
+        const canonicalPath = `assets/${newStyleName}.css`;
+        yield* awaitPort(styleListController.structural(
+          'create_draft_style',
+          (expectedRevision) => createStyle({ draftId: styles.draftId, expectedRevision, path: canonicalPath, content: '' }),
+        ));
+        yield* awaitPort(selectStyle(canonicalPath, false));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.cssCouldNotBeCreated" });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPendingAction(null);
+        })),
       );
-      await selectStyle(canonicalPath, false);
-    } catch (error) {
-      setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.cssCouldNotBeCreated" });
-    } finally {
-      setPendingAction(null);
-    }
+    }));
   }
 
-  async function selectStyle(stylePath: string, flushCurrent = true) {
-    if (stylePath === selectedStylePath && loadedStyle) return;
-    const requestSequence = ++styleRequestSequence.current;
-    setWorkspaceMessage(null);
-    try {
-      if (flushCurrent) await flushLoadedStyle();
-      if (!stylePath) {
+  function selectStyle(stylePath: string, flushCurrent = true) {
+    return runPromise(Effect.gen(function* () {
+      if (stylePath === selectedStylePath && loadedStyle) return;
+      const requestSequence = ++styleRequestSequence.current;
+      setWorkspaceMessage(null);
+      return yield* Effect.gen(function* () {
+        if (flushCurrent) yield* awaitPort(flushLoadedStyle());
+        if (!stylePath) {
+          setLoadedStyle(null);
+          setSelectedStylePath('');
+          return;
+        }
+        setLoadingStyle(true);
+        const nextStyle = yield* awaitPort(getStyle(styles.draftId, stylePath));
+        if (requestSequence === styleRequestSequence.current) {
+          setLoadedStyle(nextStyle);
+          setSelectedStylePath(stylePath);
+        }
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.cssCouldNotBeLoaded" });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          if (requestSequence === styleRequestSequence.current) setLoadingStyle(false);
+        })),
+      );
+    }));
+  }
+
+  function closeStyle() {
+    return runPromise(Effect.gen(function* () {
+      setWorkspaceMessage(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(flushLoadedStyle());
+        styleRequestSequence.current += 1;
         setLoadedStyle(null);
         setSelectedStylePath('');
-        return;
-      }
-      setLoadingStyle(true);
-      const nextStyle = await getStyle(styles.draftId, stylePath);
-      if (requestSequence === styleRequestSequence.current) {
-        setLoadedStyle(nextStyle);
-        setSelectedStylePath(stylePath);
-      }
-    } catch (error) {
-      setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.cssCouldNotBeLoaded" });
-    } finally {
-      if (requestSequence === styleRequestSequence.current) setLoadingStyle(false);
-    }
-  }
-
-  async function closeStyle() {
-    setWorkspaceMessage(null);
-    try {
-      await flushLoadedStyle();
-      styleRequestSequence.current += 1;
-      setLoadedStyle(null);
-      setSelectedStylePath('');
-    } catch (error) {
-      setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.returnToTheListAfterSavingCompletes" });
-    }
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.returnToTheListAfterSavingCompletes" });
+        })),
+      );
+    }));
   }
 
   function applyStyleOrder(nextPaths: readonly string[]) {

@@ -23,6 +23,9 @@ import { SectionHead } from '@daoyuan/ui/section-head';
 import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { moveByOffset } from '@daoyuan/editor/ui/components/sortable-list';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { presentDraftSaveMessage } from '../../failures';
 import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
@@ -47,10 +50,10 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const adapter = useMemo(() => ({
-    load: async () => {
-      const read = await getOpeningPresets(initial.draftId);
+    load: () => runPromise(Effect.gen(function* () {
+      const read = yield* awaitPort(getOpeningPresets(initial.draftId));
       return { revision: read.revision, value: presetCollection(read) };
-    },
+    })),
     save: (value: OpeningPresetsValue, expectedRevision: number) => saveOpeningPresets(initial.draftId, expectedRevision, value),
   }), [initial.draftId]);
   const controller = useDraftSection<OpeningPresetsValue>('opening-presets', { revision: initial.revision, value: presetCollection(initial) }, adapter);

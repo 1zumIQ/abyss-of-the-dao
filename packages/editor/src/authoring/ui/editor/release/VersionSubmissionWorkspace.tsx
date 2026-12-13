@@ -70,6 +70,9 @@ import {
 import { locatorLinkLabel, validationFindingMessage } from '../issue-presentation';
 import { authoringDataInvalidations } from '../../data-keys';
 import { presentPublicationFailure } from '@daoyuan/publication/domain/failure-presentation';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 
 
@@ -413,13 +416,13 @@ export function VersionSubmissionWorkspace({
   const projectionRevision = useDraftCoordinatorSelector(draftProjectionRevision);
   const validationState = useAuthoringValidation();
   const adapter = useMemo(() => ({
-    load: async () => {
+    load: () => runPromise(Effect.gen(function* () {
       // Validation may change at the same Draft revision. Mutation recovery
       // must start a fresh read after the operation.
-      const loaded = await refreshEditor(true);
+      const loaded = yield* awaitPort(refreshEditor(true));
       return { revision: loaded.draft.revision, value: releaseWorkflowValue(loaded) };
-    },
-    save: async (_value: ReleaseWorkflowValue, expectedRevision: number) => ({ revision: expectedRevision, changed: false }),
+    })),
+    save: (_value: ReleaseWorkflowValue, expectedRevision: number) => runPromise(Effect.succeed({ revision: expectedRevision, changed: false })),
   }), [refreshEditor]);
   const releaseController = useDraftSection<ReleaseWorkflowValue>('release', {
     revision: routeEditor.draft.revision,
@@ -457,93 +460,116 @@ export function VersionSubmissionWorkspace({
     }, error);
   }
 
-  async function validate() {
-    setPending('validation');
-    setNotice(null);
-    try {
-      await releaseController.structural('validate_draft', async (expectedRevision) => {
-        const nextRun = await startValidation(editor.draft.draftId, expectedRevision);
-        applyReleaseCommand({ command: 'validate_draft', run: nextRun });
-        return { revision: nextRun.revision };
-      }, undefined, committedValidationOutcome);
-    } catch (error) {
-      setNotice({
-        tone: 'error',
-        details: releaseFailureDetails(error, 'validate_draft'),
-        text: { error, fallbackKey: "versionsubmissionworkspace.fullValidationCouldNotBeStarted" },
-      });
-    } finally {
-      setPending(null);
-    }
-  }
-
-  async function submit() {
-    setPending('submit');
-    setNotice(null);
-    try {
-      await releaseController.structural('submit_draft', async (expectedRevision) => {
-        const outcome = await submitDraft(editor.draft.draftId, expectedRevision);
-        applyReleaseCommand({ command: 'submit_draft', outcome });
-        if (
-          outcome.outcome === 'validation_failed'
-          && outcome.validation.status === 'failed'
-        ) {
-          setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, details: { code: outcome.validation.failure.code, operation: 'submit_draft' } });
-        }
-        if (outcome.outcome === 'submitted') {
-          setNotice({ tone: 'success', text: { messageKey: "versionsubmissionworkspace.submittedForReviewEditingIsDisabledDuringReview" } });
-        }
-        return { revision: outcome.validation.revision };
-      });
-    } catch (error) {
-      setNotice({
-        tone: 'error',
-        details: releaseFailureDetails(error, 'submit_draft'),
-        text: { error, fallbackKey: "versionsubmissionworkspace.reviewSubmissionFailed" },
-      });
-    } finally {
-      setPending(null);
-    }
-  }
-
-  async function removePackage() {
-    setPending('delete');
-    setNotice(null);
-    try {
-      await deleteUnpublishedPackage(editor.package.packageRecordId);
-      revalidateAuthoringDashboard();
-      router.push(authoringDashboardPath);
-    } catch (error) {
-      setNotice({
-        tone: 'error',
-        details: workshopAuthoringFailureDetails(error, 'delete_unpublished_package'),
-        text: { error, fallbackKey: "versionsubmissionworkspace.theWorkCouldNotBeDeleted" },
-      });
-      setPending(null);
-      setDeleteDialogOpen(false);
-    }
-  }
-
-  async function nextVersion() {
-    setPending('next');
-    setNotice(null);
-    try {
-      await openReplayableCreatedDraft(
-        `next-version:${editor.package.packageRecordId}`,
-        (clientRequestId) => createNextVersionDraft(
-          editor.package.packageRecordId,
-          clientRequestId,
-        ),
+  function validate() {
+    return runPromise(Effect.gen(function* () {
+      setPending('validation');
+      setNotice(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(releaseController.structural('validate_draft', (expectedRevision) => runPromise(Effect.gen(function* () {
+          const nextRun = yield* awaitPort(startValidation(editor.draft.draftId, expectedRevision));
+          applyReleaseCommand({ command: 'validate_draft', run: nextRun });
+          return { revision: nextRun.revision };
+        })), undefined, committedValidationOutcome));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setNotice({
+            tone: 'error',
+            details: releaseFailureDetails(error, 'validate_draft'),
+            text: { error, fallbackKey: "versionsubmissionworkspace.fullValidationCouldNotBeStarted" },
+          });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPending(null);
+        })),
       );
-    } catch (error) {
-      setNotice({
-        tone: 'error',
-        details: workshopAuthoringFailureDetails(error, 'create_next_version'),
-        text: { error, fallbackKey: "versionsubmissionworkspace.theEditorCouldNotBeOpened" },
-      });
-    } finally {
-      setPending(null);
-    }
+    }));
+  }
+
+  function submit() {
+    return runPromise(Effect.gen(function* () {
+      setPending('submit');
+      setNotice(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(releaseController.structural('submit_draft', (expectedRevision) => runPromise(Effect.gen(function* () {
+          const outcome = yield* awaitPort(submitDraft(editor.draft.draftId, expectedRevision));
+          applyReleaseCommand({ command: 'submit_draft', outcome });
+          if (
+            outcome.outcome === 'validation_failed'
+            && outcome.validation.status === 'failed'
+          ) {
+            setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, details: { code: outcome.validation.failure.code, operation: 'submit_draft' } });
+          }
+          if (outcome.outcome === 'submitted') {
+            setNotice({ tone: 'success', text: { messageKey: "versionsubmissionworkspace.submittedForReviewEditingIsDisabledDuringReview" } });
+          }
+          return { revision: outcome.validation.revision };
+        }))));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setNotice({
+            tone: 'error',
+            details: releaseFailureDetails(error, 'submit_draft'),
+            text: { error, fallbackKey: "versionsubmissionworkspace.reviewSubmissionFailed" },
+          });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPending(null);
+        })),
+      );
+    }));
+  }
+
+  function removePackage() {
+    return runPromise(Effect.gen(function* () {
+      setPending('delete');
+      setNotice(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(deleteUnpublishedPackage(editor.package.packageRecordId));
+        revalidateAuthoringDashboard();
+        router.push(authoringDashboardPath);
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setNotice({
+            tone: 'error',
+            details: workshopAuthoringFailureDetails(error, 'delete_unpublished_package'),
+            text: { error, fallbackKey: "versionsubmissionworkspace.theWorkCouldNotBeDeleted" },
+          });
+          setPending(null);
+          setDeleteDialogOpen(false);
+        })),
+      );
+    }));
+  }
+
+  function nextVersion() {
+    return runPromise(Effect.gen(function* () {
+      setPending('next');
+      setNotice(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(openReplayableCreatedDraft(
+          `next-version:${editor.package.packageRecordId}`,
+          (clientRequestId) => createNextVersionDraft(
+            editor.package.packageRecordId,
+            clientRequestId,
+          ),
+        ));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setNotice({
+            tone: 'error',
+            details: workshopAuthoringFailureDetails(error, 'create_next_version'),
+            text: { error, fallbackKey: "versionsubmissionworkspace.theEditorCouldNotBeOpened" },
+          });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPending(null);
+        })),
+      );
+    }));
   }
 
   const submitReady = canSubmitValidation(validationState.validation, currentRevision);

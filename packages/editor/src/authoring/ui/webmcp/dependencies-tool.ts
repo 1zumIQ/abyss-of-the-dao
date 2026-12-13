@@ -3,6 +3,9 @@ import { createWebMcpTool } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
 import { publicReleaseRelationItemSchemaV1 } from '@daoyuan/registry/domain/contracts';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   abortableRead, editorPath, expectedDraftRevisionSchema, executeSignal,
@@ -31,26 +34,26 @@ export function createDependenciesTool(runtime: DraftToolRuntime) {
       : "Preview saved dependency and conflict compatibility, returning compatible DaoYuan versions and issues. This draft is read-only, so only preview is available.",
     inputSchema: editable ? managementSchema : previewSchema,
     annotations: editable ? mutationToolAnnotations() : readToolAnnotations(),
-    execute: (input, invocation) => safely("The MOD dependency action could not be completed.", async () => {
+    execute: (input, invocation) => safely("The MOD dependency action could not be completed.", Effect.gen(function* () {
       const signal = executeSignal(invocation);
       throwIfAborted(signal);
       if (input.action === 'preview') {
-        const preview = await abortableRead(runtime.api.getDraftResolutionPreview(runtime.draftId), signal);
+        const preview = yield* abortableRead(runtime.api.getDraftResolutionPreview(runtime.draftId), signal);
         requireCurrentDraftRevision(runtime, preview.revision);
         return preview;
       }
-      return structural(runtime, 'save_draft_relations', input.expectedRevision, async (revision) => {
-        const loaded = await abortableRead(runtime.api.getRelationsSection(runtime.draftId), signal);
+      return yield* awaitPort(structural(runtime, 'save_draft_relations', input.expectedRevision, (revision) => runPromise(Effect.gen(function* () {
+        const loaded = yield* abortableRead(runtime.api.getRelationsSection(runtime.draftId), signal);
         requireCurrentDraftRevision(runtime, loaded.revision);
         const dependencies = { ...loaded.dependencies };
         if (input.action === 'set') dependencies[input.targetId] = input.range;
         else delete dependencies[input.targetId];
         throwIfAborted(signal);
-        const result = await runtime.api.saveRelationsSection(runtime.draftId, revision, {
+        const result = yield* awaitPort(runtime.api.saveRelationsSection(runtime.draftId, revision, {
           dependencies, conflicts: loaded.conflicts,
-        });
+        }));
         return { ...result, action: input.action, targetId: input.targetId, editorPath: editorPath(runtime.draftId, 'relations') };
-      }, ['relations']);
-    }),
+      })), ['relations']));
+    })),
   });
 }

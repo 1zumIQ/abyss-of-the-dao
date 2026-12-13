@@ -7,6 +7,9 @@ import { messages } from './messages';
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTransition } from 'react';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   getEditorSectionGroups,
@@ -33,13 +36,15 @@ export function EditorSectionSelect({ draftId, groups }: EditorSectionSelectProp
   const selected = editorSectionFromPathname(pathname).id;
   const [pending, startTransition] = useTransition();
 
-  async function navigate(section: DraftEditorSection) {
-    if (!await prepareProtectedNavigation()) return;
-    const href = draftEditorPath(draftId, section);
-    router.prefetch(href);
-    startTransition(() => {
-      router.push(href);
-    });
+  function navigate(section: DraftEditorSection) {
+    return runPromise(Effect.gen(function* () {
+      if (!(yield* awaitPort(prepareProtectedNavigation()))) return;
+      const href = draftEditorPath(draftId, section);
+      router.prefetch(href);
+      startTransition(() => {
+        router.push(href);
+      });
+    }));
   }
 
   return (
