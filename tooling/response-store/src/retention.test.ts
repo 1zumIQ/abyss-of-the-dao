@@ -12,6 +12,7 @@ import {
   type DeploymentSource,
   type WorkerVersion,
 } from './retention';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const HOUR = 60 * 60 * 1000;
 const now = Date.parse('2026-10-24T12:00:00Z');
@@ -138,9 +139,9 @@ beforeEach(async () => {
 describe('Response Store version retirement against local R2', () => {
   it('inventories every version prefix without deleting anything', async () => {
     const before = await snapshot();
-    const inventory = await takeInventory({
+    const inventory = await runPromise(takeInventory({
       bucket: fixtureBucket(), source: source(), policy, now, maxPagesPerPrefix: 10,
-    });
+    }));
 
     expect(inventory.prefixes.map(({ prefix, class: kind }) => [prefix, kind])).toEqual([
       [`runtime-cache/${active}/`, 'active'],
@@ -162,9 +163,9 @@ describe('Response Store version retirement against local R2', () => {
   });
 
   it('reports a bounded listing as incomplete', async () => {
-    const inventory = await takeInventory({
+    const inventory = await runPromise(takeInventory({
       bucket: fixtureBucket(), source: source(), policy, now, maxPagesPerPrefix: 1,
-    });
+    }));
 
     expect(inventory.prefixes.find(({ versionId }) => versionId === retiredDeployed))
       .toMatchObject({ objects: 2, complete: false });
@@ -173,7 +174,7 @@ describe('Response Store version retirement against local R2', () => {
   it('removes whole retired prefixes, keeps everything else and can be repeated', async () => {
     const before = await snapshot();
 
-    const receipt = await retireVersions({ bucket: fixtureBucket(), source: source(), policy, targets, now });
+    const receipt = await runPromise(retireVersions({ bucket: fixtureBucket(), source: source(), policy, targets, now }));
 
     expect(receipt.versions).toEqual([
       expect.objectContaining({
@@ -195,7 +196,7 @@ describe('Response Store version retirement against local R2', () => {
     const after = await snapshot();
     expect(after).toEqual(without(before, retiredKeys));
 
-    const repeated = await retireVersions({ bucket: fixtureBucket(), source: source(), policy, targets, now });
+    const repeated = await runPromise(retireVersions({ bucket: fixtureBucket(), source: source(), policy, targets, now }));
 
     expect(repeated.versions.map(({ outcome, objectsDeleted }) => [outcome, objectsDeleted]))
       .toEqual([['already-absent', 0], ['already-absent', 0]]);
@@ -206,9 +207,9 @@ describe('Response Store version retirement against local R2', () => {
     const before = await snapshot();
     const rolledBack = [{ createdOn: at(0.1), versionIds: [retiredDeployed] }, ...deployments];
 
-    await expect(retireVersions({
+    await expect(runPromise(retireVersions({
       bucket: fixtureBucket(), source: source(rolledBack), policy, targets, now,
-    })).rejects.toThrow(RetirementFenceError);
+    }))).rejects.toThrow(RetirementFenceError);
     expect(await snapshot()).toEqual(before);
   });
 
@@ -216,9 +217,9 @@ describe('Response Store version retirement against local R2', () => {
     const before = await snapshot();
     const failing = `runtime-cache/${retiredDeployed}/r2-v2/c2/active`;
 
-    const partial = await retireVersions({
+    const partial = await runPromise(retireVersions({
       bucket: fixtureBucket(new Set([failing])), source: source(), policy, targets: targets.slice(0, 1), now,
-    });
+    }));
 
     expect(partial.versions[0]).toMatchObject({
       outcome: 'incomplete',
@@ -227,9 +228,9 @@ describe('Response Store version retirement against local R2', () => {
       failures: [{ key: failing, message: 'injected delete failure' }],
     });
 
-    const retry = await retireVersions({
+    const retry = await runPromise(retireVersions({
       bucket: fixtureBucket(), source: source(), policy, targets: targets.slice(0, 1), now,
-    });
+    }));
 
     expect(retry.versions[0]).toMatchObject({ outcome: 'removed', objectsDeleted: 1, remainingObjects: 0 });
     expect(await snapshot()).toEqual(without(before, retiredKeys.filter((key) => key.includes(retiredDeployed))));
@@ -253,7 +254,7 @@ describe('Response Store version retirement against local R2', () => {
       },
     };
 
-    const receipt = await retireVersions({ bucket, source: source(), policy, targets: targets.slice(0, 1), now });
+    const receipt = await runPromise(retireVersions({ bucket, source: source(), policy, targets: targets.slice(0, 1), now }));
 
     expect(receipt.versions[0]).toMatchObject({
       outcome: 'removed', objectsDeleted: 1001, bytesDeleted: 1001, remainingObjects: 0, failures: [],
@@ -275,7 +276,7 @@ describe('Response Store version retirement against local R2', () => {
       },
     };
 
-    const failure = await retireVersions({ bucket: interrupted, source: source(), policy, targets, now })
+    const failure = await runPromise(retireVersions({ bucket: interrupted, source: source(), policy, targets, now }))
       .catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(RetirementInterruptedError);
