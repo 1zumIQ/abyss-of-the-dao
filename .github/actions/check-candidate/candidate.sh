@@ -14,6 +14,25 @@ if [[ "$(git rev-parse HEAD)" != "$base" || "$(git rev-parse refs/remotes/origin
   echo 'The candidate base is no longer the checked-out dev-cf tip.' >&2
   exit 1
 fi
+# A queued run can still fetch an old head after the author updates the PR.
+# Read the branch ref separately: the PR's cached base SHA can lag behind it.
+: "${GH_TOKEN:?Missing read-only GitHub token}"
+pull=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr")
+if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg head "$head" --arg pr "$pr" '
+  .number == ($pr | tonumber) and .state == "open"
+  and .head.repo.full_name == $repo and .head.sha == $head
+  and .base.repo.full_name == $repo and .base.ref == "dev-cf"
+' <<< "${pull:?Missing PR response}" >/dev/null; then
+  echo 'The requested PR is no longer open at this head and target.' >&2
+  exit 1
+fi
+tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev-cf" --jq .object.sha)
+unset GH_TOKEN
+if [[ "$tip" != "$base" ]]; then
+  echo 'The dev-cf tip changed since dispatch.' >&2
+  exit 1
+fi
+
 git cat-file -e "$head^{commit}"
 if git merge-base --is-ancestor "$head" "$base"; then
   echo 'The pull request head is already included in the checked-out base.' >&2

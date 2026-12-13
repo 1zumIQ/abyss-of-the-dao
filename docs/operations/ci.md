@@ -27,19 +27,26 @@ Rerunning an old workflow checks its original revision.
 
 The [full-label dispatcher](../../.github/workflows/check-current-pr.yml)
 reads the actual `dev-cf` tip and current same-repository PR head, then
-dispatches Check with these exact SHAs. The dispatcher runs only trusted
-workflow code and never checks out PR code. Check constructs a deterministic
-local merge without writing refs or changing the PR branch. Each selected
-runner rebuilds that same candidate and refuses a different revision or a
-moved base. The requested base must also match the dispatch SHA before
-checkout. The candidate uses the read-only Turbo environment and restores
-pnpm and Cargo caches without saving them to the default branch. All
-selected Fast and Full jobs must pass.
+dispatches [Check PR candidate](../../.github/workflows/check-pr-candidate.yml)
+with these exact SHAs. The dispatcher never checks out PR code. The candidate
+entry point calls Check with Full enabled and [read-only Actions cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-in-reusable-workflows).
+This limit applies to every called job, including implicit post-job saves
+by pnpm/setup. The caller forwards only the Turbo reader and its configuration.
+Ordinary Check runs retain their existing cache policies.
+
+Before checkout, Check requires the candidate caller on `dev-cf` and the
+requested base SHA at dispatch. Before planning and each rebuild, it reads
+the open PR again to verify the repository, head and target. It compares the
+base with the live branch ref because the PR's base SHA can lag behind.
+Each runner constructs the same deterministic local merge without changing
+the PR branch. A stale request, merge conflict or revision mismatch fails
+the check. All selected Fast and Full jobs must pass.
 
 When editing Check, validate its Actions expressions and the complete
 parsed run name. A plain YAML scalar can silently lose everything after
-a space followed by `#`. From the repository root with actionlint and
-PyYAML installed, run
+a space followed by `#`. Actionlint 1.7.12 predates `cache-mode`, so check
+the candidate caller separately. From the repository root with actionlint,
+PyYAML, Git and jq installed, run
 
 ```bash
 actionlint .github/workflows/check{,-current-pr}.yml
@@ -49,7 +56,15 @@ import yaml
 with open(".github/workflows/check.yml") as workflow:
     name = yaml.safe_load(workflow)["run-name"]
 assert name == "${{ inputs.candidate_pr && format('Check PR #{0} on current dev-cf', inputs.candidate_pr) || 'Check' }}", name
+with open(".github/workflows/check-pr-candidate.yml") as workflow:
+    caller = yaml.safe_load(workflow)
+assert caller["run-name"] == "${{ format('Check PR #{0} on current dev-cf', inputs.candidate_pr) }}"
+job = caller["jobs"]["check"]
+assert job["uses"] == "./.github/workflows/check.yml" and job["cache-mode"] == "read"
+assert job["with"]["full"] is True
+assert set(job["secrets"]) == {"TURBO_API", "TURBO_RO_TOKEN", "TURBO_REMOTE_CACHE_SIGNATURE_KEY"}
 PYTHON
+bash .github/actions/check-candidate/test.sh
 ```
 
 Use the dispatched run's **Current PR candidate** log (PR, base, head,
