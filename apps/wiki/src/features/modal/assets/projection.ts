@@ -17,6 +17,9 @@ import {
   createWikiCatalogProjectionResource,
   type WikiCatalogProjectionResource,
 } from '@/shared/catalog/projection-resource';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * The Modal projections of one catalog: a character asset with the versions
@@ -33,17 +36,17 @@ export type PublishedDatasetIndex = DatasetIndex & { sourceVersion: VersionKey }
  */
 export type ModalCatalogIndexes = ReadonlyMap<VersionKey, PublishedDatasetIndex>;
 
-export async function loadModalCatalogIndexes(
+export function loadModalCatalogIndexes(
   source: Pick<CatalogSource, 'loadDatasetIndex'>,
   versions: readonly VersionKey[],
 ): Promise<ModalCatalogIndexes> {
-  return new Map(await Promise.all(versions.map(async (version) => {
-    const index = await source.loadDatasetIndex(version);
+  return runPromise(Effect.map(Effect.forEach(versions, (version) => Effect.gen(function* () {
+    const index = yield* portStep(() => source.loadDatasetIndex(version));
     if (index.sourceVersion !== version) {
-      throw new Error(`Modal Catalog index identity mismatch for ${version}`);
+      return yield* Effect.fail(new Error(`Modal Catalog index identity mismatch for ${version}`));
     }
     return [version, { ...index, sourceVersion: version }] as const;
-  })));
+  }), { concurrency: 'unbounded' }), (entries) => new Map(entries)));
 }
 
 export function requireModalVersionIndex(
@@ -115,7 +118,7 @@ export function createVersionAliases(
 }
 
 /** A version's character asset; images are projected through the given asset origin. */
-export async function projectModalCharacterAsset(
+export function projectModalCharacterAsset(
   source: Pick<CatalogSource, 'loadDatasetCharacter'>,
   indexes: ModalCatalogIndexes,
   version: VersionKey,
@@ -123,47 +126,51 @@ export async function projectModalCharacterAsset(
   canonicalName: string,
   assetOrigin: string | null,
 ): Promise<WikiCatalogProjectionResource<ModalCharacterAssetData>> {
-  const file = await source.loadDatasetCharacter(version, characterId);
-  const availability = resolveModalCharacterAvailability(indexes, canonicalName);
-  if (!availability || !availability.versions.includes(version)) {
-    throw new Error(`Missing modal character availability for ${canonicalName}`);
-  }
+  return runPromise(Effect.gen(function* () {
+    const file = yield* portStep(() => source.loadDatasetCharacter(version, characterId));
+    const availability = resolveModalCharacterAvailability(indexes, canonicalName);
+    if (!availability || !availability.versions.includes(version)) {
+      return yield* Effect.fail(new Error(`Missing modal character availability for ${canonicalName}`));
+    }
 
-  return createWikiCatalogProjectionResource(modalCharacterAssetCodec, {
-    type: 'wiki',
-    sourceVersion: version,
-    character: {
-      ...file.character,
-      images: projectManagedImagesToAssetOrigin(file.character.images, assetOrigin),
-    },
-    versionsWithCharacter: availability.versions,
-  });
+    return createWikiCatalogProjectionResource(modalCharacterAssetCodec, {
+      type: 'wiki',
+      sourceVersion: version,
+      character: {
+        ...file.character,
+        images: projectManagedImagesToAssetOrigin(file.character.images, assetOrigin),
+      },
+      versionsWithCharacter: availability.versions,
+    });
+  }));
 }
 
 /** A version's navigation and Lore link targets. */
-export async function projectModalLinksAsset(
+export function projectModalLinksAsset(
   source: Pick<CatalogSource, 'loadDatasetIndex' | 'loadLoreIndex'>,
   version: VersionKey,
 ): Promise<WikiCatalogProjectionResource<ModalLinksAssetData>> {
-  const [index, loreIndex] = await Promise.all([
-    source.loadDatasetIndex(version),
-    source.loadLoreIndex(version),
-  ]);
+  return runPromise(Effect.gen(function* () {
+    const [index, loreIndex] = yield* Effect.all([
+      portStep(() => source.loadDatasetIndex(version)),
+      portStep(() => source.loadLoreIndex(version)),
+    ], { concurrency: 'unbounded' });
 
-  return createWikiCatalogProjectionResource(modalLinksAssetCodec, {
-    sourceVersion: version,
-    charactersForNavigation: index.characters.map<CharacterNavigationEntry>((entry) => ({
-      id: entry.id,
-      name: entry.name,
-      aliases: [...entry.aliases],
-    })),
-    loreEntriesForLinks: loreIndex.entries.map((entry) => ({
-      id: entry.id,
-      category: entry.category,
-      title: entry.title,
-      keys: [...entry.keys],
-    })),
-  });
+    return createWikiCatalogProjectionResource(modalLinksAssetCodec, {
+      sourceVersion: version,
+      charactersForNavigation: index.characters.map<CharacterNavigationEntry>((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        aliases: [...entry.aliases],
+      })),
+      loreEntriesForLinks: loreIndex.entries.map((entry) => ({
+        id: entry.id,
+        category: entry.category,
+        title: entry.title,
+        keys: [...entry.keys],
+      })),
+    });
+  }));
 }
 
 export function toModalAssetReference(

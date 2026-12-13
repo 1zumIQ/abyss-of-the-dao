@@ -1,10 +1,15 @@
 import { enumerateYearlyBoardParams } from '@/features/rankings/rankings-board';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { rankingsPeriodMetadata, rankingsPeriodPage } from '../../_components/period-board';
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string; yearId: string }> }) {
-  const { locale, yearId } = await params;
-  return rankingsPeriodMetadata('yearly', locale, yearId);
+export function generateMetadata({ params }: { params: Promise<{ locale: string; yearId: string }> }) {
+  return runPromise(Effect.gen(function* () {
+    const { locale, yearId } = yield* portStep(() => params);
+    return rankingsPeriodMetadata('yearly', locale, yearId);
+  }));
 }
 
 // The yearly board is a year-to-date cumulative view while the year is open.
@@ -18,10 +23,12 @@ export function generateStaticParams() {
   return enumerateYearlyBoardParams(new Date()).map((yearId) => ({ yearId }));
 }
 
-export default async function YearlyRankingsBoardPage({
+export default function YearlyRankingsBoardPage({
   params,
 }: {
   params: Promise<{ yearId: string }>;
 }) {
-  return rankingsPeriodPage('yearly', (await params).yearId);
+  return runPromise(Effect.gen(function* () {
+    return rankingsPeriodPage('yearly', (yield* portStep(() => params)).yearId);
+  }));
 }

@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
+
 import { useCallback, useRef } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
@@ -56,8 +60,9 @@ function useWikiCatalogResourceData<Data extends IdentifiedWikiCatalogData>(
     ) return;
     preloadedPathnameRef.current = pathname;
 
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the cache; the read that needs the resource fetches it again and shows its failure.
-    void preload(pathname, fetcher).catch(() => undefined);
+    // A preload only warms the cache; the read that needs the resource fetches
+    // it again and shows its failure.
+    fork(portStep(() => preload(pathname, fetcher)).pipe(Effect.ignore));
   }, [data, fetcher, pathname]);
 
   return {

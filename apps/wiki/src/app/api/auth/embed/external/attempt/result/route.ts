@@ -17,6 +17,9 @@ import {
 import {
   createRuntimeExternalEmbedAttemptRepository,
 } from '@/platform/auth/repositories';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,30 +32,33 @@ function resultJson(result: ExternalAuthAttemptResultResponse): Response {
 export const POST = defineAuthRoute({
   operation: 'poll_external_embed_attempt',
   attestation: 'browser-write',
-  async handler(request, { stage }) {
-    const config = readAuthSessionRuntimeConfig();
-    stage('parse_request');
-    const parsed = await parseExternalAuthAttemptResultRequest(request);
-    if (!parsed) return authError('INVALID_REQUEST', 400);
-    stage('poll_attempt');
-    const polled = await pollExternalEmbedAuthAttempt(
-      parsed.attemptId,
-      parsed.pollSecret,
-      createRuntimeExternalEmbedAttemptRepository(config.environment),
-    );
-    stage('response');
-    if (polled.kind === 'invalid') return authError('UNAUTHORIZED', 401);
-    if (polled.kind === 'pending') return resultJson({ status: 'pending' });
-    if (!polled.result.ok) return resultJson({ status: polled.result.error });
+  handler(request, { stage }) {
+    return runPromise(Effect.gen(function* () {
+      const config = readAuthSessionRuntimeConfig();
+      stage('parse_request');
+      const parsed = yield* portStep(() => parseExternalAuthAttemptResultRequest(request));
+      if (!parsed) return authError('INVALID_REQUEST', 400);
+      stage('poll_attempt');
+      const polled = yield* portStep(() => pollExternalEmbedAuthAttempt(
+        parsed.attemptId,
+        parsed.pollSecret,
+        createRuntimeExternalEmbedAttemptRepository(config.environment),
+      ));
+      stage('response');
+      if (polled.kind === 'invalid') return authError('UNAUTHORIZED', 401);
+      if (polled.kind === 'pending') return resultJson({ status: 'pending' });
+      if (!polled.result.ok) return resultJson({ status: polled.result.error });
 
-    stage('verify_session');
-    await decryptDiscordSessionToken(polled.result.sessionToken, config);
-    stage('response');
-    const response = new NextResponse(
-      JSON.stringify(encodeExternalAuthAttemptResultResponse({ status: 'succeeded' })),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
-    );
-    setAuthCookie(response, config, 'embed', polled.result.sessionToken);
-    return response;
+      const { sessionToken } = polled.result;
+      stage('verify_session');
+      yield* portStep(() => decryptDiscordSessionToken(sessionToken, config));
+      stage('response');
+      const response = new NextResponse(
+        JSON.stringify(encodeExternalAuthAttemptResultResponse({ status: 'succeeded' })),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+      setAuthCookie(response, config, 'embed', sessionToken);
+      return response;
+    }));
   },
 });

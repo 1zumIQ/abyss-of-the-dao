@@ -5,6 +5,9 @@ import { secretsEqual } from '@daoyuan/crypto/secret';
 import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export const APPLAUSE_CRON_TOKEN_ENV = 'APPLAUSE_CRON_TOKEN';
 export const APPLAUSE_CRON_TOKEN_HEADER = 'x-applause-cron-token';
@@ -106,38 +109,36 @@ function reportWeeklyCronFailure(
  * `dispatch` runs the request through the real vinext fetch handler so the
  * route executes inside a request context (edge purge included).
  */
-export async function dispatchWeeklyCronRevalidation(
+export function dispatchWeeklyCronRevalidation(
   dispatch: (request: Request) => Promise<Response>,
   options: WeeklyCronDispatchOptions = {},
 ): Promise<WeeklyCronDispatchResult> {
-  const token = readCronToken(options.env);
-  if (!token) {
+  return runPromise(Effect.gen(function* () {
+    const token = readCronToken(options.env);
+    if (!token) {
+      options.log?.({
+        event: 'skipped',
+        reason: `missing ${APPLAUSE_CRON_TOKEN_ENV}`,
+      });
+      return { dispatched: false };
+    }
+    const request = buildWeeklyCronRequest(wikiCronOrigin(options.env), token);
+    const response = yield* portStep(() => dispatch(request)).pipe(
+      Effect.tapError((error) => Effect.sync(() => reportWeeklyCronFailure('dispatch', options, error))),
+    );
+    if (response.status !== 204 || response.redirected) {
+      // Discarding the rejected body is cleanup; the status failure reported and raised below is the one to diagnose.
+      yield* portStep(() => response.body?.cancel()).pipe(Effect.ignore);
+      const error = new Error(`Weekly applause cron revalidation returned HTTP ${response.status}`);
+      reportWeeklyCronFailure('response', options, error, response);
+      return yield* Effect.fail(error);
+    }
     options.log?.({
-      event: 'skipped',
-      reason: `missing ${APPLAUSE_CRON_TOKEN_ENV}`,
+      event: 'completed',
+      status: response.status,
     });
-    return { dispatched: false };
-  }
-  const request = buildWeeklyCronRequest(wikiCronOrigin(options.env), token);
-  let response: Response;
-  try {
-    response = await dispatch(request);
-  } catch (error) {
-    reportWeeklyCronFailure('dispatch', options, error);
-    throw error;
-  }
-  if (response.status !== 204 || response.redirected) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Discarding the rejected body is cleanup; the status failure reported and thrown below is the one to diagnose.
-    await response.body?.cancel().catch(() => undefined);
-    const error = new Error(`Weekly applause cron revalidation returned HTTP ${response.status}`);
-    reportWeeklyCronFailure('response', options, error, response);
-    throw error;
-  }
-  options.log?.({
-    event: 'completed',
-    status: response.status,
-  });
-  return { dispatched: true, status: response.status };
+    return { dispatched: true, status: response.status };
+  }));
 }
 
 /**

@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
+
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
@@ -448,12 +452,13 @@ function FilterAccordionSection({
       setState('closed');
       return;
     }
-    let current = true;
-    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
-      if (current) setState('closed');
-    });
+    // A cancelled exit animation still ends the exit.
+    const closing = fork(Effect.forEach(animations, (animation) => Effect.ignore(portStep(() => animation.finished)), {
+      concurrency: 'unbounded',
+      discard: true,
+    }).pipe(Effect.andThen(Effect.sync(() => setState('closed')))));
     return () => {
-      current = false;
+      closing.interruptUnsafe();
     };
   }, [state]);
 

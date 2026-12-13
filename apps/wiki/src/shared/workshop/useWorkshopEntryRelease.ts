@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryEditionPath } from '@daoyuan/content/wiki-dataset/routes';
@@ -26,17 +30,19 @@ type Shown<Kind extends WikiEntryKind> = Readonly<{
   edition: WorkshopEntryEdition<Kind>;
 }>;
 
-async function fetchEdition<Kind extends WikiEntryKind>(
+function fetchEdition<Kind extends WikiEntryKind>(
   view: WorkshopEntryView<Kind>,
   version: string,
-): Promise<WorkshopEntryEdition<Kind>> {
-  const response = await fetch(workshopEntryEditionPath(view.document.kind, view.document.id, version));
-  if (!response.ok) throw new Error(`Workshop entry edition answered ${response.status}`);
-  const edition = await response.json() as WorkshopEntryEdition<Kind>;
-  if (edition.document?.id !== view.document.id || edition.document.kind !== view.document.kind) {
-    throw new Error('Workshop entry edition is not of this entry');
-  }
-  return edition;
+): Effect.Effect<WorkshopEntryEdition<Kind>, unknown> {
+  return Effect.gen(function* () {
+    const response = yield* portStep(() => fetch(workshopEntryEditionPath(view.document.kind, view.document.id, version)));
+    if (!response.ok) return yield* Effect.fail(new Error(`Workshop entry edition answered ${response.status}`));
+    const edition = (yield* portStep(() => response.json())) as WorkshopEntryEdition<Kind>;
+    if (edition.document?.id !== view.document.id || edition.document.kind !== view.document.kind) {
+      return yield* Effect.fail(new Error('Workshop entry edition is not of this entry'));
+    }
+    return edition;
+  });
 }
 
 /**
@@ -74,16 +80,19 @@ export function useWorkshopEntryRelease<Kind extends WikiEntryKind>(
       return;
     }
     setPending({ entryId, version });
-    fetchEdition(view, version).then((edition) => {
-      editions.current.set(identity, edition);
-      if (choice.current !== identity) return;
-      setShown({ entryId, version, edition });
-      setPending(null);
-    }, () => {
-      if (choice.current !== identity) return;
-      setPending(null);
-      showToast({ message: t('releaseLoadFailed', { p0: version }), tone: 'error' });
-    });
+    fork(fetchEdition(view, version).pipe(Effect.match({
+      onSuccess: (edition) => {
+        editions.current.set(identity, edition);
+        if (choice.current !== identity) return;
+        setShown({ entryId, version, edition });
+        setPending(null);
+      },
+      onFailure: () => {
+        if (choice.current !== identity) return;
+        setPending(null);
+        showToast({ message: t('releaseLoadFailed', { p0: version }), tone: 'error' });
+      },
+    })));
   }, [entryId, own, showToast, t, view]);
 
   // State of another entry is not this entry's: a Modal steps between entries in place.
