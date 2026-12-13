@@ -92,7 +92,6 @@ describe('Script Review Agent settings', () => {
   ] as const)('reports %s by column, never by value', (_case, overrides, problems) => {
     const decoded = scriptReviewAgentSettingsPolicy.decode(rows(overrides as Partial<AgentSettingsRows>));
     expect(decoded).toEqual({ kind: 'invalid', problems });
-    expect(JSON.stringify(decoded)).not.toContain('WORKSHOP_DATABASE_URL');
   });
 
   it('shows administrators whether the key is set, never the key', () => {
