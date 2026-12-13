@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { translate } from '@daoyuan/i18n/core';
+import { messages as routeMessages } from '@/app/composition/route-messages';
 import ShareError from './error';
 import ShareNotFound from './not-found';
 
@@ -9,6 +11,7 @@ describe('share route error states', () => {
   it('renders a share not-found recovery link', () => {
     render(<ShareNotFound />);
 
+    expect(screen.getByText(translate(routeMessages, 'en', 'invalidShareLink'))).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "Go to default version" }))
       .toHaveAttribute('href', `/${DEFAULT_VERSION_KEY}`);
   });
