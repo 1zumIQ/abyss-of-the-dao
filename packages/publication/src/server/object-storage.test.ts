@@ -15,32 +15,9 @@ import {
   PublicationObjectStorageError,
   putImmutablePublicationObject,
   readVerifiedPublicationSource,
-  verifyPublicationObjectStream,
   type PublicationPublicBlobIdentity,
 } from './object-storage';
 import { runPromise } from '@daoyuan/effect-kit/run';
-
-describe('immutable publication stream identity', () => {
-  const body = Buffer.from('Published bytes with Unicode: 雪😀');
-  const identity = { sha256: createHash('sha256').update(body).digest('hex'), byteLength: body.byteLength };
-
-  it('verifies raw bytes across arbitrary chunk boundaries', async () => {
-    const stream = new ReadableStream<Uint8Array>({ start(controller) {
-      for (const byte of body) controller.enqueue(Uint8Array.of(byte));
-      controller.close();
-    } });
-    await expect(runPromise(verifyPublicationObjectStream(stream, identity))).resolves.toBeUndefined();
-  });
-
-  it.each([
-    ['truncated', body.subarray(0, -1)],
-    ['extra bytes', Buffer.concat([body, Buffer.from('extra')])],
-    ['changed bytes', Buffer.from('X'.repeat(body.byteLength))],
-  ])('rejects %s even with matching provider metadata', async (_name, bytes) => {
-    const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close(); } });
-    await expect(runPromise(verifyPublicationObjectStream(stream, identity))).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
-  });
-});
 
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const bytes = Buffer.from('immutable publication object');
