@@ -169,7 +169,7 @@ const expectSignedBody = (actual: Record<string, unknown> | undefined, key: stri
   expect(actual && withoutRuntimeState(actual)).toEqual(withoutRuntimeState({ type: 'script', id, ...signed(key, entryId), enabled }));
 };
 
-test('first installation recovers a busy editor before the native Worldbook binding save', async ({ page }) => {
+test('first installation keeps its scripts through a busy chat save and the native Worldbook binding save', async ({ page }) => {
   test.setTimeout(300_000);
   expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
   const avatar = await importCard(page, `Disabled script install ${Date.now()}`, { scripts: [], variables: {} });
@@ -188,6 +188,14 @@ test('first installation recovers a busy editor before the native Worldbook bind
   await connect(page);
 
   const { worldbook, regex, mixedScript } = input.entryIds;
+  // SillyTavern refuses a character selection while a chat save runs and says so in a toast.
+  await page.evaluate(() => {
+    const notices: string[] = [];
+    Reflect.set(window, 'workshopE2eNotices', notices);
+    new MutationObserver(() => {
+      for (const toast of document.querySelectorAll('.toast-message')) notices.push(toast.textContent ?? '');
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   let releaseChatSave!: () => void;
   const heldChatSave = new Promise<void>(resolve => { releaseChatSave = resolve; });
   let scriptWrites = 0;
@@ -199,8 +207,9 @@ test('first installation recovers a busy editor before the native Worldbook bind
     const body = object.parse(route.request().postDataJSON());
     if (object.parse(object.parse(body.data).extensions).tavern_helper !== undefined) {
       scriptWrites += 1;
-      // Start an actual native chat save after Regex has finished, keeping
-      // selectCharacterById's busy guard active for the script editor refresh.
+      // Start an actual native chat save after Regex has finished. It stays in
+      // flight for the rest of the installation; the script writer updates the
+      // editor form itself, so it neither reselects the character nor waits.
       await Promise.all([
         page.waitForRequest('**/api/chats/save'),
         page.evaluate(() => { void Reflect.get(window, 'SillyTavern').getContext().saveChat(); }),
@@ -225,12 +234,15 @@ test('first installation recovers a busy editor before the native Worldbook bind
       })),
     }]),
   ]);
+  let formSaved: Awaited<typeof installation>[0];
+  let installed: Awaited<typeof installation>[1];
   try {
-    await expect(page.getByText(/Your chat is still saving|您的聊天仍在保存中/u).first()).toBeVisible();
+    [formSaved, installed] = await installation;
   } finally {
     releaseChatSave();
   }
-  const [formSaved, installed] = await installation;
+  const notices: string[] = await page.evaluate(() => Reflect.get(window, 'workshopE2eNotices'));
+  expect(notices.filter(text => /still saving|仍在保存中/u.test(text))).toEqual([]);
   expectApplied(installed);
   expect(scriptWrites).toBe(1);
   expect(formSaved.ok()).toBe(true);

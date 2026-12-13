@@ -35,7 +35,11 @@ import {
 } from '../adapters';
 import { workshopTavernWorldbookName } from '../domain';
 import { WorkshopTavernHostError, type HostOperationEnding } from '../host-operations/errors';
-import type { HostFailureReporter } from '../host-operations/report';
+import {
+  readHostFailureEvidence,
+  type HostFailureEvidence,
+  type HostFailureReporter,
+} from '../host-operations/report';
 import {
   createHostOperationScope,
   createRandomHexToken,
@@ -256,10 +260,16 @@ function maintenanceUnavailable(): WorkshopTavernMaintenanceRejection {
   }, 'Workshop installation maintenance is unavailable');
 }
 
+type FirstReadbackEvidence = Readonly<{ diagnostic: WorkshopTavernFailureDiagnostic } & HostFailureEvidence>;
+
 class WorkshopTavernFinalCaptureError extends TypeError {
-  constructor(cause: unknown) {
+  /** The bounded facts of the first read, when its retry failed too. */
+  declare readonly firstReadback?: FirstReadbackEvidence;
+
+  constructor(cause: unknown, firstReadback?: FirstReadbackEvidence) {
     super('Final snapshot capture failed', { cause });
     this.name = 'WorkshopTavernFinalCaptureError';
+    if (firstReadback !== undefined) Object.assign(this, { firstReadback });
   }
 }
 
@@ -574,13 +584,18 @@ export class WorkshopTavernController {
 
   /**
    * A preview may show the current Tavern session. Apply preflight and final
-   * readback stay durable. After an apply finds the observed state stale, a
-   * session preview could repeat that stale view, so later previews read
-   * persistence until another apply outcome replaces it.
+   * readback stay durable. After an apply finds the observed state stale, or
+   * may have written part of its target, the loaded session can differ from
+   * persistence: a write whose reply was lost is stored but not loaded. Later
+   * previews read persistence until another apply outcome replaces it, so a
+   * confirmed change is not planned again and a loaded edit that persistence
+   * lacks is refused rather than overwritten.
    */
   #previewFreshness(): WorkshopTavernReadFreshness {
     const outcome = this.#lastOutcome?.outcome;
-    return outcome?.kind === 'failure' && outcome.code === 'stale' ? 'durable' : 'session';
+    return outcome?.kind === 'failure' && (outcome.code === 'stale' || outcome.partial)
+      ? 'durable'
+      : 'session';
   }
 
   #recordOutcome(actionId: string, outcome: ApplyOutcome): void {
@@ -837,7 +852,9 @@ export class WorkshopTavernController {
    * state. While the session is current it gets one more read through the same
    * path, never another write: the second read either verifies the target,
    * finds drift, or fails again and leaves the mutation written but
-   * unverified. The first failure is reported, so a stalled host stays visible.
+   * unverified. The first failure is reported once the second read settles:
+   * as recovered when it succeeded, otherwise inside the terminal failure, so
+   * one action reports a stalled read once.
    */
   async #readFinal<Result>(
     scope: HostOperationScope,
@@ -847,25 +864,40 @@ export class WorkshopTavernController {
     read: (scope: HostOperationScope) => Promise<Result>,
   ): Promise<Result> {
     const first = scope.child(target.operation);
+    let firstFailure: unknown;
     try {
       const result = await read(first);
       first.end();
       return result;
     } catch (cause) {
-      if (!this.#isActionCurrent(actionEpoch)) throw cause;
-      first.fail(cause, {
-        diagnostic: safeFailureDiagnostic(
-          cause,
-          { stage: 'apply-final-verification', field: target.field },
-          false,
-        ),
-        partial: true,
-        persistence: applyPersistenceEvidence(writes, true),
-        verification: applyVerificationEvidence(cause, true, true),
-        recovery: 'readback-retried',
-      });
-      return await read(scope);
+      // Releases what the failed read still owns before the next read starts.
+      first.end();
+      if (!this.#isActionCurrent(actionEpoch)) throw new WorkshopTavernFinalCaptureError(cause);
+      firstFailure = cause;
     }
+    const diagnostic = safeFailureDiagnostic(
+      firstFailure,
+      { stage: 'apply-final-verification', field: target.field },
+      false,
+    );
+    let result: Result;
+    try {
+      result = await read(scope);
+    } catch (cause) {
+      throw new WorkshopTavernFinalCaptureError(
+        cause,
+        Object.freeze({ diagnostic, ...readHostFailureEvidence(firstFailure) }),
+      );
+    }
+    // An ended read can still report the failure it ended with.
+    first.fail(firstFailure, {
+      diagnostic,
+      partial: true,
+      persistence: applyPersistenceEvidence(writes, true),
+      verification: applyVerificationEvidence(firstFailure, true, true),
+      recovery: 'readback-recovered',
+    });
+    return result;
   }
 
   async #captureSnapshot(
@@ -1254,9 +1286,9 @@ export class WorkshopTavernController {
             return this.#captureCurrent(scope, prepared.capture.installationId);
           },
         );
-      } catch (cause) {
+      } catch (error) {
         finalCaptureFailed = true;
-        throw new WorkshopTavernFinalCaptureError(cause);
+        throw error;
       }
       if (!this.#isActionCurrent(actionEpoch)) {
         // Cancel is refused while mutating, so only a close reaches this point.
@@ -1291,6 +1323,16 @@ export class WorkshopTavernController {
         snapshotBytes: Uint8Array.from(outcome.snapshotBytes),
         partial: false,
       });
+      // Shown messages were rendered with the replaced Regexes. Re-render the
+      // chat once, only now that the whole apply is verified; a failure leaves
+      // the verified result as it is.
+      if (this.#adapter.reloadChat && writes.some(({ target }) => target === 'character-regexes')) {
+        const { characterId } = prepared.capture;
+        void runHostOperation(
+          this.#operation('post-apply chat reload', message.actionId),
+          () => this.#adapter.reloadChat!(characterId),
+        );
+      }
     } catch (error) {
       this.#capture = null;
       // A capacity refusal is the target's size, not a fault to report.
@@ -1366,6 +1408,7 @@ export class WorkshopTavernController {
       // Nothing was written: the mutation stopped because its session ended.
       action.end(code);
     } else if (!conflict && refusal?.expected !== true) {
+      const firstReadback = error instanceof WorkshopTavernFinalCaptureError ? error.firstReadback : undefined;
       action.fail(error, {
         diagnostic,
         partial: mutated,
@@ -1373,6 +1416,7 @@ export class WorkshopTavernController {
         ...(ledger === undefined ? {} : { ledger }),
         persistence,
         verification,
+        ...(firstReadback === undefined ? {} : { firstReadback }),
         ...(evidence.cacheConflict === undefined ? {} : { cacheConflict: evidence.cacheConflict }),
       });
     }
@@ -1647,9 +1691,9 @@ export class WorkshopTavernController {
           // Detached books are read whole: the persisted book is the verification.
           (scope) => this.#readInstallations(scope, plan.detaches),
         );
-      } catch (cause) {
+      } catch (error) {
         finalCaptureFailed = true;
-        throw new WorkshopTavernFinalCaptureError(cause);
+        throw error;
       }
       if (!this.#isActionCurrent(actionEpoch)) {
         throw new WorkshopTavernFinalSessionInvalidatedError(

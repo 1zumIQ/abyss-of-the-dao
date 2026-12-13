@@ -575,7 +575,12 @@ completion; a timeout or lost response after submission is `unknown`, never "not
 written". `confirmed` needs every planned write submitted; confirmed writes
 followed by a stop before the rest (for example a session close) are
 `partial-confirmed`. Readback differences of two strings also give the first
-differing UTF-16 index, so equal lengths are not read as equal content. The same
+differing UTF-16 index, so equal lengths are not read as equal content. A
+`blocked` readback mismatch names the final snapshot's notice codes as
+`blockedReasons`. A final read that fails gets one more read: when that read
+succeeds, the first failure is reported on its own `final capture` operation with
+`recovery: readback-recovered`; when it fails too, the apply's single terminal
+report carries the first read's diagnostic and host facts as `firstReadback`. The same
 facts reach the Workshop page as the failure's `evidence`: a `partial-confirmed`
 completion is the `partially-written` outcome and the `partial`
 `workshop.outcome` tag, while `partial-unknown` and `unknown` stay `unknown`. A v7

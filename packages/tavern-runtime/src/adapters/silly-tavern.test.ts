@@ -997,6 +997,37 @@ describe('SillyTavern Workshop adapter', () => {
     })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
   });
 
+  it('re-renders the chat through the owner, and leaves an older owner to its own reload', async () => {
+    const reload = vi.fn(async (_characterId: unknown) => undefined);
+    await createSillyTavernWorkshopAdapter({ ...createHost({ Current: [] }), reloadWorkshopChat: reload })
+      .reloadChat!('character.png');
+    expect(reload).toHaveBeenCalledExactlyOnceWith('character.png');
+
+    await expect(createSillyTavernWorkshopAdapter(createHost({ Current: [] })).reloadChat!('character.png'))
+      .resolves.toBeUndefined();
+  });
+
+  it('refuses an update that addresses a duplicated Regex ID before calling the owner', async () => {
+    const mutate = vi.fn(() => undefined);
+    const regex = rawRegex();
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      captureWorkshopCharacterRegexes: () => characterRegexCapture([regex, { ...regex, scriptName: 'Copy' }]),
+      mutateWorkshopCharacterRegexes: mutate,
+    });
+    const capture = await adapter.captureCharacterRegexes();
+    expect(capture.regexes).toHaveLength(2);
+
+    await expect(adapter.mutateCharacterRegexes({
+      target: capture.target,
+      expectedRawRegexes: capture.rawRegexes,
+      removals: [],
+      updates: [{ kind: 'enabled', expected: capture.regexes[0]!, enabled: false }],
+      managedOrderIds: [],
+    })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
   it('allows a new UUID beside an existing same-name Regex', async () => {
     const marker = 'DaoYuan Workshop · package · entry · 1';
     const mutate = vi.fn(() => undefined);
