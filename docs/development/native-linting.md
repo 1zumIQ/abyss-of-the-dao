@@ -171,13 +171,15 @@ exemption.
 ### Finished workspaces
 
 A workspace that has finished the migration holds the three ratchets with
-`["error", { "baseline": false }]` in its own `.oxlintrc.json` override and
-adds `no-async-outside-effect`. Every site then fails: `pnpm lint:baseline
+`["error", { "baseline": false }]` in its own override in the root
+`.oxlintrc.json` and adds `no-async-outside-effect`. Every site then fails: `pnpm lint:baseline
 --add` collects nothing for a scope held without a baseline, so no baseline
 entry can let one back in. A deliberate exception keeps an
 `oxlint-disable-next-line <rule> -- <reason>` directive, which review reads.
 The overrides that hold the rules this way are the list of finished
-workspaces.
+workspaces. The first is `packages/tavern-runtime`: its Effect-free files (the
+host-operations kernel and what the loaders bundle) keep their Promises, as
+any Effect-free file does.
 
 ### Baselines
 

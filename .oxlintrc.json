@@ -335,6 +335,22 @@
         "daoyuan-effect/no-promise-plumbing": "error",
         "daoyuan-effect/no-try-await": "error"
       }
+    },
+    {
+      "files": [
+        "packages/tavern-runtime/src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": [
+        "**/*.test.{ts,tsx}",
+        "**/__fixtures__/**",
+        "packages/tavern-runtime/src/**/testing/**"
+      ],
+      "rules": {
+        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
+        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
+        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
+        "daoyuan-effect/no-async-outside-effect": "error"
+      }
     }
   ],
   "settings": {

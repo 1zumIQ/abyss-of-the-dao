@@ -126,7 +126,10 @@ enforced by lint as each workspace finishes.
 
 All three migration waves are merged. The lint ratchets and their remaining
 exemptions live in the [native linting guide](../development/native-linting.md#where-no-raw-timers-applies)
-and each workspace's `lint-baseline.json`.
+and each workspace's `lint-baseline.json`. A workspace with no hand-written
+async control flow left holds the ratchets without a baseline; the
+[finished workspaces](../development/native-linting.md#finished-workspaces)
+list them, starting with the Tavern runtime.
 
 One thing a local run cannot show: `withFailurePhase` makes its span the
 active trace span by running the work in the span's async context. The tests
