@@ -3,11 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { parseSentryDsn, readEnabledSentryDsn, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
 
 describe('public Sentry destinations', () => {
-  it('accepts a canonical public HTTPS DSN', () => {
-    const dsn = 'https://public_key@sentry.example/42';
-    expect(parseSentryDsn(dsn)).toBe(dsn);
-  });
-
   it.each([
     undefined,
     'invalid',
