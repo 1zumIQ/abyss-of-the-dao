@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import {
   assetExpiryMessageCodec,
   assetGcMessageCodec,
@@ -88,37 +93,39 @@ export function decodeWorkshopCleanupOutboxPayload(
   return row.payload;
 }
 
-async function scheduleOutbox(
+function scheduleOutbox(
   transaction: WorkshopDatabaseTransaction,
   input: ScheduleOutboxInput,
 ): Promise<WorkshopCleanupOutboxScheduleResult> {
-  const [inserted] = await transaction.insert(workshopCleanupOutbox).values({
-    outboxId: input.outboxId,
-    topic: input.topic,
-    aggregateId: input.aggregateId,
-    payload: input.payload,
-    availableAt: input.availableAt,
-  }).onConflictDoNothing({
-    target: [workshopCleanupOutbox.topic, workshopCleanupOutbox.aggregateId],
-  }).returning({ outboxId: workshopCleanupOutbox.outboxId });
-  if (inserted) {
-    return Object.freeze({ outboxId: inserted.outboxId, created: true });
-  }
+  return runPromise(Effect.gen(function* () {
+    const [inserted] = yield* awaitPort(transaction.insert(workshopCleanupOutbox).values({
+      outboxId: input.outboxId,
+      topic: input.topic,
+      aggregateId: input.aggregateId,
+      payload: input.payload,
+      availableAt: input.availableAt,
+    }).onConflictDoNothing({
+      target: [workshopCleanupOutbox.topic, workshopCleanupOutbox.aggregateId],
+    }).returning({ outboxId: workshopCleanupOutbox.outboxId }));
+    if (inserted) {
+      return Object.freeze({ outboxId: inserted.outboxId, created: true });
+    }
 
-  const [existing] = await transaction.select({
-    outboxId: workshopCleanupOutbox.outboxId,
-    topic: workshopCleanupOutbox.topic,
-    aggregateId: workshopCleanupOutbox.aggregateId,
-    payload: workshopCleanupOutbox.payload,
-  }).from(workshopCleanupOutbox).where(and(
-    eq(workshopCleanupOutbox.topic, input.topic),
-    eq(workshopCleanupOutbox.aggregateId, input.aggregateId),
-  )).limit(1);
-  if (!existing) {
-    throw new Error('Workshop cleanup Outbox conflict disappeared');
-  }
-  assertOutboxPayload(existing);
-  return Object.freeze({ outboxId: existing.outboxId, created: false });
+    const [existing] = yield* awaitPort(transaction.select({
+      outboxId: workshopCleanupOutbox.outboxId,
+      topic: workshopCleanupOutbox.topic,
+      aggregateId: workshopCleanupOutbox.aggregateId,
+      payload: workshopCleanupOutbox.payload,
+    }).from(workshopCleanupOutbox).where(and(
+      eq(workshopCleanupOutbox.topic, input.topic),
+      eq(workshopCleanupOutbox.aggregateId, input.aggregateId),
+    )).limit(1));
+    if (!existing) {
+      return yield* Effect.fail(new Error('Workshop cleanup Outbox conflict disappeared'));
+    }
+    assertOutboxPayload(existing);
+    return Object.freeze({ outboxId: existing.outboxId, created: false });
+  }));
 }
 
 export function scheduleAssetExpiryCleanup(
@@ -206,14 +213,16 @@ export function scheduleScriptReviewReportCleanup(
   });
 }
 
-export async function readWorkshopCleanupOutbox(
+export function readWorkshopCleanupOutbox(
   transaction: WorkshopDatabaseTransaction,
   outboxId: string,
 ): Promise<WorkshopCleanupOutboxRow | null> {
-  const [row] = await transaction.select().from(workshopCleanupOutbox).where(
-    eq(workshopCleanupOutbox.outboxId, outboxId),
-  ).limit(1);
-  return row ?? null;
+  return runPromise(Effect.map(
+    portStep(() => transaction.select().from(workshopCleanupOutbox).where(
+      eq(workshopCleanupOutbox.outboxId, outboxId),
+    ).limit(1)),
+    ([row]) => row ?? null,
+  ));
 }
 
 /** Excludes rows that failed earlier in the same reconciliation, so later rows are reached. */
@@ -234,12 +243,14 @@ export function readWorkshopCleanupOutboxPage(
   ).limit(limit);
 }
 
-export async function deleteWorkshopCleanupOutbox(
+export function deleteWorkshopCleanupOutbox(
   transaction: WorkshopDatabaseTransaction,
   outboxId: string,
 ): Promise<boolean> {
-  const [deleted] = await transaction.delete(workshopCleanupOutbox).where(
-    eq(workshopCleanupOutbox.outboxId, outboxId),
-  ).returning({ outboxId: workshopCleanupOutbox.outboxId });
-  return deleted !== undefined;
+  return runPromise(Effect.map(
+    portStep(() => transaction.delete(workshopCleanupOutbox).where(
+      eq(workshopCleanupOutbox.outboxId, outboxId),
+    ).returning({ outboxId: workshopCleanupOutbox.outboxId })),
+    ([deleted]) => deleted !== undefined,
+  ));
 }

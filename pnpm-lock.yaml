@@ -2251,6 +2251,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../monitoring
@@ -2263,9 +2266,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@cloudflare/workers-types@5.20261208.1)(@electric-sql/pglite@0.5.17)(@neondatabase/serverless@1.2.2)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(@upstash/redis@1.41.1)(pg@8.23.1)
-      p-map:
+      effect:
         specifier: 'catalog:'
-        version: 7.1.2
+        version: 4.2.1
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
