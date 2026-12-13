@@ -709,8 +709,6 @@ describe('publishWikiCatalog', () => {
     const rebuilt = await publishWikiCatalog({ store: fresh, pointer: fresh.pointer, ...latest });
 
     expect(rebuilt.catalog).toBe(incremental.catalog);
-    const catalogKey = wikiDatasetKeys.catalog(rebuilt.catalog);
-    expect(fresh.values.get(catalogKey)?.value).toBe(reused.values.get(catalogKey)?.value);
     for (const key of fresh.values.keys()) {
       expect(reused.values.get(key)?.value, key).toBe(fresh.values.get(key)?.value);
     }
