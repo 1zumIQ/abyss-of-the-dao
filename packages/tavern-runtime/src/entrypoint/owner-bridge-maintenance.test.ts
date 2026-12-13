@@ -6,6 +6,7 @@ import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { NATIVE_WORLDBOOK_SAVE_DELAY_MS } from '../host-operations/__fixtures__/silly-tavern-world-info';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { createOwnerHost, jsonResponse } from './__fixtures__/owner-host';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const prefix = 'DaoYuan Workshop · ';
 
@@ -152,7 +153,7 @@ describe('Workshop owner bridge installation maintenance', () => {
         'ambiguous.png': { avatar: 'different.png', data: {} },
       },
     });
-    const links = await createSillyTavernWorkshopAdapter(page.bridge).describeCharacterLinks([]);
+    const links = await runPromise(createSillyTavernWorkshopAdapter(page.bridge).describeCharacterLinks([]));
     expect(links).toMatchObject({ complete: false, diagnostic: { reason: 'character-response-invalid' },
       cards: [{ characterId: 'missed.png', displayName: 'Saved', worldbookNames: [prefix + 'saved'] }] });
     expect(page.host.requests.filter(r => r.pathname === '/api/characters/get').map(r => r.body))
@@ -264,7 +265,7 @@ describe('Workshop owner bridge installation maintenance', () => {
     const adapter = createSillyTavernWorkshopAdapter(page.bridge);
     const scope = adapter.createReadScope();
     for (const ids of [[], ['bob.png']]) {
-      expect(await scope.describeCharacterLinks(ids)).toMatchObject({
+      expect(await runPromise(scope.describeCharacterLinks(ids))).toMatchObject({
         complete: true, cards: [{ characterId: 'bob.png', worldbookNames: [name] }],
       });
     }
@@ -273,14 +274,14 @@ describe('Workshop owner bridge installation maintenance', () => {
     roster.pop();
     roster.push(stale);
     const fresh = adapter.createReadScope();
-    expect(await fresh.describeCharacterLinks([])).toMatchObject({ complete: true, cards: [] });
+    expect(await runPromise(fresh.describeCharacterLinks([]))).toMatchObject({ complete: true, cards: [] });
     fresh.close();
   });
 
   it('keeps a requested card’s known links when the linked-card list is truncated', async () => {
     const world = prefix + 'shared';
     const roster = Array.from({ length: 1025 }, (_, i) => ({ avatar: i + '.png', data: { extensions: { world } } }));
-    const links = await createSillyTavernWorkshopAdapter(tavernPage({ roster }).bridge).describeCharacterLinks(['1024.png']);
+    const links = await runPromise(createSillyTavernWorkshopAdapter(tavernPage({ roster }).bridge).describeCharacterLinks(['1024.png']));
     expect(links.complete).toBe(false);
     expect(links.cards.find(card => card.characterId === '1024.png')?.worldbookNames).toEqual([world]);
   });
@@ -290,7 +291,7 @@ describe('Workshop owner bridge installation maintenance', () => {
     { roster: {}, reason: 'character-response-invalid' },
   ])('marks invalid roster coverage as $reason', async ({ roster, reason }) => {
     const page = tavernPage({ roster });
-    const links = await createSillyTavernWorkshopAdapter(page.bridge).describeCharacterLinks([]);
+    const links = await runPromise(createSillyTavernWorkshopAdapter(page.bridge).describeCharacterLinks([]));
     expect(links).toMatchObject({ complete: false, diagnostic: { reason } });
   });
 
@@ -308,7 +309,7 @@ describe('Workshop owner bridge installation maintenance', () => {
     page.timers.advance(NATIVE_WORLDBOOK_SAVE_DELAY_MS);
     await page.host.saveWorldInfo.debounced();
     expect(await (page.bridge.getWorldbookNames as () => Promise<string[]>)()).not.toContain(name);
-    expect((await createSillyTavernWorkshopAdapter(page.bridge).scanInstallations()).books).toEqual([]);
+    expect((await runPromise(createSillyTavernWorkshopAdapter(page.bridge).scanInstallations())).books).toEqual([]);
     if (scenario === 'unrelated pending book') expect(page.worldbooks.get('Personal notes')).toEqual(other);
   });
 
@@ -325,7 +326,7 @@ describe('Workshop owner bridge installation maintenance', () => {
     await page.host.saveWorldInfo.debounced();
     expect(page.host.requestPaths()).toContain('/api/worldinfo/edit');
     expect(await (page.bridge.getWorldbookNames as () => Promise<string[]>)()).not.toContain(name);
-    expect((await createSillyTavernWorkshopAdapter(page.bridge).scanInstallations()).books).toEqual([]);
+    expect((await runPromise(createSillyTavernWorkshopAdapter(page.bridge).scanInstallations())).books).toEqual([]);
   });
 
   it('keeps saving the editor\'s document after a deletion Helper refuses', async () => {
@@ -404,7 +405,7 @@ describe('Workshop owner bridge installation maintenance', () => {
     } finally { release(); await write; }
     await remove();
     expect(await (page.bridge.getWorldbookNames as () => Promise<string[]>)()).not.toContain(name);
-    expect((await createSillyTavernWorkshopAdapter(page.bridge).scanInstallations()).books).toEqual([]);
+    expect((await runPromise(createSillyTavernWorkshopAdapter(page.bridge).scanInstallations())).books).toEqual([]);
   });
 
   it('preserves a replacement committed while the native list reload is in flight', async () => {

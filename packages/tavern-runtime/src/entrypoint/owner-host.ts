@@ -19,8 +19,10 @@ import {
   parseTavernHelperNativeScriptV1,
   readTavernHelperCharacterScriptCollectionV1,
 } from '@daoyuan/domain/tavern/helper-script';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
+import { hostCall, thrownAsFailure } from '../shared/host-effect';
 import {
   WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
   controlEntryKindOf,
@@ -33,7 +35,7 @@ import {
   type CharacterScriptSynchronization,
 } from '../domain/character-script-synchronization';
 import { WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS } from '../domain/managed-worldbook-entry';
-import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
+import { WorkshopTavernHostError } from '../host-operations/errors';
 import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
 
 const WORLD_BOOK_SECONDARY_LOGIC = [
@@ -93,12 +95,14 @@ const persistedCharacterBindingsSchema = z.object({
   }),
 });
 
+/** Persisted Worldbook reads; interrupting one aborts its request. */
 export type PersistedWorldbookStore = Readonly<{
-  listNames(signal?: AbortSignal): Promise<readonly string[]>;
-  read(worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver): Promise<unknown>;
+  listNames(): Effect.Effect<readonly string[], unknown>;
+  read(worldbookName: string, onResponse?: TavernResponseObserver): Effect.Effect<unknown, unknown>;
 }>;
 
-export type PersistedSettingsReader = (signal?: AbortSignal) => Promise<unknown>;
+/** An uncached settings read; interrupting it aborts its request. */
+export type PersistedSettingsReader = () => Effect.Effect<unknown, unknown>;
 
 
 type CharacterSessionIndex = string | number;
@@ -699,36 +703,40 @@ export function parseCharacterWorldbookBindings(
 
 export function createPersistedWorldbookStore(
   frame: TavernFrame,
-  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(frame, signal),
+  readSettings: PersistedSettingsReader = () => hostCall((signal) => readPersistedTavernSettings(frame, signal)),
 ): PersistedWorldbookStore {
   return Object.freeze({
-    listNames: async (signal?: AbortSignal) => decodePersistedWorldbookNames(await readSettings(signal)),
-    read: (worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver) => (
-      frame.fetchWorldbook(worldbookName, { signal, onResponse })
+    listNames: () => readSettings().pipe(
+      Effect.flatMap((settings) => Effect.try({ try: () => decodePersistedWorldbookNames(settings), catch: (error) => error })),
     ),
+    read: (worldbookName: string, onResponse?: TavernResponseObserver) => hostCall((signal) => (
+      frame.fetchWorldbook(worldbookName, { signal, onResponse })
+    )),
   });
 }
 
-export async function readWorkshopWorldbookState(
+/** The index decides whether the book exists; only a book it lists once is read. */
+export const readWorkshopWorldbookState: (
   store: PersistedWorldbookStore,
   worldbookName: string,
-  signal?: AbortSignal,
+  readBody?: PersistedWorldbookStore['read'],
+) => Effect.Effect<WorkshopWorldbookState, unknown> = Effect.fn('tavern.read-worldbook-state')(function* (
+  store: PersistedWorldbookStore,
+  worldbookName: string,
   readBody: PersistedWorldbookStore['read'] = store.read,
-): Promise<WorkshopWorldbookState> {
+) {
   workshopTavernWorldbookNameSchema.parse(worldbookName);
-  const names = await store.listNames(signal);
-  // An index that arrives after its owner gave up starts no body request.
-  if (signal?.aborted === true) throw readAbortReason(signal);
+  const names = yield* store.listNames();
   const matches = names.filter((name) => name === worldbookName).length;
-  if (matches === 0) return { status: 'absent' };
+  if (matches === 0) return { status: 'absent' } as const;
   if (matches > 1) {
     throw new WorkshopTavernHostError('worldbook-name-duplicate', 'SillyTavern Worldbook target is ambiguous');
   }
   return {
     status: 'present',
-    raw: await readBody(worldbookName, signal),
-  };
-}
+    raw: yield* readBody(worldbookName),
+  } as const;
+}, thrownAsFailure);
 
 // These Helper fields keep their native names in both directions. Older
 // Helper-facing callers can omit them, as can older persisted books.
@@ -1237,7 +1245,7 @@ export function readTavernHelperScopeScriptIds(frame: TavernFrame): Readonly<{
   return { hostScriptIds: Object.freeze(ids), hostScriptIdsComplete: complete };
 }
 
-export async function readPersistedCharacter(
+export function readPersistedCharacter(
   frame: TavernFrame,
   avatar: string,
   signal?: AbortSignal,
@@ -1255,7 +1263,7 @@ function decodePersistedWorldbookNames(input: unknown): readonly string[] {
   return Object.freeze([...response.world_names]);
 }
 
-export async function readPersistedTavernSettings(
+export function readPersistedTavernSettings(
   frame: TavernFrame,
   signal?: AbortSignal,
   onResponse?: TavernResponseObserver,

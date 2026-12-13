@@ -31,6 +31,8 @@ import {
   type TavernHelperScriptObservationReportV1,
 } from '@daoyuan/domain/tavern/helper-script';
 import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 import { z } from 'zod';
 
 import {
@@ -60,6 +62,7 @@ import {
   diagnoseTavernHostFailure,
   workshopTavernMutationNotSubmittedSchema,
 } from '../shared/diagnostics';
+import { hostCall, thrownAsFailure } from '../shared/host-effect';
 
 const OWNERSHIP_READ_CONCURRENCY = 4;
 const CHARACTER_REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
@@ -325,9 +328,15 @@ export type WorkshopTavernWorldbookEnabledChange = Readonly<{
   enabled: boolean;
 }>;
 
+/**
+ * One adapter step, run by its caller. It fails with the adapter's errors, or
+ * with what a test double raises; interrupting it ends its pending host reads.
+ */
+export type WorkshopTavernAdapterEffect<A> = Effect.Effect<A, unknown>;
+
 type ReadAdapter = Readonly<{
-  getCurrentCharacterId(): Promise<string>;
-  scanOwnership(): Promise<WorkshopTavernOwnershipScan>;
+  getCurrentCharacterId(): WorkshopTavernAdapterEffect<string>;
+  scanOwnership(): WorkshopTavernAdapterEffect<WorkshopTavernOwnershipScan>;
   /**
    * `skipUnusableEntries` leaves out entries the read model cannot represent,
    * unless they claim Workshop identity. Only a book Workshop does not manage
@@ -338,22 +347,22 @@ type ReadAdapter = Readonly<{
   readWorldbook(
     name: string,
     options?: Readonly<{ skipUnusableEntries?: boolean; fingerprintOnly?: boolean }>,
-  ): Promise<WorkshopTavernWorldbookProjection>;
-  captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture>;
-  readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
+  ): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection>;
+  captureCharacterRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernCharacterRegexCapture>;
+  readCharacterRegexes(): WorkshopTavernAdapterEffect<readonly WorkshopTavernObservedRegexV1[]>;
   /**
    * Null when the host cannot read and install Tavern Helper scripts.
    * `compareActive` also compares Helper's collection with the stored one.
    */
   captureCharacterScripts(
     options?: Readonly<{ compareActive?: boolean }>,
-  ): Promise<WorkshopTavernCharacterScriptCapture | null>;
-  readGlobalRegexes(): Promise<WorkshopTavernRegexCollection>;
-  readPresetRegexes(): Promise<WorkshopTavernRegexCollection>;
-  readEnvironment(): Promise<EnvironmentCapture>;
-  scanInstallations(): Promise<WorkshopTavernInstallationScan>;
+  ): WorkshopTavernAdapterEffect<WorkshopTavernCharacterScriptCapture | null>;
+  readGlobalRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernRegexCollection>;
+  readPresetRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernRegexCollection>;
+  readEnvironment(): WorkshopTavernAdapterEffect<EnvironmentCapture>;
+  scanInstallations(): WorkshopTavernAdapterEffect<WorkshopTavernInstallationScan>;
   /** Other cards' saved Workshop links, with the names of `characterIds`. */
-  describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks>;
+  describeCharacterLinks(characterIds: readonly string[]): WorkshopTavernAdapterEffect<WorkshopTavernCharacterLinks>;
   /** Ends a capture: aborts its owned reads that are still pending. */
   close(): void;
 }>;
@@ -374,19 +383,19 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
     assertCanSubmit?: () => void,
-  ): Promise<void>;
+  ): WorkshopTavernAdapterEffect<void>;
   /**
    * Re-renders the current chat with the stored scoped Regexes, once, after an
    * apply that changed them is verified and recorded. Does nothing when
    * `characterId` is no longer the current character; the owner lets a native
    * chat save in flight land first. Optional for test doubles.
    */
-  reloadChat?(characterId: string): Promise<void>;
+  reloadChat?(characterId: string): WorkshopTavernAdapterEffect<void>;
   /** Resolves after durable readback, before which Helper never runs the change. */
   mutateCharacterScripts(
     mutation: WorkshopTavernCharacterScriptMutation,
     assertCanSubmit?: () => void,
-  ): Promise<void>;
+  ): WorkshopTavernAdapterEffect<void>;
   /**
    * Read-only preflight check of the host's active World Info cache against
    * the captured book. Optional so older owner bridges and test doubles keep
@@ -396,26 +405,26 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     name: string,
     expected: WorkshopTavernWorldbookProjection | null,
     options?: Readonly<{ signal?: AbortSignal; ifAvailable?: boolean }>,
-  ): Promise<void>;
+  ): WorkshopTavernAdapterEffect<void>;
   /** Current Worldbook saves return `submitted`; final readback confirms them. */
   setWorldbookEntriesEnabled(
     name: string,
     changes: readonly WorkshopTavernWorldbookEnabledChange[],
     expected?: WorkshopTavernWorldbookProjection,
     assertCanSubmit?: () => void,
-  ): Promise<WorkshopTavernWriteResult>;
+  ): WorkshopTavernAdapterEffect<WorkshopTavernWriteResult>;
   replaceWorldbook(
     name: string,
     expected: WorkshopTavernWorldbookProjection | null,
     entries: readonly WorkshopTavernHostWorldbookEntry[],
     assertCanSubmit?: () => void,
-  ): Promise<WorkshopTavernWriteResult>;
+  ): WorkshopTavernAdapterEffect<WorkshopTavernWriteResult>;
   rebindCurrentCharacter(
     expectedCharacterId: string,
     expectedBindings: WorkshopTavernCharacterBindings,
     targetBindings: WorkshopTavernCharacterBindings,
     assertCanSubmit?: () => void,
-  ): Promise<void>;
+  ): WorkshopTavernAdapterEffect<void>;
   /**
    * Installation maintenance, or null when this adapter cannot inspect.
    * Older owner bridges lack the optional character-link read, detach and deletion.
@@ -433,13 +442,13 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     name: string,
     expected: WorkshopTavernWorldbookProjection,
     assertCanSubmit?: () => void,
-  ): Promise<WorkshopTavernWriteResult>;
+  ): WorkshopTavernAdapterEffect<WorkshopTavernWriteResult>;
   /** Deletes a whole Workshop book whose raw content the owner finds still `expected`. */
   deleteWorldbook(
     name: string,
     expected: WorkshopTavernWorldbookProjection,
     assertCanSubmit?: () => void,
-  ): Promise<void>;
+  ): WorkshopTavernAdapterEffect<void>;
 }>;
 
 // Cards with saved Workshop links, and requested cards, are each bounded by
@@ -1089,19 +1098,17 @@ function normalizeCharacterRegexCapture(
   });
 }
 
-async function captureRawCharacterRegexes(
+function captureRawCharacterRegexes(
   host: SillyTavernHost,
   timers: HostTimers,
-): Promise<WorkshopTavernCharacterRegexCapture> {
-  return normalizeCharacterRegexCapture(
-    await withDeadline(
-      timers,
-      'captureWorkshopCharacterRegexes',
-      (signal) => host.captureWorkshopCharacterRegexes({ signal }),
-      undefined,
-      host.describeWorkshopReads,
-    ),
-  );
+): Effect.Effect<WorkshopTavernCharacterRegexCapture, unknown> {
+  return withDeadline(
+    timers,
+    'captureWorkshopCharacterRegexes',
+    (signal) => host.captureWorkshopCharacterRegexes({ signal }),
+    undefined,
+    host.describeWorkshopReads,
+  ).pipe(Effect.map(normalizeCharacterRegexCapture));
 }
 
 function normalizeCharacterScriptCapture(
@@ -1131,16 +1138,15 @@ function normalizeCharacterScriptCapture(
   });
 }
 
-async function readRegexCollection(
+function readRegexCollection(
   timers: HostTimers,
   hostOperation: 'getWorkshopGlobalRegexes' | 'getWorkshopPresetRegexes',
   operation: () => unknown,
-): Promise<WorkshopTavernRegexCollection> {
+): Effect.Effect<WorkshopTavernRegexCollection, AdapterFailure> {
   return withDiagnostic(
     { stage: 'content-projection', field: 'regexes' },
-    async () => {
-      const rawRegexes = boundedRawEntriesSchema
-        .parse(await withDeadline(timers, hostOperation, operation));
+    withDeadline(timers, hostOperation, operation).pipe(Effect.map((rawResponse) => {
+      const rawRegexes = boundedRawEntriesSchema.parse(rawResponse);
       const regexes: WorkshopTavernObservedRegexV1[] = [];
       const unusableItems: WorkshopTavernUnusableRegexV1[] = [];
       projectHostItems(rawRegexes, {
@@ -1156,35 +1162,48 @@ async function readRegexCollection(
         regexes: Object.freeze(regexes),
         unusableItems: Object.freeze(unusableItems),
       });
-    },
+    })),
   );
 }
 
-async function readRegexExecution(
-  host: SillyTavernHost,
+/** Unknown, never off, when the bridge or Helper cannot state the switch. */
+function readExecutionSwitch<Value>(
   timers: HostTimers,
-): Promise<WorkshopTavernEnvironmentV2['regexExecution']> {
-  try {
-    return workshopTavernEnvironmentSchemaV2.shape.regexExecution.unwrap()
-      .parse(await withDeadline(timers, 'captureWorkshopRegexExecution', () => host.captureWorkshopRegexExecution()));
-  } catch {
-    return null;
-  }
+  hostOperation: 'captureWorkshopRegexExecution' | 'captureWorkshopScriptExecution',
+  capture: (() => unknown) | undefined,
+  schema: z.ZodType<Value>,
+): Effect.Effect<Value | null> {
+  if (capture === undefined) return Effect.succeed(null);
+  return withDeadline(timers, hostOperation, () => capture()).pipe(
+    Effect.map((value) => schema.parse(value)),
+    thrownAsFailure,
+    Effect.orElseSucceed(() => null),
+  );
 }
 
-/** Unknown, never off, when the bridge or Helper cannot state the switch. */
-async function readScriptExecution(
+function readRegexExecution(
   host: SillyTavernHost,
   timers: HostTimers,
-): Promise<WorkshopTavernEnvironmentV2['scriptExecution']> {
+): Effect.Effect<WorkshopTavernEnvironmentV2['regexExecution']> {
+  return readExecutionSwitch(
+    timers,
+    'captureWorkshopRegexExecution',
+    () => host.captureWorkshopRegexExecution(),
+    workshopTavernEnvironmentSchemaV2.shape.regexExecution.unwrap(),
+  );
+}
+
+function readScriptExecution(
+  host: SillyTavernHost,
+  timers: HostTimers,
+): Effect.Effect<WorkshopTavernEnvironmentV2['scriptExecution']> {
   const capture = host.captureWorkshopScriptExecution;
-  if (capture === undefined) return null;
-  try {
-    return workshopTavernEnvironmentSchemaV2.shape.scriptExecution.unwrap()
-      .parse(await withDeadline(timers, 'captureWorkshopScriptExecution', () => capture()));
-  } catch {
-    return null;
-  }
+  return readExecutionSwitch(
+    timers,
+    'captureWorkshopScriptExecution',
+    capture === undefined ? undefined : () => capture(),
+    workshopTavernEnvironmentSchemaV2.shape.scriptExecution.unwrap(),
+  );
 }
 
 function toRawCharacterScript(
@@ -1282,28 +1301,28 @@ type HostTimers = HostOperationScope['timers'] | undefined;
  * signal so the owner can release this caller's interest when the deadline
  * expires; mutation wrappers ignore it, so an expired wait never cancels a write.
  */
-async function withDeadline<Value>(
+function withDeadline<Value>(
   timers: HostTimers,
   hostOperation: keyof SillyTavernHost | keyof ApplyWorldbookWrites,
   operation: (signal: AbortSignal) => PromiseLike<Value> | Value,
   worldbookName?: string,
   describeReads?: HostFunction,
   externalSignal?: AbortSignal,
-): Promise<Value> {
-  const wait = createHostOperationScope({
-    operation: hostOperation,
-    ...(timers === undefined ? {} : { timers }),
-    ...(externalSignal === undefined ? {} : { signal: externalSignal }),
-  });
-  try {
-    return await withHostReadDeadline(wait, {
+): Effect.Effect<Value, unknown> {
+  // Ending the wait, also on interruption, aborts the read it still owns.
+  return Effect.acquireUseRelease(
+    Effect.sync(() => createHostOperationScope({
+      operation: hostOperation,
+      ...(timers === undefined ? {} : { timers }),
+      ...(externalSignal === undefined ? {} : { signal: externalSignal }),
+    })),
+    (wait) => hostCall(() => withHostReadDeadline(wait, {
       hostOperation,
       ...(worldbookName === undefined ? {} : { worldbookName }),
       describeRequests: () => describeOwnedReads(describeReads).reads,
-    }, operation);
-  } finally {
-    wait.end();
-  }
+    }, operation)),
+    (wait) => Effect.sync(() => wait.end()),
+  );
 }
 
 /** Names the owned requests a timed-out read was still waiting for. */
@@ -1320,25 +1339,35 @@ function describeOwnedReads(describeReads: HostFunction | undefined): Readonly<{
   }
 }
 
-async function withDiagnostic<Value>(
-  diagnostic: WorkshopTavernFailureDiagnostic,
-  operation: () => PromiseLike<Value> | Value,
-): Promise<Value> {
-  try {
-    return await operation();
-  } catch (error) {
-    if (error instanceof WorkshopTavernAdapterError || error instanceof WorkshopTavernMutationConflictError) {
-      throw error;
-    }
-    if (
-      (diagnostic.stage === 'apply-write' || diagnostic.stage === 'apply-preflight')
-      && isMutationConflict(error)
-    ) {
-      throw new WorkshopTavernMutationConflictError({ cause: error });
-    }
-    const submission = workshopTavernMutationNotSubmittedSchema.safeParse(error).success ? 'not-submitted' : 'unknown';
-    throw new WorkshopTavernAdapterError(diagnostic, { cause: error }, submission);
+type AdapterFailure = WorkshopTavernAdapterError | WorkshopTavernMutationConflictError;
+
+function adapterFailure(diagnostic: WorkshopTavernFailureDiagnostic, error: unknown): AdapterFailure {
+  if (error instanceof WorkshopTavernAdapterError || error instanceof WorkshopTavernMutationConflictError) {
+    return error;
   }
+  if (
+    (diagnostic.stage === 'apply-write' || diagnostic.stage === 'apply-preflight')
+    && isMutationConflict(error)
+  ) {
+    return new WorkshopTavernMutationConflictError({ cause: error });
+  }
+  const submission = workshopTavernMutationNotSubmittedSchema.safeParse(error).success ? 'not-submitted' : 'unknown';
+  return new WorkshopTavernAdapterError(diagnostic, { cause: error }, submission);
+}
+
+/** Names every failure of `operation`, thrown ones included, with `diagnostic`. */
+function withDiagnostic<Value>(
+  diagnostic: WorkshopTavernFailureDiagnostic,
+  operation: Effect.Effect<Value, unknown>,
+): Effect.Effect<Value, AdapterFailure> {
+  return thrownAsFailure(operation).pipe(
+    Effect.mapError((error) => adapterFailure(diagnostic, error)),
+  );
+}
+
+/** A step that parses or checks its input; what it throws fails the step. */
+function attempt<Value>(evaluate: () => Value): Effect.Effect<Value, unknown> {
+  return Effect.try({ try: evaluate, catch: (error) => error });
 }
 
 function controlEntryKind(
@@ -1392,82 +1421,75 @@ function mayClaimCharacter(controls: readonly ControlEntryScan[], characterId: s
  * Reads one book's control entries through the ownership scope. `hostCache`
  * lets a session preview answer from the host cache.
  */
-async function readOwnershipControls(
+function readOwnershipControls(
   host: SillyTavernHost,
   timers: HostTimers,
   name: string,
   hostCache: boolean,
-): Promise<Readonly<{ rawControls: unknown[]; controls: ControlEntryScan[] }>> {
-  const rawEntries = await withDiagnostic(
+): Effect.Effect<Readonly<{ rawControls: unknown[]; controls: ControlEntryScan[] }>, AdapterFailure> {
+  return withDiagnostic(
     { stage: 'ownership-scan', field: 'worldbook-control-entry' },
-    async () => unknownArraySchema.parse(
-      await withDeadline(
-        timers,
-        'getWorldbook',
-        (signal) => host.getWorldbook(name, {
-          scope: 'ownership',
-          ...(hostCache ? { cache: 'host' } : {}),
-          signal,
-        }),
-        name,
-        host.describeWorkshopReads,
-      ),
-    ),
-  );
-  // Older bridges ignore the scope and still return ordinary entries.
-  const rawControls = rawEntries.filter((entry) => controlEntryKind(entry) !== null);
-  return { rawControls, controls: normalizeOwnershipControls(rawControls) };
+    withDeadline(
+      timers,
+      'getWorldbook',
+      (signal) => host.getWorldbook(name, {
+        scope: 'ownership',
+        ...(hostCache ? { cache: 'host' } : {}),
+        signal,
+      }),
+      name,
+      host.describeWorkshopReads,
+    ).pipe(Effect.map((rawEntries) => unknownArraySchema.parse(rawEntries))),
+  ).pipe(Effect.map((rawEntries) => {
+    // Older bridges ignore the scope and still return ordinary entries.
+    const rawControls = rawEntries.filter((entry) => controlEntryKind(entry) !== null);
+    return { rawControls, controls: normalizeOwnershipControls(rawControls) };
+  }));
 }
 
 /** The current card, its bindings and every Worldbook name, read together. */
-async function readCharacterWorldbooks(
+function readCharacterWorldbooks(
   host: SillyTavernHost,
   timers: HostTimers,
-  getCurrentCharacterId: () => Promise<string>,
-): Promise<Readonly<{
+  getCurrentCharacterId: () => Effect.Effect<string, AdapterFailure>,
+): Effect.Effect<Readonly<{
   characterId: string;
   cardName: string;
   bindings: WorkshopTavernCharacterBindings;
   names: string[];
-}>> {
-  const [
-    characterId,
-    cardName,
-    bindings,
-    names,
-  ] = await Promise.all([
+}>, AdapterFailure> {
+  return Effect.all([
     getCurrentCharacterId(),
     withDiagnostic(
       { stage: 'character-session', field: 'card-name' },
-      async () => characterNameSchema.parse(
-        await withDeadline(timers, 'getCurrentCharacterName', () => host.getCurrentCharacterName()),
-      ),
+      withDeadline(timers, 'getCurrentCharacterName', () => host.getCurrentCharacterName())
+        .pipe(Effect.map((cardName) => characterNameSchema.parse(cardName))),
     ),
     withDiagnostic(
       { stage: 'ownership-scan', field: 'worldbook-bindings' },
-      async () => workshopTavernCharacterBindingsSchema.parse(
-        withDistinctAdditionalBindings(await withDeadline(
-          timers,
-          'getCharWorldbookNames',
-          (signal) => host.getCharWorldbookNames('current', { signal }),
-          undefined,
-          host.describeWorkshopReads,
-        )),
-      ),
+      withDeadline(
+        timers,
+        'getCharWorldbookNames',
+        (signal) => host.getCharWorldbookNames('current', { signal }),
+        undefined,
+        host.describeWorkshopReads,
+      ).pipe(Effect.map((bindings) => workshopTavernCharacterBindingsSchema.parse(
+        withDistinctAdditionalBindings(bindings),
+      ))),
     ),
     withDiagnostic(
       { stage: 'ownership-scan', field: 'worldbook-names' },
-      async () => worldbookNamesSchema
-        .parse(await withDeadline(
-          timers,
-          'getWorldbookNames',
-          (signal) => host.getWorldbookNames({ signal }),
-          undefined,
-          host.describeWorkshopReads,
-        )),
+      withDeadline(
+        timers,
+        'getWorldbookNames',
+        (signal) => host.getWorldbookNames({ signal }),
+        undefined,
+        host.describeWorkshopReads,
+      ).pipe(Effect.map((names) => worldbookNamesSchema.parse(names))),
     ),
-  ]);
-  return { characterId, cardName, bindings, names };
+  ], { concurrency: 'unbounded' }).pipe(
+    Effect.map(([characterId, cardName, bindings, names]) => ({ characterId, cardName, bindings, names })),
+  );
 }
 
 function createReadAdapter(
@@ -1476,264 +1498,273 @@ function createReadAdapter(
   close: () => void = () => undefined,
   freshness: WorkshopTavernReadFreshness = 'durable',
 ): ReadAdapter {
+  const getCurrentCharacterId = (): Effect.Effect<string, AdapterFailure> => withDiagnostic(
+    { stage: 'character-session', field: 'character-id' },
+    withDeadline(timers, 'getCurrentCharacterId', () => host.getCurrentCharacterId())
+      .pipe(Effect.map((characterId) => workshopTavernCharacterIdSchema.parse(characterId))),
+  );
+
+  const captureCharacterRegexes = (): Effect.Effect<WorkshopTavernCharacterRegexCapture, AdapterFailure> => (
+    withDiagnostic(
+      { stage: 'content-projection', field: 'character-regex' },
+      captureRawCharacterRegexes(host, timers),
+    )
+  );
+
+  const scanOwnership = Effect.fn('tavern.adapter.scan-ownership')(function* () {
+    const {
+      characterId,
+      cardName,
+      bindings,
+      names,
+    } = yield* readCharacterWorldbooks(host, timers, getCurrentCharacterId);
+    const uniqueNames = [...new Set(names)];
+    if (bindings.additional.some((name) => (
+      name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
+      && !uniqueNames.includes(name)
+    ))) {
+      return yield* Effect.fail(new WorkshopTavernAdapterError({
+        stage: 'ownership-scan',
+        field: 'worldbook-bindings',
+        reason: 'worldbook-binding-missing',
+      }));
+    }
+    const candidateNames = yield* withDiagnostic(
+      { stage: 'ownership-scan', field: 'worldbook-names' },
+      attempt(() => workshopWorldbookNamesSchema.parse(uniqueNames.filter((name) => (
+        name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
+      )))),
+    );
+    const candidateNameSet = new Set(candidateNames);
+    if (names.some((name, index) => (
+      (name === bindings.primary || candidateNameSet.has(name))
+      && names.indexOf(name) !== index
+    ))) {
+      return yield* Effect.fail(new WorkshopTavernAdapterError({
+        stage: 'ownership-scan',
+        field: 'worldbook-names',
+        reason: 'worldbook-name-duplicate',
+      }));
+    }
+
+    const readBook = Effect.fnUntraced(function* (name: string) {
+      const readControls = (hostCache: boolean) => readOwnershipControls(host, timers, name, hostCache);
+      // A session preview may take an unbound book from the host cache.
+      // Bound books are content targets, and any possible claim on this
+      // character is read from persistence before it can count.
+      if (
+        freshness !== 'session'
+        || name === bindings.primary
+        || bindings.additional.includes(name)
+      ) {
+        return { name, ...yield* readControls(false) };
+      }
+      const cached = yield* readControls(true);
+      return {
+        name,
+        ...mayClaimCharacter(cached.controls, characterId) ? yield* readControls(false) : cached,
+      };
+    });
+
+    let entryCount = 0;
+    let controlWorldbookCount = 0;
+    const ownershipWorldbooks: OwnershipWorldbookScan[] = [];
+    for (let offset = 0; offset < candidateNames.length; offset += OWNERSHIP_READ_CONCURRENCY) {
+      // Settle a bounded batch before consuming results in discovery order.
+      // A later fast failure must not hide earlier ownership evidence/errors.
+      const batch = yield* Effect.forEach(
+        candidateNames.slice(offset, offset + OWNERSHIP_READ_CONCURRENCY),
+        (name) => Effect.result(readBook(name)),
+        { concurrency: 'unbounded' },
+      );
+      for (const result of batch) {
+        if (Result.isFailure(result)) return yield* Effect.fail(result.failure);
+        const { name, rawControls, controls } = result.success;
+        entryCount += rawControls.length;
+        if (entryCount > WORKSHOP_TAVERN_READ_LIMITS.entries) {
+          return yield* Effect.fail(new WorkshopTavernAdapterError({
+            stage: 'ownership-scan',
+            field: 'worldbook-control-entry',
+            reason: 'size-limit-exceeded',
+          }));
+        }
+        if (rawControls.length > 0) {
+          controlWorldbookCount += 1;
+          if (controlWorldbookCount > WORKSHOP_TAVERN_READ_LIMITS.worldbooks) {
+            return yield* Effect.fail(new WorkshopTavernAdapterError({
+              stage: 'ownership-scan',
+              field: 'worldbook-names',
+              reason: 'size-limit-exceeded',
+            }));
+          }
+        }
+        ownershipWorldbooks.push(Object.freeze({
+          name,
+          controls: Object.freeze(controls),
+        }));
+      }
+    }
+
+    return Object.freeze({
+      characterId,
+      cardName,
+      bindings,
+      worldbookNames: Object.freeze(uniqueNames),
+      ownershipWorldbooks: Object.freeze(ownershipWorldbooks),
+    });
+  });
+
+  const scanInstallations = Effect.fn('tavern.adapter.scan-installations')(function* () {
+    const { characterId, cardName, bindings, names } = yield* readCharacterWorldbooks(
+      host,
+      timers,
+      getCurrentCharacterId,
+    );
+    const linked = new Set([bindings.primary, ...bindings.additional]);
+    const workshopNames = [...new Set(names)].filter((name) => (
+      name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
+    ));
+    // Books the current card links come first, so a budget never hides them.
+    const candidates = [
+      ...workshopNames.filter((name) => linked.has(name)),
+      ...workshopNames.filter((name) => !linked.has(name)),
+    ].filter((name) => workshopTavernWorldbookNameSchema.safeParse(name).success);
+    let omittedBookCount = workshopNames.length - candidates.length;
+    let entryCount = 0;
+    const books: WorkshopTavernInstallationScanBook[] = [];
+    let offset = 0;
+    while (offset < candidates.length && books.length < WORKSHOP_TAVERN_READ_LIMITS.worldbooks) {
+      const batchNames = candidates.slice(
+        offset,
+        offset + Math.min(OWNERSHIP_READ_CONCURRENCY, WORKSHOP_TAVERN_READ_LIMITS.worldbooks - books.length),
+      );
+      offset += batchNames.length;
+      // Every book in a batch settles; one failure is that book's row.
+      const batch = yield* Effect.forEach(
+        batchNames,
+        (name) => Effect.result(readOwnershipControls(host, timers, name, false)),
+        { concurrency: 'unbounded' },
+      );
+      batch.forEach((result, index) => {
+        const name = batchNames[index]!;
+        if (Result.isFailure(result)) {
+          const reason = result.failure;
+          books.push(Object.freeze({
+            name,
+            status: 'unreadable',
+            diagnostic: reason instanceof WorkshopTavernAdapterError
+              ? reason.diagnostic
+              : {
+                  stage: 'ownership-scan' as const,
+                  field: 'worldbook-control-entry' as const,
+                  ...diagnoseTavernHostFailure(reason),
+                },
+          }));
+          return;
+        }
+        // A book past the entry budget is counted, never partly listed.
+        if (entryCount + result.success.rawControls.length > WORKSHOP_TAVERN_READ_LIMITS.entries) {
+          omittedBookCount += 1;
+          return;
+        }
+        entryCount += result.success.rawControls.length;
+        books.push(Object.freeze({
+          name,
+          status: 'read',
+          controls: Object.freeze(result.success.controls),
+        }));
+      });
+    }
+    omittedBookCount += candidates.length - offset;
+    return Object.freeze({
+      characterId,
+      cardName,
+      bindings,
+      workshopWorldbookNames: Object.freeze(workshopNames),
+      books: Object.freeze(books),
+      omittedBookCount,
+    });
+  });
+
   return Object.freeze({
     close,
 
-    async getCurrentCharacterId(): Promise<string> {
-      return withDiagnostic(
-        { stage: 'character-session', field: 'character-id' },
-        async () => workshopTavernCharacterIdSchema.parse(
-          await withDeadline(timers, 'getCurrentCharacterId', () => host.getCurrentCharacterId()),
-        ),
-      );
-    },
+    getCurrentCharacterId,
 
-    async scanOwnership(): Promise<WorkshopTavernOwnershipScan> {
-      const {
-        characterId,
-        cardName,
-        bindings,
-        names,
-      } = await readCharacterWorldbooks(host, timers, () => this.getCurrentCharacterId());
-      const uniqueNames = [...new Set(names)];
-      if (bindings.additional.some((name) => (
-        name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
-        && !uniqueNames.includes(name)
-      ))) {
-        throw new WorkshopTavernAdapterError({
-          stage: 'ownership-scan',
-          field: 'worldbook-bindings',
-          reason: 'worldbook-binding-missing',
-        });
-      }
-      const candidateNames = await withDiagnostic(
-        { stage: 'ownership-scan', field: 'worldbook-names' },
-        async () => workshopWorldbookNamesSchema.parse(uniqueNames.filter((name) => (
-          name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
-        ))),
-      );
-      const candidateNameSet = new Set(candidateNames);
-      if (names.some((name, index) => (
-        (name === bindings.primary || candidateNameSet.has(name))
-        && names.indexOf(name) !== index
-      ))) {
-        throw new WorkshopTavernAdapterError({
-          stage: 'ownership-scan',
-          field: 'worldbook-names',
-          reason: 'worldbook-name-duplicate',
-        });
-      }
+    scanOwnership,
 
-      let entryCount = 0;
-      let controlWorldbookCount = 0;
-      const ownershipWorldbooks: OwnershipWorldbookScan[] = [];
-      for (let offset = 0; offset < candidateNames.length; offset += OWNERSHIP_READ_CONCURRENCY) {
-        // Settle a bounded batch before consuming results in discovery order.
-        // A later fast failure must not hide earlier ownership evidence/errors.
-        const batch = await Promise.allSettled(candidateNames
-          .slice(offset, offset + OWNERSHIP_READ_CONCURRENCY)
-          .map(async (name) => {
-            const readControls = (hostCache: boolean) => readOwnershipControls(host, timers, name, hostCache);
-            // A session preview may take an unbound book from the host cache.
-            // Bound books are content targets, and any possible claim on this
-            // character is read from persistence before it can count.
-            if (
-              freshness !== 'session'
-              || name === bindings.primary
-              || bindings.additional.includes(name)
-            ) {
-              return { name, ...await readControls(false) };
-            }
-            const cached = await readControls(true);
-            return {
-              name,
-              ...mayClaimCharacter(cached.controls, characterId) ? await readControls(false) : cached,
-            };
-          }));
-        for (const result of batch) {
-          if (result.status === 'rejected') throw result.reason;
-          const { name, rawControls, controls } = result.value;
-          entryCount += rawControls.length;
-          if (entryCount > WORKSHOP_TAVERN_READ_LIMITS.entries) {
-            throw new WorkshopTavernAdapterError({
-              stage: 'ownership-scan',
-              field: 'worldbook-control-entry',
-              reason: 'size-limit-exceeded',
-            });
-          }
-          if (rawControls.length > 0) {
-            controlWorldbookCount += 1;
-            if (controlWorldbookCount > WORKSHOP_TAVERN_READ_LIMITS.worldbooks) {
-              throw new WorkshopTavernAdapterError({
-                stage: 'ownership-scan',
-                field: 'worldbook-names',
-                reason: 'size-limit-exceeded',
-              });
-            }
-          }
-          ownershipWorldbooks.push(Object.freeze({
-            name,
-            controls: Object.freeze(controls),
-          }));
-        }
-      }
+    scanInstallations,
 
-      return Object.freeze({
-        characterId,
-        cardName,
-        bindings,
-        worldbookNames: Object.freeze(uniqueNames),
-        ownershipWorldbooks: Object.freeze(ownershipWorldbooks),
-      });
-    },
-
-    async scanInstallations(): Promise<WorkshopTavernInstallationScan> {
-      const { characterId, cardName, bindings, names } = await readCharacterWorldbooks(
-        host,
-        timers,
-        () => this.getCurrentCharacterId(),
-      );
-      const linked = new Set([bindings.primary, ...bindings.additional]);
-      const workshopNames = [...new Set(names)].filter((name) => (
-        name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
-      ));
-      // Books the current card links come first, so a budget never hides them.
-      const candidates = [
-        ...workshopNames.filter((name) => linked.has(name)),
-        ...workshopNames.filter((name) => !linked.has(name)),
-      ].filter((name) => workshopTavernWorldbookNameSchema.safeParse(name).success);
-      let omittedBookCount = workshopNames.length - candidates.length;
-      let entryCount = 0;
-      const books: WorkshopTavernInstallationScanBook[] = [];
-      let offset = 0;
-      while (offset < candidates.length && books.length < WORKSHOP_TAVERN_READ_LIMITS.worldbooks) {
-        const batchNames = candidates.slice(
-          offset,
-          offset + Math.min(OWNERSHIP_READ_CONCURRENCY, WORKSHOP_TAVERN_READ_LIMITS.worldbooks - books.length),
-        );
-        offset += batchNames.length;
-        // Every book in a batch settles; one failure is that book's row.
-        const batch = await Promise.allSettled(
-          batchNames.map((name) => readOwnershipControls(host, timers, name, false)),
-        );
-        batch.forEach((result, index) => {
-          const name = batchNames[index]!;
-          if (result.status === 'rejected') {
-            const reason: unknown = result.reason;
-            books.push(Object.freeze({
-              name,
-              status: 'unreadable',
-              diagnostic: reason instanceof WorkshopTavernAdapterError
-                ? reason.diagnostic
-                : {
-                    stage: 'ownership-scan' as const,
-                    field: 'worldbook-control-entry' as const,
-                    ...diagnoseTavernHostFailure(reason),
-                  },
-            }));
-            return;
-          }
-          // A book past the entry budget is counted, never partly listed.
-          if (entryCount + result.value.rawControls.length > WORKSHOP_TAVERN_READ_LIMITS.entries) {
-            omittedBookCount += 1;
-            return;
-          }
-          entryCount += result.value.rawControls.length;
-          books.push(Object.freeze({
-            name,
-            status: 'read',
-            controls: Object.freeze(result.value.controls),
-          }));
-        });
-      }
-      omittedBookCount += candidates.length - offset;
-      return Object.freeze({
-        characterId,
-        cardName,
-        bindings,
-        workshopWorldbookNames: Object.freeze(workshopNames),
-        books: Object.freeze(books),
-        omittedBookCount,
-      });
-    },
-
-    async describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks> {
+    describeCharacterLinks(characterIds: readonly string[]): Effect.Effect<WorkshopTavernCharacterLinks, AdapterFailure> {
       const describe = host.describeWorkshopCharacterLinks;
       return withDiagnostic(
         { stage: 'ownership-scan', field: 'worldbook-bindings' },
-        async () => {
+        Effect.suspend(() => {
           if (describe === undefined) {
-            throw new WorkshopTavernHostError(
+            return Effect.fail(new WorkshopTavernHostError(
               'host-capability-unavailable',
               'SillyTavern character links are unavailable',
-            );
+            ));
           }
           const requested = linkingCharacterIdsSchema
             .parse([...new Set(characterIds)]);
-          return characterLinksSchema.parse(await withDeadline(
+          return withDeadline(
             timers,
             'describeWorkshopCharacterLinks',
             (signal) => describe({ characterIds: requested, signal }),
-          ));
-        },
+          ).pipe(Effect.map((links) => characterLinksSchema.parse(links)));
+        }),
       );
     },
 
-    async readWorldbook(name, options): Promise<WorkshopTavernWorldbookProjection> {
-      const parsedName = await withDiagnostic(
-        { stage: 'content-projection', field: 'worldbook' },
-        async () => workshopTavernWorldbookNameSchema.parse(name),
-      );
+    readWorldbook(name, options): Effect.Effect<WorkshopTavernWorldbookProjection, AdapterFailure> {
       return withDiagnostic(
+        { stage: 'content-projection', field: 'worldbook' },
+        attempt(() => workshopTavernWorldbookNameSchema.parse(name)),
+      ).pipe(Effect.flatMap((parsedName) => withDiagnostic(
         { stage: 'content-projection', field: 'worldbook-entry' },
-        async () => {
+        withDeadline(
+          timers,
+          'readWorkshopWorldbookSnapshot',
+          (signal) => host.readWorkshopWorldbookSnapshot(parsedName as never, { signal }),
+          parsedName,
+          host.describeWorkshopReads,
+        ).pipe(Effect.flatMap((rawSnapshot) => {
           const snapshot = normalizeWorldbookSnapshot(
             parsedName,
-            await withDeadline(
-              timers,
-              'readWorkshopWorldbookSnapshot',
-              (signal) => host.readWorkshopWorldbookSnapshot(parsedName as never, { signal }),
-              parsedName,
-              host.describeWorkshopReads,
-            ),
+            rawSnapshot,
             options?.skipUnusableEntries === true,
             options?.fingerprintOnly === true,
           );
-          if (snapshot.projection === null) {
-            throw new WorkshopTavernHostError('worldbook-missing', 'SillyTavern Worldbook is unavailable');
-          }
-          return snapshot.projection;
-        },
-      );
+          return snapshot.projection === null
+            ? Effect.fail(new WorkshopTavernHostError('worldbook-missing', 'SillyTavern Worldbook is unavailable'))
+            : Effect.succeed(snapshot.projection);
+        })),
+      )));
     },
 
-    async captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture> {
-      return withDiagnostic(
-        { stage: 'content-projection', field: 'character-regex' },
-        async () => captureRawCharacterRegexes(host, timers),
-      );
+    captureCharacterRegexes,
+
+    readCharacterRegexes(): Effect.Effect<readonly WorkshopTavernObservedRegexV1[], AdapterFailure> {
+      return captureCharacterRegexes().pipe(Effect.map((capture) => capture.regexes));
     },
 
-    async readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
-      return (await this.captureCharacterRegexes()).regexes;
-    },
-
-    async captureCharacterScripts(options): Promise<WorkshopTavernCharacterScriptCapture | null> {
+    captureCharacterScripts(options): Effect.Effect<WorkshopTavernCharacterScriptCapture | null, AdapterFailure> {
       const capture = host.captureWorkshopCharacterScripts;
-      if (capture === undefined) return null;
+      if (capture === undefined) return Effect.succeed(null);
       return withDiagnostic(
         { stage: 'content-projection', field: 'character-scripts' },
-        async () => normalizeCharacterScriptCapture(await withDeadline(
+        withDeadline(
           timers,
           'captureWorkshopCharacterScripts',
           (signal) => capture(options?.compareActive === true ? { signal, compareActive: true } : { signal }),
           undefined,
           host.describeWorkshopReads,
-        )),
+        ).pipe(Effect.map(normalizeCharacterScriptCapture)),
       );
     },
 
-    async readGlobalRegexes(): Promise<WorkshopTavernRegexCollection> {
+    readGlobalRegexes(): Effect.Effect<WorkshopTavernRegexCollection, AdapterFailure> {
       return readRegexCollection(
         timers,
         'getWorkshopGlobalRegexes',
@@ -1741,7 +1772,7 @@ function createReadAdapter(
       );
     },
 
-    async readPresetRegexes(): Promise<WorkshopTavernRegexCollection> {
+    readPresetRegexes(): Effect.Effect<WorkshopTavernRegexCollection, AdapterFailure> {
       return readRegexCollection(
         timers,
         'getWorkshopPresetRegexes',
@@ -1749,12 +1780,11 @@ function createReadAdapter(
       );
     },
 
-    async readEnvironment(): Promise<EnvironmentCapture> {
-      const [regexExecution, scriptExecution] = await Promise.all([
+    readEnvironment(): Effect.Effect<EnvironmentCapture> {
+      return Effect.all([
         readRegexExecution(host, timers),
         readScriptExecution(host, timers),
-      ]);
-      return Object.freeze({
+      ], { concurrency: 'unbounded' }).pipe(Effect.map(([regexExecution, scriptExecution]) => Object.freeze({
         environment: workshopTavernEnvironmentSchemaV2.parse({
           runtime: null,
           extensions: [],
@@ -1767,7 +1797,7 @@ function createReadAdapter(
           regexExecution: regexExecution !== null,
           scriptExecution: scriptExecution !== null,
         }),
-      });
+      })));
     },
   });
 }
@@ -1782,16 +1812,25 @@ export function createSillyTavernWorkshopAdapter(
   const host = requireHost(source);
   const reader = createReadAdapter(host, timers);
 
+  /** One host write, its failures named by `field`. */
+  const write = (
+    field: WorkshopTavernFailureDiagnostic['field'],
+    submit: () => unknown,
+  ): Effect.Effect<void, AdapterFailure> => withDiagnostic(
+    { stage: 'apply-write', field },
+    hostCall(submit),
+  ).pipe(Effect.asVoid);
+
   // Both maintenance operations use the same captured file identity. Their
   // owners reread that file before applying the detach or deletion.
-  async function mutateStoredWorldbook(
+  function mutateStoredWorldbook(
     field: 'worldbook' | 'worldbook-control-entry',
     mutate: HostFunction | undefined,
     name: string,
     expected: WorkshopTavernWorldbookProjection,
     assertCanSubmit?: () => void,
-  ): Promise<void> {
-    await withDiagnostic({ stage: 'apply-write', field }, async () => {
+  ): Effect.Effect<void, AdapterFailure> {
+    return write(field, () => {
       if (mutate === undefined) {
         throw new WorkshopTavernAdapterError({
           stage: 'apply-write', field, reason: 'host-capability-unavailable',
@@ -1801,7 +1840,7 @@ export function createSillyTavernWorkshopAdapter(
       if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
         throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
       }
-      await mutate(parsedName, expected.rawFingerprint, assertCanSubmit);
+      return mutate(parsedName, expected.rawFingerprint, assertCanSubmit);
     });
   }
 
@@ -1865,215 +1904,213 @@ export function createSillyTavernWorkshopAdapter(
       }, options?.freshness ?? 'durable');
     },
 
-    async mutateCharacterRegexes(
+    mutateCharacterRegexes(
       mutation: WorkshopTavernCharacterRegexMutation,
       assertCanSubmit?: () => void,
-    ): Promise<void> {
-      await withDiagnostic(
-        { stage: 'apply-write', field: 'regexes' },
-        async () => {
-          const capture = normalizeCharacterRegexCapture({
-            target: mutation.target,
-            rawRegexes: mutation.expectedRawRegexes,
-          });
-          // One pass: the positions of each ID, so an ID held twice stays ambiguous.
-          const positions = new Map<string, number[]>();
-          capture.regexes.forEach(({ id }, index) => {
-            const found = positions.get(id);
-            if (found === undefined) positions.set(id, [index]);
-            else found.push(index);
-          });
-          const exactTarget = (
-            expectedInput: WorkshopTavernObservedRegexV1,
-          ): Readonly<{ expected: WorkshopTavernObservedRegexV1; raw: unknown }> => {
-            const expected = workshopTavernObservedRegexSchemaV1.parse(expectedInput);
-            const found = positions.get(expected.id);
-            const index = found?.length === 1 ? found[0]! : undefined;
-            const observed = index === undefined ? undefined : capture.regexes[index]!;
-            if (
-              observed === undefined
-              || observed.scriptName !== expected.scriptName
-              || !sameObservedRegex(observed, expected)
-            ) {
-              throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
-            }
-            return { expected, raw: capture.observedRawRegexes[index!] };
+    ): Effect.Effect<void, AdapterFailure> {
+      return write('regexes', () => {
+        const capture = normalizeCharacterRegexCapture({
+          target: mutation.target,
+          rawRegexes: mutation.expectedRawRegexes,
+        });
+        // One pass: the positions of each ID, so an ID held twice stays ambiguous.
+        const positions = new Map<string, number[]>();
+        capture.regexes.forEach(({ id }, index) => {
+          const found = positions.get(id);
+          if (found === undefined) positions.set(id, [index]);
+          else found.push(index);
+        });
+        const exactTarget = (
+          expectedInput: WorkshopTavernObservedRegexV1,
+        ): Readonly<{ expected: WorkshopTavernObservedRegexV1; raw: unknown }> => {
+          const expected = workshopTavernObservedRegexSchemaV1.parse(expectedInput);
+          const found = positions.get(expected.id);
+          const index = found?.length === 1 ? found[0]! : undefined;
+          const observed = index === undefined ? undefined : capture.regexes[index]!;
+          if (
+            observed === undefined
+            || observed.scriptName !== expected.scriptName
+            || !sameObservedRegex(observed, expected)
+          ) {
+            throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
+          }
+          return { expected, raw: capture.observedRawRegexes[index!] };
+        };
+        const removals = mutation.removals.map(({ expected }) => {
+          const target = exactTarget(expected);
+          return {
+            id: target.expected.id,
+            scriptName: target.expected.scriptName,
+            expected: target.raw,
           };
-          const removals = mutation.removals.map(({ expected }) => {
-            const target = exactTarget(expected);
+        });
+        const updates = mutation.updates.map((update) => {
+          if (update.kind === 'enabled') {
+            const target = exactTarget(update.expected);
             return {
               id: target.expected.id,
               scriptName: target.expected.scriptName,
+              expectedScriptName: target.expected.scriptName,
               expected: target.raw,
+              mode: 'merge' as const,
+              fields: { disabled: !booleanSchema.parse(update.enabled) },
             };
-          });
-          const updates = mutation.updates.map((update) => {
-            if (update.kind === 'enabled') {
-              const target = exactTarget(update.expected);
-              return {
-                id: target.expected.id,
-                scriptName: target.expected.scriptName,
-                expectedScriptName: target.expected.scriptName,
-                expected: target.raw,
-                mode: 'merge' as const,
-                fields: { disabled: !booleanSchema.parse(update.enabled) },
-              };
-            }
-            const regex = workshopTavernObservedRegexSchemaV1.parse(update.regex);
-            const target = update.expected === null
-              ? null
-              : exactTarget(update.expected);
-            if (target === null && positions.has(regex.id)) {
-              throw new WorkshopTavernMutationConflictError({ conflict: 'target-exists' });
-            }
-            return {
-              id: regex.id,
-              scriptName: regex.scriptName,
-              expectedScriptName: target?.expected.scriptName ?? null,
-              expected: target?.raw ?? null,
-              mode: update.preserveUnknownFields ? 'merge' as const : 'replace' as const,
-              fields: toRawCharacterRegex(regex),
-            };
-          });
-          const managedOrderIds = managedOrderIdsSchema
-            .parse(mutation.managedOrderIds);
-          await host.mutateWorkshopCharacterRegexes({
-            target: capture.target,
-            expectedRawRegexes: capture.rawRegexes,
-            removals,
-            updates,
-            managedOrderIds,
-          }, assertCanSubmit);
-        },
-      );
+          }
+          const regex = workshopTavernObservedRegexSchemaV1.parse(update.regex);
+          const target = update.expected === null
+            ? null
+            : exactTarget(update.expected);
+          if (target === null && positions.has(regex.id)) {
+            throw new WorkshopTavernMutationConflictError({ conflict: 'target-exists' });
+          }
+          return {
+            id: regex.id,
+            scriptName: regex.scriptName,
+            expectedScriptName: target?.expected.scriptName ?? null,
+            expected: target?.raw ?? null,
+            mode: update.preserveUnknownFields ? 'merge' as const : 'replace' as const,
+            fields: toRawCharacterRegex(regex),
+          };
+        });
+        const managedOrderIds = managedOrderIdsSchema
+          .parse(mutation.managedOrderIds);
+        return host.mutateWorkshopCharacterRegexes({
+          target: capture.target,
+          expectedRawRegexes: capture.rawRegexes,
+          removals,
+          updates,
+          managedOrderIds,
+        }, assertCanSubmit);
+      });
     },
 
-    async mutateCharacterScripts(
+    mutateCharacterScripts(
       mutation: WorkshopTavernCharacterScriptMutation,
       assertCanSubmit?: () => void,
-    ): Promise<void> {
+    ): Effect.Effect<void, AdapterFailure> {
       const mutate = host.mutateWorkshopCharacterScripts;
-      await withDiagnostic(
-        { stage: 'apply-write', field: 'character-scripts' },
-        async () => {
-          if (mutate === undefined) {
-            throw new WorkshopTavernAdapterError({
-              stage: 'apply-write',
-              field: 'character-scripts',
-              reason: 'host-capability-unavailable',
-            }, undefined, 'not-submitted');
-          }
-          const capture = characterScriptCaptureSchema.shape.rawTrees.parse(
-            mutation.expectedRawTrees,
-          );
-          const removals = nonEmptyStringsSchema.parse(mutation.removals);
-          const updates = mutation.updates.map((update) => (
-            update.kind === 'enabled'
-              ? { id: nonEmptyStringSchema.parse(update.id), mode: 'enabled' as const, enabled: booleanSchema.parse(update.enabled) }
-              : {
-                  id: update.script.id,
-                  mode: 'replace' as const,
-                  existing: booleanSchema.parse(update.existing),
-                  fields: toRawCharacterScript(update.script),
-                }
-          ));
-          await mutate({
-            target: characterRegexTargetSchema.parse(mutation.target),
-            expectedRawTrees: capture,
-            removals,
-            updates,
-          }, assertCanSubmit);
-        },
-      );
+      return write('character-scripts', () => {
+        if (mutate === undefined) {
+          throw new WorkshopTavernAdapterError({
+            stage: 'apply-write',
+            field: 'character-scripts',
+            reason: 'host-capability-unavailable',
+          }, undefined, 'not-submitted');
+        }
+        const capture = characterScriptCaptureSchema.shape.rawTrees.parse(
+          mutation.expectedRawTrees,
+        );
+        const removals = nonEmptyStringsSchema.parse(mutation.removals);
+        const updates = mutation.updates.map((update) => (
+          update.kind === 'enabled'
+            ? { id: nonEmptyStringSchema.parse(update.id), mode: 'enabled' as const, enabled: booleanSchema.parse(update.enabled) }
+            : {
+                id: update.script.id,
+                mode: 'replace' as const,
+                existing: booleanSchema.parse(update.existing),
+                fields: toRawCharacterScript(update.script),
+              }
+        ));
+        return mutate({
+          target: characterRegexTargetSchema.parse(mutation.target),
+          expectedRawTrees: capture,
+          removals,
+          updates,
+        }, assertCanSubmit);
+      });
     },
 
-    async checkWorldbookCache(name, expected, options): Promise<void> {
+    checkWorldbookCache(name, expected, options): Effect.Effect<void, unknown> {
       const check = host.applyWorldbookWrites?.checkWorldbookCache;
-      if (check === undefined) return;
-      const parsedName = workshopTavernWorldbookNameSchema.parse(name);
-      if (expected !== null && expected.name !== parsedName) {
-        throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
-      }
-      await withDiagnostic(
+      if (check === undefined) return Effect.void;
+      return attempt(() => {
+        const parsedName = workshopTavernWorldbookNameSchema.parse(name);
+        if (expected !== null && expected.name !== parsedName) {
+          throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
+        }
+        return parsedName;
+      }).pipe(Effect.flatMap((parsedName) => withDiagnostic(
         { stage: 'apply-preflight', field: 'worldbook' },
-        () => withDeadline(timers, 'checkWorldbookCache', (signal) => check(parsedName, expected?.rawFingerprint ?? null, {
+        withDeadline(timers, 'checkWorldbookCache', (signal) => check(parsedName, expected?.rawFingerprint ?? null, {
           signal, ...(options?.ifAvailable ? { ifAvailable: true } : {}),
         }), parsedName, undefined, options?.signal),
-      );
+      )), Effect.asVoid);
     },
 
-    async setWorldbookEntriesEnabled(
+    setWorldbookEntriesEnabled(
       name: string,
       changes: readonly WorkshopTavernWorldbookEnabledChange[],
       expected?: WorkshopTavernWorldbookProjection,
       assertCanSubmit?: () => void,
-    ): Promise<WorkshopTavernWriteResult> {
-      if (expected !== undefined && expected.name !== name) {
-        throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
-      }
-      const parsedChanges = worldbookEnabledChangesSchema.parse(changes);
+    ): Effect.Effect<WorkshopTavernWriteResult, unknown> {
       const applyWrites = expected === undefined ? undefined : host.applyWorldbookWrites;
-      await withDiagnostic(
-        { stage: 'apply-write', field: 'worldbook-entry' },
-        () => (applyWrites?.setWorkshopWorldbookEntriesEnabled
-          ?? host.setWorkshopWorldbookEntriesEnabled)(
+      return attempt(() => {
+        if (expected !== undefined && expected.name !== name) {
+          throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
+        }
+        return worldbookEnabledChangesSchema.parse(changes);
+      }).pipe(
+        Effect.flatMap((parsedChanges) => write('worldbook-entry', () => (
+          applyWrites?.setWorkshopWorldbookEntriesEnabled ?? host.setWorkshopWorldbookEntriesEnabled
+        )(
           workshopTavernWorldbookNameSchema.parse(name),
           parsedChanges,
           expected?.rawFingerprint,
           assertCanSubmit,
-        ),
+        ))),
+        Effect.as(applyWrites === undefined ? undefined : 'submitted' as const),
       );
-      return applyWrites === undefined ? undefined : 'submitted';
     },
 
-    async replaceWorldbook(
+    replaceWorldbook(
       name: string,
       expected: WorkshopTavernWorldbookProjection | null,
       entries: readonly WorkshopTavernHostWorldbookEntry[],
       assertCanSubmit?: () => void,
-    ): Promise<WorkshopTavernWriteResult> {
-      const parsedName = workshopTavernWorldbookNameSchema.parse(name);
-      if (expected !== null && expected.name !== parsedName) {
-        throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
-      }
-      // Apply preflight already read the target. Older owners retain their
-      // independent precondition and durable-confirmation reads.
-      await withDiagnostic(
-        { stage: 'apply-write', field: 'worldbook-entry' },
-        () => (host.applyWorldbookWrites?.createOrReplaceWorldbook
-          ?? host.createOrReplaceWorldbook)(
+    ): Effect.Effect<WorkshopTavernWriteResult, unknown> {
+      return attempt(() => {
+        const parsedName = workshopTavernWorldbookNameSchema.parse(name);
+        if (expected !== null && expected.name !== parsedName) {
+          throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
+        }
+        return parsedName;
+      }).pipe(
+        // Apply preflight already read the target. Older owners retain their
+        // independent precondition and durable-confirmation reads.
+        Effect.flatMap((parsedName) => write('worldbook-entry', () => (
+          host.applyWorldbookWrites?.createOrReplaceWorldbook ?? host.createOrReplaceWorldbook
+        )(
           parsedName,
           entries.map(toHostWorldbookEntry),
           { render: 'debounced' },
           expected?.rawFingerprint ?? null,
           assertCanSubmit,
-        ),
+        ))),
+        Effect.as(host.applyWorldbookWrites === undefined ? undefined : 'submitted' as const),
       );
-      return host.applyWorldbookWrites === undefined ? undefined : 'submitted';
     },
 
-    async rebindCurrentCharacter(
+    rebindCurrentCharacter(
       expectedCharacterId: string,
       expectedBindings: WorkshopTavernCharacterBindings,
       targetBindings: WorkshopTavernCharacterBindings,
       assertCanSubmit?: () => void,
-    ): Promise<void> {
-      await withDiagnostic(
-        { stage: 'apply-write', field: 'worldbook-bindings' },
-        () => (host.applyWorldbookWrites?.rebindWorkshopCharacterWorldbooks
-          ?? host.rebindWorkshopCharacterWorldbooks)(
-          workshopTavernCharacterIdSchema.parse(expectedCharacterId),
-          workshopTavernCharacterBindingsSchema.parse(expectedBindings),
-          workshopTavernCharacterBindingsSchema.parse(targetBindings),
-          assertCanSubmit,
-        ),
-      );
+    ): Effect.Effect<void, AdapterFailure> {
+      return write('worldbook-bindings', () => (
+        host.applyWorldbookWrites?.rebindWorkshopCharacterWorldbooks ?? host.rebindWorkshopCharacterWorldbooks
+      )(
+        workshopTavernCharacterIdSchema.parse(expectedCharacterId),
+        workshopTavernCharacterBindingsSchema.parse(expectedBindings),
+        workshopTavernCharacterBindingsSchema.parse(targetBindings),
+        assertCanSubmit,
+      ));
     },
 
-    async reloadChat(characterId: string): Promise<void> {
+    reloadChat(characterId: string): Effect.Effect<void, unknown> {
       // An owner released before this call reloads inside its Regex writer.
-      if (host.reloadWorkshopChat === undefined) return;
-      await host.reloadWorkshopChat(workshopTavernCharacterIdSchema.parse(characterId));
+      if (host.reloadWorkshopChat === undefined) return Effect.void;
+      return hostCall(() => host.reloadWorkshopChat!(workshopTavernCharacterIdSchema.parse(characterId)))
+        .pipe(Effect.asVoid);
     },
 
     installationMaintenance: Object.freeze({
@@ -2082,9 +2119,9 @@ export function createSillyTavernWorkshopAdapter(
       deleteWorldbook: host.deleteWorldbook !== undefined,
     }),
 
-    async detachWorldbookBinding(name, expected, assertCanSubmit?: () => void) {
-      await mutateStoredWorldbook('worldbook-control-entry', host.detachWorkshopWorldbookBinding, name, expected, assertCanSubmit);
-      return 'submitted' as const;
+    detachWorldbookBinding(name, expected, assertCanSubmit?: () => void) {
+      return mutateStoredWorldbook('worldbook-control-entry', host.detachWorkshopWorldbookBinding, name, expected, assertCanSubmit)
+        .pipe(Effect.as('submitted' as const));
     },
 
     deleteWorldbook(name, expected, assertCanSubmit?: () => void) {

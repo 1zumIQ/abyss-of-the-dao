@@ -12,6 +12,8 @@ import { WorkshopTavernController } from '../../controller';
 import { workshopTavernWorldbookName } from '../../domain';
 import { createWorkshopTavernOwnerBridge } from '../owner-bridge';
 import { createWorkshopTransportArtifactVerifier } from '../../runtime';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import type * as Effect from 'effect/Effect';
 
 const bytes = z.array(z.number().int().min(0).max(255));
 const selection = z.object({ coreVersion: z.string(), cardManifestHash: z.string(), selectedComponentIds: z.array(z.string()) });
@@ -48,12 +50,12 @@ export function createInstallHarness(sourceWindow: () => Window, input: unknown,
     if (terminal.type !== 'snapshot') throw new Error(`Native capture failed: ${JSON.stringify(terminal)}`);
     return decodeWorkshopTavernSnapshotBytes(terminal.snapshotBytes);
   };
-  let staleRegexCapture: Awaited<ReturnType<typeof adapter.captureCharacterRegexes>> | null = null;
+  let staleRegexCapture: Effect.Success<ReturnType<typeof adapter.captureCharacterRegexes>> | null = null;
   return {
     capture,
     async apply(installed: boolean) {
       const snapshot = await capture();
-      if (installed) staleRegexCapture = await adapter.captureCharacterRegexes();
+      if (installed) staleRegexCapture = await runPromise(adapter.captureCharacterRegexes());
       const original = snapshot.regexes.find(item => item.regex.scriptName === '开局创造人物2');
       if (!original) throw new Error('Original creator is absent; use the unchanged source card');
       const observable = projectWorkshopTavernRegexObservableV1(original.regex);

@@ -7,6 +7,8 @@ import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS } from '../host-operations/
 import { readHostFailureEvidence } from '../host-operations/report';
 import { createTavernHelperHostFixture } from './__fixtures__/tavern-helper-host';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { fromAsync } from '../shared/__fixtures__/from-async';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
  * #1084: a character script write after a confirmed Regex save reached the
@@ -81,19 +83,19 @@ function scriptHost() {
   }
 
   async function startWrite() {
-    const capture = (await adapter.captureCharacterScripts())!;
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
     const writer = createApplyWriter(() => true, clock.port);
     let ownerWrite!: Promise<void>;
     // As the controller does: the writer's guard goes with the mutation.
-    const failure = writer.write('character-scripts', (assertCanSubmit) => {
-      ownerWrite = adapter.mutateCharacterScripts({
+    const failure = runPromise(writer.write('character-scripts', (assertCanSubmit) => fromAsync(() => {
+      ownerWrite = runPromise(adapter.mutateCharacterScripts({
         target: capture.target,
         expectedRawTrees: capture.rawTrees,
         removals: [],
         updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
-      }, assertCanSubmit);
+      }, assertCanSubmit));
       return ownerWrite;
-    }).then(() => null, (error: unknown) => error);
+    }))).then(() => null, (error: unknown) => error);
     return { writer, failure, ownerWrite: () => ownerWrite };
   }
 
@@ -103,11 +105,11 @@ function scriptHost() {
 
   /** The inspection after an unknown script outcome, then the apply's unchanged script write. */
   async function recoverActivation() {
-    const capture = (await adapter.captureCharacterScripts({ compareActive: true }))!;
+    const capture = (await runPromise(adapter.captureCharacterScripts({ compareActive: true })))!;
     const writer = createApplyWriter(() => true, clock.port);
-    const failure = await writer.write('character-scripts', (assertCanSubmit) => adapter.mutateCharacterScripts({
+    const failure = await runPromise(writer.write('character-scripts', (assertCanSubmit) => adapter.mutateCharacterScripts({
       target: capture.target, expectedRawTrees: capture.rawTrees, removals: [], updates: [],
-    }, assertCanSubmit)).then(() => null, (error: unknown) => error);
+    }, assertCanSubmit))).then(() => null, (error: unknown) => error);
     return { capture, writer, failure };
   }
 
@@ -138,7 +140,7 @@ async function expectLateActivationRefused(
   expect(host.merges).toHaveLength(1);
   expect(durableEnabled()).toBe(false);
   expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
-  await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+  await expect(runPromise(adapter.captureCharacterScripts())).resolves.toMatchObject({
     rawTrees: [{ id: scriptId, enabled: false }],
   });
 }
@@ -159,7 +161,7 @@ async function expectActivationRecovered(stall: ReturnType<typeof scriptHost>) {
   expect(host.helper.runningScripts()).toEqual([]);
   await host.helper.settle();
   expect(durableEnabled()).toBe(false);
-  await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+  await expect(runPromise(adapter.captureCharacterScripts({ compareActive: true }))).resolves
     .toMatchObject({ activeMatchesStored: true });
 }
 
@@ -207,7 +209,7 @@ describe('character script write stalls (#1084)', () => {
     expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
     readback.release();
     // The next inspection reads persistence, so it sees what took effect.
-    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+    await expect(runPromise(adapter.captureCharacterScripts())).resolves.toMatchObject({
       rawTrees: [{ id: scriptId, enabled: false }],
     });
     // SillyTavern's card still holds the earlier collection, which an unsaved
@@ -246,7 +248,7 @@ describe('character script write stalls (#1084)', () => {
     ]);
     // The fence holds while the host call can still take effect.
     expect(writer.state.pendingWrite).toBeDefined();
-    await expect(writer.write('character-scripts', async () => undefined)).rejects.toBeInstanceOf(TypeError);
+    await expect(runPromise(writer.write('character-scripts', () => fromAsync(async () => undefined)))).rejects.toBeInstanceOf(TypeError);
     // A held submission has not reached the server yet; a held reload follows a stored one.
     expect(host.merges).toHaveLength(step === 'submission' ? 0 : 1);
     expect(durableEnabled()).toBe(step === 'submission');
@@ -309,11 +311,11 @@ describe('character script write stalls (#1084)', () => {
     expect(writer.state.writes).toMatchObject([{ outcome: 'unknown' }]);
     expect(durableEnabled()).toBe(true);
     expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
-    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+    await expect(runPromise(adapter.captureCharacterScripts())).resolves.toMatchObject({
       rawTrees: [{ id: scriptId, enabled: true }],
     });
     // Nothing was stored, so Helper still runs what persistence holds.
-    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+    await expect(runPromise(adapter.captureCharacterScripts({ compareActive: true }))).resolves
       .toMatchObject({ activeMatchesStored: true });
   });
 });

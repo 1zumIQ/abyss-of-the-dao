@@ -6,6 +6,7 @@ import type {
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import * as Effect from 'effect/Effect';
 
 import {
   controlEntryKindOf,
@@ -236,11 +237,18 @@ export function bytesToHex(bytes: Uint8Array): string {
   return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
 }
 
+/** SHA-256 of `bytes`, as lowercase hex. */
+export function sha256Hex(bytes: Uint8Array): Effect.Effect<string, unknown> {
+  return Effect.tryPromise({ try: () => digestSha256(bytes), catch: (cause) => cause })
+    .pipe(Effect.map((digest) => bytesToHex(new Uint8Array(digest))));
+}
+
 /** SHA-256 of `value`'s canonical JSON under a fixed domain, so hashes of different purposes never collide. */
-export async function domainHash(domain: string, value: unknown): Promise<string> {
-  const input = utf8Encoder.encode(requireCanonicalJson({ domain, value }));
-  const digest = await digestSha256(input);
-  return bytesToHex(new Uint8Array(digest));
+export function domainHash(domain: string, value: unknown): Effect.Effect<string, unknown> {
+  return Effect.try({
+    try: () => utf8Encoder.encode(requireCanonicalJson({ domain, value })),
+    catch: (error) => error,
+  }).pipe(Effect.flatMap(sha256Hex));
 }
 
 export function entryKey(
@@ -266,10 +274,10 @@ function applyHashPayload(
   };
 }
 
-export async function applyHash(
+export function applyHash(
   plan: WorkshopTavernApplyPlanV2,
   target: MaterializedApplyTarget,
-): Promise<string> {
+): Effect.Effect<string, unknown> {
   return domainHash(
     SOURCE_TARGET_APPLY_HASH_DOMAIN,
     applyHashPayload(plan, target),
