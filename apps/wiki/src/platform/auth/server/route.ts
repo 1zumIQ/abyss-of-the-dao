@@ -6,6 +6,8 @@ import * as Effect from 'effect/Effect';
 import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   AUTH_NO_STORE_HEADERS,
@@ -67,7 +69,7 @@ export function defineAuthRoute<RouteRequest extends Request = Request>(
     return yield* Effect.promise(async () => definition.handler(request, context));
   });
 
-  return async (request) => {
+  return (request) => runPromise(Effect.gen(function* () {
     let stage = 'config';
     const fail = (error: unknown): Response => {
       const failureId = logAuthRequestFailure(definition.operation, stage, error);
@@ -78,10 +80,10 @@ export function defineAuthRoute<RouteRequest extends Request = Request>(
         definition.forbidden?.(request) ?? authError('FORBIDDEN', 403)
       ))),
     );
-    try {
-      return withNoStore(await runServerEffect(core));
-    } catch (defect) {
-      return withNoStore(fail(defect));
-    }
-  };
+    // A defect the server boundary recorded answers with the route's unavailable response.
+    return yield* portStep(() => runServerEffect(core)).pipe(
+      Effect.map(withNoStore),
+      Effect.catch((defect) => Effect.sync(() => withNoStore(fail(defect)))),
+    );
+  }));
 }

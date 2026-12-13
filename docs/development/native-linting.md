@@ -150,7 +150,7 @@ Creator Vue files, which do not use Effect.
 | `daoyuan-effect/no-timer-seam`: a timer armed through any other object (`timers.setTimeout`, `scope.timers.clearTimeout`, `frame.window.setTimeout`), a timer method taken out of one (`const { setTimeout: schedule } = timers`, `const schedule = timers.setTimeout`), and a value import from `@daoyuan/effect-kit/timer-port` (`systemTimers`, `windowTimers`). A `TimerPort` type and `runnerTimers(runner)` are not seams | Effect-owned source: see [Effect-owned and Effect-free files](#effect-owned-and-effect-free-files) | Per workspace |
 | `daoyuan-effect/no-promise-plumbing`: `new Promise`, `Promise.race`/`any`/`withResolvers`, and `.then`/`.catch`/`.finally` on anything but an `effect/*` module (`Effect.catch` stays). A Zod schema's `.catch(fallback)` stays; the `.catch` of an async parse (`userSchema.parseAsync(input).catch(report)`) does not. A code-splitting loader that picks one export, `dynamic(() => import('./Page').then((module) => module.Page))` or the same under `lazy`, stays: React and Next.js need its Promise | Effect-owned source | Per workspace |
 | `daoyuan-effect/no-try-await`: a `try` whose block, `catch` or `finally` awaits outside the functions nested in it, and a `try` with a `catch` or `finally` around a `yield*` in an Effect generator (`Effect.gen`, `Effect.fn`), whose handlers never run when the step fails. A synchronous `try` (a parse with a fallback) and a native generator's `try` stay | Effect-owned source | Per workspace |
-| `daoyuan-effect/no-async-outside-effect`: an `async` function anywhere but as the callback of `Effect.tryPromise` or `Effect.promise` | Effect-owned source of the [finished workspaces](#finished-workspaces) | None |
+| `daoyuan-effect/no-async-outside-effect`: an `async` function anywhere but as the callback of `Effect.tryPromise` or `Effect.promise`, or as an export of a `'use server'` module, which Next.js requires to be async | Effect-owned source of the [finished workspaces](#finished-workspaces) | None |
 
 The first ratchets kept time off the platform globals and named every
 swallowed failure. They could not see the rest of the decision: a `TimerPort`
@@ -299,6 +299,15 @@ provider adapters, Workflow and Durable Object entries, Queue consumers and
 Registry readers run on Effect behind the Promise signatures the Workers
 runtime, the packages' ports and the App's routes call; the pre-hydration
 Sentry loader keeps its one picked dynamic import under a reviewed directive.
+`apps/wiki` follows in one step. Its pages, layouts and route handlers are
+plain functions that return `runPromise(...)`, and its server action stays an
+async export whose body returns `runServerEffect(...)`. The catalog reads,
+Dataset search, KV and catalog pointer providers, and the Worker entrypoints
+run on Effect behind the Promise shapes that Next.js, the Workers runtime and
+the packages' ports call; reads that a request shares (the request's catalog
+loads, KV bulk entry reads, the search provider load) run once as a forked
+fiber that every caller joins. The pre-hydration Sentry loader keeps its
+dynamic import under a directive.
 
 ### Baselines
 

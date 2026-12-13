@@ -4,6 +4,10 @@ import {
   APPLAUSE_SCHEMA_VERSION,
   encodeApplauseErrorResponse,
 } from '@daoyuan/applause/protocol';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const applausePath = '/api/v1/characters/applause';
 const readPaths = new Set([
@@ -42,25 +46,25 @@ function applauseIngressError(status: 429 | 503, head: boolean): Response {
   });
 }
 
-export async function checkApplauseIngress(
+export function checkApplauseIngress(
   request: Request,
   bindings: ApplauseIngressBindings,
 ): Promise<Response | undefined> {
-  const { method } = request;
-  const path = new URL(request.url).pathname.replace(/\/$/u, '');
-  const write = method === 'POST' && path === applausePath;
-  const head = method === 'HEAD';
-  if (!write && !((method === 'GET' || head) && readPaths.has(path))) return;
+  return runPromise(Effect.gen(function* () {
+    const { method } = request;
+    const path = new URL(request.url).pathname.replace(/\/$/u, '');
+    const write = method === 'POST' && path === applausePath;
+    const head = method === 'HEAD';
+    if (!write && !((method === 'GET' || head) && readPaths.has(path))) return;
 
-  const limiter = write ? bindings.APPLAUSE_WRITE_RATE_LIMITER : bindings.APPLAUSE_READ_RATE_LIMITER;
-  if (!limiter) return applauseIngressError(503, head);
-  // Cloudflare supplies this header at ingress. Requests without it (including
-  // local requests) share a bucket instead of trusting a forwarded address.
-  const key = request.headers.get('CF-Connecting-IP') || 'unattributed';
-  try {
-    if ((await limiter.limit({ key })).success) return;
-  } catch {
-    return applauseIngressError(503, head);
-  }
-  return applauseIngressError(429, head);
+    const limiter = write ? bindings.APPLAUSE_WRITE_RATE_LIMITER : bindings.APPLAUSE_READ_RATE_LIMITER;
+    if (!limiter) return applauseIngressError(503, head);
+    // Cloudflare supplies this header at ingress. Requests without it (including
+    // local requests) share a bucket instead of trusting a forwarded address.
+    const key = request.headers.get('CF-Connecting-IP') || 'unattributed';
+    const outcome = yield* Effect.result(portStep(() => limiter.limit({ key })));
+    if (Result.isFailure(outcome)) return applauseIngressError(503, head);
+    if (outcome.success.success) return;
+    return applauseIngressError(429, head);
+  }));
 }

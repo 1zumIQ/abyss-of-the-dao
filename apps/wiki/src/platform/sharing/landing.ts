@@ -6,6 +6,9 @@ import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { formatWikiTitle, WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import { wikiCatalog } from '@/platform/catalog';
 import { createShareLandingResolver, type ShareLandingResult as SharedShareLandingResult } from '@daoyuan/sharing/server/landing';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { defaultShareStore } from './share-store';
 
 const landing = createShareLandingResolver({
@@ -23,13 +26,13 @@ function withWikiNavigation(result: SharedShareLandingResult) {
   };
 }
 
-export const resolveCachedShortShareLanding = cache(async (shareId: string) => {
-  return withWikiNavigation(await landing.resolveShortShareLanding(shareId));
-});
+export const resolveCachedShortShareLanding = cache((shareId: string) => runPromise(Effect.gen(function* () {
+  return withWikiNavigation((yield* portStep(() => landing.resolveShortShareLanding(shareId))));
+})));
 
-export const resolveCachedDirectShareLanding = cache(async (query: string) => {
-  return withWikiNavigation(await landing.resolveDirectShareLanding(new URLSearchParams(query)));
-});
+export const resolveCachedDirectShareLanding = cache((query: string) => runPromise(Effect.gen(function* () {
+  return withWikiNavigation((yield* portStep(() => landing.resolveDirectShareLanding(new URLSearchParams(query)))));
+})));
 
 export type ShareLandingResult = ReturnType<typeof withWikiNavigation>;
 export type ReadyShareLanding = Extract<ShareLandingResult, { kind: 'ready' }>;

@@ -8,17 +8,22 @@ import { loadPublishedVersionKeys, wikiCatalogSource, wikiWorkshopDatasets } fro
 import { WIKI_ROOT_LAYOUT_CACHE_TAG } from '@/platform/catalog/page-refresh-target';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 import { publicDiscoveryCacheHeaders } from '@/platform/publishing/server/discovery-headers';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-export async function markdownSitemap(includeWorkshop: boolean) {
-  if (!isAgentFriendlyEnabled(process.env)) notFound();
-  // Newest version first, as the version selector orders them.
-  const versions = [...await loadPublishedVersionKeys()].reverse();
-  const [characters, lore] = includeWorkshop ? await Promise.all([
-    wikiWorkshopDatasets.findIndex('character'),
-    wikiWorkshopDatasets.findIndex('lore'),
-  ]) : [null, null];
-  return createMarkdownSitemapResponse(
-    await renderAgentMarkdownSitemap(resolveMetadataBaseUrl(), wikiCatalogSource, versions, { characters, lore }),
-    publicDiscoveryCacheHeaders(['/sitemap.md', WIKI_ROOT_LAYOUT_CACHE_TAG]),
-  );
+export function markdownSitemap(includeWorkshop: boolean) {
+  return runPromise(Effect.gen(function* () {
+    if (!isAgentFriendlyEnabled(process.env)) notFound();
+    // Newest version first, as the version selector orders them.
+    const versions = [...(yield* portStep(() => loadPublishedVersionKeys()))].reverse();
+    const [characters, lore] = includeWorkshop ? (yield* Effect.all([
+      portStep(() => wikiWorkshopDatasets.findIndex('character')),
+      portStep(() => wikiWorkshopDatasets.findIndex('lore')),
+    ], { concurrency: 'unbounded' })) : [null, null];
+    return createMarkdownSitemapResponse(
+      (yield* portStep(() => renderAgentMarkdownSitemap(resolveMetadataBaseUrl(), wikiCatalogSource, versions, { characters, lore }))),
+      publicDiscoveryCacheHeaders(['/sitemap.md', WIKI_ROOT_LAYOUT_CACHE_TAG]),
+    );
+  }));
 }

@@ -14,6 +14,8 @@ import {
 } from '@/shared/character/portrait';
 import type { CatalogReader } from '@/shared/catalog/reader';
 import { isWikiDatasetUnavailableError } from '@/platform/catalog/unavailable';
+import * as Effect from 'effect/Effect';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 const countFormatter = new Intl.NumberFormat('zh-CN');
 
@@ -25,10 +27,10 @@ export function createBoardPresentation(catalog: Pick<CatalogReader, 'getVersion
    * published version, so the default version covers the whole board. Each
    * render reads the catalog it pins; nothing is kept for the process.
    */
-  async function loadPresentationCharacters(): Promise<Map<number, CharacterRecord>> {
-    const data = await catalog.getVersionDataset(DEFAULT_VERSION_KEY);
+  const loadPresentationCharacters = Effect.fn('wiki.rankings.load-presentation-characters')(function* (): Effect.fn.Return<Map<number, CharacterRecord>, unknown> {
+    const data = yield* portStep(() => catalog.getVersionDataset(DEFAULT_VERSION_KEY));
     return new Map(data.characters.map((character) => [character.id, character]));
-  }
+  });
 
   /**
    * Enriches a rankings board for display. Portrait/affiliation enrichment is
@@ -37,16 +39,13 @@ export function createBoardPresentation(catalog: Pick<CatalogReader, 'getVersion
    * Unusable published bytes are not such a failure: they fail the render,
    * which is then not stored, instead of storing the degraded board.
    */
-  async function tryResolveBoardPresentation(
+  const tryResolveBoardPresentation = Effect.fn('wiki.rankings.resolve-board-presentation')(function* (
     board: ApplauseRankingsBoardData,
-  ): Promise<RankingsBoardPresentation> {
-    let characters: Map<number, CharacterRecord> | undefined;
-    try {
-      characters = await loadPresentationCharacters();
-    } catch (error) {
-      if (isWikiDatasetUnavailableError(error)) throw error;
-      characters = undefined;
-    }
+  ): Effect.fn.Return<RankingsBoardPresentation, unknown> {
+    const characters = yield* loadPresentationCharacters().pipe(
+      // Enrichment is optional: any other catalog failure shows names and links only.
+      Effect.catchIf((error) => !isWikiDatasetUnavailableError(error), () => Effect.succeed(undefined)),
+    );
 
     const weeklyPortraitTag = board.period === 'weekly' ? `WIKI-${board.periodId}` : undefined;
 
@@ -76,7 +75,7 @@ export function createBoardPresentation(catalog: Pick<CatalogReader, 'getVersion
           };
         }),
     };
-  }
+  });
 
-  return Object.freeze({ tryResolveBoardPresentation });
+  return Object.freeze({ tryResolveBoardPresentation: promiseFunction(tryResolveBoardPresentation) });
 }

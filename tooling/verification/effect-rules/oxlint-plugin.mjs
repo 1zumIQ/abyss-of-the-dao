@@ -677,6 +677,16 @@ function isForeignPromiseCall(node, bindings, sourceCode) {
  * (`Effect.tryPromise`, `Effect.promise`) or where Effect leaves through the
  * kit (`runPromise`, which needs no `async`).
  */
+/** `export async function f`, `export const f = async () => …` or `export default async function`. */
+function isExportedFunction(node) {
+  const parent = node.parent;
+  if (node.type === 'FunctionDeclaration') {
+    return parent?.type === 'ExportNamedDeclaration' || parent?.type === 'ExportDefaultDeclaration';
+  }
+  return parent?.type === 'VariableDeclarator' && parent.init === node
+    && parent.parent?.parent?.type === 'ExportNamedDeclaration';
+}
+
 const noAsyncOutsideEffect = {
   meta: {
     type: 'problem',
@@ -690,9 +700,13 @@ const noAsyncOutsideEffect = {
     if (isEffectFree(context.filename)) return {};
     const { sourceCode } = context;
     let bindings = { modules: new Set(), named: new Map() };
+    let serverActions = false;
     const check = (node) => {
       if (!node.async) return;
       const parent = node.parent;
+      // Next.js requires every export of a `'use server'` module to be an async
+      // function; its body still delegates to Effect (`runServerEffect`).
+      if (serverActions && isExportedFunction(node)) return;
       // `Effect.tryPromise(async (signal) => …)`, `Effect.promise(async () => …)`
       if (isForeignPromiseCall(parent, bindings, sourceCode) && parent.arguments.includes(node)) return;
       // `Effect.tryPromise({ try: async (signal) => …, catch })`
@@ -703,7 +717,10 @@ const noAsyncOutsideEffect = {
       context.report({ node, messageId: 'async' });
     };
     return {
-      Program(node) { bindings = effectModuleBindings(node); },
+      Program(node) {
+        bindings = effectModuleBindings(node);
+        serverActions = node.body.some((statement) => statement.type === 'ExpressionStatement' && statement.directive === 'use server');
+      },
       FunctionDeclaration: check,
       FunctionExpression: check,
       ArrowFunctionExpression: check,

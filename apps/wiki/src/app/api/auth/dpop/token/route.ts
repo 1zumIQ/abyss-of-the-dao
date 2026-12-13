@@ -15,6 +15,9 @@ import {
 } from '@/platform/auth/server';
 import { createRuntimeDpopReplayPort } from '@/platform/auth/repositories';
 import { admitWikiSiteRequest } from '@/platform/auth/site-rate-limit';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -55,26 +58,28 @@ export const POST = defineAuthRoute({
   operation: 'exchange_dpop_token',
   // DPoP clients read the token exchange error envelope, not the Auth one.
   unavailable: (failureId) => errorJson('service-unavailable', undefined, failureId),
-  async handler(request, { stage, fail }) {
-    stage('exchange');
-    const parsed = await parseDpopTokenExchangeRequest(request);
-    if (!parsed) return errorJson('invalid-request');
-    const config = readDpopConsumerRuntimeConfig();
-    const result = await exchangeDpopConsumerToken(
-      request,
-      parsed,
-      config,
-      {
-        replay: createRuntimeDpopReplayPort(config.environment),
-        admitSiteRequest(subject) {
-          stage('admit_site_request');
-          return admitWikiSiteRequest(subject, config.environment);
+  handler(request, { stage, fail }) {
+    return runPromise(Effect.gen(function* () {
+      stage('exchange');
+      const parsed = yield* portStep(() => parseDpopTokenExchangeRequest(request));
+      if (!parsed) return errorJson('invalid-request');
+      const config = readDpopConsumerRuntimeConfig();
+      const result = yield* portStep(() => exchangeDpopConsumerToken(
+        request,
+        parsed,
+        config,
+        {
+          replay: createRuntimeDpopReplayPort(config.environment),
+          admitSiteRequest(subject) {
+            stage('admit_site_request');
+            return admitWikiSiteRequest(subject, config.environment);
+          },
         },
-      },
-    );
-    if (result.kind === 'error' && result.error === 'service-unavailable') return fail(result.cause);
-    return result.kind === 'success'
-      ? successJson(result.value)
-      : errorJson(result.error, result.retryAfterSeconds);
+      ));
+      if (result.kind === 'error' && result.error === 'service-unavailable') return fail(result.cause);
+      return result.kind === 'success'
+        ? successJson(result.value)
+        : errorJson(result.error, result.retryAfterSeconds);
+    }));
   },
 });
