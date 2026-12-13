@@ -9,6 +9,7 @@ export default {
   },
   allowedEdges: {
     'http.browser-write': ['http.origins'],
+    'http.request-body': ['effect-kit.ports'],
   },
   srcTopLevelRoots: ['packages/http/src'],
   strictSourceRoots: ['packages/http/src'],

@@ -140,6 +140,7 @@ async function buildRouteBundle(workshopReact: boolean): Promise<string> {
       ${workshopReact ? `import { createAuthenticatedPreviewFixture, previewFixtureEntry, previewFixturePath } from ${JSON.stringify(path.join(root, 'apps/workshop/tooling/testing/browser-fixtures/auth/preview-fixture.ts'))};` : ''}
       import { NextRequest } from 'next/server';
       import { authenticateDpopConsumerRequest, getDpopConsumerPolicy, SYSTEM_DPOP_CONSUMER_CLOCK } from '@daoyuan/auth/server/dpop-consumer';
+      import { runPromise } from '@daoyuan/effect-kit/run';
       import { decodeAuthSessionResponse, WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
       import { readDpopConsumerRuntimeConfig } from ${JSON.stringify(path.join(root, 'apps/wiki/src/platform/auth/server/config.ts'))};
       import { createRuntimeDpopReplayPort } from ${JSON.stringify(path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'))};
@@ -178,11 +179,11 @@ async function buildRouteBundle(workshopReact: boolean): Promise<string> {
             return new Response(null, { status: current?.authenticated ? 204 : 401 });
           }
           const config = readDpopConsumerRuntimeConfig();
-          const result = await authenticateDpopConsumerRequest(request, {
+          const result = await runPromise(authenticateDpopConsumerRequest(request, {
             policy: getDpopConsumerPolicy(resourcePolicyId), tokenConfig: config,
             publicOrigin: config.authOrigin, clock: SYSTEM_DPOP_CONSUMER_CLOCK,
             replay: createRuntimeDpopReplayPort(),
-          });
+          }));
           return new Response(null, { status: result.kind === 'authenticated' ? 204 : 401 });
         }
         const handler = routes[request.nextUrl.pathname]?.[request.method];

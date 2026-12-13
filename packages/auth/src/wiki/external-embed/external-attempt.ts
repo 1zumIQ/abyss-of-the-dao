@@ -8,6 +8,8 @@ import {
   type DaoyuanWikiLegalVersion,
   type ExternalAuthAttemptCreateResponse,
 } from '@daoyuan/auth/contracts';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import type {
   ExternalEmbedAttemptCompletion,
   ExternalEmbedAttemptRepository,
@@ -54,15 +56,15 @@ function externalStartUrl(authOrigin: string, attemptId: string, returnTo: strin
   return url.toString();
 }
 
-export async function createExternalEmbedAuthAttempt(
+export const createExternalEmbedAuthAttempt = Effect.fn('auth.create-external-embed-auth-attempt')(function* (
   returnTo: string,
   legalVersion: DaoyuanWikiLegalVersion,
   authOrigin: string,
   repository: ExternalEmbedAttemptRepository,
-  now = new Date(),
+  now: Date = new Date(),
   getRandomBytes: RandomBytes = randomBytes,
-): Promise<ExternalAuthAttemptCreateResponse> {
-  if (!isExternalAuthEmbedReturnTo(returnTo)) throw new Error('Invalid external Auth return path');
+): Effect.fn.Return<ExternalAuthAttemptCreateResponse, unknown> {
+  if (!isExternalAuthEmbedReturnTo(returnTo)) return yield* Effect.fail(new Error('Invalid external Auth return path'));
 
   // A try that is not stored, including a SET that timed out after it may have
   // committed, is abandoned: its identifier and secret never leave the server,
@@ -71,21 +73,20 @@ export async function createExternalEmbedAuthAttempt(
   for (let attempt = 1; ; attempt += 1) {
     const attemptId = randomBase64Url(24, getRandomBytes);
     const pollSecret = randomBase64Url(32, getRandomBytes);
-    let stored: boolean;
-    try {
-      stored = await repository.create(
-        attemptId,
-        digestExternalAuthPollSecret(pollSecret),
-        legalVersion,
-        EXTERNAL_EMBED_AUTH_ATTEMPT_TTL_SECONDS,
-      );
-    } catch (error) {
-      if (attempt < MAX_ATTEMPT_CREATION_TRIES && isTimeout(error)) continue;
-      throw error;
+    const created = yield* Effect.result(portStep(() => repository.create(
+      attemptId,
+      digestExternalAuthPollSecret(pollSecret),
+      legalVersion,
+      EXTERNAL_EMBED_AUTH_ATTEMPT_TTL_SECONDS,
+    )));
+    if (created._tag === 'Failure') {
+      if (attempt < MAX_ATTEMPT_CREATION_TRIES && isTimeout(created.failure)) continue;
+      return yield* Effect.fail(created.failure);
     }
+    const stored = created.success;
     if (!stored) {
       if (attempt < MAX_ATTEMPT_CREATION_TRIES) continue;
-      throw new Error('External Auth attempt unavailable');
+      return yield* Effect.fail(new Error('External Auth attempt unavailable'));
     }
     return {
       attemptId,
@@ -96,7 +97,7 @@ export async function createExternalEmbedAuthAttempt(
       startUrl: externalStartUrl(authOrigin, attemptId, returnTo),
     };
   }
-}
+});
 
 /** Claims the attempt for the browser whose claim token has `claimDigest` (lowercase hex SHA-256). */
 export function claimExternalEmbedAuthAttempt(
@@ -125,17 +126,17 @@ export function completeExternalEmbedAuthAttempt(
  * that a write whose response was lost committed; it cannot tell a completion
  * the poll already consumed from an expired attempt.
  */
-export async function holdsExternalEmbedAuthCompletion(
+export const holdsExternalEmbedAuthCompletion = Effect.fn('auth.holds-external-embed-auth-completion')(function* (
   attemptId: string,
   completion: Extract<ExternalEmbedAttemptCompletion, { ok: true }>,
   repository: ExternalEmbedAttemptRepository,
-): Promise<boolean> {
+): Effect.fn.Return<boolean, unknown> {
   if (!isExternalAuthAttemptId(attemptId)) return false;
-  const observed = await repository.read(attemptId);
+  const observed = yield* portStep(() => repository.read(attemptId));
   return observed?.status === 'completed'
     && observed.result.ok
     && observed.result.sessionToken === completion.sessionToken;
-}
+});
 
 function stateHasDigest(
   state: ExternalEmbedAttemptState,
@@ -144,25 +145,25 @@ function stateHasDigest(
   return digestsEqual(state.secretDigest, expectedDigest);
 }
 
-export async function pollExternalEmbedAuthAttempt(
+export const pollExternalEmbedAuthAttempt = Effect.fn('auth.poll-external-embed-auth-attempt')(function* (
   attemptId: string,
   pollSecret: string,
   repository: ExternalEmbedAttemptRepository,
-): Promise<ExternalEmbedAttemptPollResult> {
+): Effect.fn.Return<ExternalEmbedAttemptPollResult, unknown> {
   if (
     !isExternalAuthAttemptId(attemptId)
     || !externalAuthPollSecretSchema.safeParse(pollSecret).success
   ) return { kind: 'invalid' };
   const expectedDigest = digestExternalAuthPollSecret(pollSecret);
-  const observed = await repository.read(attemptId);
+  const observed = yield* portStep(() => repository.read(attemptId));
   if (!observed || !stateHasDigest(observed, expectedDigest)) return { kind: 'invalid' };
   if (observed.status !== 'completed') return { kind: 'pending' };
 
-  const consumed = await repository.consume(attemptId);
+  const consumed = yield* portStep(() => repository.consume(attemptId));
   if (
     !consumed
     || consumed.status !== 'completed'
     || !stateHasDigest(consumed, expectedDigest)
   ) return { kind: 'invalid' };
   return { kind: 'completed', result: consumed.result };
-}
+});

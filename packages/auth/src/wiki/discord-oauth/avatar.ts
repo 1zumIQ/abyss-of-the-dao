@@ -1,6 +1,9 @@
 import 'server-only';
-import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { boundedRequestBody, contentLengthExceedsLimit } from '@daoyuan/http/request-body';
 
 import { exchangeWithDiscord } from './discord';
 
@@ -14,20 +17,20 @@ export type DiscordAvatarIdentity = Readonly<{
 
 /** Proxies Discord avatars with the deployment's no-store headers. */
 export function createDiscordAvatarProxy(noStoreHeaders: Readonly<Record<string, string>>, runner?: EffectRunner) {
-  async function fetchDiscordAvatar(
+  const avatar = Effect.fn('auth.fetch-discord-avatar')(function* (
     identity: DiscordAvatarIdentity,
-    fetchImpl: typeof fetch = fetch,
-  ): Promise<Response> {
-    return exchangeWithDiscord(
+    fetchImpl: typeof fetch,
+  ): Effect.fn.Return<Response, unknown> {
+    return yield* exchangeWithDiscord(
       'avatar',
       fetchImpl,
       `https://cdn.discordapp.com/avatars/${encodeURIComponent(identity.id)}/${encodeURIComponent(identity.avatarHash)}.webp?size=128`,
       { cache: 'no-store' },
-      async (discord) => {
+      (discord) => Effect.gen(function* () {
         // A missing upstream image is an unavailable avatar, the route's existing
         // 404 answer, rather than a provider failure.
         if (discord.status === 404) {
-          await discord.body?.cancel();
+          yield* portStep(() => discord.body?.cancel());
           return new Response(null, { status: 404, headers: noStoreHeaders });
         }
         const contentType = discord.headers.get('content-type') ?? '';
@@ -36,11 +39,11 @@ export function createDiscordAvatarProxy(noStoreHeaders: Readonly<Record<string,
           || !contentType.startsWith('image/')
           || contentLengthExceedsLimit(discord.headers.get('content-length'), DISCORD_AVATAR_MAX_BYTES)
         ) {
-          await discord.body?.cancel();
+          yield* portStep(() => discord.body?.cancel());
           return new Response(null, { status: 502, headers: noStoreHeaders });
         }
         // The length header is optional, so the read itself enforces the limit.
-        const body = await readBoundedRequestBody(discord, DISCORD_AVATAR_MAX_BYTES);
+        const body = yield* boundedRequestBody(discord, DISCORD_AVATAR_MAX_BYTES);
         if (body === null || body === 'too-large') {
           return new Response(null, { status: 502, headers: noStoreHeaders });
         }
@@ -52,10 +55,12 @@ export function createDiscordAvatarProxy(noStoreHeaders: Readonly<Record<string,
             'X-Content-Type-Options': 'nosniff',
           },
         });
-      },
-      { timeoutMs: DISCORD_AVATAR_TIMEOUT_MS, runner },
+      }),
+      { timeoutMs: DISCORD_AVATAR_TIMEOUT_MS },
     );
-  }
+  });
 
-  return fetchDiscordAvatar;
+  return function fetchDiscordAvatar(identity: DiscordAvatarIdentity, fetchImpl: typeof fetch = fetch): Promise<Response> {
+    return runPromise(avatar(identity, fetchImpl), runner === undefined ? {} : { runner });
+  };
 }

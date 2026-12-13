@@ -16,6 +16,8 @@ import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 import { jwtVerify } from 'jose';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import type { DpopConsumerClockPort } from './ports';
 import type { DpopConsumerPolicy } from './policy';
 
@@ -221,87 +223,87 @@ export function createDpopAccessTokenClaims(input: Readonly<{
   });
 }
 
-export async function verifyDpopGrant(
+export const verifyDpopGrant = Effect.fn('auth.verify-dpop-grant')(function* (
   grant: string,
   config: DpopTokenKeyConfig,
   clock: DpopConsumerClockPort,
-): Promise<VerifiedDpopGrant | null> {
-  try {
-    const now = clock.now();
-    const verified = await jwtVerify(grant, deriveDpopGrantKey(config), {
-      algorithms: ['HS256'],
-      issuer: dpopTokenIssuer(config.environment),
-      audience: DPOP_GRANT_AUDIENCE,
-      currentDate: now,
-      clockTolerance: 1,
-    });
-    if (!dpopGrantHeaderSchema.safeParse(verified.protectedHeader).success) return null;
-    const parsed = dpopGrantClaimsSchema.safeParse(verified.payload);
-    if (!parsed.success) return null;
-    const payload = parsed.data;
-    const nowSeconds = Math.floor(now.getTime() / 1_000);
-    if (
-      payload.iss !== dpopTokenIssuer(config.environment)
-      || payload.exp !== payload.iat + DPOP_GRANT_TTL_SECONDS
-      || payload.iat > nowSeconds + 1
-    ) return null;
-    return Object.freeze({
-      subject: payload.sub,
-      jkt: payload.cnf.jkt,
-      consumerPolicyIds: Object.freeze([...payload.consumerPolicyIds]),
-      legalVersion: payload.legalVersion,
-      issuedAt: payload.iat,
-      expiresAt: payload.exp,
-    });
-  } catch {
-    return null;
-  }
-}
+): Effect.fn.Return<VerifiedDpopGrant | null> {
+  const now = clock.now();
+  const verified = yield* portStep(() => jwtVerify(grant, deriveDpopGrantKey(config), {
+    algorithms: ['HS256'],
+    issuer: dpopTokenIssuer(config.environment),
+    audience: DPOP_GRANT_AUDIENCE,
+    currentDate: now,
+    clockTolerance: 1,
+  })).pipe(
+    // A grant that fails verification is no grant; the caller answers it as unauthorized.
+    Effect.orElseSucceed(() => null),
+  );
+  if (verified === null) return null;
+  if (!dpopGrantHeaderSchema.safeParse(verified.protectedHeader).success) return null;
+  const parsed = dpopGrantClaimsSchema.safeParse(verified.payload);
+  if (!parsed.success) return null;
+  const payload = parsed.data;
+  const nowSeconds = Math.floor(now.getTime() / 1_000);
+  if (
+    payload.iss !== dpopTokenIssuer(config.environment)
+    || payload.exp !== payload.iat + DPOP_GRANT_TTL_SECONDS
+    || payload.iat > nowSeconds + 1
+  ) return null;
+  return Object.freeze({
+    subject: payload.sub,
+    jkt: payload.cnf.jkt,
+    consumerPolicyIds: Object.freeze([...payload.consumerPolicyIds]),
+    legalVersion: payload.legalVersion,
+    issuedAt: payload.iat,
+    expiresAt: payload.exp,
+  });
+});
 
-export async function verifyDpopAccessToken(
+export const verifyDpopAccessToken = Effect.fn('auth.verify-dpop-access-token')(function* (
   accessToken: string,
   policy: DpopConsumerPolicy,
   config: DpopTokenKeyConfig,
   clock: DpopConsumerClockPort,
-): Promise<VerifiedDpopAccessToken | null> {
-  try {
-    const now = clock.now();
-    const verified = await jwtVerify(
-      accessToken,
-      deriveDpopAccessTokenKey(config),
-      {
-        algorithms: ['HS256'],
-        issuer: dpopTokenIssuer(config.environment),
-        audience: policy.audience,
-        currentDate: now,
-        clockTolerance: 1,
-      },
-    );
-    if (!dpopAccessTokenHeaderSchema.safeParse(verified.protectedHeader).success) {
-      return null;
-    }
-    const parsed = dpopAccessTokenClaimsSchema.safeParse(verified.payload);
-    if (!parsed.success) return null;
-    const payload = parsed.data;
-    const nowSeconds = Math.floor(now.getTime() / 1_000);
-    if (
-      payload.iss !== dpopTokenIssuer(config.environment)
-      || payload.consumerPolicyId !== policy.id
-      || payload.aud !== policy.audience
-      || payload.scope !== policy.scope
-      || payload.exp !== payload.iat + policy.tokenTtlSeconds
-      || payload.iat > nowSeconds + 1
-    ) return null;
-    return Object.freeze({
-      subject: payload.sub,
-      jkt: payload.cnf.jkt,
-      policyId: payload.consumerPolicyId,
-      legalVersion: payload.legalVersion,
-      tokenId: payload.jti,
-      issuedAt: payload.iat,
-      expiresAt: payload.exp,
-    });
-  } catch {
+): Effect.fn.Return<VerifiedDpopAccessToken | null> {
+  const now = clock.now();
+  const verified = yield* portStep(() => jwtVerify(
+    accessToken,
+    deriveDpopAccessTokenKey(config),
+    {
+      algorithms: ['HS256'],
+      issuer: dpopTokenIssuer(config.environment),
+      audience: policy.audience,
+      currentDate: now,
+      clockTolerance: 1,
+    },
+  )).pipe(
+    // A token that fails verification is no token; the caller answers it as unauthorized.
+    Effect.orElseSucceed(() => null),
+  );
+  if (verified === null) return null;
+  if (!dpopAccessTokenHeaderSchema.safeParse(verified.protectedHeader).success) {
     return null;
   }
-}
+  const parsed = dpopAccessTokenClaimsSchema.safeParse(verified.payload);
+  if (!parsed.success) return null;
+  const payload = parsed.data;
+  const nowSeconds = Math.floor(now.getTime() / 1_000);
+  if (
+    payload.iss !== dpopTokenIssuer(config.environment)
+    || payload.consumerPolicyId !== policy.id
+    || payload.aud !== policy.audience
+    || payload.scope !== policy.scope
+    || payload.exp !== payload.iat + policy.tokenTtlSeconds
+    || payload.iat > nowSeconds + 1
+  ) return null;
+  return Object.freeze({
+    subject: payload.sub,
+    jkt: payload.cnf.jkt,
+    policyId: payload.consumerPolicyId,
+    legalVersion: payload.legalVersion,
+    tokenId: payload.jti,
+    issuedAt: payload.iat,
+    expiresAt: payload.exp,
+  });
+});

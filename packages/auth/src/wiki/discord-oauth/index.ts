@@ -1,5 +1,10 @@
 import 'server-only';
 
+import { promiseFunction } from '@daoyuan/effect-kit/ports';
+
+import { completeDiscordOAuthCallback as completeCallback } from './callback';
+import { startDiscordOAuth as start, startDiscordOAuthAttempt as startAttempt } from './start';
+
 export {
   createDiscordAvatarProxy,
 } from './avatar';
@@ -26,5 +31,8 @@ export {
   parseDiscordOAuthStartRequest,
 } from './start-request';
 
-export { startDiscordOAuth, startDiscordOAuthAttempt } from './start';
-export { completeDiscordOAuthCallback } from './callback';
+// The Wiki App awaits these entries, so they stay Promise functions built from
+// the Effect operations until its routes move to Effect.
+export const startDiscordOAuth = promiseFunction(start);
+export const startDiscordOAuthAttempt = promiseFunction(startAttempt);
+export const completeDiscordOAuthCallback = promiseFunction(completeCallback);

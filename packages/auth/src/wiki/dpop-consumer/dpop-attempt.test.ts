@@ -16,6 +16,7 @@ import {
   createDpopConsumerAttempt,
   pollDpopConsumerAttempt,
 } from './dpop-attempt';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const NOW = new Date('2026-07-23T08:00:00.000Z');
 const ATTEMPT = encodeBoundDpopAttempt({
@@ -79,13 +80,13 @@ class MemoryRepository implements DpopAttemptRepository {
 describe('bound DPoP consumer attempt', () => {
   it('creates a five-minute one-time attempt with no policy overrides in the URL', async () => {
     const repository = new MemoryRepository();
-    const created = await createDpopConsumerAttempt(
+    const created = await runPromise(createDpopConsumerAttempt(
       ATTEMPT,
       'https://wiki.example',
       repository,
       NOW,
       () => Buffer.alloc(32, 7),
-    );
+    ));
 
     expect(created).toEqual({
       attempt: ATTEMPT,
@@ -100,14 +101,14 @@ describe('bound DPoP consumer attempt', () => {
 
   it('fails closed on policy/jkt mismatch and consumes only the first valid result', async () => {
     const repository = new MemoryRepository();
-    const created = await createDpopConsumerAttempt(
+    const created = await runPromise(createDpopConsumerAttempt(
       ATTEMPT,
       'https://wiki.example',
       repository,
       NOW,
       () => Buffer.alloc(32, 8),
-    );
-    await expect(claimDpopConsumerAttempt(ATTEMPT.data.attemptId, CLAIM_DIGEST, repository))
+    ));
+    await expect(runPromise(claimDpopConsumerAttempt(ATTEMPT.data.attemptId, CLAIM_DIGEST, repository)))
       .resolves.toEqual(ATTEMPT);
 
     const mismatchedJkt = encodeBoundDpopAttempt({
@@ -130,53 +131,53 @@ describe('bound DPoP consumer attempt', () => {
       repository,
     )).resolves.toBe(false);
 
-    await expect(pollDpopConsumerAttempt(
+    await expect(runPromise(pollDpopConsumerAttempt(
       ATTEMPT,
       created.pollSecret,
       repository,
-    )).resolves.toEqual({
+    ))).resolves.toEqual({
       kind: 'completed',
       result: { ok: true, grant: GRANT },
     });
-    await expect(pollDpopConsumerAttempt(
+    await expect(runPromise(pollDpopConsumerAttempt(
       ATTEMPT,
       created.pollSecret,
       repository,
-    )).resolves.toEqual({ kind: 'invalid' });
+    ))).resolves.toEqual({ kind: 'invalid' });
   });
 
   it('does not consume or reveal an attempt for a wrong binding or poll secret', async () => {
     const repository = new MemoryRepository();
-    const created = await createDpopConsumerAttempt(
+    const created = await runPromise(createDpopConsumerAttempt(
       ATTEMPT,
       'https://wiki.example',
       repository,
       NOW,
       () => Buffer.alloc(32, 9),
-    );
-    await claimDpopConsumerAttempt(ATTEMPT.data.attemptId, CLAIM_DIGEST, repository);
+    ));
+    await runPromise(claimDpopConsumerAttempt(ATTEMPT.data.attemptId, CLAIM_DIGEST, repository));
     await completeDpopConsumerAttempt(
       ATTEMPT,
       { ok: false, error: 'cancelled' },
       repository,
     );
 
-    await expect(pollDpopConsumerAttempt(
+    await expect(runPromise(pollDpopConsumerAttempt(
       ATTEMPT,
       'x'.repeat(43),
       repository,
-    )).resolves.toEqual({ kind: 'invalid' });
+    ))).resolves.toEqual({ kind: 'invalid' });
     expect(repository.state?.status).toBe('completed');
 
     const wrongBinding = encodeBoundDpopAttempt({
       ...ATTEMPT.data,
       jkt: 'z'.repeat(43),
     });
-    await expect(pollDpopConsumerAttempt(
+    await expect(runPromise(pollDpopConsumerAttempt(
       wrongBinding,
       created.pollSecret,
       repository,
-    )).resolves.toEqual({ kind: 'invalid' });
+    ))).resolves.toEqual({ kind: 'invalid' });
     expect(repository.state?.status).toBe('completed');
   });
 });

@@ -22,6 +22,7 @@ import {
   verifyDpopGrant,
   type DpopTokenKeyConfig,
 } from './tokens';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const NOW = new Date('2026-07-24T08:00:00.000Z');
 const SUBJECT = 'a'.repeat(64);
@@ -74,7 +75,7 @@ describe('shared DPoP token primitives', () => {
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
     ]);
-    await expect(verifyDpopGrant(grant, CONFIG, CLOCK)).resolves.toEqual({
+    await expect(runPromise(verifyDpopGrant(grant, CONFIG, CLOCK))).resolves.toEqual({
       subject: SUBJECT,
       jkt: JKT,
       consumerPolicyIds: claims.consumerPolicyIds,
@@ -82,14 +83,14 @@ describe('shared DPoP token primitives', () => {
       issuedAt: claims.iat,
       expiresAt: claims.exp,
     });
-    await expect(verifyDpopGrant(grant, {
+    await expect(runPromise(verifyDpopGrant(grant, {
       ...CONFIG,
       environment: 'production',
-    }, CLOCK)).resolves.toBeNull();
+    }, CLOCK))).resolves.toBeNull();
     const extendedHeader = await new SignJWT(claims)
       .setProtectedHeader({ alg: 'HS256', typ: DPOP_GRANT_TYPE, kid: 'forbidden' })
       .sign(deriveDpopGrantKey(CONFIG));
-    await expect(verifyDpopGrant(extendedHeader, CONFIG, CLOCK)).resolves.toBeNull();
+    await expect(runPromise(verifyDpopGrant(extendedHeader, CONFIG, CLOCK))).resolves.toBeNull();
   });
 
   it('binds access-token claims to exactly one shared policy', async () => {
@@ -106,24 +107,24 @@ describe('shared DPoP token primitives', () => {
       .setProtectedHeader({ alg: 'HS256', typ: DPOP_ACCESS_TOKEN_TYPE })
       .sign(deriveDpopAccessTokenKey(CONFIG));
 
-    await expect(verifyDpopAccessToken(
+    await expect(runPromise(verifyDpopAccessToken(
       accessToken,
       WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       CONFIG,
       CLOCK,
-    )).resolves.toMatchObject({
+    ))).resolves.toMatchObject({
       subject: SUBJECT,
       jkt: JKT,
       policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       tokenId: 't'.repeat(32),
     });
-    await expect(verifyDpopAccessToken(
+    await expect(runPromise(verifyDpopAccessToken(
       accessToken,
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
       CLOCK,
-    )).resolves.toBeNull();
+    ))).resolves.toBeNull();
   });
 
   it('rejects pre-consent grants and access tokens signed by the prior lineage', async () => {
@@ -147,7 +148,7 @@ describe('shared DPoP token primitives', () => {
     })
       .setProtectedHeader({ alg: 'HS256', typ: DPOP_GRANT_TYPE })
       .sign(legacyGrantKey);
-    await expect(verifyDpopGrant(legacyGrant, CONFIG, CLOCK)).resolves.toBeNull();
+    await expect(runPromise(verifyDpopGrant(legacyGrant, CONFIG, CLOCK))).resolves.toBeNull();
 
     const legacyAccessKey = new Uint8Array(hkdfSync(
       'sha256',
@@ -170,11 +171,11 @@ describe('shared DPoP token primitives', () => {
     })
       .setProtectedHeader({ alg: 'HS256', typ: DPOP_ACCESS_TOKEN_TYPE })
       .sign(legacyAccessKey);
-    await expect(verifyDpopAccessToken(
+    await expect(runPromise(verifyDpopAccessToken(
       legacyAccessToken,
       WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       CONFIG,
       CLOCK,
-    )).resolves.toBeNull();
+    ))).resolves.toBeNull();
   });
 });

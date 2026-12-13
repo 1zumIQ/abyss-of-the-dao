@@ -51,6 +51,9 @@ import {
 } from '@daoyuan/auth/contracts';
 import { observeRequestLifetime } from '@daoyuan/monitoring/request-lifetime';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { createDefaultDpopConsumerPort } from './dpop-adapter';
 import { createDefaultDpopStoragePort } from './dpop-persistence';
@@ -116,32 +119,31 @@ function classifyDecodedFailure(
  * the endpoint (pathname only), time to rejection and whether `pagehide` fired
  * while pending, which separates document teardown from transport loss.
  */
-async function fetchAuthEndpoint(
+const fetchAuthEndpoint = Effect.fn('auth.browser.fetch-auth-endpoint')(function* (
   path: string,
   init: RequestInit,
   stage: AuthFailureStage,
-): Promise<Readonly<{ kind: 'response'; response: Response } | { kind: 'failure'; failure: AuthAdapterFailure }>> {
-  const observed = await observeRequestLifetime(() => fetch(path, init));
+): Effect.fn.Return<Readonly<{ kind: 'response'; response: Response } | { kind: 'failure'; failure: AuthAdapterFailure }>, unknown> {
+  const observed = yield* portStep(() => observeRequestLifetime(() => fetch(path, init)));
   if (observed.status === 'fulfilled') return { kind: 'response', response: observed.value };
   const error = observed.reason;
-  if (init.signal?.aborted) throw error;
+  if (init.signal?.aborted) return yield* Effect.fail(error);
   // A configured fallback path may carry a query or fragment. Sentry's
   // server-side scrubbing replaces values that contain "auth".
   const endpoint = path.split(/[?#]/, 1)[0]!.replace('/api/auth/', '/');
   const request = { endpoint, ...observed.lifetime };
   return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error, request } } };
-}
+});
 
-async function readJsonBody(
+const readJsonBody = Effect.fn('auth.browser.read-json-body')(function* (
   response: Response,
   stage: AuthFailureStage,
   signal: RequestInit['signal'],
-): Promise<AuthHttpResult<unknown>> {
-  let text: string;
-  try {
-    text = await response.text();
-  } catch (error) {
-    if (signal?.aborted) throw error;
+): Effect.fn.Return<AuthHttpResult<unknown>, unknown> {
+  const read = yield* Effect.result(portStep(() => response.text()));
+  if (read._tag === 'Failure') {
+    const error = read.failure;
+    if (signal?.aborted) return yield* Effect.fail(error);
     return {
       kind: 'failure',
       failure: {
@@ -151,7 +153,7 @@ async function readJsonBody(
     };
   }
   try {
-    return { kind: 'success', value: JSON.parse(text) as unknown };
+    return { kind: 'success', value: JSON.parse(read.success) as unknown };
   } catch (error) {
     return {
       kind: 'failure',
@@ -161,51 +163,57 @@ async function readJsonBody(
       },
     };
   }
+});
+
+/** Frees an unread body without waiting; the HTTP status is the failure the caller returns. */
+function discardBody(response: Response): void {
+  // Cancelling only frees the stream, so a cancellation that fails changes nothing.
+  fork(portStep(() => response.body?.cancel()).pipe(Effect.ignore));
 }
 
-async function requestJson<Value>(
+function requestJson<Value>(
   path: string,
   init: RequestInit,
   stage: AuthFailureStage,
   currentSchemaVersion: number,
   decode: (value: unknown) => Value,
-): Promise<AuthHttpResult<Value>> {
-  const fetched = await fetchAuthEndpoint(path, init, stage);
-  if (fetched.kind === 'failure') return fetched;
-  const { response } = fetched;
-  if (!response.ok) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Cancelling an unread error body only frees the stream; the HTTP status is the failure we return.
-    void response.body?.cancel().catch(() => undefined);
-    return { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
-  }
+): Effect.Effect<AuthHttpResult<Value>, unknown> {
+  return Effect.gen(function* () {
+    const fetched = yield* fetchAuthEndpoint(path, init, stage);
+    if (fetched.kind === 'failure') return fetched;
+    const { response } = fetched;
+    if (!response.ok) {
+      discardBody(response);
+      return { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) } as const;
+    }
 
-  const body = await readJsonBody(response, stage, init.signal);
-  if (body.kind === 'failure') return body;
-  const { value } = body;
-  try {
-    return { kind: 'success', value: decode(value) };
-  } catch (error) {
-    return {
-      kind: 'failure',
-      failure: classifyDecodedFailure(stage, value, currentSchemaVersion, error, response.status, responseFailureId(response)),
-    };
-  }
+    const body = yield* readJsonBody(response, stage, init.signal);
+    if (body.kind === 'failure') return body;
+    const { value } = body;
+    try {
+      return { kind: 'success', value: decode(value) } as const;
+    } catch (error) {
+      return {
+        kind: 'failure',
+        failure: classifyDecodedFailure(stage, value, currentSchemaVersion, error, response.status, responseFailureId(response)),
+      } as const;
+    }
+  }).pipe(Effect.withSpan('auth.browser.request-json'));
 }
 
-async function requestEmpty(
+const requestEmpty = Effect.fn('auth.browser.request-empty')(function* (
   path: string,
   init: RequestInit,
   stage: AuthFailureStage,
-): Promise<AuthHttpResult<undefined>> {
-  const fetched = await fetchAuthEndpoint(path, init, stage);
+): Effect.fn.Return<AuthHttpResult<undefined>, unknown> {
+  const fetched = yield* fetchAuthEndpoint(path, init, stage);
   if (fetched.kind === 'failure') return fetched;
   const { response } = fetched;
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Cancelling an unexpected body only frees the stream; the HTTP status is the failure we return.
-  if (response.status !== 204) void response.body?.cancel().catch(() => undefined);
+  if (response.status !== 204) discardBody(response);
   return response.status === 204
     ? { kind: 'success', value: undefined }
     : { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
-}
+});
 
 export type DefaultBrowserAuthPortsOptions = Readonly<{
   sessionFallbackPath?: string;
@@ -241,129 +249,131 @@ function createHttpPort(
     ? undefined
     : requireSameOriginSessionPath(options.sessionFallbackPath);
   return Object.freeze({
-    async readSession(signal) {
-      const requestOptions: RequestInit = {
-        credentials: 'include',
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-        ...(signal ? { signal } : {}),
-      };
-      const primary = await requestJson<AuthSessionResponse>(
-        '/api/auth/session',
-        requestOptions,
-        'session-confirmation',
-        AUTH_BROWSER_SCHEMA_VERSION,
-        (value) => authSessionResponseCodec.decode(value).data,
-      );
-      return sessionFallbackPath && isMissingSessionEndpoint(primary)
-        ? requestJson<AuthSessionResponse>(
-            sessionFallbackPath,
-            requestOptions,
-            'session-confirmation',
-            AUTH_BROWSER_SCHEMA_VERSION,
-            (value) => authSessionResponseCodec.decode(value).data,
-          )
-        : primary;
+    readSession(signal) {
+      return runPromise(Effect.gen(function* () {
+        const requestOptions: RequestInit = {
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          ...(signal ? { signal } : {}),
+        };
+        const primary = yield* requestJson<AuthSessionResponse>(
+          '/api/auth/session',
+          requestOptions,
+          'session-confirmation',
+          AUTH_BROWSER_SCHEMA_VERSION,
+          (value) => authSessionResponseCodec.decode(value).data,
+        );
+        return sessionFallbackPath && isMissingSessionEndpoint(primary) ? (yield* requestJson<AuthSessionResponse>(
+              sessionFallbackPath,
+              requestOptions,
+              'session-confirmation',
+              AUTH_BROWSER_SCHEMA_VERSION,
+              (value) => authSessionResponseCodec.decode(value).data,
+            )) : primary;
+      }));
     },
-    async probeEmbedCookie(signal) {
-      const issued = await requestJson<EmbedCookieProbeResponse>(
-        '/api/auth/embed/cookie-probe',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
+    probeEmbedCookie(signal) {
+      return runPromise(Effect.gen(function* () {
+        const issued = yield* requestJson<EmbedCookieProbeResponse>(
+          '/api/auth/embed/cookie-probe',
+          {
+            method: 'POST',
+            credentials: 'include',
+            cache: 'no-store',
+            headers: {
+              Accept: 'application/json',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(encodeEmbedCookieProbeRequest({
+              operation: 'issue',
+            })),
+            signal,
           },
-          body: JSON.stringify(encodeEmbedCookieProbeRequest({
-            operation: 'issue',
-          })),
-          signal,
-        },
-        'capability-probe',
-        EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-        (value) => embedCookieProbeResponseCodec.decode(value).data,
-      );
-      if (issued.kind === 'failure') return issued;
-      if (issued.value.operation !== 'issued') {
-        return {
-          kind: 'failure',
-          failure: {
-            kind: 'terminal',
-            stage: 'capability-probe',
-            reason: 'invalid-schema',
-            diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
-          },
-        };
-      }
-      const confirmed = await requestJson<EmbedCookieProbeResponse>(
-        '/api/auth/embed/cookie-probe',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(encodeEmbedCookieProbeRequest({
-            operation: 'confirm',
-            challenge: issued.value.challenge,
-          })),
-          signal,
-        },
-        'capability-probe',
-        EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-        (value) => embedCookieProbeResponseCodec.decode(value).data,
-      );
-      if (confirmed.kind === 'failure') return confirmed;
-      if (confirmed.value.operation !== 'confirmed') {
-        return {
-          kind: 'failure',
-          failure: {
-            kind: 'terminal',
-            stage: 'capability-probe',
-            reason: 'invalid-schema',
-            diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
-          },
-        };
-      }
-      return confirmed.value.cookieRoundTrip === 'available'
-        ? { kind: 'success', value: 'available' }
-        : {
+          'capability-probe',
+          EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+          (value) => embedCookieProbeResponseCodec.decode(value).data,
+        );
+        if (issued.kind === 'failure') return issued;
+        if (issued.value.operation !== 'issued') {
+          return {
             kind: 'failure',
             failure: {
-              kind: 'capability-unavailable',
-              reason: 'cookie-roundtrip-missed',
+              kind: 'terminal',
+              stage: 'capability-probe',
+              reason: 'invalid-schema',
+              diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
             },
           };
+        }
+        const confirmed = yield* requestJson<EmbedCookieProbeResponse>(
+          '/api/auth/embed/cookie-probe',
+          {
+            method: 'POST',
+            credentials: 'include',
+            cache: 'no-store',
+            headers: {
+              Accept: 'application/json',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(encodeEmbedCookieProbeRequest({
+              operation: 'confirm',
+              challenge: issued.value.challenge,
+            })),
+            signal,
+          },
+          'capability-probe',
+          EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+          (value) => embedCookieProbeResponseCodec.decode(value).data,
+        );
+        if (confirmed.kind === 'failure') return confirmed;
+        if (confirmed.value.operation !== 'confirmed') {
+          return {
+            kind: 'failure',
+            failure: {
+              kind: 'terminal',
+              stage: 'capability-probe',
+              reason: 'invalid-schema',
+              diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
+            },
+          };
+        }
+        return confirmed.value.cookieRoundTrip === 'available'
+          ? { kind: 'success', value: 'available' }
+          : {
+              kind: 'failure',
+              failure: {
+                kind: 'capability-unavailable',
+                reason: 'cookie-roundtrip-missed',
+              },
+            };
+      }));
     },
     bootstrapEmbedSession(grant, signal) {
-      return requestEmpty('/api/auth/embed/bootstrap', {
+      return runPromise(requestEmpty('/api/auth/embed/bootstrap', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(encodeEmbedBootstrapRequest({ grant })),
         signal,
-      }, 'credential-establishment');
+      }, 'credential-establishment'));
     },
     synchronizeEmbedFallback(signal) {
-      return requestEmpty('/api/auth/embed/fallback', {
+      return runPromise(requestEmpty('/api/auth/embed/fallback', {
         method: 'PUT',
         credentials: 'include',
         signal,
-      }, 'credential-establishment');
+      }, 'credential-establishment'));
     },
     logout(signal) {
-      return requestEmpty('/api/auth/logout', {
+      return runPromise(requestEmpty('/api/auth/logout', {
         method: 'POST',
         credentials: 'include',
         signal,
-      }, 'credential-establishment');
+      }, 'credential-establishment'));
     },
     createExternalAttempt(returnTo, legalVersion, signal) {
-      return requestJson<ExternalAuthAttemptCreateResponse>(
+      return runPromise(requestJson<ExternalAuthAttemptCreateResponse>(
         '/api/auth/embed/external/attempt',
         {
           method: 'POST',
@@ -382,10 +392,10 @@ function createHttpPort(
         'attempt-create',
         EXTERNAL_AUTH_SCHEMA_VERSION,
         (value) => externalAuthAttemptCreateResponseCodec.decode(value).data,
-      );
+      ));
     },
     pollExternalAttempt(attemptId, pollSecret, signal) {
-      return requestJson<ExternalAuthAttemptResultResponse>(
+      return runPromise(requestJson<ExternalAuthAttemptResultResponse>(
         '/api/auth/embed/external/attempt/result',
         {
           method: 'POST',
@@ -404,10 +414,10 @@ function createHttpPort(
         'result-poll',
         EXTERNAL_AUTH_SCHEMA_VERSION,
         (value) => externalAuthAttemptResultResponseCodec.decode(value).data,
-      );
+      ));
     },
     createDpopAttempt(attempt: BoundDpopAttemptEnvelope, signal) {
-      return requestJson<DpopAttemptCreateResponse>(
+      return runPromise(requestJson<DpopAttemptCreateResponse>(
         '/api/auth/dpop/attempt',
         {
           method: 'POST',
@@ -423,10 +433,10 @@ function createHttpPort(
         'attempt-create',
         DPOP_CONSUMER_SCHEMA_VERSION,
         (value) => dpopAttemptCreateResponseCodec.decode(value).data,
-      );
+      ));
     },
     pollDpopAttempt(attempt, pollSecret, signal) {
-      return requestJson<DpopAttemptResultResponse>(
+      return runPromise(requestJson<DpopAttemptResultResponse>(
         '/api/auth/dpop/attempt/result',
         {
           method: 'POST',
@@ -445,78 +455,80 @@ function createHttpPort(
         'result-poll',
         DPOP_CONSUMER_SCHEMA_VERSION,
         (value) => dpopAttemptResultResponseCodec.decode(value).data,
-      );
+      ));
     },
-    async exchangeDpopToken(
+    exchangeDpopToken(
       request: DpopTokenExchangeRequest,
       proof: string,
       signal?: AbortSignal,
     ): Promise<AuthDpopTokenExchangeResult> {
-      const fetched = await fetchAuthEndpoint('/api/auth/dpop/token', {
-        method: 'POST',
-        credentials: 'omit',
-        cache: 'no-store',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          DPoP: proof,
-        },
-        body: JSON.stringify(encodeDpopTokenExchangeRequest(request)),
-        ...(signal ? { signal } : {}),
-      }, 'grant-exchange');
-      if (fetched.kind === 'failure') return fetched;
-      const { response } = fetched;
-      const body = await readJsonBody(response, 'grant-exchange', signal);
-      if (body.kind === 'failure') return body;
-      const { value } = body;
-      let decoded: { error: DpopTokenExchangeError };
-      try {
-        if (response.ok) {
-          const decoded: DpopTokenExchangeSuccess = dpopTokenExchangeSuccessCodec.decode(value).data;
-          return { kind: 'success', value: decoded };
-        }
-        decoded = dpopTokenExchangeErrorCodec.decode(value).data;
-      } catch (error) {
-        return {
-          kind: 'failure',
-          failure: classifyDecodedFailure(
-            'grant-exchange', value, DPOP_CONSUMER_SCHEMA_VERSION, error, response.status, responseFailureId(response),
-          ),
-        };
-      }
-      const expectedStatus: Readonly<Record<DpopTokenExchangeError, number>> = {
-        'invalid-request': 400,
-        'invalid-dpop-proof': 400,
-        'reauth-required': 401,
-        'consumer-not-authorized': 403,
-        'rate-limited': 429,
-        'service-unavailable': 503,
-      };
-      if (response.status !== expectedStatus[decoded.error]) {
-        return {
-          kind: 'failure',
-          failure: {
-            kind: 'terminal',
-            stage: 'grant-exchange',
-            reason: 'unexpected-http-status',
-            status: response.status,
-            diagnostics: { error: new Error('Auth token exchange returned an unexpected HTTP status'), status: response.status, failureId: responseFailureId(response) },
+      return runPromise(Effect.gen(function* () {
+        const fetched = yield* fetchAuthEndpoint('/api/auth/dpop/token', {
+          method: 'POST',
+          credentials: 'omit',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            DPoP: proof,
           },
+          body: JSON.stringify(encodeDpopTokenExchangeRequest(request)),
+          ...(signal ? { signal } : {}),
+        }, 'grant-exchange');
+        if (fetched.kind === 'failure') return fetched;
+        const { response } = fetched;
+        const body = yield* readJsonBody(response, 'grant-exchange', signal);
+        if (body.kind === 'failure') return body;
+        const { value } = body;
+        let decoded: { error: DpopTokenExchangeError };
+        try {
+          if (response.ok) {
+            const decoded: DpopTokenExchangeSuccess = dpopTokenExchangeSuccessCodec.decode(value).data;
+            return { kind: 'success', value: decoded };
+          }
+          decoded = dpopTokenExchangeErrorCodec.decode(value).data;
+        } catch (error) {
+          return {
+            kind: 'failure',
+            failure: classifyDecodedFailure(
+              'grant-exchange', value, DPOP_CONSUMER_SCHEMA_VERSION, error, response.status, responseFailureId(response),
+            ),
+          };
+        }
+        const expectedStatus: Readonly<Record<DpopTokenExchangeError, number>> = {
+          'invalid-request': 400,
+          'invalid-dpop-proof': 400,
+          'reauth-required': 401,
+          'consumer-not-authorized': 403,
+          'rate-limited': 429,
+          'service-unavailable': 503,
         };
-      }
-      const retryAfter = Number.parseInt(response.headers.get('retry-after') ?? '', 10);
-      return {
-        kind: 'error',
-        status: response.status,
-        error: decoded.error,
-        ...(decoded.error === 'service-unavailable'
-          ? { diagnostics: { error: new Error('Auth service returned HTTP 503'), status: response.status, failureId: responseFailureId(response) } }
-          : {}),
-        ...(decoded.error === 'rate-limited' && Number.isSafeInteger(retryAfter)
-          && retryAfter > 0
-          ? { retryAfterSeconds: retryAfter }
-          : {}),
-      };
+        if (response.status !== expectedStatus[decoded.error]) {
+          return {
+            kind: 'failure',
+            failure: {
+              kind: 'terminal',
+              stage: 'grant-exchange',
+              reason: 'unexpected-http-status',
+              status: response.status,
+              diagnostics: { error: new Error('Auth token exchange returned an unexpected HTTP status'), status: response.status, failureId: responseFailureId(response) },
+            },
+          };
+        }
+        const retryAfter = Number.parseInt(response.headers.get('retry-after') ?? '', 10);
+        return {
+          kind: 'error',
+          status: response.status,
+          error: decoded.error,
+          ...(decoded.error === 'service-unavailable'
+            ? { diagnostics: { error: new Error('Auth service returned HTTP 503'), status: response.status, failureId: responseFailureId(response) } }
+            : {}),
+          ...(decoded.error === 'rate-limited' && Number.isSafeInteger(retryAfter)
+            && retryAfter > 0
+            ? { retryAfterSeconds: retryAfter }
+            : {}),
+        };
+      }));
     },
   });
 }
@@ -711,15 +723,14 @@ function createNavigationPort(): AuthNavigationPort {
 function createStorageAccessPort(): AuthStorageAccessPort {
   let granted = false;
   return Object.freeze({
-    async query() {
-      if (granted) return true;
-      if (typeof document.hasStorageAccess !== 'function') return false;
-      try {
-        granted = await document.hasStorageAccess();
-        return granted;
-      } catch {
-        return false;
-      }
+    query() {
+      if (granted) return Promise.resolve(true);
+      if (typeof document.hasStorageAccess !== 'function') return Promise.resolve(false);
+      return runPromise(portStep(() => document.hasStorageAccess()).pipe(
+        Effect.tap((access) => Effect.sync(() => { granted = access; })),
+        // A query the browser refuses reads as no access; a later request asks again.
+        Effect.orElseSucceed(() => false),
+      ));
     },
     request(onResult) {
       const report = (result: StorageAccessResult): StorageAccessResult => {
@@ -738,6 +749,7 @@ function createStorageAccessPort(): AuthStorageAccessPort {
       }
       // WebKit associates the granted gesture with this native fulfillment
       // handler; an outer async continuation can lose it before navigation.
+      // oxlint-disable-next-line daoyuan-effect/no-promise-plumbing -- the continuation must run in the native fulfillment handler, which an Effect step would leave
       return nativeRequest.then(() => {
         granted = true;
         return report({ attempted: true, granted: true });

@@ -1,13 +1,5 @@
 {
   "daoyuan-effect/no-patched-time": {
     "src/server/upstash/site-rate-limit.test.ts": 4
-  },
-  "daoyuan-effect/no-promise-plumbing": {
-    "src/server/upstash/redis-store.ts": 2,
-    "src/server/upstash/site-rate-limit.ts": 1
-  },
-  "daoyuan-effect/no-try-await": {
-    "src/server/upstash/script-executor.ts": 1,
-    "src/server/upstash/site-rate-limit.ts": 3
   }
 }
