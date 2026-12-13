@@ -1824,12 +1824,18 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/rules':
         specifier: workspace:*
         version: link:../rules
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       semver:
         specifier: 'catalog:'
         version: 7.8.6
