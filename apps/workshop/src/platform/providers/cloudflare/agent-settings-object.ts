@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { DurableObject } from 'cloudflare:workers';
 
 import { agentCredentialAvailable, agentGatewayId, type AgentModelAccess } from '@daoyuan/agent-runtime/model-access';
@@ -48,7 +53,7 @@ export abstract class WorkshopAgentSettingsObject extends DurableObject<Cloudfla
     }
   }
 
-  async readAgentSettings(): Promise<{ agent: SettingsRow | null; providers: SettingsRow[] }> {
+  readAgentSettings(): { agent: SettingsRow | null; providers: SettingsRow[] } {
     const { sql } = this.ctx.storage;
     const [agent] = sql.exec<SettingsRow>(
       'SELECT provider, model, effort, max_steps, prompt_timeout_minutes, sdk_revision FROM agent WHERE id = 1',
@@ -72,7 +77,7 @@ export function readAgentSettingsRows(
  * columns that keep them invalid, and whether the provider's credential is
  * set. Key values never leave the Worker.
  */
-export async function readAgentSettingsView(
+export function readAgentSettingsView(
   env: Parameters<typeof agentCredentialAvailable>[0],
   task: Readonly<{
     namespace: DurableObjectNamespace<WorkshopAgentSettingsObject>;
@@ -80,10 +85,12 @@ export async function readAgentSettingsView(
     model: AgentModelAccess;
   }>,
 ): Promise<AgentSettingsView> {
-  const result = task.policy.decode(await readAgentSettingsRows(task.namespace));
-  const keyConfigured = result.kind === 'configured'
-    && await agentCredentialAvailable(env, task.model, result.settings.provider);
-  const view = task.policy.view(result, keyConfigured);
-  if (view.status === 'configured') view.provider.gateway = agentGatewayId(env, task.model, view.provider);
-  return view;
+  return runPromise(Effect.gen(function* () {
+    const result = task.policy.decode(yield* portStep(() => readAgentSettingsRows(task.namespace)));
+    const keyConfigured = result.kind === 'configured'
+      && (yield* portStep(() => agentCredentialAvailable(env, task.model, result.settings.provider)));
+    const view = task.policy.view(result, keyConfigured);
+    if (view.status === 'configured') view.provider.gateway = agentGatewayId(env, task.model, view.provider);
+    return view;
+  }));
 }

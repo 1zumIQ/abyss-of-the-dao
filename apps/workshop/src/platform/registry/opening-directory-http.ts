@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { openingDirectoryHttpErrorCodec, type OpeningDirectoryErrorCode } from '@daoyuan/domain/opening/bridge';
 
 import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './consumer-preview-access';
@@ -45,7 +50,7 @@ export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly
   authorize?: ConsumerPreviewAuthorizer;
   loadDirectory?: MaterializedOpeningDirectoryReader;
 }> = {}) {
-  return async (request: Request): Promise<Response> => {
+  return (request: Request): Promise<Response> => runPromise(Effect.gen(function* () {
     const environment = dependencies.environment ?? process.env;
     if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return errorResponse('unavailable', 404, request);
@@ -54,12 +59,13 @@ export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly
     if (url.pathname !== '/workshop/api/registry/opening-directory' || url.search || url.hash) {
       return errorResponse('unavailable', 400, request);
     }
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
+    const { method } = request;
+    if (method !== 'GET' && method !== 'HEAD') {
       return new Response(null, { status: 405, headers: { ...privateHeaders(), Allow: 'GET, HEAD' } });
     }
-    try {
+    return yield* Effect.gen(function* () {
       const publishedPublicRead = readWorkshopRuntimeEnvironment(environment) === 'production';
-      const access = publishedPublicRead ? { kind: 'allowed' as const } : await (dependencies.authorize ?? authorizeConsumerPreview)(request, { method: request.method, canonicalPath: url.pathname }, environment);
+      const access = publishedPublicRead ? { kind: 'allowed' as const } : yield* portStep(() => (dependencies.authorize ?? authorizeConsumerPreview)(request, { method, canonicalPath: url.pathname }, environment));
       if (access.kind === 'limited') {
         const response = errorResponse('unavailable', 429, request);
         response.headers.set('Retry-After', String(access.retryAfterSeconds));
@@ -69,17 +75,21 @@ export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly
       if (access.kind === 'denied') return errorResponse('forbidden', 403, request);
       // The access check already reported this failure; reuse its identity.
       if (access.kind === 'unavailable') return withWorkshopFailureId(errorResponse('unavailable', 503, request), access.failureId);
-      const canonicalJson = await (dependencies.loadDirectory ?? loadRuntimeDirectory)();
+      const canonicalJson = yield* portStep(() => (dependencies.loadDirectory ?? loadRuntimeDirectory)());
       return new Response(request.method === 'HEAD' ? null : canonicalJson, { status: 200, headers: publishedPublicRead
         ? { ...publicRegistryReadHeaders(environment, [{ kind: 'opening-directory' }]), 'Content-Type': 'application/json; charset=utf-8' }
         : privateHeaders() });
-    } catch (error) {
-      const code = error instanceof MaterializedOpeningDirectoryReadError ? error.code : 'unavailable';
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'read_opening_directory', () => ({
-        response: errorResponse(code, 503, request), status: 503, code,
-      }), request);
-    }
-  };
+    }).pipe(
+      // Any failure of the read, thrown or raised, is reported and answers 503.
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => {
+        const code = error instanceof MaterializedOpeningDirectoryReadError ? error.code : 'unavailable';
+        return mapAndReportWorkshopHttpFailure(error, 'registry', 'read_opening_directory', () => ({
+          response: errorResponse(code, 503, request), status: 503, code,
+        }), request);
+      })),
+    );
+  }));
 }
 
 export const readWorkshopOpeningDirectoryHttp = createWorkshopOpeningDirectoryHttpHandler();

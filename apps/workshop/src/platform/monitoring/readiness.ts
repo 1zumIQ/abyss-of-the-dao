@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { onDatabase, portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import {
   parseAuthOriginRuntimeConfigSchema,
   parseAuthSessionRuntimeConfigSchema,
@@ -27,27 +32,27 @@ type WorkshopDownloadReadinessConfiguration = Readonly<{
   redis: ReturnType<typeof readWorkshopRedisConfig>;
 }>;
 
-async function probeWorkshopDatabase(
+const probeWorkshopDatabase = Effect.fn('workshop.readiness.database')(function* (
   environment: WorkshopMonitoringEnvironment,
-): Promise<void> {
-  await withWorkshopDb(async (database) => {
-    await database.execute(sql`select 1`);
-  }, environment);
-}
+) {
+  yield* onDatabase(withWorkshopDb, (database) => Effect.asVoid(
+    portStep(() => database.execute(sql`select 1`)),
+  ), environment);
+});
 
-async function probeWorkshopBlob(
+const probeWorkshopBlob = Effect.fn('workshop.readiness.blob')(function* (
   environment: WorkshopMonitoringEnvironment,
-): Promise<void> {
+) {
   const platform = createWorkshopBlobPlatform(
     resolveWorkshopR2RuntimeConfig(environment),
   );
-  const current = await platform.privateStore.head(
+  const current = yield* portStep(() => platform.privateStore.head(
     buildRegistryCurrentBlobPathname(),
-  );
+  ));
   if (current === null) {
-    throw new Error('Workshop Blob current pointer is unavailable');
+    return yield* Effect.fail(new Error('Workshop Blob current pointer is unavailable'));
   }
-}
+});
 
 function resolveWorkshopDownloadReadinessConfiguration(
   environment: WorkshopMonitoringEnvironment,
@@ -73,30 +78,31 @@ function resolveWorkshopDownloadReadinessConfiguration(
   return Object.freeze({ redis });
 }
 
-export async function probeWorkshopAuthoringReadiness(
+export function probeWorkshopAuthoringReadiness(
   environment: WorkshopMonitoringEnvironment = process.env,
 ): Promise<void> {
-  await Promise.all([
+  return runPromise(Effect.all([
     probeWorkshopDatabase(environment),
     probeWorkshopBlob(environment),
-  ]);
+  ], { concurrency: 'unbounded', discard: true }));
 }
 
-export async function probeWorkshopDownloadsReadiness(
+export function probeWorkshopDownloadsReadiness(
   environment: WorkshopMonitoringEnvironment = process.env,
 ): Promise<void> {
-  const configuration = resolveWorkshopDownloadReadinessConfiguration(
-    environment,
-  );
-  const snapshotPromise = getWorkshopMaterializedRegistryRuntime().loadSnapshot();
-  await Promise.all([
-    snapshotPromise,
-    snapshotPromise.then(
-      (verifiedSnapshot) => probeRepresentativePrivateArtifact(
+  return runPromise(Effect.gen(function* () {
+    const configuration = resolveWorkshopDownloadReadinessConfiguration(
+      environment,
+    );
+    const representativeArtifact = portStep(() => getWorkshopMaterializedRegistryRuntime().loadSnapshot()).pipe(
+      Effect.andThen((verifiedSnapshot) => portStep(() => probeRepresentativePrivateArtifact(
         verifiedSnapshot,
         (operation) => withWorkshopDb(operation, environment),
-      ),
-    ),
-    probeUpstashRedisReadiness(configuration.redis),
-  ]);
+      ))),
+    );
+    yield* Effect.all([
+      representativeArtifact,
+      portStep(() => probeUpstashRedisReadiness(configuration.redis)),
+    ], { concurrency: 'unbounded', discard: true });
+  }));
 }

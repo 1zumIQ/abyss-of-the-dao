@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import {
   artifactDownloadCapabilityUrlSchemaV1,
 } from '@daoyuan/domain/registry/artifact-download';
@@ -24,7 +29,7 @@ export function createWorkshopPrivateArtifactSigner(
   const presigner = createWorkshopR2Presigner(
     resolveWorkshopR2RuntimeConfig(environment),
   );
-  return async ({ pathname: rawPathname, issuedAtMs }) => {
+  return ({ pathname: rawPathname, issuedAtMs }) => runPromise(Effect.gen(function* () {
     const pathname = registryArtifactPathnameSchemaV1.parse(rawPathname);
     if (
       !Number.isSafeInteger(issuedAtMs)
@@ -34,7 +39,7 @@ export function createWorkshopPrivateArtifactSigner(
       throw new TypeError('Artifact signer request time is stale');
     }
     const validUntilMs = issuedAtMs + ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS;
-    const request = await presigner.signGet(pathname, validUntilMs);
+    const request = yield* portStep(() => presigner.signGet(pathname, validUntilMs));
     const url = artifactDownloadCapabilityUrlSchemaV1.parse(request.url);
     const parsed = new URL(url);
     if (
@@ -47,5 +52,5 @@ export function createWorkshopPrivateArtifactSigner(
       url,
       validUntil: new Date(validUntilMs).toISOString(),
     });
-  };
+  }));
 }
