@@ -1,4 +1,8 @@
 'use client';
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   WikiAgentKnowledgeClientError,
 } from '@daoyuan/publishing/agent-knowledge/client';
@@ -243,36 +247,43 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
   return failure('DRAFT_OPERATION_FAILED', fallback);
 }
 
-export async function safely(
+/**
+ * Runs a tool's operation and answers with its result or its failure. A
+ * defect is answered like a failure, as the catch of a tool body was.
+ */
+export function safely(
   fallback: string,
-  operation: () => Promise<unknown> | unknown,
+  operation: Effect.Effect<unknown, unknown>,
 ): Promise<WorkshopToolSuccess | WorkshopToolFailure> {
-  try {
-    return success(await operation());
-  } catch (error) {
-    return safeFailure(error, fallback);
-  }
+  return runPromise(operation.pipe(
+    Effect.map(success),
+    Effect.catchDefect(Effect.fail),
+    Effect.catch((error) => Effect.succeed(safeFailure(error, fallback))),
+  ));
 }
 
 export function throwIfAborted(signal: AbortSignal): void {
   if (!signal.aborted) return;
-  throw new DOMException('The WebMCP invocation was aborted', 'AbortError');
+  throw invocationAborted();
 }
 
-export async function abortableRead<Value>(
+/** Waits for `read` unless the invocation aborts first, which fails with an `AbortError`. */
+export function abortableRead<Value>(
   read: Promise<Value>,
   signal: AbortSignal,
-): Promise<Value> {
-  throwIfAborted(signal);
-  return new Promise<Value>((resolve, reject) => {
-    const aborted = () => reject(
-      new DOMException('The WebMCP invocation was aborted', 'AbortError'),
-    );
-    signal.addEventListener('abort', aborted, { once: true });
-    void read.then(resolve, reject).finally(() => {
-      signal.removeEventListener('abort', aborted);
-    });
+): Effect.Effect<Value, unknown> {
+  return Effect.suspend(() => {
+    if (signal.aborted) return Effect.fail(invocationAborted());
+    return awaitPort(read).pipe(Effect.raceFirst(Effect.callback<never, DOMException>((resume) => {
+      const aborted = () => { resume(Effect.fail(invocationAborted())); };
+      signal.addEventListener('abort', aborted, { once: true });
+      return Effect.sync(() => { signal.removeEventListener('abort', aborted); });
+    })));
   });
+}
+
+function invocationAborted(): DOMException {
+  return new DOMException('The WebMCP invocation was aborted', 'AbortError');
 }
 
 export function executeSignal(options: WebMcpExecutionOptions): AbortSignal {

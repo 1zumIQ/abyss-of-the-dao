@@ -16,7 +16,8 @@ import { WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE } from '@daoyuan/domain/entry-content
 import type { TavernJsonImportEntryCandidateV2 } from '@daoyuan/editor/domain/tavern-json-import';
 
 import { encoded, jsonRequest, requestEnvelope, WorkshopAuthoringApiError } from './request';
-import { runRequest, sendWithin, type RequestTiming } from './request-deadline';
+import { runRequest, requestWithin, type RequestTiming } from './request-deadline';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const UPLOAD_CANCELLATION_DEADLINE = '1500 millis';
 const BUSY_UPLOAD_ATTEMPTS = 8;
@@ -42,8 +43,12 @@ export function entryContentNativeJson(candidate: EntryContentImportCandidate): 
     : { type: 'script', ...candidate.content });
 }
 
-export async function cancelEntryContentUpload(uploadIntentId: string, timing: RequestTiming = {}): Promise<void> {
-  await sendWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
+export function cancelEntryContentUpload(uploadIntentId: string, timing: RequestTiming = {}): Promise<void> {
+  return runRequest(cancelUploadIntent(uploadIntentId), timing);
+}
+
+function cancelUploadIntent(uploadIntentId: string): Effect.Effect<void, unknown> {
+  return requestWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(uploadIntentId)}/cancel`,
     cancelledImageUploadSchemaV1,
     {
@@ -51,7 +56,7 @@ export async function cancelEntryContentUpload(uploadIntentId: string, timing: R
       keepalive: true,
       signal,
     },
-  ), timing);
+  ));
 }
 
 /**
@@ -59,9 +64,9 @@ export async function cancelEntryContentUpload(uploadIntentId: string, timing: R
  * courtesy that frees the reservation early; one that fails leaves the intent
  * to expire on the server, and the caller reports the failure that matters.
  */
-function releaseFailedIntent(uploadIntentId: string, timing: RequestTiming): Promise<void> {
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a courtesy release: the server expires the intent anyway, and the caller reports the upload or attach failure that matters
-  return cancelEntryContentUpload(uploadIntentId, timing).catch(() => undefined);
+function releaseFailedIntent(uploadIntentId: string): Effect.Effect<void> {
+  // A courtesy release: the server expires the intent anyway, and the caller reports the upload or attach failure that matters.
+  return cancelUploadIntent(uploadIntentId).pipe(Effect.ignore);
 }
 
 type EntryContentUploadInput = Readonly<{
@@ -80,7 +85,7 @@ export function prepareEntryContent(
   input: EntryContentUploadInput,
   timing: RequestTiming = {},
 ): Promise<PreparedEntryContent> {
-  return runRequest(prepareEntryContentEffect(input, timing), timing);
+  return runRequest(prepareEntryContentEffect(input), timing);
 }
 
 function isResourceBusy(error: unknown): error is WorkshopAuthoringApiError {
@@ -97,16 +102,15 @@ const busyUploadRetry = Schedule.recurs(BUSY_UPLOAD_ATTEMPTS - 1).pipe(
 
 const prepareEntryContentEffect = Effect.fn('authoring.prepare-entry-content')(function* (
   input: EntryContentUploadInput,
-  timing: RequestTiming,
 ) {
-  return yield* Effect.tryPromise({ try: () => uploadEntryContent(input, timing), catch: (cause) => cause }).pipe(
+  return yield* uploadEntryContent(input).pipe(
     Effect.retry({ schedule: busyUploadRetry, while: isResourceBusy }),
   );
 });
 
-async function uploadEntryContent(input: EntryContentUploadInput, timing: RequestTiming): Promise<PreparedEntryContent> {
+const uploadEntryContent = Effect.fn('authoring.upload-entry-content')(function* (input: EntryContentUploadInput) {
   const body = utf8Encoder.encode(input.nativeJson);
-  const begun = await requestEnvelope(
+  const begun = yield* portStep(() => requestEnvelope(
     '/workshop/api/assets/entry-content/upload-intents',
     begunEntryContentUploadSchemaV1,
     jsonRequest('POST', {
@@ -118,10 +122,9 @@ async function uploadEntryContent(input: EntryContentUploadInput, timing: Reques
         declaredByteLength: body.byteLength,
       },
     }),
-  );
+  ));
   const { uploadIntentId } = begun.data;
-  try {
-    const uploaded = await requestEnvelope(
+  const uploaded = yield* portStep(() => requestEnvelope(
       `/workshop/api/assets/entry-content/upload-intents/${encoded(uploadIntentId)}/content`,
       uploadedEntryContentSchemaV1,
       {
@@ -130,16 +133,13 @@ async function uploadEntryContent(input: EntryContentUploadInput, timing: Reques
         headers: { 'Content-Type': WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE },
         body,
       },
-    );
-    return { uploadIntentId, resourceKind: input.resourceKind, uploaded: uploaded.data };
-  } catch (error) {
-    await releaseFailedIntent(uploadIntentId, timing);
-    throw error;
-  }
-}
+  )).pipe(Effect.tapError(() => releaseFailedIntent(uploadIntentId)));
+  const prepared: PreparedEntryContent = { uploadIntentId, resourceKind: input.resourceKind, uploaded: uploaded.data };
+  return prepared;
+});
 
 /** Attaches a prepared resource as a new entry or as an entry's replacement resource. */
-export async function attachEntryContent(input: Readonly<{
+export function attachEntryContent(input: Readonly<{
   prepared: PreparedEntryContent;
   draftId: string;
   expectedRevision: number;
@@ -147,8 +147,7 @@ export async function attachEntryContent(input: Readonly<{
     | Readonly<{ kind: 'create'; name: string; enabled: boolean; localId: string | null }>
     | Readonly<{ kind: 'replace'; entryId: string }>;
 }>, timing: RequestTiming = {}): Promise<AttachedEntryContentV1['data']> {
-  try {
-    const attached = await requestEnvelope(
+  return runRequest(portStep(() => requestEnvelope(
       `/workshop/api/assets/entry-content/upload-intents/${encoded(input.prepared.uploadIntentId)}/attach`,
       attachedEntryContentSchemaV1,
       jsonRequest('POST', {
@@ -159,10 +158,8 @@ export async function attachEntryContent(input: Readonly<{
           operation: input.operation,
         },
       }),
-    );
-    return attached.data;
-  } catch (error) {
-    await releaseFailedIntent(input.prepared.uploadIntentId, timing);
-    throw error;
-  }
+  )).pipe(
+    Effect.map((attached) => attached.data),
+    Effect.tapError(() => releaseFailedIntent(input.prepared.uploadIntentId)),
+  ), timing);
 }

@@ -9,6 +9,9 @@ import {
   type AuthorRejectedRevisionTransportV1,
   type AuthorSubmissionRejectionTransportV1,
 } from '@daoyuan/review/domain';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   encoded,
@@ -46,33 +49,37 @@ export function createNextVersionDraft(
   ), timing);
 }
 
-export async function getSubmissionRejection(
+export function getSubmissionRejection(
   submissionId: string,
 ): Promise<AuthorSubmissionRejectionTransportV1> {
-  const response = await packageRequest((signal) => requestEnvelope(
-    `/workshop/api/authoring/submissions/${encoded(submissionId)}/rejection`,
-    authorSubmissionRejectionTransportResponseSchemaV1,
-    { signal },
-  ));
-  return response.data;
+  return runPromise(Effect.gen(function* () {
+    const response = yield* awaitPort(packageRequest((signal) => requestEnvelope(
+      `/workshop/api/authoring/submissions/${encoded(submissionId)}/rejection`,
+      authorSubmissionRejectionTransportResponseSchemaV1,
+      { signal },
+    )));
+    return response.data;
+  }));
 }
 
-export async function createRejectedRevision(
+export function createRejectedRevision(
   submissionId: string,
   revisionCasToken: string,
 ): Promise<AuthorRejectedRevisionTransportV1> {
-  const response = await packageRequest((signal) => requestEnvelope(
-    `/workshop/api/authoring/submissions/${encoded(submissionId)}/revision`,
-    authorRejectedRevisionTransportResponseSchemaV1,
-    {
-      ...jsonRequest('POST', {
-        schemaVersion: 1,
-        data: { revisionCasToken },
-      }),
-      signal,
-    },
-  ));
-  return response.data;
+  return runPromise(Effect.gen(function* () {
+    const response = yield* awaitPort(packageRequest((signal) => requestEnvelope(
+      `/workshop/api/authoring/submissions/${encoded(submissionId)}/revision`,
+      authorRejectedRevisionTransportResponseSchemaV1,
+      {
+        ...jsonRequest('POST', {
+          schemaVersion: 1,
+          data: { revisionCasToken },
+        }),
+        signal,
+      },
+    )));
+    return response.data;
+  }));
 }
 
 export function deleteUnpublishedPackage(packageRecordId: string) {

@@ -16,6 +16,9 @@ import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { createWorkshopCharacter } from '../api/create-character';
 import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useOpenCreatedDraft } from '../open-created-draft';
 
 type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
@@ -33,25 +36,31 @@ export function CharacterCreateForm() {
   const result = quickCharacterNameSchema.safeParse(name.trim());
   const invalid = touched && !result.success;
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
-    setTouched(true);
-    if (!result.success) return;
-    setPending(true);
-    setMessage(null);
-    setFailure(null);
-    try {
-      await openReplayableCreatedDraft(
-        JSON.stringify({ kind: 'quick-character', characterName: result.data }),
-        (clientRequestId) => createWorkshopCharacter({ clientRequestId, characterName: result.data }),
+  function submit(event: FormEvent<HTMLFormElement>) {
+    return runPromise(Effect.gen(function* () {
+      event.preventDefault();
+      if (pending) return;
+      setTouched(true);
+      if (!result.success) return;
+      setPending(true);
+      setMessage(null);
+      setFailure(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(openReplayableCreatedDraft(
+          JSON.stringify({ kind: 'quick-character', characterName: result.data }),
+          (clientRequestId) => createWorkshopCharacter({ clientRequestId, characterName: result.data }),
+        ));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setMessage({ error, fallbackKey: "charactercreateform.aCharacterDraftCouldNotBeCreatedTryAgain" });
+          setFailure(workshopAuthoringFailureDetails(error, 'authoring_create_character'));
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPending(false);
+        })),
       );
-    } catch (error) {
-      setMessage({ error, fallbackKey: "charactercreateform.aCharacterDraftCouldNotBeCreatedTryAgain" });
-      setFailure(workshopAuthoringFailureDetails(error, 'authoring_create_character'));
-    } finally {
-      setPending(false);
-    }
+    }));
   }
 
   return (

@@ -27,6 +27,9 @@ import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { imageUploadFailureStep } from '../../api/image-upload-step';
 import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { pickImageFile } from '../assets/asset-files';
 import { EntryImageQuickUpload } from './EntryImageQuickUpload';
 
@@ -127,28 +130,34 @@ export function EntryImagePicker<Slot = never>({
     setUploading(nextUploading);
   };
 
-  async function uploadDropped(file: File) {
-    if (!onQuickUpload || disabled || dropPending) return;
-    const droppedOn = slot;
-    setDropPending(true);
-    setDropProgress(0);
-    setDropError(null);
-    try {
-      const assetId = await onQuickUpload(file, (nextProgress) => {
-        if (mountedRef.current) setDropProgress(nextProgress);
-      });
-      if (!mountedRef.current) return;
-      onChangeRef.current(assetId, droppedOn);
-      await onDirectUploadChangeRef.current?.();
-    } catch (error) {
-      if (!mountedRef.current) return;
-      setDropError({ error, fallbackKey: "entryimagepicker.imageUploadFailed" });
-    } finally {
-      if (mountedRef.current) {
-        setDropPending(false);
-        setDropProgress(null);
-      }
-    }
+  function uploadDropped(file: File) {
+    return runPromise(Effect.gen(function* () {
+      if (!onQuickUpload || disabled || dropPending) return;
+      const droppedOn = slot;
+      setDropPending(true);
+      setDropProgress(0);
+      setDropError(null);
+      return yield* Effect.gen(function* () {
+        const assetId = yield* awaitPort(onQuickUpload(file, (nextProgress) => {
+          if (mountedRef.current) setDropProgress(nextProgress);
+        }));
+        if (!mountedRef.current) return;
+        onChangeRef.current(assetId, droppedOn);
+        yield* awaitPort(onDirectUploadChangeRef.current?.());
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          if (!mountedRef.current) return;
+          setDropError({ error, fallbackKey: "entryimagepicker.imageUploadFailed" });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          if (mountedRef.current) {
+            setDropPending(false);
+            setDropProgress(null);
+          }
+        })),
+      );
+    }));
   }
 
   function handleTriggerDragEnter(event: DragEvent<HTMLButtonElement>) {

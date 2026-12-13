@@ -17,7 +17,7 @@ export function runRequest<Value, Failure>(effect: Effect.Effect<Value, Failure>
  * the request helpers classify a late answer as before: an uncertain mutation
  * or an interrupted read. The deadline ends with the request.
  */
-function requestWithin<Value>(
+export function requestWithin<Value>(
   deadline: Duration.Input,
   send: (signal: AbortSignal) => Promise<Value>,
 ): Effect.Effect<Value, unknown> {

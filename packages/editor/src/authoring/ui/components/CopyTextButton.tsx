@@ -9,6 +9,8 @@ import * as Effect from 'effect/Effect';
 import { type ComponentProps, useState } from 'react';
 
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 const COPIED_FEEDBACK = '1600 millis';
 
@@ -35,13 +37,13 @@ export function CopyTextButton({
     ? Effect.sleep(COPIED_FEEDBACK).pipe(Effect.andThen(Effect.sync(() => setCopied(false))))
     : Effect.void, [copied, copies]);
 
-  const copy = async () => {
-    const result = await writeClipboardText(value, { operation: 'copy-text' });
+  const copy = () => runPromise(Effect.gen(function* () {
+    const result = yield* awaitPort(writeClipboardText(value, { operation: 'copy-text' }));
     // Leave the UI unchanged when every copy method fails; adjacent text can still be selected and copied.
     if (!result.ok) return;
     setCopied(true);
     setCopies((count) => count + 1);
-  };
+  }));
 
   const accessibleLabel = copied ? translateCopy("copytextbutton.copied") : label;
 

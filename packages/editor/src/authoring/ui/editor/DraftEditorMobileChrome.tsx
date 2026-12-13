@@ -13,6 +13,9 @@ import {
   MobileShellChrome,
   type MobileShellMenuRegistration,
 } from '@daoyuan/ui/mobile-shell';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   authoringDashboardPath,
@@ -44,11 +47,11 @@ export function DraftEditorMobileChrome({
   const selectedSection = editorSectionFromPathname(pathname).id;
 
   const menu = useMemo<MobileShellMenuRegistration>(() => {
-    const navigate = async (href: Route) => {
-      if (!await prepareProtectedNavigation()) return;
+    const navigate = (href: Route) => runPromise(Effect.gen(function* () {
+      if (!(yield* awaitPort(prepareProtectedNavigation()))) return;
       router.prefetch(href);
       router.push(href);
-    };
+    }));
 
     return {
       label: translateCopy("drafteditormobilechrome.draftEditorNavigationAndSettings"),

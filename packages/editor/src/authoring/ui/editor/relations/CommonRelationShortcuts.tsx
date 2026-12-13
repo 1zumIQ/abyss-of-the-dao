@@ -10,6 +10,7 @@ import { Button } from '@daoyuan/ui/button';
 import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authoring/domain';
 
 import { useRegistryTargetSearch } from '../data/relations-data';
+import { retryRead } from '../data/retry-read';
 
 type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
 type RelationKind = keyof RelationsValue;
@@ -93,8 +94,7 @@ function CommonRelationShortcut({
         <Button
           aria-label={translateCopy("commonrelationshortcut.retryLoading", { value1: String(item.label) })}
           disabled={loading}
-          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry lands in the read's SWR error state, which this view shows, and its request transport reports it
-          onClick={() => { void search.mutate().catch(() => undefined); }}
+          onClick={() => { retryRead(() => search.mutate()); }}
           size="sm"
           type="button"
           variant="ghost"

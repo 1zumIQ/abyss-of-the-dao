@@ -30,6 +30,9 @@ import {
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { getBasicSection, saveBasicSection } from '../../api/basic';
 import { presentDraftSaveMessage } from '../../failures';
@@ -67,8 +70,8 @@ export function BasicInformationForm({
     ReadonlySet<keyof WorkshopAuthoringBasicValueV1>
   >(new Set());
   const adapter = useMemo(() => ({
-    load: async () => {
-      const loaded = await getBasicSection(initial.draftId);
+    load: () => runPromise(Effect.gen(function* () {
+      const loaded = yield* awaitPort(getBasicSection(initial.draftId));
       return {
         revision: loaded.revision,
         value: {
@@ -78,7 +81,7 @@ export function BasicInformationForm({
           tags: loaded.tags,
         },
       };
-    },
+    })),
     save: (value: WorkshopAuthoringBasicValueV1, expectedRevision: number) => (
       saveBasicSection(initial.draftId, expectedRevision, value)
     ),

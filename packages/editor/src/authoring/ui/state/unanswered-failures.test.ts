@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
@@ -33,7 +36,7 @@ async function reportedOperations(reporter: ReturnType<typeof installReporter>, 
 describe('settleDraftCommand', () => {
   it('reports a failure the author was given no answer for under the command operation', async () => {
     const reporter = installReporter();
-    settleDraftCommand(Promise.reject(new TypeError('entry list is not iterable')), 'delete_draft_entry');
+    settleDraftCommand(Effect.fail(new TypeError('entry list is not iterable')), 'delete_draft_entry');
 
     expect(await reportedOperations(reporter, 1)).toEqual(['delete_draft_entry']);
     expect(reporter.reports[0]?.failure).toMatchObject({ subsystem: 'authoring' });
@@ -54,13 +57,13 @@ describe('settleDraftCommand', () => {
       throw new Error('conversion refused');
     });
     const rejected = requestData('/workshop/api/drafts/draft-1/entries/entry-1', z.unknown(), { method: 'DELETE' });
-    settleDraftCommand(shown, 'convert_draft_entry');
-    settleDraftCommand(rejected, 'delete_draft_entry');
-    settleDraftCommand(Promise.reject(new DOMException('The command was aborted.', 'AbortError')), 'delete_draft_entry');
+    settleDraftCommand(awaitPort(shown), 'convert_draft_entry');
+    settleDraftCommand(awaitPort(rejected), 'delete_draft_entry');
+    settleDraftCommand(Effect.fail(new DOMException('The command was aborted.', 'AbortError')), 'delete_draft_entry');
     await expect(shown).rejects.toThrow('conversion refused');
     await expect(rejected).rejects.toMatchObject({ status: 422 });
     // A failure that is reported marks the point every earlier settlement has passed.
-    settleDraftCommand(Promise.reject(new Error('marker')), 'delete_draft_entries');
+    settleDraftCommand(Effect.fail(new Error('marker')), 'delete_draft_entries');
 
     expect(await reportedOperations(reporter, 1)).toEqual(['delete_draft_entries']);
   });

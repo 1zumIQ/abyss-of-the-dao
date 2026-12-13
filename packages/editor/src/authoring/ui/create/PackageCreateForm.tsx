@@ -29,6 +29,9 @@ import {
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { createWorkshopPackage } from '../api/create-package';
 import {
   WorkshopAuthoringApiError,
@@ -66,46 +69,52 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
       : workshopModPackageId('…', slugResult.data)
     : null;
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setMessage(null);
-    setFailure(null);
-    setSlugConflict(false);
-    if (!displayNameResult.success || !slugResult.success) {
-      setMessage({ messageKey: "packagecreateform.fixTheFormIssuesFirst" });
-      return;
-    }
-    setPending(true);
-    try {
-      const identity = JSON.stringify({
-        kind: 'initial-package',
-        type,
-        displayName: displayNameResult.data,
-        slug: slugResult.data,
-      });
-      await openReplayableCreatedDraft(
-        identity,
-        (clientRequestId) => createWorkshopPackage({
+  function submit(event: FormEvent<HTMLFormElement>) {
+    return runPromise(Effect.gen(function* () {
+      event.preventDefault();
+      setMessage(null);
+      setFailure(null);
+      setSlugConflict(false);
+      if (!displayNameResult.success || !slugResult.success) {
+        setMessage({ messageKey: "packagecreateform.fixTheFormIssuesFirst" });
+        return;
+      }
+      setPending(true);
+      yield* Effect.gen(function* () {
+        const identity = JSON.stringify({
+          kind: 'initial-package',
           type,
-          clientRequestId,
           displayName: displayNameResult.data,
           slug: slugResult.data,
-        }),
+        });
+        yield* awaitPort(openReplayableCreatedDraft(
+          identity,
+          (clientRequestId) => createWorkshopPackage({
+            type,
+            clientRequestId,
+            displayName: displayNameResult.data,
+            slug: slugResult.data,
+          }),
+        ));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setFailure(workshopAuthoringFailureDetails(error, 'authoring_create_package'));
+          if (
+            error instanceof WorkshopAuthoringApiError
+            && error.code === 'PACKAGE_SLUG_CONFLICT'
+          ) {
+            setSlugConflict(true);
+            slugInput.current?.focus();
+          } else {
+            setMessage({ error, fallbackKey: "packagecreateform.creationIsTemporarilyUnavailableTryAgainLater" });
+          }
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setPending(false);
+        })),
       );
-    } catch (error) {
-      setFailure(workshopAuthoringFailureDetails(error, 'authoring_create_package'));
-      if (
-        error instanceof WorkshopAuthoringApiError
-        && error.code === 'PACKAGE_SLUG_CONFLICT'
-      ) {
-        setSlugConflict(true);
-        slugInput.current?.focus();
-      } else {
-        setMessage({ error, fallbackKey: "packagecreateform.creationIsTemporarilyUnavailableTryAgainLater" });
-      }
-    } finally {
-      setPending(false);
-    }
+    }));
   }
 
   const displayNameError = displayName.length > 0 && !displayNameResult.success
