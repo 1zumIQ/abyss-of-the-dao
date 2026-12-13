@@ -261,6 +261,10 @@ Promise functions the ops CLI and the Apps' build tooling call.
 projection refreshes and auth checks run on Effect, while the functions and
 hooks the Workshop App and Editor call keep their Promise signatures for SWR
 and React handlers.
+`packages/ui` follows in one step: grid reflow waits, resize cadence,
+clipboard, image decode and diagnostics reporting run on Effect, with the
+resize cadence on the caller's runner clock; the route failure reporting
+contract its Apps implement stays Promise.
 
 ### Baselines
 

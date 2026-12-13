@@ -3,7 +3,11 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import Script from 'next/script';
 
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
+import { fork } from '@daoyuan/effect-kit/run';
 import type { TimerSlot } from '@daoyuan/effect-kit/lifetime';
 
 /**
@@ -352,10 +356,10 @@ function fontsLoading(): boolean {
   if (!fonts || fonts.status !== 'loading') return false;
   if (!fontsWaiting) {
     fontsWaiting = true;
-    void fonts.ready.then(() => {
+    fork(Effect.map(awaitPort(fonts.ready), () => {
       fontsWaiting = false;
       queueEvaluation();
-    });
+    }));
   }
   return true;
 }
