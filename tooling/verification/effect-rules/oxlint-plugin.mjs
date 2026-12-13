@@ -392,7 +392,7 @@ function isHandlerless(node) {
   return valueArgumentTypes.has(first.type) || (first.type === 'Identifier' && first.name === 'undefined');
 }
 
-/** A Zod schema chain by naming convention: rooted at `z` or at an identifier named `…Schema`. */
+/** A Zod schema chain by naming convention: rooted at `z` or at an identifier named `…Schema` or `…SchemaV<n>`. */
 function isSchemaChain(node) {
   let current = node;
   while (current.type === 'CallExpression' || current.type === 'MemberExpression' || current.type === 'ChainExpression') {
@@ -400,7 +400,7 @@ function isSchemaChain(node) {
     else if (current.type === 'MemberExpression') current = current.object;
     else current = current.expression;
   }
-  return current.type === 'Identifier' && (current.name === 'z' || current.name.endsWith('Schema'));
+  return current.type === 'Identifier' && (current.name === 'z' || /Schema(?:V\d+)?$/.test(current.name));
 }
 
 /**
