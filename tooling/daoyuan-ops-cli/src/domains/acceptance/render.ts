@@ -1,4 +1,5 @@
 import { relative } from 'node:path';
+import * as Effect from 'effect/Effect';
 
 import { readRunRecords } from '../../kernel/run-directory';
 import { effectiveRunState, runOutcomeSchema, type RunState } from '../../kernel/run-outcome';
@@ -63,9 +64,9 @@ export type AcceptanceReport = Readonly<{
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-export async function summarizeRun(repositoryRoot: string, environment: Environment, runId: string): Promise<RunSummary> {
+export const summarizeRun = Effect.fn('ops-cli.acceptance.summarize-run')(function* (repositoryRoot: string, environment: Environment, runId: string): Effect.fn.Return<RunSummary, unknown> {
   // A run directory that does not exist reads as null; an invalid ID or unreadable record is a failure to print.
-  const records = await readRunRecords(repositoryRoot, environment, runId);
+  const records = yield* readRunRecords(repositoryRoot, environment, runId);
   if (!records) return { runId, state: 'missing' };
   const parsed = runOutcomeSchema.safeParse(records.outcome);
   if (!parsed.success) return { runId, state: 'missing', logPath: relative(repositoryRoot, `${records.path}/output.log`) };
@@ -83,7 +84,7 @@ export async function summarizeRun(repositoryRoot: string, environment: Environm
     outcomePath: relative(repositoryRoot, `${records.path}/outcome.json`),
     logPath: relative(repositoryRoot, `${records.path}/output.log`),
   };
-}
+});
 
 /** The status a finished or abandoned run implies for the check that references it. */
 export function checkStatusOfRun(run: RunSummary): CheckStatus {
@@ -98,11 +99,11 @@ export function resourceState(resource: ResourceRecord): string {
   return resource.cleanup?.status === 'cleaned' || resource.cleanup?.status === 'gone' ? 'cleaned' : resource.cleanup?.status === 'failed' ? 'cleanup-failed' : 'pending-cleanup';
 }
 
-export async function buildReport(record: AcceptanceRecord, repositoryRoot: string, environment: Environment): Promise<AcceptanceReport> {
+export const buildReport = Effect.fn('ops-cli.acceptance.build-report')(function* (record: AcceptanceRecord, repositoryRoot: string, environment: Environment): Effect.fn.Return<AcceptanceReport, unknown> {
   const checks: ReportedCheck[] = [];
   for (const [name, check] of Object.entries(record.checks)) {
     const latest = check.attempts.at(-1);
-    const run = latest?.runId ? await summarizeRun(repositoryRoot, environment, latest.runId) : undefined;
+    const run = latest?.runId ? (yield* summarizeRun(repositoryRoot, environment, latest.runId)) : undefined;
     const earlierProblem = check.attempts.slice(0, -1).some((attempt) => attempt.pending || attempt.status === 'failed' || attempt.status === 'blocked');
     const status: CheckStatus = latest?.pending && run && run.state !== 'running'
       ? checkStatusOfRun(run)
@@ -153,7 +154,7 @@ export async function buildReport(record: AcceptanceRecord, repositoryRoot: stri
     })),
     durations: { checksMs: checks.reduce((total, check) => total + (check.run?.durationMs ?? 0), 0) },
   };
-}
+});
 
 const cell = (value: string) => value.replaceAll('|', '\\|').replaceAll('\n', ' ');
 

@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../../kernel/testing/capability-context';
 import draftGet from './get';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const draftId = '01890d57-02d8-7cc1-98a1-000000000001';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-000000000002';
@@ -56,7 +57,7 @@ afterEach(() => vi.unstubAllGlobals());
 it('reads and retains the full bounded diff envelope, authoritative counts and truncation without writes', async () => {
   const requests = server();
   const { context } = await createTestCapabilityContext({}, { environment });
-  const result = await draftGet.run(input, context);
+  const result = await runPromise(draftGet.run(input, context));
   const data = result.data as { diffPath: string; diff: object };
   expect(JSON.parse(await readFile(resolve(context.repositoryRoot, data.diffPath), 'utf8'))).toEqual(response);
   expect(data.diff).toEqual({ schemaVersion: 2, draftId, revision: 3, summary: diff.summary, sections: diff.sections });
@@ -70,7 +71,7 @@ it.each([
 ])('refuses $label instead of reporting a usable diff', async ({ answer, error }) => {
   server(answer);
   const { context } = await createTestCapabilityContext({}, { environment });
-  await expect(draftGet.run(input, context)).rejects.toThrow(error);
+  await expect(runPromise(draftGet.run(input, context))).rejects.toThrow(error);
 });
 
 const validationRunId = '01890d57-02d8-7cc1-98a1-000000000005';
@@ -120,7 +121,7 @@ function validationServer(drift: 'none' | 'page-run' | 'revision' | 'run' | 'sta
 it('reads every findings page with exact locators, run/revision and freshness evidence using only GETs', async () => {
   const requests = validationServer();
   const { context } = await createTestCapabilityContext({}, { environment });
-  const result = await draftGet.run(draftGet.input.parse({ target: 'preview', draft: draftId, validationFindings: true }), context);
+  const result = await runPromise(draftGet.run(draftGet.input.parse({ target: 'preview', draft: draftId, validationFindings: true }), context));
   const data = result.data as { validationFindingsPath: string; validationFindings: object };
   const artifact = JSON.parse(await readFile(resolve(context.repositoryRoot, data.validationFindingsPath), 'utf8'));
   expect(artifact).toMatchObject({
@@ -144,6 +145,6 @@ it.each([
 ] as const)('refuses findings with $drift drift instead of claiming current complete evidence', async ({ drift, error }) => {
   validationServer(drift);
   const { context } = await createTestCapabilityContext({}, { environment });
-  await expect(draftGet.run(draftGet.input.parse({ target: 'preview', draft: draftId, validationFindings: true }), context))
+  await expect(runPromise(draftGet.run(draftGet.input.parse({ target: 'preview', draft: draftId, validationFindings: true }), context)))
     .rejects.toThrow(error);
 });

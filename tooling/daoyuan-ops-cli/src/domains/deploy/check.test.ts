@@ -9,6 +9,7 @@ import type { DeployProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import check from './check';
 import { invalidDeploymentVariables } from './deployment-input';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const invalidInput = new Error('Invalid Cloudflare Workshop deployment input:\n- CLOUDFLARE_ACCOUNT_ID\n- PUBLIC_SITE_ORIGIN');
 
@@ -49,7 +50,7 @@ describe('deploy.check', () => {
       subject({ build, dryRun: async () => ({}) }, { deploymentInput: 'cloudflare-env-file' }),
       roots,
     );
-    await expect(check.run({ target: 'preview' }, context)).rejects.toMatchObject({
+    await expect(runPromise(check.run({ target: 'preview' }, context))).rejects.toMatchObject({
       status: 'blocked',
       missing: ['apps/alpha/.env.cloudflare.preview'],
     });
@@ -63,7 +64,7 @@ describe('deploy.check', () => {
       throw new TypeError('Invalid URL: https://secret.example');
     });
     const failing = await createTestCapabilityContext(subject({ readInput, dryRun: async () => ({}) }), roots);
-    const failure = await check.run({ target: 'preview' }, failing.context).catch((error: unknown) => error);
+    const failure = await runPromise(check.run({ target: 'preview' }, failing.context)).catch((error: unknown) => error);
     expect(failure).toMatchObject({ status: 'blocked', missing: ['apps/alpha/.env.cloudflare.preview'] });
     expect(String((failure as Error).message)).not.toContain('secret.example');
 
@@ -71,7 +72,7 @@ describe('deploy.check', () => {
       throw invalidInput;
     });
     const invalid = await createTestCapabilityContext(subject({ build, dryRun: async () => ({}) }), roots);
-    await expect(check.run({ target: 'preview' }, invalid.context)).rejects.toMatchObject({
+    await expect(runPromise(check.run({ target: 'preview' }, invalid.context))).rejects.toMatchObject({
       status: 'blocked',
       missing: ['CLOUDFLARE_ACCOUNT_ID', 'PUBLIC_SITE_ORIGIN'],
     });
@@ -88,7 +89,7 @@ describe('deploy.check', () => {
       subject({ dryRun: async () => ({ outdir: join(roots.workspaceRoot, 'dist') }) }, { deploymentInput: 'cloudflare-env-file' }),
       roots,
     );
-    expect(await check.run({ target: 'production' }, context)).toEqual({
+    expect(await runPromise(check.run({ target: 'production' }, context))).toEqual({
       status: 'passed',
       data: { target: 'production', worker: 'alpha', outdir: 'apps/alpha/dist' },
     });
@@ -107,7 +108,7 @@ describe('deploy.check', () => {
       subject({ build: async () => undefined, dryRun }, { artifact: 'dist/server' }),
       roots,
     );
-    await expect(check.run({ target: 'preview' }, context)).rejects.toThrow();
+    await expect(runPromise(check.run({ target: 'preview' }, context))).rejects.toThrow();
     expect(steps.map((step) => [step.name, step.status])).toEqual([
       ['read-deployment-input', 'passed'],
       ['build', 'passed'],

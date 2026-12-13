@@ -1,6 +1,10 @@
 import { join } from 'node:path';
 
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+
 import type { StepRecord } from '@daoyuan/cli/operation';
+import { fork } from '@daoyuan/effect-kit/run';
 import { z } from 'zod';
 
 import type { Envelope } from './envelope';
@@ -46,7 +50,7 @@ export type RunProgress = Readonly<{
   /** Records the steps so far; `currentStep` is the one that started and has not finished. */
   update(steps: readonly StepRecord[], currentStep?: string): void;
   /** Records the final envelope; `interrupted` when a stop signal ended the run. */
-  finish(envelope: Envelope, interrupted: boolean): Promise<void>;
+  finish(envelope: Envelope, interrupted: boolean): Effect.Effect<void>;
 }>;
 
 /**
@@ -60,8 +64,8 @@ export function createRunProgress(
   now: () => Date,
 ): RunProgress {
   const path = join(run.path, OUTCOME_FILE);
-  let queue: Promise<void> = Promise.resolve();
-  const write = (record: Pick<RunOutcome, 'state' | 'steps' | 'currentStep' | 'envelope'>) => {
+  let last: Fiber.Fiber<void> | undefined;
+  const write = (record: Pick<RunOutcome, 'state' | 'steps' | 'currentStep' | 'envelope'>): Fiber.Fiber<void> => {
     const value: RunOutcome = {
       version: 1,
       runId: run.id,
@@ -70,18 +74,22 @@ export function createRunProgress(
       updatedAt: now().toISOString(),
       ...record,
     };
-    queue = queue.then(() => writeJsonAtomically(path, value)).catch((error: unknown) => {
-      if (!run.log.writableEnded) run.log.write(`[cli] could not record ${OUTCOME_FILE}: ${(error as Error).message}\n`);
-    });
-    return queue;
+    const previous = last;
+    last = fork(Effect.gen(function* () {
+      if (previous) yield* Fiber.await(previous);
+      yield* writeJsonAtomically(path, value).pipe(Effect.catchDefect(Effect.fail), Effect.catch((error) => Effect.sync(() => {
+        if (!run.log.writableEnded) run.log.write(`[cli] could not record ${OUTCOME_FILE}: ${(error as Error).message}\n`);
+      })));
+    }));
+    return last;
   };
-  void write({ state: 'running', steps: [] });
+  write({ state: 'running', steps: [] });
   return {
     update(steps, currentStep) {
-      void write({ state: 'running', steps: [...steps], ...(currentStep ? { currentStep } : {}) });
+      write({ state: 'running', steps: [...steps], ...(currentStep ? { currentStep } : {}) });
     },
     finish(envelope, interrupted) {
-      return write({ state: interrupted ? 'interrupted' : 'finished', steps: [...envelope.steps], envelope });
+      return Fiber.join(write({ state: interrupted ? 'interrupted' : 'finished', steps: [...envelope.steps], envelope }));
     },
   };
 }

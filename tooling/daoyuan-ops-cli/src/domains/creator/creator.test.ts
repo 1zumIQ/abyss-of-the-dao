@@ -16,6 +16,7 @@ import publicationVerify from './publication/verify';
 import publicationWait from '../workshop/publication/wait';
 import release from './release';
 import submissionApprove from './submission/approve';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 // The snapshot codecs and signature primitive have their own owner tests; here
 // they decode the fake Registry's plain JSON so the CLI flow stays observable.
@@ -317,7 +318,7 @@ describe('creator draft', () => {
   it('reads the draft and entry with the operator token', async () => {
     const fake = workshop();
     const { context } = await run();
-    const result = await draftGet.run({ target, draft: ids.draft, entryId }, context);
+    const result = await runPromise(draftGet.run({ target, draft: ids.draft, entryId }, context));
 
     expect(result).toMatchObject({
       status: 'passed',
@@ -341,14 +342,14 @@ describe('creator draft', () => {
       { status },
     ));
     const { context, steps } = await run();
-    await expect(draftGet.run({ target, draft: ids.draft }, context)).rejects.toMatchObject({ status: outcome, message: expect.stringMatching(reason) });
+    await expect(runPromise(draftGet.run({ target, draft: ids.draft }, context))).rejects.toMatchObject({ status: outcome, message: expect.stringMatching(reason) });
     expect(steps.at(-1)).toMatchObject({ name: 'read-draft', status: outcome });
   });
 
   it('plans an update without writing', async () => {
     const fake = workshop();
     const { context, steps } = await run();
-    const result = await draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: false }, context);
+    const result = await runPromise(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: false }, context));
 
     expect(result).toMatchObject({ status: 'passed', data: { applied: false, matches: false, revision: 3 } });
     expect(steps.at(-1)).toMatchObject({ name: 'save-entry', status: 'skipped' });
@@ -358,7 +359,7 @@ describe('creator draft', () => {
   it('saves the artifact at the read revision and reads the exact content back', async () => {
     const fake = workshop();
     const { context } = await run();
-    const result = await draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context);
+    const result = await runPromise(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context));
 
     expect(result).toMatchObject({ status: 'passed', data: { applied: true, previousRevision: 3, revision: 4, matches: true } });
     expect(fake.writes()).toEqual([
@@ -378,7 +379,7 @@ describe('creator draft', () => {
     const fake = workshop();
     fake.state.content = { ...regex };
     const { context } = await run();
-    await expect(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context))
+    await expect(runPromise(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context)))
       .resolves.toMatchObject({ data: { applied: false, matches: true } });
     expect(fake.writes()).toEqual([]);
   });
@@ -387,7 +388,7 @@ describe('creator draft', () => {
     const fake = workshop();
     fake.state.corruptSave = { ...regex, replaceString: 'truncated' };
     const { context, steps } = await run();
-    await expect(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context))
+    await expect(runPromise(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context)))
       .rejects.toMatchObject({ status: 'failed', message: expect.stringContaining('differs from out/character-creator.regex.json') });
     expect(steps.at(-1)).toMatchObject({ name: 'save-entry', status: 'failed' });
   });
@@ -399,7 +400,7 @@ describe('creator draft', () => {
       { status: 409 },
     ));
     const { context } = await run();
-    await expect(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context)).rejects.toMatchObject({
+    await expect(runPromise(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context))).rejects.toMatchObject({
       status: 'failed',
       message: expect.stringContaining('DRAFT_REVISION_CONFLICT: The Workshop draft revision is stale'),
     });
@@ -413,7 +414,7 @@ describe('creator draft', () => {
       { schemaVersion: 1, data: { code: 'PRIVATE_RESOURCE_BUSY', message: 'Resource is busy' } }, { status: 409 },
     ));
     const { context } = await run();
-    await expect(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context))
+    await expect(runPromise(draftUpdate.run({ target, draft: ids.draft, entryId, artifact, apply: true }, context)))
       .rejects.toMatchObject({ message: expect.stringContaining('PRIVATE_RESOURCE_BUSY') });
     expect(fake.state.revision).toBe(3);
     expect(fake.state.content.replaceString).toBe('old build');
@@ -424,11 +425,11 @@ describe('creator draft', () => {
   it('validates only with --apply and waits for the run', async () => {
     const fake = workshop();
     const plan = await run();
-    await expect(draftValidate.run({ target, draft: ids.draft, apply: false }, plan.context)).resolves.toMatchObject({ data: { applied: false } });
+    await expect(runPromise(draftValidate.run({ target, draft: ids.draft, apply: false }, plan.context))).resolves.toMatchObject({ data: { applied: false } });
     expect(fake.writes()).toEqual([]);
 
     const apply = await run();
-    await expect(draftValidate.run({ target, draft: ids.draft, apply: true }, apply.context)).resolves.toMatchObject({
+    await expect(runPromise(draftValidate.run({ target, draft: ids.draft, apply: true }, apply.context))).resolves.toMatchObject({
       data: { applied: true, validation: { runId: ids.run, status: 'completed', summary: { gate: 'passed' } } },
     });
     expect(fake.writes()).toEqual([expect.objectContaining({ method: 'POST', body: { schemaVersion: 1, data: { expectedRevision: 3 } } })]);
@@ -437,7 +438,7 @@ describe('creator draft', () => {
   it('fails a blocked validation gate', async () => {
     workshop().state.gate = 'blocked';
     const { context } = await run();
-    await expect(draftValidate.run({ target, draft: ids.draft, apply: true }, context)).rejects.toMatchObject({
+    await expect(runPromise(draftValidate.run({ target, draft: ids.draft, apply: true }, context))).rejects.toMatchObject({
       status: 'failed',
       message: expect.stringContaining('blocks submission with 1 errors'),
     });
@@ -446,15 +447,15 @@ describe('creator draft', () => {
   it('submits the expected revision only with --apply', async () => {
     const fake = workshop();
     const stale = await run();
-    await expect(draftSubmit.run({ target, draft: ids.draft, expectedRevision: '2', apply: true }, stale.context))
+    await expect(runPromise(draftSubmit.run({ target, draft: ids.draft, expectedRevision: '2', apply: true }, stale.context)))
       .rejects.toMatchObject({ status: 'failed', message: expect.stringContaining('is at revision 3, not 2') });
     const plan = await run();
-    await expect(draftSubmit.run({ target, draft: ids.draft, expectedRevision: '3', apply: false }, plan.context))
+    await expect(runPromise(draftSubmit.run({ target, draft: ids.draft, expectedRevision: '3', apply: false }, plan.context)))
       .resolves.toMatchObject({ data: { applied: false } });
     expect(fake.writes()).toEqual([]);
 
     const apply = await run();
-    await expect(draftSubmit.run({ target, draft: ids.draft, expectedRevision: '3', apply: true }, apply.context))
+    await expect(runPromise(draftSubmit.run({ target, draft: ids.draft, expectedRevision: '3', apply: true }, apply.context)))
       .resolves.toMatchObject({ data: { applied: true, submissionId: ids.submission, version: '1.0.0' } });
   });
 });
@@ -465,19 +466,19 @@ describe('creator submission and publication', () => {
     fake.state.stage = 'awaiting_review';
     const analysisViewToken = `script_review_view_v1_${'c'.repeat(43)}`;
     const plan = await run();
-    await expect(submissionApprove.run({ target, submissionId: ids.submission, analysisViewToken, apply: false }, plan.context))
+    await expect(runPromise(submissionApprove.run({ target, submissionId: ids.submission, analysisViewToken, apply: false }, plan.context)))
       .resolves.toMatchObject({ data: { applied: false, releasePublicationId: null } });
     expect(fake.writes()).toEqual([]);
 
     const apply = await run();
-    await expect(submissionApprove.run({ target, submissionId: ids.submission, analysisViewToken, note: 'Ship it', apply: true }, apply.context))
+    await expect(runPromise(submissionApprove.run({ target, submissionId: ids.submission, analysisViewToken, note: 'Ship it', apply: true }, apply.context)))
       .resolves.toMatchObject({ data: { applied: true, releasePublicationId: ids.publication } });
     expect(fake.writes()).toEqual([expect.objectContaining({
       body: { schemaVersion: 1, data: { mutationToken, action: 'approve', note: 'Ship it', analysisViewToken } },
     })]);
 
     const again = await run();
-    await expect(submissionApprove.run({ target, submissionId: ids.submission, apply: true }, again.context))
+    await expect(runPromise(submissionApprove.run({ target, submissionId: ids.submission, apply: true }, again.context)))
       .resolves.toMatchObject({ data: { applied: false, releasePublicationId: ids.publication } });
     expect(fake.writes()).toHaveLength(1);
   });
@@ -485,12 +486,12 @@ describe('creator submission and publication', () => {
   it('waits for a terminal publication and fails a failed one', async () => {
     const fake = workshop();
     const succeeded = await run();
-    await expect(publicationWait.run({ target, publicationId: ids.publication, timeoutSeconds: '5' }, succeeded.context))
+    await expect(runPromise(publicationWait.run({ target, publicationId: ids.publication, timeoutSeconds: '5' }, succeeded.context)))
       .resolves.toMatchObject({ data: { status: 'succeeded', releaseId: ids.release } });
 
     fake.state.publication = 'failed';
     const failedRun = await run();
-    await expect(publicationWait.run({ target, publicationId: ids.publication, timeoutSeconds: '5' }, failedRun.context))
+    await expect(runPromise(publicationWait.run({ target, publicationId: ids.publication, timeoutSeconds: '5' }, failedRun.context)))
       .rejects.toMatchObject({ status: 'failed', message: expect.stringContaining('ARTIFACT_UPLOAD_FAILED') });
     expect(failedRun.debug['wait-publication']).toEqual({
       operation: 'workshop.publication.status',
@@ -502,7 +503,7 @@ describe('creator submission and publication', () => {
     const fake = workshop();
     verified(regex);
     const { context, steps } = await run();
-    const result = await publicationVerify.run({ target, package: packageId, version: '1.0.0', artifact }, context);
+    const result = await runPromise(publicationVerify.run({ target, package: packageId, version: '1.0.0', artifact }, context));
 
     expect(result).toMatchObject({
       status: 'passed',
@@ -525,7 +526,7 @@ describe('creator submission and publication', () => {
     const fake = workshop();
     fake.state.downloadBytes = new TextEncoder().encode('other dymod bytes');
     const { context, steps } = await run();
-    await expect(publicationVerify.run({ target, package: packageId, version: '1.0.0', artifact }, context))
+    await expect(runPromise(publicationVerify.run({ target, package: packageId, version: '1.0.0', artifact }, context)))
       .rejects.toMatchObject({ status: 'failed', message: expect.stringContaining('not the recorded') });
     expect(steps.at(-1)).toMatchObject({ name: 'download-artifact', status: 'failed' });
   });
@@ -533,7 +534,7 @@ describe('creator submission and publication', () => {
   it('fails bytes the signed-archive verifier rejects', async () => {
     workshop();
     const { context, steps } = await run();
-    await expect(publicationVerify.run({ target, package: packageId, version: '1.0.0', artifact }, context))
+    await expect(runPromise(publicationVerify.run({ target, package: packageId, version: '1.0.0', artifact }, context)))
       .rejects.toMatchObject({ status: 'failed', message: expect.stringContaining('did not verify') });
     expect(steps.at(-1)).toMatchObject({ name: 'verify-signature', status: 'failed' });
   });
@@ -542,7 +543,7 @@ describe('creator submission and publication', () => {
     workshop();
     verified({ ...regex, replaceString: 'other' });
     const { context, steps } = await run();
-    await expect(publicationVerify.run({ target, package: packageId, version: '1.0.0', artifact }, context))
+    await expect(runPromise(publicationVerify.run({ target, package: packageId, version: '1.0.0', artifact }, context)))
       .rejects.toMatchObject({ status: 'failed', message: expect.stringContaining('differs from') });
     expect(steps.at(-1)).toMatchObject({ name: 'compare-content', status: 'failed' });
   });
@@ -554,7 +555,7 @@ describe('creator release', () => {
   it('plans by reading only', async () => {
     const fake = workshop();
     const { context, steps } = await run();
-    const result = await release.run({ ...input, apply: false }, context);
+    const result = await runPromise(release.run({ ...input, apply: false }, context));
 
     expect(result).toMatchObject({ status: 'passed', data: { applied: false, revision: 3, verified: false } });
     expect(steps.filter(({ status }) => status === 'skipped').map(({ name }) => name)).toEqual([
@@ -567,7 +568,7 @@ describe('creator release', () => {
     const fake = workshop();
     verified(regex);
     const { context, steps } = await run();
-    const result = await release.run({ ...input, apply: true }, context);
+    const result = await runPromise(release.run({ ...input, apply: true }, context));
 
     expect(result).toMatchObject({
       status: 'passed',
@@ -598,7 +599,7 @@ describe('creator release', () => {
     fake.state.content = { ...regex };
     verified(regex);
     const { context, steps } = await run();
-    await expect(release.run({ ...input, apply: true }, context)).resolves.toMatchObject({
+    await expect(runPromise(release.run({ ...input, apply: true }, context))).resolves.toMatchObject({
       data: { submissionId: ids.submission, releasePublicationId: ids.publication, verified: true },
     });
     expect(steps.filter(({ status }) => status === 'skipped').map(({ name }) => name)).toEqual(['update-draft', 'validate-draft', 'submit-draft']);
@@ -609,7 +610,7 @@ describe('creator release', () => {
     const fake = workshop();
     fake.state.stage = 'awaiting_review';
     const { context, debug } = await run();
-    await expect(release.run({ ...input, apply: true }, context)).rejects.toMatchObject({ status: 'failed', message: expect.stringContaining('awaiting_review') });
+    await expect(runPromise(release.run({ ...input, apply: true }, context))).rejects.toMatchObject({ status: 'failed', message: expect.stringContaining('awaiting_review') });
     expect(debug['read-draft']).toMatchObject({ operation: 'creator.draft.get' });
     expect(fake.writes()).toEqual([]);
   });
@@ -618,7 +619,7 @@ describe('creator release', () => {
     const fake = workshop();
     fake.state.gate = 'blocked';
     const { context, steps, debug } = await run();
-    await expect(release.run({ ...input, apply: true }, context)).rejects.toMatchObject({ status: 'failed' });
+    await expect(runPromise(release.run({ ...input, apply: true }, context))).rejects.toMatchObject({ status: 'failed' });
     expect(steps.at(-1)).toMatchObject({ name: 'validate-draft', status: 'failed' });
     expect(debug['validate-draft']).toEqual({ operation: 'workshop.draft.validate', input: { target, draft: ids.draft } });
     expect(fake.writes().map(({ method }) => method)).toEqual(['POST', 'PUT', 'POST', 'POST']);

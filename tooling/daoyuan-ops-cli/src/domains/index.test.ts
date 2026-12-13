@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
+import type * as Effect from 'effect/Effect';
 
 import { PROVISION_NAMES } from '@daoyuan/app-manifest/provisions';
 import { CLI_WORKSPACE, declaredNames, declarationPaths, loadDeclarations } from '../kernel/declarations';
@@ -11,10 +12,11 @@ import { implementationModule } from '../kernel/operation';
 import { FORBIDDEN_INPUT_KEYS } from '../kernel/registry';
 import { probeOperations } from '../kernel/supervisor';
 import { commands } from '.';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url)).replace(/\/$/u, '');
 const operations = commands.map(({ path, contract }) => ({ name: path.join(' '), path, contract }));
-const declarations = await loadDeclarations(repositoryRoot);
+const declarations = await runPromise(loadDeclarations(repositoryRoot));
 
 function enumValues(field: unknown): readonly string[] {
   const unwrapped = (field as { unwrap?: () => unknown }).unwrap?.() ?? field;
@@ -49,9 +51,9 @@ describe('registered operations', () => {
 
   // Implementations are loaded by module path in the worker, out of reach
   // of typechecking and lint: load each and compare it with its contract.
-  let probes: Awaited<ReturnType<typeof probeOperations>>;
+  let probes: Effect.Success<ReturnType<typeof probeOperations>>;
   beforeAll(async () => {
-    probes = await probeOperations(operations.map(({ contract }) => contract), { repositoryRoot, environment: process.env });
+    probes = await runPromise(probeOperations(operations.map(({ contract }) => contract), { repositoryRoot, environment: process.env }));
   }, 120_000);
 
   it.each(operations)('$name loads and matches its contract', ({ contract }) => {

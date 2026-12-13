@@ -3,13 +3,14 @@ import * as Effect from 'effect/Effect';
 
 import { blocked, failed } from '@daoyuan/cli/operation';
 import { resolveCloudflareBuildsApiToken } from '@daoyuan/cli/target';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
-import { runWait } from '../../kernel/waiting';
 import { workerAccount } from './account';
 import { matchCandidate, observeDeployment, readRecentBuilds, type CandidateMatch, type DeploymentObservation, type RecentBuilds } from './active-deployment';
 import { deployWaitContract } from './contract';
 import { compareWatchedSources, type SourceComparison, type WatchPaths } from './watch-paths';
+import { step } from '../../kernel/step';
 
 const MAX_TIMEOUT_SECONDS = 3_300;
 /** Build outcomes after which no version built from the candidate will deploy. */
@@ -62,34 +63,36 @@ function describeBuild(match: CandidateMatch): string {
  * the last observed state with `deploy status` for the same Worker as its
  * debug command.
  */
-export default defineOperation(deployWaitContract, async (input, context) => {
+export default defineOperation(deployWaitContract, Effect.fn('ops-cli.deploy.wait')(function* (input, context) {
   const { target, commit } = input;
   const workerName = context.subject.worker.workers[target]!;
   const required = Number(input.traffic);
   const timeoutMs = Math.min(Number(input.timeout), MAX_TIMEOUT_SECONDS) * 1_000;
   const intervalMs = Math.max(Number(input.interval), 1) * 1_000;
-  const credentials = await context.steps.run('read-account', () => workerAccount(context, target));
-  const buildsApiToken = await context.steps.run('read-builds-token', () => resolveCloudflareBuildsApiToken(context.repositoryRoot, context.environment));
+  const credentials = yield* step(context, 'read-account', workerAccount(context, target));
+  const buildsApiToken = yield* step(context, 'read-builds-token', portStep(() => resolveCloudflareBuildsApiToken(context.repositoryRoot, context.environment)));
   const request = { credentials, buildsApiToken, signal: context.signal };
   const debug = { operation: 'deploy.status', input: { target, worker: context.subject.name } };
   // Read the operation's clock without its signal, so an interrupted wait still reports its duration.
-  const now = () => runWait(Clock.currentTimeMillis, { runner: context.runner });
-  const started = await now();
+  const started = yield* Clock.currentTimeMillis;
   let observations = 0;
   const candidate = commit.toLowerCase();
   // Each served commit is compared once: neither it nor the candidate changes during the wait.
-  const comparisons = new Map<string, Promise<SourceComparison>>();
-  const compare = (served: string, watchPaths: WatchPaths) => {
+  const comparisons = new Map<string, SourceComparison>();
+  const compare = Effect.fn('ops-cli.deploy.compare')(function* (served: string, watchPaths: WatchPaths) {
     const key = `${served}\0${JSON.stringify(watchPaths)}`;
-    if (!comparisons.has(key)) comparisons.set(key, compareWatchedSources(context.repositoryRoot, served, candidate, watchPaths, context.signal));
-    return comparisons.get(key)!;
-  };
-  const compareSources = async ({ deployment }: DeploymentObservation, match: CandidateMatch): Promise<Sources> => {
+    const known = comparisons.get(key);
+    if (known) return known;
+    const comparison = yield* compareWatchedSources(context.repositoryRoot, served, candidate, watchPaths, context.signal);
+    comparisons.set(key, comparison);
+    return comparison;
+  });
+  const compareSources = Effect.fn('ops-cli.deploy.compare-sources')(function* ({ deployment }: DeploymentObservation, match: CandidateMatch): Effect.fn.Return<Sources, unknown> {
     if (match.candidateBuild || match.candidatePercentage > 0 || !deployment?.versions.length) return null;
     const served = new Set<string>();
     for (const { source } of deployment.versions) {
       if (!source.available || source.build.commit === null || !source.build.watchPaths) return null;
-      const comparison = await compare(source.build.commit, source.build.watchPaths);
+      const comparison = yield* compare(source.build.commit, source.build.watchPaths);
       if (!comparison.known) return { unchanged: false, reason: comparison.reason };
       if (comparison.watchedChanges.length) {
         return { unchanged: false, reason: `${commit} changes ${comparison.watchedChanges.length} watched files since ${source.build.commit}, such as ${comparison.watchedChanges[0]}` };
@@ -97,23 +100,23 @@ export default defineOperation(deployWaitContract, async (input, context) => {
       served.add(source.build.commit);
     }
     return { unchanged: true, served: [...served] };
-  };
+  });
 
-  const observe = async (): Promise<Observed> => {
-    const observation = await observeDeployment(workerName, request);
-    const recent = await readRecentBuilds(workerName, request);
+  const observe = Effect.fn('ops-cli.deploy.observe')(function* (): Effect.fn.Return<Observed, unknown> {
+    const observation = yield* observeDeployment(workerName, request);
+    const recent = yield* readRecentBuilds(workerName, request);
     // Without Builds no version can be attributed, so the wait could only time out.
-    if (!recent.available && recent.forbidden) throw blocked(recent.reason, { missing: ['DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN'] });
+    if (!recent.available && recent.forbidden) return yield* Effect.fail(blocked(recent.reason, { missing: ['DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN'] }));
     observations += 1;
     const match = matchCandidate(observation, commit, recent);
-    const sources = await compareSources(observation, match);
+    const sources = yield* compareSources(observation, match);
     context.log.info(`${workerName}: ${commit} serves ${match.candidatePercentage}% of traffic`
       + `${match.unmappedPercentage ? `, ${match.unmappedPercentage}% has no source commit` : ''}; ${describeBuild(match)}`
       + (sources ? `; ${sources.unchanged ? `its watched sources match the served ${sources.served.join(', ')}` : sources.reason}` : ''));
     return { observation, recent, match, sources };
-  };
+  });
 
-  let last = await context.steps.run('observe', observe);
+  let last = yield* step(context, 'observe', observe());
   // The pause between observations ends early on the operation's signal; an
   // observation the signal aborts fails the operation, as a failed fetch does.
   const signalled = Effect.callback<void>((resume) => {
@@ -128,17 +131,17 @@ export default defineOperation(deployWaitContract, async (input, context) => {
   const pause = Effect.raceFirst(Effect.as(Effect.sleep(intervalMs), 'elapsed' as const), Effect.as(signalled, 'signalled' as const));
   // Observe again every interval until the outcome is settled, the next
   // observation would start after the timeout, or the signal ends the pause.
-  const outcome = await runWait(Effect.gen(function* () {
+  const outcome = yield* Effect.gen(function* () {
     for (;;) {
       const at = yield* Clock.currentTimeMillis;
       const settledOutcome = settled(last, required, at);
       if (settledOutcome) return settledOutcome;
       if (at - started + intervalMs > timeoutMs) return 'timeout' as const;
       if ((yield* pause) === 'signalled') return 'interrupted' as const;
-      last = yield* Effect.tryPromise({ try: observe, catch: (cause) => cause });
+      last = yield* observe();
     }
-  }).pipe(Effect.withSpan('ops-cli.deploy.wait')), { runner: context.runner });
-  const finished = await now();
+  }).pipe(Effect.withSpan('ops-cli.deploy.wait'));
+  const finished = yield* Clock.currentTimeMillis;
 
   const data = {
     target,
@@ -176,9 +179,11 @@ export default defineOperation(deployWaitContract, async (input, context) => {
     interrupted: 'The wait was cancelled before the candidate became active',
   };
   const reason = reasons[outcome];
-  const artifactPath = await context.artifacts.writeJson(`${context.subject.name}-last-observation.json`, data);
+  const artifactPath = yield* awaitPort(context.artifacts.writeJson(`${context.subject.name}-last-observation.json`, data));
   // A recorded failed step carries the debug command; the result keeps the last observation.
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- This rejection is the failure the line records as the evaluate step on purpose; the operation returns the same reason as its failed result next.
-  await context.steps.run('evaluate', () => Promise.reject(failed(reason)), { debug }).catch(() => undefined);
+  yield* step(context, 'evaluate', Effect.fail(failed(reason)), { debug }).pipe(
+    // This failure is what the line records as the evaluate step on purpose; the operation returns the same reason as its failed result next.
+    Effect.ignore,
+  );
   return { status: 'failed', reason, artifactPath, data };
-});
+}));

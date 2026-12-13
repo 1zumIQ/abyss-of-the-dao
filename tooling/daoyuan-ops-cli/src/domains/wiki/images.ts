@@ -1,9 +1,12 @@
 import { failed } from '@daoyuan/cli/operation';
 import { createOperatorClient, resolveOperatorCredential } from '@daoyuan/cli/operator';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
 import { wikiImagesContract } from './contract';
+import { step } from '../../kernel/step';
 
 export const WIKI_RELEASE_IMAGES_PATH = '/workshop/api/admin/wiki/release-images';
 
@@ -39,10 +42,10 @@ const responseSchema = z.object({
  * missing OG images in batches until none is pending; without it nothing is
  * written and `pending` counts the missing ones.
  */
-export default defineOperation(wikiImagesContract, async (input, context) => {
-  const credential = await context.steps.run('resolve-credential', () => (
+export default defineOperation(wikiImagesContract, Effect.fn('ops-cli.wiki.images')(function* (input, context) {
+  const credential = yield* step(context, 'resolve-credential', portStep(() => (
     resolveOperatorCredential(input.target, context.environment)
-  ));
+  )));
   const client = createOperatorClient(input.target, credential, context.signal);
   const request = () => client.json({
     method: 'POST',
@@ -53,18 +56,18 @@ export default defineOperation(wikiImagesContract, async (input, context) => {
 
   let created = 0;
   let batches = 0;
-  const last = await context.steps.run(input.apply ? 'prepare-images' : 'plan-images', async () => {
-    let response = (await request()).data.data;
+  const last = yield* step(context, input.apply ? 'prepare-images' : 'plan-images', Effect.gen(function* () {
+    let response = (yield* awaitPort(request())).data.data;
     for (batches = 1; input.apply && response.pending > 0; batches += 1) {
       created += response.created;
       if (response.created === 0 || batches >= MAX_BATCHES) {
-        throw failed(`${response.pending} images of ${input.package} ${input.version} stay unprepared after ${batches} batches`);
+        return yield* Effect.fail(failed(`${response.pending} images of ${input.package} ${input.version} stay unprepared after ${batches} batches`));
       }
-      response = (await request()).data.data;
+      response = (yield* awaitPort(request())).data.data;
     }
     created += response.created;
     return response;
-  });
+  }));
 
   return {
     status: 'passed',
@@ -85,4 +88,4 @@ export default defineOperation(wikiImagesContract, async (input, context) => {
       })),
     },
   };
-});
+}));
