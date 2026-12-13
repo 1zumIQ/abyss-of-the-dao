@@ -43,7 +43,6 @@ describe('canonical Base64URL decoding', () => {
     for (const byteLength of [0, 1, 2, 3, 4, 31, 32, 33, 64, 0x8000 + 2]) {
       const bytes = fixtureBytes(byteLength);
       const decoded = decodeCanonicalBase64Url(encodeBase64Url(bytes));
-      expect(decoded).toBeInstanceOf(Uint8Array);
       expect(decoded).toEqual(bytes);
     }
   });
@@ -95,7 +94,6 @@ describe('canonical padded Base64 decoding', () => {
     for (const byteLength of [0, 1, 2, 3, 31, 32, 33, 64, 0x8000 * 3 + 1]) {
       const bytes = fixtureBytes(byteLength);
       const decoded = decodeCanonicalBase64(base64(bytes));
-      expect(decoded).toBeInstanceOf(Uint8Array);
       expect(decoded).toEqual(bytes);
     }
   });

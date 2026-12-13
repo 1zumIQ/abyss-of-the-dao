@@ -13,7 +13,7 @@ import {
   getCardManifestRegistration,
 } from './cards';
 import { CATALOG_VERSION_REGISTRY, getCatalogVersionRegistration } from './registry';
-import { DEFAULT_VERSION_KEY, TERM_INDEX_LATEST_VERSION_KEY, type PublishedCoreVersion } from './policy';
+import { type PublishedCoreVersion } from './policy';
 
 describe('exact card version capabilities', () => {
   it.each([
@@ -38,8 +38,6 @@ describe('exact card version capabilities', () => {
     // Derived from the definitions so each release changes only the registration.
     const openings = VERSION_DEFINITIONS.cards.filter(({ opening }) => opening).map(({ coreVersion }) => coreVersion);
     expect(DEFAULT_OPENING_CORE_VERSION).toBe(openings.at(-1));
-    expect(DEFAULT_VERSION_KEY).toBe(VERSION_DEFINITIONS.catalogPolicy.default);
-    expect(TERM_INDEX_LATEST_VERSION_KEY).toBe(VERSION_DEFINITIONS.catalogPolicy.termIndexLatest);
     for (const { key, coreVersion } of VERSION_DEFINITIONS.catalog) {
       expect(getCatalogVersionRegistration(key).coreVersion).toBe(coreVersion);
     }

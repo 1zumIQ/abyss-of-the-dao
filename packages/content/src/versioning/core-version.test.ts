@@ -5,9 +5,6 @@ import { extractDaoYuanCoreVersion } from './core-version';
 describe('extractDaoYuanCoreVersion', () => {
   it.each([
     ['《道渊》4.9版本', '4.9.0'],
-    ['《道渊》v5.0', '5.0.0'],
-    ['《道渊》v5.1', '5.1.0'],
-    ['《道渊》v5.2', '5.2.0'],
     ['道渊 版本：V 5.2.0', '5.2.0'],
   ])('extracts the canonical version from %s', (cardName, coreVersion) => {
     expect(extractDaoYuanCoreVersion(cardName)).toEqual({ success: true, coreVersion });

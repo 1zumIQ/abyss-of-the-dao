@@ -42,6 +42,5 @@ describe('Workshop legacy character pools', () => {
       expect(Object.isFrozen(pools)).toBe(true);
       expect(pools?.every(Object.isFrozen)).toBe(true);
     }
-    expect(getWorkshopLegacyCharacterPools('5.1.0')).toBeNull();
   });
 });

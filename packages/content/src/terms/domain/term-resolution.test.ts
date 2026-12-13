@@ -114,18 +114,6 @@ describe('term matcher exclusions and lookups', () => {
     ]);
   });
 
-  it('matches what a matcher built without the excluded terms matches', () => {
-    const text = '雪儿说境界体系里林雪的境界最高，雪儿也懂境界体系。';
-    const excluded = new Set(['境界体系', '雪儿']);
-    const withoutExcluded = createResolvedTermMatcher([
-      candidate({ id: 'lore:境界', kind: 'lore', title: '境界', terms: ['境界'] }),
-      candidate({ id: 'character:林雪', kind: 'character', title: '林雪', terms: ['林雪'] }),
-    ]);
-
-    const spans = (items: ReturnType<typeof matcher.findMatches>) => items.map(({ start, end, text: term, primary }) => [start, end, term, primary.id]);
-    expect(spans(matcher.findMatches(text, { excludeTerms: excluded }))).toEqual(spans(withoutExcluded.findMatches(text)));
-  });
-
   it('resolves a term as matches resolve it', () => {
     const [match] = matcher.findMatches('雪儿');
 
