@@ -31,6 +31,9 @@ import {
 } from '@daoyuan/ui/refresh-action-button';
 import { publicationRetryConfirmationPolicy } from './high-risk-policy';
 import { reviewDataInvalidations } from '@daoyuan/review/ui/data/keys';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { presentReviewMutationFailure } from './failure-presentation';
 
 type PublicationRetryProps = Readonly<{
@@ -76,19 +79,21 @@ export function PublicationRetry({
     if (disabled && confirmationOpen) setConfirmationOpen(false);
   }
 
-  async function retry(): Promise<void> {
-    const outcome = await command.submit('retry', () => sendWorkshopMutation({
-      report: { subsystem: 'publication', operation: 'retry_publication' },
-      pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
-      body: retryWorkshopPublicationCommandSchemaV1.parse({
-        schemaVersion: 1,
-        data: { clientRequestId: requestId.clientRequestId },
-      }),
-      responseSchema: workshopPublicationRetryResponseSchemaV1,
+  function retry(): Promise<void> {
+    return runPromise(Effect.gen(function* () {
+      const outcome = yield* awaitPort(command.submit('retry', () => sendWorkshopMutation({
+        report: { subsystem: 'publication', operation: 'retry_publication' },
+        pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
+        body: retryWorkshopPublicationCommandSchemaV1.parse({
+          schemaVersion: 1,
+          data: { clientRequestId: requestId.clientRequestId },
+        }),
+        responseSchema: workshopPublicationRetryResponseSchemaV1,
+      })));
+      // An unknown outcome may have registered the attempt, so its retry
+      // replays the same request ID.
+      requestId.settle(outcome);
     }));
-    // An unknown outcome may have registered the attempt, so its retry
-    // replays the same request ID.
-    requestId.settle(outcome);
   }
 
   function presentMessage(): string | null {

@@ -41,6 +41,8 @@ import {
   isNull,
   sql,
 } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { hashPersistedReviewEnvelope } from './canonical';
 import {
@@ -73,16 +75,16 @@ type PackageOwnerHint = Readonly<{
   publisherId: string | null;
 }>;
 
-async function lockCurrentDecisionActors(
+const lockCurrentDecisionActors = Effect.fn('review.lock-current-decision-actors')(function* (
   transaction: WorkshopDatabaseTransaction,
   expectedActor: WorkshopActor,
   packageHint: PackageOwnerHint,
-): Promise<ReviewPersistenceResult<Readonly<{
+): Effect.fn.Return<ReviewPersistenceResult<Readonly<{
   actor: WorkshopActor;
   effectiveRole: WorkshopRole;
   modOwnerProfileStatus: WorkshopProfileStatus | null;
   owner: ReviewSubmissionContextRows['owner'];
-}>>> {
+}>>, unknown> {
   if (
     packageHint.packageType === 'mod'
       ? packageHint.ownerProfileId === null || packageHint.publisherId === null
@@ -94,7 +96,7 @@ async function lockCurrentDecisionActors(
     expectedActor.profileId,
     ...(packageHint.ownerProfileId === null ? [] : [packageHint.ownerProfileId]),
   ])].sort(compareBinaryText);
-  const profiles = await transaction.select({
+  const profiles = yield* awaitPort(transaction.select({
     profileId: workshopPublisherProfiles.profileId,
     publisherId: workshopPublisherProfiles.publisherId,
     status: workshopPublisherProfiles.status,
@@ -103,7 +105,7 @@ async function lockCurrentDecisionActors(
   }).from(workshopPublisherProfiles).where(inArray(
     workshopPublisherProfiles.profileId,
     profileIds,
-  )).orderBy(asc(workshopPublisherProfiles.profileId)).for(WORKSHOP_PROFILE_ROW_LOCK);
+  )).orderBy(asc(workshopPublisherProfiles.profileId)).for(WORKSHOP_PROFILE_ROW_LOCK));
   if (
     profiles.length !== profileIds.length
     || profiles.some((profile, index) => profile.profileId !== profileIds[index])
@@ -129,12 +131,12 @@ async function lockCurrentDecisionActors(
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
 
-  const grants = await transaction.select({
+  const grants = yield* awaitPort(transaction.select({
     role: workshopRoleGrants.role,
   }).from(workshopRoleGrants).where(and(
     eq(workshopRoleGrants.profileId, reviewerProfile.profileId),
     isNull(workshopRoleGrants.revokedAt),
-  )).orderBy(asc(workshopRoleGrants.role)).for('update');
+  )).orderBy(asc(workshopRoleGrants.role)).for('update'));
 
   const parsed = workshopActorSchema.safeParse({
     profileId: reviewerProfile.profileId,
@@ -157,7 +159,7 @@ async function lockCurrentDecisionActors(
       }
       : null,
   }));
-}
+});
 
 type LockedSubmissionContext = ReviewSubmissionContextRows & Readonly<{
   reviewerProfileId: string;
@@ -165,38 +167,38 @@ type LockedSubmissionContext = ReviewSubmissionContextRows & Readonly<{
   modOwnerProfileStatus: WorkshopProfileStatus | null;
 }>;
 
-async function lockSubmissionContext(
+const lockSubmissionContext = Effect.fn('review.lock-submission-context')(function* (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   submissionId: string,
-): Promise<ReviewPersistenceResult<LockedSubmissionContext>> {
-  const [address] = await transaction.select({
+): Effect.fn.Return<ReviewPersistenceResult<LockedSubmissionContext>, unknown> {
+  const [address] = yield* awaitPort(transaction.select({
     packageRecordId: workshopSubmissions.packageRecordId,
     workItemId: workshopSubmissions.workItemId,
   }).from(workshopSubmissions).where(eq(
     workshopSubmissions.submissionId,
     submissionId,
-  ));
+  )));
   if (!address) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
 
-  const [packageHint] = await transaction.select({
+  const [packageHint] = yield* awaitPort(transaction.select({
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
     publisherId: workshopPackages.publisherId,
   }).from(workshopPackages).where(eq(
     workshopPackages.packageRecordId,
     address.packageRecordId,
-  ));
+  )));
   if (!packageHint) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
 
-  const reviewer = await lockCurrentDecisionActors(
+  const reviewer = yield* lockCurrentDecisionActors(
     transaction,
     actor,
     packageHint,
   );
   if (!reviewer.ok) return reviewer;
 
-  const [packageRow] = await transaction.select({
+  const [packageRow] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
@@ -206,7 +208,7 @@ async function lockSubmissionContext(
   }).from(workshopPackages).where(eq(
     workshopPackages.packageRecordId,
     address.packageRecordId,
-  )).for('update');
+  )).for('update'));
   if (!packageRow || packageRow.deletedAt !== null || packageRow.packageId === null) {
     return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
   }
@@ -223,7 +225,7 @@ async function lockSubmissionContext(
   );
   if (effectiveRole === null) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
 
-  const [workflow] = await transaction.select({
+  const [workflow] = yield* awaitPort(transaction.select({
     status: workshopPackageVersionWorkflows.status,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
   }).from(workshopPackageVersionWorkflows).where(and(
@@ -232,14 +234,14 @@ async function lockSubmissionContext(
       workshopPackageVersionWorkflows.packageRecordId,
       packageRow.packageRecordId,
     ),
-  )).for('update');
+  )).for('update'));
   if (!workflow) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
 
-  const submission = await runPromise(loadWorkshopSubmissionLineage(
+  const submission = yield* loadWorkshopSubmissionLineage(
     transaction,
     submissionId,
     true,
-  ));
+  );
   if (!submission || submission.packageId !== packageRow.packageId) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
@@ -257,12 +259,12 @@ async function lockSubmissionContext(
     reviewerEffectiveRole: effectiveRole,
     modOwnerProfileStatus: reviewer.value.modOwnerProfileStatus,
   }));
-}
+});
 
-async function persistDecision(
+const persistDecision = Effect.fn('review.persist-decision')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: PersistReviewDecisionRecord,
-): Promise<ReviewPersistenceResult<ReviewDecisionReadModelV1>> {
+): Effect.fn.Return<ReviewPersistenceResult<ReviewDecisionReadModelV1>, unknown> {
   const lineage = record.target.queueItem;
   if (
     record.target.decision !== null
@@ -354,7 +356,7 @@ async function persistDecision(
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
 
-  await transaction.insert(workshopPackageAuditEvents).values({
+  yield* awaitPort(transaction.insert(workshopPackageAuditEvents).values({
     eventId: record.auditEventId,
     packageRecordId: lineage.packageRecordId,
     eventType: record.details.outcome === 'approved'
@@ -366,9 +368,9 @@ async function persistDecision(
       data: { decisionId: record.decisionId },
     },
     occurredAt: sql`statement_timestamp()`,
-  });
+  }));
 
-  await transaction.insert(workshopReviewDecisions).values({
+  yield* awaitPort(transaction.insert(workshopReviewDecisions).values({
     decisionId: record.decisionId,
     submissionId: lineage.submissionId,
     packageRecordId: lineage.packageRecordId,
@@ -379,14 +381,14 @@ async function persistDecision(
     detailsHash: record.detailsHash,
     auditEventId: record.auditEventId,
     decidedAt: sql`statement_timestamp()`,
-  });
+  }));
 
   if (record.details.outcome === 'approved') {
     const publication = record.publication;
     if (publication === null) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
-    await transaction.insert(workshopReleasePublications).values({
+    yield* awaitPort(transaction.insert(workshopReleasePublications).values({
       releasePublicationId: publication.releasePublicationId,
       approvalDecisionId: record.decisionId,
       decisionOutcome: 'approved',
@@ -399,8 +401,8 @@ async function persistDecision(
       inputHash: publication.buildPlanHash,
       createdAt: sql`statement_timestamp()`,
       updatedAt: sql`statement_timestamp()`,
-    });
-    await transaction.insert(workshopPublicationAttempts).values({
+    }));
+    yield* awaitPort(transaction.insert(workshopPublicationAttempts).values({
       attemptId: publication.initialAttemptId,
       releasePublicationId: publication.releasePublicationId,
       reason: 'initial',
@@ -408,10 +410,10 @@ async function persistDecision(
       status: 'pending',
       createdAt: sql`statement_timestamp()`,
       updatedAt: sql`statement_timestamp()`,
-    });
+    }));
   }
 
-  const [transitioned] = await transaction.update(
+  const [transitioned] = yield* awaitPort(transaction.update(
     workshopPackageVersionWorkflows,
   ).set(record.details.outcome === 'approved' ? {
     status: 'approved',
@@ -424,9 +426,9 @@ async function persistDecision(
     eq(workshopPackageVersionWorkflows.workItemId, lineage.workItemId),
     eq(workshopPackageVersionWorkflows.packageRecordId, lineage.packageRecordId),
     eq(workshopPackageVersionWorkflows.status, 'awaiting_review'),
-  )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId });
+  )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId }));
   if (!transitioned) return reviewPersistenceFailure('SUBMISSION_NOT_REVIEWABLE');
-  const persisted = await readPersistedReviewDecision(
+  const persisted = yield* readPersistedReviewDecision(
     transaction,
     reviewSubmissionLineageSchemaV1.parse({
       submissionId: lineage.submissionId,
@@ -446,44 +448,46 @@ async function persistDecision(
   return persisted.value === null
     ? reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED')
     : reviewPersistenceSuccess(persisted.value);
-}
+});
 
 export function createDrizzleWorkshopReviewDecisionPersistence():
 WorkshopReviewDecisionPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    async lockDecisionTarget(
+    lockDecisionTarget(
       transaction: WorkshopDatabaseTransaction,
       record: LockReviewDecisionRecord,
     ) {
-      const locked = await lockSubmissionContext(
-        transaction,
-        record.actor,
-        record.submissionId,
-      );
-      if (!locked.ok) return locked;
-      if (locked.value.submission.snapshotHash !== record.expectedSnapshotHash) {
-        return reviewPersistenceFailure('SUBMISSION_SNAPSHOT_CONFLICT');
-      }
-      const projected = await projectPersistedReviewSubmission(
-        transaction,
-        locked.value,
-      );
-      if (!projected.ok) return projected;
-      const submission = projected.value;
-      if (
-        submission.decision === null
-        && submission.workflowStatus !== 'awaiting_review'
-      ) {
-        return reviewPersistenceFailure('SUBMISSION_NOT_REVIEWABLE');
-      }
-      const target: LockedReviewDecisionTarget = Object.freeze({
-        ...submission,
-        reviewerProfileId: locked.value.reviewerProfileId,
-        reviewerEffectiveRole: locked.value.reviewerEffectiveRole,
-        modOwnerProfileStatus: locked.value.modOwnerProfileStatus,
-      });
-      return reviewPersistenceSuccess(target);
+      return runPromise(Effect.gen(function* () {
+        const locked = yield* lockSubmissionContext(
+          transaction,
+          record.actor,
+          record.submissionId,
+        );
+        if (!locked.ok) return locked;
+        if (locked.value.submission.snapshotHash !== record.expectedSnapshotHash) {
+          return reviewPersistenceFailure('SUBMISSION_SNAPSHOT_CONFLICT');
+        }
+        const projected = yield* projectPersistedReviewSubmission(
+          transaction,
+          locked.value,
+        );
+        if (!projected.ok) return projected;
+        const submission = projected.value;
+        if (
+          submission.decision === null
+          && submission.workflowStatus !== 'awaiting_review'
+        ) {
+          return reviewPersistenceFailure('SUBMISSION_NOT_REVIEWABLE');
+        }
+        const target: LockedReviewDecisionTarget = Object.freeze({
+          ...submission,
+          reviewerProfileId: locked.value.reviewerProfileId,
+          reviewerEffectiveRole: locked.value.reviewerEffectiveRole,
+          modOwnerProfileStatus: locked.value.modOwnerProfileStatus,
+        });
+        return reviewPersistenceSuccess(target);
+      }));
     },
-    persistDecision,
+    persistDecision: promiseFunction(persistDecision),
   });
 }
