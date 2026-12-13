@@ -15,6 +15,8 @@ import type { CatalogSearchAssets } from '@daoyuan/data/search';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { parseWikiProviderAssetOriginConfig } from '#wiki/provider/assets';
 import { createWikiDatasetReadStore } from '#wiki/provider/wiki-datasets';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   createCurrentDatasetSearchAssets,
@@ -85,8 +87,8 @@ export const wikiCatalogSearchAssets: CatalogSearchAssets = createCurrentDataset
 export const wikiCatalogSearchResources: CatalogSearchResourceLocator = createDatasetSearchResourceLocator(reader);
 
 /** The search session a page of this version hands the browser. */
-export async function loadCatalogSearchSession(version: VersionKey): Promise<CatalogSearchSession> {
-  return loadDatasetSearchSession(reader, version);
+export function loadCatalogSearchSession(version: VersionKey): Promise<CatalogSearchSession> {
+  return runPromise(portStep(() => loadDatasetSearchSession(reader, version)));
 }
 
 /** Workshop search resources by URL token, the search manifest revision. */
@@ -96,6 +98,6 @@ export const wikiWorkshopSearchResources: SearchResourceLocator = createWorkshop
  * The search session a Workshop list hands the browser; null when the
  * request's catalog publishes no Workshop search.
  */
-export async function loadWorkshopListSearchSession(scope: WikiEntrySearchScope): Promise<CatalogSearchSession | null> {
-  return loadCatalogWorkshopSearchSession(reader, scope);
+export function loadWorkshopListSearchSession(scope: WikiEntrySearchScope): Promise<CatalogSearchSession | null> {
+  return runPromise(portStep(() => loadCatalogWorkshopSearchSession(reader, scope)));
 }

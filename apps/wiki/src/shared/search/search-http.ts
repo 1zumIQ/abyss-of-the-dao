@@ -11,6 +11,9 @@ import {
 } from '@daoyuan/search/resource';
 
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 export type { CatalogSearchAssets } from '@daoyuan/data/search';
 
 /**
@@ -129,63 +132,67 @@ function matchesResourceEtag(value: string, sha256: string, comparison: 'strong'
  * by its URL token. A token's bytes never change, so the response is
  * immutable; a token that no longer names published resources answers `410`.
  */
-export async function getSearchResourceResponse(
+export function getSearchResourceResponse(
   locate: SearchResourceLocator,
   acceptsScope: (scope: string) => boolean,
   resourceInput: unknown,
   request?: Request,
 ): Promise<Response> {
-  const target = typeof resourceInput === 'string'
-    ? parseSearchResource(resourceInput, acceptsScope)
-    : null;
-  if (!target) return unavailable(404);
+  return runPromise(Effect.gen(function* () {
+    const target = typeof resourceInput === 'string'
+      ? parseSearchResource(resourceInput, acceptsScope)
+      : null;
+    if (!target) return unavailable(404);
 
-  const resources = await locate(target.token, target.kind === 'artifact' ? target.scope : undefined);
-  if (resources === 404 || resources === 410) return unavailable(resources);
+    const resources = yield* portStep(() => locate(target.token, target.kind === 'artifact' ? target.scope : undefined));
+    if (resources === 404 || resources === 410) return unavailable(resources);
 
-  const ifMatch = request?.headers.get('If-Match') ?? null;
-  const ifNoneMatch = request?.headers.get('If-None-Match') ?? null;
-  // The verified manifest binds each artifact's exact bytes. A matching
-  // validator needs this verified identity, without downloading the artifact.
-  const loadedManifest = target.kind === 'manifest' || ifMatch !== null || ifNoneMatch !== null
-    ? await resources.loadManifest(request)
-    : undefined;
-  if (loadedManifest) {
-    const sha256 = target.kind === 'manifest'
-      ? loadedManifest.resource.sha256
-      : loadedManifest.manifest.data.scopes[target.scope]!.artifacts[target.artifact].sha256;
-    if (ifMatch !== null && !matchesResourceEtag(ifMatch, sha256, 'strong')) {
-      return new Response(null, { status: 412, headers: NO_STORE_HEADERS });
+    const ifMatch = request?.headers.get('If-Match') ?? null;
+    const ifNoneMatch = request?.headers.get('If-None-Match') ?? null;
+    // The verified manifest binds each artifact's exact bytes. A matching
+    // validator needs this verified identity, without downloading the artifact.
+    const loadedManifest = target.kind === 'manifest' || ifMatch !== null || ifNoneMatch !== null
+      ? (yield* portStep(() => resources.loadManifest(request)))
+      : undefined;
+    if (loadedManifest) {
+      const sha256 = target.kind === 'manifest'
+        ? loadedManifest.resource.sha256
+        : loadedManifest.manifest.data.scopes[target.scope]!.artifacts[target.artifact].sha256;
+      if (ifMatch !== null && !matchesResourceEtag(ifMatch, sha256, 'strong')) {
+        return new Response(null, { status: 412, headers: NO_STORE_HEADERS });
+      }
+      if (ifNoneMatch !== null && matchesResourceEtag(ifNoneMatch, sha256, 'weak')) {
+        return new Response(null, { status: 304, headers: resourceHeaders(sha256) });
+      }
     }
-    if (ifNoneMatch !== null && matchesResourceEtag(ifNoneMatch, sha256, 'weak')) {
-      return new Response(null, { status: 304, headers: resourceHeaders(sha256) });
-    }
-  }
 
-  const resource = target.kind === 'manifest'
-    ? loadedManifest!.resource
-    : await resources.loadArtifact(target.scope, target.artifact, request, loadedManifest?.manifest);
-  return new Response(request?.method === 'HEAD' ? null : resource.bytes, {
-    headers: resourceHeaders(resource.sha256),
-  });
+    const resource = target.kind === 'manifest'
+      ? loadedManifest!.resource
+      : (yield* portStep(() => resources.loadArtifact(target.scope, target.artifact, request, loadedManifest?.manifest)));
+    return new Response(request?.method === 'HEAD' ? null : resource.bytes, {
+      headers: resourceHeaders(resource.sha256),
+    });
+  }));
 }
 
 /** One search resource of a builtin version, named by its version and URL token. */
-export async function getCatalogSearchResourceResponse(
+export function getCatalogSearchResourceResponse(
   locate: CatalogSearchResourceLocator,
   versionInput: unknown,
   resourceInput: unknown,
   request?: Request,
 ): Promise<Response> {
-  const version = normalizeRegisteredVersionKey(versionInput);
-  if (!version) return unavailable(404);
-  return getSearchResourceResponse(async (token) => {
-    const assets = await locate(version, token);
-    return assets === 404 || assets === 410 ? assets : {
-      loadManifest: (request) => assets.loadManifest(version, request),
-      loadArtifact: (scope, kind, request, manifest) => (
-        assets.loadArtifact(version, scope as CatalogSearchScope, kind, request, manifest)
-      ),
-    };
-  }, (scope) => CATALOG_SEARCH_SCOPES.some((allowed) => allowed === scope), resourceInput, request);
+  return runPromise(portStep(() => {
+    const version = normalizeRegisteredVersionKey(versionInput);
+    if (!version) return unavailable(404);
+    return getSearchResourceResponse((token) => runPromise(Effect.gen(function* () {
+      const assets = yield* portStep(() => locate(version, token));
+      return assets === 404 || assets === 410 ? assets : {
+        loadManifest: (request) => assets.loadManifest(version, request),
+        loadArtifact: (scope, kind, request, manifest) => (
+          assets.loadArtifact(version, scope as CatalogSearchScope, kind, request, manifest)
+        ),
+      };
+    })), (scope) => CATALOG_SEARCH_SCOPES.some((allowed) => allowed === scope), resourceInput, request);
+  }));
 }
