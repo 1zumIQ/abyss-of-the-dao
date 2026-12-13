@@ -138,6 +138,59 @@ describe('Discord OAuth client', () => {
     }, fetchMock as typeof fetch)).rejects.toThrow('Discord response failed');
   });
 
+  it('sends one RFC 6749 token request with PKCE and one client authentication', async () => {
+    // #1086: Discord answered `invalid_request`. RFC 6749 uses it for a missing,
+    // repeated or unsupported parameter, or more than one client authentication.
+    let request: Request | undefined;
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      request = new Request(input, init);
+      return Response.json({ error: 'invalid_request', error_description: 'synthetic' }, { status: 400 });
+    });
+    const verifier = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
+
+    await expect(exchangeDiscordCode(config, { code: 'authorization_code', verifier }, fetchMock as typeof fetch))
+      .rejects.toBeInstanceOf(DiscordProviderError);
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(request?.method).toBe('POST');
+    expect(request?.url).toBe('https://discord.com/api/oauth2/token');
+    expect(request?.headers.get('content-type')).toBe('application/x-www-form-urlencoded');
+    expect(request?.headers.get('authorization'))
+      .toBe(`Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString('base64')}`);
+    const form = new URLSearchParams(await request!.text());
+    // Each parameter once, the client credentials only in the Authorization header.
+    expect([...form.keys()].sort()).toEqual(['code', 'code_verifier', 'grant_type', 'redirect_uri']);
+    expect(Object.fromEntries(form)).toEqual({
+      grant_type: 'authorization_code',
+      code: 'authorization_code',
+      redirect_uri: config.callbackUrl,
+      code_verifier: verifier,
+    });
+  });
+
+  it.each([
+    [400, { error: 'invalid_request', error_description: 'synthetic' }, 'invalid_request'],
+    [400, { error: 'invalid_grant', error_description: 'synthetic' }, 'invalid_grant'],
+    [401, { error: 'invalid_client' }, 'invalid_client'],
+    [400, { error: 'synthetic_provider_value' }, 'other'],
+    [500, { message: '500: Internal Server Error', code: 0 }, undefined],
+    [500, 'synthetic outage page', undefined],
+  ] as const)('keeps a bounded OAuth error category for a token %s response', async (status, body, providerError) => {
+    const fetchMock = vi.fn<typeof fetch>(async () => (typeof body === 'string'
+      ? new Response(body, { status, headers: { 'Content-Type': 'text/html' } })
+      : Response.json(body, { status })));
+
+    const error = await exchangeDiscordCode(config, {
+      code: 'authorization_code',
+      verifier: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_',
+    }, fetchMock as typeof fetch).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(DiscordProviderError);
+    expect(error).toMatchObject({ request: 'token', reason: 'status', providerStatus: status });
+    expect((error as DiscordProviderError).providerError).toBe(providerError);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('times out a token response whose body stalls after its headers', async () => {
     const test = makeTestRunner();
     let signal: AbortSignal | undefined;

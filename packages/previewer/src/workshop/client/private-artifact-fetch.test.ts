@@ -580,6 +580,98 @@ describe('Workshop private artifact client', () => {
     }
   });
 
+  it('keeps an interrupted artifact body unverified and lets a fresh download recover', async () => {
+    // #1089: the signed object answered 200, then the body stream failed
+    // part way. The client must not hash or return the partial bytes, and a
+    // fresh download must fetch a new capability and the whole object again.
+    const data = await fixture();
+    const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+    setWorkshopClientRemoteReporter(reporter);
+    const digest = nativeSubtleForTest().digest.bind(nativeSubtleForTest());
+    const hashed: number[] = [];
+    const spy = vi.spyOn(nativeSubtleForTest(), 'digest').mockImplementation((algorithm, bytes) => {
+      hashed.push(bytes.byteLength);
+      return digest(algorithm, bytes);
+    });
+    try {
+      const interrupted = () => {
+        let pulls = 0;
+        return new Response(new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulls += 1;
+            if (pulls === 1) controller.enqueue(data.artifactBytes.slice(0, 2));
+            else controller.error(new TypeError('network error'));
+          },
+        }, { highWaterMark: 0 }), {
+          headers: {
+            'Content-Length': String(data.artifactBytes.byteLength),
+            'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+          },
+        });
+      };
+      const fetch = vi.fn()
+        .mockImplementationOnce(async () => interrupted())
+        .mockImplementationOnce(async () => response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE));
+      const fetchCapability = vi.fn(async () => response(data.capabilityBytes, 'application/json'));
+      const client = createWorkshopPrivateArtifactClient({
+        origin,
+        fetch,
+        fetchCapability,
+        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      });
+
+      const failure = await client.download(data).catch((caught: unknown) => caught);
+
+      expect(failure).toBeInstanceOf(WorkshopPrivateArtifactReadError);
+      // An interrupted stream is a delivery failure with the response status,
+      // not a completed body with the wrong length (`verification-failed`).
+      expect(failure).toMatchObject({
+        reason: 'temporarily-unavailable', stage: 'artifact', status: 200, detail: undefined,
+      });
+      expect((failure as WorkshopPrivateArtifactReadError).diagnostic).toMatchObject({
+        readStage: 'artifact', declaredBytes: 4, expectedBytes: 4, receivedBytes: 2,
+      });
+      // Only the release document was hashed: the partial artifact never was.
+      expect(hashed).toEqual([data.releaseDocumentBytes.byteLength]);
+      await vi.waitFor(() => expect(reporter.reports).toHaveLength(1));
+      expect(reporter.reports[0]?.failure.error).toMatchObject({
+        reason: 'temporarily-unavailable', phase: 'artifact', providerStatus: 200,
+      });
+      expect(JSON.stringify(reporter.reports[0]?.failure)).not.toContain(signingUrl);
+
+      await expect(client.download(data)).resolves.toEqual({
+        release: data.release,
+        releaseDocumentBytes: data.releaseDocumentBytes,
+        artifactBytes: data.artifactBytes,
+      });
+      expect(fetchCapability).toHaveBeenCalledTimes(2);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      spy.mockRestore();
+      setWorkshopClientRemoteReporter(createFakeBrowserFailureReporter('rejected'));
+    }
+  });
+
+  it('classifies a body that ends early without a stream error as a length failure', async () => {
+    const data = await fixture();
+    const client = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+      // No Content-Length: the short body is only visible once it completes.
+      fetch: async () => new Response(Uint8Array.from(data.artifactBytes.subarray(0, 2)).buffer, {
+        headers: { 'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE },
+      }),
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+
+    await expect(client.download(data)).rejects.toMatchObject({
+      reason: 'verification-failed',
+      stage: 'artifact',
+      detail: 'byte-length',
+      diagnostic: expect.objectContaining({ expectedBytes: 4, receivedBytes: 2 }),
+    });
+  });
+
   it('enforces the deadline while a response stream read is hung', async () => {
     const data = await fixture();
     const test = makeTestRunner();
