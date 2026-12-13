@@ -3277,6 +3277,9 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../data
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -3286,6 +3289,9 @@ importers:
       '@daoyuan/webmcp':
         specifier: workspace:*
         version: link:../webmcp
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       react:
         specifier: 'catalog:'
         version: 19.3.1
