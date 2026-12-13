@@ -1,12 +1,14 @@
 import 'server-only';
 
 import { tool } from 'ai';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { AGENT_ANALYSIS_ROOTS, AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { agentWorkspaceRelativePath } from '@daoyuan/agent-runtime/workspace';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
 import { scriptReviewWorkflowInputCodec, scriptReviewWorkflowRunId } from '@daoyuan/script-review/domain/attempt';
 import {
@@ -119,35 +121,41 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
    * no turn has run before a replay. `false` when this environment runs no
    * containers.
    */
-  async prepareReview(input: ScriptReviewAgentPreparation): Promise<boolean> {
-    await this.replaceMaterials(
+  prepareReview(input: ScriptReviewAgentPreparation): Promise<boolean> {
+    return this.runAgentEffect(this.prepareReviewWorkspace(input));
+  }
+
+  private readonly prepareReviewWorkspace = Effect.fn('script-review.prepare-workspace')({ self: this }, function* (
+    input: ScriptReviewAgentPreparation,
+  ) {
+    yield* portStep(() => this.replaceMaterials(
       SCRIPT_REVIEW_MATERIALS_ROOT,
       SCRIPT_REVIEW_MATERIAL_ROOTS,
       input.files,
       (path) => `Refusing the Script Review material path ${JSON.stringify(path)}`,
-    );
-    const manifest = await this.seedTrustedFiles(input.settings.sdkRevision);
-    await this.storeTurnSettings(input.settings);
+    ));
+    const manifest = yield* portStep(() => this.seedTrustedFiles(input.settings.sdkRevision));
+    yield* this.storeTurnSettings(input.settings);
     // The attempt's one conversation, corrections and restart included, draws on this budget.
     this.openConversationBudget(input.settings);
-    await this.ctx.storage.put(this.storageKey(ANSWER_CONTEXT_KEY), input.answerContext);
+    yield* portStep(() => this.ctx.storage.put(this.storageKey(ANSWER_CONTEXT_KEY), input.answerContext));
     this.ctx.storage.kv.put(this.storageKey(CLASSIFIES_KEY), input.classifies);
     // The sandbox holds a copy of the materials and of every listed derived view.
-    return this.prepareSandbox(manifest, async (write) => {
+    return yield* this.prepareSandbox(manifest, (write) => Effect.gen({ self: this }, function* () {
       for (const { path, content } of input.files) {
-        await write(`${SCRIPT_REVIEW_MATERIALS_ROOT}/${path}`, content);
+        yield* write(`${SCRIPT_REVIEW_MATERIALS_ROOT}/${path}`, content);
       }
       for (const view of input.answerContext.derivedViews) {
-        const code = await this.readDerivedView(view);
-        if (code === null) throw new Error(`The review workspace is missing ${scriptReviewDerivedViewPath(view)}`);
-        await write(scriptReviewDerivedViewPath(view), code);
+        const code = yield* portStep(() => this.readDerivedView(view));
+        if (code === null) return yield* Effect.fail(new Error(`The review workspace is missing ${scriptReviewDerivedViewPath(view)}`));
+        yield* write(scriptReviewDerivedViewPath(view), code);
       }
-    });
-  }
+    }));
+  });
 
   /** Releases the attempt's Agent, its workspace and its sandbox once its analysis is settled. */
-  async releaseReview(): Promise<void> {
-    await this.releaseAttempt();
+  releaseReview(): Promise<void> {
+    return this.runAgentEffect(this.releaseAttempt());
   }
 
   /** The tools a review turn adds to the SDK's file tools. */

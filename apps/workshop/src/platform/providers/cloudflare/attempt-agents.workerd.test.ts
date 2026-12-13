@@ -43,7 +43,7 @@ function probe(Base) {
           ? { access: 'ai-gateway', apiKeySecret: null, baseUrl: null }
           : { access: 'openai-compatible', apiKeySecret: 'PROBE_KEY', baseUrl: 'https://model.test/v1' },
       };
-      await this.storeTurnSettings(settings);
+      await this.runAgentEffect(this.storeTurnSettings(settings));
       this.openConversationBudget(settings);
       this.ctx.storage.kv.put(this.storageKey('sdk-contract'), 1);
       await this.writeWorkspaceFile('/workspace/trusted/AGENTS.md', 'Published instructions');
