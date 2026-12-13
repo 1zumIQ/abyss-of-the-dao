@@ -31,11 +31,13 @@
     "@daoyuan/content": "workspace:*",
     "@daoyuan/crypto": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/rule-engine": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@zip.js/zip.js": "catalog:",
     "acorn": "catalog:",
+    "effect": "catalog:",
     "semver": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
