@@ -63,7 +63,6 @@ describe('Workshop failure sanitizer', () => {
       get: (_target, property) => property === 'cause' ? undefined : 'secret',
     });
 
-    expect(() => projectWorkshopError(hostile)).not.toThrow();
     expect(projectWorkshopError(hostile)).toEqual({ kind: 'UnknownFailure' });
     expect(projectWorkshopError(forged)).toEqual({ kind: 'UnknownFailure' });
   });
@@ -166,7 +165,6 @@ describe('Workshop failure sanitizer', () => {
     for (let index = 0; index < 10_000; index += 1) {
       excessivelyDeep = { kind: 'Layer', cause: excessivelyDeep };
     }
-    expect(() => normalizeSanitizedWorkshopError(excessivelyDeep)).not.toThrow();
     expect(normalizeSanitizedWorkshopError(excessivelyDeep)).toBeNull();
   });
 });
