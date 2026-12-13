@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
 
 import {
-  invalidateRegionalAvailability, probeRegionalAvailability, readCachedRegionalAvailability,
+  invalidateRegionalAvailability, isRegionalDenialConfirmed, probeRegionalAvailability, readCachedRegionalAvailability,
   recordRegionalAvailability, DEFAULT_REGIONAL_PROBE_TIMEOUT_MS,
 } from './regional-availability';
 
@@ -171,6 +171,14 @@ describe('host regional availability', () => {
     await expect(probeRegionalAvailability(window, local, { fetchImpl, forceRefresh: true })).resolves.toBe('available');
     expect(readCachedRegionalAvailability(window, local)).toBeNull();
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  // A fresh restricted marker is advisory: the widget's Retry must not stay blocked by the old iframe denial.
+  it('stops confirming a target denial after a forced marker recheck that still reports restricted', async () => {
+    recordRegionalAvailability(window, prod, 'restricted');
+    const fetchImpl = async () => new Response(null, { headers: { [header]: 'restricted' } });
+    await probeRegionalAvailability(window, prod, { fetchImpl, forceRefresh: true });
+    expect(isRegionalDenialConfirmed(window, prod, Date.now())).toBe(false);
   });
 
   it('invalidates cached results and discards responses from the previous network', async () => {
