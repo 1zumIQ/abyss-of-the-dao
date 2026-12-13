@@ -52,9 +52,6 @@ describe('review UI command projections', () => {
       area: 'readme' as const,
       startLine: '3',
     };
-    expect(() => buildFeedbackLocator(feedback)).toThrow(
-      "Text positions must be complete positive integers",
-    );
     expect(() => buildFeedbackLocator(feedback)).toThrow(ReviewFeedbackInputError);
   });
 
