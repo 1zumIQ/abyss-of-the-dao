@@ -361,6 +361,12 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     mutation: WorkshopTavernCharacterRegexMutation,
     assertCanSubmit?: () => void,
   ): Promise<void>;
+  /**
+   * Re-renders the current chat with the stored scoped Regexes, once, after an
+   * apply that changed them is verified. Does nothing when `characterId` is no
+   * longer the current character. Optional for test doubles.
+   */
+  reloadChat?(characterId: string): Promise<void>;
   /** Resolves after durable readback, before which Helper never runs the change. */
   mutateCharacterScripts(
     mutation: WorkshopTavernCharacterScriptMutation,
@@ -534,6 +540,8 @@ type SillyTavernHost = Readonly<{
   describeWorkshopCharacterLinks?: HostFunction;
   detachWorkshopWorldbookBinding?: HostFunction;
   deleteWorldbook?: HostFunction;
+  /** Absent from bridges whose Regex writer still reloads the chat itself. */
+  reloadWorkshopChat?: HostFunction;
   captureWorkshopScriptExecution?: HostFunction;
   mutateWorkshopCharacterScripts?: HostFunction;
   getCurrentCharacterId: HostFunction;
@@ -588,6 +596,7 @@ function requireHost(value: unknown): SillyTavernHost {
     'describeWorkshopCharacterLinks',
     'detachWorkshopWorldbookBinding',
     'deleteWorldbook',
+    'reloadWorkshopChat',
   ] as const;
   const applyWorldbookWrites = value.applyWorldbookWrites === undefined
     ? undefined
@@ -1849,30 +1858,28 @@ export function createSillyTavernWorkshopAdapter(
             target: mutation.target,
             rawRegexes: mutation.expectedRawRegexes,
           });
+          // One pass: the positions of each ID, so an ID held twice stays ambiguous.
+          const positions = new Map<string, number[]>();
+          capture.regexes.forEach(({ id }, index) => {
+            const found = positions.get(id);
+            if (found === undefined) positions.set(id, [index]);
+            else found.push(index);
+          });
           const exactTarget = (
             expectedInput: WorkshopTavernObservedRegexV1,
           ): Readonly<{ expected: WorkshopTavernObservedRegexV1; raw: unknown }> => {
             const expected = workshopTavernObservedRegexSchemaV1.parse(expectedInput);
-            const indexes = capture.regexes.flatMap((candidate, index) => (
-              candidate.id === expected.id
-                ? [index]
-                : []
-            ));
-            const index = indexes[0];
-            const observed = index === undefined
-              ? undefined
-              : capture.regexes[index];
+            const found = positions.get(expected.id);
+            const index = found?.length === 1 ? found[0]! : undefined;
+            const observed = index === undefined ? undefined : capture.regexes[index]!;
             if (
-              indexes.length !== 1
-              || index === undefined
-              || observed === undefined
-              || observed.id !== expected.id
+              observed === undefined
               || observed.scriptName !== expected.scriptName
               || !sameObservedRegex(observed, expected)
             ) {
               throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
             }
-            return { expected, raw: capture.observedRawRegexes[index] };
+            return { expected, raw: capture.observedRawRegexes[index!] };
           };
           const removals = mutation.removals.map(({ expected }) => {
             const target = exactTarget(expected);
@@ -1898,12 +1905,7 @@ export function createSillyTavernWorkshopAdapter(
             const target = update.expected === null
               ? null
               : exactTarget(update.expected);
-            if (
-              target === null
-              && capture.regexes.some((candidate) => (
-                candidate.id === regex.id
-              ))
-            ) {
+            if (target === null && positions.has(regex.id)) {
               throw new WorkshopTavernMutationConflictError({ conflict: 'target-exists' });
             }
             return {
@@ -1918,7 +1920,7 @@ export function createSillyTavernWorkshopAdapter(
           const managedOrderIds = managedOrderIdsSchema
             .parse(mutation.managedOrderIds);
           await host.mutateWorkshopCharacterRegexes({
-            target: characterRegexTargetSchema.parse(mutation.target),
+            target: capture.target,
             expectedRawRegexes: capture.rawRegexes,
             removals,
             updates,
@@ -2048,6 +2050,12 @@ export function createSillyTavernWorkshopAdapter(
           assertCanSubmit,
         ),
       );
+    },
+
+    async reloadChat(characterId: string): Promise<void> {
+      // An owner released before this call reloads inside its Regex writer.
+      if (host.reloadWorkshopChat === undefined) return;
+      await host.reloadWorkshopChat(workshopTavernCharacterIdSchema.parse(characterId));
     },
 
     installationMaintenance: Object.freeze({

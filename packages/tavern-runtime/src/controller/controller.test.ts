@@ -2816,6 +2816,122 @@ describe('Workshop Tavern controller', () => {
     expect(harness.adapter.readFreshness).toEqual(['durable']);
   });
 
+  it('reads persistence for the next preview after a partial apply', async () => {
+    const adapter = new FakeAdapter();
+    adapter.failRebind = true;
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    await harness.send(applyPreparedMessage(
+      (await prepare(harness, plan(snapshot.snapshotId))).previewId,
+      'action_apply_freshness_partial_01',
+    ));
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'partial-apply', partial: true });
+
+    // A write whose reply was lost is stored but not loaded: only persistence shows it.
+    adapter.readFreshness.length = 0;
+    await capture(harness);
+    expect(adapter.readFreshness).toEqual(['durable']);
+
+    // A verified apply ends it.
+    adapter.failRebind = false;
+    await apply(harness, plan((await capture(harness)).snapshotId, { bodyMode: 'preserve-current' }), 'action_apply_freshness_partial_02', []);
+    adapter.readFreshness.length = 0;
+    await capture(harness);
+    expect(adapter.readFreshness).toEqual(['session']);
+  });
+
+  describe('post-apply chat reload', () => {
+    it('re-renders the chat once, after verification, when the apply wrote Regexes', async () => {
+      const harness = createHarness();
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+      const applyMessage = applyPreparedMessage(prepared.previewId, 'action_apply_reload_01');
+      harness.adapter.beforeOwnershipScan = () => {
+        // Neither preflight nor the final capture runs after a reload.
+        expect(harness.adapter.chatReloads).toEqual([]);
+      };
+
+      await harness.send(applyMessage);
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', partial: false });
+      expect(harness.adapter.calls[0]).toBe('regex');
+      expect(harness.adapter.chatReloads).toEqual([harness.adapter.state.characterId]);
+
+      harness.adapter.beforeOwnershipScan = null;
+      await harness.send(applyMessage);
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+      expect(harness.adapter.chatReloads).toHaveLength(1);
+    });
+
+    it('does not reload when the apply wrote no Regex', async () => {
+      const { adapter, harness, applyMessage } = await prepareApply();
+
+      await harness.send(applyMessage('action_apply_reload_none_01'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+      expect(adapter.calls).not.toContain('regex');
+      expect(adapter.chatReloads).toEqual([]);
+    });
+
+    it('does not reload when an apply that wrote Regexes fails', async () => {
+      const adapter = new FakeAdapter();
+      adapter.failRebind = true;
+      const harness = createHarness(adapter);
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_reload_failed_01'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'partial-apply' });
+      expect(adapter.calls).toContain('regex');
+      expect(adapter.chatReloads).toEqual([]);
+    });
+
+    it('keeps the verified result when the reload fails', async () => {
+      const harness = createHarness();
+      const reloadFailure = new TypeError('reload failed');
+      harness.adapter.reloadChatError = reloadFailure;
+      const snapshot = await capture(harness);
+      const result = await apply(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]), 'action_apply_reload_error_01');
+      await vi.waitFor(() => expect(failureReports).toHaveLength(1));
+
+      expect(result).toMatchObject({ type: 'result', partial: false });
+      expect(harness.emitted.filter(({ type }) => type === 'failure')).toEqual([]);
+      expect(harness.runtimeRefreshes).toHaveLength(1);
+      expect(failureReports[0]).toMatchObject({
+        operation: 'post-apply chat reload', actionId: 'action_apply_reload_error_01', error: reloadFailure,
+      });
+      const replayed = harness.emitted.length;
+      await harness.send(applyPreparedMessage('unused', 'action_apply_reload_error_01'));
+      expect(harness.emitted.slice(replayed)).toEqual([expect.objectContaining({ type: 'result', snapshotId: result.snapshotId })]);
+    });
+  });
+
+  it('names the final snapshot notices when the final capture is blocked', async () => {
+    const { adapter, harness, applyMessage } = await prepareApply();
+    tamperBeforeFinalCapture(adapter, () => {
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: adapter.state.worldbooks.map((book) => ({
+          ...book,
+          entries: [...book.entries, { ...entry(), uid: 103, name: 'Personal rule', content: 'Private body' }],
+        })),
+      };
+    });
+
+    await harness.send(applyMessage('action_apply_blocked_final_01'));
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      evidence: { verification: { status: 'mismatch', slot: 'blocked' } },
+    });
+    const report = failureReports.at(-1);
+    expect(report).toMatchObject({ operation: 'prepared apply' });
+    expect(report?.error).toMatchObject({ slot: 'blocked', blockedReasons: ['installation-drift'] });
+    expect(JSON.stringify(report?.error)).not.toContain('Private body');
+  });
+
   it('rejects a managed body change after preparation before the first write', async () => {
     const harness = createHarness();
     const initialSnapshot = await capture(harness);
@@ -4963,8 +5079,8 @@ describe('Workshop Tavern controller', () => {
       expect(adapter.scanCount - scansBefore).toBe(3);
       expect(adapter.calls).toEqual(managedWrites);
       expect(harness.runtimeRefreshes).toHaveLength(1);
-      // The stall that needed recovery stays visible to Console and Sentry.
-      // It is a child of the apply: the same action and trace.
+      // The stall that needed recovery stays visible to Console and Sentry,
+      // marked as recovered. It is a child of the apply: the same action and trace.
       expect(failureReports).toHaveLength(1);
       expect(failureReports).toContainEqual(expect.objectContaining({
         operation: 'final capture',
@@ -4974,6 +5090,7 @@ describe('Workshop Tavern controller', () => {
         diagnostics: expect.objectContaining({
           diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
           persistence: expect.objectContaining({ completion: 'confirmed' }),
+          recovery: 'readback-recovered',
         }),
       }));
 
@@ -5056,21 +5173,26 @@ describe('Workshop Tavern controller', () => {
       expect(adapter.scanCount - scansBefore).toBe(3);
       expect(adapter.calls).toEqual(managedWrites);
       expect(harness.runtimeRefreshes).toEqual([]);
-      // The first failure is reported under the apply's trace. The apply's
-      // failure wraps that same thrown read failure, so it is not reported again.
+      // One report, the apply's terminal: unreadable after the retry, with the
+      // first read's bounded facts, so the record states the final outcome.
       expect(failureReports).toHaveLength(1);
       expect(failureReports).toContainEqual(expect.objectContaining({
-        operation: 'final capture',
-        error: readFailure,
+        operation: 'prepared apply',
+        error: expect.objectContaining({ cause: readFailure }),
         actionId,
         traceId: actionId,
         diagnostics: expect.objectContaining({
           diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
           partial: true,
           persistence: expect.objectContaining({ completion: 'confirmed' }),
-          recovery: 'readback-retried',
+          verification: { status: 'unreadable', slot: null },
+          firstReadback: {
+            diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
+            submission: 'unknown',
+          },
         }),
       }));
+      expect(failureReports[0]!.diagnostics).not.toHaveProperty('recovery');
 
       // The stored failure replays without another read or write.
       await harness.send(applyMessage(actionId));
