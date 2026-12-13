@@ -15,6 +15,8 @@
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
+    "effect": "catalog:",
     "semver": "catalog:",
     "zod": "catalog:"
   },
