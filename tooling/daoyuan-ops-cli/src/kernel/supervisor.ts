@@ -9,8 +9,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 
 import { redactCliText } from '@daoyuan/cli/failure';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import type { OperationReference, OperationResult, OperationStatus, StepRecord } from '@daoyuan/cli/operation';
 
@@ -119,7 +121,12 @@ export function exitStreamed(run: StreamedRun): never {
   process.exit(run.exitCode);
 }
 
-export async function runCli(argv: readonly string[], options: CliOptions): Promise<Envelope | StreamedRun> {
+/** Runs one invocation to its envelope, or to a streaming command's end; `options.runner` swaps the clock in tests. */
+export function runCli(argv: readonly string[], options: CliOptions): Promise<Envelope | StreamedRun> {
+  return runPromise(cli(argv, options), options.runner === undefined ? {} : { runner: options.runner });
+}
+
+export const cli = Effect.fn('ops-cli.cli')(function* (argv: readonly string[], options: CliOptions): Effect.fn.Return<Envelope | StreamedRun, unknown> {
   const now = options.now ?? (() => new Date());
   const clock = startClock(now);
   const tokens = argv.filter((token) => token !== '--json');
@@ -149,23 +156,20 @@ export async function runCli(argv: readonly string[], options: CliOptions): Prom
     });
   }
 
-  if (command.contract.execution === 'stream') return streamRun(command.contract, parsed.input, { ...options, now });
+  if (command.contract.execution === 'stream') return yield* streamRun(command.contract, parsed.input, { ...options, now });
 
   let secretInput: string | undefined;
   if (command.contract.stdin === 'secret') {
-    try {
-      secretInput = await runPromise(
-        readSecretStdin(options.stdin, { maxBytes: 8192, timeoutMs: 5_000 }),
-        options.runner === undefined ? {} : { runner: options.runner },
-      );
-    } catch (error) {
-      return usageFailure(name, clock, (error as Error).message, { missing: ['stdin'], debugCommand: schemaCommand });
+    const read = yield* Effect.result(readSecretStdin(options.stdin, { maxBytes: 8192, timeoutMs: 5_000 }));
+    if (Result.isFailure(read)) {
+      return usageFailure(name, clock, (read.failure as Error).message, { missing: ['stdin'], debugCommand: schemaCommand });
     }
+    secretInput = read.success;
   }
 
   const declarations = command.contract.runsIn.kind === 'cli'
     ? []
-    : options.declarations ?? await loadDeclarations(options.repositoryRoot);
+    : options.declarations ?? (yield* loadDeclarations(options.repositoryRoot));
   const resolution = resolveTargets(command.contract, parsed.input, declarations);
   if (!resolution.ok) {
     return {
@@ -180,14 +184,14 @@ export async function runCli(argv: readonly string[], options: CliOptions): Prom
     };
   }
 
-  return superviseRun(command, parsed.input, resolution, {
+  return yield* superviseRun(command, parsed.input, resolution, {
     ...options,
     now,
     clock,
     secretInput,
     timeoutMs: command.contract.timeoutMs,
   });
-}
+});
 
 type SupervisorOptions = Readonly<{
   repositoryRoot: string;
@@ -342,10 +346,10 @@ function registeredContract(contract: OperationContract): WorkerStart['contract'
 
 const CLI_TARGET: RunTarget = { workspace: CLI_WORKSPACE, conditions: [], subject: { kind: 'cli' } };
 
-export async function probeOperations(
+export const probeOperations = Effect.fn('ops-cli.probe-operations')(function* (
   contracts: readonly OperationContract[],
   options: SupervisorOptions,
-): Promise<Map<string, OperationResult>> {
+) {
   const groups = new Map<string, { conditions: readonly string[]; contracts: OperationContract[] }>();
   for (const contract of contracts) {
     const conditions = contract.runsIn.kind === 'cli' ? contract.runsIn.conditions ?? [] : [];
@@ -361,7 +365,7 @@ export async function probeOperations(
       implementation: implementationUrl(contract, options),
       contract: registeredContract(contract),
     }));
-    await runPromise(Effect.scoped(Effect.gen(function* () {
+    yield* Effect.scoped(Effect.gen(function* () {
       const child = yield* scopedWorker(() => forkWorker({ ...CLI_TARGET, conditions: group.conditions }, options));
       child.stdout!.resume();
       child.stderr!.resume();
@@ -369,16 +373,16 @@ export async function probeOperations(
       yield* runWorker(child, () => ({ type: 'probe', operations }), (message) => {
         if (message.type === 'probe-result') results.set(message.operationId, message.result);
       });
-    })).pipe(Effect.withSpan('ops-cli.probe-operations')), options.runner === undefined ? {} : { runner: options.runner });
+    }));
     for (const { operationId } of operations) {
       if (!results.has(operationId)) results.set(operationId, { status: 'failed', reason: 'Worker exited before reporting' });
     }
   }
   return results;
-}
+});
 
-export async function probeOperation(contract: OperationContract, options: SupervisorOptions): Promise<OperationResult> {
-  return (await probeOperations([contract], options)).get(contract.id)!;
+export function probeOperation(contract: OperationContract, options: SupervisorOptions): Effect.Effect<OperationResult, unknown> {
+  return probeOperations([contract], options).pipe(Effect.map((results) => results.get(contract.id)!));
 }
 
 type TargetRun = Readonly<{
@@ -468,8 +472,9 @@ const runTarget = Effect.fn('ops-cli.run-target')(function* (
   // Descendants that outlive the worker would hold the log pipes open; one
   // that left the process group is cut off after a short drain.
   killProcessGroup(child);
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A worker killed at its deadline closes its pipes early, so the drain can end in a premature close; the target's outcome comes from the worker's messages, and this wait only bounds how long its last log lines may take.
-  yield* Effect.promise(() => logged.then(() => undefined, () => undefined)).pipe(
+  yield* Effect.tryPromise({ try: () => logged, catch: (cause) => cause }).pipe(
+    // A worker killed at its deadline closes its pipes early, so the drain can end in a premature close; the target's outcome comes from the worker's messages, and this wait only bounds how long its last log lines may take.
+    Effect.ignore,
     Effect.timeoutOrElse({ duration: LOG_DRAIN_MS, orElse: () => Effect.void }),
   );
   child.stdout!.destroy();
@@ -498,25 +503,31 @@ const runTarget = Effect.fn('ops-cli.run-target')(function* (
  * everything it started. No envelope, run directory or deadline; this
  * supervisor never writes to stdout.
  */
-async function streamRun(
+const streamRun = Effect.fn('ops-cli.stream-run')(function* (
   contract: OperationContract,
   input: Readonly<Record<string, unknown>>,
   options: CliOptions & Readonly<{ now: () => Date }>,
-): Promise<StreamedRun> {
+) {
   const conditions = contract.runsIn.kind === 'cli' ? contract.runsIn.conditions ?? [] : [];
   // Artifacts an operation writes have no run to belong to; they go with the worker.
-  const runDirectory = await mkdtemp(join(tmpdir(), 'daoyuan-stream-'));
+  const runDirectory = yield* Effect.acquireRelease(
+    portStep(() => mkdtemp(join(tmpdir(), 'daoyuan-stream-'))),
+    (directory) => portStep(() => rm(directory, { recursive: true, force: true })).pipe(Effect.orDie),
+  );
   const child = fork(WORKER_ENTRY, [], {
     ...workerForkOptions({ ...CLI_TARGET, conditions }, options),
     detached: false,
     stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
   });
   let stopSignal: NodeJS.Signals | undefined;
-  const release = relayStopSignals(child, (signal) => {
-    stopSignal ??= signal;
-  });
-  try {
-    const { result } = await runPromise(runWorker(child, () => ({
+  yield* Effect.acquireRelease(
+    Effect.sync(() => relayStopSignals(child, (signal) => {
+      stopSignal ??= signal;
+    })),
+    (release) => Effect.sync(release),
+  );
+  {
+    const { result } = yield* runWorker(child, () => ({
       type: 'start',
       implementation: implementationUrl(contract, options),
       operationId: contract.id,
@@ -528,33 +539,31 @@ async function streamRun(
       contract: registeredContract(contract),
     }), (event) => {
       if (event.type === 'log') process.stderr.write(`[${event.level}] ${redactCliText(event.message)}\n`);
-    }), options.runner === undefined ? {} : { runner: options.runner });
-    return {
+    });
+    const streamed: StreamedRun = {
       streamed: true,
       exitCode: result ? exitCodeFor(result.result.status) : 1,
       ...(stopSignal ? { signal: stopSignal } : {}),
     };
-  } finally {
-    release();
-    await rm(runDirectory, { recursive: true, force: true });
+    return streamed;
   }
-}
+}, Effect.scoped);
 
 function worstStatus(statuses: readonly OperationStatus[]): OperationStatus {
   for (const status of ['failed', 'blocked', 'manual_required'] as const) if (statuses.includes(status)) return status;
   return 'passed';
 }
 
-async function superviseRun(
+const superviseRun = Effect.fn('ops-cli.supervise-run')(function* (
   command: CommandDefinition,
   input: Readonly<Record<string, unknown>>,
   resolution: Extract<ReturnType<typeof resolveTargets>, { ok: true }>,
   options: CliOptions & Readonly<{ now: () => Date; clock: Clock; secretInput?: string; timeoutMs: number }>,
-): Promise<Envelope> {
+) {
   const { contract } = command;
   const name = commandName(command.path);
   const invocation = renderCommandLine(command.path, contract, input);
-  const run = await createRunDirectory({
+  const run = yield* createRunDirectory({
     repositoryRoot: options.repositoryRoot,
     environment: options.environment,
     path: command.path,
@@ -585,9 +594,9 @@ async function superviseRun(
       continue;
     }
     const done = [...steps];
-    const targetRun: TargetRun = await runPromise(runTarget(contract, input, target, run, options, (current, currentStep) => {
+    const targetRun: TargetRun = yield* runTarget(contract, input, target, run, options, (current, currentStep) => {
       progress.update([...done, ...current], currentStep);
-    }), options.runner === undefined ? {} : { runner: options.runner });
+    });
     steps.push(...targetRun.steps);
     if (target.name) results[target.name] = targetRun.result;
     if (targetRun.result.status !== 'passed') first ??= { target, run: targetRun };
@@ -629,10 +638,10 @@ async function superviseRun(
     ...(single?.diffPath ? { diffPath: single.diffPath } : {}),
     ...(fanOut ? { data: { targets: results } } : single?.data === undefined ? {} : { data: single.data }),
   };
-  await progress.finish(envelope, interrupted);
+  yield* progress.finish(envelope, interrupted);
   // The run's outcome and envelope stand; a run log that could not be written is reported beside them.
-  await finished(run.log).catch((error: unknown) => {
+  yield* portStep(() => finished(run.log)).pipe(Effect.catch((error) => Effect.sync(() => {
     process.stderr.write(`[warn] Could not write the run log ${run.logPath}: ${redactCliText(error instanceof Error ? error.message : String(error))}\n`);
-  });
+  })));
   return envelope;
-}
+});

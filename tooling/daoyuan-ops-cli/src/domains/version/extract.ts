@@ -2,20 +2,23 @@ import { defineOperation } from '../../kernel/operation';
 import { provisionContext } from '../../kernel/provision-context';
 import { versionExtractContract } from './contract';
 import { compactInspection } from './shared';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { step } from '../../kernel/step';
 
 /**
  * Saves the exact decoded source and the metadata-free cover. An existing
  * source with the same bytes is reused; one with different bytes is a
  * historical input and fails instead of being overwritten.
  */
-export default defineOperation(versionExtractContract, async (input, context) => {
-  const extraction = await context.steps.run(input.apply ? 'extract-card' : 'plan-extract', () => context.subject.provision.extract({
+export default defineOperation(versionExtractContract, Effect.fn('ops-cli.version.extract')(function* (input, context) {
+  const extraction = yield* step(context, input.apply ? 'extract-card' : 'plan-extract', portStep(() => context.subject.provision.extract({
     cardPath: input.card,
     coreVersion: input.version,
     ...(input.series ? { series: input.series } : {}),
     apply: input.apply,
-  }, provisionContext(context)));
-  const artifactPath = await context.artifacts.writeJson('provenance.json', extraction.provenance);
+  }, provisionContext(context))));
+  const artifactPath = yield* awaitPort(context.artifacts.writeJson('provenance.json', extraction.provenance));
   const writes = [extraction.source, extraction.cover].filter(({ state }) => state === 'created' || state === 'updated');
   const data = {
     applied: input.apply && writes.length > 0,
@@ -43,4 +46,4 @@ export default defineOperation(versionExtractContract, async (input, context) =>
     };
   }
   return { status: 'passed', artifactPath, data };
-});
+}));

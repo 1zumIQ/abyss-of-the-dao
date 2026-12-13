@@ -389,11 +389,13 @@
       "files": [
         "packages/publication/src/**/*.{ts,tsx}",
         "packages/review/src/**/*.{ts,tsx}",
-        "packages/validation/src/**/*.{ts,tsx}"
+        "packages/validation/src/**/*.{ts,tsx}",
+        "tooling/daoyuan-ops-cli/src/**/*.{ts,tsx}"
       ],
       "excludeFiles": [
         "**/*.test.{ts,tsx}",
-        "**/__fixtures__/**"
+        "**/__fixtures__/**",
+        "tooling/daoyuan-ops-cli/src/**/testing/**"
       ],
       "rules": {
         "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],

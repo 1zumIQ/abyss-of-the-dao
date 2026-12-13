@@ -1,8 +1,10 @@
 import { failed } from '@daoyuan/cli/operation';
 import type { CloudflareAccountCredentials } from '@daoyuan/cli/target';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { fetchWithin, type Waiting } from '../../kernel/waiting';
+import { fetchWithin } from '../../kernel/waiting';
 
 /**
  * The Workers KV and Workflows REST calls the `wiki` commands
@@ -36,13 +38,13 @@ export type ListedKey = Readonly<{ name: string; metadata?: unknown }>;
 export type KvPair = Readonly<{ key: string; value: string }>;
 
 export type WikiCloudflareClient = Readonly<{
-  listKeys(prefix: string): Promise<ListedKey[]>;
+  listKeys(prefix: string): Effect.Effect<ListedKey[], unknown>;
   /** A key's value, or null when the namespace has no such key. */
-  getValue(key: string): Promise<string | null>;
+  getValue(key: string): Effect.Effect<string | null, unknown>;
   /** Writes every pair with the same key metadata, in bounded requests. */
-  putBulk(pairs: readonly KvPair[], metadata: Readonly<Record<string, unknown>>): Promise<Readonly<{ requests: number }>>;
+  putBulk(pairs: readonly KvPair[], metadata: Readonly<Record<string, unknown>>): Effect.Effect<Readonly<{ requests: number }>, unknown>;
   /** Starts one Workflow instance and returns its ID. */
-  startWorkflow(workflowName: string, params: unknown): Promise<string>;
+  startWorkflow(workflowName: string, params: unknown): Effect.Effect<string, unknown>;
 }>;
 
 /** Splits pairs into requests within {@link KV_BULK_LIMITS}, measured on the serialized body. */
@@ -68,8 +70,6 @@ export function createWikiCloudflareClient(options: Readonly<{
   credentials: CloudflareAccountCredentials;
   namespaceId: string;
   signal: AbortSignal;
-  /** Runs the request deadlines; tests pass a test clock. */
-  runner?: Waiting['runner'];
 }>): WikiCloudflareClient {
   const { accountId, apiToken } = options.credentials;
   const namespace = `${API_BASE_URL}/accounts/${accountId}/storage/kv/namespaces/${encodeURIComponent(options.namespaceId)}`;
@@ -78,76 +78,65 @@ export function createWikiCloudflareClient(options: Readonly<{
    * Sends a request and reads its response with `read`, both within the
    * request deadline, so a body that stalls is cut off with the request.
    */
-  async function exchange<A>(
+  function exchange<A>(
     operation: string,
     url: string,
     init: RequestInit,
-    read: (response: Response) => Promise<A>,
-  ): Promise<A> {
+    read: (response: Response) => Effect.Effect<A, unknown>,
+  ): Effect.Effect<A, unknown> {
     const headers = new Headers(init.headers);
     headers.set('authorization', `Bearer ${apiToken}`);
     const requestFailed = (error: unknown) => failed(`Cloudflare ${operation} request failed: ${(error as Error).name}`, { cause: error });
-    try {
-      return await fetchWithin(async (signal) => {
-        let response: Response;
-        try {
-          response = await fetch(url, { ...init, signal, headers });
-        } catch (error) {
-          throw requestFailed(error);
-        }
-        return read(response);
-      }, { signal: options.signal, timeoutMs: REQUEST_TIMEOUT_MS, waitedFor: `Cloudflare ${operation} request`, runner: options.runner });
-    } catch (error) {
+    return fetchWithin((signal) => portStep(() => fetch(url, { ...init, signal, headers })).pipe(
+      Effect.mapError(requestFailed),
+      Effect.flatMap(read),
+    ), { signal: options.signal, timeoutMs: REQUEST_TIMEOUT_MS, waitedFor: `Cloudflare ${operation} request` }).pipe(
       // The deadline's own failure carries the platform's TimeoutError name.
-      throw (error as Error).name === 'TimeoutError' ? requestFailed(error) : error;
-    }
+      Effect.mapError((error) => ((error as Error).name === 'TimeoutError' ? requestFailed(error) : error)),
+    );
   }
 
-  async function json(operation: string, url: string, init: RequestInit = {}) {
-    const { response, body } = await exchange(operation, url, init, async (response) => {
-      let read: unknown;
-      try {
-        read = await response.json();
-      } catch {
-        read = undefined;
-      }
-      return { response, body: read };
-    });
+  const json = Effect.fn('ops-cli.wiki.json')(function* (operation: string, url: string, init: RequestInit = {}) {
+    const { response, body } = yield* exchange(operation, url, init, (response) => portStep((): Promise<unknown> => response.json()).pipe(
+      // A body that is not JSON is judged by its status and envelope below.
+      Effect.orElseSucceed(() => undefined),
+      Effect.map((read) => ({ response, body: read })),
+    ));
     const envelope = envelopeSchema.safeParse(body);
     if (!response.ok || !envelope.success || !envelope.data.success) {
       const messages = envelope.success
         ? (envelope.data.errors ?? []).map(({ code, message }) => (code === undefined ? message : `${code} ${message}`))
         : [];
-      throw failed(`Cloudflare ${operation} failed (HTTP ${response.status})${messages.length > 0 ? `: ${messages.join('; ')}` : ''}`);
+      return yield* Effect.fail(failed(`Cloudflare ${operation} failed (HTTP ${response.status})${messages.length > 0 ? `: ${messages.join('; ')}` : ''}`));
     }
     return envelope.data;
-  }
+  });
 
   return {
-    async listKeys(prefix) {
+    listKeys: Effect.fn('ops-cli.wiki.list-keys')(function* (prefix) {
       const keys: ListedKey[] = [];
       let cursor: string | undefined;
       do {
         const query = new URLSearchParams({ prefix, limit: '1000', ...(cursor ? { cursor } : {}) });
-        const envelope = await json('KV key listing', `${namespace}/keys?${query}`);
+        const envelope = yield* json('KV key listing', `${namespace}/keys?${query}`);
         const page = keysSchema.safeParse(envelope.result);
-        if (!page.success) throw failed('Cloudflare KV key listing returned an unexpected result');
+        if (!page.success) return yield* Effect.fail(failed('Cloudflare KV key listing returned an unexpected result'));
         keys.push(...page.data);
         cursor = envelope.result_info?.cursor || undefined;
       } while (cursor !== undefined);
       return keys;
-    },
-    async getValue(key) {
-      return exchange('KV read', `${namespace}/values/${encodeURIComponent(key)}`, {}, async (response) => {
+    }),
+    getValue: Effect.fn('ops-cli.wiki.get-value')(function* (key) {
+      return yield* exchange('KV read', `${namespace}/values/${encodeURIComponent(key)}`, {}, (response) => Effect.gen(function* () {
         if (response.status === 404) return null;
-        if (!response.ok) throw failed(`Cloudflare KV read of ${key} failed (HTTP ${response.status})`);
-        return response.text();
-      });
-    },
-    async putBulk(pairs, metadata) {
+        if (!response.ok) return yield* Effect.fail(failed(`Cloudflare KV read of ${key} failed (HTTP ${response.status})`));
+        return yield* portStep(() => response.text());
+      }));
+    }),
+    putBulk: Effect.fn('ops-cli.wiki.put-bulk')(function* (pairs, metadata) {
       const batches = bulkBatches(pairs.map(({ key, value }) => ({ key, value, metadata })));
       for (const batch of batches) {
-        const envelope = await json('KV bulk write', `${namespace}/bulk`, {
+        const envelope = yield* json('KV bulk write', `${namespace}/bulk`, {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(batch),
@@ -155,20 +144,20 @@ export function createWikiCloudflareClient(options: Readonly<{
         const result = bulkResultSchema.safeParse(envelope.result);
         const unsuccessful = result.success ? result.data.unsuccessful_keys ?? [] : [];
         if (unsuccessful.length > 0) {
-          throw failed(`Cloudflare KV bulk write rejected ${unsuccessful.length} keys, first ${unsuccessful[0]}`);
+          return yield* Effect.fail(failed(`Cloudflare KV bulk write rejected ${unsuccessful.length} keys, first ${unsuccessful[0]}`));
         }
       }
       return { requests: batches.length };
-    },
-    async startWorkflow(workflowName, params) {
-      const envelope = await json(
+    }),
+    startWorkflow: Effect.fn('ops-cli.wiki.start-workflow')(function* (workflowName, params) {
+      const envelope = yield* json(
         'Workflow instance creation',
         `${API_BASE_URL}/accounts/${accountId}/workflows/${encodeURIComponent(workflowName)}/instances`,
         { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ params }) },
       );
       const instance = instanceSchema.safeParse(envelope.result);
-      if (!instance.success) throw failed('Cloudflare Workflow instance creation returned no instance ID');
+      if (!instance.success) return yield* Effect.fail(failed('Cloudflare Workflow instance creation returned no instance ID'));
       return instance.data.id;
-    },
+    }),
   };
 }

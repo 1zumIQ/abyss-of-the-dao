@@ -2,9 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { relative } from 'node:path';
 
 import { runCommand } from '@daoyuan/cli/command';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
 import { versionBuildContract } from './contract';
+import { step } from '../../kernel/step';
 
 /** Generated catalog, search and term-index outputs the build writes. */
 const GENERATED_OUTPUTS = ['packages/data/generated'] as const;
@@ -23,9 +26,11 @@ function porcelain(repositoryRoot: string, paths: readonly string[]): string[] {
  * its owners' entry, `build:data`: the version-artifact check, catalog,
  * search and term-index data, and the Wiki public copy.
  */
-export default defineOperation(versionBuildContract, async (input, context) => {
+export default defineOperation(versionBuildContract, Effect.fn('ops-cli.version.build')(function* (input, context) {
   const inputs = context.subject.provision.timestampInputs().map((path) => relative(context.repositoryRoot, path));
-  const uncommitted = await context.steps.run('check-inputs', async () => porcelain(context.repositoryRoot, inputs));
+  const uncommitted = yield* step(context, 'check-inputs', Effect.gen(function* () {
+  return porcelain(context.repositoryRoot, inputs);
+}));
   const epoch = context.environment.SOURCE_DATE_EPOCH;
   const data = { applied: false, inputs: inputs.length, uncommitted, sourceDateEpoch: epoch ?? null, ready: uncommitted.length === 0 || Boolean(epoch) };
   if (!data.ready) {
@@ -42,8 +47,8 @@ export default defineOperation(versionBuildContract, async (input, context) => {
   }
   // The build resolves its own workspace's tsconfig paths, not this worker's.
   const { TSX_TSCONFIG_PATH: _workerTsconfig, ...environment } = context.environment;
-  await context.steps.run('build-data', () => runCommand('pnpm', ['-s', 'build:data'], { cwd: context.repositoryRoot, environment }));
+  yield* step(context, 'build-data', portStep(() => runCommand('pnpm', ['-s', 'build:data'], { cwd: context.repositoryRoot, environment })));
   const changed = porcelain(context.repositoryRoot, GENERATED_OUTPUTS);
-  const artifactPath = await context.artifacts.writeJson('changed-files.json', changed);
+  const artifactPath = yield* awaitPort(context.artifacts.writeJson('changed-files.json', changed));
   return { status: 'passed', artifactPath, data: { ...data, applied: true, changedFiles: changed.length } };
-});
+}));

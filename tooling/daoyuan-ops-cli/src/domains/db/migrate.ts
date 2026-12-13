@@ -2,9 +2,12 @@ import { failed } from '@daoyuan/cli/operation';
 import type { Target } from '@daoyuan/cli/target';
 
 import type { MigrationJournal } from '@daoyuan/app-manifest/provisions';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { defineOperation } from '../../kernel/operation';
 import { provisionContext } from '../../kernel/provision-context';
 import { dbMigrateContract } from './contract';
+import { step } from '../../kernel/step';
 
 /**
  * Migrations past an observed journal waterline. The runner reconciles every
@@ -23,19 +26,19 @@ export function pendingMigrations(
   return { alreadyAppliedCount: applied, pending: plan.slice(applied).map((migration) => migration.tag) };
 }
 
-export default defineOperation(dbMigrateContract, async ({ target, apply }, context) => {
+export default defineOperation(dbMigrateContract, Effect.fn('ops-cli.db.migrate')(function* ({ target, apply }, context) {
   const database = context.subject.provision;
-  const connection = await context.steps.run('resolve-connection', () => (
+  const connection = yield* step(context, 'resolve-connection', portStep(() => (
     database.connection(target, 'migrate', provisionContext(context))
-  ));
+  )));
   const plan = database.migrationPlan();
   if (!apply) {
-    const evidence = await context.steps.run('read-journal', () => database.preflight(target, connection));
+    const evidence = yield* step(context, 'read-journal', portStep(() => database.preflight(target, connection)));
     return { status: 'passed', data: { target, applied: false, ...pendingMigrations(target, plan, evidence.data.journal) } };
   }
-  const result = await context.steps.run('apply-migrations', () => database.migrate(target, connection, plan));
+  const result = yield* step(context, 'apply-migrations', portStep(() => database.migrate(target, connection, plan)));
   return {
     status: 'passed',
     data: { target, applied: true, alreadyAppliedCount: result.alreadyAppliedCount, appliedMigrations: result.applied },
   };
-});
+}));

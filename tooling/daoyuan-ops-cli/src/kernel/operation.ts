@@ -1,5 +1,5 @@
 import type { OperationContext, OperationResult } from '@daoyuan/cli/operation';
-import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import type * as Effect from 'effect/Effect';
 import type { z } from 'zod';
 
 import type { RulesetDeclaration, WorkerDeclaration } from '@daoyuan/app-manifest/declaration';
@@ -88,12 +88,15 @@ export type OperationContract<Input extends z.ZodObject = z.ZodObject, P extends
 
 export type CapabilityContext<P extends Placement = Placement> = OperationContext & Readonly<{
   subject: Subject<P>;
-  /** Runs the operation's waits; the worker leaves it unset (the live clock), tests pass a virtual one. */
-  runner?: EffectRunner;
 }>;
 
+/**
+ * A capability's implementation. `run` is an Effect: the worker runs it on the
+ * live clock, tests on a virtual one. Its waits end when `context.signal`
+ * aborts (the deadline); the operation still reports its own result.
+ */
 export type Operation<Input extends z.ZodObject = z.ZodObject, P extends Placement = Placement> = OperationContract<Input, P> & Readonly<{
-  run(input: z.output<Input>, context: CapabilityContext<P>): Promise<OperationResult>;
+  run(input: z.output<Input>, context: CapabilityContext<P>): Effect.Effect<OperationResult, unknown>;
 }>;
 
 export function defineOperationContract<Input extends z.ZodObject, P extends Placement>(

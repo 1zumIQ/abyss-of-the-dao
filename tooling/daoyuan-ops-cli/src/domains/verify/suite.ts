@@ -4,6 +4,8 @@ import { relative } from 'node:path';
 import { finished } from 'node:stream/promises';
 
 import { blocked, failed, type OperationContext } from '@daoyuan/cli/operation';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
 import { runDaoyuan, type ChildEnvelope } from '../acceptance/invoke';
@@ -11,6 +13,7 @@ import { checkStatusOfRun, summarizeRun } from '../acceptance/render';
 import { readAcceptance, updateAcceptance, withAttempt, type AcceptanceRecord, type CheckStatus } from '../acceptance/store';
 import { describeCommand, suiteNamed, type StepCommand, type SuiteInput, type SuiteStep } from '../acceptance/suites';
 import { verifySuiteContract } from './contract';
+import { step as recordStep } from '../../kernel/step';
 
 /**
  * One acceptance suite over its existing commands and tests. Every step is
@@ -39,7 +42,7 @@ const ENVELOPE_CHECK: Readonly<Record<ChildEnvelope['status'], CheckStatus>> = {
 };
 
 /** Runs a focused test command, through the shared verification slot when one is configured. */
-async function runTest(command: Extract<StepCommand, { kind: 'test' }>, check: string, acceptance: string, context: OperationContext) {
+const runTest = Effect.fn('ops-cli.verify.run-test')(function* (command: Extract<StepCommand, { kind: 'test' }>, check: string, acceptance: string, context: OperationContext) {
   const logName = `${check.replaceAll('/', '-')}.log`;
   const log = createWriteStream(context.artifacts.path(logName), { flags: 'a', mode: 0o600 });
   const slot = context.environment.DAOYUAN_SLOT;
@@ -47,7 +50,7 @@ async function runTest(command: Extract<StepCommand, { kind: 'test' }>, check: s
     ? [slot, ['run', `acceptance-${acceptance}`, '--', command.command, ...command.args]]
     : [command.command, [...command.args]];
   const started = Date.now();
-  const code = await new Promise<number | null>((resolvePromise, reject) => {
+  const code = yield* Effect.callback<number | null, unknown>((resume) => {
     const child = spawn(file, args, {
       cwd: context.repositoryRoot,
       env: { ...(context.environment as NodeJS.ProcessEnv), ...command.environment },
@@ -57,35 +60,37 @@ async function runTest(command: Extract<StepCommand, { kind: 'test' }>, check: s
     child.stderr.pipe(log, { end: false });
     const abort = () => child.kill('SIGINT');
     context.signal.addEventListener('abort', abort, { once: true });
-    child.once('error', reject);
+    child.once('error', (error) => { resume(Effect.fail(error)); });
     child.once('close', (exit) => {
       context.signal.removeEventListener('abort', abort);
-      resolvePromise(exit);
+      resume(Effect.succeed(exit));
     });
+    // An interrupted check stops its command as the operation's deadline does.
+    return Effect.sync(abort);
   });
   log.end();
   // The log is the check's evidence; a log that could not be written fails the step instead of pointing at a broken file.
-  await finished(log);
+  yield* portStep(() => finished(log));
   return { code, durationMs: Date.now() - started, log: relative(context.repositoryRoot, context.artifacts.path(logName)) };
-}
+});
 
-export default defineOperation(verifySuiteContract, async (input, context) => {
+export default defineOperation(verifySuiteContract, Effect.fn('ops-cli.verify.suite')(function* (input, context) {
   const suite = suiteNamed(input.suite)!;
-  let record: AcceptanceRecord = await context.steps.run('read-acceptance', async () => {
-    const current = await readAcceptance(context.repositoryRoot, context.environment, input.acceptance);
-    if (current.target !== input.target) throw failed(`Acceptance ${current.id} targets ${current.target}, not ${input.target}`);
+  let record: AcceptanceRecord = yield* recordStep(context, 'read-acceptance', Effect.gen(function* () {
+    const current = yield* readAcceptance(context.repositoryRoot, context.environment, input.acceptance);
+    if (current.target !== input.target) return yield* Effect.fail(failed(`Acceptance ${current.id} targets ${current.target}, not ${input.target}`));
     const same = current.candidate.commit.toLowerCase().startsWith(input.candidate.toLowerCase())
       || input.candidate.toLowerCase().startsWith(current.candidate.commit.toLowerCase());
-    if (!same) throw failed(`Acceptance ${current.id} is for candidate ${current.candidate.commit}, not ${input.candidate}; start a new acceptance for a moved candidate`);
+    if (!same) return yield* Effect.fail(failed(`Acceptance ${current.id} is for candidate ${current.candidate.commit}, not ${input.candidate}; start a new acceptance for a moved candidate`));
     if (!current.suites.includes(suite.name)) {
-      throw failed(`Acceptance ${current.id} does not select ${suite.name}; add it with daoyuan acceptance start --suite ${suite.name}`);
+      return yield* Effect.fail(failed(`Acceptance ${current.id} does not select ${suite.name}; add it with daoyuan acceptance start --suite ${suite.name}`));
     }
     return current;
-  });
+  }));
   const candidate = record.candidate.commit;
   const rerun = new Set(input.rerun ?? []);
   const unknownRerun = [...rerun].filter((check) => !suite.steps.some((step) => step.check === check));
-  if (unknownRerun.length) throw failed(`${suite.name} has no check ${unknownRerun.join(', ')}`);
+  if (unknownRerun.length) return yield* Effect.fail(failed(`${suite.name} has no check ${unknownRerun.join(', ')}`));
 
   const previous: Record<string, { evidence: readonly string[] }> = {};
   const continuing = input.apply && suite.steps.some((step) => step.role !== 'prerequisite'
@@ -110,7 +115,7 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
     return done || 'kind' in command ? [] : command.missing.filter((name) => name.startsWith('--'));
   }))];
   if (missing.length) {
-    throw blocked(`${suite.name} needs ${missing.join(', ')}`, { missing, debug: { operation: 'verify.suite', input: {} } });
+    return yield* Effect.fail(blocked(`${suite.name} needs ${missing.join(', ')}`, { missing, debug: { operation: 'verify.suite', input: {} } }));
   }
 
   const report: StepReport[] = [];
@@ -145,7 +150,7 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
       report.push({ check: step.check, role: step.role, command: rendered!, state: 'planned' });
       continue;
     }
-    const resumed = latest?.runId ? await summarizeRun(context.repositoryRoot, context.environment, latest.runId) : undefined;
+    const resumed = latest?.runId ? (yield* summarizeRun(context.repositoryRoot, context.environment, latest.runId)) : undefined;
     const resumedFrom = resumed && resumed.state === 'interrupted' ? resumed.runId : undefined;
 
     let status: CheckStatus | undefined;
@@ -153,80 +158,78 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
     let reason: string | undefined;
     let debugCommand: string | undefined;
     const evidence: string[] = [];
-    try {
-      await context.steps.run(step.check, async () => {
-        // Link the in-flight check before starting work, even if the child never returns an envelope.
-        record = await updateAcceptance(context.repositoryRoot, context.environment, record.id, (current) => withAttempt(current!, step.check, {
-          status: 'not_run',
-          recordedAt: new Date().toISOString(),
-          runId: context.runId,
-          pending: true,
-          evidence: [],
-        }, { suite: suite.name, command: rendered! }), context);
-        const attemptIndex = record.checks[step.check]!.attempts.length - 1;
-        if (command.kind === 'daoyuan') {
-          const envelope = await runDaoyuan(context, command.args);
-          runId = envelope.runId;
-          status = ENVELOPE_CHECK[envelope.status];
-          reason = envelope.reason;
-          debugCommand = envelope.debugCommand;
-          if (envelope.artifactPath) evidence.push(envelope.artifactPath);
-          if (envelope.outcomePath) evidence.push(envelope.outcomePath);
-          if (status === 'passed') {
-            const problem = step.verify?.(envelope);
-            if (problem) {
-              status = 'failed';
-              reason = problem;
-            }
+    yield* recordStep(context, step.check, Effect.gen(function* () {
+      // Link the in-flight check before starting work, even if the child never returns an envelope.
+      record = yield* updateAcceptance(context.repositoryRoot, context.environment, record.id, (current) => withAttempt(current!, step.check, {
+        status: 'not_run',
+        recordedAt: new Date().toISOString(),
+        runId: context.runId,
+        pending: true,
+        evidence: [],
+      }, { suite: suite.name, command: rendered! }));
+      const attemptIndex = record.checks[step.check]!.attempts.length - 1;
+      if (command.kind === 'daoyuan') {
+        const envelope = yield* runDaoyuan(context, command.args);
+        runId = envelope.runId;
+        status = ENVELOPE_CHECK[envelope.status];
+        reason = envelope.reason;
+        debugCommand = envelope.debugCommand;
+        if (envelope.artifactPath) evidence.push(envelope.artifactPath);
+        if (envelope.outcomePath) evidence.push(envelope.outcomePath);
+        if (status === 'passed') {
+          const problem = step.verify?.(envelope);
+          if (problem) {
+            status = 'failed';
+            reason = problem;
           }
-          const identity = status === 'passed' ? step.identity?.(envelope) : null;
-          const data = envelope.data as { match?: { otherCommits?: readonly string[] } } | undefined;
-          const drift = step.check.endsWith('/deployment') && status !== 'passed' && data?.match?.otherCommits?.length
-            ? `${data.match.otherCommits.join(', ')} active instead of ${candidate}`
-            : null;
-          record = await updateAcceptance(context.repositoryRoot, context.environment, record.id, (current) => ({
-            ...current!,
-            ...(identity ? { identities: { ...current!.identities, [identity.key]: identity.value } } : {}),
-            ...(drift ? { drift: [...current!.drift, { at: new Date().toISOString(), detail: drift }] } : {}),
-          }), context);
-        } else {
-          const result = await runTest(command, step.check, record.id, context);
-          evidence.push(result.log);
-          status = result.code === 0 ? 'passed' : 'failed';
-          if (status !== 'passed') reason = `${describeCommand(command)} exited with ${result.code ?? 'a signal'}; see ${result.log}`;
         }
-        const recorded: CheckStatus = status ?? 'failed';
-        record = await updateAcceptance(context.repositoryRoot, context.environment, record.id, (current) => {
-          const check = current!.checks[step.check]!;
-          return {
-            ...current!,
-            checks: {
-              ...current!.checks,
-              [step.check]: {
-                ...check,
-                attempts: check.attempts.map((attempt, index) => index === attemptIndex ? {
-                  status: recorded,
-                  recordedAt: new Date().toISOString(),
-                  ...(runId ? { runId } : {}),
-                  evidence,
-                  ...(reason ? { detail: reason } : {}),
-                } : attempt),
-              },
+        const identity = status === 'passed' ? step.identity?.(envelope) : null;
+        const data = envelope.data as { match?: { otherCommits?: readonly string[] } } | undefined;
+        const drift = step.check.endsWith('/deployment') && status !== 'passed' && data?.match?.otherCommits?.length
+          ? `${data.match.otherCommits.join(', ')} active instead of ${candidate}`
+          : null;
+        record = yield* updateAcceptance(context.repositoryRoot, context.environment, record.id, (current) => ({
+          ...current!,
+          ...(identity ? { identities: { ...current!.identities, [identity.key]: identity.value } } : {}),
+          ...(drift ? { drift: [...current!.drift, { at: new Date().toISOString(), detail: drift }] } : {}),
+        }));
+      } else {
+        const result = yield* runTest(command, step.check, record.id, context);
+        evidence.push(result.log);
+        status = result.code === 0 ? 'passed' : 'failed';
+        if (status !== 'passed') reason = `${describeCommand(command)} exited with ${result.code ?? 'a signal'}; see ${result.log}`;
+      }
+      const recorded: CheckStatus = status ?? 'failed';
+      record = yield* updateAcceptance(context.repositoryRoot, context.environment, record.id, (current) => {
+        const check = current!.checks[step.check]!;
+        return {
+          ...current!,
+          checks: {
+            ...current!.checks,
+            [step.check]: {
+              ...check,
+              attempts: check.attempts.map((attempt, index) => index === attemptIndex ? {
+                status: recorded,
+                recordedAt: new Date().toISOString(),
+                ...(runId ? { runId } : {}),
+                evidence,
+                ...(reason ? { detail: reason } : {}),
+              } : attempt),
             },
-          };
-        }, context);
-        if (recorded !== 'passed') throw failed(reason ?? `${step.check} ${recorded}`);
+          },
+        };
       });
-    } catch (error) {
+      if (recorded !== 'passed') return yield* Effect.fail(failed(reason ?? `${step.check} ${recorded}`));
+    })).pipe(Effect.catch((error) => Effect.sync(() => {
       // The step recorder logged this failure as the step's detail. A check
       // that passed before its result could be recorded has not passed.
       if (status === 'passed') {
         status = 'failed';
         reason = `${step.check} passed but its result could not be recorded: ${error instanceof Error ? error.message : String(error)}`;
       }
-    }
+    })));
     // A step that threw before recording (the child could not start) reads its run, if any.
-    status ??= runId ? checkStatusOfRun(await summarizeRun(context.repositoryRoot, context.environment, runId)) : 'failed';
+    status ??= runId ? checkStatusOfRun((yield* summarizeRun(context.repositoryRoot, context.environment, runId))) : 'failed';
     if (status === 'passed') previous[step.check] = { evidence };
     report.push({
       check: step.check, role: step.role, command: rendered!, state: 'ran', status,
@@ -258,4 +261,4 @@ export default defineOperation(verifySuiteContract, async (input, context) => {
     reason: `${failing.check}: ${failing.reason ?? failing.missing?.join(', ') ?? failing.status}`,
     data,
   };
-});
+}));

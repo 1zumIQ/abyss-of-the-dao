@@ -13,6 +13,7 @@ import record from './record';
 import report from './report';
 import resource from './resource';
 import start from './start';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const candidate = 'c0ffee1234567890c0ffee1234567890c0ffee12';
 const draft = '0190f0a0-0000-7000-8000-000000000001';
@@ -66,22 +67,22 @@ async function calls(): Promise<string[]> {
 describe('acceptance records and reports', () => {
   it('reports completed checks, the current blocker, remaining work and resolved blockers from persisted records', async () => {
     const ctx = await context();
-    await start.run({ acceptance: 'nov3', candidate, target: 'preview', suite: ['creator-publication'] }, ctx);
+    await runPromise(start.run({ acceptance: 'nov3', candidate, target: 'preview', suite: ['creator-publication'] }, ctx));
     await run('run-ok', { state: 'finished', envelope: { status: 'passed', durationMs: 1200 } });
     await run('run-blocked', { state: 'finished', envelope: { status: 'blocked', reason: 'No operator token', debugCommand: 'daoyuan auth check' } });
     await run('run-later-ok', { state: 'finished', envelope: { status: 'passed', durationMs: 800 } });
     await run('run-failed', { state: 'finished', envelope: { status: 'failed', failedStep: 'apply', reason: 'build broke', debugCommand: 'daoyuan creator build --target preview' } });
 
-    expect((await record.run({ acceptance: 'nov3', check: 'creator-publication/operator', run: 'run-blocked' }, ctx)).data).toMatchObject({ status: 'blocked' });
-    await record.run({ acceptance: 'nov3', check: 'creator-publication/operator', run: 'run-later-ok' }, ctx);
-    await record.run({ acceptance: 'nov3', check: 'creator-publication/deployment', run: 'run-ok' }, ctx);
-    await record.run({ acceptance: 'nov3', check: 'creator-publication/build', run: 'run-failed' }, ctx);
-    await record.run({ acceptance: 'nov3', check: 'manual/visual', status: 'skipped', detail: 'Covered by CI', reusedFrom: 'ci:123', reusedIdentity: 'sha abc' }, ctx);
+    expect((await runPromise(record.run({ acceptance: 'nov3', check: 'creator-publication/operator', run: 'run-blocked' }, ctx))).data).toMatchObject({ status: 'blocked' });
+    await runPromise(record.run({ acceptance: 'nov3', check: 'creator-publication/operator', run: 'run-later-ok' }, ctx));
+    await runPromise(record.run({ acceptance: 'nov3', check: 'creator-publication/deployment', run: 'run-ok' }, ctx));
+    await runPromise(record.run({ acceptance: 'nov3', check: 'creator-publication/build', run: 'run-failed' }, ctx));
+    await runPromise(record.run({ acceptance: 'nov3', check: 'manual/visual', status: 'skipped', detail: 'Covered by CI', reusedFrom: 'ci:123', reusedIdentity: 'sha abc' }, ctx));
 
     const network = vi.fn(() => Promise.reject(new Error('no network in reports')));
     vi.stubGlobal('fetch', network);
     const runsBefore = await readdir(join(root, 'runs'));
-    const result = await report.run({ acceptance: 'nov3' }, ctx);
+    const result = await runPromise(report.run({ acceptance: 'nov3' }, ctx));
     expect(result).toMatchObject({
       status: 'passed',
       artifactPath: 'acceptance/nov3/report.md',
@@ -98,7 +99,7 @@ describe('acceptance records and reports', () => {
     expect(markdown).toContain('Outcome: **failed**');
     expect(markdown).toContain('| creator-publication/release | not_run |');
     expect(markdown).toContain('reused: ci:123');
-    expect((await report.run({ acceptance: 'nov3' }, ctx)).data).toEqual(result.data);
+    expect((await runPromise(report.run({ acceptance: 'nov3' }, ctx))).data).toEqual(result.data);
     expect(await readdir(join(root, 'runs'))).toEqual(runsBefore);
     expect(network).not.toHaveBeenCalled();
     expect(await calls()).toEqual([]);
@@ -106,21 +107,21 @@ describe('acceptance records and reports', () => {
 
   it('refuses to adopt a different candidate or target', async () => {
     const ctx = await context();
-    await start.run({ acceptance: 'pinned', candidate, target: 'preview' }, ctx);
-    expect((await start.run({ acceptance: 'pinned', candidate: candidate.slice(0, 9), target: 'preview' }, ctx)).data).toMatchObject({ reopened: true });
-    await expect(start.run({ acceptance: 'pinned', candidate: 'deadbeef', target: 'preview' }, ctx)).rejects.toThrow('start a new acceptance');
-    await expect(start.run({ acceptance: 'pinned', candidate, target: 'production' }, ctx)).rejects.toThrow('targets preview');
+    await runPromise(start.run({ acceptance: 'pinned', candidate, target: 'preview' }, ctx));
+    expect((await runPromise(start.run({ acceptance: 'pinned', candidate: candidate.slice(0, 9), target: 'preview' }, ctx))).data).toMatchObject({ reopened: true });
+    await expect(runPromise(start.run({ acceptance: 'pinned', candidate: 'deadbeef', target: 'preview' }, ctx))).rejects.toThrow('start a new acceptance');
+    await expect(runPromise(start.run({ acceptance: 'pinned', candidate, target: 'production' }, ctx))).rejects.toThrow('targets preview');
   });
 });
 
 describe('acceptance cleanup', () => {
   async function inventory() {
     const ctx = await context();
-    await start.run({ acceptance: 'qa', candidate, target: 'preview' }, ctx);
+    await runPromise(start.run({ acceptance: 'qa', candidate, target: 'preview' }, ctx));
     // Task-created temporary files live outside the repository root.
     const authFile = join(await mkdtemp(join(tmpdir(), 'daoyuan-auth-')), 'temporary-auth.json');
     await writeFile(authFile, '{"token":"temporary"}');
-    const add = (input: Parameters<typeof resource.run>[0]) => resource.run(input, ctx);
+    const add = (input: Parameters<typeof resource.run>[0]) => runPromise(resource.run(input, ctx));
     await add({ acceptance: 'qa', kind: 'workshop-package', resourceId: packageId, target: 'preview', disposition: 'disposable', locator: [`draft=${draft}`] });
     await add({ acceptance: 'qa', kind: 'auth-file', resourceId: 'temporary-auth', target: 'local', disposition: 'disposable', locator: [`path=${authFile}`] });
     await add({ acceptance: 'qa', kind: 'workshop-package', resourceId: 'published-qa', target: 'preview', disposition: 'audit', note: 'Publication history' });
@@ -153,7 +154,7 @@ describe('acceptance cleanup', () => {
 
   it('plans owned disposable resources and explains retained and shared exclusions', async () => {
     const { ctx } = await inventory();
-    const result = await cleanup.run({ acceptance: 'qa', apply: false }, ctx);
+    const result = await runPromise(cleanup.run({ acceptance: 'qa', apply: false }, ctx));
     expect(result.data).toMatchObject({
       applied: false,
       pending: [`workshop-package:${packageId}`, 'auth-file:temporary-auth'],
@@ -171,18 +172,18 @@ describe('acceptance cleanup', () => {
     const state = { exists: true, failDelete: true };
     const requests = workshop(state);
 
-    const partial = await cleanup.run({ acceptance: 'qa', apply: true }, ctx);
+    const partial = await runPromise(cleanup.run({ acceptance: 'qa', apply: true }, ctx));
     expect(partial).toMatchObject({
       status: 'failed',
       reason: expect.stringContaining(`workshop-package:${packageId}`),
       data: { outcomes: { 'auth-file:temporary-auth': { status: 'cleaned' }, [`workshop-package:${packageId}`]: { status: 'failed' } } },
     });
     await expect(stat(authFile)).rejects.toMatchObject({ code: 'ENOENT' });
-    expect((await cleanup.run({ acceptance: 'qa', apply: false }, ctx)).data).toMatchObject({ pending: [`workshop-package:${packageId}`] });
+    expect((await runPromise(cleanup.run({ acceptance: 'qa', apply: false }, ctx))).data).toMatchObject({ pending: [`workshop-package:${packageId}`] });
 
     state.failDelete = false;
     requests.length = 0;
-    expect(await cleanup.run({ acceptance: 'qa', apply: true }, ctx)).toMatchObject({
+    expect(await runPromise(cleanup.run({ acceptance: 'qa', apply: true }, ctx))).toMatchObject({
       status: 'passed',
       data: { outcomes: { [`workshop-package:${packageId}`]: { status: 'cleaned' } }, remaining: [] },
     });
@@ -192,9 +193,9 @@ describe('acceptance cleanup', () => {
       `DELETE /workshop/api/authoring/packages/${packageId}`,
       `GET /workshop/api/drafts/${draft}/editor`,
     ]);
-    expect((await cleanup.run({ acceptance: 'qa', apply: false }, ctx)).data).toMatchObject({ pending: [] });
+    expect((await runPromise(cleanup.run({ acceptance: 'qa', apply: false }, ctx))).data).toMatchObject({ pending: [] });
 
-    const summary = await report.run({ acceptance: 'qa' }, ctx);
+    const summary = await runPromise(report.run({ acceptance: 'qa' }, ctx));
     expect(summary.data).toMatchObject({
       resources: expect.arrayContaining([
         { key: `workshop-package:${packageId}`, disposition: 'disposable', state: 'cleaned' },
@@ -207,13 +208,13 @@ describe('acceptance cleanup', () => {
 
   it('refuses a resource that is not recorded and never deletes a published package', async () => {
     const { ctx } = await inventory();
-    await expect(cleanup.run({ acceptance: 'qa', resource: ['workshop-package:someone-else'], apply: true }, ctx)).rejects.toThrow('Not recorded');
+    await expect(runPromise(cleanup.run({ acceptance: 'qa', resource: ['workshop-package:someone-else'], apply: true }, ctx))).rejects.toThrow('Not recorded');
     vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
       expect(init.method ?? 'GET').toBe('GET');
       expect(new URL(url).pathname).toBe(`/workshop/api/drafts/${draft}/editor`);
       return Response.json({ schemaVersion: 1, data: { publication: { status: 'published' } } });
     }));
-    expect(await cleanup.run({ acceptance: 'qa', resource: [`workshop-package:${packageId}`], apply: true }, ctx)).toMatchObject({
+    expect(await runPromise(cleanup.run({ acceptance: 'qa', resource: [`workshop-package:${packageId}`], apply: true }, ctx))).toMatchObject({
       status: 'failed',
       reason: expect.stringContaining('withdrawn through moderation'),
     });
@@ -231,13 +232,13 @@ describe('verify suite', () => {
 
   async function begin(suites = ['creator-publication', 'tavern-native']) {
     const ctx = await context();
-    await start.run({ acceptance: 'suite', candidate, target: 'preview', suite: suites }, ctx);
+    await runPromise(start.run({ acceptance: 'suite', candidate, target: 'preview', suite: suites }, ctx));
     return ctx;
   }
 
   it('reports missing inputs before running anything', async () => {
     const ctx = await begin();
-    await expect(verifySuite.run({ ...creatorInput, draft: undefined, entryId: undefined, apply: false }, ctx)).rejects.toMatchObject({
+    await expect(runPromise(verifySuite.run({ ...creatorInput, draft: undefined, entryId: undefined, apply: false }, ctx))).rejects.toMatchObject({
       status: 'blocked',
       missing: ['--draft', '--entry-id'],
     });
@@ -247,7 +248,7 @@ describe('verify suite', () => {
   it('plans with read-only prerequisites, then runs the rest and resumes without repeating work', async () => {
     environment.SCRIPTED_DAOYUAN = JSON.stringify(passing);
     const ctx = await begin();
-    const plan = await verifySuite.run({ ...creatorInput, apply: false }, ctx);
+    const plan = await runPromise(verifySuite.run({ ...creatorInput, apply: false }, ctx));
     expect(plan).toMatchObject({ status: 'passed', data: { steps: [
       { check: 'creator-publication/operator', state: 'ran', status: 'passed' },
       { check: 'creator-publication/deployment', state: 'ran', status: 'passed' },
@@ -259,7 +260,7 @@ describe('verify suite', () => {
       `deploy wait --target preview --worker workshop --commit ${candidate} --timeout 0`,
     ]);
 
-    const applied = await verifySuite.run({ ...creatorInput, apply: true }, ctx);
+    const applied = await runPromise(verifySuite.run({ ...creatorInput, apply: true }, ctx));
     expect(applied).toMatchObject({ status: 'passed', data: { steps: [
       { state: 'completed' }, { state: 'ran', status: 'passed' }, { state: 'ran', status: 'passed' }, { state: 'ran', status: 'passed' },
     ] } });
@@ -270,13 +271,13 @@ describe('verify suite', () => {
     ]);
 
     // A restart reports completed work and calls nothing.
-    expect((await verifySuite.run({ ...creatorInput, apply: true }, ctx)).data).toMatchObject({ steps: [
+    expect((await runPromise(verifySuite.run({ ...creatorInput, apply: true }, ctx))).data).toMatchObject({ steps: [
       { state: 'completed' }, { state: 'completed' }, { state: 'completed' }, { state: 'completed' },
     ] });
     expect(await calls()).toHaveLength(5);
 
     // The native suite was selected but is not started by the creator suite.
-    const summary = await report.run({ acceptance: 'suite' }, ctx);
+    const summary = await runPromise(report.run({ acceptance: 'suite' }, ctx));
     expect(summary.data).toMatchObject({
       outcome: 'incomplete',
       remaining: ['tavern-native/fixture', 'tavern-native/install-restore'],
@@ -293,7 +294,7 @@ describe('verify suite', () => {
       ...passing.slice(1),
     ]);
 
-    const result = await verifySuite.run({ ...creatorInput, apply: false }, ctx);
+    const result = await runPromise(verifySuite.run({ ...creatorInput, apply: false }, ctx));
 
     expect(result).toMatchObject({ status: 'failed', data: { steps: [{
       check: 'creator-publication/operator', state: 'ran', status: 'failed',
@@ -304,12 +305,12 @@ describe('verify suite', () => {
   it('observes deployment drift before continuing a planned suite', async () => {
     environment.SCRIPTED_DAOYUAN = JSON.stringify(passing);
     const ctx = await begin();
-    await verifySuite.run({ ...creatorInput, apply: false }, ctx);
+    await runPromise(verifySuite.run({ ...creatorInput, apply: false }, ctx));
     environment.SCRIPTED_DAOYUAN = JSON.stringify([
       passing[0],
       { prefix: 'deploy wait', status: 'failed', reason: `${candidate} serves 0%`, data: { match: { candidatePercentage: 0, otherCommits: ['beef123'] } } },
     ]);
-    const result = await verifySuite.run({ ...creatorInput, apply: true }, ctx);
+    const result = await runPromise(verifySuite.run({ ...creatorInput, apply: true }, ctx));
     expect(result).toMatchObject({
       status: 'failed',
       reason: expect.stringContaining('creator-publication/deployment'),
@@ -343,23 +344,23 @@ describe('verify suite', () => {
       child.kill('SIGINT');
       await exited;
     }
-    expect((await report.run({ acceptance: 'suite' }, ctx)).data).toMatchObject({
+    expect((await runPromise(report.run({ acceptance: 'suite' }, ctx))).data).toMatchObject({
       outcome: 'interrupted',
       currentBlocker: { name: 'creator-publication/build' },
       remaining: ['creator-publication/release'],
     });
 
     environment.SCRIPTED_DAOYUAN = JSON.stringify(passing);
-    expect(await verifySuite.run({ ...creatorInput, apply: true }, ctx)).toMatchObject({ status: 'passed' });
-    expect((await report.run({ acceptance: 'suite' }, ctx)).data).toMatchObject({
+    expect(await runPromise(verifySuite.run({ ...creatorInput, apply: true }, ctx))).toMatchObject({ status: 'passed' });
+    expect((await runPromise(report.run({ acceptance: 'suite' }, ctx))).data).toMatchObject({
       outcome: 'passed', resolvedBlockers: ['creator-publication/build'],
     });
   }, 60_000);
 
   it('rejects a moved candidate and a suite the acceptance did not select', async () => {
     const ctx = await begin(['creator-publication']);
-    await expect(verifySuite.run({ ...creatorInput, candidate: 'beef1234', apply: false }, ctx)).rejects.toThrow('start a new acceptance');
-    await expect(verifySuite.run({ acceptance: 'suite', suite: 'tavern-native', target: 'preview', candidate, apply: false }, ctx))
+    await expect(runPromise(verifySuite.run({ ...creatorInput, candidate: 'beef1234', apply: false }, ctx))).rejects.toThrow('start a new acceptance');
+    await expect(runPromise(verifySuite.run({ acceptance: 'suite', suite: 'tavern-native', target: 'preview', candidate, apply: false }, ctx)))
       .rejects.toThrow('does not select tavern-native');
   });
 });

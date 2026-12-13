@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../../kernel/testing/capability-context';
 import nextVersion from './next-version';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const packageRecordId = '01890d57-02d8-7cc1-98a1-000000000001';
 const clientRequestId = '01890d57-02d8-7cc1-98a1-000000000002';
@@ -37,11 +38,11 @@ describe('Workshop next-version CLI operation', () => {
 
     const { context } = await createTestCapabilityContext({}, { environment });
     const input = { target: 'preview' as const, packageRecordId, clientRequestId, apply: false };
-    const plan = await nextVersion.run(input, context);
+    const plan = await runPromise(nextVersion.run(input, context));
     expect(plan.data).toMatchObject({ applied: false, clientRequestId, packageRecordId });
     expect(calls.filter(({ method }) => method !== 'GET')).toEqual([]);
 
-    const applied = await nextVersion.run({ ...input, apply: true }, context);
+    const applied = await runPromise(nextVersion.run({ ...input, apply: true }, context));
     expect(calls.find(({ method }) => method === 'POST')).toMatchObject({
       path: `/workshop/api/authoring/packages/${packageRecordId}/next-version`,
       body: { schemaVersion: 1, data: { clientRequestId } },

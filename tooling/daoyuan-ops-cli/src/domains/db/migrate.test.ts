@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DatabaseProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import migrate, { pendingMigrations } from './migrate';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const plan = ['a', 'b', 'c'].map((tag) => ({ tag, hash: `${tag}-hash` }));
 
@@ -35,7 +36,7 @@ describe('db.migrate', () => {
   it('plans from the journal without migrating on a dry run', async () => {
     const provision = database();
     const { context, steps } = await createTestCapabilityContext({ provision });
-    expect(await migrate.run({ target: 'preview', apply: false }, context)).toEqual({
+    expect(await runPromise(migrate.run({ target: 'preview', apply: false }, context))).toEqual({
       status: 'passed',
       data: { target: 'preview', applied: false, alreadyAppliedCount: 1, pending: ['b', 'c'] },
     });
@@ -45,7 +46,7 @@ describe('db.migrate', () => {
 
   it('applies the plan with --apply', async () => {
     const { context, steps } = await createTestCapabilityContext({ provision: database() });
-    expect(await migrate.run({ target: 'preview', apply: true }, context)).toMatchObject({
+    expect(await runPromise(migrate.run({ target: 'preview', apply: true }, context))).toMatchObject({
       data: { applied: true, appliedMigrations: ['b', 'c'] },
     });
     expect(steps.map((step) => step.name)).toEqual(['resolve-connection', 'apply-migrations']);
