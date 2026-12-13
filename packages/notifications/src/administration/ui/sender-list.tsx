@@ -8,6 +8,9 @@ import { Button } from '@daoyuan/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import { DropdownMenuItem } from '@daoyuan/ui/dropdown-menu';
 import type { AdminSenderList } from '@daoyuan/notifications/contracts';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   AdministrationDot,
@@ -56,38 +59,50 @@ export function SenderList({ busy, renderTabs, onAccessFailure, onShowSender }: 
   const [retracted, setRetracted] = useState<number | null>(null);
   const data = state.data;
 
-  async function toggle(row: SenderRow) {
-    if (toggling) return;
-    setToggling(row.sender.key);
-    setToggleError(null);
-    try {
-      const next = await client.pauseSender({ key: row.sender.key, paused: !row.paused });
-      await state.mutate(next, { revalidate: false });
-    } catch (error) {
-      const failure = accessFailureOf(error);
-      if (failure) onAccessFailure(failure); else setToggleError(error);
-    } finally { setToggling(null); }
+  function toggle(row: SenderRow) {
+    return runPromise(Effect.gen(function* () {
+      if (toggling) return;
+      setToggling(row.sender.key);
+      setToggleError(null);
+      yield* Effect.gen(function* () {
+        const next = yield* awaitPort(client.pauseSender({ key: row.sender.key, paused: !row.paused }));
+        yield* awaitPort(state.mutate(next, { revalidate: false }));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          const failure = accessFailureOf(error);
+          if (failure) onAccessFailure(failure); else setToggleError(error);
+        })),
+        Effect.ensuring(Effect.sync(() => { setToggling(null); })),
+      );
+    }));
   }
 
-  async function retractBatch() {
-    const batch = retraction?.lastBatch;
-    if (!batch || retracting) return;
-    setRetracting(true);
-    setRetractError(null);
-    try {
-      let total = 0;
-      for (let round = 0; round < 100; round += 1) {
-        const result = await client.retractNotifications({ target: { type: 'batch', batchId: batch.batchId } });
-        total += result.retracted;
-        if (!result.remaining) break;
-      }
-      setRetraction(null);
-      setRetracted(total);
-      void mutate((key) => Array.isArray(key) && key[0] === 'notification-administration');
-    } catch (error) {
-      const failure = accessFailureOf(error);
-      if (failure) onAccessFailure(failure); else setRetractError(error);
-    } finally { setRetracting(false); }
+  function retractBatch() {
+    return runPromise(Effect.gen(function* () {
+      const batch = retraction?.lastBatch;
+      if (!batch || retracting) return;
+      setRetracting(true);
+      setRetractError(null);
+      yield* Effect.gen(function* () {
+        let total = 0;
+        for (let round = 0; round < 100; round += 1) {
+          const result = yield* awaitPort(client.retractNotifications({ target: { type: 'batch', batchId: batch.batchId } }));
+          total += result.retracted;
+          if (!result.remaining) break;
+        }
+        setRetraction(null);
+        setRetracted(total);
+        void mutate((key) => Array.isArray(key) && key[0] === 'notification-administration');
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          const failure = accessFailureOf(error);
+          if (failure) onAccessFailure(failure); else setRetractError(error);
+        })),
+        Effect.ensuring(Effect.sync(() => { setRetracting(false); })),
+      );
+    }));
   }
 
   const toggleDetails = client.failureDetails(toggleError, 'pause_sender');

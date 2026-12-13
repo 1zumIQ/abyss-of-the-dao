@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import * as Effect from 'effect/Effect';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -389,10 +390,10 @@ function normalizationHarness(options: Readonly<{
     generateId: () => generatedId,
     now: options.now ?? (() => startedAt),
     deferCleanupOutbox: outboxId => deferred.push(outboxId),
-    runStage: options.runStage ?? ((stage, operation) => {
+    runStage: options.runStage ?? ((stage, operation) => Effect.suspend(() => {
       stages.push(stage);
-      return operation();
-    }),
+      return operation;
+    })),
     reportSupersededFailure: (primary, stage, request) => {
       superseded.push({ primary, stage, request });
     },
@@ -454,14 +455,9 @@ describe('Workshop image normalization diagnostics', () => {
           finalizeNormalization: async () => ({ ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' }),
         },
       },
-      runStage: async (stage, operation) => {
-        try {
-          return await operation();
-        } catch (error) {
-          failingStages.push(stage);
-          throw error;
-        }
-      },
+      runStage: (stage, operation) => operation.pipe(
+        Effect.tapError(() => Effect.sync(() => failingStages.push(stage))),
+      ),
     });
 
     await expect(harness.operations.normalizeUpload(
@@ -512,14 +508,9 @@ describe('Workshop image normalization diagnostics', () => {
     const cleanupFailures: unknown[] = [];
     const harness = normalizationHarness({
       intent: { respond: { rejectNormalization: async () => ({ ok: false, code: 'DRAFT_NOT_EDITABLE' }) } },
-      runStage: async (stage, operation) => {
-        try {
-          return await operation();
-        } catch (error) {
-          if (stage === 'image_intent_rejection') cleanupFailures.push(error);
-          throw error;
-        }
-      },
+      runStage: (stage, operation) => operation.pipe(Effect.tapError((error) => Effect.sync(() => {
+        if (stage === 'image_intent_rejection') cleanupFailures.push(error);
+      }))),
     });
 
     await expect(harness.operations.normalizeUpload(

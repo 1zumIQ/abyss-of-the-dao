@@ -13,6 +13,7 @@ import type { z } from 'zod';
 
 import { listen } from '@daoyuan/effect-kit/dom';
 import type { CauseReport } from '@daoyuan/effect-kit/failure';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   NOTIFICATION_AUTH_CLOSE_CODE,
@@ -100,26 +101,26 @@ export class NotificationTicketSource {
    * after its headers ends the attempt too.
    */
   private readonly fetchTicket = Effect.gen({ self: this }, function* () {
-    const ticket = yield* Effect.tryPromise({
-      try: async (signal) => {
-        let response: Response;
-        try {
-          response = await fetch(NOTIFICATION_PATHS.ticket, { method: 'POST', credentials: 'same-origin', cache: 'no-store', signal });
-        } catch (cause) {
-          throw new NotificationTicketUnavailable({ stage: 'network', cause });
-        }
-        if (response.status === 401) return null;
-        if (!response.ok) throw new NotificationTicketUnavailable({ stage: 'status', status: response.status });
-        try {
-          return notificationTicketCodec.decode(await response.json()).data.ticket;
-        } catch (cause) {
-          throw new NotificationTicketUnavailable({ stage: 'response', status: response.status, cause });
-        }
-      },
-      catch: (cause) => cause instanceof NotificationTicketUnavailable
-        ? cause
-        : new NotificationTicketUnavailable({ stage: 'network', cause }),
-    }).pipe(Effect.timeoutOrElse({
+    // One signal for the request and its body, aborted when the deadline interrupts either.
+    const controller = new AbortController();
+    const exchange = Effect.gen(function* () {
+      const response = yield* portStep(() => fetch(NOTIFICATION_PATHS.ticket, {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: controller.signal,
+      })).pipe(Effect.mapError((cause) => new NotificationTicketUnavailable({ stage: 'network', cause })));
+      if (response.status === 401) return null;
+      if (!response.ok) return yield* Effect.fail(new NotificationTicketUnavailable({ stage: 'status', status: response.status }));
+      return yield* portStep((): Promise<unknown> => response.json()).pipe(
+        Effect.flatMap((raw) => Effect.try({
+          try: () => notificationTicketCodec.decode(raw).data.ticket,
+          catch: (cause) => cause,
+        })),
+        Effect.mapError((cause) => new NotificationTicketUnavailable({ stage: 'response', status: response.status, cause })),
+      );
+    }).pipe(Effect.onInterrupt(() => Effect.sync(() => controller.abort())));
+    const ticket = yield* exchange.pipe(Effect.timeoutOrElse({
       duration: OPEN_TIMEOUT_MS,
       orElse: () => Effect.fail(new NotificationTicketUnavailable({ stage: 'timeout' })),
     }));

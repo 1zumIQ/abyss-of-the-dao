@@ -5,8 +5,10 @@ import * as Effect from 'effect/Effect';
 
 import { createLifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
 import { reportDefect } from '@daoyuan/effect-kit/defect';
-import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { messages } from './messages';
 import { DEFAULT_LOCALE, translate } from '@daoyuan/i18n/core';
@@ -154,22 +156,6 @@ type ClockedEnvironment = ApplauseClientEnvironment & Readonly<{
   monoNow: () => number;
 }>;
 
-/**
- * A caller that still passes the deprecated timers keeps them: given together
- * and with no runner, they become the runner's Clock, with its `monoNow` as the
- * time they are measured on.
- */
-function legacyRunner(env: ApplauseClientEnvironment): EffectRunner | undefined {
-  const { setTimeout, clearTimeout } = env;
-  if (!setTimeout || !clearTimeout) return undefined;
-  const monoNow = env.monoNow ?? platformMonoNow;
-  return runnerOnTimers({
-    now: monoNow,
-    setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-    clearTimeout: (timer) => { clearTimeout(timer); },
-  });
-}
-
 function platformMonoNow(): number {
   return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
@@ -181,7 +167,7 @@ function withClocks(env: ApplauseClientEnvironment): ClockedEnvironment {
   const injected = env.runner === liveRunner ? undefined : env.runner;
   return {
     ...env,
-    runner: env.runner ?? legacyRunner(env) ?? liveRunner,
+    runner: env.runner ?? liveRunner,
     wallNow: env.wallNow ?? (injected ? () => injected.runSync(Clock.currentTimeMillis) : Date.now),
     monoNow: env.monoNow ?? (injected ? () => Number(injected.runSync(Clock.monotonicTimeNanos)) / 1_000_000 : platformMonoNow),
   };
@@ -307,9 +293,12 @@ function computeFreshness(
   };
 }
 
-function safeJson(response: Response): Promise<unknown> {
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A truncated, aborted or non-JSON body reads as null, which every caller already handles as an unreadable response (a write becomes applauseUnconfirmed); the server records the request itself.
-  return response.json().catch(() => null);
+function safeJson(response: Response): Effect.Effect<unknown> {
+  return portStep(() => response.json()).pipe(
+    // A truncated, aborted or non-JSON body reads as null, which every caller already handles as
+    // an unreadable response (a write becomes applauseUnconfirmed); the server records the request itself.
+    Effect.orElseSucceed(() => null),
+  );
 }
 
 function retryAfterSeconds(
@@ -670,13 +659,13 @@ export class ApplauseStore implements ApplauseStorePort {
     // Auth binding invalidates the request generation used by the current read,
     // even though weekly ranking data is public. Once that request settles, let
     // the still-mounted Gallery consumer establish a fresh public snapshot.
-    void pendingRequest.then(() => {
+    void runPromise(Effect.andThen(awaitPort(pendingRequest), Effect.sync(() => {
       if (this.weeklyConsumerCount === 0) return;
       if (this.weeklyRankingSnapshot.refreshing) {
         this.publishWeeklyRanking({ ...this.weeklyRankingSnapshot, refreshing: false });
       }
       void this.ensureWeeklyRanking();
-    });
+    })));
   }
 
   bindAuthorization = (binding?: ApplauseAuthorizationBinding): void => {
@@ -1415,27 +1404,48 @@ export class ApplauseStore implements ApplauseStorePort {
    * aborts the request's signal with ApplauseRequestTimedOut, which the fetch
    * rejects with; any other failure is raised as the fetch raised it.
    */
-  private async request(
+  private request(
     send: (signal: AbortSignal) => Promise<Response>,
     path: string,
     timeoutMs: number,
-  ): Promise<Response> {
-    const controller = new AbortController();
-    const deadline = fork(Effect.sleep(timeoutMs).pipe(Effect.andThen(Effect.sync(() => {
-      controller.abort(new ApplauseRequestTimedOut({ path, timeoutMs }));
-    }))), { runner: this.env.runner });
-    try {
-      return await send(controller.signal);
-    } finally {
-      deadline.interruptUnsafe();
-    }
+  ): Effect.Effect<Response, unknown> {
+    // The deadline runs on the store's runner, whose clock tests control; the
+    // request itself is the caller's. A runner that can no longer start the
+    // deadline fails the request like any other fetch failure.
+    return Effect.suspend(() => {
+      const controller = new AbortController();
+      const deadline = fork(Effect.sleep(timeoutMs).pipe(Effect.andThen(Effect.sync(() => {
+        controller.abort(new ApplauseRequestTimedOut({ path, timeoutMs }));
+      }))), { runner: this.env.runner });
+      return portStep(() => send(controller.signal)).pipe(
+        Effect.ensuring(Effect.sync(() => { deadline.interruptUnsafe(); })),
+      );
+    });
+  }
+
+  /**
+   * Starts a deduplicated store read. `record` keeps the returned Promise and
+   * gives back what forgets it, which runs once the read ends, always after
+   * `record`. A read handles its own failures; one interrupted settles as
+   * `stopped`.
+   */
+  private startRead<Result>(
+    operation: Effect.Effect<Result>,
+    stopped: Result,
+    record: (request: Promise<Result>) => () => void,
+  ): Promise<Result> {
+    const fiber = fork(operation);
+    const request = runPromise(Effect.map(Fiber.await(fiber), (exit) => (Exit.isSuccess(exit) ? exit.value : stopped)));
+    const forget = record(request);
+    fiber.addObserver(forget);
+    return request;
   }
 
   private activeFetch(
     input: string,
     init?: RequestInit,
     timeoutMs = ACTIVE_REQUEST_TIMEOUT_MS,
-  ): Promise<Response> {
+  ): Effect.Effect<Response, unknown> {
     return this.request((signal) => this.env.fetch(input, { ...init, signal }), input, timeoutMs);
   }
 
@@ -1443,7 +1453,7 @@ export class ApplauseStore implements ApplauseStorePort {
     input: string,
     init?: RequestInit,
     timeoutMs = ACTIVE_REQUEST_TIMEOUT_MS,
-  ): Promise<Response> {
+  ): Effect.Effect<Response, unknown> {
     return this.request((signal) => this.authorizationFetch(input, { ...init, signal }), input, timeoutMs);
   }
 
@@ -1751,27 +1761,28 @@ export class ApplauseStore implements ApplauseStorePort {
     this.scheduleQuotaReset();
 
     const authorizationId = this.authorizationId;
-    const request = this.fetchQuota(authorizationId, characterId).finally(() => {
-      if (characterId === undefined) {
-        if (this.quotaRequestPromise === request) this.quotaRequestPromise = undefined;
-      } else if (this.characterQuotaRequestPromises.get(characterId) === request) {
-        this.characterQuotaRequestPromises.delete(characterId);
-      }
+    return this.startRead(this.fetchQuota(authorizationId, characterId), { state: 'unavailable' }, (request) => {
+      if (characterId === undefined) this.quotaRequestPromise = request;
+      else this.characterQuotaRequestPromises.set(characterId, request);
+      return () => {
+        if (characterId === undefined) {
+          if (this.quotaRequestPromise === request) this.quotaRequestPromise = undefined;
+        } else if (this.characterQuotaRequestPromises.get(characterId) === request) {
+          this.characterQuotaRequestPromises.delete(characterId);
+        }
+      };
     });
-    if (characterId === undefined) this.quotaRequestPromise = request;
-    else this.characterQuotaRequestPromises.set(characterId, request);
-    return request;
   };
 
-  private async fetchQuota(
+  private fetchQuota(
     authorizationId: string,
     characterId?: number,
-  ): Promise<ApplauseQuotaPrefetchResult> {
-    try {
+  ): Effect.Effect<ApplauseQuotaPrefetchResult> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<ApplauseQuotaPrefetchResult, unknown> {
       const path = characterId === undefined
         ? '/api/v1/characters/applause/quota'
         : `/api/v1/characters/applause/quota?characterId=${characterId}`;
-      const response = await this.activeAuthorizationFetch(path);
+      const response = yield* this.activeAuthorizationFetch(path);
       if (this.authorizationId !== authorizationId) return { state: 'unavailable' };
       if (response.status === 401) {
         this.handleUnauthorized();
@@ -1825,18 +1836,19 @@ export class ApplauseStore implements ApplauseStorePort {
         accountRemaining: snapshot.remaining,
         ...(snapshot.character ? { characterRemaining: snapshot.character.remaining } : {}),
       };
-    } catch {
-      if (this.authorizationId === authorizationId) {
-        if (characterId === undefined) this.markQuotaStale();
-        else this.markCharacterQuotaStale(characterId);
-      }
-      return { state: 'unavailable' };
-    }
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch(() => Effect.sync((): ApplauseQuotaPrefetchResult => {
+        if (this.authorizationId === authorizationId) {
+          if (characterId === undefined) this.markQuotaStale();
+          else this.markCharacterQuotaStale(characterId);
+        }
+        return { state: 'unavailable' };
+      })),
+    );
   }
 
-  ensureQuota = async (): Promise<void> => {
-    await this.prefetchQuota();
-  };
+  ensureQuota = (): Promise<void> => runPromise(Effect.asVoid(awaitPort(this.prefetchQuota())));
 
   private refreshWeeklyAfterBoundary(): void {
     if (
@@ -1936,22 +1948,23 @@ export class ApplauseStore implements ApplauseStorePort {
       this.entry(character.characterId).revision,
     ]));
     const generation = this.networkGeneration;
-    const request = this.fetchWeekly(revisions, generation).finally(() => {
-      if (this.weeklyRequest === request) {
-        this.weeklyRequest = undefined;
-      }
+    return this.startRead(this.fetchWeekly(revisions, generation), undefined, (request) => {
+      this.weeklyRequest = request;
+      return () => {
+        if (this.weeklyRequest === request) {
+          this.weeklyRequest = undefined;
+        }
+      };
     });
-    this.weeklyRequest = request;
-    return request;
   }
 
-  private async fetchWeekly(revisions: ReadonlyMap<number, number>, generation: number): Promise<void> {
-    try {
-      const response = await this.activeFetch('/api/v1/characters/applause/rankings/weekly');
+  private fetchWeekly(revisions: ReadonlyMap<number, number>, generation: number): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* this.activeFetch('/api/v1/characters/applause/rankings/weekly');
       if (generation !== this.networkGeneration) return;
       if (response.status === 200) {
         const parsed = parseApplauseWeeklyResponse(
-          await safeJson(response),
+          yield* safeJson(response),
         );
         const freshness = parsed
           ? computeFreshness(
@@ -2007,9 +2020,12 @@ export class ApplauseStore implements ApplauseStorePort {
         return;
       }
       this.markWeeklyReadFailed();
-    } catch {
-      if (generation === this.networkGeneration) this.markWeeklyReadFailed();
-    }
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch(() => Effect.sync(() => {
+        if (generation === this.networkGeneration) this.markWeeklyReadFailed();
+      })),
+    );
   }
 
   private publishNewerWeeklySnapshot(
@@ -2251,29 +2267,30 @@ export class ApplauseStore implements ApplauseStorePort {
     const requestTimeoutMs = this.rankingSnapshot.counts
       ? ACTIVE_REQUEST_TIMEOUT_MS
       : FULL_RANKING_REQUEST_TIMEOUT_MS;
-    const request = this.fetchRankings(revisions, generation, requestTimeoutMs).finally(() => {
-      if (this.rankingRequest === request) {
-        this.rankingRequest = undefined;
-      }
+    return this.startRead(this.fetchRankings(revisions, generation, requestTimeoutMs), undefined, (request) => {
+      this.rankingRequest = request;
+      return () => {
+        if (this.rankingRequest === request) {
+          this.rankingRequest = undefined;
+        }
+      };
     });
-    this.rankingRequest = request;
-    return request;
   };
 
-  private async fetchRankings(
+  private fetchRankings(
     revisions: ReadonlyMap<number, number>,
     generation: number,
     requestTimeoutMs: number,
-  ): Promise<void> {
-    try {
-      const response = await this.activeFetch(
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* this.activeFetch(
         '/api/v1/characters/applause/rankings',
         undefined,
         requestTimeoutMs,
       );
       if (generation !== this.networkGeneration) return;
       if (response.status === 200) {
-        const parsed = parseApplauseRankingResponse(await safeJson(response));
+        const parsed = parseApplauseRankingResponse(yield* safeJson(response));
         const freshness = parsed
           ? computeFreshness(
             parsed.asOf,
@@ -2329,9 +2346,12 @@ export class ApplauseStore implements ApplauseStorePort {
         return;
       }
       this.markRankingReadFailed();
-    } catch {
-      if (generation === this.networkGeneration) this.markRankingReadFailed();
-    }
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch(() => Effect.sync(() => {
+        if (generation === this.networkGeneration) this.markRankingReadFailed();
+      })),
+    );
   }
 
   applaud = (characterId: number): boolean => {
@@ -2353,7 +2373,7 @@ export class ApplauseStore implements ApplauseStorePort {
     this.notifyQuota();
     if (this.batchLimitReached()) {
       this.clearSchedulerTimers();
-      void this.drain();
+      this.drain();
     } else {
       this.scheduleDrain();
     }
@@ -2397,7 +2417,7 @@ export class ApplauseStore implements ApplauseStorePort {
     this.clearSchedulerTimers();
     if (this.pendingEntries().length > 0 && !this.networkWriteOutstanding) {
       this.immediateDrainRequested = true;
-      void this.drain();
+      this.drain();
     }
     return this.longPressUpdate(session);
   };
@@ -2469,7 +2489,7 @@ export class ApplauseStore implements ApplauseStorePort {
         delta: moved,
       };
       this.clearSchedulerTimers();
-      void this.drain();
+      this.drain();
       return;
     }
   }
@@ -2642,22 +2662,22 @@ export class ApplauseStore implements ApplauseStorePort {
       || this.pendingEntries().length === 0
     ) return;
     if (this.immediateDrainRequested) {
-      void this.drain();
+      this.drain();
       return;
     }
     if (this.activeLongPressId !== undefined) {
-      if (this.batchLimitReached()) void this.drain();
+      if (this.batchLimitReached()) this.drain();
       return;
     }
     const now = this.env.monoNow();
     const idleDelay = Math.max(0, IDLE_FLUSH_MS - (now - (this.lastClickMono ?? now)));
     const maxDelay = Math.max(0, MAX_FLUSH_MS - (now - (this.firstPendingMono ?? now)));
     this.idleTimer.arm(idleDelay, () => {
-      void this.drain();
+      this.drain();
     });
     if (!this.maxTimer.armed) {
       this.maxTimer.arm(maxDelay, () => {
-        void this.drain();
+        this.drain();
       });
     }
   }
@@ -2727,7 +2747,7 @@ export class ApplauseStore implements ApplauseStorePort {
     return { authorizationId, increments, generation: this.networkGeneration, sequence: this.writeSequence++ };
   }
 
-  private async drain(keepalive = false): Promise<void> {
+  private drain(keepalive = false): void {
     if (this.networkWriteOutstanding || this.isWriteDisabled()) return;
     if (!keepalive && this.isHidden()) return;
     this.clearSchedulerTimers();
@@ -2737,7 +2757,7 @@ export class ApplauseStore implements ApplauseStorePort {
       return;
     }
     this.networkWriteOutstanding = batch;
-    await this.sendBatch(batch, keepalive);
+    fork(this.sendBatch(batch, keepalive));
   }
 
   private removeInFlight(batch: PendingBatch): void {
@@ -2801,8 +2821,8 @@ export class ApplauseStore implements ApplauseStorePort {
     this.scheduleWeekBoundary();
   }
 
-  private async sendBatch(batch: PendingBatch, keepalive: boolean): Promise<void> {
-    try {
+  private sendBatch(batch: PendingBatch, keepalive: boolean): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
       const init: RequestInit = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2810,8 +2830,8 @@ export class ApplauseStore implements ApplauseStorePort {
         ...(keepalive ? { keepalive: true } : {}),
       };
       const response = keepalive
-        ? await this.authorizationFetch('/api/v1/characters/applause', init)
-        : await this.activeAuthorizationFetch('/api/v1/characters/applause', init);
+        ? yield* portStep(() => this.authorizationFetch('/api/v1/characters/applause', init))
+        : yield* this.activeAuthorizationFetch('/api/v1/characters/applause', init);
       // A server-side script may have committed before a 5xx was produced or
       // its response was lost. The old quota can no longer remain authoritative.
       if (response.status >= 500 && batch.authorizationId === this.authorizationId) {
@@ -2825,7 +2845,7 @@ export class ApplauseStore implements ApplauseStorePort {
         // advanced networkGeneration and cleared optimistic state. Applying the
         // POST body restores server-confirmed counts instead of snapping back.
         const authorities = parseApplauseQuotaAuthorities(response.headers, this.env.monoNow());
-        const parsed = parseApplausePostResponse(await safeJson(response), batch.increments);
+        const parsed = parseApplausePostResponse(yield* safeJson(response), batch.increments);
         if (parsed) this.applyPostSuccess(batch, parsed);
         else if (batch.generation !== this.networkGeneration) {
           this.reportAbandonedWrite(batch, 'applauseUnconfirmed');
@@ -2939,33 +2959,37 @@ export class ApplauseStore implements ApplauseStorePort {
         this.clearAllOptimistic(false);
         this.emitNotice('applauseFailed', [...batchWrites(batch), ...unsent]);
       }
-    } catch {
-      // Fetch rejection/abort does not prove the server-side script did not run.
-      if (batch.authorizationId === this.authorizationId) this.markQuotaStale();
-      if (batch.authorizationId === this.authorizationId) {
-        for (const { characterId } of batch.increments) {
-          this.markCharacterQuotaStale(characterId);
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch(() => Effect.sync(() => {
+        // Fetch rejection/abort does not prove the server-side script did not run.
+        if (batch.authorizationId === this.authorizationId) this.markQuotaStale();
+        if (batch.authorizationId === this.authorizationId) {
+          for (const { characterId } of batch.increments) {
+            this.markCharacterQuotaStale(characterId);
+          }
         }
-      }
-      if (batch.generation === this.networkGeneration) {
-        this.removeInFlight(batch);
-        this.emitNotice('applauseUnconfirmed', batchWrites(batch));
-        this.discardLongPressHeld();
-      } else {
-        this.reportAbandonedWrite(batch, 'applauseUnconfirmed');
-      }
-    } finally {
-      if (this.networkWriteOutstanding === batch) {
-        this.networkWriteOutstanding = undefined;
-      }
-      if (this.pendingEntries().length === 0) {
-        this.firstPendingMono = undefined;
-        this.lastClickMono = undefined;
-        this.immediateDrainRequested = false;
-      }
-      this.advanceLongPressSessions();
-      if (!this.isHidden()) this.scheduleDrain();
-    }
+        if (batch.generation === this.networkGeneration) {
+          this.removeInFlight(batch);
+          this.emitNotice('applauseUnconfirmed', batchWrites(batch));
+          this.discardLongPressHeld();
+        } else {
+          this.reportAbandonedWrite(batch, 'applauseUnconfirmed');
+        }
+      })),
+      Effect.ensuring(Effect.sync(() => {
+        if (this.networkWriteOutstanding === batch) {
+          this.networkWriteOutstanding = undefined;
+        }
+        if (this.pendingEntries().length === 0) {
+          this.firstPendingMono = undefined;
+          this.lastClickMono = undefined;
+          this.immediateDrainRequested = false;
+        }
+        this.advanceLongPressSessions();
+        if (!this.isHidden()) this.scheduleDrain();
+      })),
+    );
   }
 
   private discardPending(characterId?: number): void {
@@ -3017,7 +3041,7 @@ export class ApplauseStore implements ApplauseStorePort {
     if (!this.hiddenEpochFlushed) {
       this.hiddenEpochFlushed = true;
       // Single-flight: never stack keepalive on a live network write.
-      if (!this.networkWriteOutstanding) void this.drain(true);
+      if (!this.networkWriteOutstanding) this.drain(true);
     }
     if (trueUnload) {
       // The document may disappear before an outstanding keepalive response can

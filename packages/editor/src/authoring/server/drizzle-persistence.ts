@@ -326,12 +326,12 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
 
     // The new Draft inherits the release's resource bindings by reference;
     // no content is fetched or uploaded.
-    yield* awaitPort(syncDraftEntryContentReferences(savepoint, {
+    yield* syncDraftEntryContentReferences(savepoint, {
       draftId: record.draftId,
       packageRecordId: record.packageRecordId,
       before: new Map(),
       after: collectDraftEntryContentSources(projectedDraft),
-    }));
+    });
     const value: CreatedNextVersionDraft = {
       packageRecordId: record.packageRecordId,
       packageId: lockedPackage.packageId,
@@ -451,11 +451,11 @@ export const persistDraftAssetMutation = Effect.fn('editor.persist-draft-asset-m
           }
           // The reference trigger already updated the locked object; the
           // conditional transition hands it to GC only once nothing holds it.
-          const pendingDelete = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(
+          const pendingDelete = yield* transitionDisposablePrivateImageToPendingDelete(
             writeTransaction,
             lockedReference.privateObjectId,
             new Date(),
-          ));
+          );
           if (pendingDelete) {
             gcHandoffs = Object.freeze([Object.freeze({
               privateObjectId: pendingDelete.privateObjectId,
@@ -693,11 +693,11 @@ export const persistUnpublishedPackageDeletion = Effect.fn('editor.persist-unpub
       || (object.state === 'active' && object.unreferencedAt === null)
       || !['planned', 'active'].includes(object.state)
     ) continue;
-    const pendingDelete = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(
+    const pendingDelete = yield* transitionDisposablePrivateImageToPendingDelete(
       transaction,
       object.privateObjectId,
       object.unreferencedAt ?? new Date(record.requestedAt),
-    ));
+    );
     if (!pendingDelete) {
       throw new Error('Deleted package private image could not enter GC');
     }

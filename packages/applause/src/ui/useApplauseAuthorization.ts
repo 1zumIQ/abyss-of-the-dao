@@ -1,6 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { useApplauseAuthorizationSource } from '@daoyuan/applause/client/ui-dependencies';
 import { WIKI_APPLAUSE_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 
@@ -57,14 +60,17 @@ export function useApplauseAuthorization(identity: number): {
     if (typeof result === 'boolean') return result;
 
     setBusy(true);
-    const request = Promise.resolve(result)
-      .catch(() => false)
-      .then((authenticated) => attempt === attemptRef.current && authenticated)
-      .finally(() => {
+    // portStep settles asynchronously, so the cleanup always sees `request` assigned.
+    const request: Promise<boolean> = runPromise(portStep(() => result).pipe(
+      // A failed or abandoned sign-in reads as not authenticated.
+      Effect.orElseSucceed(() => false),
+      Effect.map((authenticated) => attempt === attemptRef.current && authenticated),
+      Effect.ensuring(Effect.sync(() => {
         if (attempt !== attemptRef.current || promiseRef.current !== request) return;
         promiseRef.current = undefined;
         setBusy(false);
-      });
+      })),
+    ));
     promiseRef.current = request;
     return request;
   }, [consumerAuthorizations, requireConsumer, session]);

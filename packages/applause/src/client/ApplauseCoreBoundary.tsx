@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
-import { useEffectRunner } from '@daoyuan/effect-kit/react';
+import type { ReactNode } from 'react';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
 import { useActivateApplauseStore } from './ApplauseProvider';
 
 export function ApplauseCoreBoundary({
@@ -14,18 +16,12 @@ export function ApplauseCoreBoundary({
   const activate = useActivateApplauseStore();
   const runner = useEffectRunner();
 
-  useEffect(() => {
-    if (!enabled) return undefined;
-    let active = true;
-    void import('./client-store').then(({ ApplauseStore }) => {
-      if (active) {
-        activate(() => new ApplauseStore(undefined, runner));
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [activate, enabled, runner]);
+  // An unmount or a change interrupts the load, so a late module activates nothing.
+  useScopedEffect(() => (enabled
+    ? Effect.map(Effect.orDie(portStep(() => import('./client-store'))), ({ ApplauseStore }) => {
+      activate(() => new ApplauseStore(undefined, runner));
+    })
+    : undefined), [activate, enabled, runner]);
 
   return children;
 }

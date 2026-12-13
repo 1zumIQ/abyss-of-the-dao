@@ -1,4 +1,8 @@
 'use client';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   adminAnnouncementPageCodec,
   adminMessageListCodec,
@@ -66,49 +70,57 @@ export function createNotificationAdministrationClient(host: Pick<
 >) {
   const base = host.apiPath;
 
-  async function request<Result>(
+  function exchange<Result>(
     path: string,
     decode: (raw: unknown) => Result,
     method = 'GET',
     command?: unknown,
-  ): Promise<Result> {
+  ): Effect.Effect<Result, NotificationAdministrationClientError> {
     // A failed write after sending may have completed unless the server says otherwise.
     const mutating = method !== 'GET';
-    try {
-      let response: Response;
-      try {
-        response = await fetch(path, {
-          method,
-          cache: 'no-store',
-          credentials: 'same-origin',
-          headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json' } : {}) },
-          ...(command ? { body: JSON.stringify(command) } : {}),
-        });
-      } catch (cause) { throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }, null, null, mutating, 'transport'); }
+    const exchanged = Effect.gen(function* () {
+      const response = yield* portStep(() => fetch(path, {
+        method,
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json' } : {}) },
+        ...(command ? { body: JSON.stringify(command) } : {}),
+      })).pipe(Effect.mapError((cause) => (
+        new NotificationAdministrationClientError('UNAVAILABLE', { cause }, null, null, mutating, 'transport')
+      )));
       const failureId = host.readFailureId(response.headers);
       const unknownAfterResponse = mutating && (response.ok || response.status >= 500);
-      let raw: unknown;
-      try { raw = await response.json() as unknown; }
-      catch (cause) {
-        throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId, response.status, unknownAfterResponse, 'response');
-      }
+      const raw = yield* portStep((): Promise<unknown> => response.json()).pipe(Effect.mapError((cause) => (
+        new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId, response.status, unknownAfterResponse, 'response')
+      )));
       const error = notificationErrorCodec.currentSchema.safeParse(raw);
       if (error.success) {
-        throw new NotificationAdministrationClientError(
+        return yield* Effect.fail(new NotificationAdministrationClientError(
           error.data.data.code, undefined, failureId, response.status, mutating && response.status >= 500,
-        );
+        ));
       }
       if (!response.ok) {
-        throw new NotificationAdministrationClientError('UNAVAILABLE', { cause: error.error }, failureId, response.status, unknownAfterResponse);
+        return yield* Effect.fail(
+          new NotificationAdministrationClientError('UNAVAILABLE', { cause: error.error }, failureId, response.status, unknownAfterResponse),
+        );
       }
-      try { return decode(raw); }
-      catch (cause) { throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId, response.status, mutating, 'result'); }
-    } catch (error) {
-      if (error instanceof NotificationAdministrationClientError && error.code === 'UNAVAILABLE') {
-        host.reportFailure(error, error.failureId === null ? {} : { failureId: error.failureId });
-      }
-      throw error;
-    }
+      return yield* Effect.try({
+        try: () => decode(raw),
+        catch: (cause) => new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId, response.status, mutating, 'result'),
+      });
+    });
+    return exchanged.pipe(Effect.tapError((error) => Effect.sync(() => {
+      if (error.code === 'UNAVAILABLE') host.reportFailure(error, error.failureId === null ? {} : { failureId: error.failureId });
+    })));
+  }
+
+  function request<Result>(
+    path: string,
+    decode: (raw: unknown) => Result,
+    method?: string,
+    command?: unknown,
+  ): Promise<Result> {
+    return runPromise(exchange(path, decode, method, command));
   }
 
   /** A list URL that names only the parameters away from their defaults. */
@@ -120,11 +132,11 @@ export function createNotificationAdministrationClient(host: Pick<
     return query === '' ? path : `${path}?${query}`;
   }
 
-  async function loadAnnouncements(query: AdminAnnouncementQuery): Promise<AdminAnnouncementPage> {
+  function loadAnnouncements(query: AdminAnnouncementQuery): Promise<AdminAnnouncementPage> {
     const path = listPath(base, { q: query.search === '' ? null : query.search, polls: query.polls === 'all' ? null : query.polls }, query.cursor);
     return request(path, (raw) => adminAnnouncementPageCodec.decode(raw).data);
   }
-  async function loadMessages(query: AdminMessageFilter & Readonly<{ cursor: AdminNotificationCursor | null }>): Promise<AdminMessageList> {
+  function loadMessages(query: AdminMessageFilter & Readonly<{ cursor: AdminNotificationCursor | null }>): Promise<AdminMessageList> {
     const path = listPath(`${base}/messages`, {
       q: query.search === '' ? null : query.search,
       sender: query.sender,
@@ -133,34 +145,39 @@ export function createNotificationAdministrationClient(host: Pick<
     }, query.cursor);
     return request(path, (raw) => adminMessageListCodec.decode(raw).data);
   }
-  async function retractNotifications(command: RetractNotificationsCommand) {
+  function retractNotifications(command: RetractNotificationsCommand) {
     return request(`${base}/retractions`, (raw) => retractNotificationsResultCodec.decode(raw).data, 'POST', retractNotificationsCommandCodec.encode(command));
   }
-  async function loadNotification(id: string): Promise<AdminNotification> {
+  function loadNotification(id: string): Promise<AdminNotification> {
     return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data);
   }
-  async function loadSenders() {
+  function loadSenders() {
     return request(`${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data);
   }
   /** Pausing stops the sender's new sends; the answer is the updated list. */
-  async function pauseSender(command: Readonly<{ key: string; paused: boolean }>) {
+  function pauseSender(command: Readonly<{ key: string; paused: boolean }>) {
     return request(`${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data, 'PUT', pauseSenderCommandCodec.encode(command));
   }
   /** One send from the form; a retry with the same batch ID returns its first result. */
-  async function sendNotification(command: unknown) {
+  function sendNotification(command: unknown) {
     return request(`${base}/sends`, (raw) => notificationSendResultCodec.decode(raw).data, 'POST', command);
   }
   /** People matching a name or @username, each role's size, and who the form sends as. */
-  async function loadRecipients(search: string) {
+  function loadRecipients(search: string) {
     const path = search === '' ? `${base}/people` : `${base}/people?${new URLSearchParams({ q: search })}`;
     return request(path, (raw) => notificationRecipientDirectoryCodec.decode(raw).data);
   }
-  async function editNotification(id: string, command: unknown): Promise<AdminNotification> {
+  function editNotification(id: string, command: unknown): Promise<AdminNotification> {
     return request(`${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data, 'PUT', command);
   }
 
-  async function deleteNotification(id: string, command: unknown): Promise<void> {
-    await request(`${base}/${encodeURIComponent(id)}`, (raw) => deleteNotificationResultCodec.decode(raw).data, 'DELETE', command);
+  function deleteNotification(id: string, command: unknown): Promise<void> {
+    return runPromise(Effect.asVoid(exchange(
+      `${base}/${encodeURIComponent(id)}`,
+      (raw) => deleteNotificationResultCodec.decode(raw).data,
+      'DELETE',
+      command,
+    )));
   }
 
   /** Copyable facts of a failed notification request; reads have no state outcome. */

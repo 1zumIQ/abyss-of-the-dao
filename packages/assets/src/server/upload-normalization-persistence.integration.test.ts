@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { createMemoryBlobPlatform } from '../../testing/memory-blob-platform';
 import { createMemoryDraftPort } from '../../testing/memory-draft-port';
 import sharp from 'sharp';
@@ -430,10 +432,10 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
     function attach(attachedAt: Date) {
       return inTransaction(async tx => {
         const record = { draftId, environment: 'preview' as const, attachedAt };
-        if (resourceKind === 'regex_entry') return lockAttachableEntryContents(tx, {
+        if (resourceKind === 'regex_entry') return runPromise(lockAttachableEntryContents(tx, {
           ...record, uploadIntentIds: [uploadIntentId], ownerProfileId: profileId,
           packageRecordId, scriptAuthoringEnabled: false,
-        });
+        }));
         const persistence = createDrizzleWorkshopImageAttachmentPersistence(drafts.port, {
           async apply(transaction, input, propose) {
             const [draft] = await transaction.select().from(workshopAuthoringDrafts)
@@ -1360,7 +1362,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
 
       const requestedIds = [intentB.toUpperCase(), intentA.toUpperCase()];
       const locked = await inTransaction(async (tx) => {
-        const result = await lockAttachableEntryContents(tx, {
+        const result = await runPromise(lockAttachableEntryContents(tx, {
           uploadIntentIds: requestedIds,
           ownerProfileId: profileId,
           draftId,
@@ -1368,8 +1370,8 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
           environment: 'preview',
           attachedAt: now,
           scriptAuthoringEnabled: false,
-        });
-        await markEntryContentsAttached(tx, {
+        }));
+        await runPromise(markEntryContentsAttached(tx, {
           attachments: [
             { uploadIntentId: requestedIds[0]!, entryId: entryB },
             { uploadIntentId: requestedIds[1]!, entryId: entryA },
@@ -1377,20 +1379,20 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
           attachmentFingerprint: fingerprint,
           draftRevision: 2,
           attachedAt: now,
-        });
+        }));
         return result;
       });
 
       expect(locked.map((item) => item.uploadIntentId)).toEqual([intentB, intentA]);
 
-      const replay = await inTransaction((tx) => readEntryContentAttachmentReplay(tx, {
+      const replay = await inTransaction((tx) => runPromise(readEntryContentAttachmentReplay(tx, {
         uploadIntentIds: requestedIds,
         ownerProfileId: profileId,
         draftId,
         packageRecordId,
         environment: 'preview',
         attachmentFingerprint: fingerprint,
-      }));
+      })));
       expect(replay).toEqual({ kind: 'replay', revision: 2, entryIds: [entryB, entryA] });
     });
 
@@ -1439,7 +1441,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         }).where(eq(workshopPrivateImageObjects.privateObjectId, inactiveObject));
       });
 
-      const error: unknown = await inTransaction((tx) => lockAttachableEntryContents(tx, {
+      const error: unknown = await inTransaction((tx) => runPromise(lockAttachableEntryContents(tx, {
         uploadIntentIds: [earlierIntent, missingIntent],
         ownerProfileId: profileId,
         draftId,
@@ -1447,7 +1449,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
         environment: 'preview',
         attachedAt: now,
         scriptAuthoringEnabled: false,
-      })).catch((cause) => cause);
+      }))).catch((cause) => cause);
 
       expect(error).toMatchObject({ code: 'PRIVATE_IMAGE_NOT_AVAILABLE' });
     });

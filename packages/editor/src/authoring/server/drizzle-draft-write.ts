@@ -779,12 +779,12 @@ const updateEditableDraft = Effect.fn('editor.update-editable-draft')(function* 
 
   // The Draft aggregate owns its effective resource bindings; base and slices
   // are storage details. Objects released here enter the existing GC path.
-  yield* portStep(() => syncDraftEntryContentReferences(transaction, {
+  yield* syncDraftEntryContentReferences(transaction, {
     draftId: record.draftId,
     packageRecordId: locked.value.packageRecordId,
     before: collectDraftEntryContentSources(currentDraft),
     after: collectDraftEntryContentSources(proposedDraft),
-  })).pipe(withFailurePhase('draft_entry_content_write'));
+  }).pipe(withFailurePhase('draft_entry_content_write'));
 
   if (
     locked.value.packageType === 'mod'

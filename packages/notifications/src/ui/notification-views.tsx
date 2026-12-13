@@ -22,6 +22,8 @@ import { FailureUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { Markdown } from '@daoyuan/ui/markdown';
 import { useToast } from '@daoyuan/ui/toast';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { NotificationRequestError, notificationWriteOutcome } from './notification-request-error';
 import type { NotificationsClient } from './use-notifications';
@@ -264,18 +266,21 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
         label: <><Undo2 aria-hidden="true" /><LocalizedMessage message={selectMessage(notificationMessages, 'undo')} /></>,
         onClick: () => {
           showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restoring')} />, persistent: true, onDismiss });
-          void client.restore(item).then(
-            () => { if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restored')} />, tone: 'success', onDismiss }); },
-            (error: unknown) => {
+          void runPromise(Effect.match(awaitPort(client.restore(item)), {
+            onSuccess: () => { if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restored')} />, tone: 'success', onDismiss }); },
+            onFailure: (error: unknown) => {
               if (!closed) showToast({ ...writeFailureToast(toastId, error, 'restore', notificationFailureDiagnostics(error, reporting)), onDismiss });
             },
-          );
+          }));
         },
       },
     });
-    void client.dismiss(item).catch((error: unknown) => {
-      if (!closed) showToast({ ...writeFailureToast(toastId, error, 'dismiss', notificationFailureDiagnostics(error, reporting)), onDismiss });
-    });
+    void runPromise(Effect.match(awaitPort(client.dismiss(item)), {
+      onSuccess: () => undefined,
+      onFailure: (error: unknown) => {
+        if (!closed) showToast({ ...writeFailureToast(toastId, error, 'dismiss', notificationFailureDiagnostics(error, reporting)), onDismiss });
+      },
+    }));
   }
 
   return (
@@ -472,18 +477,23 @@ function Poll({
     navigatePreview(deltaX < 0 ? previewIndex + 1 : previewIndex - 1);
   }
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (closed || pending || selected.length === 0) return;
-    setPending(true);
-    try {
-      await onVote({ pollId: poll.id, selectedOptionIds: selected, contentRevision });
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- onVote has already reported the failure through the store and shown it with its diagnostics above the polls; the form only ends its pending state.
-    } catch {
-      // The notification surface displays the owning mutation error.
-    } finally {
-      setPending(false);
-    }
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    return runPromise(Effect.gen(function* () {
+      event.preventDefault();
+      if (closed || pending || selected.length === 0) return;
+      setPending(true);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(onVote({ pollId: poll.id, selectedOptionIds: selected, contentRevision }));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        // onVote has already reported the failure through the store and shown it with its
+        // diagnostics above the polls; the form only ends its pending state.
+        Effect.ignore,
+        Effect.ensuring(Effect.sync(() => {
+          setPending(false);
+        })),
+      );
+    }));
   }
 
   return (
@@ -649,17 +659,22 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
   const [pollRecovery, setPollRecovery] = useState(0);
   const closed = useClosedDeadline(item.closesAt);
 
-  async function acknowledgeDisplayed() {
-    // Carry the rendered stage, even if the deadline passes while the request travels.
-    const key = `${item.id}:${item.currentStage}`;
-    if (!item.unread || document.visibilityState === 'hidden' || attempted.current.has(key)) return;
-    attempted.current.add(key);
-    setReadFailed(false);
-    try {
-      await client.acknowledge(item.id, item.currentStage);
-    } catch {
-      setReadFailed(true);
-    }
+  function acknowledgeDisplayed() {
+    return runPromise(Effect.gen(function* () {
+      // Carry the rendered stage, even if the deadline passes while the request travels.
+      const key = `${item.id}:${item.currentStage}`;
+      if (!item.unread || document.visibilityState === 'hidden' || attempted.current.has(key)) return;
+      attempted.current.add(key);
+      setReadFailed(false);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(client.acknowledge(item.id, item.currentStage));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch(() => Effect.sync(() => {
+          setReadFailed(true);
+        })),
+      );
+    }));
   }
 
   useEffect(() => {
@@ -670,28 +685,36 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
     // Only details committed to the visible surface acknowledge a reminder.
   }, [item.id, item.currentStage, item.unread, client.acknowledge]);
 
-  async function vote(command: VoteNotificationCommand) {
-    setVoteFailure(undefined);
-    try {
-      await client.vote(item.id, command);
-    } catch (error) {
-      const reread = error instanceof NotificationRequestError && error.voteRecovery === 'reread';
-      setVoteFailure({ error, reread });
-      // After a successful reread an unchanged reply must still replace the draft.
-      if (reread) setPollRecovery((count) => count + 1);
-      throw error;
-    }
+  function vote(command: VoteNotificationCommand) {
+    return runPromise(Effect.gen(function* () {
+      setVoteFailure(undefined);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(client.vote(item.id, command));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.tapError((error) => Effect.sync(() => {
+          const reread = error instanceof NotificationRequestError && error.voteRecovery === 'reread';
+          setVoteFailure({ error, reread });
+          // After a successful reread an unchanged reply must still replace the draft.
+          if (reread) setPollRecovery((count) => count + 1);
+        })),
+      );
+    }));
   }
 
-  async function rereadPoll(error: unknown) {
-    setRereading(true);
-    try {
-      if (!await client.rereadDetail(item.id)) return;
-      setVoteFailure({ error, reread: true });
-      setPollRecovery((count) => count + 1);
-    } finally {
-      setRereading(false);
-    }
+  function rereadPoll(error: unknown) {
+    return runPromise(Effect.gen(function* () {
+      setRereading(true);
+      return yield* Effect.gen(function* () {
+        if (!(yield* awaitPort(client.rereadDetail(item.id)))) return;
+        setVoteFailure({ error, reread: true });
+        setPollRecovery((count) => count + 1);
+      }).pipe(
+        Effect.ensuring(Effect.sync(() => {
+          setRereading(false);
+        })),
+      );
+    }));
   }
 
   const voteUnconfirmed = voteFailure !== undefined && notificationWriteOutcome(voteFailure.error) === 'unconfirmed';
