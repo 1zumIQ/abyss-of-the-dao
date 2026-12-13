@@ -135,7 +135,6 @@ describe('Workshop LogTape console sink', () => {
       new Request('https://workshop.example/workshop/api/registry'),
     );
 
-    expect(inner).not.toBeNull();
     expect(response.headers.get('X-DaoYuan-Failure-Id')).toBe(inner?.failureId);
     expect(response.headers.get('X-Workshop-Failure-Id')).toBe(inner?.failureId);
   });

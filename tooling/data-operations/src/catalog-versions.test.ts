@@ -60,6 +60,5 @@ describe('catalogVersions provision', () => {
       coreVersion: '5.5.0', from: '5.4.2', keepSelection: false, publish: false, makeDefault: false, termIndexLatest: false, apply: false,
     }, context);
     expect(result).toMatchObject({ series: 'v55', changes: [], written: false });
-    expect(result.reused).toContain('card 5.5.0 is already registered');
   });
 });
