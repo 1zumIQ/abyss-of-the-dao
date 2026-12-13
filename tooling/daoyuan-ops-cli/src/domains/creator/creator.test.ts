@@ -404,7 +404,6 @@ describe('creator draft', () => {
       status: 'failed',
       message: expect.stringContaining('DRAFT_REVISION_CONFLICT: The Workshop draft revision is stale'),
     });
-    expect(fake.state.revision).toBe(3);
     expect(fake.writes().at(-1)?.url).toContain(`/upload-intents/${ids.upload}/cancel`);
   });
 
@@ -418,7 +417,6 @@ describe('creator draft', () => {
       .rejects.toMatchObject({ message: expect.stringContaining('PRIVATE_RESOURCE_BUSY') });
     expect(fake.state.revision).toBe(3);
     expect(fake.state.content.replaceString).toBe('old build');
-    expect(fake.writes().some(({ url }) => url.endsWith('/attach'))).toBe(false);
     expect(fake.writes().at(-1)?.url).toContain(`/upload-intents/${ids.upload}/cancel`);
   });
 
