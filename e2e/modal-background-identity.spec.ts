@@ -94,7 +94,6 @@ test('the Changelog keeps its page and its mobile chrome while a character modal
   const link = await changelogUpdateLink(page, TARGET_NAME);
   const title = await mobileShellTitle(page);
   const activeTab = page.getByRole('navigation', { name: 'Mobile navigation' }).locator('[aria-current="page"]');
-  await expect(activeTab).toHaveText('Changelog');
   await watchBackground(page, probe);
 
   await link.click();

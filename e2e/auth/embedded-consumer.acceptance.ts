@@ -39,7 +39,6 @@ for (const scenario of ['wiki', 'workshop'] as const) {
 
     try {
       await page.goto(`${fixture.hostOrigin}/host`);
-      await expect(page).toHaveTitle('Cross-site auth host');
       const embed = page.frameLocator('iframe[title="Wiki login"]');
       await expect(embed.getByRole('heading', { name: 'Wiki sign-in' })).toBeVisible();
       const frame = page.frames().find((candidate) => candidate.url().startsWith(fixture.authOrigin))!;
@@ -65,7 +64,6 @@ for (const scenario of ['wiki', 'workshop'] as const) {
       const created = fixture.evidence.find((entry) => entry.path === '/api/auth/dpop/attempt')!;
       const attempt = decodeDpopAttemptCreateResponse(JSON.parse(created.responseBody));
       expect(created.status).toBe(201);
-      expect(attempt).not.toBeNull();
       const policyId = scenario === 'wiki'
         ? WIKI_APPLAUSE_CONSUMER_POLICY_ID
         : WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID;

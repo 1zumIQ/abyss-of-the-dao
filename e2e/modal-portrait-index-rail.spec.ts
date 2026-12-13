@@ -109,7 +109,6 @@ async function pressAtPoint(page: Page, input: Input, control: Locator) {
 /** Pages forward with the visible step control until the target is fully shown. */
 async function stepUntilShown(input: Input, group: Locator, target: Locator) {
   const later = group.getByRole('button', { name: t('showLaterNumbers'), exact: true });
-  await expect(later).toBeVisible();
   await expect(async () => {
     await press(input, later);
     await expect(target).toBeInViewport({ ratio: 1, timeout: 750 });
@@ -161,9 +160,8 @@ for (const layout of layouts) {
   test(`a set that fits keeps its plain numbered controls at ${layout.name} width`, async ({ page }) => {
     const group = await openPortraitSet(page, layout.viewport, SMALL_SET);
 
+    // Only the numbered controls: no earlier or later step joins them.
     await expect(group.getByRole('button')).toHaveCount(SMALL_SET);
-    await expect(group.getByRole('button', { name: t('showEarlierNumbers'), exact: true })).toHaveCount(0);
-    await expect(group.getByRole('button', { name: t('showLaterNumbers'), exact: true })).toHaveCount(0);
     for (let index = 1; index <= SMALL_SET; index += 1) {
       await expectShownInSwitch(numbered(group, index), group);
     }

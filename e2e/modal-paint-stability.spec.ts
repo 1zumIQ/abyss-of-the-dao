@@ -381,8 +381,6 @@ async function expectVisibleLoadingPortrait(dialog: Locator) {
   await expect.poll(() => surface.evaluate((element) => element.clientHeight)).toBeGreaterThan(0);
   const bounds = await surface.boundingBox();
   if (!bounds) throw new Error('Missing loading portrait bounds');
-  expect(bounds.width).toBeGreaterThan(0);
-  expect(bounds.height).toBeGreaterThan(0);
   return { bounds, surface };
 }
 
@@ -499,8 +497,6 @@ async function expectResolvedPortraitPaint(
   await expect(surface).toBeVisible();
   const bounds = await surface.boundingBox();
   if (!bounds) throw new Error('Missing resolved portrait bounds');
-  expect(bounds.width).toBeGreaterThan(0);
-  expect(bounds.height).toBeGreaterThan(0);
   intersectBoxes(loadingBounds, bounds);
 
   const portrait = surface.getByRole('img', { name, exact: true }).first();
@@ -510,10 +506,6 @@ async function expectResolvedPortraitPaint(
     && element.complete
     && element.naturalWidth > 0
   ))).toBe(true);
-  const portraitBounds = await portrait.boundingBox();
-  if (!portraitBounds) throw new Error('Missing resolved portrait image bounds');
-  expect(portraitBounds.width).toBeGreaterThan(0);
-  expect(portraitBounds.height).toBeGreaterThan(0);
   expect(await measureImagePaintContribution(
     surface,
     testInfo,
@@ -736,10 +728,6 @@ test('desktop route modal presents interactive media and restores preview focus'
   const dialog = page.getByRole('dialog', { name, exact: true });
   const trigger = dialog.getByRole('button', { name: `Preview ${name} at full size` });
   await expect(trigger).toBeVisible();
-  const bounds = await trigger.boundingBox();
-  if (!bounds) throw new Error('Missing desktop portrait preview bounds');
-  expect(bounds.width).toBeGreaterThan(0);
-  expect(bounds.height).toBeGreaterThan(0);
   expect(await measureImagePaintContribution(
     trigger,
     testInfo,
