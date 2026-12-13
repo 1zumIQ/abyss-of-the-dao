@@ -10,6 +10,7 @@ import {
   onDatabase,
   portStep,
   promiseFunction,
+  settledPortStep,
   withLent,
   type DatabaseExecutor,
   type TransactionalDatabase,
@@ -51,6 +52,41 @@ describe('portStep', () => {
     await runPromise(Fiber.interrupt(fiber));
 
     expect(seen?.aborted).toBe(true);
+  });
+});
+
+describe('settledPortStep', () => {
+  it('fails with the rejection or synchronous throw as raised', async () => {
+    const failure = new PortClosed('closed');
+
+    await expect(runPromise(settledPortStep(() => Promise.reject(failure)))).rejects.toBe(failure);
+    await expect(runPromise(settledPortStep(() => {
+      throw failure;
+    }))).rejects.toBe(failure);
+    await expect(runPromise(settledPortStep(() => 'ready'))).resolves.toBe('ready');
+  });
+
+  it('aborts the signal on interruption and waits for the call to settle', async () => {
+    const events: string[] = [];
+    let finish: (() => void) | undefined;
+    const fiber = fork(settledPortStep((signal) => new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => {
+        events.push('aborted');
+        finish = () => {
+          events.push('settled');
+          resolve();
+        };
+      }, { once: true });
+    })));
+    await Promise.resolve();
+
+    const interrupted = runPromise(Fiber.interrupt(fiber)).then(() => events.push('interrupted'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(events).toEqual(['aborted']);
+    finish?.();
+    await interrupted;
+
+    expect(events).toEqual(['aborted', 'settled', 'interrupted']);
   });
 });
 
