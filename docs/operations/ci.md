@@ -9,7 +9,7 @@ This personal repository accepts merge groups but cannot enforce a native queue.
 | --- | --- |
 | PR opened, updated, reopened or retargeted to `dev-cf` | Both tiers for affected tasks, including relevant DB lineage, WASM, build and browser checks. Draft and Ready have the same coverage. |
 | Mark ready, convert to draft or remove a label | No new run. In-progress checks continue. |
-| Add `run-full-e2e` | Request all tasks including DB and WASM. Subsequent commits retain this scope while labelled. |
+| Add `run-full-e2e` | Request a fresh current-base Check, including DB and WASM, on same-repository PRs. Subsequent commits keep the full scope while labelled. |
 | Push to `dev-cf` | Check the integrated revision and populate shared Fast results. |
 | Daily at 08:17 UTC | Warm Full results on the integrated default branch without running browsers on every merge. |
 | Merge group | Both tiers, unconditional DB, WASM and production dependency audit. |
@@ -17,13 +17,29 @@ This personal repository accepts merge groups but cannot enforce a native queue.
 
 Keep an agent's PR in draft while iterating. New commits supersede stale work
 on the same PR. Different PRs can run concurrently. A title, description or
-unrelated label change leaves active checks alone. Adding the full label waits
-for any active run to publish its results. Both tiers still use the cache.
+unrelated label change leaves active checks alone. A full-label request is separate from an in-flight ordinary PR run. Both
+tiers still use the cache.
 
 The plan summary identifies the tested merge and its actual base. Review
 state changes leave the last result in place, including failures. If the
-base has moved, update the branch or request a fresh full check with the
-label before merging. Rerunning an old workflow checks its original revision.
+base has moved, request a fresh full check with the label before merging.
+Rerunning an old workflow checks its original revision.
+
+The [full-label dispatcher](../../.github/workflows/check-current-pr.yml)
+reads the actual `dev-cf` tip and current same-repository PR head, then
+dispatches Check with these exact SHAs. The dispatcher runs only trusted
+workflow code and never checks out PR code. Check constructs a deterministic
+local merge without writing refs or changing the PR branch. Each selected
+runner rebuilds that same candidate and refuses a different revision or a
+moved base. All selected Fast and Full jobs must pass.
+
+Use the dispatched run's **Current PR candidate** log (PR, base, head,
+revision and tree), not its Actions event SHA, which points to the dispatch
+branch. The monitor must recheck current base and head before merging.
+A dispatch is additional evidence; it does not override GitHub's required
+native checks. The GitHub merge API's expected SHA protects the head, not
+the base. A branch policy is needed for atomic enforcement against other
+mergers.
 
 [Repository audits](../../.github/workflows/audit-nightly.yml) reports dependency,
 duplication and unused-code results in the PR summary. It also reports the
