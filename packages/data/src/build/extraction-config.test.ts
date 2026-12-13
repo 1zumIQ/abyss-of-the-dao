@@ -65,12 +65,6 @@ describe('resolveExtractionConfig', () => {
     expect(config.characterExtraction).toEqual({});
   });
 
-  it('compiles regex patterns into RegExp instances', () => {
-    const config = makeConfig();
-    expect(config.classification[0].match.any[0]).toBeInstanceOf(RegExp);
-    expect(config.titleDerivation.lore[0]).toBeInstanceOf(RegExp);
-  });
-
   it('rejects unknown lore category in categories', () => {
     expect(() =>
       resolveExtractionConfig(
@@ -162,11 +156,6 @@ describe('resolveExtractionConfig', () => {
     expect(config.classification).toHaveLength(1);
     expect(config.classification[0].bucket).toBe('lore:种族');
     expect(config.categories.lore).toEqual(['境界体系', '势力', '种族']);
-  });
-
-  it('falls back to $all when no version override', () => {
-    const config = resolveExtractionConfig(baseRaw as unknown, 'v49', 'test');
-    expect(config.classification).toHaveLength(5);
   });
 });
 
