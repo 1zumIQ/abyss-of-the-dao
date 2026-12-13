@@ -3,21 +3,24 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
+import * as Effect from 'effect/Effect';
 
 import { cases as wikiCases } from '../../apps/wiki/tooling/testing/browser-fixtures/error-pages/cases';
 import { cases as workshopCases } from '../../apps/workshop/tooling/testing/browser-fixtures/error-pages/cases';
 import { compileFixtureStyles } from '@daoyuan/config/testing/browser-fixture';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const root = new URL('../../', import.meta.url);
 const fixtureDirectory = new URL('./error-pages/', import.meta.url);
 const assets = new Map<string, Uint8Array>();
 
-async function compileApp(app: 'wiki' | 'workshop') {
+const compileApp = Effect.fn('dev.error-pages.compile-app')(function* (app: 'wiki' | 'workshop') {
   const directory = new URL(`apps/${app}/`, root);
   const fixture = new URL('tooling/testing/browser-fixtures/error-pages/', directory);
   const stubs = fileURLToPath(new URL('next-stubs.tsx', fixtureDirectory));
-  const [result, css, html] = await Promise.all([
-    build({
+  const [result, css, html] = yield* Effect.all([
+    portStep(() => build({
       absWorkingDir: fileURLToPath(directory),
       tsconfig: fileURLToPath(new URL('tsconfig.json', directory)),
       nodePaths: [fileURLToPath(new URL('node_modules/', directory))],
@@ -53,8 +56,8 @@ async function compileApp(app: 'wiki' | 'workshop') {
       publicPath: `/${app}/`,
       target: 'es2022',
       write: false,
-    }),
-    Promise.all([
+    })),
+    Effect.forEach([
       new URL('src/app/globals.css', directory),
       ...(app === 'workshop' ? [
         new URL('../../packages/registry/src/ui/registry.css', directory),
@@ -62,17 +65,19 @@ async function compileApp(app: 'wiki' | 'workshop') {
         new URL('../../packages/review/src/ui/review.css', directory),
         new URL('fixture.css', fixture),
       ] : []),
-    ].map(compileFixtureStyles)).then((styles) => styles.join('\n')),
-    readFile(new URL('index.html', fixture), 'utf8'),
-  ]);
+    ], (stylesheet) => portStep(() => compileFixtureStyles(stylesheet)), { concurrency: 'unbounded' }).pipe(
+      Effect.map((styles) => styles.join('\n')),
+    ),
+    portStep(() => readFile(new URL('index.html', fixture), 'utf8')),
+  ], { concurrency: 'unbounded' });
   for (const output of result.outputFiles) {
     assets.set(`/${app}/${output.path.split('/').at(-1)}`, output.contents);
   }
   assets.set(`/${app}/bundle.css`, Buffer.from(css));
   assets.set(`/${app}/`, Buffer.from(html.replaceAll('"/', `"/${app}/`)));
-}
+});
 
-await Promise.all([compileApp('wiki'), compileApp('workshop')]);
+await runPromise(Effect.all([compileApp('wiki'), compileApp('workshop')], { concurrency: 'unbounded', discard: true }));
 assets.set('/', await readFile(new URL('index.html', fixtureDirectory)));
 assets.set('/cases.json', Buffer.from(JSON.stringify([
   ...wikiCases.map((item) => ({ ...item, app: 'wiki' })),
@@ -95,7 +100,10 @@ const server = createServer((request, response) => {
 });
 
 const port = Number(process.env.DAOYUAN_ERROR_FIXTURE_PORT ?? 4389);
-await new Promise<void>((resolve, reject) => server.listen(port, '127.0.0.1', resolve).once('error', reject));
+await runPromise(Effect.callback<void, Error>((resume) => {
+  server.once('error', (error) => resume(Effect.fail(error)));
+  server.listen(port, '127.0.0.1', () => resume(Effect.void));
+}));
 process.stdout.write(`Error page fixture: http://127.0.0.1:${port}\n`);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => server.close(() => process.exit(0)));
