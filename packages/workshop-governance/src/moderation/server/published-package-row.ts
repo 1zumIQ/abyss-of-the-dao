@@ -9,6 +9,8 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
 import { workshopPackages } from '@daoyuan/database/workshop/schema';
 import { eq } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export type WorkshopPackageModerationRow = Readonly<{
   packageRecordId: string;
@@ -50,12 +52,12 @@ type LockedPublishedPackage =
  * without an identity-held actor lock, so staff who own MODs and moderate each
  * other's packages cannot deadlock, and a ban or revocation stays serialized here.
  */
-export async function lockPublishedPackage(
+export const lockPublishedPackage = Effect.fn('governance.lock-published-package')(function* (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   packageRecordId: string,
-): Promise<LockedPublishedPackage> {
-  const [hint] = await transaction.select({
+): Effect.fn.Return<LockedPublishedPackage, unknown> {
+  const [hint] = yield* awaitPort(transaction.select({
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
     packageId: workshopPackages.packageId,
@@ -63,7 +65,7 @@ export async function lockPublishedPackage(
   }).from(workshopPackages).where(eq(
     workshopPackages.packageRecordId,
     packageRecordId,
-  ));
+  )));
   if (!hint || hint.firstPublishedAt === null || hint.packageId === null) {
     return Object.freeze({ status: 'not_found' });
   }
@@ -73,7 +75,7 @@ export async function lockPublishedPackage(
   ) {
     return Object.freeze({ status: 'integrity' });
   }
-  const locked = await lockWorkshopActorWithProfile(transaction, actor, hint.ownerProfileId);
+  const locked = yield* lockWorkshopActorWithProfile(transaction, actor, hint.ownerProfileId);
   if (!locked || (hint.packageType === 'mod' && !locked.otherProfileFound)) {
     return Object.freeze({ status: 'integrity' });
   }
@@ -81,10 +83,10 @@ export async function lockPublishedPackage(
     return Object.freeze({ status: 'not_found' });
   }
 
-  const [row] = await transaction.select(packageModerationRowProjection)
+  const [row] = yield* awaitPort(transaction.select(packageModerationRowProjection)
     .from(workshopPackages)
     .where(eq(workshopPackages.packageRecordId, packageRecordId))
-    .for('update');
+    .for('update'));
 
   if (!row || row.firstPublishedAt === null || row.packageId === null) {
     return Object.freeze({ status: 'not_found' });
@@ -96,4 +98,4 @@ export async function lockPublishedPackage(
     return Object.freeze({ status: 'integrity' });
   }
   return Object.freeze({ status: 'found', row });
-}
+});

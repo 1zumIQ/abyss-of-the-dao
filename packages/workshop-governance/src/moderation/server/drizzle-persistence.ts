@@ -28,6 +28,9 @@ import {
   sql,
   type SQLWrapper,
 } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type {
   WorkshopModerationPersistence,
@@ -178,7 +181,7 @@ function auditState(
   });
 }
 
-async function insertAudit(
+const insertAudit = Effect.fn('governance.insert-audit')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{
     eventId: string;
@@ -188,7 +191,7 @@ async function insertAudit(
     occurredAt: Date;
     details: WorkshopModerationAuditDataV1;
   }>,
-): Promise<boolean> {
+): Effect.fn.Return<boolean, unknown> {
   const insertion = transaction.insert(workshopPackageAuditEvents).values({
     eventId: input.eventId,
     packageRecordId: input.packageRecordId,
@@ -197,18 +200,18 @@ async function insertAudit(
     detailsEnvelope: { schemaVersion: workshopModerationAuditCodec.schemaVersion, data: input.details },
     occurredAt: input.occurredAt,
   });
-  const [inserted] = await insertion.onConflictDoNothing({
+  const [inserted] = yield* awaitPort(insertion.onConflictDoNothing({
     target: workshopPackageAuditEvents.eventId,
-  }).returning({ eventId: workshopPackageAuditEvents.eventId });
+  }).returning({ eventId: workshopPackageAuditEvents.eventId }));
   return inserted !== undefined;
-}
+});
 
-async function readExactReplay(
+const readExactReplay = Effect.fn('governance.read-exact-replay')(function* (
   transaction: WorkshopDatabaseTransaction,
   action: WorkshopPackageModerationAction,
   record: WorkshopPackageModerationRecord,
-): Promise<WorkshopModerationPersistenceResult | null> {
-  const [event] = await transaction.select({
+): Effect.fn.Return<WorkshopModerationPersistenceResult | null, unknown> {
+  const [event] = yield* awaitPort(transaction.select({
     eventType: workshopPackageAuditEvents.eventType,
     packageRecordId: workshopPackageAuditEvents.packageRecordId,
     canonicalPackageId: workshopPackages.packageId,
@@ -221,7 +224,7 @@ async function readExactReplay(
       workshopPackages.packageRecordId,
       workshopPackageAuditEvents.packageRecordId,
     ),
-  ).where(eq(workshopPackageAuditEvents.eventId, record.command.mutationId));
+  ).where(eq(workshopPackageAuditEvents.eventId, record.command.mutationId)));
   if (!event) return null;
 
   const decoded = workshopModerationAuditCodec.safeDecode(event.detailsEnvelope);
@@ -265,7 +268,7 @@ async function readExactReplay(
     value: mutationResult(record.command, replayState.data, true),
     registryRequestId: null,
   };
-}
+});
 
 function nextAvailabilityRevision(current: number): number | null {
   const next = current + 1;
@@ -306,30 +309,30 @@ function updateConditions(
   return conditions;
 }
 
-async function mutatePackage(
+const mutatePackage = Effect.fn('governance.mutate-package')(function* (
   transaction: WorkshopDatabaseTransaction,
   action: WorkshopPackageModerationAction,
   record: WorkshopPackageModerationRecord,
   registryGovernance: WorkshopModerationRegistryAvailability<
     WorkshopDatabaseTransaction
   >,
-): Promise<WorkshopModerationPersistenceResult> {
-  const lockedPackage = await lockPublishedPackage(
+): Effect.fn.Return<WorkshopModerationPersistenceResult, unknown> {
+  const lockedPackage = yield* lockPublishedPackage(
     transaction,
     record.actor,
     record.command.packageRecordId,
   );
   if (lockedPackage.status === 'not_found') return notFound;
   if (lockedPackage.status === 'integrity') return integrityFailure;
-  const [release] = await transaction.select({
+  const [release] = yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleases.releaseId,
   }).from(workshopPackageReleases).where(eq(
     workshopPackageReleases.packageRecordId,
     record.command.packageRecordId,
-  )).limit(1);
+  )).limit(1));
   if (!release) return notFound;
   const { row } = lockedPackage;
-  const replay = await readExactReplay(transaction, action, record);
+  const replay = yield* readExactReplay(transaction, action, record);
   if (replay) return replay;
   const beforeProjection = projectState(row);
   if (!beforeProjection.success) return { ...integrityFailure, cause: beforeProjection.error };
@@ -343,8 +346,8 @@ async function mutatePackage(
     return stateConflict;
   }
 
-  const reservation = await registryGovernance
-    .lockPackageWithdrawalReservation(transaction, row.packageRecordId);
+  const reservation = yield* awaitPort(registryGovernance
+    .lockPackageWithdrawalReservation(transaction, row.packageRecordId));
   if (reservation.status === 'blocked') return stateConflict;
   if (reservation.status === 'integrity') {
     return {
@@ -388,7 +391,7 @@ async function mutatePackage(
     after: auditState(projectedAfter),
     reason: record.command.reason,
   });
-  const claimed = await insertAudit(transaction, {
+  const claimed = yield* insertAudit(transaction, {
     eventId: record.command.mutationId,
     packageRecordId: before.packageRecordId,
     actorProfileId: record.actor.profileId,
@@ -397,18 +400,18 @@ async function mutatePackage(
     details,
   });
   if (!claimed) {
-    return await readExactReplay(transaction, action, record)
+    return (yield* readExactReplay(transaction, action, record))
       ?? mutationIdConflict;
   }
 
-  const [updated] = await transaction.update(workshopPackages).set({
+  const [updated] = yield* awaitPort(transaction.update(workshopPackages).set({
     deletedAt: withdrawing ? occurredAt : null,
     deletedByProfileId: withdrawing ? record.actor.profileId : null,
     availabilityRevision,
     availabilityUpdatedAt: occurredAt,
     updatedAt: occurredAt,
   }).where(and(...updateConditions(action, row, record.command)))
-    .returning(packageModerationRowProjection);
+    .returning(packageModerationRowProjection));
   if (!updated) {
     abortClaimedMutation();
   }
@@ -424,16 +427,16 @@ async function mutatePackage(
   ) {
     abortClaimedMutation();
   }
-  const prepared = await registryGovernance.prepareCurrentPackageAvailability(
+  const prepared = yield* awaitPort(registryGovernance.prepareCurrentPackageAvailability(
     transaction,
     row.packageRecordId,
-  );
+  ));
   return {
     ok: true,
     value: mutationResult(record.command, after, true),
     registryRequestId: prepared.requestId,
   };
-}
+});
 
 export function createDrizzleWorkshopModerationPersistence(
   registryGovernance: WorkshopModerationRegistryAvailability<
@@ -442,21 +445,21 @@ export function createDrizzleWorkshopModerationPersistence(
 ): WorkshopModerationPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     softDeletePackage(transaction, record) {
-      return mutatePackage(
+      return runPromise(mutatePackage(
         transaction,
         'soft_delete',
         record,
         registryGovernance,
-      );
+      ));
     },
 
     restorePackage(transaction, record) {
-      return mutatePackage(
+      return runPromise(mutatePackage(
         transaction,
         'restore',
         record,
         registryGovernance,
-      );
+      ));
     },
   });
 }

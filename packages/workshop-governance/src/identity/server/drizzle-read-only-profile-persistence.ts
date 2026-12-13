@@ -12,7 +12,8 @@ import {
   workshopRoleGrants,
 } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import {
   authIdentitySnapshotSchema,
   deriveDiscordPublicDisplayName,
@@ -20,6 +21,9 @@ import {
   type AuthIdentitySnapshot,
 } from '@daoyuan/auth/contracts';
 import { and, asc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, onDatabase, portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   discordSubjectKeySchema,
@@ -31,7 +35,7 @@ import type {
   WorkshopReadOnlyProfileOutcome,
   WorkshopReadOnlyProfilePersistence,
 } from './profile-persistence';
-import { runProfileTransaction } from './profile-transaction';
+import { inProfileTransaction } from './profile-transaction';
 
 export type WorkshopActorProfileRow = Readonly<{
   profileId: string;
@@ -141,16 +145,16 @@ function queryWorkshopMatchingProfiles(
     .orderBy(asc(workshopPublisherProfiles.profileId));
 }
 
-export async function findWorkshopMatchingProfile(
+export const findWorkshopMatchingProfile = Effect.fn('governance.find-workshop-matching-profile')(function* (
   transaction: WorkshopDatabaseTransaction,
   lookup: ValidatedWorkshopProfileLookup,
-  lock = false,
-): Promise<WorkshopProfileRow | null> {
+  lock: boolean = false,
+): Effect.fn.Return<WorkshopProfileRow | null, unknown> {
   const accountQuery = queryWorkshopMatchingProfiles(
     transaction,
     eq(workshopPublisherProfiles.discordAccountId, lookup.discordAccountId),
   );
-  const [accountProfile] = await (lock ? accountQuery.for(WORKSHOP_PROFILE_ROW_LOCK) : accountQuery);
+  const [accountProfile] = yield* awaitPort(lock ? accountQuery.for(WORKSHOP_PROFILE_ROW_LOCK) : accountQuery);
   if (accountProfile) return accountProfile;
 
   const fallbackQuery = queryWorkshopMatchingProfiles(
@@ -160,7 +164,7 @@ export async function findWorkshopMatchingProfile(
       lookup.candidates.map((candidate) => candidate.discordSubjectKey),
     ),
   );
-  const matches = await (lock ? fallbackQuery.for(WORKSHOP_PROFILE_ROW_LOCK) : fallbackQuery);
+  const matches = yield* awaitPort(lock ? fallbackQuery.for(WORKSHOP_PROFILE_ROW_LOCK) : fallbackQuery);
   if (matches.length > 1) {
     throw new WorkshopIdentityError(
       'IDENTITY_CONFLICT',
@@ -176,20 +180,20 @@ export async function findWorkshopMatchingProfile(
     );
   }
   return profile;
-}
+});
 
-export async function readWorkshopCurrentActor(
+export const readWorkshopCurrentActor = Effect.fn('governance.read-workshop-current-actor')(function* (
   transaction: WorkshopDatabaseTransaction,
   profile: WorkshopActorProfileRow,
-): Promise<WorkshopActor> {
-  const activeRoleRows = await transaction
+): Effect.fn.Return<WorkshopActor, unknown> {
+  const activeRoleRows = yield* awaitPort(transaction
     .select({ role: workshopRoleGrants.role })
     .from(workshopRoleGrants)
     .where(and(
       eq(workshopRoleGrants.profileId, profile.profileId),
       isNull(workshopRoleGrants.revokedAt),
     ))
-    .orderBy(asc(workshopRoleGrants.role));
+    .orderBy(asc(workshopRoleGrants.role)));
 
   return workshopActorSchema.parse({
     profileId: profile.profileId,
@@ -197,66 +201,76 @@ export async function readWorkshopCurrentActor(
     status: profile.status,
     roles: activeRoleRows.map(({ role }) => role),
   });
-}
+});
 
-export async function resolveWorkshopReadOnlyProfile(
+export const resolveWorkshopReadOnlyProfile = Effect.fn('governance.resolve-workshop-read-only-profile')(function* (
   transaction: WorkshopDatabaseTransaction,
   lookup: ValidatedWorkshopProfileLookup,
-): Promise<WorkshopReadOnlyProfileResolution | null> {
-  const profile = await findWorkshopMatchingProfile(transaction, lookup);
+): Effect.fn.Return<WorkshopReadOnlyProfileResolution | null, unknown> {
+  const profile = yield* findWorkshopMatchingProfile(transaction, lookup);
   if (!profile) return null;
   return Object.freeze({
-    actor: await readWorkshopCurrentActor(transaction, profile),
+    actor: yield* readWorkshopCurrentActor(transaction, profile),
     profile,
   });
+});
+
+const READ_ONLY_PROFILE_TRANSACTION = Object.freeze({
+  isolationLevel: 'repeatable read',
+  accessMode: 'read only',
+} as const);
+
+/** Runs `body` in a repeatable-read, read-only profile transaction. */
+export function inReadOnlyProfileTransaction<Result>(
+  execute: WorkshopDatabaseExecutor,
+  body: (transaction: WorkshopDatabaseTransaction) => Effect.Effect<Result, unknown>,
+): Effect.Effect<Result, unknown> {
+  return onDatabase(execute, (database) => inProfileTransaction(
+    database,
+    body,
+    READ_ONLY_PROFILE_TRANSACTION,
+  ));
 }
 
 export function createDrizzleReadOnlyProfilePersistence(
   execute: WorkshopDatabaseExecutor,
 ): WorkshopReadOnlyProfilePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    async findProfile(rawLookup) {
-      const lookup = runFailurePhaseSync(
-        'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
-      );
-      const resolution = await execute((database) => runProfileTransaction(
-        database,
-        (transaction) => resolveWorkshopReadOnlyProfile(transaction, lookup),
-        {
-          isolationLevel: 'repeatable read',
-          accessMode: 'read only',
-        },
-      ));
-      return resolution === null
-        ? null
-        : Object.freeze({ actor: resolution.actor });
+    findProfile(rawLookup) {
+      return runPromise(Effect.gen(function* () {
+        const lookup = runFailurePhaseSync(
+          'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
+        );
+        const resolution = yield* inReadOnlyProfileTransaction(
+          execute,
+          (transaction) => resolveWorkshopReadOnlyProfile(transaction, lookup),
+        );
+        return resolution === null
+          ? null
+          : Object.freeze({ actor: resolution.actor });
+      }));
     },
 
-    async withReadOnlyProfile<Result>(
+    withReadOnlyProfile<Result>(
       rawLookup: WorkshopProfileLookup,
       callback: WorkshopReadOnlyProfileCallback<WorkshopDatabaseTransaction, Result>,
     ): Promise<WorkshopReadOnlyProfileOutcome<Result> | null> {
-      const lookup = runFailurePhaseSync(
-        'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
-      );
-      const outcome = await execute((database) => runProfileTransaction(
-        database,
-        async (transaction) => {
-          const resolution = await resolveWorkshopReadOnlyProfile(transaction, lookup);
+      return runPromise(Effect.gen(function* () {
+        const lookup = runFailurePhaseSync(
+          'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
+        );
+        return yield* inReadOnlyProfileTransaction(execute, (transaction) => Effect.gen(function* () {
+          const resolution = yield* resolveWorkshopReadOnlyProfile(transaction, lookup);
           if (!resolution) return null;
+          const result = yield* portStep(() => callback(resolution.actor, transaction)).pipe(
+            withFailurePhase('profile_callback'),
+          );
           return Object.freeze({
             resolution: Object.freeze({ actor: resolution.actor }),
-            result: await runFailurePhase(
-              'profile_callback', () => callback(resolution.actor, transaction),
-            ),
+            result,
           });
-        },
-        {
-          isolationLevel: 'repeatable read',
-          accessMode: 'read only',
-        },
-      ));
-      return outcome;
+        }));
+      }));
     },
   });
 }

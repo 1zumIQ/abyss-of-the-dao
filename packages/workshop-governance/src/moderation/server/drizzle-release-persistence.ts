@@ -28,6 +28,9 @@ import {
   sql,
   type SQLWrapper,
 } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type {
   WorkshopPackageReleaseModerationPersistence,
@@ -98,12 +101,12 @@ const releaseRowProjection = Object.freeze({
   availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
 });
 
-async function lockRelease(
+const lockRelease = Effect.fn('governance.lock-release')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
   releaseId: string,
-): Promise<WorkshopPackageReleaseModerationRow | null> {
-  const [release] = await transaction.select({
+): Effect.fn.Return<WorkshopPackageReleaseModerationRow | null, unknown> {
+  const [release] = yield* awaitPort(transaction.select({
     ...releaseRowProjection,
     packageId: workshopPackages.packageId,
   })
@@ -117,9 +120,9 @@ async function lockRelease(
       eq(workshopPackageReleases.releaseId, releaseId),
     ))
     .limit(1)
-    .for('update', { of: workshopPackageReleases });
+    .for('update', { of: workshopPackageReleases }));
   return release?.packageId ? { ...release, packageId: release.packageId } : null;
-}
+});
 
 function projectState(
   row: WorkshopPackageReleaseModerationRow,
@@ -195,12 +198,12 @@ function sameInstant(left: string, right: string): boolean {
   return Date.parse(left) === Date.parse(right);
 }
 
-async function readReplay(
+const readReplay = Effect.fn('governance.read-replay')(function* (
   transaction: WorkshopDatabaseTransaction,
   action: WorkshopPackageReleaseModerationAction,
   record: WorkshopPackageReleaseModerationRecord,
-): Promise<ReplayRead | null> {
-  const [event] = await transaction.select({
+): Effect.fn.Return<ReplayRead | null, unknown> {
+  const [event] = yield* awaitPort(transaction.select({
     eventType: workshopPackageAuditEvents.eventType,
     packageRecordId: workshopPackageAuditEvents.packageRecordId,
     canonicalPackageId: workshopPackages.packageId,
@@ -216,7 +219,7 @@ async function readReplay(
   ).where(eq(
     workshopPackageAuditEvents.eventId,
     record.command.mutationId,
-  )).limit(1);
+  )).limit(1));
   if (!event) return null;
 
   const decoded = workshopPackageReleaseModerationAuditCodec.safeDecode(
@@ -256,7 +259,7 @@ async function readReplay(
 
   // Publication facts are immutable authority and intentionally not duplicated
   // inside the moderation audit envelope.
-  const [release] = await transaction.select({
+  const [release] = yield* awaitPort(transaction.select({
     packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
     publishedAt: workshopPackageReleases.publishedAt,
@@ -266,7 +269,7 @@ async function readReplay(
   ).where(and(
     eq(workshopPackageReleases.packageRecordId, details.target.packageRecordId),
     eq(workshopPackageReleases.releaseId, details.target.releaseId),
-  )).limit(1);
+  )).limit(1));
   if (
     !release
     || release.packageId !== details.target.packageId
@@ -285,7 +288,7 @@ async function readReplay(
   return replayState.success
     ? { kind: 'exact', mutation: mutationResult(record.command, replayState.data) }
     : { kind: 'conflict' };
-}
+});
 
 function timestampMilliseconds(column: SQLWrapper) {
   return sql<Date>`date_trunc('milliseconds', ${column})`;
@@ -332,13 +335,13 @@ function sameAuthority(
     && left.yankedByProfileId === right.yankedByProfileId;
 }
 
-async function mutateRelease(
+const mutateRelease = Effect.fn('governance.mutate-release')(function* (
   transaction: WorkshopDatabaseTransaction,
   action: WorkshopPackageReleaseModerationAction,
   record: WorkshopPackageReleaseModerationRecord,
   producer: WorkshopModerationRegistryAvailability<WorkshopDatabaseTransaction>,
-): Promise<WorkshopPackageReleaseModerationPersistenceResult> {
-  const initialReplay = await readReplay(transaction, action, record);
+): Effect.fn.Return<WorkshopPackageReleaseModerationPersistenceResult, unknown> {
+  const initialReplay = yield* readReplay(transaction, action, record);
   if (initialReplay?.kind === 'conflict') return mutationIdConflict;
   if (initialReplay?.kind === 'exact') {
     return {
@@ -348,7 +351,7 @@ async function mutateRelease(
     };
   }
 
-  const lockedPackage = await lockPublishedPackage(
+  const lockedPackage = yield* lockPublishedPackage(
     transaction,
     record.actor,
     record.command.packageRecordId,
@@ -356,7 +359,7 @@ async function mutateRelease(
   if (lockedPackage.status !== 'found') {
     return notFound;
   }
-  const row = await lockRelease(
+  const row = yield* lockRelease(
     transaction,
     record.command.packageRecordId,
     record.command.releaseId,
@@ -368,7 +371,7 @@ async function mutateRelease(
   if (!beforeProjection.success) return { ...integrityFailure, cause: beforeProjection.error };
   const before = beforeProjection.data;
 
-  const replay = await readReplay(transaction, action, record);
+  const replay = yield* readReplay(transaction, action, record);
   if (replay?.kind === 'conflict') return mutationIdConflict;
   if (replay?.kind === 'exact') {
     return {
@@ -414,7 +417,7 @@ async function mutateRelease(
     after: auditState(projectedAfter),
     reason: record.command.reason,
   });
-  const [claimed] = await transaction.insert(workshopPackageAuditEvents).values({
+  const [claimed] = yield* awaitPort(transaction.insert(workshopPackageAuditEvents).values({
     eventId: record.command.mutationId,
     packageRecordId: before.packageRecordId,
     eventType: yanking ? 'package_release_yanked' : 'package_release_restored',
@@ -423,9 +426,9 @@ async function mutateRelease(
     occurredAt,
   }).onConflictDoNothing({
     target: workshopPackageAuditEvents.eventId,
-  }).returning({ eventId: workshopPackageAuditEvents.eventId });
+  }).returning({ eventId: workshopPackageAuditEvents.eventId }));
   if (!claimed) {
-    const claimedReplay = await readReplay(transaction, action, record);
+    const claimedReplay = yield* readReplay(transaction, action, record);
     if (claimedReplay?.kind === 'exact') {
       return {
         ok: true,
@@ -436,13 +439,13 @@ async function mutateRelease(
     return mutationIdConflict;
   }
 
-  const [updated] = await transaction.update(workshopPackageReleases).set({
+  const [updated] = yield* awaitPort(transaction.update(workshopPackageReleases).set({
     yankedAt: yanking ? occurredAt : null,
     yankedByProfileId: yanking ? record.actor.profileId : null,
     availabilityRevision,
     availabilityUpdatedAt: occurredAt,
   }).where(and(...updateConditions(action, row, record.command)))
-    .returning(releaseRowProjection);
+    .returning(releaseRowProjection));
   if (!updated) {
     abortClaimedMutation('The claimed Workshop release mutation lost its CAS token');
   }
@@ -458,13 +461,13 @@ async function mutateRelease(
     abortClaimedMutation('The claimed Workshop release mutation produced invalid authority');
   }
 
-  const prepared = await producer.prepareCurrentReleaseAvailability(
+  const prepared = yield* awaitPort(producer.prepareCurrentReleaseAvailability(
     transaction,
     {
       packageRecordId: after.packageRecordId,
       releaseId: after.releaseId,
     },
-  );
+  ));
   const expectedKind = yanking ? 'release_yanked' : 'release_restored';
   if (prepared.kind !== expectedKind) {
     abortClaimedMutation('Registry prepared the wrong Workshop release mutation');
@@ -474,18 +477,18 @@ async function mutateRelease(
     value: mutationResult(record.command, after),
     registryRequestId: prepared.requestId,
   };
-}
+});
 
 export function createDrizzleWorkshopPackageReleaseModerationPersistence(
   producer: WorkshopModerationRegistryAvailability<WorkshopDatabaseTransaction>,
 ): WorkshopPackageReleaseModerationPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     yankRelease(transaction, record) {
-      return mutateRelease(transaction, 'yank', record, producer);
+      return runPromise(mutateRelease(transaction, 'yank', record, producer));
     },
 
     restoreRelease(transaction, record) {
-      return mutateRelease(transaction, 'restore', record, producer);
+      return runPromise(mutateRelease(transaction, 'restore', record, producer));
     },
   });
 }

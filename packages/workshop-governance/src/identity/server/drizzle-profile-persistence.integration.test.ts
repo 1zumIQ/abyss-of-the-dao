@@ -22,6 +22,8 @@ import {
   readWorkshopIdentityKeyConfig,
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
 } from './config';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { lockWorkshopActorWithProfile } from './actor-profile-lock';
 import { createDrizzleProfilePersistence } from './drizzle-profile-persistence';
 import { createDrizzleReadOnlyProfilePersistence } from './drizzle-read-only-profile-persistence';
@@ -1371,7 +1373,7 @@ describe('Drizzle Workshop profile persistence', () => {
         session,
         config,
         async (actor, transaction) => commitWorkshopProfileMutation(
-          await lockWorkshopActorWithProfile(transaction, actor, secondProfileId),
+          await runPromise(lockWorkshopActorWithProfile(transaction, actor, secondProfileId)),
         ),
       );
 

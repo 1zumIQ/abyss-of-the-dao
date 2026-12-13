@@ -63,6 +63,7 @@ export default {
       'database.workshop.cleanup-outbox',
       'database.workshop.contract',
       'database.workshop.schema',
+      'effect-kit.run',
       'monitoring.tracing',
       'schema.workshop-runtime-environment',
       'workshop-administration.domain',

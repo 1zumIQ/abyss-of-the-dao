@@ -45,6 +45,7 @@ import {
 } from '@daoyuan/workshop-administration/domain';
 import { requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
 import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   decodeWorkshopCleanupOutboxPayload,
   scheduleAssetExpiryCleanup,
@@ -962,11 +963,11 @@ async function reprocessCleanup<Resource, View>(
   // The audit's foreign key needs the subject's Profile, and the owner's own
   // mutations lock that Profile before this resource, so it must be locked first.
   const subjectProfileId = await target.readSubjectProfileHint();
-  const locked = await lockWorkshopActorWithProfile(
+  const locked = await runPromise(lockWorkshopActorWithProfile(
     transaction,
     record.actor,
     subjectProfileId,
-  );
+  ));
   if (!locked) throw stateConflict();
   requireWorkshopCapability(locked.actor, 'manage_cleanup');
   const resource = await target.lockResource();
