@@ -15,7 +15,11 @@ import { readAbortReason } from '../host-operations/errors';
  * `WorkshopTavernHostError`, schema errors), and the callers that classify
  * them, across bundles, match by shape, so a refusal must reach
  * `Effect.catch*` and the Promise boundary unchanged rather than as a defect.
- * Apply it to every `Effect.fn` that runs such helpers.
+ * Apply it to the steps that run such helpers, not to a whole pipeline that
+ * ends in a fallback: a throw of the code around them (ranking, snapshot
+ * construction) is a bug, which must stay a defect so the boundary reports it
+ * instead of a fallback hiding it. A parse with a known refusal enters as
+ * `Effect.try`.
  */
 export function thrownAsFailure<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, unknown, R> {
   return Effect.catchDefect(self, (thrown) => Effect.fail(thrown));
@@ -56,7 +60,9 @@ function abortion(signal: AbortSignal): Effect.Effect<never, Error> {
       return;
     }
     const onAbort = (): void => { resume(Effect.fail(readAbortReason(signal))); };
-    signal.addEventListener('abort', onAbort);
+    // `once` removes the listener when the signal wins, since a resumed
+    // callback runs no cleanup; the cleanup covers losing to the work.
+    signal.addEventListener('abort', onAbort, { once: true });
     return Effect.sync(() => { signal.removeEventListener('abort', onAbort); });
   });
 }
