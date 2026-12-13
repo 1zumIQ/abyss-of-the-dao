@@ -19,7 +19,7 @@ import {
   type RegistryQueueWriteResult,
   type WorkshopRegistryQueueWriter,
 } from './metadata-queue';
-import { awaitPort } from '../effect-ports';
+import { awaitPort, portStep } from '../effect-ports';
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 
@@ -128,7 +128,7 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
   // the rest of the message and is awaited before the message settles.
   const wikiWork: Fiber.Fiber<unknown, unknown>[] = [];
   const startWikiWork = (changedRequestId: string) => Effect.forkChild(
-    awaitPort(bindings.startWikiWork(changedRequestId)).pipe(
+    portStep(() => bindings.startWikiWork(changedRequestId)).pipe(
       // The next scheduled Wiki publication reads the current membership.
       Effect.catch((error) => Effect.sync(() => reportFailure(
         message, bindings, 'consume_registry_metadata_wiki_work', error, changedRequestId, undefined, false,
@@ -149,8 +149,8 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
     return Effect.void;
   });
 
-  const refreshScoped = (target: RegistryConsumerCacheRefreshTarget) => awaitPort(
-    bindings.refreshConsumerPages(target),
+  const refreshScoped = (target: RegistryConsumerCacheRefreshTarget) => portStep(
+    () => bindings.refreshConsumerPages(target),
   ).pipe(Effect.catch((error) => {
     if (message.attempts < REGISTRY_SCOPED_REFRESH_FALLBACK_ATTEMPT) return Effect.fail(error);
     // A scoped refresh still refused this late falls back to the full one,
@@ -165,7 +165,7 @@ const consumeMessage = Effect.fn('registry.publication.consume-message')(functio
       retryable: true,
       errorProjection: bindings.projectRefreshFailure(error),
     });
-    return awaitPort(bindings.refreshConsumerPages());
+    return portStep(() => bindings.refreshConsumerPages());
   }));
 
   const consume = Effect.gen(function* () {
