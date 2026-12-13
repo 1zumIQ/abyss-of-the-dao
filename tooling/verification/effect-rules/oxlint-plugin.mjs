@@ -383,6 +383,25 @@ function effectNamespaces(program) {
 
 const promiseChainMethods = new Set(['then', 'catch', 'finally']);
 const promiseControlMethods = new Set(['race', 'any', 'withResolvers']);
+/** Arguments no Promise takes as a handler: Zod's `.catch(fallback)` passes a value. */
+const valueArgumentTypes = new Set(['Literal', 'ObjectExpression', 'ArrayExpression', 'TemplateLiteral', 'UnaryExpression']);
+
+function isHandlerless(node) {
+  const [first] = node.arguments;
+  if (first === undefined || node.arguments.length !== 1) return false;
+  return valueArgumentTypes.has(first.type) || (first.type === 'Identifier' && first.name === 'undefined');
+}
+
+/** A Zod schema chain by naming convention: rooted at `z` or at an identifier named `…Schema`. */
+function isSchemaChain(node) {
+  let current = node;
+  while (current.type === 'CallExpression' || current.type === 'MemberExpression' || current.type === 'ChainExpression') {
+    if (current.type === 'CallExpression') current = current.callee;
+    else if (current.type === 'MemberExpression') current = current.object;
+    else current = current.expression;
+  }
+  return current.type === 'Identifier' && (current.name === 'z' || current.name.endsWith('Schema'));
+}
 
 /**
  * The hand-built control flow Effect replaces: a Promise constructed around a
@@ -425,6 +444,8 @@ const noPromisePlumbing = ratchetRule({
         if (!promiseChainMethods.has(name)) return;
         // `Effect.catch`, `Stream.catch` and their kin are Effect's own operators.
         if (object.type === 'Identifier' && namespaces.has(object.name)) return;
+        // A value where a Promise takes a handler is a schema fallback (`z.string().catch('')`).
+        if (name === 'catch' && (isHandlerless(node) || isSchemaChain(object))) return;
         report({ node: callee.property, messageId: 'chain', data: { name } });
       },
     };
