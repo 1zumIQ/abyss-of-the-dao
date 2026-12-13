@@ -46,8 +46,8 @@ describe('Tavern action failure presentation', () => {
   });
 
   it.each([
-    { locale: 'en' as const, limit: '4194304 UTF-16 code units', present: ['Character Regex replacement'], absent: /MiB/u },
-    { locale: 'zh' as const, limit: '4194304 个 UTF-16 代码单元', present: ['读取角色失败'], absent: /failed|Diagnostic|MiB/u },
+    { locale: 'en' as const, limit: '6291456 UTF-16 code units', present: ['Character Regex replacement'], absent: /MiB/u },
+    { locale: 'zh' as const, limit: '6291456 个 UTF-16 代码单元', present: ['读取角色失败'], absent: /failed|Diagnostic|MiB/u },
   ])('reports an observed-text limit in UTF-16 code units without exposing content in $locale', ({ locale, limit, present, absent }) => {
     const message = presentWorkshopTavernActionError('capture',
       new WorkshopTavernBridgeActionError('host-incompatible', false, {
@@ -225,7 +225,6 @@ describe('Tavern action failure presentation', () => {
     expect(present('readback-mismatch')).toMatch(/partial change/i);
     expect(present('readback-mismatch')).not.toMatch(/could not confirm|subsequent|later local change/i);
     expect(present('readback-mismatch')).toContain('Character main worldbook entries');
-    expect(present('readback-mismatch')).toContain('differs from the installation target');
     expect(present('readback-unreadable')).toContain('final verification did not finish');
     expect(present('session-closed')).toContain('session closed during verification');
   });

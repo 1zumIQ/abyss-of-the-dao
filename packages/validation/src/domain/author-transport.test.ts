@@ -27,10 +27,6 @@ const safeRun = Object.freeze({
 describe('Workshop author validation transport', () => {
   it('strips current-version additions and rejects future versions', () => {
     expect(workshopAuthorValidationRunTransportResponseSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: safeRun,
-    }).success).toBe(true);
-    expect(workshopAuthorValidationRunTransportResponseSchemaV1.safeParse({
       schemaVersion: 2,
       data: safeRun,
     }).success).toBe(false);

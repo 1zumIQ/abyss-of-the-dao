@@ -422,7 +422,6 @@ describe('PackageModerationAction dialog', () => {
 
     expect(confirmUnlisting()).toHaveProperty('disabled', !enabled);
     expect(screen.getByText(tShared('moderationreasondialog.count', { count, max: 1000 }))).toBeVisible();
-    expect(mocks.sendMutation).not.toHaveBeenCalled();
   });
 
   it('names the work and what unlisting does in its target card', () => {

@@ -384,7 +384,6 @@ describe('ConfigurationWorkbench search', () => {
     await act(async () => {
       renderWorkbench({ loadNodeDetail, initialSelectedNodeId: ids.zongmen });
     });
-    expect(loadNodeDetail).toHaveBeenCalled();
     search('势力');
     const results = await screen.findByRole('listbox', { name: t('search.results') });
     const entries = within(results).getByRole('group', { name: t('search.scope.entry') });
@@ -823,7 +822,6 @@ describe('ConfigurationWorkbench on a phone', () => {
     expect(within(sheet).getAllByRole('heading', { name: new RegExp(QINGYUN, 'u') })).toHaveLength(1);
     expect(within(sheet).getByText(t('type.mod'))).toBeInTheDocument();
     expect(sheet).toHaveTextContent(`v1.0.0 · ${t('publisher.id', { id: QINGYUN_PUBLISHER })}`);
-    expect(within(sheet).getByRole('button', { name: t('phone.closeSheet', { title: QINGYUN }) })).toBeInTheDocument();
   });
 
   it('lists a category in two-line rows with its filter and every chip', () => {

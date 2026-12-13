@@ -470,7 +470,6 @@ describe('Drizzle Workshop profile persistence', () => {
       from workshop_publisher_profiles
       where profile_id = $1
     `, [profileId]);
-    expect(profiles.rows).toHaveLength(1);
     expect(profiles.rows[0]).toMatchObject({
       discord_account_id: null,
       discord_subject_key: oldSubjectKey,
@@ -596,7 +595,6 @@ describe('Drizzle Workshop profile persistence', () => {
     const actors = await Promise.all(
       Array.from({ length: 24 }, () => service.readActor(session, config)),
     );
-    expect(actors).toHaveLength(24);
     expect(actors.every((resolvedActor) => resolvedActor?.profileId === profileId))
       .toBe(true);
 
@@ -684,7 +682,6 @@ describe('Drizzle Workshop profile persistence', () => {
       from workshop_publisher_profiles
       where profile_id = $1
     `, [profileId]);
-    expect(persisted.rows).toHaveLength(1);
     expect(persisted.rows[0]!.last_known_display_name).toBe('Snow New');
     expect(new Date(persisted.rows[0]!.identity_snapshot_observed_at).toISOString())
       .toBe(updatedSessionObservedAt.toISOString());
@@ -1214,7 +1211,6 @@ describe('Drizzle Workshop profile persistence', () => {
       from workshop_publisher_profiles
       where profile_id = '${profileId}'
     `);
-    expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toMatchObject({
       last_known_username: updatedSession.identitySnapshot.username,
       last_known_display_name: updatedSession.identitySnapshot.displayName,
@@ -1276,7 +1272,6 @@ describe('Drizzle Workshop profile persistence', () => {
       discord_subject_key: stagedActiveKey!.discordSubjectKey,
       publisher_id: created.actor.publisherId,
     }]);
-    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
   });
 

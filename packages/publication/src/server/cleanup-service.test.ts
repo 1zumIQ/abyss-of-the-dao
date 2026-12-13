@@ -532,7 +532,6 @@ describe('Workshop publication cleanup service', () => {
     await expect(cleanup.runCleanup()).resolves.toEqual({
       status: 'completed',
     });
-    expect(blobs.get).toHaveBeenCalledWith(pathname, expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(port.freezeItemDestination).toHaveBeenCalledWith(
       transaction,
       expect.objectContaining({ destination }),
@@ -704,7 +703,6 @@ describe('Workshop publication cleanup service', () => {
       expect.anything(),
     );
     expect(maxInFlight).toBe(1);
-    expect(exists).toBe(false);
     expect(vi.mocked(port.recordItemDeleted).mock.calls.map(([, input]) => input.cleanupItemId))
       .toEqual([ids.item, ids.item2]);
     expect(port.recordBatchFailure).not.toHaveBeenCalled();

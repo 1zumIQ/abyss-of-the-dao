@@ -98,7 +98,7 @@ function useHighlightTokens(code: string): readonly (readonly CodeBlockHighlight
   // A newer code or an unmount interrupts the load, so no stale colors land.
   useScopedEffect(() => Effect.gen(function* () {
     const { highlightJavaScriptTokens } = yield* portStep(() => import('@daoyuan/ui/code-block-highlighter'));
-    const tokens = yield* portStep(() => highlightJavaScriptTokens(code));
+    const tokens = yield* highlightJavaScriptTokens(code);
     setHighlighted({ code, tokens });
   }).pipe(
     // Colors are optional: plain text is a complete presentation of the code,

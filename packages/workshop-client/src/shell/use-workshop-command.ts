@@ -1,6 +1,11 @@
 'use client';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { refreshWorkshopProjection, WorkshopMutationError } from './client-http';
 
@@ -44,38 +49,45 @@ export function useWorkshopCommand<Action extends string>(options: Readonly<{
   const inFlight = useRef(false);
   const [state, setState] = useState<WorkshopCommandState<Action>>({ status: 'idle' });
 
-  async function submit(
+  function submit(
     action: Action,
     send: () => Promise<unknown>,
   ): Promise<WorkshopCommandSubmission> {
-    if (options.disabled || inFlight.current || state.status === 'committed') {
-      return { status: 'ignored' };
-    }
-    inFlight.current = true;
-    setState({ status: 'pending', action });
-    try {
-      await send();
-    } catch (error) {
+    return runPromise(Effect.gen(function* () {
+      if (options.disabled || inFlight.current || state.status === 'committed') {
+        const ignored: WorkshopCommandSubmission = { status: 'ignored' };
+        return ignored;
+      }
+      inFlight.current = true;
+      setState({ status: 'pending', action });
+      const sent = yield* Effect.result(portStep(send));
+      if (Result.isFailure(sent)) {
+        const error = sent.failure;
+        inFlight.current = false;
+        setState({ status: 'failed', action, error });
+        const failed: WorkshopCommandSubmission = { status: 'failed', error };
+        return failed;
+      }
+      setState({ status: 'committed', action, projection: 'current', refreshing: true });
+      const projection = (yield* portStep(() => refreshWorkshopProjection(options.refreshProjections))) ? 'current' : 'stale';
       inFlight.current = false;
-      setState({ status: 'failed', action, error });
-      return { status: 'failed', error };
-    }
-    setState({ status: 'committed', action, projection: 'current', refreshing: true });
-    const projection = await refreshWorkshopProjection(options.refreshProjections) ? 'current' : 'stale';
-    inFlight.current = false;
-    setState({ status: 'committed', action, projection, refreshing: false });
-    return { status: 'committed' };
+      setState({ status: 'committed', action, projection, refreshing: false });
+      const committed: WorkshopCommandSubmission = { status: 'committed' };
+      return committed;
+    }));
   }
 
-  async function reloadCommitted(): Promise<void> {
-    if (state.status !== 'committed' || state.refreshing) return;
-    const committed = state;
-    setState({ ...committed, refreshing: true });
-    setState({
-      ...committed,
-      projection: await refreshWorkshopProjection(options.refreshProjections) ? 'reloaded' : 'stale',
-      refreshing: false,
-    });
+  function reloadCommitted(): Promise<void> {
+    return runPromise(Effect.gen(function* () {
+      if (state.status !== 'committed' || state.refreshing) return;
+      const committed = state;
+      setState({ ...committed, refreshing: true });
+      setState({
+        ...committed,
+        projection: (yield* portStep(() => refreshWorkshopProjection(options.refreshProjections))) ? 'reloaded' : 'stale',
+        refreshing: false,
+      });
+    }));
   }
 
   function dismissFailure(): void {
