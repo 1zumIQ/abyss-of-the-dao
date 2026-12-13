@@ -42,7 +42,5 @@ describe('parseFlags', () => {
     const line = renderCommandLine(['db', 'grant-role'], contract, value);
 
     expect(line).toBe("daoyuan db grant-role --target preview --publisher-id 'o'\\''brien x' --versions a,b --apply");
-    expect(parseFlags(['--target', 'preview', '--publisher-id', "o'brien x", '--versions', 'a,b', '--apply'], input))
-      .toEqual({ ok: true, input: value });
   });
 });

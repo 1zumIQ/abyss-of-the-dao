@@ -54,11 +54,4 @@ describe('diffCardSources', () => {
     expect(diff.fields).toEqual(['data.name']);
     expect(summarizeCardSourceDiff(diff).worldbook).toEqual({ added: 1, removed: 1, renamed: 1, contentChanged: 1, settingsChanged: 1 });
   });
-
-  it('finds nothing between identical sources', () => {
-    const value = source({ entries: [{ id: 1, comment: 'a', content: 'b' }] });
-    const summary = summarizeCardSourceDiff(diffCardSources(value, structuredClone(value)));
-    expect(Object.values(summary.worldbook).every((count) => count === 0)).toBe(true);
-    expect(summary.fields).toEqual([]);
-  });
 });

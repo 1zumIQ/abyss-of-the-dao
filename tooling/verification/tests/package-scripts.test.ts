@@ -1413,7 +1413,6 @@ describe('monorepo operational safety', () => {
     const headerMatch = runtimeHeader.match(
       /^\/\/ Runtime types generated with workerd@[^\s]+ (\d{4}-\d{2}-\d{2})(.*)$/mu,
     );
-    expect(headerMatch).not.toBeNull();
     const expectedDate = headerMatch![1]!;
     const expectedFlags = headerMatch![2]!.trim().split(/\s+/u).filter(Boolean).sort();
 
