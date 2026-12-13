@@ -249,6 +249,11 @@ no Effect, so it stays outside the override under its baseline. The analysis
 core, its stages, persistence and report storage run on Effect behind the
 Promise ports the Workshop App wires (stages, persistence, the Agent's RPC
 methods), and each durable step runs its Effect body under the step's signal.
+`packages/previewer` follows in one step: its preview session, Tavern bridge
+and apply controller keep the Promise methods the Workshop App and React
+handlers call, with Worker and bridge replies settled through Effect and every
+deadline on the runner's clock; the preview and resolver Workers stay
+Effect-free.
 
 ### Baselines
 
