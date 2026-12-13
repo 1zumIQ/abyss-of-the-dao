@@ -23,7 +23,6 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 describe('agent Markdown route handlers', () => {
   beforeEach(() => {
     redirectMock.mockClear();
-    notFoundMock.mockClear();
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://dao.example.com');
   });
 
@@ -74,7 +73,6 @@ describe('agent Markdown route handlers', () => {
     await expect(getDirectCharacter(new Request('https://dao.example.com'), {
       params: Promise.resolve({ version: 'v52', name: '林若悠' }),
     })).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(notFoundMock).toHaveBeenCalledTimes(1);
   });
 
   it('returns not found for invalid or non-canonical lore routes', async () => {

@@ -137,11 +137,9 @@ describe('Wiki image worker runtime', () => {
     const heads = readResponses.slice(3);
 
     const head = heads.find((response) => response.status === 429);
-    expect(head).toBeDefined();
     expect(head!.headers.get('retry-after')).toBe('10');
     expect(await head!.text()).toBe('');
     const read = reads.find((response) => response.status === 429);
-    expect(read).toBeDefined();
     expect(applauseHttpResponseSchema.parse(await read!.json())).toMatchObject({
       data: { error: { code: 'RATE_LIMITED', retryAfterSeconds: 10 } },
     });
@@ -153,7 +151,6 @@ describe('Wiki image worker runtime', () => {
       () => request('/', 'POST'),
     ]);
     const write = writes.find((response) => response.status === 429);
-    expect(write).toBeDefined();
     expect(write!.headers.get('cache-control')).toBe('no-store');
     expect(write!.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     for (const [suffix, method] of [
@@ -184,7 +181,6 @@ describe('Wiki image worker runtime', () => {
     ]);
     const imageHeads = imageResponses.slice(3);
     const head = imageHeads.find((response) => response.status === 429);
-    expect(head).toBeDefined();
     expect(head!.headers.get('retry-after')).toBe('10');
     expect(await head!.text()).toBe('');
     expect(head!.headers.get('cache-control')).toBe('no-store');
@@ -203,7 +199,6 @@ describe('Wiki image worker runtime', () => {
     const nextCreates = createResponses.slice(3);
     expect(xRscCreates.some((response) => response.status === 429)).toBe(true);
     const create = nextCreates.find((response) => response.status === 429);
-    expect(create).toBeDefined();
     expect(create!.headers.get('retry-after')).toBe('60');
     for (const [path, method, extra] of [
       ['/v53', 'POST', {}],

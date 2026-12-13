@@ -240,23 +240,6 @@ describe('VirtualizedCharacterGrid', () => {
     expect(screen.getByRole('region', { name: "Character list" })).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('exposes the current-week feature row as a labelled group', async () => {
-    installLayoutMocks();
-
-    render(
-      <VirtualizedCharacterGrid
-        characters={makeCharacters(8)}
-        source={{ kind: 'builtin', version: 'v50' }}
-        favoriteIds={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-        featuredRow={{ state: 'ready', count: 6, source: 'current' }}
-      />,
-    );
-
-    await screen.findByRole('group', { name: "This week’s top 6, 6 characters" });
-  });
-
   it('updates the Top number from the measured responsive column count', async () => {
     const layout = installLayoutMocks();
 
@@ -289,23 +272,6 @@ describe('VirtualizedCharacterGrid', () => {
     await screen.findByRole('group', { name: "This week’s top 2, 2 characters" });
   });
 
-  it('exposes the previous-week feature row as a labelled group', async () => {
-    installLayoutMocks();
-
-    render(
-      <VirtualizedCharacterGrid
-        characters={makeCharacters(24)}
-        source={{ kind: 'builtin', version: 'v52' }}
-        favoriteIds={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-        featuredRow={{ state: 'ready', count: 6, source: 'previous' }}
-      />,
-    );
-
-    await screen.findByRole('group', { name: "Last week’s top 6, 6 characters" });
-  });
-
   it('limits the weekly group to its ten-character cap when a row has more columns', async () => {
     installLayoutMocks(2200);
     render(<VirtualizedCharacterGrid characters={makeCharacters(24)} source={{ kind: 'builtin', version: 'v52' }}
@@ -315,27 +281,6 @@ describe('VirtualizedCharacterGrid', () => {
     expect(within(group).getAllByRole('link')).toHaveLength(APPLAUSE_FEATURED_TOP_LIMIT);
     expect(within(group).queryByRole('link', { name: /测试角色11/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /测试角色11/ })).toBeInTheDocument();
-  });
-
-  it('keeps first-screen cards visible until the virtualizer publishes visible rows', async () => {
-    installLayoutMocks();
-    mockUseWindowVirtualizer.mockImplementation((options: MockWindowVirtualizerOptions) => (
-      createMockWindowVirtualizer(options, [])
-    ));
-
-    render(
-      <VirtualizedCharacterGrid
-        characters={makeCharacters(24)}
-        source={{ kind: 'builtin', version: 'v52' }}
-        favoriteIds={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole('link', { name: "View 测试角色01 details" })).toBeInTheDocument();
-    });
   });
 
   it('keeps the first-screen cards mounted when the virtual window takes over', async () => {

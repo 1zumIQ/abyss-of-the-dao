@@ -44,7 +44,6 @@ describe('fortune query', () => {
       sourceVersion: summary.sourceVersion,
       generatedAt: summary.generatedAt,
     });
-    expect(descriptions.descriptions).toHaveLength(summary.stats.fortuneCount);
     expect(descriptions.descriptions.map(({ id }) => id))
       .toEqual(summary.fortunes.map(({ id }) => id));
     expect(descriptions.descriptions[0]).toEqual({

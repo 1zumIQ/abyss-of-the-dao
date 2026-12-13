@@ -21,7 +21,9 @@ import {
 import type { LoreCategoryGroup } from '@daoyuan/content/lore/domain';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
+import { translate } from '@daoyuan/i18n/core';
 import { LoreCatalogShell } from "./LoreCatalogShell";
+import { messages as loreMessages } from './messages';
 import { builtinLoreSource } from "./lore-source";
 
 const pathname = vi.hoisted(() => vi.fn(() => '/v51/lore'));
@@ -169,7 +171,7 @@ describe('LoreCatalogShell search presentation', () => {
     renderShell();
     searchFor('淬体');
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Full-text search unavailable");
+    expect(alert).toHaveTextContent(translate(loreMessages, 'en', 'fullTextSearchUnavailable'));
     expect(screen.getAllByRole('link', { name: '境界' }).length).toBeGreaterThan(0);
     if (recoverable) {
       fireEvent.click(within(alert).getByRole('button', { name: "Reload" }));
