@@ -33,6 +33,7 @@ vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
 import { GET, POST } from './route';
 import { readDiscordOAuthRuntimeConfig } from '@/platform/auth/server';
 import { decryptOAuthState } from '@daoyuan/auth/wiki/discord-oauth';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const ORIGIN = 'https://daoyuan.mayuworld.com';
 const ATTEMPT_ID = 'a'.repeat(32);
@@ -110,7 +111,7 @@ describe('/api/auth/discord/start', () => {
     expect(setCookie.toLowerCase()).toContain('samesite=lax');
     expect(setCookie.toLowerCase()).not.toContain('partitioned');
     const token = setCookie.split(';', 1)[0]!.split('=', 2)[1]!;
-    await expect(decryptOAuthState(token, readDiscordOAuthRuntimeConfig())).resolves.toMatchObject({
+    await expect(runPromise(decryptOAuthState(token, readDiscordOAuthRuntimeConfig()))).resolves.toMatchObject({
       ...FORM_REQUEST.data,
       state: authorizeUrl.searchParams.get('state'),
     });

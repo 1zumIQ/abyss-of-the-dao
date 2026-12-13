@@ -2,6 +2,7 @@ import 'server-only';
 
 import { parseOAuthCallbackQuery, type OAuthCallbackQuery } from './callback-query';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
+import * as Effect from 'effect/Effect';
 import { decryptOAuthState, oauthStateCookieName, type OAuthState } from './oauth-state';
 
 export type OAuthCallbackContext = {
@@ -10,10 +11,10 @@ export type OAuthCallbackContext = {
   state: OAuthState;
 };
 
-export async function readOAuthCallbackContext(
+export const readOAuthCallbackContext = Effect.fn('auth.read-oauth-callback-context')(function* (
   request: Request,
   config: DiscordOAuthRuntimeConfig,
-): Promise<OAuthCallbackContext | null> {
+): Effect.fn.Return<OAuthCallbackContext | null> {
   const query = parseOAuthCallbackQuery(new URL(request.url).searchParams);
   const stateValue = query.state;
   if (!stateValue) return null;
@@ -22,14 +23,13 @@ export async function readOAuthCallbackContext(
   const token = readCookie(request.headers.get('cookie'), cookieName);
   if (!token) return null;
 
-  try {
-    const state = await decryptOAuthState(token, config);
-    if (state.state !== stateValue) return null;
-    return { cookieName, query: { ...query, state: stateValue }, state };
-  } catch {
-    return null;
-  }
-}
+  const state = yield* decryptOAuthState(token, config).pipe(
+    // A state Cookie that is expired, tampered or sealed with another secret starts recovery.
+    Effect.orElseSucceed(() => null),
+  );
+  if (state === null || state.state !== stateValue) return null;
+  return { cookieName, query: { ...query, state: stateValue }, state };
+});
 
 function readCookie(header: string | null, name: string): string | null {
   if (!header) return null;

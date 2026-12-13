@@ -1,8 +1,12 @@
+import * as Effect from 'effect/Effect';
+
 import { supportsEd25519KeyGeneration } from '@daoyuan/crypto/ed25519-keys';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { supportsNativeCrypto } from '@daoyuan/crypto/native';
 import { generateNonextractableP256KeyPair } from '@daoyuan/crypto/p256';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { z } from 'zod';
 
@@ -35,9 +39,10 @@ function utf8ToBase64Url(value: string): string {
   return encodeBase64Url(UTF8_ENCODER.encode(value));
 }
 
-async function sha256(value: string): Promise<string> {
-  const digest = await digestSha256(UTF8_ENCODER.encode(value));
-  return encodeBase64Url(new Uint8Array(digest));
+function sha256(value: string): Effect.Effect<string, unknown> {
+  return portStep(() => digestSha256(UTF8_ENCODER.encode(value))).pipe(
+    Effect.map((digest) => encodeBase64Url(new Uint8Array(digest))),
+  );
 }
 
 function randomJti(): string {
@@ -77,29 +82,32 @@ function isCryptoSupported(): boolean {
 }
 
 /** Null when this runtime rejects the algorithm, the only native failure that selects the fallback. */
-async function createNativeKey(): Promise<AuthDpopKeyBinding | null> {
-  try {
-    const generated = await generateNonextractableP256KeyPair();
+const createNativeKey = Effect.fn('auth.dpop.create-native-key')(function* (): Effect.fn.Return<AuthDpopKeyBinding | null, unknown> {
+  return yield* Effect.gen(function* () {
+    const generated = yield* generateNonextractableP256KeyPair();
     // A native export also carries `ext` and `key_ops`, which the stored key never keeps.
     const parsed = z.object(publicP256JwkSchema.shape).parse(generated.publicJwk);
     const publicJwk = Object.freeze({ crv: parsed.crv, kty: parsed.kty, x: parsed.x, y: parsed.y });
     return {
       key: Object.freeze({ privateKey: generated.privateKey, publicJwk }),
-      jkt: await dpopJwkThumbprint(publicJwk),
+      jkt: yield* dpopJwkThumbprint(publicJwk),
     };
-  } catch (error) {
-    if (error instanceof CryptoOperationError && error.reason === 'CRYPTO_ALGORITHM_UNSUPPORTED') return null;
-    throw error;
-  }
-}
+  }).pipe(
+    // A browser without native P-256 reads as no native key, so the caller falls back to Ed25519.
+    Effect.catchIf(
+      (error) => error instanceof CryptoOperationError && error.reason === 'CRYPTO_ALGORITHM_UNSUPPORTED',
+      () => Effect.succeed(null),
+    ),
+  );
+});
 
-async function createFallbackKey(): Promise<AuthDpopKeyBinding> {
-  const { privateKeySeed, publicJwk } = await createFallbackDpopKeyMaterial();
+const createFallbackKey = Effect.fn('auth.dpop.create-fallback-key')(function* (): Effect.fn.Return<AuthDpopKeyBinding, unknown> {
+  const { privateKeySeed, publicJwk } = yield* createFallbackDpopKeyMaterial();
   return {
     key: Object.freeze({ privateKeySeed, publicJwk: Object.freeze(publicJwk) }),
-    jkt: await dpopJwkThumbprint(publicJwk),
+    jkt: yield* dpopJwkThumbprint(publicJwk),
   };
-}
+});
 
 function proofHtu(value: string): string | null {
   try {
@@ -122,19 +130,23 @@ export function createDefaultDpopConsumerPort(
     isSupported() {
       return isCryptoSupported();
     },
-    async createKey(): ReturnType<AuthDpopConsumerPort['createKey']> {
-      if (!isCryptoSupported()) return unavailable();
-      try {
-        const native = hasNativeKeys() ? await createNativeKey() : null;
-        if (native) return { kind: 'success', value: native };
-        if (!supportsEd25519KeyGeneration()) return unavailable();
-        return { kind: 'success', value: await createFallbackKey() };
-      } catch {
-        return signingFailure();
-      }
+    createKey(): ReturnType<AuthDpopConsumerPort['createKey']> {
+      if (!isCryptoSupported()) return Promise.resolve(unavailable());
+      return runPromise(Effect.gen(function* () {
+        const native = hasNativeKeys() ? yield* createNativeKey() : null;
+        if (native) return { kind: 'success', value: native } as const;
+        if (!supportsEd25519KeyGeneration()) return unavailable<AuthDpopKeyBinding>();
+        return { kind: 'success', value: yield* createFallbackKey() } as const;
+      }).pipe(
+        // No key, whatever the fault, is a credential that cannot be established.
+        Effect.catchDefect(Effect.fail),
+        Effect.orElseSucceed(() => signingFailure<AuthDpopKeyBinding>()),
+      ));
     },
-    async createProof(key: AuthDpopKeyHandle, input) {
-      if ('privateKeySeed' in key ? !supportsEd25519KeyGeneration() : !hasNativeKeys()) return unavailable();
+    createProof(key: AuthDpopKeyHandle, input) {
+      if ('privateKeySeed' in key ? !supportsEd25519KeyGeneration() : !hasNativeKeys()) {
+        return Promise.resolve(unavailable<string>());
+      }
       const htu = proofHtu(input.url);
       if (
         !htu
@@ -143,8 +155,9 @@ export function createDefaultDpopConsumerPort(
           input.accessToken !== undefined
           && (input.accessToken.length < 1 || input.accessToken.length > 4_096)
         )
-      ) return signingFailure();
-      try {
+      ) return Promise.resolve(signingFailure<string>());
+      const { accessToken } = input;
+      return runPromise(Effect.gen(function* () {
         const header = utf8ToBase64Url(JSON.stringify({
           typ: 'dpop+jwt',
           alg: dpopProofAlgorithm(key),
@@ -155,20 +168,22 @@ export function createDefaultDpopConsumerPort(
           htm: input.method.toUpperCase(),
           htu,
           iat: Math.floor(options.now() / 1_000),
-          ...(input.accessToken === undefined
+          ...(accessToken === undefined
             ? {}
-            : { ath: await sha256(input.accessToken) }),
+            : { ath: yield* sha256(accessToken) }),
         }));
         const signingInput = `${header}.${payload}`;
-        const signature = await signWithDpopKey(key, UTF8_ENCODER.encode(signingInput));
-        if (signature.byteLength !== 64) return signingFailure();
+        const signature = yield* signWithDpopKey(key, UTF8_ENCODER.encode(signingInput));
+        if (signature.byteLength !== 64) return signingFailure<string>();
         return {
           kind: 'success',
           value: `${signingInput}.${encodeBase64Url(signature)}`,
-        };
-      } catch {
-        return signingFailure();
-      }
+        } as const;
+      }).pipe(
+        // A proof that cannot be signed, whatever the fault, is a signing failure.
+        Effect.catchDefect(Effect.fail),
+        Effect.orElseSucceed(() => signingFailure<string>()),
+      ));
     },
     request(input, init) {
       return fetchRequest(input, init);

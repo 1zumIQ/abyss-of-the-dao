@@ -225,6 +225,13 @@ transactions run through `withLent` instead of a callback that returns
 checks, cleanup operations and scheduled maintenance run on Effect behind the
 same Promise ports, and its pages' request clients and actions still hand
 Promises to SWR and React handlers.
+`packages/http`, `packages/crypto`, `packages/redis` and `packages/auth`
+finish together. The crypto key and signing helpers return Effects; the request
+body readers, Redis store commands and Auth server verifiers run on Effect
+behind the Promise exports that unmigrated Apps await, and each Wiki Auth entry
+builds those exports from its Effect operations with `promiseFunction`. The
+browser Auth facade keeps its Promise surface for React and the Workshop App,
+with every step inside it running as an Effect.
 
 ### Baselines
 
