@@ -27,6 +27,9 @@ import {
   scriptReviewWorkflowRunId,
   type ScriptReviewToolStage,
 } from '@daoyuan/script-review/domain/attempt';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { promiseFunction, portStep } from '@daoyuan/effect-kit/ports';
 
 import type {
   AdmitScriptReviewAttemptRecord,
@@ -45,7 +48,7 @@ import type {
 } from './persistence';
 
 type AttemptRow = typeof workshopScriptReviewAttempts.$inferSelect;
-type Result<Value> = Promise<ScriptReviewPersistenceResult<Value>>;
+type Result<Value> = Effect.fn.Return<ScriptReviewPersistenceResult<Value>, unknown>;
 
 function failure<Value>(
   code: ScriptReviewPersistenceFailureCode,
@@ -108,15 +111,15 @@ function sameConfiguration(row: AttemptRow, record: AdmitScriptReviewAttemptReco
     && row.agentBypassThreshold === record.agentBypassThreshold;
 }
 
-async function lockAttempt(
+const lockAttempt = Effect.fn('script-review.lock-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   attemptId: string,
-): Promise<AttemptRow | undefined> {
-  const [row] = await transaction.select().from(workshopScriptReviewAttempts)
+): Effect.fn.Return<AttemptRow | undefined, unknown> {
+  const [row] = yield* portStep(() => transaction.select().from(workshopScriptReviewAttempts)
     .where(eq(workshopScriptReviewAttempts.attemptId, attemptId))
-    .for('update');
+    .for('update'));
   return row;
-}
+});
 
 function submissionAttempts(transaction: WorkshopDatabaseTransaction, submissionId: string) {
   return transaction.select().from(workshopScriptReviewAttempts)
@@ -128,25 +131,25 @@ function submissionAttempts(transaction: WorkshopDatabaseTransaction, submission
  * Serializes admissions per submission (submission before attempts, per the
  * Workshop lock order) and proves the expected submitted snapshot.
  */
-async function lockSubmittedSnapshot(
+const lockSubmittedSnapshot = Effect.fn('script-review.lock-submitted-snapshot')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: AdmitScriptReviewAttemptRecord,
 ): Result<string> {
-  const [submission] = await transaction.select({
+  const [submission] = yield* portStep(() => transaction.select({
     submissionId: workshopSubmissions.submissionId,
   }).from(workshopSubmissions)
     .where(eq(workshopSubmissions.submissionId, record.submissionId))
-    .for('no key update');
+    .for('no key update'));
   if (!submission) return failure('not_found');
-  const [lineage] = await transaction.select({
+  const [lineage] = yield* portStep(() => transaction.select({
     packageRecordId: workshopSubmissionLineage.packageRecordId,
     snapshotHash: workshopSubmissionLineage.snapshotHash,
   }).from(workshopSubmissionLineage)
-    .where(eq(workshopSubmissionLineage.submissionId, record.submissionId));
+    .where(eq(workshopSubmissionLineage.submissionId, record.submissionId)));
   if (!lineage) return failure('data_integrity');
   if (lineage.snapshotHash !== record.expectedSnapshotHash) return failure('snapshot_mismatch');
   return Object.freeze({ ok: true, value: lineage.packageRecordId });
-}
+});
 
 type SubmissionSnapshot = Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>;
 type SubmissionContent = ReturnType<typeof submissionContentCodec.decode>['data'];
@@ -161,18 +164,18 @@ type VerifiedSubmissionContent = Readonly<{
 }>;
 
 /** The submitted snapshot's frozen content, verified against its recorded identity. */
-async function readVerifiedContent(
+const readVerifiedContent = Effect.fn('script-review.read-verified-content')(function* (
   transaction: WorkshopDatabaseTransaction,
   snapshot: SubmissionSnapshot,
 ): Result<VerifiedSubmissionContent> {
-  const [lineage] = await transaction.select({
+  const [lineage] = yield* portStep(() => transaction.select({
     packageRecordId: workshopSubmissionLineage.packageRecordId,
     snapshotHash: workshopSubmissionLineage.snapshotHash,
     contentEnvelope: workshopSubmissionLineage.contentEnvelope,
     contentHash: workshopSubmissionLineage.contentHash,
     payloadBytes: workshopSubmissionLineage.payloadBytes,
   }).from(workshopSubmissionLineage)
-    .where(eq(workshopSubmissionLineage.submissionId, snapshot.submissionId));
+    .where(eq(workshopSubmissionLineage.submissionId, snapshot.submissionId)));
   if (!lineage) return failure('not_found');
   if (lineage.snapshotHash !== snapshot.expectedSnapshotHash) return failure('snapshot_mismatch');
   return decode(() => {
@@ -189,30 +192,30 @@ async function readVerifiedContent(
       stored: { envelope: lineage.contentEnvelope, sha256: lineage.contentHash, payloadBytes: lineage.payloadBytes },
     });
   });
-}
+});
 
-async function readSubmissionScriptEntryIds(
+const readSubmissionScriptEntryIds = Effect.fn('script-review.read-submission-script-entry-ids')(function* (
   transaction: WorkshopDatabaseTransaction,
   snapshot: SubmissionSnapshot,
 ): Result<readonly string[]> {
-  const read = await readVerifiedContent(transaction, snapshot);
+  const read = yield* readVerifiedContent(transaction, snapshot);
   return read.ok ? decode(() => workshopScriptEntryIds(read.value.content.entries)) : read;
-}
+});
 
 type EntryContentResolverFactory = (packageRecordId: string) => EntryContentResolver;
 
-async function readSubmissionScriptNames(
+const readSubmissionScriptNames = Effect.fn('script-review.read-submission-script-names')(function* (
   transaction: WorkshopDatabaseTransaction,
   snapshot: SubmissionSnapshot,
 ): Result<Readonly<Record<string, string>>> {
-  const read = await readVerifiedContent(transaction, snapshot);
+  const read = yield* readVerifiedContent(transaction, snapshot);
   if (!read.ok) return read;
   const { entries } = read.value.content;
   return decode(() => Object.freeze(Object.fromEntries(workshopScriptEntryIds(entries).map((entryId) => {
     const entry = entries[entryId]!;
     return [entryId, isWorkshopEntryResourceReference(entry) ? entry.name : (entry as unknown as ScriptSubjectEntry).content.name];
   }))));
-}
+});
 
 type SubmittedScriptEntries = Readonly<{ content: SubmissionContent; scripts: Readonly<Record<string, ScriptSubjectEntry>> }>;
 
@@ -221,65 +224,73 @@ type SubmittedScriptEntries = Readonly<{ content: SubmissionContent; scripts: Re
  * verifies their code from the submission's own resources after the
  * transaction. Other entries are not read.
  */
-async function openSubmittedScriptEntries(
+const openSubmittedScriptEntries = Effect.fn('script-review.open-submitted-script-entries')(function* (
   transaction: WorkshopDatabaseTransaction,
   snapshot: SubmissionSnapshot,
   entryContent: EntryContentResolverFactory | undefined,
 ): Result<ScriptReviewDeferredRead<SubmittedScriptEntries>> {
-  const read = await readVerifiedContent(transaction, snapshot);
+  const read = yield* readVerifiedContent(transaction, snapshot);
   if (!read.ok) return read;
   const { content, packageRecordId, stored } = read.value;
   return Object.freeze({
     ok: true,
-    value: async (): Result<SubmittedScriptEntries> => {
-      const scriptEntries = Object.fromEntries(workshopScriptEntryIds(content.entries)
-        .map((entryId) => [entryId, content.entries[entryId]!]));
-      if (Object.keys(scriptEntries).length === 0) return Object.freeze({ ok: true, value: { content, scripts: {} } });
-      if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
-      try {
-        const resolver = entryContent(packageRecordId);
-        if (!await verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)) {
-          return failure('data_integrity', new Error('Frozen submission content does not match its recorded identity'));
-        }
-        const scripts = await materializeWorkshopEntries(scriptEntries, content.contentVersion, resolver);
-        return Object.freeze({ ok: true, value: { content, scripts: scripts as Readonly<Record<string, ScriptSubjectEntry>> } });
-      } catch (cause) {
-        return failure('data_integrity', cause);
-      }
-    },
+    value: promiseFunction(() => readSubmittedScriptEntries(content, packageRecordId, stored, entryContent)),
   });
-}
+});
+
+const readSubmittedScriptEntries = Effect.fn('script-review.read-submitted-script-entries')(function* (
+  content: SubmissionContent,
+  packageRecordId: string,
+  stored: VerifiedSubmissionContent['stored'],
+  entryContent: EntryContentResolverFactory | undefined,
+): Result<SubmittedScriptEntries> {
+  const scriptEntries = Object.fromEntries(workshopScriptEntryIds(content.entries)
+    .map((entryId) => [entryId, content.entries[entryId]!]));
+  if (Object.keys(scriptEntries).length === 0) return Object.freeze({ ok: true, value: { content, scripts: {} } });
+  if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
+  return yield* Effect.gen(function* (): Result<SubmittedScriptEntries> {
+    const resolver = entryContent(packageRecordId);
+    if (!(yield* portStep(() => verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)))) {
+      return failure('data_integrity', new Error('Frozen submission content does not match its recorded identity'));
+    }
+    const scripts = yield* portStep(() => materializeWorkshopEntries(scriptEntries, content.contentVersion, resolver));
+    return Object.freeze({ ok: true, value: { content, scripts: scripts as Readonly<Record<string, ScriptSubjectEntry>> } });
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.catch((cause) => Effect.succeed(failure<SubmittedScriptEntries>('data_integrity', cause))),
+  );
+});
 
 function readSubmissionScripts(entryContent: EntryContentResolverFactory | undefined) {
-  return async (
+  return Effect.fn('script-review.read-submission-scripts')(function* (
     transaction: WorkshopDatabaseTransaction,
     snapshot: SubmissionSnapshot,
-  ): Result<ScriptReviewDeferredRead<readonly ScriptReviewScriptSource[]>> => {
-    const opened = await openSubmittedScriptEntries(transaction, snapshot, entryContent);
+  ): Result<ScriptReviewDeferredRead<readonly ScriptReviewScriptSource[]>> {
+    const opened = yield* openSubmittedScriptEntries(transaction, snapshot, entryContent);
     if (!opened.ok) return opened;
     return Object.freeze({
       ok: true,
-      value: async (): Result<readonly ScriptReviewScriptSource[]> => {
-        const read = await opened.value();
+      value: promiseFunction(Effect.fn('script-review.read-submission-script-sources')(function* (): Result<readonly ScriptReviewScriptSource[]> {
+        const read = yield* portStep(() => opened.value());
         return read.ok ? decode(() => workshopScriptEntrySources(read.value.scripts)) : read;
-      },
+      })),
     });
-  };
+  });
 }
 
 function readSubmissionReviewSubject(entryContent: EntryContentResolverFactory | undefined) {
-  return async (
+  return Effect.fn('script-review.read-submission-review-subject')(function* (
     transaction: WorkshopDatabaseTransaction,
     snapshot: SubmissionSnapshot,
-  ): Result<ScriptReviewDeferredRead<ScriptReviewSubject>> => {
-    const opened = await openSubmittedScriptEntries(transaction, snapshot, entryContent);
+  ): Result<ScriptReviewDeferredRead<ScriptReviewSubject>> {
+    const opened = yield* openSubmittedScriptEntries(transaction, snapshot, entryContent);
     if (!opened.ok) return opened;
-    return Object.freeze({ ok: true, value: () => readReviewSubject(opened.value) });
-  };
+    return Object.freeze({ ok: true, value: promiseFunction(() => readReviewSubject(opened.value)) });
+  });
 }
 
-async function readReviewSubject(read: ScriptReviewDeferredRead<SubmittedScriptEntries>): Result<ScriptReviewSubject> {
-  const submitted = await read();
+const readReviewSubject = Effect.fn('script-review.read-review-subject')(function* (read: ScriptReviewDeferredRead<SubmittedScriptEntries>): Result<ScriptReviewSubject> {
+  const submitted = yield* portStep(() => read());
   if (!submitted.ok) return submitted;
   const { content: { summary, readme }, scripts } = submitted.value;
   return decode(() => Object.freeze({
@@ -298,20 +309,20 @@ async function readReviewSubject(read: ScriptReviewDeferredRead<SubmittedScriptE
       });
     })),
   }));
-}
+});
 
 /** How an attempt was started: the initial analysis, or an administrator's retry. */
 type AttemptInitiation =
   | Readonly<{ reason: 'initial' }>
   | Readonly<{ reason: 'retry'; initiatedByProfileId: string; bypassedToolStages: readonly ScriptReviewToolStage[] }>;
 
-async function insertAttempt(
+const insertAttempt = Effect.fn('script-review.insert-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: AdmitScriptReviewAttemptRecord,
   packageRecordId: string,
   initiation: AttemptInitiation,
 ): Result<AdmitScriptReviewAttemptResult> {
-  const [inserted] = await transaction.insert(workshopScriptReviewAttempts).values({
+  const [inserted] = yield* portStep(() => transaction.insert(workshopScriptReviewAttempts).values({
     attemptId: record.attemptId,
     submissionId: record.submissionId,
     packageRecordId,
@@ -324,29 +335,29 @@ async function insertAttempt(
       initiatedByProfileId: initiation.initiatedByProfileId,
       bypassedToolStages: [...initiation.bypassedToolStages],
     } : {}),
-  }).returning();
-  if (!inserted) throw new Error('Script Review attempt admission returned no row');
+  }).returning());
+  if (!inserted) return yield* Effect.fail(new Error('Script Review attempt admission returned no row'));
   return admitted(inserted, true);
-}
+});
 
-async function admitInitialAttempt(
+const admitInitialAttempt = Effect.fn('script-review.admit-initial-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: AdmitScriptReviewAttemptRecord,
 ): Result<AdmitScriptReviewAttemptResult> {
-  const locked = await lockSubmittedSnapshot(transaction, record);
+  const locked = yield* lockSubmittedSnapshot(transaction, record);
   if (!locked.ok) return locked;
-  const byId = await lockAttempt(transaction, record.attemptId);
+  const byId = yield* lockAttempt(transaction, record.attemptId);
   if (byId && (byId.submissionId !== record.submissionId || byId.reason !== 'initial')) {
     return failure('state_conflict');
   }
   // One initial analysis per committed submission, whichever identity admitted it first.
-  const [initial] = (await submissionAttempts(transaction, record.submissionId).for('update'))
+  const [initial] = (yield* portStep(() => submissionAttempts(transaction, record.submissionId).for('update')))
     .filter(({ reason }) => reason === 'initial');
   if (initial) {
     return sameConfiguration(initial, record) ? admitted(initial, false) : failure('state_conflict');
   }
-  return insertAttempt(transaction, record, locked.value, { reason: 'initial' });
-}
+  return yield* insertAttempt(transaction, record, locked.value, { reason: 'initial' });
+});
 
 function sameStages(row: AttemptRow, stages: readonly ScriptReviewToolStage[]): boolean {
   const recorded = row.bypassedToolStages;
@@ -355,13 +366,13 @@ function sameStages(row: AttemptRow, stages: readonly ScriptReviewToolStage[]): 
     && recorded.every((stage, index) => stage === stages[index]);
 }
 
-async function admitRetryAttempt(
+const admitRetryAttempt = Effect.fn('script-review.admit-retry-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: AdmitScriptReviewRetryRecord,
 ): Result<AdmitScriptReviewAttemptResult> {
-  const locked = await lockSubmittedSnapshot(transaction, record);
+  const locked = yield* lockSubmittedSnapshot(transaction, record);
   if (!locked.ok) return locked;
-  const byId = await lockAttempt(transaction, record.attemptId);
+  const byId = yield* lockAttempt(transaction, record.attemptId);
   if (byId) {
     return byId.submissionId === record.submissionId
       && byId.reason === 'retry'
@@ -372,42 +383,42 @@ async function admitRetryAttempt(
       : failure('state_conflict');
   }
   // The administrator retries the failure they saw; any later attempt supersedes it.
-  const attempts = await submissionAttempts(transaction, record.submissionId).for('update');
+  const attempts = yield* portStep(() => submissionAttempts(transaction, record.submissionId).for('update'));
   if (
     attempts.at(-1)?.attemptId !== record.afterAttemptId
     || attempts.some(({ status }) => status !== 'failed')
   ) {
     return failure('state_conflict');
   }
-  return insertAttempt(transaction, record, locked.value, {
+  return yield* insertAttempt(transaction, record, locked.value, {
     reason: 'retry',
     initiatedByProfileId: record.initiatedByProfileId,
     bypassedToolStages: record.bypassedToolStages,
   });
-}
+});
 
-async function startAttempt(
+const startAttempt = Effect.fn('script-review.start-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   run: ScriptReviewAnalysisRun,
 ): Result<ScriptReviewAttempt> {
   if (run.workflowRunId !== scriptReviewWorkflowRunId(run.attemptId)) return failure('state_conflict');
-  const row = await lockAttempt(transaction, run.attemptId);
+  const row = yield* lockAttempt(transaction, run.attemptId);
   if (!row) return failure('not_found');
   if (row.status === 'running') return decode(() => projectAttempt(row));
   if (row.status !== 'pending') return failure('state_conflict');
-  const [started] = await transaction.update(workshopScriptReviewAttempts)
+  const [started] = yield* portStep(() => transaction.update(workshopScriptReviewAttempts)
     .set({ status: 'running' })
     .where(eq(workshopScriptReviewAttempts.attemptId, run.attemptId))
-    .returning();
+    .returning());
   return decode(() => projectAttempt(started!));
-}
+});
 
-async function settleAttempt(
+const settleAttempt = Effect.fn('script-review.settle-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: SettleScriptReviewAttemptRecord,
 ): Result<ScriptReviewAttempt> {
   if (record.workflowRunId !== scriptReviewWorkflowRunId(record.attemptId)) return failure('state_conflict');
-  const row = await lockAttempt(transaction, record.attemptId);
+  const row = yield* lockAttempt(transaction, record.attemptId);
   if (!row) return failure('not_found');
   const failureEnvelope = record.status === 'failed'
     ? scriptReviewFailureCodec.encode(record.failure)
@@ -427,43 +438,45 @@ async function settleAttempt(
     return replay ? decode(() => projectAttempt(row)) : failure('state_conflict');
   }
   if (record.status === 'completed' && row.status !== 'running') return failure('state_conflict');
-  const [settled] = await transaction.update(workshopScriptReviewAttempts)
+  const [settled] = yield* portStep(() => transaction.update(workshopScriptReviewAttempts)
     .set({ ...settlement, failureEnvelope })
     .where(eq(workshopScriptReviewAttempts.attemptId, record.attemptId))
-    .returning();
+    .returning());
   return decode(() => projectAttempt(settled!));
-}
+});
 
 /** The submission's unique active attempt must still be pending before startup. */
-export async function isScriptReviewAttemptPending(
+export function isScriptReviewAttemptPending(
   database: WorkshopDatabase,
   attemptId: string,
 ): Promise<boolean> {
-  const [row] = await database.select({ attemptId: workshopScriptReviewAttempts.attemptId })
-    .from(workshopScriptReviewAttempts)
-    .where(and(
-      eq(workshopScriptReviewAttempts.attemptId, attemptId),
-      eq(workshopScriptReviewAttempts.status, 'pending'),
-    ));
-  return row !== undefined;
+  return runPromise(Effect.gen(function* () {
+    const [row] = yield* portStep(() => database.select({ attemptId: workshopScriptReviewAttempts.attemptId })
+      .from(workshopScriptReviewAttempts)
+      .where(and(
+        eq(workshopScriptReviewAttempts.attemptId, attemptId),
+        eq(workshopScriptReviewAttempts.status, 'pending'),
+      )));
+    return row !== undefined;
+  }));
 }
 
-async function readAttempt(
+const readAttempt = Effect.fn('script-review.read-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   attemptId: string,
 ): Result<ScriptReviewAttempt> {
-  const [row] = await transaction.select().from(workshopScriptReviewAttempts)
-    .where(eq(workshopScriptReviewAttempts.attemptId, attemptId));
+  const [row] = yield* portStep(() => transaction.select().from(workshopScriptReviewAttempts)
+    .where(eq(workshopScriptReviewAttempts.attemptId, attemptId)));
   return row ? decode(() => projectAttempt(row)) : failure('not_found');
-}
+});
 
-async function listSubmissionAttempts(
+const listSubmissionAttempts = Effect.fn('script-review.list-submission-attempts')(function* (
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
 ): Result<readonly ScriptReviewAttempt[]> {
-  const rows = await submissionAttempts(transaction, submissionId);
+  const rows = yield* portStep(() => submissionAttempts(transaction, submissionId));
   return decode(() => Object.freeze(rows.map(projectAttempt)));
-}
+});
 
 /**
  * `entryContent` resolves a package's private Regex/script resources. Only
@@ -474,15 +487,15 @@ export function createDrizzleScriptReviewAttemptPersistence(options: Readonly<{
   entryContent?: EntryContentResolverFactory;
 }> = {}): ScriptReviewAttemptPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    readSubmissionScriptEntryIds,
-    readSubmissionScriptNames,
-    readSubmissionScripts: readSubmissionScripts(options.entryContent),
-    readSubmissionReviewSubject: readSubmissionReviewSubject(options.entryContent),
-    admitInitialAttempt,
-    admitRetryAttempt,
-    startAttempt,
-    settleAttempt,
-    readAttempt,
-    listSubmissionAttempts,
+    readSubmissionScriptEntryIds: promiseFunction(readSubmissionScriptEntryIds),
+    readSubmissionScriptNames: promiseFunction(readSubmissionScriptNames),
+    readSubmissionScripts: promiseFunction(readSubmissionScripts(options.entryContent)),
+    readSubmissionReviewSubject: promiseFunction(readSubmissionReviewSubject(options.entryContent)),
+    admitInitialAttempt: promiseFunction(admitInitialAttempt),
+    admitRetryAttempt: promiseFunction(admitRetryAttempt),
+    startAttempt: promiseFunction(startAttempt),
+    settleAttempt: promiseFunction(settleAttempt),
+    readAttempt: promiseFunction(readAttempt),
+    listSubmissionAttempts: promiseFunction(listSubmissionAttempts),
   });
 }

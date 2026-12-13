@@ -5,6 +5,8 @@ import type {
   ScriptReviewScriptSource,
   ScriptReviewSubject,
 } from '@daoyuan/script-review/server/persistence';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { ScriptReviewStageInput } from './stages';
 
@@ -32,29 +34,33 @@ function coversVerifiedScripts(
  * their order, or `null` when it cannot be read or no longer matches them.
  * Every stage reads its source here, never from earlier step output.
  */
-export async function readScriptReviewStageSources<Transaction>(
+export function readScriptReviewStageSources<Transaction>(
   reader: ScriptReviewSourceReader<Transaction>,
   input: ScriptReviewStageInput,
-): Promise<readonly ScriptReviewScriptSource[] | null> {
-  const opened = await reader.runTransaction((transaction) => reader.persistence.readSubmissionScripts(
-    transaction,
-    { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
-  ));
-  if (!opened.ok) return null;
-  const read = await opened.value();
-  return read.ok && coversVerifiedScripts(read.value, input) ? read.value : null;
+): Effect.Effect<readonly ScriptReviewScriptSource[] | null, unknown> {
+  return Effect.gen(function* () {
+    const opened = yield* portStep(() => reader.runTransaction((transaction) => reader.persistence.readSubmissionScripts(
+      transaction,
+      { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
+    )));
+    if (!opened.ok) return null;
+    const read = yield* portStep(() => opened.value());
+    return read.ok && coversVerifiedScripts(read.value, input) ? read.value : null;
+  }).pipe(Effect.withSpan('script-review.read-stage-sources'));
 }
 
 /** The verified frozen review subject, under the same conditions as the stage sources. */
-export async function readScriptReviewSubject<Transaction>(
+export function readScriptReviewSubject<Transaction>(
   reader: ScriptReviewSubjectReader<Transaction>,
   input: ScriptReviewStageInput,
-): Promise<ScriptReviewSubject | null> {
-  const opened = await reader.runTransaction((transaction) => reader.persistence.readSubmissionReviewSubject(
-    transaction,
-    { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
-  ));
-  if (!opened.ok) return null;
-  const read = await opened.value();
-  return read.ok && coversVerifiedScripts(read.value.scripts, input) ? read.value : null;
+): Effect.Effect<ScriptReviewSubject | null, unknown> {
+  return Effect.gen(function* () {
+    const opened = yield* portStep(() => reader.runTransaction((transaction) => reader.persistence.readSubmissionReviewSubject(
+      transaction,
+      { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
+    )));
+    if (!opened.ok) return null;
+    const read = yield* portStep(() => opened.value());
+    return read.ok && coversVerifiedScripts(read.value.scripts, input) ? read.value : null;
+  }).pipe(Effect.withSpan('script-review.read-subject'));
 }

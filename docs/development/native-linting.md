@@ -232,6 +232,12 @@ App calls keep their Promise signatures, built from Effect operations, until
 the Wiki and Workshop Apps move; the generated CardManifest loaders reach the
 default export through `defaultExportOf`, and a Workflow step runs its Effect
 body under the step's signal.
+`packages/script-review` follows in one step, except its Sandbox runner
+(`src/sandbox`): the Sandbox image copies that Node script verbatim and installs
+no Effect, so it stays outside the override under its baseline. The analysis
+core, its stages, persistence and report storage run on Effect behind the
+Promise ports the Workshop App wires (stages, persistence, the Agent's RPC
+methods), and each durable step runs its Effect body under the step's signal.
 
 ### Baselines
 
