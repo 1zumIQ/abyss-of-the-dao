@@ -169,7 +169,7 @@ const expectSignedBody = (actual: Record<string, unknown> | undefined, key: stri
   expect(actual && withoutRuntimeState(actual)).toEqual(withoutRuntimeState({ type: 'script', id, ...signed(key, entryId), enabled }));
 };
 
-test('first installation keeps its scripts through a busy chat save and the native Worldbook binding save', async ({ page }) => {
+test('first installation keeps its scripts and unsaved chat messages through a busy chat save and the native Worldbook binding save', async ({ page }) => {
   test.setTimeout(300_000);
   expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
   const avatar = await importCard(page, `Disabled script install ${Date.now()}`, { scripts: [], variables: {} });
@@ -196,6 +196,7 @@ test('first installation keeps its scripts through a busy chat save and the nati
       for (const toast of document.querySelectorAll('.toast-message')) notices.push(toast.textContent ?? '');
     }).observe(document.body, { childList: true, subtree: true });
   });
+  const chatMessages = ['Workshop acceptance message B', 'Workshop acceptance message C'] as const;
   let releaseChatSave!: () => void;
   const heldChatSave = new Promise<void>(resolve => { releaseChatSave = resolve; });
   let scriptWrites = 0;
@@ -207,12 +208,18 @@ test('first installation keeps its scripts through a busy chat save and the nati
     const body = object.parse(route.request().postDataJSON());
     if (object.parse(object.parse(body.data).extensions).tavern_helper !== undefined) {
       scriptWrites += 1;
-      // Start an actual native chat save after Regex has finished. It stays in
-      // flight for the rest of the installation; the script writer updates the
-      // editor form itself, so it neither reselects the character nor waits.
+      // Start an actual native chat save after Regex has finished, carrying
+      // message B, which is not stored yet. It stays in flight for the rest of
+      // the installation; the script writer reconciles the editor form itself,
+      // so it neither reselects the character nor waits, and nothing reloads
+      // the chat from storage, which would drop B from the page.
       await Promise.all([
         page.waitForRequest('**/api/chats/save'),
-        page.evaluate(() => { void Reflect.get(window, 'SillyTavern').getContext().saveChat(); }),
+        page.evaluate(message => {
+          const context = Reflect.get(window, 'SillyTavern').getContext();
+          context.chat.push({ name: context.name1, is_user: true, mes: message, send_date: Date.now(), extra: {} });
+          void context.saveChat();
+        }, chatMessages[0]),
       ]);
     }
     await route.continue();
@@ -236,11 +243,25 @@ test('first installation keeps its scripts through a busy chat save and the nati
   ]);
   let formSaved: Awaited<typeof installation>[0];
   let installed: Awaited<typeof installation>[1];
+  const heldChatSaveLanded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chats/save');
+  heldChatSaveLanded.catch(() => undefined);
   try {
     [formSaved, installed] = await installation;
   } finally {
     releaseChatSave();
   }
+  expect((await heldChatSaveLanded).ok()).toBe(true);
+  // The page still holds B, so the next save stores it beside C.
+  await page.evaluate(async message => {
+    const context = Reflect.get(window, 'SillyTavern').getContext();
+    context.chat.push({ name: context.name1, is_user: true, mes: message, send_date: Date.now(), extra: {} });
+    await context.saveChat();
+  }, chatMessages[1]);
+  const card = object.parse(await post(page, '/api/characters/get', { avatar_url: avatar }));
+  const savedChat = z.array(z.object({ mes: z.string().optional() })).parse(
+    await post(page, '/api/chats/get', { ch_name: card.name, file_name: card.chat, avatar_url: avatar }),
+  );
+  expect(savedChat.map(({ mes }) => mes)).toEqual(expect.arrayContaining([...chatMessages]));
   const notices: string[] = await page.evaluate(() => Reflect.get(window, 'workshopE2eNotices'));
   expect(notices.filter(text => /still saving|仍在保存中/u.test(text))).toEqual([]);
   expectApplied(installed);

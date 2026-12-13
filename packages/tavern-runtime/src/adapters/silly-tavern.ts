@@ -361,12 +361,6 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     mutation: WorkshopTavernCharacterRegexMutation,
     assertCanSubmit?: () => void,
   ): Promise<void>;
-  /**
-   * Re-renders the current chat with the stored scoped Regexes, once, after an
-   * apply that changed them is verified. Does nothing when `characterId` is no
-   * longer the current character. Optional for test doubles.
-   */
-  reloadChat?(characterId: string): Promise<void>;
   /** Resolves after durable readback, before which Helper never runs the change. */
   mutateCharacterScripts(
     mutation: WorkshopTavernCharacterScriptMutation,
@@ -540,8 +534,6 @@ type SillyTavernHost = Readonly<{
   describeWorkshopCharacterLinks?: HostFunction;
   detachWorkshopWorldbookBinding?: HostFunction;
   deleteWorldbook?: HostFunction;
-  /** Absent from bridges whose Regex writer still reloads the chat itself. */
-  reloadWorkshopChat?: HostFunction;
   captureWorkshopScriptExecution?: HostFunction;
   mutateWorkshopCharacterScripts?: HostFunction;
   getCurrentCharacterId: HostFunction;
@@ -596,7 +588,6 @@ function requireHost(value: unknown): SillyTavernHost {
     'describeWorkshopCharacterLinks',
     'detachWorkshopWorldbookBinding',
     'deleteWorldbook',
-    'reloadWorkshopChat',
   ] as const;
   const applyWorldbookWrites = value.applyWorldbookWrites === undefined
     ? undefined
@@ -2050,12 +2041,6 @@ export function createSillyTavernWorkshopAdapter(
           assertCanSubmit,
         ),
       );
-    },
-
-    async reloadChat(characterId: string): Promise<void> {
-      // An owner released before this call reloads inside its Regex writer.
-      if (host.reloadWorkshopChat === undefined) return;
-      await host.reloadWorkshopChat(workshopTavernCharacterIdSchema.parse(characterId));
     },
 
     installationMaintenance: Object.freeze({

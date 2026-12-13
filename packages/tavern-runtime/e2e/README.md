@@ -133,6 +133,13 @@ Helper's value without a Workshop write. The same apply after the save settles
 must keep both switches and the variable, checked again after a reload
 ([#883](https://github.com/1zumIQ/abyss-of-the-dao/issues/883)).
 
+Another case holds a native chat save, carrying a message not stored yet,
+across a first mixed installation. Nothing waits on it or reports SillyTavern's
+"still saving" notice, the Worldbook binding's form save keeps the scripts, and
+nothing reloads the chat from storage: once the save lands, the next chat save
+stores that message beside a later one
+([#1091](https://github.com/1zumIQ/abyss-of-the-dao/issues/1091)).
+
 ## Native binding writes
 
 `native-write-order.spec.ts` drives the production owner bridge against stock

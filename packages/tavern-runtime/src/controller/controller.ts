@@ -1323,16 +1323,6 @@ export class WorkshopTavernController {
         snapshotBytes: Uint8Array.from(outcome.snapshotBytes),
         partial: false,
       });
-      // Shown messages were rendered with the replaced Regexes. Re-render the
-      // chat once, only now that the whole apply is verified; a failure leaves
-      // the verified result as it is.
-      if (this.#adapter.reloadChat && writes.some(({ target }) => target === 'character-regexes')) {
-        const { characterId } = prepared.capture;
-        void runHostOperation(
-          this.#operation('post-apply chat reload', message.actionId),
-          () => this.#adapter.reloadChat!(characterId),
-        );
-      }
     } catch (error) {
       this.#capture = null;
       // A capacity refusal is the target's size, not a fault to report.
