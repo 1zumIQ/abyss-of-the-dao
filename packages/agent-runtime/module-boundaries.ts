@@ -49,6 +49,8 @@ export default {
       'agent-runtime.settings',
       'agent-runtime.usage',
       'agent-runtime.workspace',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'agent-runtime.conversation': ['agent-runtime.model-retry'],
     'agent-runtime.model': ['agent-runtime.model-access', 'agent-runtime.settings'],
