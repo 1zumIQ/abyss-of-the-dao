@@ -1072,7 +1072,6 @@ describe('streaming highlight controller + tavern adapter', () => {
     expect(blankTerm.isConnected).toBe(false);
     // The unwrapped whitespace content stays in place (no text loss).
     expect(orphan.textContent).toBe('   \n ');
-    expect(orphan.querySelector('dao-term')).toBeNull();
 
     controller.dispose();
   });

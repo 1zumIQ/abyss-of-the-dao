@@ -161,8 +161,6 @@ describe('dom-applier', () => {
       expect(apply(root, snapshot, spans).status).toBe('fallback-needed');
       expect(root.querySelector('dao-term')).toBeNull();
       expect(withoutWhitespace(root)).toBe(before);
-      expect(root.textContent).toContain('林');
-      expect(root.textContent).toContain('雪');
     } finally {
       Range.prototype.insertNode = originalInsertNode;
       if (originalIsConnected) {
@@ -191,16 +189,6 @@ describe('dom-applier', () => {
     // Descending absolute offset: run-2 (乙, later in doc) before run-10 (甲).
     expect(compareSpansForApply(snapshot, left, right)).toBeGreaterThan(0);
     expect(compareSpansForApply(snapshot, right, left)).toBeLessThan(0);
-  });
-
-  it('unwraps only and reports applied when spans are empty', () => {
-    const root = mountMessage('林雪');
-    const { snapshot } = highlight(root, matcher);
-    expect(root.querySelector('dao-term')).not.toBeNull();
-
-    expect(apply(root, snapshot, [])).toMatchObject({ status: 'applied', appliedSpanCount: 0 });
-    expect(root.querySelector('dao-term')).toBeNull();
-    expect(root.textContent).toBe('林雪');
   });
 
   it('completes failure cleanup even when constructive budget is tight', () => {

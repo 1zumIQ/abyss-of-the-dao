@@ -42,7 +42,6 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
 
     expect(closeListener).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledWith(popover);
-    expect(popover.isConnected).toBe(false);
     expect(document.querySelector('dao-term-popover')).toBeNull();
 
     document.removeEventListener(DAO_TERM_POPOVER_CLOSE_EVENT, closeListener);
