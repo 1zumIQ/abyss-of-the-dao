@@ -1,5 +1,8 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
@@ -361,7 +364,12 @@ function ItemNote({
               disabled={pending}
               onClick={() => {
                 setPending(true);
-                void runConflictAction!(action).catch(() => false).finally(() => setPending(false));
+                const conflictAction = runConflictAction!;
+                fork(Effect.ensuring(
+                  // The action reports its own failure; the note only stops showing it as pending.
+                  Effect.ignore(portStep(() => conflictAction(action))),
+                  Effect.sync(() => setPending(false)),
+                ));
               }}
               size="sm"
               type="button"
@@ -526,7 +534,11 @@ export function ConfigurationChecksPane({
   const run = (key: string, action: LocalPreviewConflictNodeAction) => {
     if (pending !== null) return;
     setPending(key);
-    void runConflictAction(action).catch(() => false).finally(() => setPending(null));
+    fork(Effect.ensuring(
+      // The action reports its own failure; the sheet only stops showing it as pending.
+      Effect.ignore(portStep(() => runConflictAction(action))),
+      Effect.sync(() => setPending(null)),
+    ));
   };
   const sheet = variant === 'sheet';
   const blocked = overlay.items.filter(({ severity }) => severity === 'blocked');

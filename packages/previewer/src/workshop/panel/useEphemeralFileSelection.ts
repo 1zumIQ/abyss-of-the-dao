@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   useCallback,
   useEffect,
@@ -40,14 +44,15 @@ export function useEphemeralFileSelection(
     };
   }, [clearVisibleFileState]);
 
-  const importFile = useCallback(async (file: File) => {
+  const importFile = useCallback((file: File) => {
     const revision = ++actionRevision.current;
     setImporting(true);
-    const imported = await actions.importCardFile(file);
-    if (revision !== actionRevision.current) return;
-    if (imported) setSelectedFileName(file.name);
-    setImporting(false);
-    if (inputRef.current) inputRef.current.value = '';
+    return runPromise(Effect.map(awaitPort(actions.importCardFile(file)), (imported) => {
+      if (revision !== actionRevision.current) return;
+      if (imported) setSelectedFileName(file.name);
+      setImporting(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }));
   }, [actions]);
 
   return {

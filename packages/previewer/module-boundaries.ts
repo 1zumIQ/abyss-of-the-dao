@@ -88,7 +88,9 @@ export default {
     'previewer.ui': ['i18n.core'],
     'previewer.ui.components': [
       'content.workshop-identity',
+      'effect-kit.ports',
       'effect-kit.react',
+      'effect-kit.run',
       'i18n.core',
       'i18n.react',
       'ui.badge',
@@ -146,10 +148,14 @@ export default {
       'ui.refresh-action-button',
       'workshop-client.navigation',
       'workshop-client.shell',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'previewer.workshop.panel': [
       'domain.tavern',
+      'effect-kit.ports',
       'effect-kit.react',
+      'effect-kit.run',
       'i18n.core',
       'i18n.react',
       'i18n.routing',
@@ -171,10 +177,10 @@ export default {
     ],
     'previewer.workshop.client': [
       'effect-kit.defect',
+      'effect-kit.dom',
       'effect-kit.lifetime',
+      'effect-kit.ports',
       'effect-kit.run',
-      'effect-kit.timer-port',
-      'effect-kit.timer-runner',
       'effect-kit.timers',
       'embed.protocol',
       'crypto.errors',
@@ -188,12 +194,12 @@ export default {
       'monitoring.failure-report',
       'previewer.domain',
       'previewer.worker',
-      'workshop-client.browser',
       'workshop-client.data',
       'workshop-observability.failure',
       'embed.host',
     ],
     'previewer.workshop.session': [
+      'effect-kit.ports',
       'effect-kit.react',
       'effect-kit.run',
       'effect-kit.timers',
@@ -241,6 +247,13 @@ export default {
     // its expiry runs on the kit's Effect-free timer port.
     {
       entry: 'previewer.workshop.worker',
+      allowedRoots: ['packages'],
+      forbiddenPackages: ['effect'],
+    },
+    // The resolver Worker is a disposable realm around one synchronous WASM
+    // call; like the preview Worker, it does not load the Effect runtime.
+    {
+      entry: 'previewer.worker',
       allowedRoots: ['packages'],
       forbiddenPackages: ['effect'],
     },

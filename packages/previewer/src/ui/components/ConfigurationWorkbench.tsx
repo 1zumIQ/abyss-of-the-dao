@@ -1,5 +1,8 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
@@ -396,8 +399,12 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
       work?.removeAttribute('data-rail-motion');
       return;
     }
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a skipped view transition rejects `finished`; the rail already changed and the motion marker is removed either way
-    void transition.finished.finally(() => work?.removeAttribute('data-rail-motion')).catch(() => undefined);
+    fork(Effect.ensuring(
+      // A skipped view transition rejects `finished`; the rail already changed
+      // and the motion marker is removed either way.
+      Effect.ignore(portStep(() => transition.finished)),
+      Effect.sync(() => work?.removeAttribute('data-rail-motion')),
+    ));
   };
   // One collapse control: the top bar's leading toggle opens and collapses the Browse rail.
   useRailToggle(phone ? null : {
@@ -529,7 +536,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   // Entry titles join the search index as each item's details load.
   const { loadNodeDetail } = props;
   const recordingLoadNodeDetail = useCallback<ConfigurationInspectorProps['loadNodeDetail']>((request, options) => (
-    loadNodeDetail(request, options).then((node: LocalPreviewInteractionNodeV1) => {
+    runPromise(Effect.map(awaitPort(loadNodeDetail(request, options)), (node: LocalPreviewInteractionNodeV1) => {
       if (!options.signal.aborted) {
         setLoadedEntries((current) => new Map(current).set(node.nodeId, node.entries.map((entry) => ({
           entryId: entry.entryId,
@@ -538,7 +545,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
         }))));
       }
       return node;
-    })
+    }))
   ), [loadNodeDetail]);
 
   const selectItem = useCallback((nodeId: string) => {

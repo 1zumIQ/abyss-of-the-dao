@@ -243,6 +243,11 @@ Worker, the Workshop App and the Wiki, and run Effects inside.
 `packages/applause` follows in one step: its Redis repository, ranking
 snapshots and cache, HTTP handlers and client store keep their Promise ports for
 the Wiki, while the CDN widget stays Effect-free.
+`packages/previewer` follows in one step: its preview session, Tavern bridge
+and apply controller keep the Promise methods the Workshop App and React
+handlers call, with Worker and bridge replies settled through Effect and every
+deadline on the runner's clock; the preview and resolver Workers stay
+Effect-free.
 
 ### Baselines
 
