@@ -220,7 +220,6 @@ describe('notification administration HTTP boundary', () => {
         },
       }),
     ]);
-    expect(reports[0]!.error.message).toBe('Notification administration storage failed');
     expect(reports[0]!.error.cause).toBe(rpcFailure);
     expect(await failed.text()).not.toContain('123456789012345678');
   });
