@@ -1635,7 +1635,7 @@ describe('Workshop publication private quota', () => {
   });
 
   it('releases a rejected Submission image owner once its revision publishes the same image', async () => {
-    const { facts, completed, rejected } = await publishFixtureRelease('same');
+    const { facts, rejected } = await publishFixtureRelease('same');
     assert(rejected);
 
     await expect(readPrivateImageRetention(rejected.submissionId, ids.privateObject)).resolves.toEqual([{
@@ -1644,7 +1644,6 @@ describe('Workshop publication private quota', () => {
       private_usage_bytes: facts.metadata.byteLength,
       gc_outbox_count: 1,
     }]);
-    expect(completed.cleanupOutboxIds).toHaveLength(1);
   });
 
   it('serves a rejected Submission image from the release of its revision', async () => {

@@ -6,6 +6,7 @@ describe('analysis failure presentation', () => {
   it.each([
     ['SCRIPT_REVIEW_AGENT_SETTINGS_INVALID', /configuration/iu, /配置/u],
     ['SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT', /time/iu, /超时/u],
+    ['SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE', /classification unavailable/iu, /风险分类不可用/u],
     ['SCRIPT_REVIEW_REPORT_WRITE_FAILED', /report/iu, /报告/u],
     ['SCRIPT_REVIEW_JS_X_RAY_PARSE_FAILED', /parse/iu, /解析/u],
     ['SCRIPT_REVIEW_STAGE_BYPASSED', /skipped/iu, /跳过/u],

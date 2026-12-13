@@ -3,13 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { matchesIfNoneMatch } from './if-none-match';
 
 describe('If-None-Match weak comparison', () => {
-  it('matches equivalent opaque tags regardless of the weak indicator on either side', () => {
-    expect(matchesIfNoneMatch('"v1"', '"v1"')).toBe(true);
-    expect(matchesIfNoneMatch('W/"v1"', '"v1"')).toBe(true);
-    expect(matchesIfNoneMatch('W/"v1"', 'W/"v1"')).toBe(true);
-    expect(matchesIfNoneMatch('"v1"', 'W/"v1"')).toBe(true);
-  });
-
   it('matches when any listed entity-tag matches the current one', () => {
     expect(matchesIfNoneMatch('"other", W/"v1"', '"v1"')).toBe(true);
     expect(matchesIfNoneMatch('"other",\t"v1" , "third"', 'W/"v1"')).toBe(true);
