@@ -342,7 +342,6 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
     expect(indexWire).toMatchObject({ schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null });
     expect(indexWire.packages[0].releases[0]).toMatchObject({contentVersion: 1, counts: {openingPresets: 0, scriptEntries: 0}});
-    expect(indexWire.schemaVersion).toBe(RegistryIndexSchemaVersion);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
     expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 3, contentVersion: 1, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: [], scriptOrder: []}});
     expect(() => decodeReleaseDocumentWire({
@@ -1505,9 +1504,9 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       pathname: 'packages/018f0000-0000-7000-8000-000000000002/releases/1.0.0/artifact.dymod',
     });
     expect(zodIssuesThrownBy(() => decodeRegistryIndexWire(yankedWithInstallLocator))).toContainEqual(zodIssue(['packages', 0, 'releases', 1, 'artifact'], 'unrecognized_keys', { keys: ['pathname'] }));
-    expect(index.packages[0].releases[1].releaseDocument.pathname).toContain(
-      '/1.0.0/release-document.json',
-    );
+    expect(decodeRegistryIndexWire(index).packages[0].releases[1]).toMatchObject({
+      releaseDocument: { pathname: expect.stringContaining('/1.0.0/release-document.json') },
+    });
   });
 
   it('accepts the per-package release cap and rejects cap + 1', () => {

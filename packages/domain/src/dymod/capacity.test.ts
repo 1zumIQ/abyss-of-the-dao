@@ -41,7 +41,6 @@ describe('script entry, package and installation capacity chain', () => {
 
   it('transfers an installation of several maximal artifacts', () => {
     const aggregate = WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifactAggregateBytes;
-    expect(aggregate).toBeGreaterThanOrEqual(limits.artifactBytes);
     expect(Math.floor(aggregate / limits.artifactBytes)).toBeGreaterThanOrEqual(8);
   });
 });
