@@ -12,6 +12,9 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export { WORKSHOP_OPERATOR_ROLE_GRANT_REASON } from '@daoyuan/workshop-governance/identity/domain';
 
@@ -106,77 +109,79 @@ export function createWorkshopOperatorRoleGrantService<Transaction>(
   now: WorkshopOperatorRoleGrantClock = () => new Date(),
 ) {
   return Object.freeze({
-    async grantRole(
+    grantRole(
       transaction: Transaction,
       input: unknown,
     ): Promise<WorkshopOperatorRoleGrantOutcome> {
-      const parsed = operatorRoleGrantInputSchema.parse(input);
-      const target = await persistence.inspectRoleGrant(
-        transaction,
-        parsed.targetPublisherId,
-      );
-      if (!target) {
-        throw new WorkshopOperatorRoleGrantError(
-          'TARGET_PROFILE_NOT_FOUND',
-          'The target Workshop publisher profile does not exist',
-        );
-      }
-      if (!target.bootstrapCompleted) {
-        throw new WorkshopOperatorRoleGrantError(
-          'BOOTSTRAP_REQUIRED',
-          'The first Workshop administrator must be bootstrapped before operator grants',
-        );
-      }
+      return runPromise(Effect.gen(function* () {
+        const parsed = operatorRoleGrantInputSchema.parse(input);
+        const target = yield* awaitPort(persistence.inspectRoleGrant(
+          transaction,
+          parsed.targetPublisherId,
+        ));
+        if (!target) {
+          throw new WorkshopOperatorRoleGrantError(
+            'TARGET_PROFILE_NOT_FOUND',
+            'The target Workshop publisher profile does not exist',
+          );
+        }
+        if (!target.bootstrapCompleted) {
+          throw new WorkshopOperatorRoleGrantError(
+            'BOOTSTRAP_REQUIRED',
+            'The first Workshop administrator must be bootstrapped before operator grants',
+          );
+        }
 
-      if (target.roles.includes(parsed.role)) {
-        return Object.freeze({
-          changed: false,
-          mode: 'unchanged' as const,
-          mutationId: null,
+        if (target.roles.includes(parsed.role)) {
+          return Object.freeze({
+            changed: false,
+            mode: 'unchanged' as const,
+            mutationId: null,
+            publisherId: target.publisherId,
+            reason: WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
+            role: parsed.role,
+            roles: [...target.roles],
+            securityRevision: target.securityRevision,
+            status: target.status,
+          });
+        }
+
+        if (!parsed.apply) {
+          return Object.freeze({
+            changed: false,
+            mode: 'dry-run' as const,
+            mutationId: null,
+            publisherId: target.publisherId,
+            reason: WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
+            role: parsed.role,
+            roles: canonicalRoles([...target.roles, parsed.role]),
+            securityRevision: target.securityRevision,
+            status: target.status,
+          });
+        }
+
+        const mutationId = workshopSecurityAuditEventIdSchema.parse(generateId());
+        const result = yield* awaitPort(persistence.grantRole(transaction, {
+          createOccurredAt: () => currentTime(now),
+          createRoleGrantId: () => workshopRoleGrantIdSchema.parse(generateId()),
+          expectedSecurityRevision: target.securityRevision,
+          mutationId,
           publisherId: target.publisherId,
           reason: WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
           role: parsed.role,
-          roles: [...target.roles],
-          securityRevision: target.securityRevision,
-          status: target.status,
-        });
-      }
-
-      if (!parsed.apply) {
+        }));
         return Object.freeze({
-          changed: false,
-          mode: 'dry-run' as const,
-          mutationId: null,
-          publisherId: target.publisherId,
+          changed: true,
+          mode: 'applied' as const,
+          mutationId: result.mutationId,
+          publisherId: result.publisherId,
           reason: WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
           role: parsed.role,
-          roles: canonicalRoles([...target.roles, parsed.role]),
-          securityRevision: target.securityRevision,
-          status: target.status,
+          roles: [...result.roles],
+          securityRevision: result.securityRevision,
+          status: result.status,
         });
-      }
-
-      const mutationId = workshopSecurityAuditEventIdSchema.parse(generateId());
-      const result = await persistence.grantRole(transaction, {
-        createOccurredAt: () => currentTime(now),
-        createRoleGrantId: () => workshopRoleGrantIdSchema.parse(generateId()),
-        expectedSecurityRevision: target.securityRevision,
-        mutationId,
-        publisherId: target.publisherId,
-        reason: WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
-        role: parsed.role,
-      });
-      return Object.freeze({
-        changed: true,
-        mode: 'applied' as const,
-        mutationId: result.mutationId,
-        publisherId: result.publisherId,
-        reason: WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
-        role: parsed.role,
-        roles: [...result.roles],
-        securityRevision: result.securityRevision,
-        status: result.status,
-      });
+      }));
     },
   });
 }

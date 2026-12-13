@@ -7,8 +7,11 @@ import { runWorkshopTransaction } from '@daoyuan/database/workshop/server';
 import { isExpectedRejection, markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { eq } from 'drizzle-orm';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep, withLent } from '@daoyuan/effect-kit/ports';
 
-import type { WorkshopMutationDecision } from './profile-persistence';
+import type { WorkshopMutationDecision, WorkshopProfileMutation } from './profile-persistence';
 
 export function runProfileTransaction<Result>(
   database: WorkshopDatabase,
@@ -16,6 +19,15 @@ export function runProfileTransaction<Result>(
   config?: Parameters<WorkshopDatabase['transaction']>[1],
 ): Promise<Result> {
   return runWorkshopTransaction(database, 'profile_prepare', callback, config);
+}
+
+/** Runs `body` in one profile transaction, which a failure or an interruption rolls back. */
+export function inProfileTransaction<Result>(
+  database: WorkshopDatabase,
+  body: (transaction: WorkshopDatabaseTransaction) => Effect.Effect<Result, unknown>,
+  config?: Parameters<WorkshopDatabase['transaction']>[1],
+): Effect.Effect<Result, unknown> {
+  return withLent((use) => runProfileTransaction(database, use, config), body);
 }
 
 class WorkshopProfileMutationRollback extends Error {
@@ -37,8 +49,8 @@ class WorkshopProfileMutationContractError extends Error {
 
 /**
  * Returns a committed mutation's value inside its transaction, or throws so the
- * transaction rolls back. Pair it with rethrowWorkshopProfileMutationRollback
- * outside the transaction to surface the mutation's own rollback error.
+ * transaction rolls back. Pair it with workshopProfileMutationFailure outside
+ * the transaction to surface the mutation's own rollback error.
  */
 export function unwrapMutationDecision<Result>(
   decision: WorkshopMutationDecision<Result>,
@@ -55,30 +67,50 @@ export function unwrapMutationDecision<Result>(
   throw new WorkshopProfileMutationContractError();
 }
 
-/** Throws a requested rollback's own error; returns for any other error. */
-export function rethrowWorkshopProfileMutationRollback(error: unknown): void {
+/** A requested rollback's own error; any other error as it is. */
+export function workshopProfileMutationFailure(error: unknown): unknown {
   if (error instanceof WorkshopProfileMutationRollback) {
     transferFailurePhase(error, error.reason);
-    throw error.reason;
+    return error.reason;
   }
+  return error;
+}
+
+/**
+ * Runs a profile mutation inside its transaction and returns its committed
+ * value; a rollback decision fails so the transaction rolls back. Map the
+ * failure with workshopProfileMutationFailure outside the transaction.
+ */
+export function runWorkshopProfileMutation<Transaction, Result>(
+  mutation: WorkshopProfileMutation<Transaction, Result>,
+  actor: Parameters<WorkshopProfileMutation<Transaction, Result>>[0],
+  transaction: Transaction,
+): Effect.Effect<Result, unknown> {
+  return portStep(() => mutation(actor, transaction)).pipe(
+    Effect.flatMap((decision) => Effect.try({
+      try: () => unwrapMutationDecision(decision),
+      catch: (error) => error,
+    })),
+    withFailurePhase('profile_mutation'),
+  );
 }
 
 /**
  * Checks the identity invariant without taking a quota lock. Business mutations
  * own their lock order and acquire usage only after their package/object boundary.
  */
-export async function assertProfileUsageExists(
+export const assertProfileUsageExists = Effect.fn('governance.assert-profile-usage-exists')(function* (
   transaction: WorkshopDatabaseTransaction,
   profileId: string,
-): Promise<void> {
-  const [usage] = await transaction
+): Effect.fn.Return<void, unknown> {
+  const [usage] = yield* awaitPort(transaction
     .select({ profileId: workshopProfileUsage.profileId })
     .from(workshopProfileUsage)
-    .where(eq(workshopProfileUsage.profileId, profileId));
+    .where(eq(workshopProfileUsage.profileId, profileId)));
   if (!usage) {
     throw new WorkshopIdentityError(
       'PROFILE_USAGE_MISSING',
       'Workshop publisher usage record is missing',
     );
   }
-}
+});
