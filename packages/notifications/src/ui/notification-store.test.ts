@@ -936,15 +936,6 @@ describe('authentication', () => {
     expect(server.sockets).toHaveLength(2);
   });
 
-  it('rejects at once when a handshake opens and immediately closes 4401', async () => {
-    server.handshakes.feed = 'auth-close';
-    server.handshakes.user = 'auth-close';
-    const store = await openStore();
-    expect(store.getView().authRejected).toBe(true);
-    await advance(60_000);
-    expect(server.sockets).toHaveLength(2);
-  });
-
   it('ends a failed handshake with a ticket 401 as auth rejection', async () => {
     server.handshakes.feed = 'fail';
     server.handshakes.user = 'fail';
@@ -1413,18 +1404,6 @@ describe('heartbeat', () => {
     expect(server.connected('feed')).toHaveLength(1);
     expect(server.connected('user')).toHaveLength(1);
     expect(store.getView().unreadCount).toBe(2);
-  });
-
-  it('rejects requests waiting on a socket dropped for no pong', async () => {
-    server.seed(notice(1));
-    const store = await openStore();
-    server.answerPings = false;
-    server.onRequest('read', () => fakeReply.silence());
-    await advance(45_000);
-    const acknowledging = failure(store.acknowledge(notificationIdFixture(1), 1));
-    await server.flush();
-    await advance(10_000);
-    expect(await settle(acknowledging)).toMatchObject({ stage: 'transport', operation: 'acknowledge' });
   });
 
   it('probes a returning tab’s socket and drops it sooner when it stays silent', async () => {

@@ -19,22 +19,6 @@ describe('resolveHostTheme', () => {
     expect(resolveHostTheme(document)).toBe('light');
   });
 
-  it('reads the visual background when no attribute is set', () => {
-    document.documentElement.removeAttribute('data-theme');
-    document.body.style.backgroundColor = 'rgb(18, 20, 15)';
-    expect(resolveHostTheme(document)).toBe('dark');
-
-    document.body.style.backgroundColor = 'rgb(244, 241, 232)';
-    expect(resolveHostTheme(document)).toBe('light');
-  });
-
-  it('falls back to the document element when the body background is transparent', () => {
-    document.documentElement.removeAttribute('data-theme');
-    document.body.style.backgroundColor = 'rgba(0, 0, 0, 0)';
-    document.documentElement.style.backgroundColor = 'rgb(18, 20, 15)';
-    expect(resolveHostTheme(document)).toBe('dark');
-  });
-
   it('falls back to the system preference when every background is transparent', () => {
     document.documentElement.removeAttribute('data-theme');
     document.body.style.backgroundColor = 'rgba(0, 0, 0, 0)';

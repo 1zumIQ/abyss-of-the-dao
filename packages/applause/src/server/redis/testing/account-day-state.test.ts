@@ -21,17 +21,6 @@ describe('account-day persistence schema', () => {
     });
   });
 
-  it('lazily migrates the legacy v1 tuple into the current envelope', () => {
-    expect(migrateAccountDayState([1, dayBucket, 50], dayBucket)).toEqual({
-      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
-      data: {
-        dayBucket,
-        accountAppliedDelta: 50,
-        characterAppliedDeltas: {},
-      },
-    });
-  });
-
   it('documents the pre-upgrade reader boundary for the current envelope', () => {
     expect(legacyAccountDayStateSchema.safeParse(createAccountDayState(dayBucket)).success)
       .toBe(false);

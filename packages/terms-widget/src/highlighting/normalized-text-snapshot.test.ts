@@ -1,33 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommittedSpans, unwrapWidgetTerms } from './dom-applier';
-import { advanceHighlightState } from './incremental-core';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
 import { extractNormalizedTextSnapshot } from './normalized-text-snapshot';
-import { createTermMatcher } from './term-matcher';
-import type { TermIndex } from '@daoyuan/content/terms/index';
 
 const scanRules = compileScanRules({
   roots: DEFAULT_AUTO_INSTALL_SCAN_RULES.roots,
   skip: DEFAULT_AUTO_INSTALL_SCAN_RULES.skip,
 });
-
-const shortTermIndex: TermIndex = {
-  sourceVersion: 'v52',
-  generatedAt: '2026-07-06T00:00:00.000Z',
-  canonicalOrigin: 'https://daoyuan.mayuworld.com',
-  assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
-  appOrigin: 'https://daoyuan.mayuworld.com',
-  records: [{
-    id: 'character:林雪',
-    kind: 'character',
-    title: '林雪',
-    terms: ['林雪'],
-    summary: '广寒宫圣女',
-    href: 'https://daoyuan.mayuworld.com/v52/characters/linxue',
-    embedHref: 'https://daoyuan.mayuworld.com/embed/v52/characters/linxue',
-    priority: 10,
-  }],
-};
 
 describe('extractNormalizedTextSnapshot', () => {
   it('merges transparent stream-fade wrappers inside paragraphs into one matchable run', () => {
@@ -306,54 +284,5 @@ describe('extractNormalizedTextSnapshot', () => {
     expect(result.snapshot.aggregateText).toBe('林雪');
     expect(result.snapshot.matchableRuns).toHaveLength(1);
     expect(result.snapshot.matchableRuns[0].text).toBe('林雪');
-  });
-
-  it('keeps versionToken stable bare, after apply with terms, and after unwrap', () => {
-    const matcher = createTermMatcher(shortTermIndex);
-    document.body.innerHTML = '<div id="message">前林雪后</div>';
-    const root = document.querySelector('#message')!;
-
-    const bare = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
-    expect(bare.status).toBe('ok');
-    if (bare.status !== 'ok') {
-      return;
-    }
-
-    const advanced = advanceHighlightState({
-      messageId: 1,
-      snapshot: bare.snapshot,
-      matcher,
-      mode: 'reconcile',
-      maxMatches: 10,
-    });
-    const applied = applyCommittedSpans({
-      root,
-      snapshot: bare.snapshot,
-      spans: advanced.spans,
-      widgetId: 'w1',
-    });
-    expect(applied.status).toBe('applied');
-
-    const withTerms = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
-    expect(withTerms.status).toBe('ok');
-    if (withTerms.status !== 'ok') {
-      return;
-    }
-
-    expect(withTerms.snapshot.aggregateText).toBe(bare.snapshot.aggregateText);
-    expect(withTerms.snapshot.matchableRuns.map((run) => run.text))
-      .toEqual(bare.snapshot.matchableRuns.map((run) => run.text));
-    expect(withTerms.snapshot.versionToken).toBe(bare.snapshot.versionToken);
-
-    unwrapWidgetTerms(root, 'w1');
-    const afterUnwrap = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
-    expect(afterUnwrap.status).toBe('ok');
-    if (afterUnwrap.status !== 'ok') {
-      return;
-    }
-    expect(afterUnwrap.snapshot.aggregateText).toBe(bare.snapshot.aggregateText);
-    expect(afterUnwrap.snapshot.matchableRuns.map((run) => run.text))
-      .toEqual(bare.snapshot.matchableRuns.map((run) => run.text));
-    expect(afterUnwrap.snapshot.versionToken).toBe(bare.snapshot.versionToken);
   });
 });

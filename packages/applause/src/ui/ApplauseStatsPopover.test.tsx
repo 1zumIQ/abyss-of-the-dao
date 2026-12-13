@@ -306,7 +306,6 @@ describe('ApplauseStatsPopover', () => {
     fireEvent.click(trigger);
     await screen.findByRole('dialog', { name: `${character.name} popularity` });
     await waitFor(() => expect(fullRankingFetchCount(fetchMock)).toBe(1));
-    expect(fullRankingFetchCount(fetchMock)).toBe(1);
 
     fireEvent.click(trigger);
     expect(screen.queryByRole('dialog', { name: `${character.name} popularity` })).not.toBeInTheDocument();

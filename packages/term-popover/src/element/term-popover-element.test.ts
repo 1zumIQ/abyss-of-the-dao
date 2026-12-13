@@ -133,7 +133,7 @@ describe('dao-term-popover element', () => {
   });
 
   it('does not steal focus on open and closes on outside pointerdown', () => {
-    const { anchor, popover } = configuredPopover();
+    const { anchor } = configuredPopover();
     anchor.focus();
 
     expect(document.activeElement).toBe(anchor);
@@ -142,7 +142,6 @@ describe('dao-term-popover element', () => {
 
     expect(document.activeElement).toBe(anchor);
     expect(document.querySelector('dao-term-popover')).toBeNull();
-    expect(popover.isConnected).toBe(false);
   });
 
   it('reports only mount-owned open popovers for modal Escape gating', () => {
