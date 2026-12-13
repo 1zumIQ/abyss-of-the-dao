@@ -217,6 +217,14 @@ from their Effect operations until their callers move.
 Effect, and `step` from its kernel records an Effect as a step of the Promise
 recorder `@daoyuan/cli` declares. The provisions Apps lend the CLI stay Promise
 functions until their owners move.
+`packages/workshop-governance` follows in one step too: its identity, access and
+moderation ports (request identity, profile and operator actors, moderation
+commands and persistence) stay Promise functions for the Workshop App, while
+transactions run through `withLent` instead of a callback that returns
+`runPromise`. `packages/workshop-administration` follows with it: its access
+checks, cleanup operations and scheduled maintenance run on Effect behind the
+same Promise ports, and its pages' request clients and actions still hand
+Promises to SWR and React handlers.
 
 ### Baselines
 

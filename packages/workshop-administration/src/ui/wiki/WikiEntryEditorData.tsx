@@ -37,6 +37,10 @@ import {
   wikiEntryAdministrationRoute,
   wikiPackageAdministrationRoute,
 } from '@daoyuan/workshop-administration/routes';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import * as Result from 'effect/Result';
 
 import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { AdministrationPage } from '../admin-page';
@@ -157,12 +161,11 @@ function History({
   const [viewed, setViewed] = useState<WikiEntryRevisionContentView | 'failed' | null>(null);
   const headId = view.head?.revision.revisionId ?? null;
 
-  async function show(revision: WikiEntryRevisionView): Promise<void> {
-    try {
-      setViewed(await getWikiEntryRevision(view.entryId, revision.revisionId));
-    } catch {
-      setViewed('failed');
-    }
+  function show(revision: WikiEntryRevisionView): Promise<void> {
+    return runPromise(portStep(() => getWikiEntryRevision(view.entryId, revision.revisionId)).pipe(
+      Effect.map(setViewed),
+      Effect.catch(() => Effect.sync(() => setViewed('failed'))),
+    ));
   }
 
   return (
@@ -280,43 +283,41 @@ function WikiEntryEditor({
   }
 
   /** Runs a command; `selected` receives the revision it selected, by default the form's new base. */
-  async function run(action: Action, selected: (revisionId: string) => void = setBase): Promise<void> {
-    if (pending) return;
-    const intent = JSON.stringify({ base, action });
-    if (operation.current?.intent !== intent) operation.current = { intent, operationId: uuidV7() };
-    setPending(true);
-    try {
-      let result: Awaited<ReturnType<typeof selectWikiEntryRevision>>;
-      try {
-        result = await selectWikiEntryRevision(view.entryId, {
-          operationId: operation.current.operationId,
+  function run(action: Action, selected: (revisionId: string) => void = setBase): Promise<void> {
+    return runPromise(Effect.gen(function* () {
+      if (pending) return;
+      const intent = JSON.stringify({ base, action });
+      if (operation.current?.intent !== intent) operation.current = { intent, operationId: uuidV7() };
+      const { operationId } = operation.current;
+      setPending(true);
+      yield* Effect.gen(function* () {
+        const sent = yield* Effect.result(portStep(() => selectWikiEntryRevision(view.entryId, {
+          operationId,
           base,
           action,
-        });
-      } catch (error) {
-        if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) operation.current = null;
-        if (isConflict(error)) {
-          setFeedback(notice('error', 'notice.conflict'));
-          // A failed reload leaves the conflict notice; the form still holds the text.
-          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the entry read reports its own failure as request_data and its view shows it; the conflict is what this action tells the author
-          await reload().catch(() => undefined);
-        } else {
-          setFeedback(notice('error', 'notice.failed', error));
+        })));
+        if (Result.isFailure(sent)) {
+          const error = sent.failure;
+          if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) operation.current = null;
+          if (isConflict(error)) {
+            setFeedback(notice('error', 'notice.conflict'));
+            // A failed reload leaves the conflict notice; the form still holds the text. The entry
+            // read reports its own failure as request_data and its view shows it; the conflict is
+            // what this action tells the author.
+            yield* Effect.ignore(portStep(reload));
+          } else {
+            setFeedback(notice('error', 'notice.failed', error));
+          }
+          return;
         }
-        return;
-      }
-      operation.current = null;
-      selected(result.revisionId);
-      setFeedback(notice('success', result.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted'));
-      try {
-        await reload();
-      } catch (error) {
+        operation.current = null;
+        selected(sent.success.revisionId);
+        setFeedback(notice('success', sent.success.publication === 'started' ? 'notice.saved' : 'notice.savedNotStarted'));
+        const reloaded = yield* Effect.result(portStep(reload));
         // The revision is selected; only the page could not follow it.
-        setFeedback(notice('error', 'notice.savedReloadFailed', error));
-      }
-    } finally {
-      setPending(false);
-    }
+        if (Result.isFailure(reloaded)) setFeedback(notice('error', 'notice.savedReloadFailed', reloaded.failure));
+      }).pipe(Effect.ensuring(Effect.sync(() => setPending(false))));
+    }));
   }
 
   function save(): void {

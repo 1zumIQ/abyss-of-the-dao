@@ -4,7 +4,8 @@ import {
   WorkshopIdentityError,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import type { VerifiedAuthSession } from '@daoyuan/auth/contracts';
 import { createDiscordPublicAvatarUrl } from '@daoyuan/schema/discord-avatar';
 import { readVerifiedAuthSessionContext } from '@daoyuan/auth/server/principal';
@@ -13,6 +14,9 @@ import {
   AUTH_SESSION_PRIMARY_ONLY,
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
 } from '@daoyuan/auth/session/server';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep, settledPortStep } from '@daoyuan/effect-kit/ports';
 
 import {
   readWorkshopIdentityKeyConfig,
@@ -50,11 +54,13 @@ export type WorkshopReadOnlyIdentityService<Transaction> = Readonly<{
   readActor: (
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
+    signal?: AbortSignal,
   ) => Promise<WorkshopActor | null>;
   withReadOnlyActor: <Result>(
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
+    signal?: AbortSignal,
   ) => Promise<WorkshopReadOnlyActorOutcome<Result> | null>;
 }>;
 
@@ -91,14 +97,22 @@ function readWorkshopVerifiedSession(
     sessionReads.set(request, reads);
   }
   if (primaryOnly) {
-    return reads.primary ??= reads.fallback
-      ? reads.fallback.then(verified => verified?.source === 'primary' ? verified : null)
+    const fallback = reads.fallback;
+    return reads.primary ??= fallback
+      ? runPromise(Effect.map(
+        awaitPort(fallback),
+        (verified) => verified?.source === 'primary' ? verified : null,
+      ))
       : readVerifiedAuthSessionContext(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY, now: now() });
   }
   const primary = reads.primary;
   return reads.fallback ??= primary
-    ? primary.then(verified => verified
-      ?? readVerifiedAuthSessionContext(request, environment, { sources: ['embed'], now: now() }))
+    ? runPromise(Effect.flatMap(
+      awaitPort(primary),
+      (verified) => verified
+        ? Effect.succeed(verified)
+        : portStep(() => readVerifiedAuthSessionContext(request, environment, { sources: ['embed'], now: now() })),
+    ))
     : readVerifiedAuthSessionContext(request, environment, { sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK, now: now() });
 }
 
@@ -137,20 +151,24 @@ export function createWorkshopReadOnlyIdentityService<Transaction>(
   now: WorkshopIdentityClock = () => new Date(),
 ): WorkshopReadOnlyIdentityService<Transaction> {
   return Object.freeze({
-    async readActor(rawSession, config) {
-      const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-      const resolution = await persistence.findProfile(lookup);
-      return resolution?.actor ?? null;
+    readActor(rawSession, config, signal) {
+      return runPromise(Effect.gen(function* () {
+        const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
+        const resolution = yield* settledPortStep((stop) => persistence.findProfile(lookup, stop));
+        return resolution?.actor ?? null;
+      }), { signal });
     },
 
-    async withReadOnlyActor(rawSession, config, callback) {
-      const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-      const outcome = await persistence.withReadOnlyProfile(lookup, callback);
-      if (!outcome) return null;
-      return Object.freeze({
-        actor: outcome.resolution.actor,
-        result: outcome.result,
-      });
+    withReadOnlyActor(rawSession, config, callback, signal) {
+      return runPromise(Effect.gen(function* () {
+        const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
+        const outcome = yield* settledPortStep((stop) => persistence.withReadOnlyProfile(lookup, callback, stop));
+        if (!outcome) return null;
+        return Object.freeze({
+          actor: outcome.resolution.actor,
+          result: outcome.result,
+        });
+      }), { signal });
     },
   });
 }
@@ -177,31 +195,33 @@ function readWorkshopOperatorRequest<Operators>(
   return Object.freeze({ profileId: verification.profileId, operators });
 }
 
-export async function resolveWorkshopRequestIdentity<Operators>(
+export function resolveWorkshopRequestIdentity<Operators>(
   request: Request,
   environment: WorkshopEnvironment,
   operators: Operators | undefined,
   admit?: WorkshopRequestAdmission,
   now: WorkshopIdentityClock = systemClock,
 ) {
-  const operator = readWorkshopOperatorRequest(request, environment, operators);
-  if (operator) {
-    if (admit) await admit(request, { kind: 'operator', subject: operator.profileId }, environment);
-    return { kind: 'operator', ...operator } as const;
-  }
-  const verified = await runFailurePhase(
-    'identity_session', () => readWorkshopVerifiedSession(request, environment, now),
-  );
-  if (!verified) return null;
-  const { session } = verified;
-  if (admit) await admit(request, { kind: 'discord', subject: session.principal.subject }, environment);
-  return {
-    kind: 'discord',
-    session,
-    config: runFailurePhaseSync(
-      'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
-    ),
-  } as const;
+  return Effect.gen(function* () {
+    const operator = readWorkshopOperatorRequest(request, environment, operators);
+    if (operator) {
+      if (admit) yield* portStep(() => admit(request, { kind: 'operator', subject: operator.profileId }, environment));
+      return { kind: 'operator', ...operator } as const;
+    }
+    const verified = yield* portStep(() => readWorkshopVerifiedSession(request, environment, now)).pipe(
+      withFailurePhase('identity_session'),
+    );
+    if (!verified) return null;
+    const { session } = verified;
+    if (admit) yield* portStep(() => admit(request, { kind: 'discord', subject: session.principal.subject }, environment));
+    return {
+      kind: 'discord',
+      session,
+      config: runFailurePhaseSync(
+        'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
+      ),
+    } as const;
+  });
 }
 
 export function createWorkshopReadOnlyRequestIdentity<Transaction>(
@@ -211,48 +231,62 @@ export function createWorkshopReadOnlyRequestIdentity<Transaction>(
   now: WorkshopIdentityClock = systemClock,
 ): WorkshopReadOnlyRequestIdentity<Transaction> {
   return Object.freeze({
-    async readActor(request, environment = process.env) {
-      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit, now);
-      if (!actor) return null;
-      return actor.kind === 'operator'
-        ? actor.operators.readActor(actor.profileId)
-        : identity.readActor(actor.session, actor.config);
+    // A cancelled request interrupts the read: the actor port's transaction
+    // rolls back once its callback settles, and the call rejects.
+    readActor(request, environment = process.env) {
+      return runPromise(Effect.gen(function* () {
+        const actor = yield* resolveWorkshopRequestIdentity(request, environment, operators, admit, now);
+        if (!actor) return null;
+        return yield* settledPortStep((signal) => actor.kind === 'operator'
+          ? actor.operators.readActor(actor.profileId, signal)
+          : identity.readActor(actor.session, actor.config, signal));
+      }), { signal: request.signal });
     },
 
-    async withReadOnlyActor(request, callback, environment = process.env) {
-      const actor = await resolveWorkshopRequestIdentity(request, environment, operators, admit, now);
-      if (!actor) return null;
-      return actor.kind === 'operator'
-        ? actor.operators.withReadOnlyActor(actor.profileId, callback)
-        : identity.withReadOnlyActor(actor.session, actor.config, callback);
+    withReadOnlyActor(request, callback, environment = process.env) {
+      return runPromise(Effect.gen(function* () {
+        const actor = yield* resolveWorkshopRequestIdentity(request, environment, operators, admit, now);
+        if (!actor) return null;
+        return yield* settledPortStep((signal) => actor.kind === 'operator'
+          ? actor.operators.withReadOnlyActor(actor.profileId, callback, signal)
+          : identity.withReadOnlyActor(actor.session, actor.config, callback, signal));
+      }), { signal: request.signal });
     },
   });
 }
 
 /** Checks only the verified primary DaoYuan session and never provisions a profile. */
-export async function hasWorkshopPrimarySession(
+export function hasWorkshopPrimarySession(
   request: Request,
   environment: WorkshopEnvironment = process.env,
   now: WorkshopIdentityClock = systemClock,
 ): Promise<boolean> {
-  return Boolean(await readWorkshopVerifiedSession(request, environment, now, true));
+  return runPromise(Effect.map(
+    portStep(() => readWorkshopVerifiedSession(request, environment, now, true)),
+    Boolean,
+  ));
 }
 
 /** Uses the fixed primary-then-embed Workshop session source order. */
-export async function hasWorkshopSession(
+export function hasWorkshopSession(
   request: Request,
   environment: WorkshopEnvironment = process.env,
   now: WorkshopIdentityClock = systemClock,
 ): Promise<boolean> {
-  return Boolean(await readWorkshopVerifiedSession(request, environment, now));
+  return runPromise(Effect.map(
+    portStep(() => readWorkshopVerifiedSession(request, environment, now)),
+    Boolean,
+  ));
 }
 
 /** Returns the browser-visible authority key used to scope private RSC seeds. */
-export async function readWorkshopSessionKey(
+export function readWorkshopSessionKey(
   request: Request,
   environment: WorkshopEnvironment = process.env,
   now: WorkshopIdentityClock = systemClock,
 ): Promise<string | null> {
-  const verified = await readWorkshopVerifiedSession(request, environment, now);
-  return verified?.sessionKey ?? null;
+  return runPromise(Effect.map(
+    portStep(() => readWorkshopVerifiedSession(request, environment, now)),
+    (verified) => verified?.sessionKey ?? null,
+  ));
 }
