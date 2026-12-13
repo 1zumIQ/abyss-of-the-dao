@@ -1,5 +1,6 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
@@ -9,6 +10,9 @@ import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/s
 import {
   verifyWorkshopOperatorBearer,
 } from '@daoyuan/workshop-governance/identity/server/operator-credential';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { readWorkshopAccess } from './policy';
 import {
@@ -294,68 +298,70 @@ export function createWorkshopAccessProxy(
     readAccess: readWorkshopAccess,
   },
 ) {
-  return async function workshopAccessProxy(
+  return function workshopAccessProxy(
     request: NextRequest,
   ): Promise<NextResponse> {
-    const routeClass = classifyWorkshopAccessRequest(
-      request.nextUrl.pathname,
-      request.method,
-    );
-    if (routeClass === 'outside') return NextResponse.next();
-    const environment = dependencies.environment ?? process.env;
-    if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return disabledZoneResponse();
-    }
-    if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), {
-      'X-Daoyuan-Zone': 'workshop',
-      'X-Robots-Tag': 'noindex, nofollow, noarchive',
-    });
-    const databaseConsumer = routeClass === 'registry-artifact-consumer'
-      || (routeClass === 'monitoring-machine'
-        && isPathOrDescendant(request.nextUrl.pathname, WORKSHOP_READINESS_ROOT_PATH));
-    let checkDatabaseAdmission = databaseConsumer;
-    if (databaseConsumer) {
-      try {
-        checkDatabaseAdmission = readWorkshopRuntimeEnvironment(environment) === 'production';
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The owning policy reports an invalid environment and fails closed; this gate keeps the admission check on.
-      } catch {}
-    }
-    if (routeClass !== 'user' && !checkDatabaseAdmission) return NextResponse.next();
-    // The verified operator token is admitted like the operator adapter; the
-    // route handlers still authorize its configured Profile. Any other Bearer
-    // value keeps the ordinary session admission.
-    if (
-      routeClass === 'user'
-      && verifyWorkshopOperatorBearer(request, environment).kind === 'verified'
-    ) {
-      return NextResponse.next();
-    }
+    return runPromise(Effect.gen(function* () {
+      const routeClass = classifyWorkshopAccessRequest(
+        request.nextUrl.pathname,
+        request.method,
+      );
+      if (routeClass === 'outside') return NextResponse.next();
+      const environment = dependencies.environment ?? process.env;
+      if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+        return disabledZoneResponse();
+      }
+      if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), {
+        'X-Daoyuan-Zone': 'workshop',
+        'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      });
+      const databaseConsumer = routeClass === 'registry-artifact-consumer'
+        || (routeClass === 'monitoring-machine'
+          && isPathOrDescendant(request.nextUrl.pathname, WORKSHOP_READINESS_ROOT_PATH));
+      let checkDatabaseAdmission = databaseConsumer;
+      if (databaseConsumer) {
+        try {
+          checkDatabaseAdmission = readWorkshopRuntimeEnvironment(environment) === 'production';
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The owning policy reports an invalid environment and fails closed; this gate keeps the admission check on.
+        } catch {}
+      }
+      if (routeClass !== 'user' && !checkDatabaseAdmission) return NextResponse.next();
+      // The verified operator token is admitted like the operator adapter; the
+      // route handlers still authorize its configured Profile. Any other Bearer
+      // value keeps the ordinary session admission.
+      if (
+        routeClass === 'user'
+        && verifyWorkshopOperatorBearer(request, environment).kind === 'verified'
+      ) {
+        return NextResponse.next();
+      }
 
-    if ((request.method === 'GET' || request.method === 'HEAD')
-      && PUBLIC_CONSUMER_PAGE.test(request.nextUrl.pathname)) {
-      return NextResponse.next();
-    }
+      if ((request.method === 'GET' || request.method === 'HEAD')
+        && PUBLIC_CONSUMER_PAGE.test(request.nextUrl.pathname)) {
+        return NextResponse.next();
+      }
 
-    const access = await dependencies.readAccess(request, environment, {
-      // Artifact and readiness handlers retain their own credential
-      // verification. Flag admission never replaces those owners.
-      allowAnonymous: checkDatabaseAdmission,
-    });
-    switch (access.kind) {
-      case 'allowed':
-        // Only gate-owned responses set cache policy here. A CDN veto on
-        // pass-through also replaces the route's browser policy in vinext.
-        return access.source === 'access-flag'
-          ? setHeaders(NextResponse.next(), ACCESS_GATE_VISIBILITY_HEADERS)
-          : NextResponse.next();
-      case 'unauthenticated':
-      case 'denied':
-      case 'unavailable':
-        return isUserApi(request.nextUrl.pathname)
-          ? rejectedApiResponse(access)
-          : rejectedPageResponse(request, access);
-      default:
-        return assertNever(access);
-    }
+      const access = yield* portStep(() => dependencies.readAccess(request, environment, {
+        // Artifact and readiness handlers retain their own credential
+        // verification. Flag admission never replaces those owners.
+        allowAnonymous: checkDatabaseAdmission,
+      }));
+      switch (access.kind) {
+        case 'allowed':
+          // Only gate-owned responses set cache policy here. A CDN veto on
+          // pass-through also replaces the route's browser policy in vinext.
+          return access.source === 'access-flag'
+            ? setHeaders(NextResponse.next(), ACCESS_GATE_VISIBILITY_HEADERS)
+            : NextResponse.next();
+        case 'unauthenticated':
+        case 'denied':
+        case 'unavailable':
+          return isUserApi(request.nextUrl.pathname)
+            ? rejectedApiResponse(access)
+            : rejectedPageResponse(request, access);
+        default:
+          return assertNever(access);
+      }
+    }));
   };
 }

@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import {
   buildRegistryCurrentBlobPathname,
   normalizeWorkshopBlobEtag,
@@ -23,11 +25,13 @@ import {
 import {
   createWorkshopR2ReadStore,
   mapWorkshopR2Metadata,
-  runWorkshopR2Bounded,
+  r2Bounded,
+  untilCallerAborts,
   type WorkshopR2Buckets,
 } from './r2-blob-read';
 import type { WorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 function bodySize(body: WorkshopBlobBody): number {
   if (typeof body === 'string') return new TextEncoder().encode(body).byteLength;
@@ -101,56 +105,61 @@ function createStore<Access extends WorkshopBlobAccess>(
   const readStore = createWorkshopR2ReadStore(access, bucket, config, runner);
   const store: WorkshopBlobStorePort<Access> = Object.freeze({
     ...readStore,
-    async put(input) {
-      requireWriteSize(input);
-      const put = () => bucket.put(
-        input.pathname,
-        input.body,
-        {
-          onlyIf: { etagDoesNotMatch: '*' },
-          ...(input.expectedSha256 === undefined
-            ? {}
-            : { sha256: input.expectedSha256 }),
-          httpMetadata: {
-            contentType: input.contentType,
-            contentDisposition: 'inline',
-            cacheControl: cacheControl(access, input.cacheControlMaxAge),
+    put(input) {
+      return runPromise(Effect.gen(function* () {
+        requireWriteSize(input);
+        const put = () => bucket.put(
+          input.pathname,
+          input.body,
+          {
+            onlyIf: { etagDoesNotMatch: '*' },
+            ...(input.expectedSha256 === undefined
+              ? {}
+              : { sha256: input.expectedSha256 }),
+            httpMetadata: {
+              contentType: input.contentType,
+              contentDisposition: 'inline',
+              cacheControl: cacheControl(access, input.cacheControlMaxAge),
+            },
           },
-        },
-      );
-      input.signal?.throwIfAborted();
-      const object = input.waitForCompletion
-        ? await put()
-        : await runWorkshopR2Bounded(input.signal, put, runner);
-      if (object === null) throw new WorkshopBlobPreconditionFailedError();
-      const verifiedSha256 = input.expectedSha256 === undefined
-        ? undefined
-        : requireVerifiedSha256(object, input.expectedSha256);
-      return mapWrite(
-        mapWorkshopR2Metadata(object, access, config, input.pathname),
-        verifiedSha256,
-      );
+        );
+        input.signal?.throwIfAborted();
+        const object = yield* (input.waitForCompletion
+          ? portStep(put)
+          : untilCallerAborts(input.signal, r2Bounded(put)));
+        if (object === null) return yield* Effect.fail(new WorkshopBlobPreconditionFailedError());
+        const verifiedSha256 = input.expectedSha256 === undefined
+          ? undefined
+          : requireVerifiedSha256(object, input.expectedSha256);
+        return mapWrite(
+          mapWorkshopR2Metadata(object, access, config, input.pathname),
+          verifiedSha256,
+        );
+      }), { runner });
     },
-    async delete(pathname, options) {
-      if (options?.ifMatch !== undefined) {
-        const current = await runWorkshopR2Bounded(options.signal, () => bucket.head(pathname), runner);
-        if (current === null) return;
-        if (!sameWorkshopBlobEtag(current.etag, options.ifMatch)) {
-          throw new WorkshopBlobPreconditionFailedError();
+    delete(pathname, options) {
+      return runPromise(Effect.gen(function* () {
+        if (options?.ifMatch !== undefined) {
+          const { ifMatch } = options;
+          const current = yield* untilCallerAborts(options.signal, r2Bounded(() => bucket.head(pathname)));
+          if (current === null) return;
+          if (!sameWorkshopBlobEtag(current.etag, ifMatch)) {
+            return yield* Effect.fail(new WorkshopBlobPreconditionFailedError());
+          }
         }
-      }
-      if (options?.waitForCompletion) {
-        options.signal?.throwIfAborted();
-        await bucket.delete(pathname);
-      } else {
-        await runWorkshopR2Bounded(options?.signal, () => bucket.delete(pathname), runner);
-      }
+        if (options?.waitForCompletion) {
+          options.signal?.throwIfAborted();
+          yield* portStep(() => bucket.delete(pathname));
+        } else {
+          yield* untilCallerAborts(options?.signal, r2Bounded(() => bucket.delete(pathname)));
+        }
+      }), { runner });
     },
   });
   return store;
 }
 
-async function putPointer(
+const putPointer = Effect.fn('workshop.r2-blob.put-pointer')(function* (
   bucket: R2Bucket,
   config: WorkshopR2RuntimeConfig,
   input: Readonly<{
@@ -165,7 +174,7 @@ async function putPointer(
   const pathname = buildRegistryCurrentBlobPathname();
   requireWriteSize({ ...input, pathname });
   input.signal?.throwIfAborted();
-  const object = await bucket.put(
+  const object = yield* portStep(() => bucket.put(
     pathname,
     input.body,
     {
@@ -178,11 +187,11 @@ async function putPointer(
         cacheControl: cacheControl('private', input.cacheControlMaxAge),
       },
     },
-  );
+  ));
   return object === null
     ? null
     : mapWrite(mapWorkshopR2Metadata(object, 'private', config, pathname));
-}
+});
 
 export function createWorkshopR2RegistryCurrentPointerStore(
   config: WorkshopR2RuntimeConfig,
@@ -192,17 +201,15 @@ export function createWorkshopR2RegistryCurrentPointerStore(
   const privateStore = createStore('private', privateBucket, config, liveRunner);
   return Object.freeze({
     readFresh: (options?: WorkshopBlobReadOptions) => privateStore.get(pathname, options),
-    async createIfAbsent(input) {
-      const blob = await putPointer(privateBucket, config, input);
-      return blob === null
+    createIfAbsent(input) {
+      return runPromise(putPointer(privateBucket, config, input).pipe(Effect.map((blob) => (blob === null
         ? Object.freeze({ status: 'conflict' as const })
-        : Object.freeze({ status: 'created' as const, blob });
+        : Object.freeze({ status: 'created' as const, blob })))));
     },
-    async compareAndSwap(input) {
-      const blob = await putPointer(privateBucket, config, input);
-      return blob === null
+    compareAndSwap(input) {
+      return runPromise(putPointer(privateBucket, config, input).pipe(Effect.map((blob) => (blob === null
         ? Object.freeze({ status: 'conflict' as const })
-        : Object.freeze({ status: 'swapped' as const, blob });
+        : Object.freeze({ status: 'swapped' as const, blob })))));
     },
   });
 }
