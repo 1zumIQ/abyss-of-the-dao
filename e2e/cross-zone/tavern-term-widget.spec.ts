@@ -453,6 +453,10 @@ test('Tavern widget highlights safe message text and opens an embed frame', asyn
   await page.goto('/scripts/fixture.html');
 
   const message = page.locator('#assistant .mes_text');
+  await expect(message.locator('dao-term').first()).toBeVisible();
+  // Hidden chat history (an assistant message with the native hidden
+  // attribute) stays untouched once the visible message is highlighted.
+  await expect(page.locator('#hidden dao-term')).toHaveCount(0);
   await message.locator('dao-term').first().click();
 
   await page.locator('dao-term-popover').getByRole('button', { name: widget('Explore lore') }).click();
