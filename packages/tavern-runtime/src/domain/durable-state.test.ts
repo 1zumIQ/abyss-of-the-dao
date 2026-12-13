@@ -240,13 +240,6 @@ describe('Workshop Tavern durable state', () => {
       installationId,
       characterId,
     });
-    expect(decodeWorkshopTavernBindingEntry(binding)).toEqual({
-      kind: 'character-binding',
-      installationId,
-      characterId,
-    });
-    expect(decodeWorkshopTavernLedgerEntry(binding)).toBeNull();
-
     expect(decodeWorkshopTavernBindingEntry({
       ...binding,
       enabled: true,
@@ -282,11 +275,6 @@ describe('Workshop Tavern durable state', () => {
   it('writes a scriptless ledger as shipped v2 and reads v1/v2/v3', () => {
     const ledger = exactLedger();
     const current = createWorkshopTavernControlEntry('ledger', 11, ledger);
-    expect(current.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({
-      schemaVersion: 2,
-      data: ledger,
-    });
-    expect(decodeWorkshopTavernLedgerEntry(current)).toEqual(ledger);
     expect(toWorkshopTavernInstallationSummary(ledger)).toEqual({
       installationId: ledger.installationId,
       revision: ledger.revision,

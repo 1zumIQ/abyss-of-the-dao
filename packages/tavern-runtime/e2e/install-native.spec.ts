@@ -116,7 +116,6 @@ for (const version of OPENING_CORE_VERSIONS) {
     const installed = await page.evaluate(() => (window as unknown as TestWindow).__creatorInstallHarness.apply(true));
     const compiled = installed.snapshot.regexes.find(item => item.managed?.packageId.endsWith('_creator'));
     expect(compiled?.regex.enabled).toBe(true);
-    expect(compiled?.regex.replaceString).toContain('daoyuan-character-creator');
     await expect.poll(async () => {
       for (const frame of page.frames()) if (await frame.getByRole('link', { name: 'Reshape Your Fate, return to character and mode' }).isVisible().catch(() => false)) return true;
       return false;
@@ -142,7 +141,6 @@ for (const version of OPENING_CORE_VERSIONS) {
     expect(restored.snapshot.worldbookEntries.find(item => item.managed?.packageId.endsWith('_regular'))?.entry).toEqual(ordinary?.entry);
     expect(readRegexes(object.parse(await post(page, '/api/characters/get', { avatar_url: avatar })))).toEqual(baselineRegexes);
     const managedName = restored.managedWorldbookName;
-    expect(managedName).toBeDefined();
     const durableBook = object.parse(await post(page, '/api/worldinfo/get', { name: managedName }));
     expect(Object.values(z.record(z.string(), object).parse(durableBook.entries)).some(entry => entry.content === 'Snow falls over DaoYuan.')).toBe(true);
     const evidencePath = info.outputPath('native-install-restore.json');

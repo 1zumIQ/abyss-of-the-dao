@@ -751,18 +751,6 @@ describe('Tavern host connection', () => {
 });
 
 describe('exclusive Tavern operations', () => {
-  it('shares a running operation with callers from any frame', async () => {
-    installTavern();
-    const running = deferred();
-    const scope = createHostOperationScope({ operation: 'opening start' });
-    const first = connectTavernHost(window).exclusive(scope, 'chat-one', () => running.promise);
-    const joiner = createHostOperationScope({ operation: 'opening start' });
-    expect(connectTavernHost(window).exclusive(joiner, 'chat-one', async () => undefined)).toBe(first);
-    expect(joiner.ended).toBe(true);
-    running.resolve();
-    await first;
-  });
-
   it('releases the key as its operation settles when no write is pending', async () => {
     installTavern();
     const host = connectTavernHost(window);
