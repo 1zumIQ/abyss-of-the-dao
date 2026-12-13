@@ -233,7 +233,8 @@ const verifyReadback = Effect.fn('registry.publication.verify-readback')(functio
 
   // Admission already enforces the lineage cap. Readback is bounded by the
   // exact admitted length, which is at least as strict as that cap.
-  yield* portStep(() => verifyPublicationObjectStream(object.stream, prepared.identity)).pipe(
+  yield* verifyPublicationObjectStream(object.stream, prepared.identity).pipe(
+    Effect.catchDefect(Effect.fail),
     // Only a read that proves other bytes or another length is an integrity
     // failure. An interrupted transfer proves nothing about the object, so it
     // keeps its own (retryable) classification and a later exact read can pass.

@@ -38,6 +38,8 @@ import {
   type ReviewPublicationApprovalV1,
   type ReviewPublicationTasksV1,
 } from '@daoyuan/review/domain';
+import * as Effect from 'effect/Effect';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 const publicationStatusReadSchema = z.object({
   releasePublicationId: releasePublicationIdSchema,
@@ -99,12 +101,12 @@ type PublicationAdministrationReads = Pick<
 
 /** Reviewer-authorized publication status and desk tasks over the platform's reads. */
 export function createWorkshopPublicationReviewReads(reads: PublicationAdministrationReads) {
-  async function readWorkshopPublicationStatus(
+  const readWorkshopPublicationStatus = Effect.fn('review.read-workshop-publication-status')(function* (
     actor: WorkshopActor,
     releasePublicationId: string,
-  ): Promise<WorkshopPublicationStatusDataV1> {
+  ): Effect.fn.Return<WorkshopPublicationStatusDataV1, unknown> {
     requireWorkshopCapability(actor, 'review_mod');
-    const rawStatus = await reads.readPublicationStatus(releasePublicationId);
+    const rawStatus = yield* awaitPort(reads.readPublicationStatus(releasePublicationId));
     let status: WorkshopPublicationStatusDataV1;
     try {
       status = projectPublicationStatus(rawStatus);
@@ -115,26 +117,26 @@ export function createWorkshopPublicationReviewReads(reads: PublicationAdministr
     }
     requirePublicationReviewAccess(actor, status.packageId);
     return status;
-  }
+  });
 
   /**
    * The publications that need a reviewer's attention, each with the work's title and the
    * approval that started it. A task whose package was deleted between the two reads is left out.
    */
-  async function listWorkshopPublicationOperations(
+  const listWorkshopPublicationOperations = Effect.fn('review.list-workshop-publication-operations')(function* (
     actor: WorkshopActor,
     query: WorkshopPublicationOperationsQuery,
-  ): Promise<ReviewPublicationTasksV1> {
+  ): Effect.fn.Return<ReviewPublicationTasksV1, unknown> {
     requireWorkshopCapability(actor, 'review_mod');
     const operations = workshopPublicationOperationsDataSchema.parse(
-      await reads.listPublicationOperations({
+      (yield* awaitPort(reads.listPublicationOperations({
         allowedPackageTypes: publicationOperationPackageTypes(actor),
         query,
-      }),
+      }))),
     );
-    const approvals = new Map((await reads.readPublicationApprovals(
+    const approvals = new Map((yield* awaitPort(reads.readPublicationApprovals(
       operations.items.map((operation) => operation.releasePublicationId),
-    )).map(({ releasePublicationId, ...approval }) => [releasePublicationId, approval]));
+    ))).map(({ releasePublicationId, ...approval }) => [releasePublicationId, approval]));
     try {
       return reviewPublicationTasksSchemaV1.parse({
         items: operations.items.flatMap((operation) => {
@@ -148,7 +150,10 @@ export function createWorkshopPublicationReviewReads(reads: PublicationAdministr
         classification: 'source_integrity', retryable: false,
       }, { cause });
     }
-  }
+  });
 
-  return Object.freeze({ readWorkshopPublicationStatus, listWorkshopPublicationOperations });
+  return Object.freeze({
+    readWorkshopPublicationStatus: promiseFunction(readWorkshopPublicationStatus),
+    listWorkshopPublicationOperations: promiseFunction(listWorkshopPublicationOperations),
+  });
 }

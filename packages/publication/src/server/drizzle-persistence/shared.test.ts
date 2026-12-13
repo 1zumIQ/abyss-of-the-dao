@@ -6,6 +6,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import * as schema from '@daoyuan/database/workshop/schema';
 
 import { readStatementTimestamp } from './shared';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 describe('Publication statement clock driver values', () => {
   it('returns a normalized ISO timestamp for a PostgreSQL driver value', async () => {
@@ -15,9 +16,9 @@ describe('Publication statement clock driver values', () => {
     } as never);
     const database = drizzle(client, { schema });
 
-    await expect(readStatementTimestamp(
+    await expect(runPromise(readStatementTimestamp(
       database as unknown as WorkshopDatabaseTransaction,
-    )).resolves.toBe('2026-08-27T03:04:05.678Z');
+    ))).resolves.toBe('2026-08-27T03:04:05.678Z');
   });
 
   it('fails with a type error when the database returns no clock row', async () => {
@@ -25,8 +26,8 @@ describe('Publication statement clock driver values', () => {
     vi.spyOn(client, 'query').mockResolvedValueOnce({ rows: [] } as never);
     const database = drizzle(client, { schema });
 
-    await expect(readStatementTimestamp(
+    await expect(runPromise(readStatementTimestamp(
       database as unknown as WorkshopDatabaseTransaction,
-    )).rejects.toThrow(TypeError);
+    ))).rejects.toThrow(TypeError);
   });
 });

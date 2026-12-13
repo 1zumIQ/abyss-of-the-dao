@@ -1,3 +1,4 @@
+import { promiseFunction } from '@daoyuan/effect-kit/ports';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -1644,7 +1645,7 @@ function createObservableStepService(options: StepServiceOptions) {
     } },
     // Node tests verify frozen bytes with the Sharp reference verifier;
     // Workers verify them through the Images binding.
-    verifyImage: verifyNormalizedPublicationImage,
+    verifyImage: promiseFunction(verifyNormalizedPublicationImage),
     generateId: () => {
       const id = generatedIds.shift();
       if (!id) throw new Error('Publication integration ID sequence exhausted');

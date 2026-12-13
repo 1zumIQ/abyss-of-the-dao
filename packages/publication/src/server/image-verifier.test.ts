@@ -8,6 +8,7 @@ import { WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/dymod/c
 
 import { verifyNormalizedPublicationImage } from './image-verifier';
 import { PublicationImageVerificationError } from './image-verifier-error';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 async function fixture(): Promise<Readonly<{
   bytes: Buffer;
@@ -40,10 +41,10 @@ async function fixture(): Promise<Readonly<{
 describe('publication image verifier', () => {
   it('fully decodes an exact static normalized WebP', async () => {
     const image = await fixture();
-    await expect(verifyNormalizedPublicationImage(
+    await expect(runPromise(verifyNormalizedPublicationImage(
       image.bytes,
       image.metadata,
-    )).resolves.toBeUndefined();
+    ))).resolves.toBeUndefined();
   });
 
   type Image = Awaited<ReturnType<typeof fixture>>;
@@ -77,7 +78,7 @@ describe('publication image verifier', () => {
     )],
   ])('rejects %s', async (_name, tamper) => {
     const [bytes, metadata] = await tamper(await fixture());
-    await expect(verifyNormalizedPublicationImage(bytes, metadata))
+    await expect(runPromise(verifyNormalizedPublicationImage(bytes, metadata)))
       .rejects.toBeInstanceOf(PublicationImageVerificationError);
   });
 });

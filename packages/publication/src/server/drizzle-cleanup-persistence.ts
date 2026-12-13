@@ -28,6 +28,9 @@ import {
 
 import type { WorkshopPublicationCleanupRuntimePersistence } from './cleanup-service';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   decodePersistedPublicationFailure,
 } from './canonical';
@@ -132,16 +135,16 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV1 {
  * package-shared image belongs to every release that holds it, so it is
  * removed only once nothing in the package refers to it.
  */
-async function batchIsUnsafe(
+const batchIsUnsafe = Effect.fn('publication.batch-is-unsafe')(function* (
   transaction: WorkshopDatabaseTransaction,
   batch: CleanupBatchRow,
-): Promise<boolean> {
-  const [sourcePackage] = await transaction.select({
+): Effect.fn.Return<boolean, unknown> {
+  const [sourcePackage] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
   }).from(workshopPackages).where(eq(
     workshopPackages.packageRecordId,
     batch.sourcePackageRecordId,
-  )).limit(1);
+  )).limit(1));
   if (sourcePackage) return true;
   const batchSourceObjectIds = () => transaction.select({
     sourceObjectId: workshopBlobCleanupItems.sourceObjectId,
@@ -149,16 +152,13 @@ async function batchIsUnsafe(
     workshopBlobCleanupItems.cleanupBatchId,
     batch.cleanupBatchId,
   ));
-  const [[artifactReference], [assetReference], [liveObject]] = await Promise.all([
-    transaction.select({ objectId: workshopPackageReleases.artifactObjectId })
+  const [[artifactReference], [assetReference], [liveObject]] = yield* Effect.all([awaitPort(transaction.select({ objectId: workshopPackageReleases.artifactObjectId })
       .from(workshopPackageReleases)
       .where(inArray(workshopPackageReleases.artifactObjectId, batchSourceObjectIds()))
-      .limit(1),
-    transaction.select({ objectId: workshopPackageReleaseAssets.objectId })
+      .limit(1)), awaitPort(transaction.select({ objectId: workshopPackageReleaseAssets.objectId })
       .from(workshopPackageReleaseAssets)
       .where(inArray(workshopPackageReleaseAssets.objectId, batchSourceObjectIds()))
-      .limit(1),
-    transaction.select({ objectId: workshopReleasePublicationObjects.objectId })
+      .limit(1)), awaitPort(transaction.select({ objectId: workshopReleasePublicationObjects.objectId })
       .from(workshopReleasePublicationObjects)
       .innerJoin(workshopBlobCleanupItems, and(
         eq(workshopBlobCleanupItems.cleanupBatchId, batch.cleanupBatchId),
@@ -166,16 +166,15 @@ async function batchIsUnsafe(
         eq(workshopBlobCleanupItems.storeIdentity, workshopReleasePublicationObjects.storeIdentity),
         eq(workshopBlobCleanupItems.pathname, workshopReleasePublicationObjects.pathname),
       ))
-      .limit(1),
-  ]);
+      .limit(1))], { concurrency: 'unbounded' });
   return Boolean(artifactReference || assetReference || liveObject);
-}
+});
 
-async function lockBatch(transaction: WorkshopDatabaseTransaction, cleanupBatchId: string) {
-  const [batch] = await transaction.select().from(workshopBlobCleanupBatches)
-    .where(eq(workshopBlobCleanupBatches.cleanupBatchId, cleanupBatchId)).for('update');
+const lockBatch = Effect.fn('publication.lock-batch')(function* (transaction: WorkshopDatabaseTransaction, cleanupBatchId: string) {
+  const [batch] = yield* awaitPort(transaction.select().from(workshopBlobCleanupBatches)
+    .where(eq(workshopBlobCleanupBatches.cleanupBatchId, cleanupBatchId)).for('update'));
   return batch ?? null;
-}
+});
 
 function isTerminal(batch: CleanupBatchRow) {
   if (batch.status !== 'failed') return false;
@@ -203,127 +202,139 @@ function updateTime(column: typeof workshopBlobCleanupBatches.updatedAt | typeof
   return sql`greatest(${now}, ${column} + interval '1 microsecond')`;
 }
 
-async function setBatchFailure(
+const setBatchFailure = Effect.fn('publication.set-batch-failure')(function* (
   transaction: WorkshopDatabaseTransaction,
   batch: CleanupBatchRow,
   failure: PublicationFailureV1,
   failedAt: Date,
 ) {
   const envelope = publicationFailureCodec.encode(failure);
-  await transaction.update(workshopBlobCleanupBatches).set({
+  yield* awaitPort(transaction.update(workshopBlobCleanupBatches).set({
     status: 'failed',
     failureEnvelope: envelope,
     failureHash: canonicalJsonSha256(envelope),
     startedAt: batch.startedAt ?? new Date(Math.max(failedAt.getTime(), batch.requestedAt.getTime())),
     finishedAt: sql`greatest(${failedAt}, ${workshopBlobCleanupBatches.startedAt}, ${workshopBlobCleanupBatches.requestedAt})`,
     updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, failedAt),
-  }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId));
-}
+  }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId)));
+});
 
 export function createDrizzleWorkshopPublicationCleanupPersistence():
 WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
   const persistence: WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> = {
-    async readBatch(transaction, input) {
-      const batch = await lockBatch(transaction, input.cleanupBatchId);
-      if (!batch) return { kind: 'completed' };
-      if (batch.environment !== input.environment) {
-        throw new Error('Publication cleanup batch crosses an environment boundary');
-      }
-      if (batch.status === 'succeeded') return { kind: 'completed' };
-      if (isTerminal(batch)) return { kind: 'terminal' };
-      if (batch.status === 'waiting_for_workflows') {
+    readBatch(transaction, input) {
+      return runPromise(Effect.gen(function* () {
+        const batch = yield* lockBatch(transaction, input.cleanupBatchId);
+        if (!batch) return { kind: 'completed' };
+        if (batch.environment !== input.environment) {
+          throw new Error('Publication cleanup batch crosses an environment boundary');
+        }
+        if (batch.status === 'succeeded') return { kind: 'completed' };
+        if (isTerminal(batch)) return { kind: 'terminal' };
+        if (batch.status === 'waiting_for_workflows') {
+          return {
+            kind: 'waiting',
+            workflowRunIds: batch.pendingWorkflowRunIds.slice(0, input.maxWorkflowRuns),
+          };
+        }
+        if ((yield* batchIsUnsafe(transaction, batch))) {
+          yield* setBatchFailure(transaction, batch, cleanupBlockedFailure, input.now);
+          return { kind: 'terminal' };
+        }
+        const rows = yield* awaitPort(transaction.select().from(workshopBlobCleanupItems).where(and(
+          eq(workshopBlobCleanupItems.cleanupBatchId, batch.cleanupBatchId),
+          eq(workshopBlobCleanupItems.status, 'pending'),
+        )).orderBy(asc(workshopBlobCleanupItems.ordinal), asc(workshopBlobCleanupItems.cleanupItemId))
+          .limit(input.maxItems));
         return {
-          kind: 'waiting',
-          workflowRunIds: batch.pendingWorkflowRunIds.slice(0, input.maxWorkflowRuns),
+          kind: 'cleanup',
+          items: rows.map(mapItem),
+          hasMoreItems: batch.itemCount - batch.deletedItemCount > input.maxItems,
         };
-      }
-      if (await batchIsUnsafe(transaction, batch)) {
-        await setBatchFailure(transaction, batch, cleanupBlockedFailure, input.now);
-        return { kind: 'terminal' };
-      }
-      const rows = await transaction.select().from(workshopBlobCleanupItems).where(and(
-        eq(workshopBlobCleanupItems.cleanupBatchId, batch.cleanupBatchId),
-        eq(workshopBlobCleanupItems.status, 'pending'),
-      )).orderBy(asc(workshopBlobCleanupItems.ordinal), asc(workshopBlobCleanupItems.cleanupItemId))
-        .limit(input.maxItems);
-      return {
-        kind: 'cleanup',
-        items: rows.map(mapItem),
-        hasMoreItems: batch.itemCount - batch.deletedItemCount > input.maxItems,
-      };
+      }));
     },
 
-    async forgetTerminalWorkflowRuns(transaction, input) {
-      const batch = await lockBatch(transaction, input.cleanupBatchId);
-      if (batch?.status !== 'waiting_for_workflows') return;
-      const terminal = new Set(input.workflowRunIds);
-      const pendingWorkflowRunIds = batch.pendingWorkflowRunIds.filter(id => !terminal.has(id));
-      if (pendingWorkflowRunIds.length === batch.pendingWorkflowRunIds.length) return;
-      await transaction.update(workshopBlobCleanupBatches).set({
-        pendingWorkflowRunIds,
-        status: pendingWorkflowRunIds.length === 0 ? 'pending' : 'waiting_for_workflows',
-        updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, input.now),
-      }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId));
+    forgetTerminalWorkflowRuns(transaction, input) {
+      return runPromise(Effect.gen(function* () {
+        const batch = yield* lockBatch(transaction, input.cleanupBatchId);
+        if (batch?.status !== 'waiting_for_workflows') return;
+        const terminal = new Set(input.workflowRunIds);
+        const pendingWorkflowRunIds = batch.pendingWorkflowRunIds.filter(id => !terminal.has(id));
+        if (pendingWorkflowRunIds.length === batch.pendingWorkflowRunIds.length) return;
+        yield* awaitPort(transaction.update(workshopBlobCleanupBatches).set({
+          pendingWorkflowRunIds,
+          status: pendingWorkflowRunIds.length === 0 ? 'pending' : 'waiting_for_workflows',
+          updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, input.now),
+        }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId)));
+      }));
     },
 
-    async freezeItemDestination(transaction, input) {
-      const batch = await lockBatch(transaction, input.cleanupBatchId);
-      if (!canClean(batch)) return null;
-      const where = itemIdentity(input.cleanupBatchId, input.cleanupItemId);
-      const [item] = await transaction.select().from(workshopBlobCleanupItems).where(where);
-      if (!item) return null;
-      const frozen = mapItem(item).destination;
-      if (frozen !== null) return frozen;
-      const [updated] = await transaction.update(workshopBlobCleanupItems).set({
-        url: input.destination.url,
-        downloadUrl: input.destination.store === 'public' ? input.destination.downloadUrl : null,
-        etag: input.destination.etag,
-        contentType: input.destination.contentType,
-        updatedAt: updateTime(workshopBlobCleanupItems.updatedAt, input.now),
-      }).where(where).returning({ id: workshopBlobCleanupItems.cleanupItemId });
-      return updated ? input.destination : null;
+    freezeItemDestination(transaction, input) {
+      return runPromise(Effect.gen(function* () {
+        const batch = yield* lockBatch(transaction, input.cleanupBatchId);
+        if (!canClean(batch)) return null;
+        const where = itemIdentity(input.cleanupBatchId, input.cleanupItemId);
+        const [item] = yield* awaitPort(transaction.select().from(workshopBlobCleanupItems).where(where));
+        if (!item) return null;
+        const frozen = mapItem(item).destination;
+        if (frozen !== null) return frozen;
+        const [updated] = yield* awaitPort(transaction.update(workshopBlobCleanupItems).set({
+          url: input.destination.url,
+          downloadUrl: input.destination.store === 'public' ? input.destination.downloadUrl : null,
+          etag: input.destination.etag,
+          contentType: input.destination.contentType,
+          updatedAt: updateTime(workshopBlobCleanupItems.updatedAt, input.now),
+        }).where(where).returning({ id: workshopBlobCleanupItems.cleanupItemId }));
+        return updated ? input.destination : null;
+      }));
     },
 
-    async recordItemDeleted(transaction, input) {
-      const batch = await lockBatch(transaction, input.cleanupBatchId);
-      if (!canClean(batch)) return;
-      const [updated] = await transaction.update(workshopBlobCleanupItems).set({
-        status: 'deleted',
-        deletedAt: sql`greatest(${input.now}, ${workshopBlobCleanupItems.createdAt})`,
-        updatedAt: updateTime(workshopBlobCleanupItems.updatedAt, input.now),
-      }).where(itemIdentity(input.cleanupBatchId, input.cleanupItemId))
-        .returning({ id: workshopBlobCleanupItems.cleanupItemId });
-      if (!updated) return;
-      await transaction.update(workshopBlobCleanupBatches).set({
-        deletedItemCount: sql`${workshopBlobCleanupBatches.deletedItemCount} + 1`,
-        updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, input.now),
-      }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId));
+    recordItemDeleted(transaction, input) {
+      return runPromise(Effect.gen(function* () {
+        const batch = yield* lockBatch(transaction, input.cleanupBatchId);
+        if (!canClean(batch)) return;
+        const [updated] = yield* awaitPort(transaction.update(workshopBlobCleanupItems).set({
+          status: 'deleted',
+          deletedAt: sql`greatest(${input.now}, ${workshopBlobCleanupItems.createdAt})`,
+          updatedAt: updateTime(workshopBlobCleanupItems.updatedAt, input.now),
+        }).where(itemIdentity(input.cleanupBatchId, input.cleanupItemId))
+          .returning({ id: workshopBlobCleanupItems.cleanupItemId }));
+        if (!updated) return;
+        yield* awaitPort(transaction.update(workshopBlobCleanupBatches).set({
+          deletedItemCount: sql`${workshopBlobCleanupBatches.deletedItemCount} + 1`,
+          updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, input.now),
+        }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId)));
+      }));
     },
 
-    async completeBatch(transaction, input) {
-      const batch = await lockBatch(transaction, input.cleanupBatchId);
-      if (!batch || batch.status === 'succeeded') return 'completed';
-      if (isTerminal(batch)) return 'terminal';
-      if (batch.status === 'waiting_for_workflows' || batch.deletedItemCount !== batch.itemCount) return 'continue';
-      await transaction.update(workshopBlobCleanupBatches).set({
-        status: 'succeeded',
-        failureEnvelope: null,
-        failureHash: null,
-        startedAt: batch.startedAt ?? new Date(Math.max(input.now.getTime(), batch.requestedAt.getTime())),
-        finishedAt: sql`greatest(${input.now}, ${workshopBlobCleanupBatches.startedAt}, ${workshopBlobCleanupBatches.requestedAt})`,
-        updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, input.now),
-      }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId));
-      return 'completed';
+    completeBatch(transaction, input) {
+      return runPromise(Effect.gen(function* () {
+        const batch = yield* lockBatch(transaction, input.cleanupBatchId);
+        if (!batch || batch.status === 'succeeded') return 'completed';
+        if (isTerminal(batch)) return 'terminal';
+        if (batch.status === 'waiting_for_workflows' || batch.deletedItemCount !== batch.itemCount) return 'continue';
+        yield* awaitPort(transaction.update(workshopBlobCleanupBatches).set({
+          status: 'succeeded',
+          failureEnvelope: null,
+          failureHash: null,
+          startedAt: batch.startedAt ?? new Date(Math.max(input.now.getTime(), batch.requestedAt.getTime())),
+          finishedAt: sql`greatest(${input.now}, ${workshopBlobCleanupBatches.startedAt}, ${workshopBlobCleanupBatches.requestedAt})`,
+          updatedAt: updateTime(workshopBlobCleanupBatches.updatedAt, input.now),
+        }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, batch.cleanupBatchId)));
+        return 'completed';
+      }));
     },
 
-    async recordBatchFailure(transaction, input) {
-      const batch = await lockBatch(transaction, input.cleanupBatchId);
-      if (!canClean(batch)) return false;
-      const [pending] = await transaction.select({ id: workshopBlobCleanupItems.cleanupItemId })
-        .from(workshopBlobCleanupItems).where(itemIdentity(input.cleanupBatchId, input.cleanupItemId));
-      if (!pending) return false;
-      await setBatchFailure(transaction, batch, input.failure, input.now);
-      return true;
+    recordBatchFailure(transaction, input) {
+      return runPromise(Effect.gen(function* () {
+        const batch = yield* lockBatch(transaction, input.cleanupBatchId);
+        if (!canClean(batch)) return false;
+        const [pending] = yield* awaitPort(transaction.select({ id: workshopBlobCleanupItems.cleanupItemId })
+          .from(workshopBlobCleanupItems).where(itemIdentity(input.cleanupBatchId, input.cleanupItemId)));
+        if (!pending) return false;
+        yield* setBatchFailure(transaction, batch, input.failure, input.now);
+        return true;
+      }));
     },
   };
   return Object.freeze(persistence);

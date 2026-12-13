@@ -11,6 +11,7 @@ import { useState } from 'react';
 
 import { listen } from '@daoyuan/effect-kit/dom';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { fork } from '@daoyuan/effect-kit/run';
 import {
   REVIEW_PRESENCE_HEARTBEAT_SECONDS,
   reviewSubmissionPresenceResponseSchemaV1,
@@ -71,10 +72,14 @@ function keepPresence(
     const pathname = reviewSubmissionPresenceApiPath(submissionId);
     let lastSent: number | undefined;
 
+    // keepalive lets the request outlive a closing page.
+    const sendLeave = Effect.tryPromise(() => fetch(pathname, { ...presenceRequest, method: 'DELETE', keepalive: true })).pipe(
+      // Presence is advisory: the server stops counting a viewer whose heartbeats stop within
+      // REVIEW_PRESENCE_WINDOW_SECONDS, so a lost leave only keeps this viewer listed until then.
+      Effect.ignore,
+    );
     function leave(): void {
-      // keepalive lets the request outlive a closing page.
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- presence is advisory: the server stops counting a viewer whose heartbeats stop within REVIEW_PRESENCE_WINDOW_SECONDS, so a lost leave only keeps this viewer listed until then
-      void fetch(pathname, { ...presenceRequest, method: 'DELETE', keepalive: true }).catch(() => undefined);
+      fork(sendLeave);
     }
     // The first finalizer runs last: the heartbeat has stopped and the listeners are gone.
     yield* Effect.addFinalizer(() => Effect.sync(leave));

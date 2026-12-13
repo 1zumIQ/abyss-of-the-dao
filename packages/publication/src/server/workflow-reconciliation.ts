@@ -10,6 +10,8 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import type { PublicationFailureV1 } from '@daoyuan/publication/domain/shared';
+import * as Effect from 'effect/Effect';
+import { awaitPort, promiseFunction, withLent } from '@daoyuan/effect-kit/ports';
 import { settleLockedAttemptFailure } from './drizzle-persistence/attempt-lifecycle';
 import { lockAttempt, lockPublicationState } from './drizzle-persistence/shared';
 import type { WorkshopPublicationTransactionRunner } from './persistence';
@@ -26,12 +28,12 @@ export type UnsettledPublicationWorkflow = Readonly<{
 
 export type PublicationWorkflowSettlement = 'settled' | 'stale' | 'handed_off';
 
-async function listUnsettled(
+const listUnsettled = Effect.fn('publication.list-unsettled')(function* (
   transaction: WorkshopDatabaseTransaction,
   environment: PublicationEnvironment,
   registryHandoff: PublicationRegistryHandoff,
-): Promise<readonly UnsettledPublicationWorkflow[]> {
-  const attempts = await transaction.select({
+): Effect.fn.Return<readonly UnsettledPublicationWorkflow[], unknown> {
+  const attempts = yield* awaitPort(transaction.select({
     releasePublicationId: workshopPublicationAttempts.releasePublicationId,
     attemptId: workshopPublicationAttempts.attemptId,
     attemptStatus: workshopPublicationAttempts.status,
@@ -49,22 +51,22 @@ async function listUnsettled(
         eq(workshopReleasePublications.activeAttemptId, workshopPublicationAttempts.attemptId),
       ),
     ),
-  )).orderBy(asc(workshopPublicationAttempts.createdAt), asc(workshopPublicationAttempts.attemptId));
+  )).orderBy(asc(workshopPublicationAttempts.createdAt), asc(workshopPublicationAttempts.attemptId)));
   return attempts.filter(
     (attempt): attempt is UnsettledPublicationWorkflow =>
       attempt.attemptStatus === 'pending' || attempt.attemptStatus === 'running',
   );
-}
+});
 
-async function settleTerminal(
+const settleTerminal = Effect.fn('publication.settle-terminal')(function* (
   transaction: WorkshopDatabaseTransaction,
   candidate: UnsettledPublicationWorkflow,
   reason: 'provider_terminal' | 'development_unsupported',
   registryHandoff: PublicationRegistryHandoff,
-): Promise<PublicationWorkflowSettlement> {
-  const publication = await lockPublicationState(transaction, candidate.releasePublicationId);
+): Effect.fn.Return<PublicationWorkflowSettlement, unknown> {
+  const publication = yield* lockPublicationState(transaction, candidate.releasePublicationId);
   if (!publication) return 'stale';
-  const attempt = await lockAttempt(transaction, candidate.releasePublicationId, candidate.attemptId);
+  const attempt = yield* lockAttempt(transaction, candidate.releasePublicationId, candidate.attemptId);
   if (
     !attempt
     || attempt.status !== candidate.attemptStatus
@@ -77,14 +79,14 @@ async function settleTerminal(
 
   // Handoff also takes the publication row lock. If it committed while status
   // was read from the provider, the Registry Queue now owns settlement.
-  if (await registryHandoff.readRequestId(transaction, candidate.releasePublicationId)) {
+  if ((yield* awaitPort(registryHandoff.readRequestId(transaction, candidate.releasePublicationId)))) {
     return 'handed_off';
   }
 
-  const [release] = await transaction.select({
+  const [release] = yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleases.releaseId,
   }).from(workshopPackageReleases)
-    .where(eq(workshopPackageReleases.releasePublicationId, candidate.releasePublicationId));
+    .where(eq(workshopPackageReleases.releasePublicationId, candidate.releasePublicationId)));
   if (release) return 'handed_off';
 
   const failure: PublicationFailureV1 = reason === 'development_unsupported'
@@ -100,13 +102,13 @@ async function settleTerminal(
         retryable: true,
         safeMessage: 'The publication Workflow ended before settling the attempt',
       };
-  const settled = await settleLockedAttemptFailure(
+  const settled = yield* settleLockedAttemptFailure(
     transaction,
     { ...attempt, status: candidate.attemptStatus },
     failure,
   );
   return settled.ok ? 'settled' : 'stale';
-}
+});
 
 export function createWorkshopPublicationReconciliationService(
   environment: PublicationEnvironment,
@@ -114,15 +116,15 @@ export function createWorkshopPublicationReconciliationService(
   registryHandoff: PublicationRegistryHandoff,
 ) {
   return Object.freeze({
-    listUnsettled: () => environment === 'development'
-      ? Promise.resolve([])
-      : runTransaction(transaction => listUnsettled(transaction, environment, registryHandoff)),
+    listUnsettled: promiseFunction(() => environment === 'development'
+      ? Effect.succeed<readonly UnsettledPublicationWorkflow[]>([])
+      : withLent((use) => runTransaction(use), (transaction: WorkshopDatabaseTransaction) => listUnsettled(transaction, environment, registryHandoff))),
     /** Call only after observing provider termination or a definitive local start rejection. */
-    settleTerminal: (
+    settleTerminal: promiseFunction((
       candidate: UnsettledPublicationWorkflow,
       reason: 'provider_terminal' | 'development_unsupported' = 'provider_terminal',
-    ) => (environment === 'development') === (reason === 'development_unsupported')
-      ? runTransaction(transaction => settleTerminal(transaction, candidate, reason, registryHandoff))
-      : Promise.resolve('stale' as const),
+    ): Effect.Effect<PublicationWorkflowSettlement, unknown> => (environment === 'development') === (reason === 'development_unsupported')
+      ? withLent((use) => runTransaction(use), (transaction: WorkshopDatabaseTransaction) => settleTerminal(transaction, candidate, reason, registryHandoff))
+      : Effect.succeed('stale')),
   });
 }

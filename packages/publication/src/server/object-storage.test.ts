@@ -18,6 +18,7 @@ import {
   verifyPublicationObjectStream,
   type PublicationPublicBlobIdentity,
 } from './object-storage';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 describe('immutable publication stream identity', () => {
   const body = Buffer.from('Published bytes with Unicode: 雪😀');
@@ -28,7 +29,7 @@ describe('immutable publication stream identity', () => {
       for (const byte of body) controller.enqueue(Uint8Array.of(byte));
       controller.close();
     } });
-    await expect(verifyPublicationObjectStream(stream, identity)).resolves.toBeUndefined();
+    await expect(runPromise(verifyPublicationObjectStream(stream, identity))).resolves.toBeUndefined();
   });
 
   it.each([
@@ -37,7 +38,7 @@ describe('immutable publication stream identity', () => {
     ['changed bytes', Buffer.from('X'.repeat(body.byteLength))],
   ])('rejects %s even with matching provider metadata', async (_name, bytes) => {
     const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close(); } });
-    await expect(verifyPublicationObjectStream(stream, identity)).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
+    await expect(runPromise(verifyPublicationObjectStream(stream, identity))).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
   });
 });
 
@@ -161,10 +162,10 @@ describe('publication object storage', () => {
       initial: { bytes, metadata: metadata() },
     });
 
-    const verified = await readVerifiedPublicationSource(
+    const verified = await runPromise(readVerifiedPublicationSource(
       fixture.store,
       identity({ etag: 'etag-v1' }),
-    );
+    ));
 
     expect(verified.bytes).toEqual(bytes);
     expect(fixture.head).toHaveBeenCalledTimes(1);
@@ -179,10 +180,10 @@ describe('publication object storage', () => {
       },
     });
 
-    await expect(readVerifiedPublicationSource(
+    await expect(runPromise(readVerifiedPublicationSource(
       fixture.store,
       identity({ byteLength: Buffer.byteLength('different bytes') }),
-    )).rejects.toMatchObject({
+    ))).rejects.toMatchObject({
       code: 'OBJECT_IDENTITY_CONFLICT',
     });
   });
@@ -190,12 +191,12 @@ describe('publication object storage', () => {
   it('recovers a lost immutable PUT response only after hostile readback', async () => {
     const fixture = createPublicStore({ losePutResponse: true });
 
-    const verified = await putImmutablePublicationObject({
+    const verified = await runPromise(putImmutablePublicationObject({
       store: fixture.store,
       identity: identity(),
       body: bytes,
       cacheControlMaxAge: 31_536_000,
-    });
+    }));
 
     expect(fixture.put).toHaveBeenCalledTimes(1);
     expect(fixture.head).toHaveBeenCalledTimes(2);
@@ -226,12 +227,12 @@ describe('publication object storage', () => {
   ] as const)('never overwrites %s', async (_name, initial) => {
     const fixture = createPublicStore({ initial });
 
-    const rejection = putImmutablePublicationObject({
+    const rejection = runPromise(putImmutablePublicationObject({
       store: fixture.store,
       identity: identity(),
       body: bytes,
       cacheControlMaxAge: 31_536_000,
-    });
+    }));
     await expect(rejection).rejects.toBeInstanceOf(PublicationObjectStorageError);
     await expect(rejection).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
     expect(fixture.put).not.toHaveBeenCalled();
@@ -242,10 +243,10 @@ describe('publication object storage', () => {
       initial: { bytes, metadata: metadata() },
     });
 
-    await expect(deleteVerifiedPublicationObject({
+    await expect(runPromise(deleteVerifiedPublicationObject({
       store: fixture.store,
       identity: identity({ etag: 'etag-v1' }),
-    })).resolves.toEqual({ changed: true });
+    }))).resolves.toEqual({ changed: true });
     expect(fixture.remove).toHaveBeenCalledWith(pathname, {
       signal: undefined,
       ifMatch: 'etag-v1',
@@ -257,9 +258,9 @@ describe('publication object storage', () => {
     ['an unconfirmed deletion', { keepAfterDelete: true }, 'OBJECT_DELETE_UNCONFIRMED'],
   ] as const)('maps %s to %s', async (_name, options, code) => {
     const fixture = createPublicStore({ initial: { bytes, metadata: metadata() }, ...options });
-    await expect(deleteVerifiedPublicationObject({
+    await expect(runPromise(deleteVerifiedPublicationObject({
       store: fixture.store,
       identity: identity({ etag: 'etag-v1' }),
-    })).rejects.toMatchObject({ code });
+    }))).rejects.toMatchObject({ code });
   });
 });

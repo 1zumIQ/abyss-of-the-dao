@@ -14,6 +14,8 @@ import {
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
 } from '@daoyuan/domain/normalized-image';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { PublicationImageVerificationError } from './image-verifier-error';
 
 const WEBP_DATA_URL_PREFIX = 'data:image/webp;base64,';
@@ -21,22 +23,22 @@ const LQIP_MAX_BYTES = Math.floor(
   (WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH - WEBP_DATA_URL_PREFIX.length) * 3 / 4,
 );
 
-function fail(cause?: unknown): never {
-  throw new PublicationImageVerificationError(
+function verificationError(cause?: unknown): PublicationImageVerificationError {
+  return new PublicationImageVerificationError(
     cause === undefined ? undefined : { cause },
   );
 }
 
-async function fullyDecodeStaticWebp(
+const fullyDecodeStaticWebp = Effect.fn('publication.fully-decode-static-webp')(function* (
   source: Buffer,
   maxEdge: number,
-): Promise<Readonly<{ width: number; height: number }>> {
-  const metadata = await sharp(source, {
+): Effect.fn.Return<Readonly<{ width: number; height: number }>, unknown> {
+  const metadata = yield* awaitPort(sharp(source, {
     animated: true,
     failOn: 'warning',
     limitInputPixels: maxEdge ** 2,
     sequentialRead: true,
-  }).metadata();
+  }).metadata());
   if (
     metadata.format !== 'webp'
     || (metadata.pages ?? 1) !== 1
@@ -50,45 +52,45 @@ async function fullyDecodeStaticWebp(
     || metadata.iptc !== undefined
     || metadata.xmp !== undefined
   ) {
-    fail();
+    return yield* Effect.fail(verificationError());
   }
 
-  const decoded = await sharp(source, {
+  const decoded = yield* awaitPort(sharp(source, {
     animated: false,
     failOn: 'warning',
     limitInputPixels: maxEdge ** 2,
     sequentialRead: true,
-  }).raw().toBuffer({ resolveWithObject: true });
+  }).raw().toBuffer({ resolveWithObject: true }));
   if (
     decoded.info.width !== metadata.width
     || decoded.info.height !== metadata.height
   ) {
-    fail();
+    return yield* Effect.fail(verificationError());
   }
   return Object.freeze({ width: metadata.width, height: metadata.height });
-}
+});
 
 /**
  * Re-decodes the exact frozen WebP without transcoding it. Hash checks alone
  * cannot prove that corrupt provider bytes remain a readable static image.
  */
-export async function verifyNormalizedPublicationImage(
+export const verifyNormalizedPublicationImage = Effect.fn('publication.verify-normalized-publication-image')(function* (
   bytes: Uint8Array,
   rawExpected: NormalizedPrivateImageMetadataV1,
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   const parsed = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
-  if (!parsed.success) fail(parsed.error);
+  if (!parsed.success) return yield* Effect.fail(verificationError(parsed.error));
   const expected = parsed.data;
   if (
     bytes.byteLength !== expected.byteLength
     || createHash('sha256').update(bytes).digest('hex') !== expected.sha256
   ) {
-    fail();
+    return yield* Effect.fail(verificationError());
   }
 
   const source = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  try {
-    const metadata = await fullyDecodeStaticWebp(
+  yield* Effect.gen(function* () {
+    const metadata = yield* fullyDecodeStaticWebp(
       source,
       WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
     );
@@ -97,7 +99,7 @@ export async function verifyNormalizedPublicationImage(
       metadata.width !== expected.width
       || metadata.height !== expected.height
     ) {
-      fail();
+      return yield* Effect.fail(verificationError());
     }
 
     const lqip = Buffer.from(
@@ -105,12 +107,12 @@ export async function verifyNormalizedPublicationImage(
       'base64',
     );
     if (lqip.byteLength <= 0 || lqip.byteLength > LQIP_MAX_BYTES) {
-      fail();
+      return yield* Effect.fail(verificationError());
     }
     assertWorkshopWebpContainer(lqip, { lossless: false });
-    await fullyDecodeStaticWebp(lqip, WORKSHOP_IMAGE_LQIP_MAX_EDGE);
-  } catch (error) {
-    if (error instanceof PublicationImageVerificationError) throw error;
-    fail(error);
-  }
-}
+    yield* fullyDecodeStaticWebp(lqip, WORKSHOP_IMAGE_LQIP_MAX_EDGE);
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((error) => error instanceof PublicationImageVerificationError ? error : verificationError(error)),
+  );
+});

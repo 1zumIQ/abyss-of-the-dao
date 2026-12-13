@@ -37,84 +37,103 @@ import {
   reviewSubmissionEntryApiPath,
   reviewSubmissionSectionApiPath,
 } from '@daoyuan/review/ui/routes';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-export async function getReviewQueue(
+export function getReviewQueue(
   query: ListReviewQueueQueryV1,
 ): Promise<ReviewQueueTransportV1> {
-  return (await requestWorkshopData(
-    reviewQueueApiPath(query),
-    reviewQueueTransportResponseSchemaV1,
-  )).data;
+  return runPromise(Effect.gen(function* () {
+    return (yield* awaitPort(requestWorkshopData(
+      reviewQueueApiPath(query),
+      reviewQueueTransportResponseSchemaV1,
+    ))).data;
+  }));
 }
 
 /** The desk's recent decisions, newest first. */
-export async function getReviewDecisions(
+export function getReviewDecisions(
   query: ListReviewDecisionsQueryV1,
 ): Promise<ReviewDecisionsTransportV1> {
-  return (await requestWorkshopData(
-    reviewDecisionsApiPath(query),
-    reviewDecisionsResponseSchemaV1,
-  )).data;
+  return runPromise(Effect.gen(function* () {
+    return (yield* awaitPort(requestWorkshopData(
+      reviewDecisionsApiPath(query),
+      reviewDecisionsResponseSchemaV1,
+    ))).data;
+  }));
 }
 
-export async function getReviewSubmission(
+export function getReviewSubmission(
   submissionId: string,
   options: Readonly<{ includeInitialSections?: boolean }> = {},
 ): Promise<ReviewSubmissionDetailTransport> {
-  const pathname = reviewSubmissionApiPath(submissionId);
-  const path = options.includeInitialSections
-    ? `${pathname}?include=initial-sections`
-    : pathname;
-  return (await requestWorkshopData(
-    path, reviewSubmissionDetailTransportCodec.decodedSchema,
-  )).data;
+  return runPromise(Effect.gen(function* () {
+    const pathname = reviewSubmissionApiPath(submissionId);
+    const path = options.includeInitialSections
+      ? `${pathname}?include=initial-sections`
+      : pathname;
+    return (yield* awaitPort(requestWorkshopData(
+      path, reviewSubmissionDetailTransportCodec.decodedSchema,
+    ))).data;
+  }));
 }
 
-export async function getReviewSubmissionDiff(
+export function getReviewSubmissionDiff(
   submissionId: string,
 ): Promise<ReviewDiffDataTransport> {
-  return (await requestWorkshopData(
-    reviewSubmissionDiffApiPath(submissionId),
-    reviewDiffDataTransportCodec.decodedSchema,
-  )).data;
+  return runPromise(Effect.gen(function* () {
+    return (yield* awaitPort(requestWorkshopData(
+      reviewSubmissionDiffApiPath(submissionId),
+      reviewDiffDataTransportCodec.decodedSchema,
+    ))).data;
+  }));
 }
 
-export async function getReviewSubmissionSection(
+export function getReviewSubmissionSection(
   submissionId: string,
   section: ReviewSubmissionSectionQueryV2,
 ): Promise<ReviewSubmissionSectionTransport> {
-  return (await requestWorkshopData(
-    reviewSubmissionSectionApiPath(submissionId, section),
-    reviewSubmissionSectionTransportCodec.decodedSchema,
-  )).data;
+  return runPromise(Effect.gen(function* () {
+    return (yield* awaitPort(requestWorkshopData(
+      reviewSubmissionSectionApiPath(submissionId, section),
+      reviewSubmissionSectionTransportCodec.decodedSchema,
+    ))).data;
+  }));
 }
 
-export async function getReviewSubmissionEntry(
+export function getReviewSubmissionEntry(
   submissionId: string,
   entryId: string,
 ): Promise<ReviewSubmissionEntryRawTransport> {
-  return (await requestWorkshopData(
-    reviewSubmissionEntryApiPath(submissionId, entryId),
-    reviewSubmissionEntryRawTransportCodec.decodedSchema,
-  )).data;
+  return runPromise(Effect.gen(function* () {
+    return (yield* awaitPort(requestWorkshopData(
+      reviewSubmissionEntryApiPath(submissionId, entryId),
+      reviewSubmissionEntryRawTransportCodec.decodedSchema,
+    ))).data;
+  }));
 }
 
-export async function getReviewPublication(
+export function getReviewPublication(
   releasePublicationId: string,
 ): Promise<WorkshopPublicationStatusDataV1> {
-  const response = await requestWorkshopData(
-    reviewPublicationApiPath(releasePublicationId),
-    workshopPublicationStatusResponseSchemaV1,
-  );
-  return workshopPublicationStatusDataSchemaV1.parse(response.data);
+  return runPromise(Effect.gen(function* () {
+    const response = yield* awaitPort(requestWorkshopData(
+      reviewPublicationApiPath(releasePublicationId),
+      workshopPublicationStatusResponseSchemaV1,
+    ));
+    return workshopPublicationStatusDataSchemaV1.parse(response.data);
+  }));
 }
 
 /** The desk's publication tasks, each with the approval that started it. */
-export async function getReviewPublicationOperations(
+export function getReviewPublicationOperations(
   query: WorkshopPublicationOperationsQuery,
 ): Promise<ReviewPublicationTasksV1> {
-  return (await requestWorkshopData(
-    reviewPublicationOperationsApiPath(query),
-    reviewPublicationTasksResponseSchemaV1,
-  )).data;
+  return runPromise(Effect.gen(function* () {
+    return (yield* awaitPort(requestWorkshopData(
+      reviewPublicationOperationsApiPath(query),
+      reviewPublicationTasksResponseSchemaV1,
+    ))).data;
+  }));
 }
