@@ -44,6 +44,7 @@ import {
 } from './decision-operation';
 import { reviewFeedbackLocatorEntryIds } from './feedback-locator';
 import { readNativeSubmissionEntries } from './submission-entry-source';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   ReviewDecisionAnalysisRejectedError,
   type ReviewDecisionAnalysisParticipant,
@@ -1113,11 +1114,11 @@ describe('Workshop review reads', () => {
         persisted,
         decision: (async () => review.decide(actor(['moderator']), null, scriptRejection(locator), Object.freeze({
           snapshotHash: submission.queueItem.snapshotHash,
-          entries: await readNativeSubmissionEntries(
+          entries: await runPromise(readNativeSubmissionEntries(
             submission,
             reviewFeedbackLocatorEntryIds([locator as never]),
             entryContent ?? (() => entryContentStore.resolver),
-          ),
+          )),
         })))(),
       };
     }

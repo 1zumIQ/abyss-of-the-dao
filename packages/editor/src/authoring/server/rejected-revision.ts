@@ -279,10 +279,10 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
     || submission.payloadBytes === null
   ) return failure('SUBMISSION_NOT_FOUND');
 
-  const decision = yield* awaitPort(lockSubmissionReviewDecision(transaction, {
+  const decision = yield* lockSubmissionReviewDecision(transaction, {
     submissionId: submission.submissionId,
     packageRecordId: lockedPackage.packageRecordId,
-  }));
+  });
   if (
     sourceWorkflow.status !== 'rejected'
     || sourceWorkflow.completedAt === null
@@ -590,12 +590,12 @@ export function createAuthorRejectedRevision(
   generateId: () => string = uuidV7,
 ) {
   return runPromise(Effect.gen(function* () {
-    const rejection = yield* awaitPort(readReviewSubmissionRejection(
+    const rejection = yield* readReviewSubmissionRejection(
       reviewReadPersistence,
       actor,
       transaction,
       command.submissionId,
-    ));
+    );
     if (!authorRejectionCasTokenMatches(rejection, command.revisionCasToken)) {
       throw reviewFailure(
         'REVIEW_REVISION_CONFLICT',

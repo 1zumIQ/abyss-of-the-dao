@@ -10,6 +10,9 @@ import {
   type SubmissionRejectionReadModelV1,
   type WorkshopReviewErrorCode,
 } from '@daoyuan/review/domain';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type {
   ReviewPersistenceResult,
@@ -83,27 +86,29 @@ export function requireVisibleReviewAccess(
   }
 }
 
-export async function readReviewSubmission<Transaction>(
+export const readReviewSubmission = Effect.fn('review.read-review-submission')(function* <Transaction>(
   persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>,
   transaction: Transaction,
   rawSubmissionId: unknown,
-): Promise<ReviewSubmissionRead> {
+): Effect.fn.Return<ReviewSubmissionRead, unknown> {
   const submissionId = reviewSubmissionIdSchema.parse(rawSubmissionId);
   return unwrapReviewPersistence(
-    await persistence.readSubmission(transaction, submissionId),
+    (yield* awaitPort(persistence.readSubmission(transaction, submissionId))),
   );
-}
+});
 
 /** Finds a live submission's visibility facts without reading its content. */
-export async function readReviewSubmissionAccess<Transaction>(
+export function readReviewSubmissionAccess<Transaction>(
   persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmissionAccess'>,
   transaction: Transaction,
   rawSubmissionId: unknown,
 ): Promise<ReviewSubmissionAccessRead> {
-  const submissionId = reviewSubmissionIdSchema.parse(rawSubmissionId);
-  return unwrapReviewPersistence(
-    await persistence.readSubmissionAccess(transaction, submissionId),
-  );
+  return runPromise(Effect.gen(function* () {
+    const submissionId = reviewSubmissionIdSchema.parse(rawSubmissionId);
+    return unwrapReviewPersistence(
+      (yield* awaitPort(persistence.readSubmissionAccess(transaction, submissionId))),
+    );
+  }));
 }
 
 export function canReadSubmissionDiff(
@@ -116,13 +121,13 @@ export function canReadSubmissionDiff(
     || canReviewSubmission(actor, submission);
 }
 
-export async function readReviewSubmissionRejection<Transaction>(
+export const readReviewSubmissionRejection = Effect.fn('review.read-review-submission-rejection')(function* <Transaction>(
   persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>,
   actor: WorkshopActor,
   transaction: Transaction,
   rawSubmissionId: unknown,
-): Promise<SubmissionRejectionReadModelV1> {
-  const submission = await readReviewSubmission(
+): Effect.fn.Return<SubmissionRejectionReadModelV1, unknown> {
+  const submission = yield* readReviewSubmission(
     persistence,
     transaction,
     rawSubmissionId,
@@ -151,4 +156,4 @@ export async function readReviewSubmissionRejection<Transaction>(
     feedback: decision.feedback,
     decidedAt: decision.decidedAt,
   });
-}
+});

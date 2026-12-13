@@ -87,7 +87,9 @@ export default {
       'content.workshop-identity',
       'domain.content-diff',
       'effect-kit.dom',
+      'effect-kit.ports',
       'effect-kit.react',
+      'effect-kit.run',
       'i18n.core',
       'i18n.react',
       'publication.domain',
@@ -108,6 +110,7 @@ export default {
       'workshop-administration.ui',
     ],
     'review.server': [
+      'effect-kit.ports',
       'effect-kit.run',
       'content.workshop-identity',
       'blob.workshop',
@@ -140,6 +143,8 @@ export default {
       'database.workshop.schema',
     ],
     'review.ui.client': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'modal.entry',
       'domain.mod-content',
       'i18n.core',

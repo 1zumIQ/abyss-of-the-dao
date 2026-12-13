@@ -185,10 +185,10 @@ what the preview Worker's byte acceptor bundles stay Effect-free the same way.
 directories first, then its authoring UI. A workspace that finishes this way
 lists its directories in its override until the last one finishes, and then
 holds its whole `src`.
-`packages/publication` and `packages/validation` follow, each in one step; the
-Promise ports they declare for the Workshop App (persistence, catalogs, cleanup,
-Workflow steps) stay Promise functions built from their Effect operations until
-their callers move.
+`packages/publication`, `packages/validation` and `packages/review` follow, each
+in one step; the Promise ports they declare for the Workshop App (persistence,
+catalogs, cleanup, Workflow steps, review reads) stay Promise functions built
+from their Effect operations until their callers move.
 
 ### Baselines
 

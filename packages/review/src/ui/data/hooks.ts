@@ -13,6 +13,9 @@ import {
 import type {
   WorkshopPublicationOperationsQuery,
 } from '@daoyuan/publication/domain/browser-transport';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   getReviewDecisions,
@@ -96,17 +99,17 @@ export function useReviewSubmission(submissionId: string) {
     WorkshopDataError
   >(
     reviewDataKeys.submission(submissionId),
-    async () => {
+    () => runPromise(Effect.gen(function* () {
       const includeInitialSections = bootstrapped.current?.submissionId !== submissionId
         || bootstrapped.current.mutate !== mutate;
-      const detail = await getReviewSubmission(submissionId, { includeInitialSections });
+      const detail = yield* awaitPort(getReviewSubmission(submissionId, { includeInitialSections }));
       // Seed the existing actor-scoped immutable section keys before exposing
       // detail: mounted sections then reuse those pages without another GET.
       for (const section of detail.initialSections ?? []) {
         const query = reviewSubmissionSectionQuerySchemaV2.parse(
           section.kind === 'readme' ? { kind: section.kind } : { kind: section.kind, offset: 0 },
         );
-        await mutate(reviewDataKeys.submissionSection(submissionId, query), section, false);
+        yield* awaitPort(mutate(reviewDataKeys.submissionSection(submissionId, query), section, false));
       }
       bootstrapped.current = { submissionId, mutate };
       // The sections live in their existing cache entries. Metadata refreshes
@@ -114,7 +117,7 @@ export function useReviewSubmission(submissionId: string) {
       const metadata = { ...detail };
       delete metadata.initialSections;
       return metadata;
-    },
+    })),
   );
 }
 

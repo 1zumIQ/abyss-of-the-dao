@@ -64,6 +64,8 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import { alias, type SelectedFields } from 'drizzle-orm/pg-core';
+import * as Effect from 'effect/Effect';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { hashPersistedReviewEnvelope } from './canonical';
 import { presentReviewersSql } from './presence';
@@ -109,13 +111,13 @@ export type ReviewSubmissionContextRows = Readonly<{
 
 const submissionOwnerProfile = alias(workshopPublisherProfiles, 'review_submission_owner');
 
-async function readReviewSubmissionContextRows(
+const readReviewSubmissionContextRows = Effect.fn('review.read-review-submission-context-rows')(function* (
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
-): Promise<ReviewSubmissionContextRows | null> {
-  const submission = await runPromise(loadWorkshopSubmissionLineage(transaction, submissionId));
+): Effect.fn.Return<ReviewSubmissionContextRows | null, unknown> {
+  const submission = yield* loadWorkshopSubmissionLineage(transaction, submissionId);
   if (!submission) return null;
-  const [row] = await transaction.select({
+  const [row] = yield* awaitPort(transaction.select({
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
     packageDeletedAt: workshopPackages.deletedAt,
@@ -136,7 +138,7 @@ async function readReviewSubmissionContextRows(
   ).leftJoin(
     submissionOwnerProfile,
     eq(submissionOwnerProfile.profileId, workshopPackages.ownerProfileId),
-  ).where(eq(workshopPackages.packageRecordId, submission.packageRecordId));
+  ).where(eq(workshopPackages.packageRecordId, submission.packageRecordId)));
   if (row === undefined) return null;
   const { ownerPublisherId, ownerDisplayName, ownerUsername, ...context } = row;
   return {
@@ -147,7 +149,7 @@ async function readReviewSubmissionContextRows(
       ? null
       : { publisherId: ownerPublisherId, displayName: ownerDisplayName, username: ownerUsername },
   };
-}
+});
 
 const reviewSubmissionAccessIdentitySchema = reviewSubmissionLineageSchemaV1.pick({
   submissionId: true,
@@ -159,11 +161,11 @@ const reviewSubmissionAccessIdentitySchema = reviewSubmissionLineageSchemaV1.pic
  * package and its version workflow) but selects only the visibility facts,
  * never the content, report or snapshot envelopes.
  */
-async function readSubmissionAccess(
+const readSubmissionAccess = Effect.fn('review.read-submission-access')(function* (
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
-): Promise<ReviewPersistenceResult<ReviewSubmissionAccessRead>> {
-  const [row] = await transaction.select({
+): Effect.fn.Return<ReviewPersistenceResult<ReviewSubmissionAccessRead>, unknown> {
+  const [row] = yield* awaitPort(transaction.select({
     submissionId: workshopSubmissions.submissionId,
     snapshotHash: workshopValidationSnapshots.snapshotHash,
     packageType: workshopPackages.type,
@@ -188,7 +190,7 @@ async function readSubmissionAccess(
   ).where(and(
     eq(workshopSubmissions.submissionId, submissionId),
     isNull(workshopPackages.deletedAt),
-  ));
+  )));
   if (!row) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
   const identity = reviewSubmissionAccessIdentitySchema.safeParse({
     submissionId: row.submissionId,
@@ -200,7 +202,7 @@ async function readSubmissionAccess(
   return reviewPersistenceSuccess(Object.freeze({
     queueItem: Object.freeze({ ...identity.data, packageType: row.packageType }),
   }));
-}
+});
 
 /** A submission's relational lineage, as every review read binds its sources to it. */
 const reviewSubmissionLineageColumns = {
@@ -222,12 +224,12 @@ const reviewSubmissionLineageColumns = {
  * over the same validation run, snapshot and version workflow rows the full
  * read and `readSubmissionAccess` join.
  */
-async function readSubmissionSource<Fields extends SelectedFields>(
+const readSubmissionSource = Effect.fn('review.read-submission-source')(function* <Fields extends SelectedFields>(
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
   fields: Fields,
 ) {
-  const [row] = await transaction.select({
+  const [row] = yield* awaitPort(transaction.select({
     ...reviewSubmissionLineageColumns,
     ...fields,
   }).from(workshopSubmissions).innerJoin(
@@ -245,9 +247,9 @@ async function readSubmissionSource<Fields extends SelectedFields>(
         workshopSubmissions.packageRecordId,
       ),
     ),
-  ).where(eq(workshopSubmissions.submissionId, submissionId));
+  ).where(eq(workshopSubmissions.submissionId, submissionId)));
   return row;
-}
+});
 
 function submissionLineage(
   row: Pick<SubmissionRow, keyof typeof reviewSubmissionLineageColumns>,
@@ -268,16 +270,16 @@ function submissionLineage(
   return parsed.success ? parsed.data : null;
 }
 
-export async function readPersistedReviewDecision(
+export const readPersistedReviewDecision = Effect.fn('review.read-persisted-review-decision')(function* (
   transaction: WorkshopDatabaseTransaction,
   lineage: ReviewSubmissionLineageV1,
-): Promise<ReviewPersistenceResult<ReviewDecisionReadModelV1 | null>> {
-  const [decision] = await transaction.select().from(
+): Effect.fn.Return<ReviewPersistenceResult<ReviewDecisionReadModelV1 | null>, unknown> {
+  const [decision] = yield* awaitPort(transaction.select().from(
     workshopReviewDecisions,
-  ).where(eq(workshopReviewDecisions.submissionId, lineage.submissionId));
+  ).where(eq(workshopReviewDecisions.submissionId, lineage.submissionId)));
   if (!decision) return reviewPersistenceSuccess(null);
 
-  const [audit] = await transaction.select({
+  const [audit] = yield* awaitPort(transaction.select({
     eventType: workshopPackageAuditEvents.eventType,
     packageRecordId: workshopPackageAuditEvents.packageRecordId,
     actorProfileId: workshopPackageAuditEvents.actorProfileId,
@@ -285,10 +287,10 @@ export async function readPersistedReviewDecision(
   }).from(workshopPackageAuditEvents).where(eq(
     workshopPackageAuditEvents.eventId,
     decision.auditEventId,
-  ));
+  )));
   // The decision exposes the publication's identity and status only. Its
   // frozen plan stays with the execution steps that verify and use it.
-  const [publication] = await transaction.select({
+  const [publication] = yield* awaitPort(transaction.select({
     releasePublicationId: workshopReleasePublications.releasePublicationId,
     approvalDecisionId: workshopReleasePublications.approvalDecisionId,
     decisionOutcome: workshopReleasePublications.decisionOutcome,
@@ -296,7 +298,7 @@ export async function readPersistedReviewDecision(
   }).from(workshopReleasePublications).where(eq(
     workshopReleasePublications.submissionId,
     lineage.submissionId,
-  ));
+  )));
 
   try {
     if (decision.detailsHash !== hashPersistedReviewEnvelope(decision.detailsEnvelope)) {
@@ -360,7 +362,7 @@ export async function readPersistedReviewDecision(
   } catch (cause) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
-}
+});
 
 function decisionMatchesWorkflow(
   decision: ReviewDecisionReadModelV1,
@@ -471,10 +473,10 @@ function verifyCompletedValidationReport(
   );
 }
 
-export async function projectPersistedReviewSubmission(
+export const projectPersistedReviewSubmission = Effect.fn('review.project-persisted-review-submission')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: ReviewSubmissionContextRows,
-): Promise<ReviewPersistenceResult<ReviewSubmissionRead>> {
+): Effect.fn.Return<ReviewPersistenceResult<ReviewSubmissionRead>, unknown> {
   const row = context.submission;
   const lineage = submissionLineage(row);
   if (
@@ -484,7 +486,7 @@ export async function projectPersistedReviewSubmission(
   ) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
-  const decisionResult = await readPersistedReviewDecision(transaction, lineage);
+  const decisionResult = yield* readPersistedReviewDecision(transaction, lineage);
   if (!decisionResult.ok) return decisionResult;
   const decision = decisionResult.value;
 
@@ -551,7 +553,7 @@ export async function projectPersistedReviewSubmission(
   } catch (cause) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
-}
+});
 
 function queueCursorCondition(cursor: Readonly<{
   submittedAt: string;
@@ -619,12 +621,12 @@ function queueLaneConditions(query: QueueLaneQuery): Readonly<Record<
  * release, counts its retained resources and names the reviewers who have it open; full
  * submission content stays out of this read.
  */
-async function listQueue(
+const listQueue = Effect.fn('review.list-queue')(function* (
   transaction: WorkshopDatabaseTransaction,
   query: Parameters<WorkshopReviewReadPersistence<WorkshopDatabaseTransaction>['listQueue']>[1],
-): Promise<ReviewPersistenceResult<ReturnType<
+): Effect.fn.Return<ReviewPersistenceResult<ReturnType<
   typeof reviewQueueReadModelSchemaV1.parse
->>> {
+>>, unknown> {
   const requestedTypes = query.packageType === 'all'
     ? query.allowedPackageTypes
     : query.allowedPackageTypes.filter((type) => type === query.packageType);
@@ -632,7 +634,7 @@ async function listQueue(
 
   const lanes = queueLaneConditions(query);
   const waiting = waitingSubmissionCondition(requestedTypes);
-  const [laneCounts] = await transaction.select({
+  const [laneCounts] = yield* awaitPort(transaction.select({
     waiting: sql<number>`count(*)::int`,
     overdue: sql<number>`(count(*) filter (where ${lanes.overdue}))::int`,
     stale: sql<number>`(count(*) filter (where ${lanes.stale}))::int`,
@@ -643,9 +645,9 @@ async function listQueue(
   ).innerJoin(
     workshopPackages,
     eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
-  ).innerJoin(workshopPackageVersionWorkflows, waitingSubmissionWorkflowJoin).where(waiting);
+  ).innerJoin(workshopPackageVersionWorkflows, waitingSubmissionWorkflowJoin).where(waiting));
 
-  const rows = await transaction.select({
+  const rows = yield* awaitPort(transaction.select({
     submissionId: workshopSubmissions.submissionId,
     packageRecordId: workshopSubmissions.packageRecordId,
     workItemId: workshopSubmissions.workItemId,
@@ -700,7 +702,7 @@ async function listQueue(
   )).orderBy(
     asc(workshopSubmissions.submittedAt),
     asc(workshopSubmissions.submissionId),
-  ).limit(query.limit + 1);
+  ).limit(query.limit + 1));
 
   try {
     const page = rows.slice(0, query.limit);
@@ -767,7 +769,7 @@ async function listQueue(
   } catch (cause) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
-}
+});
 
 const decisionOwnerProfile = alias(workshopPublisherProfiles, 'review_decision_owner');
 const decisionReviewerProfile = alias(workshopPublisherProfiles, 'review_decision_reviewer');
@@ -791,16 +793,16 @@ function decisionsCursorCondition(cursor: Readonly<{
  * Decisions of the Decided window on live packages, newest first, each named by the decided
  * submission's queue summary, its publisher and its reviewer.
  */
-async function listDecisions(
+const listDecisions = Effect.fn('review.list-decisions')(function* (
   transaction: WorkshopDatabaseTransaction,
   query: Parameters<WorkshopReviewReadPersistence<WorkshopDatabaseTransaction>['listDecisions']>[1],
-): Promise<ReviewPersistenceResult<ReviewDecisionsReadModelV1>> {
+): Effect.fn.Return<ReviewPersistenceResult<ReviewDecisionsReadModelV1>, unknown> {
   const requestedTypes = query.packageType === 'all'
     ? query.allowedPackageTypes
     : query.allowedPackageTypes.filter((type) => type === query.packageType);
   if (requestedTypes.length === 0) return reviewPersistenceFailure('REVIEW_FORBIDDEN');
 
-  const rows = await transaction.select({
+  const rows = yield* awaitPort(transaction.select({
     decisionId: workshopReviewDecisions.decisionId,
     submissionId: workshopReviewDecisions.submissionId,
     outcome: workshopReviewDecisions.outcome,
@@ -842,7 +844,7 @@ async function listDecisions(
   )).orderBy(
     desc(workshopReviewDecisions.decidedAt),
     desc(workshopReviewDecisions.decisionId),
-  ).limit(query.limit + 1);
+  ).limit(query.limit + 1));
 
   try {
     const items = rows.slice(0, query.limit).map((row) => {
@@ -881,7 +883,7 @@ async function listDecisions(
   } catch (cause) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
-}
+});
 
 const publicationOwnerProfile = alias(workshopPublisherProfiles, 'review_publication_owner');
 const publicationReviewerProfile = alias(workshopPublisherProfiles, 'review_publication_reviewer');
@@ -907,76 +909,78 @@ function reviewAccountReference(profile: Readonly<{
  * joined by the publication's own submission and approval decision IDs. A publication whose
  * package was deleted since is absent, as its rows leave with the package.
  */
-export async function readReviewPublicationApprovals(
+export function readReviewPublicationApprovals(
   transaction: WorkshopDatabaseTransaction,
   releasePublicationIds: readonly string[],
 ): Promise<readonly ReviewPublicationApprovalV1[]> {
-  if (releasePublicationIds.length === 0) return [];
-  const rows = await transaction.select({
-    releasePublicationId: workshopReleasePublications.releasePublicationId,
-    submissionId: workshopReleasePublications.submissionId,
-    version: workshopReleasePublications.version,
-    packageId: workshopSubmissions.packageId,
-    reviewQueueSummaryEnvelope: workshopSubmissions.reviewQueueSummaryEnvelope,
-    ownerPublisherId: publicationOwnerProfile.publisherId,
-    ownerDisplayName: publicationOwnerProfile.lastKnownDisplayName,
-    ownerUsername: publicationOwnerProfile.lastKnownUsername,
-    decidedAt: workshopReviewDecisions.decidedAt,
-    reviewerPublisherId: publicationReviewerProfile.publisherId,
-    reviewerDisplayName: publicationReviewerProfile.lastKnownDisplayName,
-    reviewerUsername: publicationReviewerProfile.lastKnownUsername,
-  }).from(workshopReleasePublications).innerJoin(
-    workshopSubmissions,
-    and(
-      eq(workshopSubmissions.submissionId, workshopReleasePublications.submissionId),
-      eq(workshopSubmissions.packageRecordId, workshopReleasePublications.packageRecordId),
-    ),
-  ).innerJoin(
-    workshopReviewDecisions,
-    and(
-      eq(workshopReviewDecisions.decisionId, workshopReleasePublications.approvalDecisionId),
-      eq(workshopReviewDecisions.submissionId, workshopReleasePublications.submissionId),
-    ),
-  ).innerJoin(
-    workshopPackages,
-    eq(workshopPackages.packageRecordId, workshopReleasePublications.packageRecordId),
-  ).innerJoin(
-    publicationReviewerProfile,
-    eq(publicationReviewerProfile.profileId, workshopReviewDecisions.reviewerProfileId),
-  ).leftJoin(
-    publicationOwnerProfile,
-    eq(publicationOwnerProfile.profileId, workshopPackages.ownerProfileId),
-  ).where(inArray(workshopReleasePublications.releasePublicationId, [...releasePublicationIds]));
+  return runPromise(Effect.gen(function* () {
+    if (releasePublicationIds.length === 0) return [];
+    const rows = yield* awaitPort(transaction.select({
+      releasePublicationId: workshopReleasePublications.releasePublicationId,
+      submissionId: workshopReleasePublications.submissionId,
+      version: workshopReleasePublications.version,
+      packageId: workshopSubmissions.packageId,
+      reviewQueueSummaryEnvelope: workshopSubmissions.reviewQueueSummaryEnvelope,
+      ownerPublisherId: publicationOwnerProfile.publisherId,
+      ownerDisplayName: publicationOwnerProfile.lastKnownDisplayName,
+      ownerUsername: publicationOwnerProfile.lastKnownUsername,
+      decidedAt: workshopReviewDecisions.decidedAt,
+      reviewerPublisherId: publicationReviewerProfile.publisherId,
+      reviewerDisplayName: publicationReviewerProfile.lastKnownDisplayName,
+      reviewerUsername: publicationReviewerProfile.lastKnownUsername,
+    }).from(workshopReleasePublications).innerJoin(
+      workshopSubmissions,
+      and(
+        eq(workshopSubmissions.submissionId, workshopReleasePublications.submissionId),
+        eq(workshopSubmissions.packageRecordId, workshopReleasePublications.packageRecordId),
+      ),
+    ).innerJoin(
+      workshopReviewDecisions,
+      and(
+        eq(workshopReviewDecisions.decisionId, workshopReleasePublications.approvalDecisionId),
+        eq(workshopReviewDecisions.submissionId, workshopReleasePublications.submissionId),
+      ),
+    ).innerJoin(
+      workshopPackages,
+      eq(workshopPackages.packageRecordId, workshopReleasePublications.packageRecordId),
+    ).innerJoin(
+      publicationReviewerProfile,
+      eq(publicationReviewerProfile.profileId, workshopReviewDecisions.reviewerProfileId),
+    ).leftJoin(
+      publicationOwnerProfile,
+      eq(publicationOwnerProfile.profileId, workshopPackages.ownerProfileId),
+    ).where(inArray(workshopReleasePublications.releasePublicationId, [...releasePublicationIds])));
 
-  return rows.map((row) => {
-    const summary = submissionReviewQueueSummaryCodec.decode(row.reviewQueueSummaryEnvelope).data;
-    if (summary.packageId !== row.packageId || summary.version !== row.version) {
-      throw new TypeError('Publication submission summary identity is inconsistent');
-    }
-    return reviewPublicationApprovalSchemaV1.parse({
-      releasePublicationId: row.releasePublicationId,
-      submissionId: row.submissionId,
-      displayName: summary.displayName,
-      publisher: reviewAccountReference({
-        publisherId: row.ownerPublisherId,
-        displayName: row.ownerDisplayName,
-        username: row.ownerUsername,
-      }),
-      decidedAt: row.decidedAt.toISOString(),
-      reviewer: {
-        publisherId: row.reviewerPublisherId,
-        displayName: row.reviewerDisplayName,
-        username: row.reviewerUsername,
-      },
+    return rows.map((row) => {
+      const summary = submissionReviewQueueSummaryCodec.decode(row.reviewQueueSummaryEnvelope).data;
+      if (summary.packageId !== row.packageId || summary.version !== row.version) {
+        throw new TypeError('Publication submission summary identity is inconsistent');
+      }
+      return reviewPublicationApprovalSchemaV1.parse({
+        releasePublicationId: row.releasePublicationId,
+        submissionId: row.submissionId,
+        displayName: summary.displayName,
+        publisher: reviewAccountReference({
+          publisherId: row.ownerPublisherId,
+          displayName: row.ownerDisplayName,
+          username: row.ownerUsername,
+        }),
+        decidedAt: row.decidedAt.toISOString(),
+        reviewer: {
+          publisherId: row.reviewerPublisherId,
+          displayName: row.reviewerDisplayName,
+          username: row.reviewerUsername,
+        },
+      });
     });
-  });
+  }));
 }
 
-async function readSubmissionContent(
+const readSubmissionContent = Effect.fn('review.read-submission-content')(function* (
   transaction: WorkshopDatabaseTransaction,
   submission: ReviewSubmissionAccessRead,
-): Promise<ReviewPersistenceResult<ReviewSubmissionContentRead>> {
-  const row = await readSubmissionSource(transaction, submission.queueItem.submissionId, {
+): Effect.fn.Return<ReviewPersistenceResult<ReviewSubmissionContentRead>, unknown> {
+  const row = yield* readSubmissionSource(transaction, submission.queueItem.submissionId, {
     contentEnvelope: workshopValidationRuns.submissionCandidateEnvelope,
     payloadBytes: workshopValidationRuns.submissionPayloadBytes,
   });
@@ -996,14 +1000,14 @@ async function readSubmissionContent(
   } catch (cause) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
-}
+});
 
-async function readSubmissionValidationReport(
+const readSubmissionValidationReport = Effect.fn('review.read-submission-validation-report')(function* (
   transaction: WorkshopDatabaseTransaction,
   submission: ReviewSubmissionAccessRead,
-): Promise<ReviewPersistenceResult<ReviewSubmissionRead['validationReportEnvelope']>> {
+): Effect.fn.Return<ReviewPersistenceResult<ReviewSubmissionRead['validationReportEnvelope']>, unknown> {
   // The snapshot's relational identity, never its body.
-  const row = await readSubmissionSource(transaction, submission.queueItem.submissionId, {
+  const row = yield* readSubmissionSource(transaction, submission.queueItem.submissionId, {
     reportEnvelope: workshopValidationRuns.reportEnvelope,
     validationStatus: workshopValidationRuns.status,
     snapshotPackageRecordId: workshopValidationSnapshots.packageRecordId,
@@ -1018,18 +1022,18 @@ async function readSubmissionValidationReport(
   } catch (cause) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
-}
+});
 
-async function readSubmissionDecision(
+const readSubmissionDecision = Effect.fn('review.read-submission-decision')(function* (
   transaction: WorkshopDatabaseTransaction,
   submission: ReviewSubmissionAccessRead,
-): Promise<ReviewPersistenceResult<ReviewDecisionReadModelV1 | null>> {
-  const row = await readSubmissionSource(transaction, submission.queueItem.submissionId, {
+): Effect.fn.Return<ReviewPersistenceResult<ReviewDecisionReadModelV1 | null>, unknown> {
+  const row = yield* readSubmissionSource(transaction, submission.queueItem.submissionId, {
     workflowStatus: workshopPackageVersionWorkflows.status,
   });
   const lineage = row ? submissionLineage(row) : null;
   if (!row || !lineage) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-  const decision = await readPersistedReviewDecision(transaction, lineage);
+  const decision = yield* readPersistedReviewDecision(transaction, lineage);
   if (!decision.ok) return decision;
   if (decision.value !== null && !decisionMatchesWorkflow(
     decision.value,
@@ -1039,26 +1043,28 @@ async function readSubmissionDecision(
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
   return decision;
-}
+});
 
 export function createDrizzleWorkshopReviewReadPersistence():
 WorkshopReviewReadPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    listQueue,
-    listDecisions,
-    async readSubmission(
+    listQueue: promiseFunction(listQueue),
+    listDecisions: promiseFunction(listDecisions),
+    readSubmission(
       transaction: WorkshopDatabaseTransaction,
       submissionId: string,
     ) {
-      const context = await readReviewSubmissionContextRows(transaction, submissionId);
-      if (!context || context.packageDeletedAt !== null) {
-        return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
-      }
-      return projectPersistedReviewSubmission(transaction, context);
+      return runPromise(Effect.gen(function* () {
+        const context = yield* readReviewSubmissionContextRows(transaction, submissionId);
+        if (!context || context.packageDeletedAt !== null) {
+          return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+        }
+        return yield* projectPersistedReviewSubmission(transaction, context);
+      }));
     },
-    readSubmissionAccess,
-    readSubmissionContent,
-    readSubmissionValidationReport,
-    readSubmissionDecision,
+    readSubmissionAccess: promiseFunction(readSubmissionAccess),
+    readSubmissionContent: promiseFunction(readSubmissionContent),
+    readSubmissionValidationReport: promiseFunction(readSubmissionValidationReport),
+    readSubmissionDecision: promiseFunction(readSubmissionDecision),
   });
 }

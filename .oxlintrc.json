@@ -388,6 +388,7 @@
     {
       "files": [
         "packages/publication/src/**/*.{ts,tsx}",
+        "packages/review/src/**/*.{ts,tsx}",
         "packages/validation/src/**/*.{ts,tsx}"
       ],
       "excludeFiles": [
