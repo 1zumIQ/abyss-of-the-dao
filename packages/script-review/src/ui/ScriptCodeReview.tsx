@@ -1,7 +1,11 @@
 'use client';
 
 import { ChevronDown, ChevronUp, FileCode2, WrapText } from 'lucide-react';
-import { Fragment, useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import * as Effect from 'effect/Effect';
+import { Fragment, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
@@ -91,15 +95,16 @@ function useHighlightTokens(code: string): readonly (readonly CodeBlockHighlight
     code: string;
     tokens: readonly (readonly CodeBlockHighlightToken[])[] | null;
   }> | null>(null);
-  useEffect(() => {
-    let current = true;
-    void import('@daoyuan/ui/code-block-highlighter')
-      .then(({ highlightJavaScriptTokens }) => highlightJavaScriptTokens(code))
-      .then((tokens) => { if (current) setHighlighted({ code, tokens }); })
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- colors are optional: plain text is a complete presentation of the code, so a highlighter that cannot load or tokenize it costs the reader nothing
-      .catch(() => undefined);
-    return () => { current = false; };
-  }, [code]);
+  // A newer code or an unmount interrupts the load, so no stale colors land.
+  useScopedEffect(() => Effect.gen(function* () {
+    const { highlightJavaScriptTokens } = yield* portStep(() => import('@daoyuan/ui/code-block-highlighter'));
+    const tokens = yield* portStep(() => highlightJavaScriptTokens(code));
+    setHighlighted({ code, tokens });
+  }).pipe(
+    // Colors are optional: plain text is a complete presentation of the code,
+    // so a highlighter that cannot load or tokenize it costs the reader nothing.
+    Effect.ignore,
+  ), [code]);
   return highlighted?.code === code ? highlighted.tokens : null;
 }
 

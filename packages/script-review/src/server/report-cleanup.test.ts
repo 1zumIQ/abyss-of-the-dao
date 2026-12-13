@@ -14,6 +14,7 @@ import type {
   ScriptReviewReportCleanupPersistence,
 } from './report-cleanup-persistence';
 import { writeScriptReviewReport, type ScriptReviewReportEraser } from './report-storage';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac36102';
 const { attemptId, laterAttemptId, submissionId } = scriptReviewReportFixtureIds;
@@ -21,10 +22,10 @@ const { attemptId, laterAttemptId, submissionId } = scriptReviewReportFixtureIds
 type MemoryStore = ReturnType<typeof createMemoryScriptReviewReportStore>;
 
 async function storedItem(memory: MemoryStore, id: string = attemptId): Promise<ScriptReviewReportCleanupItem> {
-  const report = await writeScriptReviewReport(memory.store, {
+  const report = await runPromise(writeScriptReviewReport(memory.store, {
     packageRecordId,
     report: failedScriptReviewReport({ attemptId: id }),
-  });
+  }));
   return { attemptId: id, submissionId, packageRecordId, report };
 }
 
