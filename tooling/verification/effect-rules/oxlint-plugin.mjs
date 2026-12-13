@@ -403,6 +403,31 @@ function isSchemaChain(node) {
   return current.type === 'Identifier' && (current.name === 'z' || /Schema(?:V\d+)?$/.test(current.name));
 }
 
+/** Framework code-splitting entries that take a Promise-returning loader. */
+const lazyLoaders = new Set(['dynamic', 'lazy']);
+
+/**
+ * A code-splitting loader picking one export of a statically named module,
+ * `dynamic(() => import('./Page').then((module) => module.Page))`: React and
+ * Next.js call the loader and need its Promise, so no Effect can stand there.
+ */
+function isLazyExportPick(node, object) {
+  if (object.type !== 'ImportExpression' || object.source?.type !== 'Literal') return false;
+  if (node.arguments.length !== 1) return false;
+  let current = node;
+  while (current.parent?.type === 'ParenthesizedExpression' || current.parent?.type === 'ChainExpression') {
+    current = current.parent;
+  }
+  const loader = current.parent;
+  if (loader?.type !== 'ArrowFunctionExpression' || loader.body !== current) return false;
+  const entry = loader.parent;
+  if (entry?.type !== 'CallExpression' || entry.arguments[0] !== loader) return false;
+  const callee = entry.callee;
+  const name = callee.type === 'Identifier' ? callee.name
+    : callee.type === 'MemberExpression' ? propertyName(callee) : null;
+  return name !== null && lazyLoaders.has(name);
+}
+
 /**
  * The hand-built control flow Effect replaces: a Promise constructed around a
  * callback or a timer, a race standing in for a timeout or a cancellation,
@@ -446,6 +471,7 @@ const noPromisePlumbing = ratchetRule({
         if (object.type === 'Identifier' && namespaces.has(object.name)) return;
         // A value where a Promise takes a handler is a schema fallback (`z.string().catch('')`).
         if (name === 'catch' && (isHandlerless(node) || isSchemaChain(object))) return;
+        if (name === 'then' && isLazyExportPick(node, object)) return;
         report({ node: callee.property, messageId: 'chain', data: { name } });
       },
     };

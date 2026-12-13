@@ -168,6 +168,10 @@ tester.run('no-promise-plumbing', native(effectRules['no-promise-plumbing']), {
     { code: "const label = z.string().catch('');", options: noBaseline },
     { code: 'const sent = sentFilterSchema.catch(DEFAULT_SENT).parse(value);', options: noBaseline },
     { code: 'const hash = selectionSchemaV1.shape.hash.catch(UNKNOWN_HASH);', options: noBaseline },
+    // A code-splitting loader needs a Promise: picking one export of a named module is not control flow.
+    { code: "const Page = dynamic(() => import('./Page').then((module) => module.Page));", options: noBaseline },
+    { code: "const Page = dynamic(() => (\n  import('./Page').then((module) => (\n    module.Page\n  ))\n));", options: noBaseline },
+    { code: "const Page = React.lazy(() => import('./Page').then((module) => ({ default: module.Page })));", options: noBaseline },
   ],
   invalid: [
     { code: 'await new Promise((resolve) => { setTimeout(resolve, 100); });', options: noBaseline, errors: [{ messageId: 'construct' }] },
@@ -177,6 +181,10 @@ tester.run('no-promise-plumbing', native(effectRules['no-promise-plumbing']), {
     { code: 'void drain.then(slot.release).catch(slot.close);', options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'then' } }, { messageId: 'chain', data: { name: 'catch' } }] },
     { code: 'await write().finally(() => { owned = null; });', options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'finally' } }] },
     { code: 'const loaded = import(url)?.then((module) => module.default);', options: noBaseline, errors: [{ messageId: 'chain' }] },
+    // Outside a loader, or with a rejection handler, a dynamic import is ordinary async control.
+    { code: "const loaded = import('./Page').then((module) => module.Page);", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    { code: "const Page = dynamic(() => import('./Page').then((module) => module.Page, fallback));", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    { code: "const Page = dynamic(() => import('./Page').catch(() => Missing));", options: noBaseline, errors: [{ messageId: 'chain' }] },
   ],
 });
 
