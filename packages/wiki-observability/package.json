@@ -15,9 +15,11 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@sentry/core": "catalog:",
+    "effect": "catalog:",
     "react": "catalog:",
     "server-only": "catalog:"
   },

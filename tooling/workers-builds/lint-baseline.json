@@ -1,8 +1,0 @@
-{
-  "daoyuan-effect/no-promise-plumbing": {
-    "src/artifact.ts": 1
-  },
-  "daoyuan-effect/no-try-await": {
-    "src/wrangler-output.ts": 2
-  }
-}

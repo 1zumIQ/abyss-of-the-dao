@@ -1,3 +1,5 @@
+import * as Effect from 'effect/Effect';
+
 import {
   type CloudflareWafPhase,
   type CloudflareWafRulePlan,
@@ -8,6 +10,8 @@ import {
   createCloudflareWafClient,
   type CloudflareWafClient,
 } from '@daoyuan/cloudflare-waf/waf-client';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 export type CloudflareWafSyncDependencies = CloudflareWafClient & Readonly<{
   log(message: string): void;
@@ -58,11 +62,19 @@ export function cloudflareWafChangeCounts(
 // Cloudflare has no draft/publish lifecycle: changes converge in place, so the
 // safety net is the managed-ref identity, the unmanaged-rule preservation
 // fingerprint, and a full managed-set readback after applying.
-export async function syncCloudflareWafPhases(
+export function syncCloudflareWafPhases(
   apply: boolean,
   dependencies: CloudflareWafSyncDependencies,
   options: CloudflareWafSyncOptions,
 ): Promise<CloudflareWafSyncSummary> {
+  return runPromise(syncPhases(apply, dependencies, options));
+}
+
+const syncPhases = Effect.fn('cloudflare-waf.sync-phases')(function* (
+  apply: boolean,
+  dependencies: CloudflareWafSyncDependencies,
+  options: CloudflareWafSyncOptions,
+): Effect.fn.Return<CloudflareWafSyncSummary, unknown> {
   const { label, phases, toolkit } = options;
   const stages: Array<{
     phase: CloudflareWafPhase;
@@ -70,7 +82,7 @@ export async function syncCloudflareWafPhases(
     plan: CloudflareWafRulePlan;
   }> = [];
   for (const phase of phases) {
-    const ruleset = await dependencies.readPhase(phase);
+    const ruleset = yield* portStep(() => dependencies.readPhase(phase));
     stages.push({
       phase,
       ruleset,
@@ -120,40 +132,40 @@ export async function syncCloudflareWafPhases(
   );
   for (const { phase, ruleset, plan } of changed) {
     if (!ruleset) {
-      await dependencies.createPhase(phase, plan.add);
+      yield* portStep(() => dependencies.createPhase(phase, plan.add));
       continue;
     }
     for (const item of plan.update) {
-      await dependencies.updateRule(ruleset.id, item.id, item.desired);
+      yield* portStep(() => dependencies.updateRule(ruleset.id, item.id, item.desired));
     }
     for (const rule of plan.add) {
-      await dependencies.addRule(ruleset.id, rule);
+      yield* portStep(() => dependencies.addRule(ruleset.id, rule));
     }
   }
 
   for (const { phase, ruleset } of changed) {
-    const readback = await dependencies.readPhase(phase);
+    const readback = yield* portStep(() => dependencies.readPhase(phase));
     if (!readback) {
-      throw new Error(
+      return yield* Effect.fail(new Error(
         'Cloudflare WAF phase readback is missing after synchronization',
-      );
+      ));
     }
     if (
       toolkit.cloudflareWafPreservationFingerprint(readback.rules)
       !== toolkit.cloudflareWafPreservationFingerprint(ruleset?.rules ?? [])
     ) {
-      throw new Error('Cloudflare WAF synchronization changed an unmanaged rule');
+      return yield* Effect.fail(new Error('Cloudflare WAF synchronization changed an unmanaged rule'));
     }
     const readbackPlan = toolkit.planCloudflareWafRules(
       phase,
       readback.rules,
     );
     if (readbackPlan.add.length > 0 || readbackPlan.update.length > 0) {
-      throw new Error(
+      return yield* Effect.fail(new Error(
         'Cloudflare WAF readback does not match the repository contract',
-      );
+      ));
     }
   }
   dependencies.log(`Applied and verified ${label} rules.`);
   return { ...summary, applied: true };
-}
+});

@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import * as Effect from 'effect/Effect';
 import { Share2, X } from 'lucide-react';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
@@ -24,6 +25,8 @@ import {
 } from '@daoyuan/modal/frame/overlay';
 import { useSharingClient } from '@daoyuan/sharing/client';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { SHARE_MESSAGE_MAX_LENGTH } from '@daoyuan/sharing/domain';
 
 export interface ShareButtonProps {
@@ -98,44 +101,47 @@ export function ShareButton({
     onOpenChange?.(open);
   };
 
-  const createShareLinkText = async (): Promise<string> => {
+  const createShareLinkText = () => Effect.gen(function* () {
     const trimmedMessage = message.trim();
     const trimmedFragment = fragmentText;
-    const result = await createShare({
+    const result = yield* portStep(() => createShare({
       name: characterName,
       version,
       ...(trimmedFragment ? {} : { rev: 1 }),
       ...(portrait ? { portrait } : {}),
       ...(trimmedMessage ? { message: trimmedMessage } : {}),
       ...(trimmedFragment ? { rev: 2, fragment: trimmedFragment } : {}),
-    });
+    }));
 
     if (!result.url) {
-      throw new Error("Failed to create share link");
+      return yield* Effect.fail(new Error("Failed to create share link"));
     }
 
     const linkTitle = formatLinkTitle(
       trimmedFragment ? t('characterLoreExcerpt', { p0: characterName }) : characterName,
     );
     return `[${linkTitle}](${result.url})`;
-  };
+  });
 
   const handleShare = () => {
     setShareFailed(false);
-    startTransition(async () => {
+    startTransition(() => runPromise(Effect.gen(function* () {
       let linkText = uncopiedLink;
       if (linkText === null) {
-        try {
-          linkText = await createShareLinkText();
-        } catch {
-          // The App's share action records its own failure where it runs; here
-          // the person only needs to see that no link was made and try again.
+        // The App's share action records its own failure where it runs; here
+        // the person only needs to see that no link was made and try again.
+        linkText = yield* createShareLinkText().pipe(
+          Effect.catchDefect(Effect.fail),
+          Effect.catch(() => Effect.succeed(null)),
+        );
+        if (linkText === null) {
           setShareFailed(true);
           return;
         }
       }
+      const created = linkText;
 
-      const copied = await writeClipboardText(linkText, { operation: 'copy-share-link' });
+      const copied = yield* portStep(() => writeClipboardText(created, { operation: 'copy-share-link' }));
       if (!copied.ok) {
         // The share exists: keep its link reachable, and retry copying it rather than creating another.
         setUncopiedLink(linkText);
@@ -146,7 +152,7 @@ export function ShareButton({
         tone: 'success',
       });
       setDialogOpen(false);
-    });
+    })));
   };
 
   useEffect(() => {

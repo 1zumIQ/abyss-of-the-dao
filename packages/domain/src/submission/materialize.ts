@@ -3,6 +3,9 @@ import {
   materializeWorkshopEntries,
   type EntryContentResolver,
 } from '@daoyuan/domain/entry-content/resource';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 import { workshopEntryArchivePath } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopDraftEntry, WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { createDymodPayloadSizeCheck } from '@daoyuan/domain/dymod/payload-limits';
@@ -50,12 +53,21 @@ function admitResourceEntries(): NonNullable<Parameters<typeof materializeWorksh
  * The snapshot validation rules read: each Regex/script reference replaced by
  * its resource with the reference metadata applied. Never stored.
  */
-export async function materializeValidationSnapshot(
+export function materializeValidationSnapshot(
   snapshot: StoredValidationSnapshotData,
   resolver: EntryContentResolver,
 ): Promise<ValidationSnapshotDataV3> {
   const draft = snapshot.draft.data;
-  const entries = await materializeWorkshopEntries(draft.entries, draft.contentVersion, resolver, admitResourceEntries());
+  return runPromise(portStep(() => materializeWorkshopEntries(draft.entries, draft.contentVersion, resolver, admitResourceEntries())).pipe(
+    Effect.map((entries) => validationSnapshotWith(snapshot, entries)),
+  ));
+}
+
+function validationSnapshotWith(
+  snapshot: StoredValidationSnapshotData,
+  entries: Awaited<ReturnType<typeof materializeWorkshopEntries>>,
+): ValidationSnapshotDataV3 {
+  const draft = snapshot.draft.data;
   if (pinnedRuleSnapshots.has(snapshot)) {
     // Stored and native Drafts share their inline entries. Validate each replaced
     // resource at its new native boundary and recheck the aggregate Draft rules.
@@ -82,29 +94,38 @@ export async function materializeValidationSnapshot(
  * take their submitted form exactly as inline Draft entries do. Inline stored
  * entries are already submitted.
  */
-export async function materializeSubmittedEntries<Entry extends Readonly<{ type: string }>>(
+export function materializeSubmittedEntries<Entry extends Readonly<{ type: string }>>(
   entries: Readonly<Record<string, Entry>>,
   contentVersion: WorkshopEntryContentVersion,
   resolver: EntryContentResolver,
   admitResourceEntry?: Parameters<typeof materializeWorkshopEntries>[3],
 ): Promise<Record<string, unknown>> {
-  const materialized = await materializeWorkshopEntries(entries, contentVersion, resolver, admitResourceEntry);
-  return Object.fromEntries(Object.entries(materialized).map(([entryId, entry]) => [
-    entryId,
-    isWorkshopEntryResourceReference(entries[entryId]) ? submissionReleasedEntry(entry as never) : entry,
-  ]));
+  return runPromise(submittedEntries(entries, contentVersion, resolver, admitResourceEntry));
+}
+
+function submittedEntries<Entry extends Readonly<{ type: string }>>(
+  entries: Readonly<Record<string, Entry>>,
+  contentVersion: WorkshopEntryContentVersion,
+  resolver: EntryContentResolver,
+  admitResourceEntry?: Parameters<typeof materializeWorkshopEntries>[3],
+): Effect.Effect<Record<string, unknown>, unknown> {
+  return portStep(() => materializeWorkshopEntries(entries, contentVersion, resolver, admitResourceEntry)).pipe(
+    Effect.map((materialized) => Object.fromEntries(Object.entries(materialized).map(([entryId, entry]) => [
+      entryId,
+      isWorkshopEntryResourceReference(entries[entryId]) ? submissionReleasedEntry(entry as never) : entry,
+    ]))),
+  );
 }
 
 /**
  * Native SubmissionContent for consumers that need complete entries (Script
  * Review, compilation, ReleaseDocument projection).
  */
-export async function materializeSubmissionContent(
+export function materializeSubmissionContent(
   content: StoredSubmissionContentData,
   resolver: EntryContentResolver,
 ): Promise<SubmissionContentData> {
-  return submissionContentDataSchema.parse({
-    ...content,
-    entries: await materializeSubmittedEntries(content.entries, content.contentVersion, resolver, admitResourceEntries()),
-  });
+  return runPromise(Effect.suspend(() => submittedEntries(content.entries, content.contentVersion, resolver, admitResourceEntries())).pipe(
+    Effect.map((entries) => submissionContentDataSchema.parse({ ...content, entries })),
+  ));
 }

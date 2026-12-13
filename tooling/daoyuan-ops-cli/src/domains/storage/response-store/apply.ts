@@ -14,12 +14,12 @@ import {
 import { resolveRetentionCredentials } from './credentials';
 import { readRetentionPlan, type RetentionCredentials, type RetentionPlan } from '@daoyuan/response-store-tooling/plan';
 import * as Effect from 'effect/Effect';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { step } from '../../../kernel/step';
 
 /** Refuses a plan whose Worker or bucket no longer matches the checked-in configuration. */
 export const assertPlanStorage = Effect.fn('ops-cli.storage.assert-plan-storage')(function* (repositoryRoot: string, plan: RetentionPlan): Effect.fn.Return<void, unknown> {
-  const storage = yield* awaitPort(resolveStorageTarget(repositoryRoot, plan.app, plan.target));
+  const storage = yield* resolveStorageTarget(repositoryRoot, plan.app, plan.target);
   if (storage.worker !== plan.worker || storage.bucket !== plan.bucket) {
     return yield* Effect.fail(new Error(`The plan targets ${plan.worker} / ${plan.bucket}, but the configuration names ${
       storage.worker} / ${storage.bucket}.`));
@@ -43,12 +43,12 @@ export const checkRetentionPlan = Effect.fn('ops-cli.storage.check-retention-pla
   fetch?: typeof globalThis.fetch;
 }>) {
   const client = createCloudflareClient({ ...credentials, fetch });
-  const classifications = yield* awaitPort(classifyRetirementTargets({
+  const classifications = yield* classifyRetirementTargets({
     source: client.deployments(plan.worker),
     policy: plan.policy,
     targets: plan.retire,
     now,
-  }));
+  });
   return {
     retire: classifications.filter(({ class: kind }) => kind === 'retired').map(({ versionId }) => versionId!),
     refused: classifications
@@ -94,13 +94,13 @@ export const applyResponseStoreRetention = Effect.fn('ops-cli.storage.apply-resp
     plan: planPath,
     startedAt,
   };
-  const receipt = yield* portStep(() => retireVersions({
+  const receipt = yield* retireVersions({
     bucket: client.bucket(plan.bucket),
     source: client.deployments(plan.worker),
     policy: plan.policy,
     targets: plan.retire,
     now: Date.now(),
-  })).pipe(Effect.tapError((error) => Effect.gen(function* () {
+  }).pipe(Effect.tapError((error) => Effect.gen(function* () {
     yield* portStep(() => receiptFile.writeFile(`${JSON.stringify({
       ...header,
       finishedAt: new Date().toISOString(),
@@ -117,7 +117,7 @@ export const applyResponseStoreRetention = Effect.fn('ops-cli.storage.apply-resp
 
 export default defineOperation(responseStoreApplyContract, Effect.fn('ops-cli.storage.response-store.apply')(function* (input, context) {
   const planPath = resolve(context.repositoryRoot, input.plan);
-  const plan = yield* step(context, 'read-plan', portStep(() => readRetentionPlan(planPath)).pipe(
+  const plan = yield* step(context, 'read-plan', readRetentionPlan(planPath).pipe(
     Effect.mapError((error) => failed(`Retention plan ${input.plan} is missing or invalid`, { cause: error })),
   ));
   yield* step(context, 'check-storage', assertPlanStorage(context.repositoryRoot, plan));

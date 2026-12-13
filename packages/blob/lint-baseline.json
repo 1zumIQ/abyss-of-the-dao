@@ -1,8 +1,0 @@
-{
-  "daoyuan-effect/no-promise-plumbing": {
-    "src/workshop/bounded-read.ts": 1
-  },
-  "daoyuan-effect/no-try-await": {
-    "src/workshop/bounded-read.ts": 1
-  }
-}

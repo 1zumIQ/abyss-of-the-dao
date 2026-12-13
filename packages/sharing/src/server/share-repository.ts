@@ -1,5 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { z } from 'zod';
 import { parseLocale, type Locale } from '@daoyuan/i18n/core';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
@@ -101,9 +105,7 @@ export function createRedisShareStore(redis: ShareRedisStore): ShareStore {
         { seconds: ttlSeconds },
       );
     },
-    async get(id) {
-      return parseStoredSharePayload(await redis.get(shareKey(id)));
-    },
+    get: (id) => runPromise(portStep(() => redis.get(shareKey(id))).pipe(Effect.map(parseStoredSharePayload))),
   };
 }
 

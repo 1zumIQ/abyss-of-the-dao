@@ -1,7 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
 import { formatJsonArtifact } from '@daoyuan/cli/operation';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { appSchema, targetSchema } from '@daoyuan/response-store-tooling/cloudflare';
 import { isVersionId, type Inventory } from '@daoyuan/response-store-tooling/retention';
@@ -27,14 +30,18 @@ export type RetentionPlan = z.infer<typeof retentionPlanSchema>;
 
 export type RetentionCredentials = Readonly<{ accountId: string; token: string }>;
 
-export async function readRetentionPlan(path: string): Promise<RetentionPlan> {
-  return retentionPlanSchema.parse(JSON.parse(await readFile(path, 'utf8')) as unknown);
-}
+export const readRetentionPlan = Effect.fn('response-store.read-retention-plan')(function* (path: string): Effect.fn.Return<RetentionPlan, unknown> {
+  const source = yield* portStep(() => readFile(path, 'utf8'));
+  return yield* Effect.try({
+    try: () => retentionPlanSchema.parse(JSON.parse(source) as unknown),
+    catch: (error) => error,
+  });
+});
 
 /** Creates the plan file; an existing file is never overwritten. */
-export async function writeRetentionPlan(path: string, plan: RetentionPlan): Promise<void> {
-  await writeFile(path, formatJsonArtifact(plan), { flag: 'wx' });
-}
+export const writeRetentionPlan = (path: string, plan: RetentionPlan): Effect.Effect<void, unknown> => portStep(
+  () => writeFile(path, formatJsonArtifact(plan), { flag: 'wx' }),
+).pipe(Effect.withSpan('response-store.write-retention-plan'));
 
 /** Per-class prefix totals; counts are lower bounds when a listing was bounded. */
 export function summarizeInventory(inventory: Inventory) {

@@ -1,6 +1,7 @@
 /* ImageResponse JSX renders raw img elements, not next/image components. */
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
 import React from 'react';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPrimaryPortraitFor, displayRealmLabel, normalizePortraitVariant } from '@daoyuan/content/character/domain';
@@ -20,7 +21,9 @@ import {
   normalizeShareMessage,
   normalizeShareRev,
 } from '@daoyuan/sharing/domain';
-import { resolveStoredShare, type ShareReader, type SharePayload } from '@daoyuan/sharing/server';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { storedShare, type ShareReader, type SharePayload } from '@daoyuan/sharing/server';
 import { ogMessages } from './messages';
 
 export type ImageResponseFont = {
@@ -706,32 +709,32 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
   });
 
   return {
-    async GET(request: Request) {
-      try {
+    GET(request: Request): Promise<Response> {
+      return runPromise(Effect.gen(function* () {
         const origin = options.resolveOrigin(request);
         const resolvedSiteAvatarUrl = resolveImageUrl(origin, siteAvatarUrl) ?? siteAvatarUrl;
         const query = new URL(request.url).searchParams;
         const shareId = normalizeShareId(query.get('share'));
-        const storedPayload = shareId ? await options.store.get(shareId) : null;
+        const storedPayload = shareId ? yield* portStep(() => options.store.get(shareId)) : null;
         const locale = ogLocale(query, storedPayload);
         const t: OgTranslate = (key, parameters) => translate(ogMessages, locale, key, parameters);
 
         if (query.get('expired') === '1' || (shareId && !storedPayload)) {
-          const fonts = await loadFonts();
+          const fonts = yield* portStep(() => loadFonts());
           return new ImageResponse(
             renderExpiredShareOg({ siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t }),
             getImageResponseOptions(fonts, responseHeaders.success),
           );
         }
 
-        const stored = storedPayload ? await resolveStoredShare(storedPayload, findCharacter) : null;
+        const stored = storedPayload ? yield* storedShare(storedPayload, findCharacter) : null;
         if (stored?.kind === 'invalid-payload') return ogErrorResponse('Invalid share payload', 400);
         if (stored?.kind === 'character-not-found') return ogErrorResponse('Character not found', 404);
 
         const payload = stored?.payload ?? directOgPayload(query);
         if (typeof payload === 'string') return ogErrorResponse(payload, 400);
         const { version, name, message, fragment, portrait, rev } = payload;
-        const character = stored?.character ?? await findCharacter(version, name);
+        const character = stored?.character ?? (yield* portStep(() => findCharacter(version, name)));
         if (!character) {
           return ogErrorResponse('Character not found', 404);
         }
@@ -739,7 +742,7 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
         const imageUrl = characterPrimaryPortraitFor(character, portrait)?.og.url ?? '';
         const fullImageUrl = resolveImageUrl(origin, imageUrl);
         const customMessage = message ?? t('defaultShareMessage');
-        const fonts = await loadFonts();
+        const fonts = yield* portStep(() => loadFonts());
 
         return new ImageResponse(
           rev === 2
@@ -747,10 +750,13 @@ export function createShareOgHandler(options: ShareOgHandlerOptions) {
             : renderDiscordDefaultOg({ character, fullImageUrl, message: customMessage, siteAvatarUrl: resolvedSiteAvatarUrl, siteName, t }),
           getImageResponseOptions(fonts, responseHeaders.success)
         );
-      } catch (e: unknown) {
-        console.error(e);
-        return ogErrorResponse('Failed to generate image', 500);
-      }
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((e: unknown) => Effect.sync(() => {
+          console.error(e);
+          return ogErrorResponse('Failed to generate image', 500);
+        })),
+      ));
     },
   };
 }
