@@ -4,6 +4,9 @@ import { type LanguageModel, type LanguageModelMiddleware, wrapLanguageModel } f
 
 import { agentGatewayId, readAgentProviderKey, type AgentModelAccess, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import type { AgentProvider, AgentSettings } from '@daoyuan/agent-runtime/settings';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 type ProviderOptions = Record<string, Record<string, string | boolean>>;
 type ProviderModel = Parameters<typeof wrapLanguageModel>[0]['model'];
@@ -94,27 +97,29 @@ function batchStreamDeltas<Part extends { type: string }>(): TransformStream<Par
 }
 
 /** The configured provider's model, streaming batched deltas. */
-export async function createAgentModel(
+export function createAgentModel(
   env: AgentModelEnv,
   access: AgentModelAccess,
   settings: AgentSettings,
   metadata: Readonly<Record<string, string>>,
 ): Promise<AgentModel> {
-  const { model, providerOptions } = await createProviderModel(env, access, settings, metadata);
-  const anthropicMessages = settings.provider.access === 'anthropic' || settings.provider.access === 'ai-gateway-anthropic';
-  return {
-    model: wrapLanguageModel({
-      model,
-      middleware: {
-        ...(anthropicMessages ? { transformParams: async ({ params }) => markAnthropicCacheBreakpoints(params) } : {}),
-        wrapStream: async ({ doStream }) => {
-          const { stream, ...result } = await doStream();
-          return { ...result, stream: stream.pipeThrough(batchStreamDeltas()) };
+  return runPromise(Effect.map(createProviderModel(env, access, settings, metadata), ({ model, providerOptions }) => {
+    const anthropicMessages = settings.provider.access === 'anthropic' || settings.provider.access === 'ai-gateway-anthropic';
+    return {
+      model: wrapLanguageModel({
+        model,
+        middleware: {
+          ...(anthropicMessages
+            ? { transformParams: ({ params }) => runPromise(Effect.sync(() => markAnthropicCacheBreakpoints(params))) }
+            : {}),
+          wrapStream: ({ doStream }) => runPromise(Effect.map(portStep(doStream), ({ stream, ...result }) => (
+            { ...result, stream: stream.pipeThrough(batchStreamDeltas()) }
+          ))),
         },
-      },
-    }),
-    providerOptions,
-  };
+      }),
+      providerOptions,
+    };
+  }));
 }
 
 /**
@@ -122,12 +127,12 @@ export async function createAgentModel(
  * turn needs them; AI Gateway calls go through the Worker's AI binding and
  * the environment's gateway, which hold the provider credentials.
  */
-async function createProviderModel(
+const createProviderModel = Effect.fn('agent-runtime.create-provider-model')(function* (
   env: AgentModelEnv,
   access: AgentModelAccess,
   settings: AgentSettings,
   metadata: Readonly<Record<string, string>>,
-): Promise<Readonly<{ model: ProviderModel; providerOptions: ProviderOptions }>> {
+): Effect.fn.Return<Readonly<{ model: ProviderModel; providerOptions: ProviderOptions }>, unknown> {
   const { provider, model, effort } = settings;
   const baseURL = provider.baseUrl ?? undefined;
   switch (provider.access) {
@@ -137,7 +142,7 @@ async function createProviderModel(
       if (env.AI === undefined) throw new Error(`The ${access.agent} needs the AI binding for AI Gateway access`);
       const id = agentGatewayId(env, access, provider);
       if (id === null) throw new Error(`The ${access.agent} needs the ${access.gatewayBinding} binding for AI Gateway access`);
-      const { createAI } = await import('agents/models/ai-sdk');
+      const { createAI } = yield* awaitPort(import('agents/models/ai-sdk'));
       const ai = createAI({
         binding: env.AI,
         id,
@@ -149,7 +154,7 @@ async function createProviderModel(
       const headers = { 'cf-aig-no-wholesale': 'true' };
       if (provider.access === 'ai-gateway-anthropic') {
         // The native SDK owns model capabilities; Gateway supplies the key.
-        const { createAnthropic } = await import('@ai-sdk/anthropic');
+        const { createAnthropic } = yield* awaitPort(import('@ai-sdk/anthropic'));
         const anthropic = createAnthropic({ apiKey: 'managed-by-ai-gateway' });
         return {
           model: ai(anthropic(model), { headers }),
@@ -160,7 +165,7 @@ async function createProviderModel(
         // The native Responses tool loop, which the catalog's Chat Completions
         // translation does not exercise. The gateway names this endpoint
         // `openai/responses`, without the API's `/v1`, and routes by host.
-        const { createOpenAI } = await import('@ai-sdk/openai');
+        const { createOpenAI } = yield* awaitPort(import('@ai-sdk/openai'));
         const openai = createOpenAI({ apiKey: 'managed-by-ai-gateway', baseURL: 'https://api.openai.com' });
         return {
           model: ai(openai.responses(model), { headers }),
@@ -178,8 +183,8 @@ async function createProviderModel(
     }
     case 'openai-compatible':
     case 'openai-responses': {
-      const { createOpenAI } = await import('@ai-sdk/openai');
-      const openai = createOpenAI({ apiKey: await requiredKey(env, access, provider), baseURL });
+      const { createOpenAI } = yield* awaitPort(import('@ai-sdk/openai'));
+      const openai = createOpenAI({ apiKey: (yield* requiredKey(env, access, provider)), baseURL });
       const options = {
         // The Responses API keeps requests server-side by default; submitted material is not to be retained.
         ...(provider.access === 'openai-responses' ? { store: false } : {}),
@@ -196,20 +201,20 @@ async function createProviderModel(
       };
     }
     case 'anthropic': {
-      const { createAnthropic } = await import('@ai-sdk/anthropic');
+      const { createAnthropic } = yield* awaitPort(import('@ai-sdk/anthropic'));
       return {
-        model: createAnthropic({ apiKey: await requiredKey(env, access, provider), baseURL })(model),
+        model: createAnthropic({ apiKey: (yield* requiredKey(env, access, provider)), baseURL })(model),
         providerOptions: effort === null ? {} : { anthropic: { effort } },
       };
     }
   }
-}
+});
 
-async function requiredKey(env: object, access: AgentModelAccess, provider: AgentProvider): Promise<string> {
-  const read = await readAgentProviderKey(env, access, provider);
+const requiredKey = Effect.fn('agent-runtime.required-key')(function* (env: object, access: AgentModelAccess, provider: AgentProvider): Effect.fn.Return<string, unknown> {
+  const read = yield* awaitPort(readAgentProviderKey(env, access, provider));
   if (read.key !== null) return read.key;
   throw new Error(
     `The ${access.agent} key secret of provider ${provider.id} is not set`,
     'storeFailure' in read ? { cause: read.storeFailure } : undefined,
   );
-}
+});
