@@ -2,7 +2,12 @@ import 'server-only';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
+
 import type { WikiDatasetRequestLoads } from '@daoyuan/data/dataset-reader';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
 /**
  * The request met published bytes it could not use: the failure ID of its
@@ -11,7 +16,7 @@ import type { WikiDatasetRequestLoads } from '@daoyuan/data/dataset-reader';
 export type CatalogRequestUnavailability = Readonly<{ failureId?: string; key?: string }>;
 
 type CatalogRequestScope = {
-  readonly loads: Map<string, Promise<unknown>>;
+  readonly loads: Map<string, Fiber.Fiber<unknown, unknown>>;
   readonly slots: Map<object, unknown>;
   unavailable: CatalogRequestUnavailability | null;
 };
@@ -44,14 +49,15 @@ export const catalogRequestLoads: WikiDatasetRequestLoads = <T>(
 ): Promise<T> => {
   const loads = scopes.getStore()?.loads;
   if (loads === undefined) return load();
-  const existing = loads.get(key);
-  if (existing !== undefined) return existing as Promise<T>;
-  const pending = load();
-  loads.set(key, pending);
-  pending.catch(() => {
-    if (loads.get(key) === pending) loads.delete(key);
+  const existing = loads.get(key) as Fiber.Fiber<T, unknown> | undefined;
+  if (existing !== undefined) return runPromise(Fiber.join(existing));
+  // Every caller joins the load and receives its failure.
+  const loading = fork(portStep(load), { onFailure: () => undefined });
+  loads.set(key, loading);
+  loading.addObserver((exit) => {
+    if (Exit.isFailure(exit) && loads.get(key) === loading) loads.delete(key);
   });
-  return pending;
+  return runPromise(Fiber.join(loading));
 };
 
 /**

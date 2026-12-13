@@ -11,6 +11,9 @@ import {
 import type { PinnedWikiCatalog, PinnedWikiDataset, WikiDatasetReader } from '@daoyuan/data/dataset-reader';
 
 import { listNeighbours } from '@/shared/catalog/list-neighbours';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { WIKI_CATALOG_PIN_CACHE_TAG, type WikiCatalogTransition, type WikiPageRefreshTarget } from './page-refresh-target';
 
@@ -97,12 +100,15 @@ class PageSet {
  * safe: a catalog that is no longer stored, or a builtin Dataset that
  * changed, whose pages span whole versions.
  */
-async function planTransition(
+const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* (
   reader: WikiDatasetReader,
   { previous, current }: WikiCatalogTransition,
   pages: PageSet,
-): Promise<boolean> {
-  const [before, after] = await Promise.all([reader.catalogAt(previous), reader.catalogAt(current)]);
+): Effect.fn.Return<boolean, unknown> {
+  const [before, after] = yield* Effect.all([
+    portStep(() => reader.catalogAt(previous)),
+    portStep(() => reader.catalogAt(current)),
+  ], { concurrency: 'unbounded' });
   if (before === null || after === null) return false;
   if (!sameMap(manifestsBySource(before, 'builtin'), manifestsBySource(after, 'builtin'))) return false;
   if (previous !== current) pages.tags.add(WIKI_CATALOG_PIN_CACHE_TAG);
@@ -111,12 +117,12 @@ async function planTransition(
   const workshopAfter = manifestsBySource(after, 'workshop');
   const changed = [...new Set([...workshopBefore.keys(), ...workshopAfter.keys()])]
     .filter((datasetId) => workshopBefore.get(datasetId) !== workshopAfter.get(datasetId));
-  const [charactersBefore, charactersAfter, loreBefore, loreAfter] = await Promise.all([
-    before.workshopCharacters(),
-    after.workshopCharacters(),
-    before.workshopLore(),
-    after.workshopLore(),
-  ]);
+  const [charactersBefore, charactersAfter, loreBefore, loreAfter] = yield* Effect.all([
+    portStep(() => before.workshopCharacters()),
+    portStep(() => after.workshopCharacters()),
+    portStep(() => before.workshopLore()),
+    portStep(() => after.workshopLore()),
+  ], { concurrency: 'unbounded' });
   const charactersChanged = JSON.stringify(charactersBefore) !== JSON.stringify(charactersAfter);
   const loreDirectoryChanged = JSON.stringify(loreBefore) !== JSON.stringify(loreAfter);
   // Lore entry pages and both lists pin the Workshop search by its manifest revision.
@@ -132,10 +138,10 @@ async function planTransition(
   // entry a changed Dataset had or has is stale.
   const citedChanged = new Set<string>();
   for (const datasetId of changed) {
-    const [entriesBefore, entriesAfter] = await Promise.all([
-      before.dataset(datasetId).then(entriesOf),
-      after.dataset(datasetId).then(entriesOf),
-    ]);
+    const [entriesBefore, entriesAfter] = yield* Effect.all([
+      Effect.map(portStep(() => before.dataset(datasetId)), entriesOf),
+      Effect.map(portStep(() => after.dataset(datasetId)), entriesOf),
+    ], { concurrency: 'unbounded' });
     for (const key of new Set([...entriesBefore.keys(), ...entriesAfter.keys()])) {
       const [summaryBefore, summaryAfter] = [entriesBefore.get(key), entriesAfter.get(key)];
       const { kind, id } = (summaryAfter ?? summaryBefore)!;
@@ -161,46 +167,54 @@ async function planTransition(
   // A page of another Dataset names the entries it cites by title. Its
   // Dataset is unchanged, so the new catalog's index lists its citations.
   if (citedChanged.size > 0) {
-    const citations = await after.workshopCitations();
+    const citations = yield* portStep(() => after.workshopCitations());
     if (citations === null) return false;
     const manifests = new Map<string, Promise<PinnedWikiDataset | null>>();
     const citers = citations.cited
       .filter(({ datasetId, id }) => citedChanged.has(citedKey(datasetId, id)))
       .flatMap(({ citedBy }) => citedBy)
       .filter(({ datasetId }) => !changed.includes(datasetId));
-    await Promise.all(citers.map(async ({ datasetId, id, kind, version }) => {
+    yield* Effect.forEach(citers, ({ datasetId, id, kind, version }) => Effect.gen(function* () {
       // An edition that cites renders only its own release response.
       if (version !== undefined) {
         pages.routes.add(workshopEntryEditionPath(kind, id, version));
         return;
       }
       if (!manifests.has(datasetId)) manifests.set(datasetId, after.dataset(datasetId));
-      const summary = (await manifests.get(datasetId))?.entries.find((entry) => entry.id === id && entry.kind === kind);
+      const manifest = manifests.get(datasetId)!;
+      const summary = (yield* portStep(() => manifest))?.entries.find((entry) => entry.id === id && entry.kind === kind);
       pages.entry(kind, id, [summary]);
-    }));
+    }), { concurrency: 'unbounded', discard: true });
   }
   return true;
-}
+});
 
 /**
  * The pages to purge for a refresh target. A target whose catalogs cannot be
  * read plans a full refresh, which is always safe: a purge only makes the
  * next request render again. `onFallback` hears why a scoped target fell back.
  */
-export async function planWikiPageRefresh(
+export function planWikiPageRefresh(
   reader: WikiDatasetReader,
   target: WikiPageRefreshTarget,
   onFallback: (error: unknown) => void = () => undefined,
 ): Promise<WikiPageRefreshPlan> {
-  if (target.kind === 'all') return ALL;
-  const pages = new PageSet();
-  try {
-    for (const transition of target.transitions) {
-      if (!await planTransition(reader, transition, pages)) return ALL;
-    }
-  } catch (error) {
-    onFallback(error);
-    return ALL;
-  }
-  return { kind: 'scoped', pages: [...pages.pages].sort(), routes: [...pages.routes].sort(), tags: [...pages.tags].sort() };
+  return runPromise(Effect.gen(function* () {
+    if (target.kind === 'all') return ALL;
+    const pages = new PageSet();
+    const scoped = yield* Effect.gen(function* () {
+      for (const transition of target.transitions) {
+        if (!(yield* planTransition(reader, transition, pages))) return false;
+      }
+      return true;
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => {
+        onFallback(error);
+        return false;
+      })),
+    );
+    if (!scoped) return ALL;
+    return { kind: 'scoped', pages: [...pages.pages].sort(), routes: [...pages.routes].sort(), tags: [...pages.tags].sort() };
+  }));
 }

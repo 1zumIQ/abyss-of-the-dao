@@ -1,10 +1,15 @@
 import { enumerateMonthlyBoardParams } from '@/features/rankings/rankings-board';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { rankingsPeriodMetadata, rankingsPeriodPage } from '../../_components/period-board';
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string; monthId: string }> }) {
-  const { locale, monthId } = await params;
-  return rankingsPeriodMetadata('monthly', locale, monthId);
+export function generateMetadata({ params }: { params: Promise<{ locale: string; monthId: string }> }) {
+  return runPromise(Effect.gen(function* () {
+    const { locale, monthId } = yield* portStep(() => params);
+    return rankingsPeriodMetadata('monthly', locale, monthId);
+  }));
 }
 
 // Closed months are immutable; the weekly cron cascades invalidation to this
@@ -17,10 +22,12 @@ export function generateStaticParams() {
   return enumerateMonthlyBoardParams(new Date()).map((monthId) => ({ monthId }));
 }
 
-export default async function MonthlyRankingsBoardPage({
+export default function MonthlyRankingsBoardPage({
   params,
 }: {
   params: Promise<{ monthId: string }>;
 }) {
-  return rankingsPeriodPage('monthly', (await params).monthId);
+  return runPromise(Effect.gen(function* () {
+    return rankingsPeriodPage('monthly', (yield* portStep(() => params)).monthId);
+  }));
 }

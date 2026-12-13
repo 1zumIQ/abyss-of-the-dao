@@ -1,4 +1,8 @@
 'use client';
+
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
@@ -147,11 +151,11 @@ function AliasTokens({ aliases }: { aliases: readonly string[] }) {
   });
 
   const copy = (alias: string, index: number) => {
-    void writeClipboardText(alias, { operation: 'copy-character-alias' }).then((result) => {
+    fork(Effect.map(portStep(() => writeClipboardText(alias, { operation: 'copy-character-alias' })), (result) => {
       if (!result.ok) return;
       setCopied(index);
       confirmation.arm(CONFIRM_MS, () => setCopied(null));
-    });
+    }));
   };
   const hiddenCount = typeof limit === 'number' ? aliases.length - limit : 0;
 

@@ -1,3 +1,8 @@
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 /** Exact path-segment allowlist only — rejects "403junk", "503.9", etc. */
 const FIXTURE_HARD_STATUS_CODES = new Map<string, number>([
   ['403', 403],
@@ -21,18 +26,20 @@ type FixtureStatusParams = {
  * robot headers constrain it to the same-origin fixture rather than treating
  * it as a general-purpose production API.
  */
-export async function GET(
+export function GET(
   _request: Request,
   { params }: { params: Promise<FixtureStatusParams> },
 ) {
-  const { code: rawCode } = await params;
-  const status = FIXTURE_HARD_STATUS_CODES.get(rawCode);
+  return runPromise(Effect.gen(function* () {
+    const { code: rawCode } = yield* portStep(() => params);
+    const status = FIXTURE_HARD_STATUS_CODES.get(rawCode);
 
-  if (status === undefined) {
-    return fixtureStatusResponse('Unknown fixture status code.', 404);
-  }
+    if (status === undefined) {
+      return fixtureStatusResponse('Unknown fixture status code.', 404);
+    }
 
-  return fixtureStatusResponse(`Fixture hard failure ${status}.`, status);
+    return fixtureStatusResponse(`Fixture hard failure ${status}.`, status);
+  }));
 }
 
 function fixtureStatusResponse(body: string, status: number): Response {

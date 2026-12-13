@@ -29,6 +29,9 @@ import { wikiCatalog, wikiWorkshopDatasets } from '@/platform/catalog';
 import { withholdFromResponseCache } from '@/platform/catalog/response-cache';
 import { getApplauseRankingServices } from '@/platform/applause/runtime';
 import { requireWikiCatalogVersion } from '@/shared/catalog/version';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** Whether a record's factions differ from the ones its affiliation text names. */
 function listsOtherAffiliations(character: CharacterRecord): boolean {
@@ -95,31 +98,36 @@ export function projectWorkshopGalleryCharacter(
   };
 }
 
-async function resolveFeaturedTop(
+const resolveFeaturedTop = Effect.fn('wiki.gallery.resolve-featured-top')(function* (
   characters: readonly BuiltinGalleryCharacter[],
-): Promise<ApplauseFeaturedTop> {
-  try {
+): Effect.fn.Return<ApplauseFeaturedTop, unknown> {
+  return yield* Effect.gen(function* () {
     const { rankingSnapshots } = getApplauseRankingServices();
-    return await resolveGalleryFeaturedTop(characters, rankingSnapshots);
-  } catch {
-    // The featured row is optional; ranking failures never block the Gallery.
-    withholdFromResponseCache();
-    return unavailableFeaturedTop();
-  }
-}
+    return yield* portStep(() => resolveGalleryFeaturedTop(characters, rankingSnapshots));
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.catch(() => Effect.sync(() => {
+      // The featured row is optional; ranking failures never block the Gallery.
+      withholdFromResponseCache();
+      return unavailableFeaturedTop();
+    })),
+  );
+});
 
 /** Gallery projection over Wiki content and the configured Applause runtime. */
-export async function loadVersionGalleryData(versionValue: unknown): Promise<BuiltinGalleryData> {
-  const version = requireWikiCatalogVersion(versionValue);
-  const dataset = await wikiCatalog.getVersionDataset(version);
-  const characters = dataset.characters.map(projectGalleryCharacter);
+export function loadVersionGalleryData(versionValue: unknown): Promise<BuiltinGalleryData> {
+  return runPromise(Effect.gen(function* () {
+    const version = requireWikiCatalogVersion(versionValue);
+    const dataset = yield* portStep(() => wikiCatalog.getVersionDataset(version));
+    const characters = dataset.characters.map(projectGalleryCharacter);
 
-  return {
-    source: { kind: 'builtin', version },
-    generatedAt: dataset.generatedAt,
-    characters,
-    featuredTop: await resolveFeaturedTop(characters),
-  };
+    return {
+      source: { kind: 'builtin', version },
+      generatedAt: dataset.generatedAt,
+      characters,
+      featuredTop: yield* resolveFeaturedTop(characters),
+    };
+  }));
 }
 
 /**
@@ -127,11 +135,13 @@ export async function loadVersionGalleryData(versionValue: unknown): Promise<Bui
  * catalog publishes no Workshop character, a 404 never stored on deployment
  * assets.
  */
-export async function loadWorkshopGalleryData(): Promise<WorkshopGalleryData> {
-  const index = await wikiWorkshopDatasets.requireIndex('character');
-  return {
-    source: WORKSHOP_GALLERY_SOURCE,
-    packages: index?.packages ?? [],
-    characters: (index?.characters ?? []).map(projectWorkshopGalleryCharacter),
-  };
+export function loadWorkshopGalleryData(): Promise<WorkshopGalleryData> {
+  return runPromise(Effect.gen(function* () {
+    const index = yield* portStep(() => wikiWorkshopDatasets.requireIndex('character'));
+    return {
+      source: WORKSHOP_GALLERY_SOURCE,
+      packages: index?.packages ?? [],
+      characters: (index?.characters ?? []).map(projectWorkshopGalleryCharacter),
+    };
+  }));
 }

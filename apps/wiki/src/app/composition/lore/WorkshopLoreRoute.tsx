@@ -7,6 +7,9 @@ import { workshopLoreList } from '@/features/workshop-dataset/projection';
 import { loadWorkshopListSearchSession, wikiWorkshopDatasets } from '@/platform/catalog';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 import type { WorkshopListRouteParams } from '@/app/composition/workshop-list-route';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { LoreRouteFrame } from './LoreRouteFrame';
 
 /**
@@ -16,19 +19,21 @@ import { LoreRouteFrame } from './LoreRouteFrame';
  * without Workshop Lore renders the overview's empty state. The stored page
  * is the same for every query string.
  */
-export async function WorkshopLoreRoute({ params }: { params: Promise<WorkshopListRouteParams> }) {
-  if (!parseLocale((await params).locale)) notFound();
-  const [index, searchSession] = await Promise.all([
-    wikiWorkshopDatasets.requireIndex('lore'),
-    loadWorkshopListSearchSession('lore'),
-  ]);
-  const { source, groups } = workshopLoreList(index);
+export function WorkshopLoreRoute({ params }: { params: Promise<WorkshopListRouteParams> }) {
+  return runPromise(Effect.gen(function* () {
+    if (!parseLocale((yield* portStep(() => params)).locale)) notFound();
+    const [index, searchSession] = yield* Effect.all([
+      portStep(() => wikiWorkshopDatasets.requireIndex('lore')),
+      portStep(() => loadWorkshopListSearchSession('lore')),
+    ], { concurrency: 'unbounded' });
+    const { source, groups } = workshopLoreList(index);
 
-  return (
-    <LoreRouteFrame>
-      <CatalogSearchSessionProvider session={searchSession}>
-        <WorkshopLoreCatalog source={source} groups={groups} />
-      </CatalogSearchSessionProvider>
-    </LoreRouteFrame>
-  );
+    return (
+      <LoreRouteFrame>
+        <CatalogSearchSessionProvider session={searchSession}>
+          <WorkshopLoreCatalog source={source} groups={groups} />
+        </CatalogSearchSessionProvider>
+      </LoreRouteFrame>
+    );
+  }));
 }
