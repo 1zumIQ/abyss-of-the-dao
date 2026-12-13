@@ -15,8 +15,8 @@ import type { WorkshopEntryCitationLink } from '@/shared/workshop/workshop-entry
 /**
  * A Workshop character in the character Modal, with its Source information
  * action where the desktop Modal places it. The spec supplies the entry's
- * text (schema-checked there) before the page loads, so one page serves its
- * long and short cases. A followed link is recorded, not navigated.
+ * text (schema-checked there) before the page loads, so one page serves every
+ * case. A followed link is recorded, not navigated.
  */
 type DetailFixture = Readonly<{
   title: string;

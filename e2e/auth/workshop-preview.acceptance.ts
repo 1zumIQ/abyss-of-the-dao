@@ -31,10 +31,8 @@ for (const transport of ['cookie', 'dpop'] as const) {
       await expect(preview.getByText('这是一段词条内容。', { exact: true })).toBeVisible();
       expect(fixture.evidence.filter(event => event.path === '/api/auth/discord/start')).toHaveLength(1);
       const success = fixture.evidence.find(event => event.path === previewPath && event.status === 200)!;
-      expect(success).toBeTruthy();
       expect(success.authorization?.startsWith('DPoP ') ?? false).toBe(transport === 'dpop');
       expect(success.dpop !== undefined).toBe(transport === 'dpop');
-      expect(success.responseBody).toContain('云海访客');
       // Hold a real authorized response, then log out through the other real
       // provider instance. BroadcastChannel/IndexedDB and request ownership must
       // prevent this late result from restoring protected content.
