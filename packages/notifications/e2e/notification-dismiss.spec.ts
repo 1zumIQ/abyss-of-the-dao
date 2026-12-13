@@ -27,8 +27,6 @@ async function expectAlignedActions(page: Page) {
     const open = page.getByRole('button', { name: new RegExp(`^${title}`) });
     const dismiss = page.getByRole('button', { name: dismissName(title), exact: true });
     const [chevron, close] = await Promise.all([open.locator('svg').boundingBox(), dismiss.locator('svg').boundingBox()]);
-    expect(chevron).not.toBeNull();
-    expect(close).not.toBeNull();
     expect(Math.abs(chevron!.y + chevron!.height / 2 - close!.y - close!.height / 2), `${title}: action icons share the row center`).toBeLessThan(1);
     expect(chevron!.x + chevron!.width, `${title}: the action icons do not overlap`).toBeLessThanOrEqual(close!.x);
   }
@@ -79,8 +77,6 @@ test.describe('notification dismiss on mobile', () => {
     await expect(end).toBeInViewport({ ratio: 1 });
     const last = page.getByRole('button', { name: /^Older notice 16/ });
     const [lastBox, endBox] = await Promise.all([last.boundingBox(), end.boundingBox()]);
-    expect(lastBox).not.toBeNull();
-    expect(endBox).not.toBeNull();
     const gap = endBox!.y - lastBox!.y - lastBox!.height;
     expect(gap, 'the end note follows the final notification without overlap').toBeGreaterThanOrEqual(0);
     expect(gap, 'the mobile end note stays closer than a notification row').toBeLessThan(lastBox!.height);
