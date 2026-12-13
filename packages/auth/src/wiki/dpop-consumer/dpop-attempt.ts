@@ -10,6 +10,8 @@ import {
 } from '@daoyuan/auth/contracts';
 import { getDpopConsumerPolicy } from '@daoyuan/auth/server/dpop-consumer';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import type {
   DpopAttemptCompletion,
   DpopAttemptRepository,
@@ -55,25 +57,25 @@ function dpopStartUrl(authOrigin: string, attemptId: string): string {
   return url.toString();
 }
 
-export async function createDpopConsumerAttempt(
+export const createDpopConsumerAttempt = Effect.fn('auth.create-dpop-consumer-attempt')(function* (
   attemptValue: BoundDpopAttemptEnvelope,
   authOrigin: string,
   repository: DpopAttemptRepository,
-  now = new Date(),
+  now: Date = new Date(),
   getRandomBytes: RandomBytes = randomBytes,
-): Promise<DpopAttemptCreateResponse> {
+): Effect.fn.Return<DpopAttemptCreateResponse, unknown> {
   const attempt = boundDpopAttemptCodec.decode(attemptValue);
   const policy = getDpopConsumerPolicy(attempt.data.consumerPolicyId);
   const pollSecret = Buffer.from(getRandomBytes(32)).toString('base64url');
   if (!dpopPollSecretSchema.safeParse(pollSecret).success) {
-    throw new Error('DPoP attempt unavailable');
+    return yield* Effect.fail(new Error('DPoP attempt unavailable'));
   }
-  const created = await repository.create(
+  const created = yield* portStep(() => repository.create(
     attempt,
     digestPollSecret(pollSecret),
     policy.attemptTtlSeconds,
-  );
-  if (!created) throw new Error('DPoP attempt unavailable');
+  ));
+  if (!created) return yield* Effect.fail(new Error('DPoP attempt unavailable'));
   return {
     attempt,
     pollSecret,
@@ -82,22 +84,22 @@ export async function createDpopConsumerAttempt(
     ).toISOString(),
     startUrl: dpopStartUrl(authOrigin, attempt.data.attemptId),
   };
-}
+});
 
 /** Claims the attempt for the browser whose claim token has `claimDigest` (lowercase hex SHA-256). */
-export async function claimDpopConsumerAttempt(
+export const claimDpopConsumerAttempt = Effect.fn('auth.claim-dpop-consumer-attempt')(function* (
   attemptId: string,
   claimDigest: string,
   repository: DpopAttemptRepository,
-): Promise<BoundDpopAttemptEnvelope | null> {
+): Effect.fn.Return<BoundDpopAttemptEnvelope | null, unknown> {
   if (!secretDigestSchema.safeParse(claimDigest).success) return null;
-  const claimed = await repository.claim(attemptId, claimDigest);
+  const claimed = yield* portStep(() => repository.claim(attemptId, claimDigest));
   if (!claimed) return null;
   const decoded = boundDpopAttemptCodec.safeDecode(claimed);
   return decoded.success && decoded.data.data.attemptId === attemptId
     ? decoded.data
     : null;
-}
+});
 
 export function completeDpopConsumerAttempt(
   attemptValue: BoundDpopAttemptEnvelope,
@@ -117,19 +119,19 @@ export function completeDpopConsumerAttempt(
  * that a write whose response was lost committed; it cannot tell a completion
  * the poll already consumed from an expired attempt.
  */
-export async function holdsDpopConsumerCompletion(
+export const holdsDpopConsumerCompletion = Effect.fn('auth.holds-dpop-consumer-completion')(function* (
   attemptValue: BoundDpopAttemptEnvelope,
   completion: Extract<DpopAttemptCompletion, { ok: true }>,
   repository: DpopAttemptRepository,
-): Promise<boolean> {
+): Effect.fn.Return<boolean, unknown> {
   const decoded = boundDpopAttemptCodec.safeDecode(attemptValue);
   if (!decoded.success) return false;
-  const observed = await repository.read(decoded.data.data.attemptId);
+  const observed = yield* portStep(() => repository.read(decoded.data.data.attemptId));
   return observed?.status === 'completed'
     && bindingsEqual(observed.attempt, decoded.data)
     && observed.result.ok
     && observed.result.grant === completion.grant;
-}
+});
 
 function stateMatches(
   state: DpopAttemptState,
@@ -140,11 +142,11 @@ function stateMatches(
     && digestsEqual(state.secretDigest, expectedDigest);
 }
 
-export async function pollDpopConsumerAttempt(
+export const pollDpopConsumerAttempt = Effect.fn('auth.poll-dpop-consumer-attempt')(function* (
   attemptValue: BoundDpopAttemptEnvelope,
   pollSecret: string,
   repository: DpopAttemptRepository,
-): Promise<DpopAttemptPollResult> {
+): Effect.fn.Return<DpopAttemptPollResult, unknown> {
   const decoded = boundDpopAttemptCodec.safeDecode(attemptValue);
   if (
     !decoded.success
@@ -152,17 +154,17 @@ export async function pollDpopConsumerAttempt(
   ) return { kind: 'invalid' };
   const attempt = decoded.data;
   const expectedDigest = digestPollSecret(pollSecret);
-  const observed = await repository.read(attempt.data.attemptId);
+  const observed = yield* portStep(() => repository.read(attempt.data.attemptId));
   if (!observed || !stateMatches(observed, attempt, expectedDigest)) {
     return { kind: 'invalid' };
   }
   if (observed.status !== 'completed') return { kind: 'pending' };
 
-  const consumed = await repository.consume(attempt.data.attemptId);
+  const consumed = yield* portStep(() => repository.consume(attempt.data.attemptId));
   if (
     !consumed
     || consumed.status !== 'completed'
     || !stateMatches(consumed, attempt, expectedDigest)
   ) return { kind: 'invalid' };
   return { kind: 'completed', result: consumed.result };
-}
+});

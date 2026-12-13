@@ -1,3 +1,5 @@
+import * as Effect from 'effect/Effect';
+
 import {
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
@@ -12,6 +14,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { supportsEd25519KeyGeneration } from '@daoyuan/crypto/ed25519-keys';
 import { supportsNativeCrypto } from '@daoyuan/crypto/native';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import {
   lowestRepresentableDownlevel,
@@ -241,50 +244,86 @@ export function decodeDpopPersistentState(
   };
 }
 
-async function validateCredential(
+const validateCredential = Effect.fn('auth.dpop-storage.validate-credential')(function* (
   credential: AuthDpopPersistentCredential,
   publicJwk: PublicDpopJwk,
-): Promise<boolean> {
+): Effect.fn.Return<boolean, unknown> {
   const metadata = decodeDpopGrantMetadata(credential.grant);
-  if (!metadata || metadata.jkt !== await dpopJwkThumbprint(publicJwk)) return false;
+  if (!metadata || metadata.jkt !== (yield* dpopJwkThumbprint(publicJwk))) return false;
   if ('privateKeySeed' in credential) {
-    return publicJwk.kty === 'OKP' && verifyFallbackDpopKeyPairing(credential.privateKeySeed, publicJwk);
+    return publicJwk.kty === 'OKP' && (yield* verifyFallbackDpopKeyPairing(credential.privateKeySeed, publicJwk));
   }
-  try {
-    return publicJwk.kty === 'EC' && await verifyNativeDpopKeyPairing(credential.privateKey, publicJwk);
-  } catch {
-    return false;
-  }
-}
+  if (publicJwk.kty !== 'EC') return false;
+  return yield* verifyNativeDpopKeyPairing(credential.privateKey, publicJwk).pipe(
+    // A native key this context cannot sign or verify with is not a usable credential.
+    Effect.orElseSucceed(() => false),
+  );
+});
 
-function requestResult<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.addEventListener('success', () => resolve(request.result), { once: true });
-    request.addEventListener('error', () => reject(
-      new DpopStorageError('DPoP storage request failed'),
-    ), { once: true });
-  });
-}
+/** What a transaction on the state record decides from the record it read. */
+type StateDecision<T> =
+  | Readonly<{ value: T; put?: AuthDpopPersistentState }>
+  | Readonly<{ abort: true }>;
 
-function transactionComplete(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.addEventListener('complete', () => resolve(), { once: true });
-    transaction.addEventListener('abort', () => reject(
+/**
+ * One transaction on the active state record: it reads the record, and `decide`
+ * runs inside that read's success event, so a write it asks for joins the same
+ * transaction before it can commit. Succeeds with the decided value once the
+ * transaction completes; an aborted or failed transaction or read fails.
+ */
+function stateTransaction<T>(
+  database: IDBDatabase,
+  mode: IDBTransactionMode,
+  decide: (current: unknown) => StateDecision<T>,
+): Effect.Effect<T, unknown> {
+  return Effect.callback<T, unknown>((resume) => {
+    let transaction: IDBTransaction;
+    try {
+      transaction = database.transaction(DPOP_STATE_STORE_NAME, mode);
+    } catch (error) {
+      resume(Effect.fail(error));
+      return;
+    }
+    let decided: Readonly<{ value: T }> | undefined;
+    transaction.addEventListener('complete', () => resume(decided
+      ? Effect.succeed(decided.value)
+      : Effect.fail(new DpopStorageError('DPoP storage request failed'))), { once: true });
+    transaction.addEventListener('abort', () => resume(Effect.fail(
       new DpopStorageError('DPoP storage transaction aborted'),
-    ), { once: true });
-    transaction.addEventListener('error', () => reject(
+    )), { once: true });
+    transaction.addEventListener('error', () => resume(Effect.fail(
       new DpopStorageError('DPoP storage transaction failed'),
-    ), { once: true });
+    )), { once: true });
+    const store = transaction.objectStore(DPOP_STATE_STORE_NAME);
+    const request = store.get(DPOP_ACTIVE_STATE_KEY);
+    request.addEventListener('success', () => {
+      let decision: StateDecision<T>;
+      try {
+        decision = decide(request.result);
+      } catch (error) {
+        resume(Effect.fail(error));
+        return;
+      }
+      if ('abort' in decision) {
+        transaction.abort();
+        return;
+      }
+      decided = decision;
+      if (decision.put) store.put(decision.put, DPOP_ACTIVE_STATE_KEY);
+    }, { once: true });
+    request.addEventListener('error', () => resume(Effect.fail(
+      new DpopStorageError('DPoP storage request failed'),
+    )), { once: true });
   });
 }
 
-function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+function openDatabase(factory: IDBFactory): Effect.Effect<IDBDatabase, DpopStorageError> {
+  return Effect.callback<IDBDatabase, DpopStorageError>((resume) => {
     let request: IDBOpenDBRequest;
     try {
       request = factory.open(DPOP_DATABASE_NAME, DPOP_DATABASE_VERSION);
     } catch {
-      reject(new DpopDatabaseOpenError('DPoP database open failed'));
+      resume(Effect.fail(new DpopDatabaseOpenError('DPoP database open failed')));
       return;
     }
     request.addEventListener('upgradeneeded', () => {
@@ -296,68 +335,72 @@ function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
       const database = request.result;
       if (!database.objectStoreNames.contains(DPOP_STATE_STORE_NAME)) {
         database.close();
-        reject(new DpopDatabaseStructureError('DPoP state store missing'));
+        resume(Effect.fail(new DpopDatabaseStructureError('DPoP state store missing')));
         return;
       }
-      resolve(database);
+      resume(Effect.succeed(database));
     }, { once: true });
-    request.addEventListener('error', () => reject(
+    request.addEventListener('error', () => resume(Effect.fail(
       new DpopDatabaseOpenError('DPoP database open failed'),
-    ), { once: true });
-    request.addEventListener('blocked', () => reject(
+    )), { once: true });
+    request.addEventListener('blocked', () => resume(Effect.fail(
       new DpopDatabaseOpenError('DPoP database open blocked'),
-    ), { once: true });
+    )), { once: true });
   });
 }
 
-function deleteDatabase(factory: IDBFactory): Promise<void> {
-  return new Promise((resolve, reject) => {
+function deleteDatabase(factory: IDBFactory): Effect.Effect<void, DpopStorageError> {
+  return Effect.callback<void, DpopStorageError>((resume) => {
     let request: IDBOpenDBRequest;
     try {
       request = factory.deleteDatabase(DPOP_DATABASE_NAME);
     } catch {
-      reject(new DpopStorageError('DPoP database recovery failed'));
+      resume(Effect.fail(new DpopStorageError('DPoP database recovery failed')));
       return;
     }
-    request.addEventListener('success', () => resolve(), { once: true });
-    request.addEventListener('error', () => reject(
+    request.addEventListener('success', () => resume(Effect.void), { once: true });
+    request.addEventListener('error', () => resume(Effect.fail(
       new DpopStorageError('DPoP database recovery failed'),
-    ), { once: true });
-    request.addEventListener('blocked', () => reject(
+    )), { once: true });
+    request.addEventListener('blocked', () => resume(Effect.fail(
       new DpopStorageError('DPoP database recovery blocked'),
-    ), { once: true });
+    )), { once: true });
   });
 }
 
-async function useDatabase<T>(
+/**
+ * Runs `operation` on an open database and closes it afterwards. A database
+ * that cannot be opened is deleted and opened again once; an operation that
+ * fails with a storage error runs once more.
+ */
+function useDatabase<T>(
   factory: IDBFactory,
-  operation: (database: IDBDatabase) => Promise<T>,
-): Promise<T> {
-  let databaseRecovered = false;
-  let operationRetried = false;
-  while (true) {
-    let database: IDBDatabase | undefined;
-    try {
-      try {
-        database = await openDatabase(factory);
-      } catch (error) {
-        if (databaseRecovered || !(error instanceof DpopDatabaseOpenError)) {
-          throw error;
+  operation: (database: IDBDatabase) => Effect.Effect<T, unknown>,
+): Effect.Effect<T, unknown> {
+  return Effect.gen(function* () {
+    let databaseRecovered = false;
+    let operationRetried = false;
+    while (true) {
+      const opened = yield* Effect.result(openDatabase(factory));
+      if (opened._tag === 'Failure') {
+        if (databaseRecovered || !(opened.failure instanceof DpopDatabaseOpenError)) {
+          return yield* Effect.fail(opened.failure);
         }
         databaseRecovered = true;
-        await deleteDatabase(factory);
+        yield* deleteDatabase(factory);
         continue;
       }
-      try {
-        return await operation(database);
-      } catch (error) {
-        if (operationRetried || !(error instanceof DpopStorageError)) throw error;
-        operationRetried = true;
+      const database = opened.success;
+      const outcome = yield* Effect.result(operation(database).pipe(
+        Effect.ensuring(Effect.sync(() => { database.close(); })),
+      ));
+      if (outcome._tag === 'Success') return outcome.success;
+      if (operationRetried || !(outcome.failure instanceof DpopStorageError)) {
+        return yield* Effect.fail(outcome.failure);
       }
-    } finally {
-      database?.close();
+      operationRetried = true;
     }
-  }
+  });
 }
 
 const readBackDpopState: DownlevelReadBack = (wire) => {
@@ -378,25 +421,15 @@ function encodeDpopState(
   });
 }
 
-async function readRaw(database: IDBDatabase): Promise<unknown> {
-  const transaction = database.transaction(DPOP_STATE_STORE_NAME, 'readonly');
-  const done = transactionComplete(transaction);
-  const value: unknown = await requestResult(
-    transaction.objectStore(DPOP_STATE_STORE_NAME).get(DPOP_ACTIVE_STATE_KEY),
-  );
-  await done;
-  return value;
+function readRaw(database: IDBDatabase): Effect.Effect<unknown, unknown> {
+  return stateTransaction(database, 'readonly', (current) => ({ value: current }));
 }
 
-async function repairRecord(
+function repairRecord(
   factory: IDBFactory,
   observed: unknown,
-): Promise<AuthDpopPersistentState | null> {
-  return useDatabase(factory, async (database) => {
-    const transaction = database.transaction(DPOP_STATE_STORE_NAME, 'readwrite');
-    const done = transactionComplete(transaction);
-    const store = transaction.objectStore(DPOP_STATE_STORE_NAME);
-    const current: unknown = await requestResult(store.get(DPOP_ACTIVE_STATE_KEY));
+): Effect.Effect<AuthDpopPersistentState | null, unknown> {
+  return useDatabase(factory, (database) => stateTransaction(database, 'readwrite', (current) => {
     const observedDecoded = decodeDpopPersistentState(observed);
     const currentDecoded = decodeDpopPersistentState(current);
     const recordChanged = observed === undefined
@@ -408,22 +441,17 @@ async function repairRecord(
             || currentDecoded.state.generation !== observedDecoded.state.generation
           )
         );
-    if (recordChanged && currentDecoded) {
-      await done;
-      return null;
-    }
+    if (recordChanged && currentDecoded) return { value: null };
     const state = encodeDpopState(null);
-    store.put(state, DPOP_ACTIVE_STATE_KEY);
-    await done;
-    return state;
-  });
+    return { value: state, put: state };
+  }));
 }
 
-async function readPersistentState(
+const readPersistentState = Effect.fn('auth.dpop-storage.read')(function* (
   factory: IDBFactory,
-): Promise<AuthDpopPersistentState> {
+): Effect.fn.Return<AuthDpopPersistentState, unknown> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const raw = await useDatabase(factory, readRaw);
+    const raw = yield* useDatabase(factory, readRaw);
     const decoded = decodeDpopPersistentState(raw);
     // A nonsecure frame can share storage with a secure page. It cannot use a native key, and that
     // says nothing about the credential, so it must not erase it.
@@ -431,60 +459,61 @@ async function readPersistentState(
       decoded?.state.credential
       && 'privateKey' in decoded.state.credential
       && !hasNativeKeyValidation()
-    ) throw new DpopStorageError('DPoP native credential unavailable in this context');
+    ) return yield* Effect.fail(new DpopStorageError('DPoP native credential unavailable in this context'));
     const valid = decoded !== null && (
       decoded.state.credential === null
       || (
         decoded.publicJwk !== null
-        && await validateCredential(
+        && (yield* validateCredential(
           decoded.state.credential,
           decoded.publicJwk,
-        )
+        ))
       )
     );
     if (valid && decoded) return decoded.state;
-    const repaired = await repairRecord(factory, raw);
+    const repaired = yield* repairRecord(factory, raw);
     if (repaired) return repaired;
   }
-  throw new DpopStorageError('DPoP state did not converge');
-}
+  return yield* Effect.fail(new DpopStorageError('DPoP state did not converge'));
+});
 
-async function mutatePersistentState(
+function mutatePersistentState(
   factory: IDBFactory,
   mutation: Readonly<{
     expectedGeneration?: string;
     credential: AuthDpopPersistentCredential | null;
   }>,
-): Promise<AuthDpopStorageMutationResult> {
-  return useDatabase(factory, async (database) => {
-    const transaction = database.transaction(DPOP_STATE_STORE_NAME, 'readwrite');
-    const done = transactionComplete(transaction);
-    const store = transaction.objectStore(DPOP_STATE_STORE_NAME);
-    const raw: unknown = await requestResult(store.get(DPOP_ACTIVE_STATE_KEY));
-    const decoded = decodeDpopPersistentState(raw);
-    if (!decoded) {
-      transaction.abort();
-      await done;
-      throw new DpopStorageError('DPoP active state invalid');
-    }
-    if (
-      mutation.expectedGeneration !== undefined
-      && decoded.state.generation !== mutation.expectedGeneration
-    ) {
-      await done;
-      return { kind: 'superseded', state: decoded.state };
-    }
-    const state = encodeDpopState(mutation.credential === null
-      ? null
-      : Object.freeze({ ...mutation.credential }));
-    store.put(state, DPOP_ACTIVE_STATE_KEY);
-    await done;
-    return { kind: 'committed', state };
-  });
+): Effect.Effect<AuthDpopStorageMutationResult, unknown> {
+  return useDatabase(factory, (database) => stateTransaction<AuthDpopStorageMutationResult>(
+    database,
+    'readwrite',
+    (raw) => {
+      const decoded = decodeDpopPersistentState(raw);
+      // An invalid active state aborts the transaction, which fails it as a storage error.
+      if (!decoded) return { abort: true };
+      if (
+        mutation.expectedGeneration !== undefined
+        && decoded.state.generation !== mutation.expectedGeneration
+      ) return { value: { kind: 'superseded', state: decoded.state } };
+      const state = encodeDpopState(mutation.credential === null
+        ? null
+        : Object.freeze({ ...mutation.credential }));
+      return { value: { kind: 'committed', state }, put: state };
+    },
+  ));
 }
 
 function storageFailure(): AuthDpopStorageFailure {
   return { kind: 'failure', reason: 'storage-unavailable' };
+}
+
+/** Any fault of the browser's storage or crypto leaves the port's caller with an unavailable store. */
+function orStorageFailure<A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A | AuthDpopStorageFailure> {
+  return effect.pipe(
+    Effect.catchDefect(Effect.fail),
+    // The failure itself carries nothing the caller can act on; it retries or degrades either way.
+    Effect.orElseSucceed(storageFailure),
+  );
 }
 
 function hasNativeKeyValidation(): boolean {
@@ -504,62 +533,48 @@ export function createDefaultDpopStoragePort(
   const factory = options.indexedDB;
   return Object.freeze({
     isSupported: () => isSupported(factory),
-    async read(): ReturnType<AuthDpopStoragePort['read']> {
+    read(): ReturnType<AuthDpopStoragePort['read']> {
       if (!factory || !isSupported(factory)) {
-        return storageFailure();
+        return Promise.resolve(storageFailure());
       }
-      try {
-        return {
-          kind: 'success',
-          state: await readPersistentState(factory),
-        };
-      } catch {
-        return storageFailure();
-      }
+      return runPromise(readPersistentState(factory).pipe(
+        Effect.map((state) => ({ kind: 'success', state }) as const),
+        orStorageFailure,
+      ));
     },
-    async writeCredential(expectedGeneration, credential) {
+    writeCredential(expectedGeneration, credential) {
       if (!factory || !isSupported(factory)) {
-        return storageFailure();
+        return Promise.resolve(storageFailure());
       }
       const publicJwk = ('privateKeySeed' in credential ? publicEd25519JwkSchema : publicP256JwkSchema)
         .safeParse(credential.publicJwk);
-      try {
+      return runPromise(Effect.gen(function* () {
         if (
           !generationSchema.safeParse(expectedGeneration).success
           || !('privateKeySeed' in credential
             ? isFallbackSeed(credential.privateKeySeed)
             : hasNativeKeyValidation() && isSigningPrivateKey(credential.privateKey))
           || !publicJwk.success
-          || !await validateCredential(credential, publicJwk.data)
+          || !(yield* validateCredential(credential, publicJwk.data))
         ) return storageFailure();
-      } catch {
-        return storageFailure();
-      }
-      try {
-        return await mutatePersistentState(factory, {
+        return yield* mutatePersistentState(factory, {
           expectedGeneration,
           credential,
         });
-      } catch {
-        return storageFailure();
-      }
+      }).pipe(orStorageFailure));
     },
-    async clear(expectedGeneration) {
+    clear(expectedGeneration) {
       if (!factory || !isSupported(factory)) {
-        return storageFailure();
+        return Promise.resolve(storageFailure());
       }
       if (
         expectedGeneration !== undefined
         && !generationSchema.safeParse(expectedGeneration).success
-      ) return storageFailure();
-      try {
-        return await mutatePersistentState(factory, {
-          ...(expectedGeneration ? { expectedGeneration } : {}),
-          credential: null,
-        });
-      } catch {
-        return storageFailure();
-      }
+      ) return Promise.resolve(storageFailure());
+      return runPromise(mutatePersistentState(factory, {
+        ...(expectedGeneration ? { expectedGeneration } : {}),
+        credential: null,
+      }).pipe(orStorageFailure));
     },
   });
 }

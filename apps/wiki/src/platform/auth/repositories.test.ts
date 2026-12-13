@@ -3,6 +3,7 @@ import { createEmbedGrant, redeemEmbedGrant } from '@daoyuan/auth/wiki/embed-ses
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { RedisOperationTimedOut } from '@daoyuan/redis/server';
 import { createRuntimeEmbedGrantRepository } from './repositories';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const REDIS_ENV = {
   KV_REST_API_URL: 'https://redis.example.com',
@@ -12,7 +13,7 @@ const REDIS_ENV = {
 type Repository = ReturnType<typeof createRuntimeEmbedGrantRepository>;
 
 const operations = [
-  { operation: 'create', run: (repository: Repository) => createEmbedGrant('session-token', repository) },
+  { operation: 'create', run: (repository: Repository) => runPromise(createEmbedGrant('session-token', repository)) },
   { operation: 'redeem', run: (repository: Repository) => redeemEmbedGrant('a'.repeat(32), repository) },
 ];
 

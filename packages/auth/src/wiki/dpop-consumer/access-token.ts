@@ -13,6 +13,8 @@ import {
 import { SignJWT } from 'jose';
 import type { DaoyuanWikiLegalVersion } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type AccessTokenConfig = Readonly<{
   environment: AuthEnvironment;
@@ -24,15 +26,15 @@ type RandomBytes = (size: number) => Uint8Array;
 export { DPOP_ACCESS_TOKEN_SCHEMA_VERSION };
 export type { VerifiedDpopAccessToken };
 
-export async function mintDpopConsumerAccessToken(
+export const mintDpopConsumerAccessToken = Effect.fn('auth.mint-dpop-consumer-access-token')(function* (
   policy: DpopConsumerPolicy,
   subject: string,
   jkt: string,
   legalVersion: DaoyuanWikiLegalVersion,
   config: AccessTokenConfig,
-  now = new Date(),
+  now: Date = new Date(),
   getRandomBytes: RandomBytes = randomBytes,
-): Promise<{ accessToken: string; expiresAt: string }> {
+): Effect.fn.Return<{ accessToken: string; expiresAt: string }, unknown> {
   const tokenId = Buffer.from(getRandomBytes(24)).toString('base64url');
   const claims = createDpopAccessTokenClaims({
     subject,
@@ -43,21 +45,21 @@ export async function mintDpopConsumerAccessToken(
     config,
     now,
   });
-  const accessToken = await new SignJWT(claims)
+  const accessToken = yield* portStep(() => new SignJWT(claims)
     .setProtectedHeader({ alg: 'HS256', typ: DPOP_ACCESS_TOKEN_TYPE })
-    .sign(deriveDpopAccessTokenKey(config));
+    .sign(deriveDpopAccessTokenKey(config)));
   return {
     accessToken,
     expiresAt: new Date(claims.exp * 1_000).toISOString(),
   };
-}
+});
 
 export function verifyDpopConsumerAccessToken(
   accessToken: string,
   policy: DpopConsumerPolicy,
   config: AccessTokenConfig,
   now = new Date(),
-): Promise<VerifiedDpopAccessToken | null> {
+): Effect.Effect<VerifiedDpopAccessToken | null> {
   return verifyDpopAccessToken(
     accessToken,
     policy,

@@ -8,8 +8,9 @@ import {
   type DpopAttemptResultRequest,
   type DpopTokenExchangeRequest,
 } from '@daoyuan/auth/contracts';
-import { readJsonRequestBody } from '@daoyuan/http/request-body';
+import { jsonRequestBody } from '@daoyuan/http/request-body';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
 
 const MAX_DPOP_ATTEMPT_BODY_BYTES = 8_192;
 const POLICY_OVERRIDE_FIELDS = new Set([
@@ -45,30 +46,30 @@ const policyOverrideGuardSchema = z.unknown().superRefine((value, context) => {
   });
 });
 
-export async function parseDpopAttemptCreateRequest(
+export const parseDpopAttemptCreateRequest = Effect.fn('auth.parse-dpop-attempt-create-request')(function* (
   request: Request,
-): Promise<BoundDpopAttemptEnvelope | null> {
-  const value = await readJsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
+): Effect.fn.Return<BoundDpopAttemptEnvelope | null> {
+  const value = yield* jsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
   const guarded = policyOverrideGuardSchema.safeParse(value);
   if (!guarded.success) return null;
   const decoded = boundDpopAttemptCodec.safeDecode(guarded.data);
   return decoded.success ? decoded.data : null;
-}
+});
 
-export async function parseDpopAttemptResultRequest(
+export const parseDpopAttemptResultRequest = Effect.fn('auth.parse-dpop-attempt-result-request')(function* (
   request: Request,
-): Promise<DpopAttemptResultRequest | null> {
-  const value = await readJsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
+): Effect.fn.Return<DpopAttemptResultRequest | null> {
+  const value = yield* jsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
   const guarded = policyOverrideGuardSchema.safeParse(value);
   if (!guarded.success) return null;
   const decoded = dpopAttemptResultRequestCodec.safeDecode(guarded.data);
   return decoded.success ? decoded.data.data : null;
-}
+});
 
-export async function parseDpopTokenExchangeRequest(
+export const parseDpopTokenExchangeRequest = Effect.fn('auth.parse-dpop-token-exchange-request')(function* (
   request: Request,
-): Promise<DpopTokenExchangeRequest | null> {
-  const value = await readJsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
+): Effect.fn.Return<DpopTokenExchangeRequest | null> {
+  const value = yield* jsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
   const decoded = dpopTokenExchangeRequestCodec.safeDecode(value);
   return decoded.success ? decoded.data.data : null;
-}
+});
