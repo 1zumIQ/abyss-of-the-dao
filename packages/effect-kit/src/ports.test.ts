@@ -172,6 +172,7 @@ describe('lent resources', () => {
 
   it('keeps a failed cleanup as a defect of the interruption', async () => {
     const cleanupFailure = new PortClosed('rollback failed');
+    const reported: unknown[] = [];
     const fiber = fork(withLent(
       async (use) => {
         try {
@@ -181,12 +182,13 @@ describe('lent resources', () => {
         }
       },
       () => Effect.never,
-    ));
+    ), { onFailure: (report) => reported.push(report.primary?.error) });
     await settleTasks();
 
     await runPromise(Fiber.interrupt(fiber));
     const exit = await runPromise(Fiber.await(fiber));
 
+    expect(reported).toEqual([cleanupFailure]);
     expect(Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)).toBe(true);
     expect(Exit.isFailure(exit) && exit.cause.reasons.some((reason) => (
       Cause.isDieReason(reason) && reason.defect === cleanupFailure

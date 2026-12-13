@@ -287,6 +287,9 @@ export function useReleaseDocumentController(
     read.await(portCall((signal) => releaseContent.query(packageId, version, view, { signal })).pipe(
       Effect.ensuring(finish),
     ), (outcome) => {
+      // The read's fiber has ended: detach its lifetime from the load's, or
+      // every settled page would stay registered there until the load closes.
+      read.close();
       if (outcome.kind === 'failed') {
         if (
           !(outcome.error instanceof WorkshopConsumerReleaseContentCancelledError)
