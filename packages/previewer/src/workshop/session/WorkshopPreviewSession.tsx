@@ -18,7 +18,12 @@ import {
 
 import type { WorkshopTavernCapturedSnapshotV1 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
-import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
+import * as Result from 'effect/Result';
 import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import type {
   WorkshopPreviewCardFile,
@@ -214,6 +219,17 @@ const INITIAL_SERVER_PACKAGE_SNAPSHOT: WorkshopPreviewPackageStoreSnapshot =
     command: INITIAL_PACKAGE_COMMAND_STATE,
   });
 
+
+/**
+ * Resumes once the microtasks the caller's task already queued have run, as a
+ * `Promise.resolve().then` continuation did.
+ */
+const afterCallerTask: Effect.Effect<void> = Effect.callback<void>((resume) => {
+  queueMicrotask(() => {
+    resume(Effect.void);
+  });
+});
+
 class WorkshopPreviewReactStore {
   readonly #createSession: WorkshopPreviewSessionFactory;
   readonly #lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null;
@@ -234,7 +250,7 @@ class WorkshopPreviewReactStore {
   #pageActive = false;
   #mountGeneration = 0;
   #session: WorkshopPreviewSessionPort | null = null;
-  #sessionPromise: Promise<WorkshopPreviewSessionPort> | null = null;
+  #sessionFiber: Fiber.Fiber<WorkshopPreviewSessionPort, unknown> | null = null;
   #disconnectSession: (() => void) | null = null;
   #unsubscribeSession: (() => void) | null = null;
   #snapshot = INITIAL_REACT_SNAPSHOT;
@@ -313,15 +329,17 @@ class WorkshopPreviewReactStore {
       migratePackages: (handoff) => this.#migratePackages(handoff),
     });
     this.localDetails = Object.freeze({
-      loadNode: async (input, options) => (
-        (await this.#getSession()).loadLocalPreviewNodeDetail(input, options)
-      ),
-      loadEntryContent: async (input, options) => (
-        (await this.#getSession()).loadLocalPreviewEntryContentDetail(
+      loadNode: (input, options) => runPromise(Effect.flatMap(
+        this.#currentSession(),
+        (session) => awaitPort(session.loadLocalPreviewNodeDetail(input, options)),
+      )),
+      loadEntryContent: (input, options) => runPromise(Effect.flatMap(
+        this.#currentSession(),
+        (session) => awaitPort(session.loadLocalPreviewEntryContentDetail(
           input,
           options,
-        )
-      ),
+        )),
+      )),
     });
   }
 
@@ -446,64 +464,90 @@ class WorkshopPreviewReactStore {
 
   #getSession(): Promise<WorkshopPreviewSessionPort> {
     if (this.#session) return Promise.resolve(this.#session);
-    if (this.#sessionPromise) return this.#sessionPromise;
+    return runPromise(this.#currentSession());
+  }
 
-    const sessionPromise = Promise.resolve()
-      .then(async () => {
-        try {
-          return await this.#createSession();
-        } catch (error) {
-          if (error instanceof WorkshopPreviewBootstrapError) throw error;
-          throw new WorkshopPreviewBootstrapError('session-create', {
-            cause: error,
-          });
-        }
-      })
-      .then((session) => {
-        if (
-          !this.#mounted
-          || !this.#pageActive
-          || this.#sessionPromise !== sessionPromise
-        ) {
-          session.dispose();
-          throw new WorkshopPreviewSessionTerminatedError();
-        }
-        try {
-          this.#session = session;
-          // The water level is per worker session, not per mounted provider.
-          this.#reportedProfileWatermarks.clear();
-          this.#unsubscribeSession = session.subscribe(() => {
-            const { changed, changedPackageIds } = this.#syncSnapshot();
-            if (!this.#isSessionWritable(session)) {
-              this.#invalidateTerminalSession();
-            }
-            this.#notifyPackages(changedPackageIds);
-            if (changed) this.#notify();
-          });
-          this.#disconnectSession = session.connect();
-          this.#sessionPromise = null;
-          const { changed, changedPackageIds } = this.#syncSnapshot();
-          if (!this.#isSessionWritable(session)) {
-            this.#invalidateTerminalSession();
-          }
-          this.#notifyPackages(changedPackageIds);
-          if (changed) this.#notify();
-          return session;
-        } catch (error) {
-          this.#session = null;
-          this.#unsubscribeSession?.();
-          this.#unsubscribeSession = null;
-          session.dispose();
-          throw error;
-        }
+  /** The mounted session, or the one being created, which every caller joins. */
+  #currentSession(): Effect.Effect<WorkshopPreviewSessionPort, unknown> {
+    return Effect.suspend(() => {
+      if (this.#session) return Effect.succeed(this.#session);
+      return Fiber.join(this.#sessionFiber ?? this.#forkSessionCreation());
+    });
+  }
+
+  /** A failed creation is forgotten, so the next caller creates another. */
+  #forkSessionCreation(): Fiber.Fiber<WorkshopPreviewSessionPort, unknown> {
+    const creation = Effect.gen({ self: this }, function* () {
+      // Creation starts after the caller's task, as the provider mounts first.
+      yield* afterCallerTask;
+      const session = yield* Effect.try({
+        try: () => this.#createSession(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap(awaitPort),
+        Effect.mapError((error) => (
+          error instanceof WorkshopPreviewBootstrapError
+            ? error
+            : new WorkshopPreviewBootstrapError('session-create', {
+              cause: error,
+            })
+        )),
+      );
+      if (
+        !this.#mounted
+        || !this.#pageActive
+        || this.#sessionFiber !== fiber
+      ) {
+        session.dispose();
+        return yield* Effect.fail(new WorkshopPreviewSessionTerminatedError());
+      }
+      return yield* Effect.try({
+        try: () => this.#adoptSession(session),
+        catch: (error) => error,
       });
-    this.#sessionPromise = sessionPromise;
-    void sessionPromise.catch(() => {
-      if (this.#sessionPromise === sessionPromise) {
-        this.#sessionPromise = null;
+    });
+    // Every caller joins the fiber and receives its failure.
+    const fiber: Fiber.Fiber<WorkshopPreviewSessionPort, unknown> = fork(creation, {
+      onFailure: () => undefined,
+    });
+    this.#sessionFiber = fiber;
+    fiber.addObserver((exit) => {
+      if (Exit.isFailure(exit) && this.#sessionFiber === fiber) {
+        this.#sessionFiber = null;
       }
     });
-    return sessionPromise;
+    return fiber;
+  }
+
+  #adoptSession(session: WorkshopPreviewSessionPort): WorkshopPreviewSessionPort {
+    try {
+      this.#session = session;
+      // The water level is per worker session, not per mounted provider.
+      this.#reportedProfileWatermarks.clear();
+      this.#unsubscribeSession = session.subscribe(() => {
+        const { changed, changedPackageIds } = this.#syncSnapshot();
+        if (!this.#isSessionWritable(session)) {
+          this.#invalidateTerminalSession();
+        }
+        this.#notifyPackages(changedPackageIds);
+        if (changed) this.#notify();
+      });
+      this.#disconnectSession = session.connect();
+      this.#sessionFiber = null;
+      const { changed, changedPackageIds } = this.#syncSnapshot();
+      if (!this.#isSessionWritable(session)) {
+        this.#invalidateTerminalSession();
+      }
+      this.#notifyPackages(changedPackageIds);
+      if (changed) this.#notify();
+      return session;
+    } catch (error) {
+      this.#session = null;
+      this.#unsubscribeSession?.();
+      this.#unsubscribeSession = null;
+      session.dispose();
+      throw error;
+    }
   }
 
   #syncSnapshot(): Readonly<{
@@ -771,25 +815,28 @@ class WorkshopPreviewReactStore {
     return generation;
   }
 
-  async #runStartedAction(
+  #runStartedAction(
     operationName: string,
     operation: (
       session: WorkshopPreviewSessionPort,
     ) => Promise<WorkshopPreviewWorkerViewState>,
     generation: number,
     onFailure?: (error: unknown) => void,
-  ): Promise<boolean> {
-    try {
-      const session = await this.#getSession();
+  ): Effect.Effect<boolean> {
+    return Effect.gen({ self: this }, function* () {
+      const session = yield* awaitPort(this.#getSession());
       this.#assertActionCurrent(generation, session);
-      await operation(session);
+      yield* awaitPort(operation(session));
       this.#assertActionCurrent(generation, session);
       return true;
-    } catch (actionError) {
-      if (onFailure) onFailure(actionError);
-      else this.#handleFailure(actionError, operationName, generation);
-      return false;
-    }
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((actionError) => Effect.sync(() => {
+        if (onFailure) onFailure(actionError);
+        else this.#handleFailure(actionError, operationName, generation);
+        return false;
+      })),
+    );
   }
 
   #runAction(
@@ -798,23 +845,23 @@ class WorkshopPreviewReactStore {
       session: WorkshopPreviewSessionPort,
     ) => Promise<WorkshopPreviewWorkerViewState>,
   ): Promise<boolean> {
-    return this.#runStartedAction(
+    return runPromise(Effect.suspend(() => this.#runStartedAction(
       operationName,
       operation,
       this.#beginAction(),
-    );
+    )));
   }
 
   #runPackageIntentCommand(
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean> {
-    return this.#runPackageIntentCommands(
+    return runPromise(Effect.map(this.#runPackageIntentCommands(
       [{ packageId, intent }],
       'set_package_intent',
       (session) => session.setPackageIntent(packageId, intent),
       false,
-    ).then((settled) => settled?.[0] ?? false);
+    ), (settled) => settled?.[0] ?? false));
   }
 
   /**
@@ -823,7 +870,7 @@ class WorkshopPreviewReactStore {
    * when its selection afterwards shows its intent. Resolves to each
    * command's success, or null when the action was superseded or refused.
    */
-  async #runPackageIntentCommands(
+  #runPackageIntentCommands(
     commands: readonly PackageIntentCommand[],
     operationName: string,
     operation: (
@@ -833,12 +880,30 @@ class WorkshopPreviewReactStore {
     // package is checked against its selection; a single intent throws.
     checkSelections: boolean,
     onFailure?: (error: unknown) => void,
-  ): Promise<readonly boolean[] | null> {
-    if (commands.length === 0) return [];
+  ): Effect.Effect<readonly boolean[] | null> {
+    return Effect.suspend(() => this.#startPackageIntentCommands(
+      commands,
+      operationName,
+      operation,
+      checkSelections,
+      onFailure,
+    ));
+  }
+
+  #startPackageIntentCommands(
+    commands: readonly PackageIntentCommand[],
+    operationName: string,
+    operation: (
+      session: WorkshopPreviewSessionPort,
+    ) => Promise<WorkshopPreviewWorkerViewState>,
+    checkSelections: boolean,
+    onFailure?: (error: unknown) => void,
+  ): Effect.Effect<readonly boolean[] | null> {
+    if (commands.length === 0) return Effect.succeed([]);
     if (commands.some(({ packageId }) => (
       this.#getPackageCommandState(packageId).status === 'pending'
     ))) {
-      return null;
+      return Effect.succeed(null);
     }
 
     const baseline = this.#snapshot.state.baseline;
@@ -855,12 +920,29 @@ class WorkshopPreviewReactStore {
       });
     }
 
-    const succeeded = await this.#runStartedAction(
+    return Effect.map(this.#runStartedAction(
       operationName,
       operation,
       actionGeneration,
       onFailure,
-    );
+    ), (succeeded) => this.#settlePackageIntentCommands(
+      commands,
+      active,
+      actionGeneration,
+      baseline,
+      succeeded,
+      checkSelections,
+    ));
+  }
+
+  #settlePackageIntentCommands(
+    commands: readonly PackageIntentCommand[],
+    active: Readonly<{ packageIds: readonly string[] }>,
+    actionGeneration: number,
+    baseline: number,
+    succeeded: boolean,
+    checkSelections: boolean,
+  ): readonly boolean[] | null {
     if (
       this.#activePackageCommand !== active
       || !this.#mounted
@@ -927,53 +1009,60 @@ class WorkshopPreviewReactStore {
    * preview as one batch solved against this card's core
    * version. The user still reviews and applies them.
    */
-  async #migratePackages(
+  #migratePackages(
     handoff: WorkshopMigrationHandoff,
   ): Promise<WorkshopPreviewMigrationOutcome> {
-    try {
-      await this.#tavern.activateBridge();
-    } catch {
-      return { status: 'blocked', reason: 'session-changed' };
-    }
-    if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
-    // The page's own first read started after the handoff; migration joins it.
-    const captured = await this.#tavern.captureCurrent();
-    if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
-    const { card, projection } = this.#snapshot.state;
-    if (!captured || card === null) return {
-      status: 'blocked',
-      reason: 'read-failed',
-      feedbackReported: this.#snapshot.tavern.operation.status === 'failed'
-        || this.#snapshot.registry.status === 'unavailable',
-    };
-    if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
-    // Keep versions and pins for packages already selected on the target.
-    const selected = new Set(projection.packages.filter(({ proposed }) => proposed).map(({ packageId }) => packageId));
-    const commands = handoff.packages
-      .filter(({ packageId }) => !selected.has(packageId))
-      .map(({ packageId }) => ({ packageId, intent: { operation: 'add-unlocked' as const } }));
-    let failure: WorkshopPreviewUiError | undefined;
-    const settled = await this.#runPackageIntentCommands(
-      commands,
-      'migrate_packages',
-      (session) => session.setPackageIntents(commands),
-      true,
-      (error) => {
-        const reported = this.#reportFailure(error, 'migrate_packages');
-        // Migration owns the batch's feedback; Registry failures still
-        // update the session-wide availability through #reportFailure.
-        if (reported?.target === 'action') failure = reported.error;
-      },
-    );
-    const added: string[] = [];
-    const failed: string[] = [];
-    commands.forEach(({ packageId }, index) => {
-      if (settled?.[index] === true) selected.add(packageId);
+    return runPromise(Effect.gen({ self: this }, function* () {
+      const activated = yield* Effect.result(portStep(() => this.#tavern.activateBridge()));
+      if (Result.isFailure(activated)) return { status: 'blocked', reason: 'session-changed' };
+      return yield* this.#migrateActivatedPackages(handoff);
+    }));
+  }
+
+  #migrateActivatedPackages(
+    handoff: WorkshopMigrationHandoff,
+  ): Effect.Effect<WorkshopPreviewMigrationOutcome, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+      // The page's own first read started after the handoff; migration joins it.
+      const captured = yield* awaitPort(this.#tavern.captureCurrent());
+      if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+      const { card, projection } = this.#snapshot.state;
+      if (!captured || card === null) return {
+        status: 'blocked',
+        reason: 'read-failed',
+        feedbackReported: this.#snapshot.tavern.operation.status === 'failed'
+          || this.#snapshot.registry.status === 'unavailable',
+      };
+      if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
+      // Keep versions and pins for packages already selected on the target.
+      const selected = new Set(projection.packages.filter(({ proposed }) => proposed).map(({ packageId }) => packageId));
+      const commands = handoff.packages
+        .filter(({ packageId }) => !selected.has(packageId))
+        .map(({ packageId }) => ({ packageId, intent: { operation: 'add-unlocked' as const } }));
+      let failure: WorkshopPreviewUiError | undefined;
+      const settled = yield* this.#runPackageIntentCommands(
+        commands,
+        'migrate_packages',
+        (session) => session.setPackageIntents(commands),
+        true,
+        (error) => {
+          const reported = this.#reportFailure(error, 'migrate_packages');
+          // Migration owns the batch's feedback; Registry failures still
+          // update the session-wide availability through #reportFailure.
+          if (reported?.target === 'action') failure = reported.error;
+        },
+      );
+      const added: string[] = [];
+      const failed: string[] = [];
+      commands.forEach(({ packageId }, index) => {
+        if (settled?.[index] === true) selected.add(packageId);
+      });
+      handoff.packages.forEach(({ packageId, displayName }) => {
+        (selected.has(packageId) ? added : failed).push(displayName);
+      });
+      return { status: 'completed', added, failed, ...(failure ? { failure } : {}) };
     });
-    handoff.packages.forEach(({ packageId, displayName }) => {
-      (selected.has(packageId) ? added : failed).push(displayName);
-    });
-    return { status: 'completed', added, failed, ...(failure ? { failure } : {}) };
   }
 
   /**
@@ -982,20 +1071,23 @@ class WorkshopPreviewReactStore {
    * (visible state unchanged), so an unchanged depth means nothing was
    * adjustable this run.
    */
-  async #runRepairAction(): Promise<WorkshopPreviewRepairOutcome> {
+  #runRepairAction(): Promise<WorkshopPreviewRepairOutcome> {
     const generation = this.#beginAction();
-    try {
-      const session = await this.#getSession();
+    return runPromise(Effect.gen({ self: this }, function* () {
+      const session = yield* awaitPort(this.#getSession());
       this.#assertActionCurrent(generation, session);
       const before = session.getSnapshot();
-      await session.repair();
+      yield* awaitPort(session.repair());
       this.#assertActionCurrent(generation, session);
       const after = session.getSnapshot();
-      return after.undoDepth === before.undoDepth ? 'unchanged' : 'applied';
-    } catch (actionError) {
-      this.#handleFailure(actionError, 'repair', generation);
-      return 'failed';
-    }
+      return after.undoDepth === before.undoDepth ? 'unchanged' as const : 'applied' as const;
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((actionError) => Effect.sync(() => {
+        this.#handleFailure(actionError, 'repair', generation);
+        return 'failed' as const;
+      })),
+    ));
   }
 
 }

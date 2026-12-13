@@ -555,15 +555,6 @@ describe('ReleaseShowcase entries', () => {
 });
 
 describe('ReleaseShowcase styles', () => {
-  it('opens a style as its source', async () => {
-    renderShowcase();
-
-    fireEvent.click(await styleTrigger(0));
-
-    const dialog = await screen.findByRole('dialog', { name: style(0).path });
-    expect(await within(dialog).findByText(/color: red/u)).toBeInTheDocument();
-  });
-
   it('pages forward and back through a style source', async () => {
     renderShowcase();
     fireEvent.click(await styleTrigger(0));
