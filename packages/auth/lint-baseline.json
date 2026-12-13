@@ -6,6 +6,9 @@
     "src/wiki/client/AuthProvider.tsx": 1,
     "src/wiki/discord-oauth/start.ts": 2
   },
+  "daoyuan-effect/no-timer-seam": {
+    "src/browser/facade.ts": 2
+  },
   "daoyuan-effect/no-try-await": {
     "src/browser/default-adapters.ts": 2,
     "src/browser/dpop-adapter.ts": 3,

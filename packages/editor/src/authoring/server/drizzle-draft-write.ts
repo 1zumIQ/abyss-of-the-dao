@@ -814,12 +814,12 @@ const updateEditableDraft = Effect.fn('editor.update-editable-draft')(function* 
   };
   if (proposal.afterWrite !== undefined) {
     const { afterWrite } = proposal;
-    yield* Effect.suspend(() => awaitPort(afterWrite({
+    yield* portStep(() => afterWrite({
       transaction,
       lockedDraft: locked.value,
       proposedDraft,
       savedDraft,
-    }))).pipe(withFailurePhase('draft_after_write'));
+    })).pipe(withFailurePhase('draft_after_write'));
   }
 
   profile?.('lock-held', performance.now() - lockStartedAt);
@@ -840,7 +840,7 @@ export function applyDraftUpdate<Result>(
   profile?: DraftUpdateProfileRecorder,
 ): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
   return runPromise(updateEditableDraft(transaction, record, {
-    propose: (context) => awaitPort(createProposal(context)),
+    propose: (context) => portStep(() => createProposal(context)),
   }, profile));
 }
 

@@ -129,6 +129,7 @@ tester.run('no-timer-seam', native(effectRules['no-timer-seam']), {
     { code: 'const port = { setTimeout: (callback, delay) => fiber, clearTimeout: (handle) => undefined };', options: noBaseline },
     // The platform globals are `no-raw-timers`' sites.
     { code: 'globalThis.setTimeout(callback, 5);', options: noBaseline },
+    { code: 'const { setTimeout: later } = globalThis;', options: noBaseline },
     // An Effect-free entry closure reaches the host-operations kernel, which keeps its TimerPort.
     {
       code: 'timers.setTimeout(callback, 5);\nawait new Promise((resolve) => { timers.setTimeout(resolve, 5); });',
@@ -152,6 +153,17 @@ tester.run('no-timer-seam', native(effectRules['no-timer-seam']), {
       errors: [{ messageId: 'port', data: { name: 'systemTimers' } }, { messageId: 'port', data: { name: 'windowTimers' } }],
     },
     { code: "const port = await import('@daoyuan/effect-kit/timer-port');", options: noBaseline, errors: [{ messageId: 'port' }] },
+    // A timer method taken out of a port, renamed or not, arms timers all the same.
+    {
+      code: 'const { setTimeout: schedule } = timers;\nschedule(tick, 100);',
+      options: noBaseline,
+      errors: [{ messageId: 'seam', data: { name: 'timers.setTimeout' } }],
+    },
+    {
+      code: 'function poll({ setInterval, clearInterval }) { const handle = setInterval(tick, 5); return () => clearInterval(handle); }',
+      options: noBaseline,
+      errors: [{ messageId: 'seam', data: { name: 'setInterval' } }, { messageId: 'seam', data: { name: 'clearInterval' } }],
+    },
   ],
 });
 
@@ -172,6 +184,7 @@ tester.run('no-promise-plumbing', native(effectRules['no-promise-plumbing']), {
     { code: "const Page = dynamic(() => import('./Page').then((module) => module.Page));", options: noBaseline },
     { code: "const Page = dynamic(() => (\n  import('./Page').then((module) => (\n    module.Page\n  ))\n));", options: noBaseline },
     { code: "const Page = React.lazy(() => import('./Page').then((module) => ({ default: module.Page })));", options: noBaseline },
+    { code: 'const user = userSchema.optional().catch(fallback);', options: noBaseline },
   ],
   invalid: [
     { code: 'await new Promise((resolve) => { setTimeout(resolve, 100); });', options: noBaseline, errors: [{ messageId: 'construct' }] },
@@ -185,8 +198,13 @@ tester.run('no-promise-plumbing', native(effectRules['no-promise-plumbing']), {
     { code: "const loaded = import('./Page').then((module) => module.Page);", options: noBaseline, errors: [{ messageId: 'chain' }] },
     { code: "const Page = dynamic(() => import('./Page').then((module) => module.Page, fallback));", options: noBaseline, errors: [{ messageId: 'chain' }] },
     { code: "const Page = dynamic(() => import('./Page').catch(() => Missing));", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    // An async parse returns a Promise: its `.catch` is a rejection handler.
+    { code: 'const user = userSchema.parseAsync(input).catch(report);', options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'catch' } }] },
+    { code: "const label = z.string().safeParseAsync(input).then(read);", options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'then' } }] },
   ],
 });
+
+const effectImport = "import * as Effect from 'effect/Effect';\n";
 
 tester.run('no-try-await', native(effectRules['no-try-await']), {
   valid: [
@@ -194,7 +212,11 @@ tester.run('no-try-await', native(effectRules['no-try-await']), {
     // An await inside a function the try only defines is that function's business.
     { code: 'try { register(async () => { await save(); }); } catch (error) { report(error); }', options: noBaseline },
     // A synchronous parse in an Effect generator still catches its own throw.
-    { code: 'const f = Effect.gen(function* () { const text = yield* read(); try { return JSON.parse(text); } catch { return null; } });', options: noBaseline },
+    { code: `${effectImport}const f = Effect.gen(function* () { const text = yield* read(); try { return JSON.parse(text); } catch { return null; } });`, options: noBaseline },
+    // A native generator's `finally` runs on completion and on early closing.
+    { code: 'function* rows(items) { try { yield* items; } finally { close(); } }', options: noBaseline },
+    // Only a generator Effect drives ends without throwing into it.
+    { code: "import * as Stream from 'effect/Stream';\nconst rows = Stream.fromIterable(function* () { try { yield* items; } finally { close(); } });", options: noBaseline },
   ],
   invalid: [
     { code: 'async function f() { try { await frame.reloadChat(); } catch (error) { offerReload(); throw error; } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
@@ -202,8 +224,9 @@ tester.run('no-try-await', native(effectRules['no-try-await']), {
     { code: 'async function f() { try { run(); } catch (error) { await report(error); } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
     { code: 'async function f() { try { for await (const chunk of body) use(chunk); } catch { stop(); } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
     // A failed step ends the generator without throwing into it.
-    { code: 'const f = Effect.fn("x")(function* () { try { yield* read(); } catch (error) { report(error); } });', options: noBaseline, errors: [{ messageId: 'tryYield' }] },
-    { code: 'const f = Effect.gen(function* () { try { yield* read(); } finally { release(); } });', options: noBaseline, errors: [{ messageId: 'tryYield' }] },
+    { code: `${effectImport}const f = Effect.fn("x")(function* () { try { yield* read(); } catch (error) { report(error); } });`, options: noBaseline, errors: [{ messageId: 'tryYield' }] },
+    { code: `${effectImport}const f = Effect.gen(function* () { try { yield* read(); } finally { release(); } });`, options: noBaseline, errors: [{ messageId: 'tryYield' }] },
+    { code: "import { Effect } from 'effect';\nconst f = Effect.fn(function* () { try { yield* read(); } finally { release(); } });", options: noBaseline, errors: [{ messageId: 'tryYield' }] },
   ],
 });
 
