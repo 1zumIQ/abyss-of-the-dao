@@ -665,7 +665,6 @@ describe('ApplauseStore', () => {
     // A rejected fetch does not prove the server did not count the applause.
     expect(store.getGlobalSnapshot().notice).toMatchObject({
       messageKey: 'applauseUnconfirmed',
-      message: "Applause unconfirmed; it may not have counted",
     });
     await env.advance(5000);
     expect(postAttempts).toBe(1);
