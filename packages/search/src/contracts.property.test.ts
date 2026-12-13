@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { searchShardName, searchShardPrefixes } from '@daoyuan/search/contracts';
 import { searchShardBits } from '@daoyuan/search/resource';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const SCOPES = ['characters', 'lore', 'fortunes'] as const;
 // The empty prefix names an unsharded scope; bit strings name its shards.
@@ -32,7 +33,7 @@ describe('search shard names', () => {
       fc.asyncProperty(fc.string({ maxLength: 12, unit: 'binary' }), fc.integer({ min: 0, max: 40 }), async (key, depth) => {
         const digest = createHash('sha256').update(Buffer.from(key, 'utf8')).digest();
         const expected = [...digest].map((byte) => byte.toString(2).padStart(8, '0')).join('').slice(0, depth);
-        expect(await searchShardBits(key, depth)).toBe(expected);
+        expect(await runPromise(searchShardBits(key, depth))).toBe(expected);
       }),
       { numRuns: 200, seed: 20261215 },
     );

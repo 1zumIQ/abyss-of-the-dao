@@ -12,6 +12,7 @@ import {
   type WorkshopSearchArtifact,
   type WorkshopSearchEntry,
 } from './index';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const character = 'workshop:01a04d3f-43fe-73fc-bd69-390b062cee25' as const;
 const lore = 'workshop:01a1972a-57bc-7000-8000-000000000001' as const;
@@ -60,9 +61,9 @@ describe('buildWorkshopSearch', () => {
     // Captured from the f1326c0b3 publisher for two empty root indexes.
     const bytes = readFileSync(new URL('./fixtures/manifest-v1.json', import.meta.url), 'utf8');
     const revision = 'sha256:7d1ce5df51ac8aaf55ad4d39a846b8615832373a6f53f9d318ee28eafc9f8ca6';
-    const verified = await decodeCatalogSearchManifestResource(
+    const verified = await runPromise(decodeCatalogSearchManifestResource(
       WORKSHOP_SEARCH_SOURCE, revision, utf8.encode(bytes), workshopSearchArtifactPolicy,
-    );
+    ));
     expect(verified.manifest.data.scopes.characters?.documentCount).toBe(0);
     expect((await collectSearch([])).manifest).toBe(bytes);
   });
@@ -93,9 +94,9 @@ describe('buildWorkshopSearch', () => {
   it('hashes the emitted documents of each kind and excludes entry bodies', async () => {
     const characterWithBody = { ...entries[0]!, body: '擅长吹笛。' };
     const built = await collectSearch([characterWithBody, entries[1]!]);
-    const { manifest } = await decodeCatalogSearchManifestResource(
+    const { manifest } = await runPromise(decodeCatalogSearchManifestResource(
       WORKSHOP_SEARCH_SOURCE, built.searchRevision, utf8.encode(built.manifest), workshopSearchArtifactPolicy,
-    );
+    ));
     for (const [scope, key] of [['characters', `character:${character}`], ['lore', `lore:${lore}`]] as const) {
       const descriptor = manifest.data.scopes[scope]!;
       const payload = built.written.find((item) => item.scope === scope && item.kind === 'documents')!.bytes;

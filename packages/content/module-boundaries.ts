@@ -60,6 +60,7 @@ export default {
       'content.search',
       'content.wiki-dataset',
       'content.workshop-search',
+      'effect-kit.run',
       'search.build',
       'search.contracts',
       'search.document',

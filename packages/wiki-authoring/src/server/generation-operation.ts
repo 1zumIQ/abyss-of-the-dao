@@ -14,6 +14,9 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { inTransaction, onDatabase, portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   dispatchWikiGenerationLane,
@@ -68,9 +71,12 @@ const receiptCodec = createSingleVersionEnvelopeCodec({
 });
 
 /** Rebuilds an undispatched lane from its original allocation, even if the package has been updated. */
-async function readLane(database: Pick<WorkshopDatabase, 'select'>, pending: PendingLane) {
+const readLane = Effect.fn('wiki-authoring.read-generation-lane')(function* (
+  database: Pick<WorkshopDatabase, 'select'>,
+  pending: PendingLane,
+) {
   const { runId, lane, groupSizes } = pending;
-  const rows = await database.select({
+  const rows = yield* portStep(() => database.select({
     packageId: workshopPackages.packageId,
     releaseId: wikiGenerationRuns.releaseId,
     version: workshopPackageReleases.version,
@@ -88,7 +94,7 @@ async function readLane(database: Pick<WorkshopDatabase, 'select'>, pending: Pen
       eq(workshopPackageReleaseEntries.entryId, wikiGenerationRunEntries.entryId),
     ))
     .where(and(eq(wikiGenerationRunEntries.runId, runId), eq(wikiGenerationRunEntries.lane, lane)))
-    .orderBy(workshopPackageReleaseEntries.ordinal);
+    .orderBy(workshopPackageReleaseEntries.ordinal));
   const first = rows[0];
   if (first === undefined) return 'settled'; // The operator pruned the finished run.
   if (rows.every((entry) => entry.reason === 'not_started')) return 'not_started';
@@ -99,12 +105,12 @@ async function readLane(database: Pick<WorkshopDatabase, 'select'>, pending: Pen
     offset += size;
     return group;
   });
-  if (offset !== rows.length) throw new Error('Wiki generation lane allocation no longer matches its recorded entries');
+  if (offset !== rows.length) return yield* Effect.fail(new Error('Wiki generation lane allocation no longer matches its recorded entries'));
   return {
     runId, lane, groups, packageId: first.packageId, releaseId: first.releaseId, version: first.version,
     actorProfileId: first.actorProfileId, rewrite: false, ...(first.review ? { review: true as const } : {}),
   } satisfies WikiGenerationWorkflowInput;
-}
+});
 
 /**
  * Commits the original command result and every package's run admissions together.
@@ -116,69 +122,69 @@ export function createRunWikiGenerationOperation(
   runtime: (packageId: string) => Omit<WikiGenerationStartRuntime, 'recordRun' | 'failLane'>,
   instanceId: (lane: Readonly<{ runId: string; lane: number }>) => string,
 ): RunWikiGenerationOperation {
-  return async ({ input, ...identity }, decodeResult, prepare) => {
+  return ({ input, ...identity }, decodeResult, prepare) => runPromise(Effect.gen(function* () {
     const key = canonicalJsonSha256(identity);
     const inputHash = canonicalJsonSha256(input);
     const matches = eq(wikiGenerationOperations.key, key);
-    const read = async (db: Pick<WorkshopDatabase, 'select'>) => {
-      const [row] = await db.select().from(wikiGenerationOperations).where(matches);
+    const read = Effect.fn('wiki-authoring.read-generation-operation')(function* (db: Pick<WorkshopDatabase, 'select'>) {
+      const [row] = yield* portStep(() => db.select().from(wikiGenerationOperations).where(matches));
       if (row === undefined) return null;
       const receipt = receiptCodec.decode(row.receipt).data;
-      if (receipt.inputHash !== inputHash) throw new WikiGenerationOperationConflict('Manual generation command target changed');
+      if (receipt.inputHash !== inputHash) return yield* Effect.fail(new WikiGenerationOperationConflict('Manual generation command target changed'));
       return receipt;
-    };
+    });
     const newLanes = new Map<string, WikiGenerationWorkflowInput>();
-    let receipt = await database(read);
+    let receipt = yield* onDatabase(database, read);
     if (receipt === null) {
       // Resolve the target and all external reads before taking any database locks.
-      const plan = await prepare();
+      const plan = yield* portStep(() => prepare());
       const works = [];
       for (const [index, request] of plan.requests.entries()) {
         const bindings = runtime(request.packageId);
-        const prepared = await prepareWikiGeneration(request, bindings);
+        const prepared = yield* prepareWikiGeneration(request, bindings);
         works.push({ index, packageId: request.packageId, newRunId: bindings.newRunId, prepared });
       }
       // Competing bulk commands take package locks in the same order.
       const lockOrder = works.sort((a, b) => a.packageId.localeCompare(b.packageId));
-      receipt = await database((db) => db.transaction(async (transaction) => {
-        await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
-        const existing = await read(transaction);
+      receipt = yield* onDatabase(database, (db) => inTransaction(db, (transaction) => Effect.gen(function* () {
+        yield* portStep(() => transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`));
+        const existing = yield* read(transaction);
         if (existing !== null) return existing;
         const pending: PendingLane[] = [];
         const starts: WikiGenerationStart[] = [];
         for (const work of lockOrder) {
-          starts[work.index] = await admitWikiGeneration(work.prepared, {
+          starts[work.index] = yield* admitWikiGeneration(work.prepared, {
             newRunId: work.newRunId,
             recordRun: (record) => recordWikiGenerationRunInTransaction(transaction, record),
-          }, async (input, settings) => {
+          }, (input, settings) => Effect.sync(() => {
             const id = instanceId(input);
             newLanes.set(id, input);
             pending.push({ runId: input.runId, lane: input.lane, groupSizes: input.groups.map((group) => group.length), settings });
             return id;
-          });
+          }));
         }
         const record = { result: plan.result(starts), pending, failedWorkflows: [], inputHash };
-        await transaction.insert(wikiGenerationOperations).values({ key, receipt: receiptCodec.encode(record) });
+        yield* portStep(() => transaction.insert(wikiGenerationOperations).values({ key, receipt: receiptCodec.encode(record) }));
         return record;
-      }));
+      })));
     }
 
     if (receipt.pending.length) {
       const acknowledged = new Map<string, 'delivered' | 'not_started'>();
       for (const lane of receipt.pending) {
         const id = instanceId(lane);
-        const input = newLanes.get(id) ?? await database((db) => readLane(db, lane));
+        const input = newLanes.get(id) ?? (yield* onDatabase(database, (db) => readLane(db, lane)));
         if (input === 'not_started') {
           acknowledged.set(id, 'not_started');
-        } else if (input === 'settled' || await dispatchWikiGenerationLane(input, lane.settings, runtime(input.packageId)) !== null) {
+        } else if (input === 'settled' || (yield* dispatchWikiGenerationLane(input, lane.settings, runtime(input.packageId))) !== null) {
           acknowledged.set(id, 'delivered');
         }
         // A rejected RPC may already have started the Workflow. Keep its original inputs
         // for another delivery; only scheduled reconciliation may settle it as absent.
       }
-      receipt = await database((db) => db.transaction(async (transaction) => {
-        const [row] = await transaction.select().from(wikiGenerationOperations).where(matches).for('update');
-        if (!row) throw new Error('The recorded Wiki generation command is missing');
+      receipt = yield* onDatabase(database, (db) => inTransaction(db, (transaction) => Effect.gen(function* () {
+        const [row] = yield* portStep(() => transaction.select().from(wikiGenerationOperations).where(matches).for('update'));
+        if (!row) return yield* Effect.fail(new Error('The recorded Wiki generation command is missing'));
         const current = receiptCodec.decode(row.receipt).data;
         const pending = current.pending.filter((lane) => {
           const id = instanceId(lane);
@@ -189,11 +195,11 @@ export function createRunWikiGenerationOperation(
         // A concurrent delivery can acknowledge a lane while this caller is waiting.
         if (pending.length === current.pending.length) return current;
         const updated = { ...current, pending };
-        await transaction.update(wikiGenerationOperations).set({ receipt: receiptCodec.encode(updated) }).where(matches);
+        yield* portStep(() => transaction.update(wikiGenerationOperations).set({ receipt: receiptCodec.encode(updated) }).where(matches));
         return updated;
-      }));
-      if (receipt.pending.length) throw new Error('Wiki generation Workflow startup has not been acknowledged');
+      })));
+      if (receipt.pending.length) return yield* Effect.fail(new Error('Wiki generation Workflow startup has not been acknowledged'));
     }
     return decodeResult(receipt.result, new Set(receipt.failedWorkflows));
-  };
+  }));
 }

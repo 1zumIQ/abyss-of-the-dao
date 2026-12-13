@@ -25,6 +25,7 @@ import {
   customPinyin,
 } from 'pinyin-pro';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
 
 const pinyinDictionarySchema = z.strictObject({
   schemaVersion: z.literal(1),
@@ -165,7 +166,7 @@ export function buildCatalogSearchProjection({
   }
 }
 
-export async function buildCatalogSearchVersionArtifacts({
+export const buildCatalogSearchVersionArtifacts = Effect.fn('data.build-catalog-search-version-artifacts')(function* ({
   sourceVersion,
   generatedAt,
   projection,
@@ -173,28 +174,28 @@ export async function buildCatalogSearchVersionArtifacts({
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
   projection: CatalogSearchProjection;
-}>): Promise<CatalogSearchVersionArtifacts> {
+}>): Effect.fn.Return<CatalogSearchVersionArtifacts, unknown> {
   const byScope = {
-    characters: await buildSearchScopeArtifacts(
+    characters: (yield* buildSearchScopeArtifacts(
       sourceVersion,
       'characters',
       projection.characters,
       catalogSearchArtifactPolicy,
-    ),
-    lore: await buildSearchScopeArtifacts(
+    )),
+    lore: (yield* buildSearchScopeArtifacts(
       sourceVersion,
       'lore',
       projection.lore,
       catalogSearchArtifactPolicy,
-    ),
-    fortunes: await buildSearchScopeArtifacts(
+    )),
+    fortunes: (yield* buildSearchScopeArtifacts(
       sourceVersion,
       'fortunes',
       projection.fortunes,
       catalogSearchArtifactPolicy,
-    ),
+    )),
   };
-  const built = await buildSearchManifest({
+  const built = yield* buildSearchManifest({
     sourceVersion,
     generatedAt,
     scopes: {
@@ -226,5 +227,5 @@ export async function buildCatalogSearchVersionArtifacts({
       }),
     }),
   });
-}
+});
 

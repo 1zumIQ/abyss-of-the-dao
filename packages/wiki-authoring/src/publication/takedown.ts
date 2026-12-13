@@ -8,6 +8,8 @@ import {
   type WikiCatalog,
 } from '@daoyuan/content/wiki-dataset';
 import { workshopWikiDatasetId, workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
@@ -64,15 +66,15 @@ export class WikiTakedownRefusedError extends Error {
  * projection in the same callback: under the sole-writer limit no projection
  * can re-reference a key between the walk and its deletion.
  */
-export async function takeDownWikiEntry(options: Readonly<{
+export const takeDownWikiEntry = Effect.fn('wiki-authoring.take-down-wiki-entry')(function* (options: Readonly<{
   store: WikiDatasetStore;
   /** The Wiki's catalog pointer, which names the catalog that must be kept. */
   pointer: WikiCatalogPointerPort;
   entry: WikiTakedownEntry;
   maxDeletes?: number;
-}>): Promise<WikiTakedownResult> {
+}>): Effect.fn.Return<WikiTakedownResult, unknown> {
   const { store, entry } = options;
-  const current = await requireCurrentCatalogKey(options.pointer);
+  const current = yield* requireCurrentCatalogKey(options.pointer);
   if (current === null) return { status: 'no_catalog', catalogs: 0, deleted: 0, remaining: 0 };
 
   const datasetId = workshopWikiDatasetId(entry.packageId);
@@ -86,17 +88,19 @@ export async function takeDownWikiEntry(options: Readonly<{
     for (const key of [...catalogManifestKeys(catalog), ...workshopResourceKeys(catalog)]) kept.add(key);
   };
   /** A manifest's documents of the entry: null when it does not list the entry. */
-  const entryDocuments = async (manifestKey: string): Promise<readonly string[] | null> => {
-    const manifest = await requireStored(store, manifestKey, wikiDatasetManifestCodec, 'takedown');
+  const entryDocuments = Effect.fn('wiki-authoring.takedown-entry-documents')(function* (
+    manifestKey: string,
+  ): Effect.fn.Return<readonly string[] | null, unknown> {
+    const manifest = yield* requireStored(store, manifestKey, wikiDatasetManifestCodec, 'takedown');
     const summary = manifest.entries.find(({ id }) => id === entryId);
     return summary === undefined ? null : entryDocumentKeys(summary);
-  };
+  });
 
   // Nothing is deleted while the catalog in service lists the entry.
-  const currentCatalog = await requireStored(store, current, wikiCatalogCodec, 'takedown');
+  const currentCatalog = yield* requireStored(store, current, wikiCatalogCodec, 'takedown');
   const currentManifestKey = manifestKeyOf(currentCatalog);
-  if (currentManifestKey !== null && await entryDocuments(currentManifestKey) !== null) {
-    throw new WikiTakedownRefusedError(entry);
+  if (currentManifestKey !== null && (yield* entryDocuments(currentManifestKey)) !== null) {
+    return yield* Effect.fail(new WikiTakedownRefusedError(entry));
   }
   keep(currentCatalog);
 
@@ -108,13 +112,13 @@ export async function takeDownWikiEntry(options: Readonly<{
   const manifests = new Set<string>();
   const resources = new Set<string>();
   const catalogs: string[] = [];
-  const storedKeys = await listStoredKeys(store);
+  const storedKeys = yield* listStoredKeys(store);
   for (const { name } of storedKeys) {
     if (name === current || parseWikiDatasetKey(name)?.kind !== 'catalog') continue;
-    const catalog = await requireStored(store, name, wikiCatalogCodec, 'takedown');
+    const catalog = yield* requireStored(store, name, wikiCatalogCodec, 'takedown');
     const manifestKey = manifestKeyOf(catalog);
     if (manifestKey !== null && !listings.has(manifestKey)) {
-      listings.set(manifestKey, await store.get(manifestKey) === null ? [] : await entryDocuments(manifestKey));
+      listings.set(manifestKey, (yield* portStep(() => store.get(manifestKey))) === null ? [] : (yield* entryDocuments(manifestKey)));
     }
     const listed = manifestKey === null ? null : listings.get(manifestKey) ?? null;
     if (manifestKey === null || listed === null) {
@@ -147,7 +151,7 @@ export async function takeDownWikiEntry(options: Readonly<{
     batch.filter((key) => !documents.has(key) && !catalogKeys.has(key)),
     batch.filter((key) => catalogKeys.has(key)),
   ]) {
-    await forEachStoreOperation(phase, (key) => store.delete(key));
+    yield* forEachStoreOperation(phase, (key) => portStep(() => store.delete(key)));
   }
   return {
     status: 'taken_down',
@@ -155,4 +159,4 @@ export async function takeDownWikiEntry(options: Readonly<{
     deleted: batch.length,
     remaining: planned.length - batch.length,
   };
-}
+});

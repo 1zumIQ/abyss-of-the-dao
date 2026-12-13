@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { resolveImageProviderSource } from './image-provider';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const pageIdArb = fc.stringMatching(/^[A-Za-z0-9]{1,10}$/u);
 /** Download links a Postimg page could carry, trusted or not. */
@@ -26,12 +27,12 @@ describe('Postimg source resolution', () => {
         const fetched: string[] = [];
         let resolved: URL | undefined;
         try {
-          resolved = (await resolveImageProviderSource(`https://i.postimg.cc/${pageId}/a.png`, {
+          resolved = (await runPromise(resolveImageProviderSource(`https://i.postimg.cc/${pageId}/a.png`, {
             readText: (url) => {
               fetched.push(url.href);
               return Promise.resolve(page(href, linkId));
             },
-          })).url;
+          }))).url;
         } catch {
           resolved = undefined;
         }
@@ -50,9 +51,9 @@ describe('Postimg source resolution', () => {
     await fc.assert(
       fc.asyncProperty(fc.webUrl({ withQueryParameters: true, withFragments: true }), async (sourceUrl) => {
         fc.pre(new URL(sourceUrl).hostname !== 'i.postimg.cc');
-        const resolved = await resolveImageProviderSource(sourceUrl, {
+        const resolved = await runPromise(resolveImageProviderSource(sourceUrl, {
           readText: () => Promise.reject(new Error('Direct sources must not fetch a page')),
-        });
+        }));
         expect(resolved.url.href).toBe(new URL(sourceUrl).href);
       }),
       { numRuns: 200, seed: 20261209 },
