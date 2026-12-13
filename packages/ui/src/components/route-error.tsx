@@ -1,7 +1,11 @@
 'use client';
 
 import { CircleAlert } from 'lucide-react';
+import * as Effect from 'effect/Effect';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
 
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { Button } from '@daoyuan/ui/button';
@@ -33,16 +37,15 @@ export function useRouteFailureDiagnostics(error: Error, reporting: RouteFailure
   // A route error replaces the page, so a pending site preloader must not hide its actions.
   useAppEntranceReadiness({ ready: false, failed: true });
   useEffect(() => {
-    let active = true;
-    reporting.report(error).then(
-      (diagnostics) => { if (active) setResult({ error, reporting, diagnostics }); },
-      (reportFailure: unknown) => {
+    const reported = fork(portStep(() => reporting.report(error)).pipe(Effect.match({
+      onSuccess: (diagnostics) => { setResult({ error, reporting, diagnostics }); },
+      onFailure: (reportFailure) => {
         // Error UI must remain usable when observability is unavailable: the
         // screen keeps its initial diagnostics, and the console keeps the cause.
         console.warn('The route failure report did not complete.', reportFailure);
       },
-    );
-    return () => { active = false; };
+    })));
+    return () => { reported.interruptUnsafe(); };
   }, [error, reporting]);
   return result?.error === error && result.reporting === reporting
     ? result.diagnostics

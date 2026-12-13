@@ -3,7 +3,10 @@ import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/pro
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { blocked } from '@daoyuan/cli/operation';
 import type { Target } from '@daoyuan/cli/target';
@@ -54,70 +57,83 @@ export function parseOperatorToken(value: string): string {
   return result.data;
 }
 
-async function readCredentialFile(path: string): Promise<CredentialFile> {
-  let text: string;
-  try {
-    if (((await stat(path)).mode & 0o077) !== 0) {
-      throw blocked(`Operator credential file ${path} is accessible by other users; run chmod 600 on it`);
-    }
-    text = await readFile(path, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, targets: {} };
-    throw error;
-  }
-  const result = credentialFileSchema.safeParse(JSON.parse(text) as unknown);
-  if (!result.success) throw blocked(`Operator credential file ${path} is malformed`);
-  return result.data;
+function isMissingFile(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
 }
 
-async function writeCredentialFile(path: string, file: CredentialFile): Promise<void> {
+const readCredentialFile = Effect.fn('cli.credentials.read-file')(function* (path: string) {
+  const text = yield* portStep(() => stat(path)).pipe(
+    Effect.flatMap((stats) => ((stats.mode & 0o077) !== 0
+      ? Effect.fail(blocked(`Operator credential file ${path} is accessible by other users; run chmod 600 on it`))
+      : portStep(() => readFile(path, 'utf8')))),
+    Effect.map((value): string | null => value),
+    // A missing file is the empty store: no target has a token yet.
+    Effect.catchIf(isMissingFile, () => Effect.succeed(null)),
+  );
+  if (text === null) {
+    const empty: CredentialFile = { version: 1, targets: {} };
+    return empty;
+  }
+  const parsed = yield* Effect.try({ try: () => JSON.parse(text) as unknown, catch: (cause) => cause });
+  const result = credentialFileSchema.safeParse(parsed);
+  if (!result.success) return yield* Effect.fail(blocked(`Operator credential file ${path} is malformed`));
+  return result.data;
+});
+
+const writeCredentialFile = Effect.fn('cli.credentials.write-file')(function* (path: string, file: CredentialFile) {
   const directory = dirname(path);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  await chmod(directory, 0o700);
+  yield* portStep(() => mkdir(directory, { recursive: true, mode: 0o700 }));
+  yield* portStep(() => chmod(directory, 0o700));
   // A fresh, exclusively created name: an existing file or symlink is never followed.
   const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
-  try {
-    await writeFile(temporary, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-    await rename(temporary, path);
-  } catch (error) {
-    await rm(temporary, { force: true });
-    throw error;
-  }
-}
+  yield* portStep(() => writeFile(temporary, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600, flag: 'wx' })).pipe(
+    Effect.andThen(portStep(() => rename(temporary, path))),
+    Effect.catch((error) => portStep(() => rm(temporary, { force: true })).pipe(Effect.andThen(Effect.fail(error)))),
+  );
+});
 
-export async function resolveOperatorToken(target: Target, environment: Environment): Promise<ResolvedCredential | null> {
+const resolveOperatorTokenEffect = Effect.fn('cli.credentials.resolve-token')(function* (target: Target, environment: Environment) {
   const fromEnvironment = environment[OPERATOR_TOKEN_VARIABLE];
   if (fromEnvironment) {
-    const value = parseOperatorToken(fromEnvironment);
-    return { value, source: 'environment', fingerprint: credentialFingerprint(value) };
+    const value = yield* Effect.try({ try: () => parseOperatorToken(fromEnvironment), catch: (cause) => cause });
+    const credential: ResolvedCredential = { value, source: 'environment', fingerprint: credentialFingerprint(value) };
+    return credential;
   }
-  const stored = (await readCredentialFile(operatorCredentialPath(environment))).targets[target];
-  return stored
+  const stored = (yield* readCredentialFile(operatorCredentialPath(environment))).targets[target];
+  const credential: ResolvedCredential | null = stored
     ? { value: stored.token, source: 'file', fingerprint: credentialFingerprint(stored.token) }
     : null;
-}
+  return credential;
+});
 
-export async function storeOperatorToken(target: Target, token: string, environment: Environment): Promise<string> {
-  const path = operatorCredentialPath(environment);
-  const file = await readCredentialFile(path);
-  await writeCredentialFile(path, {
-    version: 1,
-    targets: { ...file.targets, [target]: { token: parseOperatorToken(token), savedAt: new Date().toISOString() } },
-  });
-  return path;
-}
+export const resolveOperatorToken: (target: Target, environment: Environment) => Promise<ResolvedCredential | null> = promiseFunction(resolveOperatorTokenEffect);
+
+export const storeOperatorToken: (target: Target, token: string, environment: Environment) => Promise<string> = promiseFunction(
+  Effect.fn('cli.credentials.store-token')(function* (target: Target, token: string, environment: Environment) {
+    const path = operatorCredentialPath(environment);
+    const file = yield* readCredentialFile(path);
+    const parsed = yield* Effect.try({ try: () => parseOperatorToken(token), catch: (cause) => cause });
+    yield* writeCredentialFile(path, {
+      version: 1,
+      targets: { ...file.targets, [target]: { token: parsed, savedAt: new Date().toISOString() } },
+    });
+    return path;
+  }),
+);
 
 /** Removes a target's stored token; returns whether one existed. */
-export async function removeOperatorToken(target: Target, environment: Environment): Promise<boolean> {
-  const path = operatorCredentialPath(environment);
-  const file = await readCredentialFile(path);
-  if (!file.targets[target]) return false;
-  const targets = { ...file.targets };
-  delete targets[target];
-  if (Object.keys(targets).length === 0) {
-    await rm(path, { force: true });
-  } else {
-    await writeCredentialFile(path, { version: 1, targets });
-  }
-  return true;
-}
+export const removeOperatorToken: (target: Target, environment: Environment) => Promise<boolean> = promiseFunction(
+  Effect.fn('cli.credentials.remove-token')(function* (target: Target, environment: Environment) {
+    const path = operatorCredentialPath(environment);
+    const file = yield* readCredentialFile(path);
+    if (!file.targets[target]) return false;
+    const targets = { ...file.targets };
+    delete targets[target];
+    if (Object.keys(targets).length === 0) {
+      yield* portStep(() => rm(path, { force: true }));
+    } else {
+      yield* writeCredentialFile(path, { version: 1, targets });
+    }
+    return true;
+  }),
+);
