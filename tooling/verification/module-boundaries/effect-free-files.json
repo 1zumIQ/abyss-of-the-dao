@@ -213,6 +213,8 @@
     "packages/i18n/src/core.ts",
     "packages/i18n/src/routing.ts",
     "packages/modal/src/escape/index.ts",
+    "packages/monitoring/src/browser-sentry-loader.ts",
+    "packages/monitoring/src/error-reporting-preference.ts",
     "packages/monitoring/src/failure-limits.ts",
     "packages/monitoring/src/failure-reference.ts",
     "packages/monitoring/src/failure-report.ts",
