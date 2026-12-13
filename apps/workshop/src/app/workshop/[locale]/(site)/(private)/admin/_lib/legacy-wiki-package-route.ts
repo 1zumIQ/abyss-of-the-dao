@@ -21,6 +21,9 @@ import {
   createPrivateWorkshopPageRequest,
   workshopPageRequestIdentity,
 } from '@/app/workshop/_lib/private-page-request';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * Where the Wiki entries address that named a work by its package ID leads now: the work's Wiki
@@ -28,21 +31,25 @@ import {
  * without access, or without a published work, the Works list searched for the package ID says
  * which, with its refusal or its empty result.
  */
-export async function legacyWikiPackageDestination(packageId: string): Promise<Route> {
-  const request = await createPrivateWorkshopPageRequest(
-    `/workshop/admin/wiki/packages/${encodeURIComponent(packageId)}`,
-  );
-  try {
-    await requireWikiContentAdministrationAccess(request, workshopPageRequestIdentity);
-    const outcome = await workshopPageRequestIdentity.withReadOnlyActor(
-      request,
-      (actor, transaction) => findWorkshopPackageRecordId(actor, transaction, packageId),
+export function legacyWikiPackageDestination(packageId: string): Promise<Route> {
+  return runPromise(Effect.gen(function* () {
+    const request = yield* portStep(() => createPrivateWorkshopPageRequest(
+      `/workshop/admin/wiki/packages/${encodeURIComponent(packageId)}`,
+    ));
+    const destination = yield* Effect.gen(function* () {
+      yield* portStep(() => requireWikiContentAdministrationAccess(request, workshopPageRequestIdentity));
+      const outcome = yield* portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
+        request,
+        (actor, transaction) => findWorkshopPackageRecordId(actor, transaction, packageId),
+      ));
+      return outcome?.result ? wikiPackageAdministrationRoute(outcome.result) : null;
+    }).pipe(
+      // Without access the Works list search answers instead, with its own refusal.
+      Effect.catchIf(isAuthenticWorkshopIdentityError, () => Effect.succeed(null)),
     );
-    if (outcome?.result) return wikiPackageAdministrationRoute(outcome.result);
-  } catch (error) {
-    if (!isAuthenticWorkshopIdentityError(error)) throw error;
-  }
-  return packageGovernanceRoute(
-    packageId.length <= WORKSHOP_ADMIN_SEARCH_MAX_CHARS ? { search: packageId } : {},
-  );
+    if (destination !== null) return destination;
+    return packageGovernanceRoute(
+      packageId.length <= WORKSHOP_ADMIN_SEARCH_MAX_CHARS ? { search: packageId } : {},
+    );
+  }));
 }

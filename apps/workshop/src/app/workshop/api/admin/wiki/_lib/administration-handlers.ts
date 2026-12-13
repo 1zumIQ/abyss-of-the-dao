@@ -62,6 +62,9 @@ import {
 } from '../../_lib/http';
 import { executeGenerationCommand, wikiGenerationCommandResponse, type GenerationCommands } from './generation-command';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type Release = Readonly<{ document: ReleaseDocument }>;
@@ -173,12 +176,12 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
   const { environment, database } = dependencies;
   const now = dependencies.now ?? (() => new Date());
 
-  async function guard(
+  const guard = Effect.fn('workshop.api.guard')(function* (
     request: Request,
     operation: string,
     method: 'GET' | 'POST',
-    run: (actorProfileId: string) => Promise<Response>,
-  ): Promise<Response> {
+    run: (actorProfileId: string) => Effect.Effect<Response, unknown>,
+  ): Effect.fn.Return<Response, unknown> {
     if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return workshopPublisherAdminHttpError('NOT_FOUND');
     }
@@ -193,44 +196,38 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
     if (request.method !== method || (method === 'GET' && request.body !== null)) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
     }
-    return respondWorkshopRoute('administration', async () => {
-      const actorProfileId = await dependencies.requireAccess(request, environment);
-      return await run(actorProfileId);
-    }, {
+    return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
+      const actorProfileId = yield* portStep(() => dependencies.requireAccess(request, environment));
+      return yield* run(actorProfileId);
+    }), {
       request,
       subsystem: 'administration',
       operation,
       project: projectWorkshopPublisherAdminHttpError,
-    });
-  }
+    }));
+  });
 
   /** The names of these entries in their works' releases; an unreadable release leaves its names out. */
-  async function entryNames(
+  const entryNames = Effect.fn('workshop.api.entry-names')(function* (
     entries: readonly Readonly<{ entryId: string; packageId: string; version: string }>[],
-  ): Promise<ReadonlyMap<string, Readonly<{ name: string; kind: WikiEntryKind | null }>>> {
+  ): Effect.fn.Return<ReadonlyMap<string, Readonly<{ name: string; kind: WikiEntryKind | null }>>, unknown> {
     const releases = new Map<string, Readonly<{ packageId: string; version: string }>>();
     for (const { packageId, version } of entries) releases.set(`${packageId}@${version}`, { packageId, version });
     const loaded = new Map<string, Release | null>();
-    const pending = [...releases.entries()];
-    async function worker() {
-      for (let next = pending.shift(); next !== undefined; next = pending.shift()) {
-        const [key, identity] = next;
-        try {
-          loaded.set(key, await dependencies.loadRelease(identity));
-        } catch (error) {
-          reportWorkshopFailure(error, { boundary: 'http', subsystem: 'administration', operation: 'load_wiki_entry_names' });
-          loaded.set(key, null);
-        }
-      }
-    }
-    await Promise.all(Array.from({ length: RELEASE_READ_CONCURRENCY }, worker));
+    yield* Effect.forEach([...releases.entries()], ([key, identity]) => portStep(() => dependencies.loadRelease(identity)).pipe(
+      Effect.catch((error) => Effect.sync(() => {
+        reportWorkshopFailure(error, { boundary: 'http', subsystem: 'administration', operation: 'load_wiki_entry_names' });
+        return null;
+      })),
+      Effect.map((release) => { loaded.set(key, release); }),
+    ), { concurrency: RELEASE_READ_CONCURRENCY, discard: true });
     const names = new Map<string, Readonly<{ name: string; kind: WikiEntryKind | null }>>();
     for (const { entryId, packageId, version } of entries) {
       const entry = releaseEntry(loaded.get(`${packageId}@${version}`) ?? null, entryId);
       if (entry !== null) names.set(entryId, { name: entry.content.displayName, kind: workshopEntryWikiKind(entry.type) });
     }
     return names;
-  }
+  });
 
   function failedRuns(): Promise<number> {
     return database((connection) => countUnresolvedWikiGenerationFailures(
@@ -238,115 +235,116 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
     ));
   }
 
-  async function prepareRegeneration(
+  function prepareRegeneration(
     target: WikiBulkTarget,
     actorProfileId: string,
     apply: boolean,
   ): Promise<WikiGenerationOperationPlan<Extract<WikiBulkResult, { action: 'regenerate' }>>> {
-    const targets = target.type === 'entries'
-      ? await database((connection) => readWikiQueueEntries(connection, target.entries.map(({ entryId }) => entryId)))
-      : await database((connection) => readWikiQueueTargets(connection, target.filter, 'any', WIKI_REGENERATE_MAX_ENTRIES + 1));
-    if (targets.length > WIKI_REGENERATE_MAX_ENTRIES) {
-      return { requests: [], result: () => ({ action: 'regenerate', overflow: true, works: [] }) };
-    }
-    const works = new Map<string, { title: string; entryIds: string[] }>();
-    for (const { entryId, packageId, title } of targets) {
-      const work = works.get(packageId) ?? { title, entryIds: [] };
-      work.entryIds.push(entryId);
-      works.set(packageId, work);
-    }
-    const selectedWorks = [...works];
-    return {
-      requests: selectedWorks.map(([packageId, work]) => ({
-        packageId,
-        entryIds: work.entryIds,
-        review: true,
-        origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
-        apply,
-      })),
-      result: (starts) => ({
-        action: 'regenerate',
-        overflow: false,
-        works: starts.map((outcome, index) => {
-          const [packageId, { title }] = selectedWorks[index]!;
-          const runs = outcome.status === 'ready' ? outcome.runs : [];
-          return {
-            packageId, title, status: outcome.status,
-            reason: outcome.status === 'unavailable' ? outcome.reason : null,
-            ...wikiGenerationTotals(runs),
-            runIds: runs.flatMap(({ runId }) => (runId === null ? [] : [runId])),
-          };
+    return runPromise(Effect.gen(function* () {
+      const targets = target.type === 'entries'
+        ? (yield* portStep(() => database((connection) => readWikiQueueEntries(connection, target.entries.map(({ entryId }) => entryId)))))
+        : (yield* portStep(() => database((connection) => readWikiQueueTargets(connection, target.filter, 'any', WIKI_REGENERATE_MAX_ENTRIES + 1))));
+      if (targets.length > WIKI_REGENERATE_MAX_ENTRIES) {
+        return { requests: [], result: () => ({ action: 'regenerate', overflow: true, works: [] }) };
+      }
+      const works = new Map<string, { title: string; entryIds: string[] }>();
+      for (const { entryId, packageId, title } of targets) {
+        const work = works.get(packageId) ?? { title, entryIds: [] };
+        work.entryIds.push(entryId);
+        works.set(packageId, work);
+      }
+      const selectedWorks = [...works];
+      return {
+        requests: selectedWorks.map(([packageId, work]) => ({
+          packageId,
+          entryIds: work.entryIds,
+          review: true,
+          origin: { trigger: 'manual', actorProfileId, retryOfRunId: null },
+          apply,
+        })),
+        result: (starts) => ({
+          action: 'regenerate',
+          overflow: false,
+          works: starts.map((outcome, index) => {
+            const [packageId, { title }] = selectedWorks[index]!;
+            const runs = outcome.status === 'ready' ? outcome.runs : [];
+            return {
+              packageId, title, status: outcome.status,
+              reason: outcome.status === 'unavailable' ? outcome.reason : null,
+              ...wikiGenerationTotals(runs),
+              runIds: runs.flatMap(({ runId }) => (runId === null ? [] : [runId])),
+            };
+          }),
         }),
-      }),
-    };
+      };
+    }));
   }
 
-  async function bulk(command: WikiBulkCommand['data'], actorProfileId: string): Promise<WikiBulkResult> {
-    const { action, target } = command;
-    if (action.type === 'regenerate') {
-      return executeGenerationCommand(
-        dependencies,
-        action.apply ? { id: command.operationId, actorProfileId, command: 'regenerate', input: target } : null,
-        (stored) => wikiRegenerationResultSchema.parse(stored),
-        () => prepareRegeneration(target, actorProfileId, action.apply),
-      );
-    }
+  function bulk(command: WikiBulkCommand['data'], actorProfileId: string): Promise<WikiBulkResult> {
+    return runPromise(Effect.gen(function* () {
+      const { action, target } = command;
+      if (action.type === 'regenerate') {
+        return yield* portStep(() => executeGenerationCommand(
+          dependencies,
+          action.apply ? { id: command.operationId, actorProfileId, command: 'regenerate', input: target } : null,
+          (stored) => wikiRegenerationResultSchema.parse(stored),
+          () => prepareRegeneration(target, actorProfileId, action.apply),
+        ));
+      }
 
-    const round = action.type === 'mark_reviewed' ? REVIEW_ROUND : HIDE_ROUND;
-    let pairs: readonly Readonly<{ entryId: string; revisionId: string | null }>[];
-    let more = false;
-    if (target.type === 'entries') {
-      pairs = target.entries;
-    } else {
-      const found = await database((connection) => readWikiQueueTargets(
-        connection, target.filter, action.type === 'mark_reviewed' ? 'reviewable' : 'listed', round + 1,
-      ));
-      more = found.length > round;
-      pairs = found.slice(0, round).map(({ entryId, headRevisionId }) => ({ entryId, revisionId: headRevisionId }));
-    }
+      const round = action.type === 'mark_reviewed' ? REVIEW_ROUND : HIDE_ROUND;
+      let pairs: readonly Readonly<{ entryId: string; revisionId: string | null }>[];
+      let more = false;
+      if (target.type === 'entries') {
+        pairs = target.entries;
+      } else {
+        const found = yield* portStep(() => database((connection) => readWikiQueueTargets(
+          connection, target.filter, action.type === 'mark_reviewed' ? 'reviewable' : 'listed', round + 1,
+        )));
+        more = found.length > round;
+        pairs = found.slice(0, round).map(({ entryId, headRevisionId }) => ({ entryId, revisionId: headRevisionId }));
+      }
 
-    if (action.type === 'mark_reviewed') {
-      const revisionIds = pairs.flatMap(({ revisionId }) => (revisionId === null ? [] : [revisionId]));
-      const changed = await database((connection) => markWikiRevisionsReviewed(connection, { revisionIds, actorProfileId }));
-      return { action: 'mark_reviewed', changed, unchanged: pairs.length - changed, remaining: more && changed > 0 };
-    }
+      if (action.type === 'mark_reviewed') {
+        const revisionIds = pairs.flatMap(({ revisionId }) => (revisionId === null ? [] : [revisionId]));
+        const changed = yield* portStep(() => database((connection) => markWikiRevisionsReviewed(connection, { revisionIds, actorProfileId })));
+        return { action: 'mark_reviewed', changed, unchanged: pairs.length - changed, remaining: more && changed > 0 };
+      }
 
-    let changed = 0;
-    for (const { entryId, revisionId } of pairs) {
-      if (revisionId === null) continue;
-      const outcome = await database((connection) => setWikiEntryVisibility(connection, {
-        operationId: wikiBulkOperationId(command.operationId, entryId),
-        entryId,
-        base: revisionId,
-        actorProfileId,
-        visibility: 'hidden',
-        reason: action.reason,
-      }));
-      if (outcome.status === 'selected') changed += 1;
-    }
-    const publication = changed === 0
-      ? 'none' as const
-      : await dependencies.requestPublication() === 'started' ? 'started' as const : 'not_started' as const;
-    return {
-      action: 'hide',
-      changed,
-      unchanged: pairs.length - changed,
-      remaining: more && changed > 0,
-      publication,
-    };
+      let changed = 0;
+      for (const { entryId, revisionId } of pairs) {
+        if (revisionId === null) continue;
+        const outcome = yield* portStep(() => database((connection) => setWikiEntryVisibility(connection, {
+          operationId: wikiBulkOperationId(command.operationId, entryId),
+          entryId,
+          base: revisionId,
+          actorProfileId,
+          visibility: 'hidden',
+          reason: action.reason,
+        })));
+        if (outcome.status === 'selected') changed += 1;
+      }
+      const publication = changed === 0
+        ? 'none' as const
+        : (yield* portStep(() => dependencies.requestPublication())) === 'started' ? 'started' as const : 'not_started' as const;
+      return {
+        action: 'hide',
+        changed,
+        unchanged: pairs.length - changed,
+        remaining: more && changed > 0,
+        publication,
+      };
+    }));
   }
 
   return Object.freeze({
     /** One page of a queue with every queue's count, the filter options and the entries' names. */
     listQueue(request: Request): Promise<Response> {
-      return guard(request, 'list_wiki_queue', 'GET', async () => {
+      return runPromise(guard(request, 'list_wiki_queue', 'GET', () => Effect.gen(function* () {
         const query = parseWikiQueueQuery(request);
         if (query === null) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-        const [page, failed] = await Promise.all([
-          database((connection) => listWikiQueue(connection, { ...query, limit: WIKI_ADMINISTRATION_PAGE_SIZE })),
-          failedRuns(),
-        ]);
-        const names = await entryNames(page.items.map((item) => ({
+        const [page, failed] = yield* Effect.all([portStep(() => database((connection) => listWikiQueue(connection, { ...query, limit: WIKI_ADMINISTRATION_PAGE_SIZE }))), portStep(() => failedRuns())], { concurrency: 'unbounded' });
+        const names = yield* entryNames(page.items.map((item) => ({
           entryId: item.entryId, packageId: item.packageId, version: item.version,
         })));
         return workshopBrowserJsonResponse(wikiQueueResponseSchema, {
@@ -376,31 +374,27 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
             nextCursor: page.nextCursor,
           },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-      });
+      })));
     },
 
     /** One round of a bulk action; a filter-wide review mark or hide repeats while `remaining`. */
     bulk(request: Request): Promise<Response> {
-      return guard(request, 'apply_wiki_bulk_action', 'POST', async (actorProfileId) => {
+      return runPromise(guard(request, 'apply_wiki_bulk_action', 'POST', (actorProfileId) => Effect.gen(function* () {
         if (!hasNoQueryParameters(request)) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-        const command = await parseWorkshopJson(request, wikiBulkCommandSchema);
+        const command = yield* parseWorkshopJson(request, wikiBulkCommandSchema);
         if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
         return workshopBrowserJsonResponse(wikiBulkResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
-          data: await bulk(command.value.data, actorProfileId),
+          data: (yield* portStep(() => bulk(command.value.data, actorProfileId))),
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-      });
+      })));
     },
 
     listRuns(request: Request): Promise<Response> {
-      return guard(request, 'list_wiki_generation_runs', 'GET', async () => {
+      return runPromise(guard(request, 'list_wiki_generation_runs', 'GET', () => Effect.gen(function* () {
         const query = parseWikiRunsQuery(request);
         if (query === null) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-        const [runs, counts, failed] = await Promise.all([
-          database((connection) => listWikiGenerationRuns(connection, { ...query, limit: WIKI_ADMINISTRATION_PAGE_SIZE })),
-          database((connection) => countWikiQueues(connection)),
-          failedRuns(),
-        ]);
+        const [runs, counts, failed] = yield* Effect.all([portStep(() => database((connection) => listWikiGenerationRuns(connection, { ...query, limit: WIKI_ADMINISTRATION_PAGE_SIZE }))), portStep(() => database((connection) => countWikiQueues(connection))), portStep(() => failedRuns())], { concurrency: 'unbounded' });
         return workshopBrowserJsonResponse(wikiRunsResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: {
@@ -411,17 +405,17 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
             nextCursor: runs.nextCursor,
           },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-      });
+      })));
     },
 
     getRun(request: Request, params: Promise<unknown>): Promise<Response> {
-      return guard(request, 'get_wiki_generation_run', 'GET', async () => {
+      return runPromise(guard(request, 'get_wiki_generation_run', 'GET', () => Effect.gen(function* () {
         if (!hasNoQueryParameters(request)) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-        const parameters = await readWorkshopRouteParameters(params, runParametersSchema);
+        const parameters = yield* readWorkshopRouteParameters(params, runParametersSchema);
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const detail = await database((connection) => readWikiGenerationRun(connection, parameters.runId));
+        const detail = yield* portStep(() => database((connection) => readWikiGenerationRun(connection, parameters.runId)));
         if (detail === null) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const names = await entryNames(detail.entries.map(({ entryId }) => ({
+        const names = yield* entryNames(detail.entries.map(({ entryId }) => ({
           entryId, packageId: detail.run.packageId, version: detail.run.version,
         })));
         return workshopBrowserJsonResponse(wikiRunResponseSchema, {
@@ -439,19 +433,19 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
             })),
           },
         }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-      });
+      })));
     },
 
     /** Starts a run of a finished run's failed and refused entries, as the request's actor. */
     retryRun(request: Request, params: Promise<unknown>): Promise<Response> {
-      return guard(request, 'retry_wiki_generation_run', 'POST', async (actorProfileId) => {
+      return runPromise(guard(request, 'retry_wiki_generation_run', 'POST', (actorProfileId) => Effect.gen(function* () {
         if (!hasNoQueryParameters(request)) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-        const parameters = await readWorkshopRouteParameters(params, runParametersSchema);
+        const parameters = yield* readWorkshopRouteParameters(params, runParametersSchema);
         if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        return wikiGenerationCommandResponse(request, dependencies,
+        return yield* portStep(() => wikiGenerationCommandResponse(request, dependencies,
           { actorProfileId, command: 'retry', input: parameters },
-          async () => {
-            const failures = await database((connection) => readWikiGenerationRunFailures(connection, parameters.runId));
+          () => runPromise(Effect.gen(function* () {
+            const failures = yield* portStep(() => database((connection) => readWikiGenerationRunFailures(connection, parameters.runId)));
             if (failures === null) return 'not_found';
             if (failures.status === 'running' || failures.entryIds.length === 0) return 'not_retryable';
             return {
@@ -461,9 +455,9 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
               origin: { trigger: 'manual', actorProfileId, retryOfRunId: parameters.runId },
               apply: true,
             };
-          },
-        );
-      });
+          })),
+        ));
+      })));
     },
   });
 }
