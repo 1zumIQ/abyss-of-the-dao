@@ -31,7 +31,7 @@ const mappedPublicationServiceErrorCodeSchema = z.enum([
   'PUBLICATION_FENCE_LOST',
 ]);
 
-export const workshopPublicationHttpErrorSchemaV1 = createEnvelopeSchema(
+const workshopPublicationHttpErrorSchemaV1 = createEnvelopeSchema(
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
   z.object({
     code: workshopPublicationTransportErrorCodeSchema,

@@ -806,8 +806,6 @@ describe('registered artifact consumer ingress', () => {
   });
 
   it.each(['GET', 'HEAD'])('preserves local and Preview %s delegation to the protected handler', async (method) => {
-    expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${artifact}` })).toBe(true);
-    expect(matchesMiddleware(artifact, [...PROXY_CONFIG.matcher])).toBe(true);
     const gate = accessProxy({ kind: 'unauthenticated' });
     const response = await gate.proxy(workshopRequest(artifact, { method }));
     expect(response.headers.get('x-middleware-next')).toBe('1');

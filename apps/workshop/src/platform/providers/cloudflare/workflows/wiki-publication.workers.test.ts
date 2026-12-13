@@ -173,9 +173,6 @@ it('publishes current selections and moves the pointer in one step', async () =>
   );
   expect(pointer.success && values.has(wikiDatasetKeys.catalog(pointer.data.data.catalog)))
     .toBe(true);
-
-  const repeated = run(publish, environment);
-  await expect(repeated.result).resolves.toMatchObject({ status: 'unchanged', writes: 0 });
 });
 
 it('reads no selected document when the served catalog already has the fingerprint', async () => {

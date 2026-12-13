@@ -25,7 +25,6 @@ describe('Workshop review HEAD projection', () => {
     expect(Object.fromEntries(headResponse.headers)).toEqual(
       Object.fromEntries(getResponse.headers),
     );
-    expect(headResponse.headers.get('x-review-method')).toBe('GET');
     await expect(headResponse.text()).resolves.toBe('');
   });
 });

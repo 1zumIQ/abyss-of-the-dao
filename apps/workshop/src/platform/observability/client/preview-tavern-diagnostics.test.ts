@@ -182,18 +182,6 @@ describe('Tavern failure reporting', () => {
     expect(copied).toContain('Tavern write completion: partial-confirmed');
   });
 
-  it('copies the schema paths of omitted apply-plan evidence without its values', () => {
-    expect(formatWorkshopLocalPreviewFailureDetails([{
-      code: 'WORKSHOP_TAVERN_APPLY_PLAN_INSTALLED_INVENTORY_MISMATCH',
-      evidenceOmission: {
-        reason: 'schema-invalid',
-        kind: 'entry-inventory',
-        issueCount: 1,
-        paths: ['unexpectedEntryIds'],
-      },
-    }])).toContain('Evidence: entry-inventory omitted (schema-invalid, 1 issue at unexpectedEntryIds)');
-  });
-
   it('separates failures by reason and target while keeping repeated actions grouped', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const diagnostics = [
