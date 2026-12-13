@@ -109,22 +109,20 @@ export function resetWorkshopDraftToRelease(
           deletedAssetIds: Object.keys(current.assets).filter(id => !(id in restored.assets)),
         },
         result: undefined,
-        afterWrite({ transaction: writeTransaction }) {
-          return runPromise(Effect.gen(function* () {
-            if (references.length === 0) return;
-            yield* awaitPort(writeTransaction.delete(workshopDraftPrivateImageReferences).where(and(
-              eq(workshopDraftPrivateImageReferences.draftId, draftId),
-              eq(workshopDraftPrivateImageReferences.packageRecordId, packageRecordId),
-            )));
-            // Reference triggers retain objects shared with frozen owners. Existing GC releases private quota after deletion.
-            for (const privateObjectId of objectIds) {
-              const pending = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(writeTransaction, privateObjectId, new Date()));
-              if (!pending) continue;
-              const scheduled = yield* awaitPort(scheduleAssetGcCleanup(writeTransaction, { ...pending, availableAt: pending.pendingDeleteAt, outboxId: uuidV7() }));
-              if (scheduled.created) cleanupOutboxIds.push(scheduled.outboxId);
-            }
-          }));
-        },
+        afterWrite: ({ transaction: writeTransaction }) => Effect.gen(function* () {
+          if (references.length === 0) return;
+          yield* awaitPort(writeTransaction.delete(workshopDraftPrivateImageReferences).where(and(
+            eq(workshopDraftPrivateImageReferences.draftId, draftId),
+            eq(workshopDraftPrivateImageReferences.packageRecordId, packageRecordId),
+          )));
+          // Reference triggers retain objects shared with frozen owners. Existing GC releases private quota after deletion.
+          for (const privateObjectId of objectIds) {
+            const pending = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(writeTransaction, privateObjectId, new Date()));
+            if (!pending) continue;
+            const scheduled = yield* awaitPort(scheduleAssetGcCleanup(writeTransaction, { ...pending, availableAt: pending.pendingDeleteAt, outboxId: uuidV7() }));
+            if (scheduled.created) cleanupOutboxIds.push(scheduled.outboxId);
+          }
+        }),
       };
     }));
     const mutation = unwrapWorkshopAuthoringPersistenceResult(result);
