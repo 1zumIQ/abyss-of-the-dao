@@ -24,15 +24,31 @@ on:
         description: Ignore all cached task results
         type: boolean
         default: false
+  # Candidate inputs are only available to the cache-restricted caller.
+  workflow_call:
+    inputs:
+      full:
+        required: true
+        type: boolean
       candidate_pr:
-        description: PR number for a current-base verification
+        required: true
         type: string
       candidate_head:
-        description: Pinned PR head SHA
+        required: true
         type: string
       candidate_base:
-        description: Pinned dev-cf SHA
+        required: true
         type: string
+    secrets:
+      TURBO_API:
+        required: false
+      TURBO_RO_TOKEN:
+        required: false
+      # Only the trusted write environment supplies this. Never forwarded by the caller.
+      TURBO_RW_TOKEN:
+        required: false
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -69,6 +85,7 @@ jobs:
     runs-on: jog
     permissions: &cache-permissions
       contents: read
+      pull-requests: read
       id-token: write
     environment: &cache-access
       name: ${{ ((contains(fromJSON('["push","schedule"]'), github.event_name) && github.ref == 'refs/heads/dev-cf') || github.event_name == 'merge_group') && 'turbo-cache-write' || 'turbo-cache-read' }}
@@ -76,9 +93,9 @@ jobs:
     env: &turbo
       TURBO_API: ${{ secrets.TURBO_API }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-      TURBO_TOKEN: ${{ secrets.TURBO_RW_TOKEN || secrets.TURBO_RO_TOKEN }}
+      TURBO_TOKEN: ${{ !inputs.candidate_pr && secrets.TURBO_RW_TOKEN || secrets.TURBO_RO_TOKEN }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-      TURBO_CACHE: ${{ secrets.TURBO_RW_TOKEN && 'local:rw,remote:rw' || secrets.TURBO_RO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}
+      TURBO_CACHE: ${{ !inputs.candidate_pr && secrets.TURBO_RW_TOKEN && 'local:rw,remote:rw' || secrets.TURBO_RO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}
     timeout-minutes: 30
     outputs:
       full: ${{ env.CHECK_FULL }}
@@ -100,6 +117,7 @@ jobs:
           CANDIDATE_HEAD: ${{ inputs.candidate_head }}
         run: |
           [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$GITHUB_REF" = refs/heads/dev-cf ]]
+          [[ "$GITHUB_WORKFLOW_REF" = "$GITHUB_REPOSITORY/.github/workflows/check-pr-candidate.yml@refs/heads/dev-cf" ]]
           [[ "$CANDIDATE_BASE" = "$GITHUB_SHA" ]]
           [[ "$CANDIDATE_PR" =~ ^[1-9][0-9]*$ && "$CANDIDATE_BASE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE_HEAD" =~ ^[0-9a-f]{40}$ ]]
       # The planner reads both parents of the proposed merge. The exceptional

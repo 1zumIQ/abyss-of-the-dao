@@ -25,6 +25,7 @@ runs:
       id: merge
       shell: bash
       env:
+        GH_TOKEN: ${{ github.token }}
         CANDIDATE_PR: ${{ inputs.pr }}
         CANDIDATE_BASE: ${{ inputs.base }}
         CANDIDATE_HEAD: ${{ inputs.head }}
