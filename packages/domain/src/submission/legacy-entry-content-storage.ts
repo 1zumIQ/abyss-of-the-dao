@@ -6,6 +6,9 @@ import {
   type EntryContentSourceV1,
   type WorkshopEntryResourceMetadata,
 } from '@daoyuan/domain/entry-content/resource';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 
 /**
  * Storage form of a frozen v1–v3 record after its Regex/script bodies moved
@@ -95,27 +98,37 @@ function mapJson(value: unknown, map: (entry: MarkedEntry) => unknown): unknown 
  * resource holds. The caller then runs the record's historical hash check and
  * decoder unchanged.
  */
-export async function reconstructLegacyEntryContentRecord(
+export function reconstructLegacyEntryContentRecord(
   stored: unknown,
   resolver: EntryContentResolver,
 ): Promise<unknown> {
+  return runPromise(reconstructRecord(stored, resolver));
+}
+
+const reconstructRecord = (
+  stored: unknown,
+  resolver: EntryContentResolver,
+): Effect.Effect<unknown, unknown> => Effect.gen(function* () {
   const sourceKey = (source: LegacyEntryContentMarkerSource) => `${source.privateObjectId}:${source.blobId}`;
   const sources = new Map(collectLegacyEntryContentMarkers(stored).map(({ content }) => {
     const source = content[LEGACY_ENTRY_CONTENT_MARKER_KEY];
     return [sourceKey(source), source] as const;
   }));
   const resources = new Map<string, EntryContentResourceV1>();
-  await readEntryContentResourcesInBatches([...sources.values()], (source) => source, resolver, (source, resource) => {
+  yield* portStep(() => readEntryContentResourcesInBatches([...sources.values()], (source) => source, resolver, (source, resource) => {
     resources.set(sourceKey(source), resource);
+  }));
+  return yield* Effect.try({
+    try: () => mapJson(stored, (entry) => {
+      const resource = resources.get(sourceKey(entry.content[LEGACY_ENTRY_CONTENT_MARKER_KEY]))!;
+      if (resource.type !== entry.type) {
+        throw new TypeError(`Legacy ${entry.type} entry resource holds ${resource.type} content`);
+      }
+      return { ...entry, content: resource.content };
+    }),
+    catch: (error) => error,
   });
-  return mapJson(stored, (entry) => {
-    const resource = resources.get(sourceKey(entry.content[LEGACY_ENTRY_CONTENT_MARKER_KEY]))!;
-    if (resource.type !== entry.type) {
-      throw new TypeError(`Legacy ${entry.type} entry resource holds ${resource.type} content`);
-    }
-    return { ...entry, content: resource.content };
-  });
-}
+});
 
 export type LegacyEntryContentRecordLocation =
   | 'submission_content'
@@ -239,13 +252,15 @@ export function frozenRecordIdentityMatches(
  * reconstructed and checked against the recorded identity. An unmarked record
  * needs no reconstruction; `frozenRecordIdentityMatches` already checked it.
  */
-export async function verifyLegacyEntryContentRecord(
+export function verifyLegacyEntryContentRecord(
   stored: unknown,
   recorded: FrozenRecordIdentity,
   resolver: EntryContentResolver,
   identify: (value: unknown) => FrozenRecordIdentity,
 ): Promise<boolean> {
-  if (!hasLegacyEntryContentMarkers(stored)) return true;
-  const actual = identify(await reconstructLegacyEntryContentRecord(stored, resolver));
-  return actual.sha256 === recorded.sha256 && actual.payloadBytes === recorded.payloadBytes;
+  return runPromise(Effect.gen(function* () {
+    if (!hasLegacyEntryContentMarkers(stored)) return true;
+    const actual = identify(yield* reconstructRecord(stored, resolver));
+    return actual.sha256 === recorded.sha256 && actual.payloadBytes === recorded.payloadBytes;
+  }));
 }
