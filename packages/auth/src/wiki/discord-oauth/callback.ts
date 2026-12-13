@@ -154,6 +154,14 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
     }, error);
   }
 
+  /**
+   * Opens a repository when the step runs, so a factory that throws (missing
+   * Redis config) fails that step instead of the operation that builds it.
+   */
+  function openRepository<Repository>(open: () => Repository): Effect.Effect<Repository, unknown> {
+    return Effect.try({ try: open, catch: (cause) => cause });
+  }
+
   function completeFailedAttempt(
     attempt: Extract<OAuthState, { mode: 'external' | 'dpop' }>,
     error: 'cancelled' | 'failed',
@@ -234,7 +242,9 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
             attempt, completion, dependencies.createDpopAttemptRepository(),
           )),
           fail: completeFailedAttempt(state, 'failed'),
-          holds: holdsDpopConsumerCompletion(attempt, completion, dependencies.createDpopAttemptRepository()),
+          holds: openRepository(dependencies.createDpopAttemptRepository).pipe(
+            Effect.flatMap((repository) => holdsDpopConsumerCompletion(attempt, completion, repository)),
+          ),
         }),
       };
     }
@@ -251,8 +261,8 @@ export const completeDiscordOAuthCallback = Effect.fn('auth.complete-discord-oau
             attemptId, completion, dependencies.createExternalEmbedAttemptRepository(),
           )),
           fail: completeFailedAttempt(state, 'failed'),
-          holds: holdsExternalEmbedAuthCompletion(
-            attemptId, completion, dependencies.createExternalEmbedAttemptRepository(),
+          holds: openRepository(dependencies.createExternalEmbedAttemptRepository).pipe(
+            Effect.flatMap((repository) => holdsExternalEmbedAuthCompletion(attemptId, completion, repository)),
           ),
         }),
         sessionToken: created.token,
