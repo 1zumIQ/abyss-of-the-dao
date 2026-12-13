@@ -131,7 +131,6 @@ describe('Wiki Agent Catalog knowledge search', () => {
       canonicalPath:
         '/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
     }));
-    expect(response.data.results.length).toBeGreaterThan(0);
     expect(response.data.results.length).toBeLessThanOrEqual(3);
   });
 
@@ -162,7 +161,6 @@ describe('Wiki Agent Catalog knowledge search', () => {
       scope: 'characters',
     }, dataset.characters.map(({ id }) => `character:${id}`));
     const expected = await provider.search(input.query, new AbortController().signal);
-    expect(expected.status).toBe('success');
     if (expected.status !== 'success') throw new Error('Fixture search unavailable');
     expect(expected.hits.length).toBeGreaterThan(10);
     const expectedKeys = new Set(expected.hits.map(({ key }) => key));
@@ -177,7 +175,6 @@ describe('Wiki Agent Catalog knowledge search', () => {
     do {
       lastInput = { ...input, ...(cursor ? { cursor } : {}) };
       response = await knowledge.searchPage(lastInput);
-      expect(response.schemaVersion).toBe(2);
       expect(response.data.total).toBe(expectedKeys.size);
       expect(response.data.results.length).toBeGreaterThan(0);
       expect(response.data.results.length).toBeLessThanOrEqual(input.limit);

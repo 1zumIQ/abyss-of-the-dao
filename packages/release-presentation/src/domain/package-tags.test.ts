@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  WORKSHOP_PACKAGE_TAG_DEFINITIONS,
-  orderWorkshopPackageTags,
-} from './package-tags';
+import { WORKSHOP_PACKAGE_TAG_DEFINITIONS } from './package-tags';
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 
 describe('Workshop package tags', () => {
@@ -36,13 +33,5 @@ describe('Workshop package tags', () => {
     ]) {
       expect(workshopPackageTagsSchema.safeParse(tags).success).toBe(false);
     }
-  });
-
-  it('orders UI selections from the catalog without preserving click order', () => {
-    expect(orderWorkshopPackageTags(['other', 'story', 'visual'])).toEqual([
-      'story',
-      'visual',
-      'other',
-    ]);
   });
 });

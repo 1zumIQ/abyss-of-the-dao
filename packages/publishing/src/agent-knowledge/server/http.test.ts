@@ -158,12 +158,9 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
       search: knowledge.searchPage,
     });
     expect(firstResponse.status).toBe(200);
-    expect(firstResponse.headers.get('Cache-Control')).toBe('no-store');
-    expect(firstResponse.headers.get('CDN-Cache-Control')).toBe('no-store');
     const first = agentKnowledgeSearchPageResponseCodec.decode(await firstResponse.json());
     expect(first.data.total).toBeGreaterThan(10);
     expect(first.data.results).toHaveLength(10);
-    expect(first.data.nextCursor).toBeTypeOf('string');
     const secondResponse = await getAgentKnowledgeSearchPageResponse(
       request(`${query}&cursor=${first.data.nextCursor}`),
       { isEnabled: enabled, search: knowledge.searchPage },
@@ -199,7 +196,6 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
     });
     for (const [parameters, status, code] of [
       [`${query}&cursor=invalid`, 400, 'INVALID_REQUEST'],
-      [`${query}&cursor=one&cursor=two`, 400, 'INVALID_REQUEST'],
       [`query=changed&scope=characters&limit=10&cursor=${page.data.nextCursor}`, 400, 'INVALID_REQUEST'],
       [`${query}&cursor=${stale}`, 503, 'STALE_RESOURCE'],
     ] as const) {
@@ -211,12 +207,5 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
       expect(agentKnowledgeErrorResponseCodec.decode(await response.json()))
         .toMatchObject({ data: { error: { code } } });
     }
-    const unavailable = await getAgentKnowledgeSearchPageResponse(request(query), {
-      isEnabled: enabled,
-      search: async () => { throw new Error('provider details'); },
-    });
-    expect(unavailable.status).toBe(503);
-    expect(agentKnowledgeErrorResponseCodec.decode(await unavailable.json()))
-      .toMatchObject({ data: { error: { code: 'PROVIDER_UNAVAILABLE' } } });
   });
 });

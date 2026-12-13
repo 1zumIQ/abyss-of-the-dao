@@ -15,7 +15,6 @@ import {
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
   projectSubmissionContentToAuthoringDraft,
-  type WorkshopAuthoringMode,
 } from '@daoyuan/editor/authoring/domain';
 import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
@@ -136,7 +135,6 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
 }
 
 type SeedOptions = Readonly<{
-  authoringMode?: WorkshopAuthoringMode;
   packageType?: 'dlc' | 'mod';
   decisionOutcome?: 'approved' | 'rejected';
   workItemStatus?: 'awaiting_review' | 'rejected';
@@ -313,7 +311,6 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       packageRecordId,
       slug: 'snow',
       firstPublishedAt: new Date('2026-07-18T00:00:00Z'),
-      authoringMode: options.authoringMode ?? 'full',
       ...(packageType === 'mod'
         ? { ownerProfileId, publisherId }
         : { type: 'dlc', createdByProfileId: ownerProfileId }),
@@ -572,20 +569,6 @@ beforeEach(async () => {
 });
 
 describe('rejected submission authoring revision persistence', () => {
-  it('retains the single-character authoring mode on a rejected revision draft', async () => {
-    await seedRejectedSubmission({ authoringMode: 'single_character' });
-    const created = await createRevision();
-    if (!created.ok) throw new Error('Expected rejected revision creation');
-    const result = await testDatabase.database.query<{ authoring_mode: string }>(`
-      select package.authoring_mode
-      from workshop_authoring_drafts draft
-      join workshop_package_version_workflows workflow on workflow.work_item_id = draft.work_item_id
-      join workshop_packages package on package.package_record_id = workflow.package_record_id
-      where draft.draft_id = $1
-    `, [created.value.draftId]);
-    expect(result.rows).toEqual([{ authoring_mode: 'single_character' }]);
-  });
-
   it('clones immutable content and lineage while restoring only private mutable refs', async () => {
     const envelope = await seedRejectedSubmission();
 

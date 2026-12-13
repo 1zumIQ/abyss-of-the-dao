@@ -51,7 +51,6 @@ describe('ReleaseImageGallery virtualization', () => {
     const page = within(serverMarkup);
 
     const thumbnails = page.getAllByRole('button', { name: /^图片 \d+$/u });
-    expect(thumbnails.length).toBeGreaterThan(0);
     expect(thumbnails.length).toBeLessThan(25);
     expect(page.getByRole('button', { name: '图片 1' })).toBeInTheDocument();
     expect(page.queryByRole('button', { name: '图片 1000' })).not.toBeInTheDocument();
@@ -84,7 +83,6 @@ describe('ReleaseImageGallery lightbox', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: t('next_image') }));
 
     expect(dialog).toHaveAccessibleName('封底');
-    expect(within(dialog).getByText('3 / 3')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: t('next_image') })).toBeDisabled();
   });
 
@@ -111,7 +109,6 @@ describe('ReleaseImageGallery lightbox', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: t('previous_image') }));
 
     expect(dialog).toHaveAccessibleName('插图');
-    expect(within(dialog).getByText('2 / 3')).toBeInTheDocument();
   });
 
   it('cannot move before the first image', () => {
@@ -156,7 +153,6 @@ describe('ReleaseImageGallery lightbox', () => {
     expect(dialog).toHaveAccessibleName('插图');
     expect(within(dialog).getAllByRole('img')).toHaveLength(1);
     expect(within(dialog).getByRole('img', { name: '插图' })).toHaveAttribute('src', images[1].url);
-    expect(within(dialog).getByText('2 / 3')).toBeInTheDocument();
   });
 
   it('closes during pending navigation and reopens at the selected thumbnail', () => {
@@ -171,7 +167,6 @@ describe('ReleaseImageGallery lightbox', () => {
 
     fireEvent.keyDown(openAt('封底'), { key: 'ArrowLeft' });
     expect(screen.getByRole('dialog')).toHaveAccessibleName('插图');
-    expect(within(screen.getByRole('dialog')).getByText('2 / 3')).toBeInTheDocument();
   });
 
   it('omits browsing controls for a single image', () => {

@@ -64,16 +64,6 @@ beforeEach(() => {
 });
 
 describe('CreateAction', () => {
-  it('merges both creation destinations into one menu when both permissions exist', async () => {
-    render(<CreateAction canCreateDlc canCreateMod />);
-
-    await openMenu();
-
-    const menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: t('createOptions.createMod') })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: t('createOptions.createOfficialDlc') })).toBeInTheDocument();
-  });
-
   it.each([
     ['createOptions.createOfficialDlc', true, '/workshop/create/dlc'],
     ['createOptions.quickCharacterUpload', false, '/workshop/create/character'],

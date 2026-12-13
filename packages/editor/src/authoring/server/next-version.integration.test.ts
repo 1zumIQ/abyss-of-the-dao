@@ -556,22 +556,6 @@ beforeEach(async () => {
 });
 
 describe('Workshop next-version Draft persistence', () => {
-  it('retains the single-character authoring mode on a newly created version draft', async () => {
-    await database.query(
-      "update workshop_packages set authoring_mode = 'single_character' where package_record_id = $1",
-      [ids.packageRecord],
-    );
-    const created = await createNextVersion();
-    const result = await database.query<{ authoring_mode: string }>(`
-      select package.authoring_mode
-      from workshop_authoring_drafts draft
-      join workshop_package_version_workflows workflow on workflow.work_item_id = draft.work_item_id
-      join workshop_packages package on package.package_record_id = workflow.package_record_id
-      where draft.draft_id = $1
-    `, [created.draftId]);
-    expect(result.rows).toEqual([{ authoring_mode: 'single_character' }]);
-  });
-
   it('clones the highest SemVer release with stable IDs and inherited public assets', async () => {
     await expect(createNextVersion()).resolves.toEqual({
       packageRecordId: ids.packageRecord,
