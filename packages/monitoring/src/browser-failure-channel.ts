@@ -1,4 +1,7 @@
-import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 /**
  * The delivery evidence for one captured failure: the destination accepted
@@ -49,8 +52,8 @@ export type BrowserFailureChannelOptions = Readonly<{
   isRecordedElsewhere?: (error: unknown) => boolean;
   /** Covers loading the consented SDK chunk, then confirming delivery. */
   reporterTimeoutMs?: number;
-  /** The clock of the reporter wait; tests pass virtual timers. */
-  timers?: TimerPort;
+  /** Runs the reporter wait; tests pass a runner with a virtual clock. */
+  runner?: EffectRunner;
 }>;
 
 const DEFAULT_REPORTER_TIMEOUT_MS = 15_000;
@@ -65,7 +68,7 @@ export function createBrowserFailureChannel<Failure>(
   options: BrowserFailureChannelOptions = {},
 ): BrowserFailureChannel<Failure> {
   const reporterTimeoutMs = options.reporterTimeoutMs ?? DEFAULT_REPORTER_TIMEOUT_MS;
-  const timers = options.timers ?? systemTimers;
+  const runner = options.runner ?? liveRunner;
   const deliveries = new WeakMap<object, Promise<BrowserFailureDelivery>>();
   const reporterWaiters = new Set<() => void>();
   let reporter: BrowserFailureReporter<Failure> | undefined;
@@ -78,20 +81,18 @@ export function createBrowserFailureChannel<Failure>(
     }
   };
 
-  const waitForReporter = (): Promise<boolean> => {
-    if (reporter !== undefined) return Promise.resolve(true);
-    return new Promise((resolve) => {
-      const timer = timers.setTimeout(() => {
-        reporterWaiters.delete(notify);
-        resolve(false);
-      }, reporterTimeoutMs);
+  const waitForReporter: Effect.Effect<boolean> = Effect.suspend(() => {
+    if (reporter !== undefined) return Effect.succeed(true);
+    return Effect.callback<boolean>((resume) => {
       const notify = () => {
-        timers.clearTimeout(timer);
-        resolve(true);
+        resume(Effect.succeed(true));
       };
       reporterWaiters.add(notify);
-    });
-  };
+      return Effect.sync(() => {
+        reporterWaiters.delete(notify);
+      });
+    }).pipe(Effect.timeoutOrElse({ duration: reporterTimeoutMs, orElse: () => Effect.succeed(false) }));
+  });
 
   const deliver = (
     error: unknown,
@@ -108,11 +109,11 @@ export function createBrowserFailureChannel<Failure>(
       if (failure === null) return undefined;
       const attempt = reporter(failure, error);
       if (attempt === undefined) return undefined;
-      const delivery = attempt.then(
-        (result): BrowserFailureDelivery => result === true || result === 'accepted' ? 'accepted'
+      const delivery = runPromise(awaitPort(attempt).pipe(Effect.match({
+        onSuccess: (result): BrowserFailureDelivery => result === true || result === 'accepted' ? 'accepted'
           : result === 'unconfirmed' ? 'unconfirmed' : 'rejected',
-        (): BrowserFailureDelivery => 'rejected',
-      );
+        onFailure: (): BrowserFailureDelivery => 'rejected',
+      })));
       if (key !== null) deliveries.set(key, delivery);
       return delivery;
     } catch {
@@ -127,7 +128,7 @@ export function createBrowserFailureChannel<Failure>(
     if (delivery === undefined) return undefined;
     let accepted = acceptances.get(delivery);
     if (accepted === undefined) {
-      accepted = delivery.then((evidence) => evidence === 'accepted');
+      accepted = runPromise(Effect.map(awaitPort(delivery), (evidence) => evidence === 'accepted'));
       acceptances.set(delivery, accepted);
     }
     return accepted;
@@ -140,18 +141,19 @@ export function createBrowserFailureChannel<Failure>(
       reporterWaiters.clear();
     },
     capture,
-    async send(error, createFailure) {
-      try {
+    send(error, createFailure) {
+      return runPromise(Effect.gen(function* () {
         if (isRecordedElsewhere(error)) return 'recorded';
-        if (!await waitForReporter()) return 'unavailable';
+        if (!(yield* waitForReporter)) return 'unavailable';
         let threw = false;
         const delivery = deliver(error, createFailure, () => { threw = true; });
         if (delivery === undefined) return threw ? 'failed' : 'unavailable';
-        const evidence = await delivery;
+        const evidence = yield* awaitPort(delivery);
         return evidence === 'accepted' ? 'sent' : evidence === 'unconfirmed' ? 'unconfirmed' : 'failed';
-      } catch {
-        return 'failed';
-      }
+      }).pipe(
+        // Observability never escapes to the error screen: whatever went wrong, the upload failed.
+        Effect.catchCause((): Effect.Effect<BrowserFailureUpload> => Effect.succeed('failed')),
+      ), { runner });
     },
   };
 }

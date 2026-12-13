@@ -1,6 +1,11 @@
 import 'server-only';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { serializeFailure, type SerializedFailure } from '@daoyuan/monitoring/failure-phase';
 
 /**
@@ -74,16 +79,17 @@ function observeRenderBody(
 ): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const result = await reader.read();
-      // Canceling settles a pending read as done; the body was canceled, not drained.
-      if (lifecycle.stage === 'canceled') return;
-      if (result.done) {
-        lifecycle.stage = 'completed';
-        controller.close();
-      } else {
-        controller.enqueue(result.value);
-      }
+    pull(controller) {
+      return runPromise(Effect.map(portStep(() => reader.read()), (result) => {
+        // Canceling settles a pending read as done; the body was canceled, not drained.
+        if (lifecycle.stage === 'canceled') return;
+        if (result.done) {
+          lifecycle.stage = 'completed';
+          controller.close();
+        } else {
+          controller.enqueue(result.value);
+        }
+      }));
     },
     cancel(reason) {
       lifecycle.stage = 'canceled';
@@ -108,18 +114,19 @@ function observeRenderBody(
  * response had progressed and whether the downstream consumer canceled a render
  * stream. Other responses pass through unchanged.
  */
-export async function runObservedRequest(
+export function runObservedRequest(
   handle: () => Promise<Response>,
   options: ObservedRequestOptions = {},
 ): Promise<Response> {
   const lifecycle: Lifecycle = { startedAt: performance.now(), stage: 'pending' };
-  const response = await lifecycles.run(lifecycle, handle);
-  lifecycle.stage = 'responded';
-  lifecycle.status = response.status;
-  if (response.body === null || !RENDER_CONTENT_TYPE.test(response.headers.get('Content-Type') ?? '')) {
-    return response;
-  }
-  return new Response(observeRenderBody(response.body, lifecycle, options), response);
+  return runPromise(Effect.map(portStep(() => lifecycles.run(lifecycle, handle)), (response) => {
+    lifecycle.stage = 'responded';
+    lifecycle.status = response.status;
+    if (response.body === null || !RENDER_CONTENT_TYPE.test(response.headers.get('Content-Type') ?? '')) {
+      return response;
+    }
+    return new Response(observeRenderBody(response.body, lifecycle, options), response);
+  }));
 }
 
 function currentLifecycle(): Lifecycle | undefined {
