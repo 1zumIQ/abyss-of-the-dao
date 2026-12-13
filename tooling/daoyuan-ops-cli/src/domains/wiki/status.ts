@@ -3,6 +3,9 @@ import { provisionContext } from '../../kernel/provision-context';
 import { createWikiCloudflareClient } from './cloudflare';
 import { wikiStatusContract } from './contract';
 import { readPublishedCatalog } from './datasets';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { step } from '../../kernel/step';
 
 /**
  * Where each builtin Dataset stands: `unselected` when the database selects
@@ -20,17 +23,17 @@ type DatasetState = 'in-sync' | 'unselected' | 'unpublished' | 'not-produced';
  * whose projection formats differ from the deployed Workshop's also reads as
  * pending.
  */
-export default defineOperation(wikiStatusContract, async ({ target }, context) => {
+export default defineOperation(wikiStatusContract, Effect.fn('ops-cli.wiki.status')(function* ({ target }, context) {
   const wiki = context.subject.provision;
   const provision = provisionContext(context);
-  const destination = await context.steps.run('resolve-destination', () => wiki.destination(target, provision));
-  const produced = await context.steps.run('produce-datasets', () => wiki.produce(provision));
-  const database = await context.steps.run('resolve-database', () => wiki.database(target, provision));
-  const selections = await context.steps.run('read-selections', () => wiki.readSelections(database));
-  const selected = await context.steps.run('read-selection-fingerprint', () => wiki.readSelectionFingerprint(database));
-  const credentials = await context.steps.run('resolve-credentials', () => wiki.credentials(target, provision));
+  const destination = yield* step(context, 'resolve-destination', portStep(() => wiki.destination(target, provision)));
+  const produced = yield* step(context, 'produce-datasets', portStep(() => wiki.produce(provision)));
+  const database = yield* step(context, 'resolve-database', portStep(() => wiki.database(target, provision)));
+  const selections = yield* step(context, 'read-selections', portStep(() => wiki.readSelections(database)));
+  const selected = yield* step(context, 'read-selection-fingerprint', portStep(() => wiki.readSelectionFingerprint(database)));
+  const credentials = yield* step(context, 'resolve-credentials', portStep(() => wiki.credentials(target, provision)));
   const client = createWikiCloudflareClient({ credentials, namespaceId: destination.namespaceId, signal: context.signal });
-  const published = await context.steps.run('read-published-catalog', () => readPublishedCatalog(client));
+  const published = yield* step(context, 'read-published-catalog', readPublishedCatalog(client));
   const producedById = new Map(produced.map(({ datasetId, manifestRevision }) => [datasetId, manifestRevision]));
   const selectedById = new Map(selections.map(({ datasetId, manifestRevision }) => [datasetId, manifestRevision]));
   const ids = [...new Set([...producedById.keys(), ...selectedById.keys(), ...published?.builtin.keys() ?? []])].sort();
@@ -58,4 +61,4 @@ export default defineOperation(wikiStatusContract, async ({ target }, context) =
       datasets,
     },
   };
-});
+}));

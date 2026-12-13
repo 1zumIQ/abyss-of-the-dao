@@ -20,6 +20,7 @@ import { fixtureEachContract } from './testing/fixture-each';
 import { fixtureContract } from './testing/fixture-operation';
 import { fixtureStreamContract } from './testing/fixture-stream';
 import { startAtWallTime } from './testing/test-clock';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url)).replace(/\/$/u, '');
 const registry: CommandRegistry = [command(['test', 'fixture'], fixtureContract)];
@@ -227,10 +228,10 @@ describe('runCli', () => {
   it('probes implementations against their registered contract', async () => {
     const options = { repositoryRoot, environment: process.env, moduleOf };
     // Contracts with distinct IDs share one probe worker.
-    const probes = await probeOperations([fixtureContract, { ...fixtureContract, id: 'test.other' }], options);
+    const probes = await runPromise(probeOperations([fixtureContract, { ...fixtureContract, id: 'test.other' }], options));
 
     expect(probes.get('test.fixture')).toEqual({ status: 'passed' });
-    expect(await probeOperation({ ...fixtureContract, mutating: true }, options)).toMatchObject({ status: 'failed' });
+    expect(await runPromise(probeOperation({ ...fixtureContract, mutating: true }, options))).toMatchObject({ status: 'failed' });
     expect(probes.get('test.other')).toMatchObject({
       status: 'failed',
       reason: expect.stringContaining('does not implement test.other'),
@@ -244,7 +245,7 @@ describe('runCli for each declared target', () => {
     registry: [command(['test', 'each'], fixtureEachContract)],
     declarations: await Promise.all(workspaces.map(async (workspace) => ({
       workspace,
-      declaration: await importDeclaration(repositoryRoot, workspace),
+      declaration: await runPromise(importDeclaration(repositoryRoot, workspace)),
     }))),
     moduleOf: () => fileURLToPath(new URL('./testing/fixture-each.ts', import.meta.url)),
   });

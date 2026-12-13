@@ -5,9 +5,8 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { CapabilityContext } from '../../kernel/operation';
-import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import { acceptanceDirectory, readAcceptance, updateAcceptance, type AcceptanceRecord } from './store';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 let root: string;
 beforeEach(async () => {
@@ -34,14 +33,11 @@ const firstRecord = (): AcceptanceRecord => ({
 describe('updateAcceptance', () => {
   it('records the change and releases its lock when the operation deadline has passed', async () => {
     const environment = { DAOYUAN_ACCEPTANCE_DIR: join(root, 'acceptance') };
-    // An operation's context after its deadline: the record write still runs in the grace period.
-    const test = await createTestCapabilityContext({}, { environment });
-    const context: CapabilityContext = { ...test.context, signal: AbortSignal.abort(new Error('Operation deadline exceeded')) };
-
-    await updateAcceptance(root, environment, 'suite', (current) => current ?? firstRecord(), context);
+    // The write takes no operation signal, so after a deadline it still runs in the grace period.
+    await runPromise(updateAcceptance(root, environment, 'suite', (current) => current ?? firstRecord()));
 
     expect({
-      record: await readAcceptance(root, environment, 'suite'),
+      record: await runPromise(readAcceptance(root, environment, 'suite')),
       lockLeft: existsSync(join(acceptanceDirectory(root, environment, 'suite'), 'record.lock')),
     }).toMatchObject({ record: { id: 'suite', candidate: { commit: 'c0ffee1' } }, lockLeft: false });
   });

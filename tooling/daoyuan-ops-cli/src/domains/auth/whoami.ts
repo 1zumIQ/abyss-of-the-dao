@@ -1,9 +1,12 @@
 import { failed } from '@daoyuan/cli/operation';
 import { createOperatorClient, OPERATOR_ROUTE_ROOT, resolveOperatorCredential } from '@daoyuan/cli/operator';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
 import { authWhoamiContract } from './contract';
+import { step } from '../../kernel/step';
 
 export const OPERATOR_WHOAMI_PATH = `${OPERATOR_ROUTE_ROOT}/whoami`;
 
@@ -21,17 +24,19 @@ const whoamiResponseSchema = z.object({
   }),
 });
 
-export default defineOperation(authWhoamiContract, async (input, context) => {
-  const credential = await context.steps.run('resolve-credential', () => (
+export default defineOperation(authWhoamiContract, Effect.fn('ops-cli.auth.whoami')(function* (input, context) {
+  const credential = yield* step(context, 'resolve-credential', portStep(() => (
     resolveOperatorCredential(input.target, context.environment)
-  ));
+  )));
   const client = createOperatorClient(input.target, credential, context.signal);
   const endpoint = client.url(OPERATOR_WHOAMI_PATH);
-  const identity = await context.steps.run('query-operator-route', async () => (
-    (await client.json({ path: OPERATOR_WHOAMI_PATH, schema: whoamiResponseSchema })).data.data
-  ));
+  const identity = yield* step(context, 'query-operator-route', Effect.gen(function* () {
+  return (
+    (yield* awaitPort(client.json({ path: OPERATOR_WHOAMI_PATH, schema: whoamiResponseSchema }))).data.data
+  );
+}));
   if (identity.environment !== input.target) {
-    throw failed(`${endpoint} reports environment ${identity.environment}, not ${input.target}`);
+    return yield* Effect.fail(failed(`${endpoint} reports environment ${identity.environment}, not ${input.target}`));
   }
   return {
     status: 'passed',
@@ -43,4 +48,4 @@ export default defineOperation(authWhoamiContract, async (input, context) => {
       permissions: identity.permissions,
     },
   };
-});
+}));

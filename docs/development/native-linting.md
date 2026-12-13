@@ -189,6 +189,10 @@ holds its whole `src`.
 in one step; the Promise ports they declare for the Workshop App (persistence,
 catalogs, cleanup, Workflow steps, review reads) stay Promise functions built
 from their Effect operations until their callers move.
+`tooling/daoyuan-ops-cli` follows in one step: an operation's `run` is an
+Effect, and `step` from its kernel records an Effect as a step of the Promise
+recorder `@daoyuan/cli` declares. The provisions Apps lend the CLI stay Promise
+functions until their owners move.
 
 ### Baselines
 

@@ -8,6 +8,8 @@ import { reviewDiffDataTransportSchemaV2 } from '@daoyuan/domain/content-diff';
 import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import type { RegexContent } from '../creator/artifact';
 
@@ -181,68 +183,65 @@ const createdPackageResponseSchema = envelope([1], z.looseObject({
   packageRecordId: z.uuidv7(), packageId: z.string(), draftId: z.uuidv7(), revision: revisionSchema,
 }));
 
-export async function createPackageDraft(client: OperatorClient, input: Readonly<{
+export const createPackageDraft = Effect.fn('ops-cli.workshop.create-package-draft')(function* (client: OperatorClient, input: Readonly<{
   type: WorkshopPackageType; slug: string; displayName: string; clientRequestId: string;
 }>) {
-  return (await client.json({
+  return (yield* awaitPort(client.json({
     method: 'POST',
     path: `/workshop/api/authoring/${input.type === 'mod' ? 'mods' : 'dlcs'}`,
     body: { schemaVersion: 1, data: { slug: input.slug, displayName: input.displayName, clientRequestId: input.clientRequestId } },
     schema: createdPackageResponseSchema,
     statuses: [200, 201],
-  })).data.data;
-}
+  }))).data.data;
+});
 
-export async function cancelEntryUpload(client: OperatorClient, uploadIntentId: string) {
-  await client.json({
+export const cancelEntryUpload = Effect.fn('ops-cli.workshop.cancel-entry-upload')(function* (client: OperatorClient, uploadIntentId: string) {
+  yield* awaitPort(client.json({
     method: 'POST', path: `/workshop/api/assets/upload-intents/${segment(uploadIntentId)}/cancel`,
     body: { schemaVersion: 1, data: {} }, schema: cancelledResponseSchema,
-  });
-}
+  }));
+});
 
 /** Prepare one native resource; only the final import changes the Draft. */
-export async function uploadNativeEntry(client: OperatorClient, input: Readonly<{
+export const uploadNativeEntry = Effect.fn('ops-cli.workshop.upload-native-entry')(function* (client: OperatorClient, input: Readonly<{
   draftId: string; resourceKind: WorkshopEntryResourceKind; nativeJson: string;
 }>) {
-  const begun = await client.json({
+  const begun = yield* awaitPort(client.json({
     method: 'POST', path: '/workshop/api/assets/entry-content/upload-intents',
     body: { schemaVersion: 1, data: {
       draftId: input.draftId, clientRequestId: uuidV7(), resourceKind: input.resourceKind,
       declaredByteLength: Buffer.byteLength(input.nativeJson),
     } },
     schema: begunEntryContentUploadSchemaV1, statuses: [200, 201],
-  });
+  }));
   const uploadIntentId = begun.data.data.uploadIntentId;
-  try {
-    const uploaded = (await client.json({
-      method: 'PUT', path: `/workshop/api/assets/entry-content/upload-intents/${segment(uploadIntentId)}/content`,
-      serializedBody: input.nativeJson, schema: uploadedEntryContentSchemaV1,
-    })).data.data;
-    return { uploadIntentId, ...uploaded.seed };
-  } catch (error) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Cancelling the upload is cleanup after the step failed; that failure is rethrown next, and an intent left open expires on the server.
-    await cancelEntryUpload(client, uploadIntentId).catch(() => undefined);
-    throw error;
-  }
-}
+  const uploaded = yield* portStep(() => client.json({
+    method: 'PUT', path: `/workshop/api/assets/entry-content/upload-intents/${segment(uploadIntentId)}/content`,
+    serializedBody: input.nativeJson, schema: uploadedEntryContentSchemaV1,
+  })).pipe(
+    // Cancelling the upload is cleanup after the step failed; that failure stays the step's, and an intent left open expires on the server.
+    Effect.onError(() => cancelEntryUpload(client, uploadIntentId).pipe(Effect.ignore)),
+  );
+  return { uploadIntentId, ...uploaded.data.data.seed };
+});
 
-export async function importDraftEntries(client: OperatorClient, draftId: string, command: Readonly<{
+export const importDraftEntries = Effect.fn('ops-cli.workshop.import-draft-entries')(function* (client: OperatorClient, draftId: string, command: Readonly<{
   schemaVersion: number;
   data: Readonly<{
     contentVersion: number; expectedRevision: number; mode: 'append'; entries: readonly unknown[];
     resourceAttachments: readonly Readonly<{ uploadIntentId: string; name: string; enabled: boolean; localId: string | null }>[];
   }>;
 }>) {
-  return (await client.json({
+  return (yield* awaitPort(client.json({
     method: 'POST', path: `${draftPath(draftId)}/entries/import`, body: command, schema: savedDraftResponseSchema,
-  })).data.data;
-}
+  }))).data.data;
+});
 
-export async function updateDraftSection(client: OperatorClient, draftId: string, section: 'basic' | 'relations', body: unknown) {
-  return (await client.json({
+export const updateDraftSection = Effect.fn('ops-cli.workshop.update-draft-section')(function* (client: OperatorClient, draftId: string, section: 'basic' | 'relations', body: unknown) {
+  return (yield* awaitPort(client.json({
     method: 'PUT', path: `${draftPath(draftId)}/${section}`, body, schema: savedDraftResponseSchema,
-  })).data.data;
-}
+  }))).data.data;
+});
 
 export type DraftEditor = z.infer<typeof editorResponseSchema>['data'];
 export type DraftEntry = z.infer<typeof entryResponseSchema>['data'];
@@ -252,128 +251,125 @@ export type SubmitOutcome = z.infer<typeof submitResponseSchema>['data'];
 export type SubmissionDetail = z.infer<typeof submissionResponseSchema>['data'];
 export type PublicationStatus = z.infer<typeof publicationResponseSchema>['data'];
 
-export async function readDraftEditor(client: OperatorClient, draftId: string): Promise<DraftEditor> {
-  return (await client.json({ path: `${draftPath(draftId)}/editor`, schema: editorResponseSchema })).data.data;
-}
+export const readDraftEditor = Effect.fn('ops-cli.workshop.read-draft-editor')(function* (client: OperatorClient, draftId: string): Effect.fn.Return<DraftEditor, unknown> {
+  return (yield* awaitPort(client.json({ path: `${draftPath(draftId)}/editor`, schema: editorResponseSchema }))).data.data;
+});
 
-export async function readDraftDiff(client: OperatorClient, draftId: string) {
-  return (await client.json({ path: `${draftPath(draftId)}/diff`, schema: draftDiffResponseSchema })).data;
-}
+export const readDraftDiff = Effect.fn('ops-cli.workshop.read-draft-diff')(function* (client: OperatorClient, draftId: string) {
+  return (yield* awaitPort(client.json({ path: `${draftPath(draftId)}/diff`, schema: draftDiffResponseSchema }))).data;
+});
 
-export async function readDraftValidationFindings(client: OperatorClient, draftId: string, offset: number) {
-  return (await client.json({
+export const readDraftValidationFindings = Effect.fn('ops-cli.workshop.read-draft-validation-findings')(function* (client: OperatorClient, draftId: string, offset: number) {
+  return (yield* awaitPort(client.json({
     path: `${draftPath(draftId)}/validation-findings?offset=${offset}`,
     schema: validationFindingsResponseSchema,
-  })).data.data;
-}
+  }))).data.data;
+});
 
 /** @daoyuan/editor/authoring/domain `resetDraftResponseCodec`, current-only v1. */
-export async function resetDraft(client: OperatorClient, input: Readonly<{
+export const resetDraft = Effect.fn('ops-cli.workshop.reset-draft')(function* (client: OperatorClient, input: Readonly<{
   draftId: string; packageRecordId: string; expectedReleaseId: string; expectedRevision: number;
 }>) {
   const { draftId, ...data } = input;
-  return (await client.json({
+  return (yield* awaitPort(client.json({
     method: 'POST', path: `${draftPath(draftId)}/reset`, body: { schemaVersion: 1, data },
     schema: envelope([1], z.object({
       draftId: z.uuidv7(), packageRecordId: z.uuidv7(), releaseId: z.uuidv7(),
       revision: revisionSchema, changed: z.boolean(), payloadBytes: z.number().int().nonnegative().safe(),
     })),
-  })).data.data;
-}
+  }))).data.data;
+});
 
 /** @daoyuan/editor/authoring/domain section responses, envelope v1. */
-export async function readDraftSection(client: OperatorClient, draftId: string, section: 'basic' | 'relations') {
+export const readDraftSection = Effect.fn('ops-cli.workshop.read-draft-section')(function* (client: OperatorClient, draftId: string, section: 'basic' | 'relations') {
   const common = { draftId: z.string(), revision: revisionSchema };
   const path = `${draftPath(draftId)}/${section}`;
   if (section === 'basic') {
-    return (await client.json({ path, schema: envelope([1], z.object({
+    return (yield* awaitPort(client.json({ path, schema: envelope([1], z.object({
       ...common, version: z.string(), displayName: z.string(), summary: z.string(), tags: z.array(z.string()),
-    })) })).data.data;
+    })) }))).data.data;
   }
-  return (await client.json({ path, schema: envelope([1], z.object({
+  return (yield* awaitPort(client.json({ path, schema: envelope([1], z.object({
     ...common, dependencies: z.record(z.string(), z.string()), conflicts: z.record(z.string(), z.string()),
-  })) })).data.data;
-}
+  })) }))).data.data;
+});
 
 export type DraftEntrySummary = z.infer<typeof entryListResponseSchema>['data']['entries'][number];
 
 /** Every entry summary of the draft's current revision. */
-export async function readDraftEntries(client: OperatorClient, draftId: string): Promise<readonly DraftEntrySummary[]> {
-  return (await client.json({ path: `${draftPath(draftId)}/entries`, schema: entryListResponseSchema })).data.data.entries;
-}
+export const readDraftEntries = Effect.fn('ops-cli.workshop.read-draft-entries')(function* (client: OperatorClient, draftId: string): Effect.fn.Return<readonly DraftEntrySummary[], unknown> {
+  return (yield* awaitPort(client.json({ path: `${draftPath(draftId)}/entries`, schema: entryListResponseSchema }))).data.data.entries;
+});
 
-export async function readDraftEntry(client: OperatorClient, draftId: string, entryId: string): Promise<DraftEntry> {
+export const readDraftEntry = Effect.fn('ops-cli.workshop.read-draft-entry')(function* (client: OperatorClient, draftId: string, entryId: string): Effect.fn.Return<DraftEntry, unknown> {
   const path = `${draftPath(draftId)}/entries/${segment(entryId)}/source`;
-  return (await client.json({ path, schema: entryResponseSchema })).data.data;
-}
+  return (yield* awaitPort(client.json({ path, schema: entryResponseSchema }))).data.data;
+});
 
 /** Uploads and replaces one Regex resource at the expected revision. */
-export async function updateRegexEntry(
+export const updateRegexEntry = Effect.fn('ops-cli.workshop.update-regex-entry')(function* (
   client: OperatorClient,
   input: Readonly<{ draftId: string; entryId: string; expectedRevision: number; content: RegexContent }>,
-): Promise<z.infer<typeof savedDraftResponseSchema>['data']> {
-  const { uploadIntentId } = await uploadNativeEntry(client, {
+): Effect.fn.Return<z.infer<typeof savedDraftResponseSchema>['data'], unknown> {
+  const { uploadIntentId } = yield* uploadNativeEntry(client, {
     draftId: input.draftId,
     resourceKind: 'regex',
     nativeJson: JSON.stringify(input.content),
   });
   const uploadPath = `/workshop/api/assets/entry-content/upload-intents/${segment(uploadIntentId)}`;
-  try {
-    const attached = (await client.json({
-      method: 'POST',
-      path: `${uploadPath}/attach`,
-      body: { schemaVersion: 1, data: {
-        draftId: input.draftId,
-        expectedRevision: input.expectedRevision,
-        operation: { kind: 'replace', entryId: input.entryId },
-      } },
-      schema: attachedResponseSchema,
-    })).data.data;
-    return { revision: attached.revision, changed: attached.status === 'attached' };
-  } catch (error) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Cancelling the upload is cleanup after the step failed; that failure is rethrown next, and an intent left open expires on the server.
-    await cancelEntryUpload(client, uploadIntentId).catch(() => undefined);
-    throw error;
-  }
-}
+  const attached = yield* portStep(() => client.json({
+    method: 'POST',
+    path: `${uploadPath}/attach`,
+    body: { schemaVersion: 1, data: {
+      draftId: input.draftId,
+      expectedRevision: input.expectedRevision,
+      operation: { kind: 'replace', entryId: input.entryId },
+    } },
+    schema: attachedResponseSchema,
+  })).pipe(
+    // Cancelling the upload is cleanup after the step failed; that failure stays the step's, and an intent left open expires on the server.
+    Effect.onError(() => cancelEntryUpload(client, uploadIntentId).pipe(Effect.ignore)),
+  );
+  return { revision: attached.data.data.revision, changed: attached.data.data.status === 'attached' };
+});
 
 /** Starts or reuses the draft gate run of a revision; 202 while it is queued or running. */
-export async function startValidationRun(client: OperatorClient, draftId: string, expectedRevision: number): Promise<ValidationRun> {
-  return (await client.json({
+export const startValidationRun = Effect.fn('ops-cli.workshop.start-validation-run')(function* (client: OperatorClient, draftId: string, expectedRevision: number): Effect.fn.Return<ValidationRun, unknown> {
+  return (yield* awaitPort(client.json({
     method: 'POST',
     path: `${draftPath(draftId)}/validation-runs`,
     body: { schemaVersion: VALIDATION_PROTOCOL_VERSION, data: { expectedRevision } },
     schema: validationRunResponseSchema,
     statuses: [200, 202],
-  })).data.data;
-}
+  }))).data.data;
+});
 
-export async function readValidationRun(client: OperatorClient, runId: string): Promise<ValidationRun> {
-  return (await client.json({
+export const readValidationRun = Effect.fn('ops-cli.workshop.read-validation-run')(function* (client: OperatorClient, runId: string): Effect.fn.Return<ValidationRun, unknown> {
+  return (yield* awaitPort(client.json({
     path: `/workshop/api/validation-runs/${segment(runId)}`,
     schema: validationRunResponseSchema,
-  })).data.data;
-}
+  }))).data.data;
+});
 
 /** Every submission outcome, including the gate refusals the server answers 422, 503 and 202. */
-export async function submitDraft(client: OperatorClient, draftId: string, expectedRevision: number): Promise<SubmitOutcome> {
-  return (await client.json({
+export const submitDraft = Effect.fn('ops-cli.workshop.submit-draft')(function* (client: OperatorClient, draftId: string, expectedRevision: number): Effect.fn.Return<SubmitOutcome, unknown> {
+  return (yield* awaitPort(client.json({
     method: 'POST',
     path: `${draftPath(draftId)}/submissions`,
     body: { schemaVersion: VALIDATION_PROTOCOL_VERSION, data: { expectedRevision } },
     schema: submitResponseSchema,
     statuses: [200, 201, 202, 422, 503],
-  })).data.data;
-}
+  }))).data.data;
+});
 
 const submissionPath = (submissionId: string) => `/workshop/api/review/submissions/${segment(submissionId)}`;
 
-export async function readSubmission(client: OperatorClient, submissionId: string): Promise<SubmissionDetail> {
-  return (await client.json({
+export const readSubmission = Effect.fn('ops-cli.workshop.read-submission')(function* (client: OperatorClient, submissionId: string): Effect.fn.Return<SubmissionDetail, unknown> {
+  return (yield* awaitPort(client.json({
     path: submissionPath(submissionId),
     schema: submissionResponseSchema,
-  })).data.data;
-}
+  }))).data.data;
+});
 
 // @daoyuan/script-review/domain/analysis-view `scriptReviewAnalysisViewCodec`.
 const scriptReviewResponseSchema = envelope([1], z.discriminatedUnion('state', [
@@ -390,23 +386,23 @@ const scriptReviewResponseSchema = envelope([1], z.discriminatedUnion('state', [
   }),
 ]));
 
-export async function readScriptReview(client: OperatorClient, submissionId: string) {
-  return (await client.json({
+export const readScriptReview = Effect.fn('ops-cli.workshop.read-script-review')(function* (client: OperatorClient, submissionId: string) {
+  return (yield* awaitPort(client.json({
     path: `${submissionPath(submissionId)}/script-review`, schema: scriptReviewResponseSchema,
-  })).data.data;
-}
+  }))).data.data;
+});
 
 /** The first page of the submission's validation findings. */
-export async function readSubmissionFindings(client: OperatorClient, submissionId: string) {
-  const section = (await client.json({
+export const readSubmissionFindings = Effect.fn('ops-cli.workshop.read-submission-findings')(function* (client: OperatorClient, submissionId: string) {
+  const section = (yield* awaitPort(client.json({
     path: `${submissionPath(submissionId)}/section?section=validation`,
     schema: sectionResponseSchema,
-  })).data.data;
+  }))).data.data;
   return section.kind === 'validation' ? section : null;
-}
+});
 
 /** Sends either decision with the detail's mutation token; a replay answers 200. */
-export async function submitReviewDecision(
+export const submitReviewDecision = Effect.fn('ops-cli.workshop.submit-review-decision')(function* (
   client: OperatorClient,
   input: Readonly<{
     submissionId: string;
@@ -415,7 +411,7 @@ export async function submitReviewDecision(
   } & ({ action: 'approve'; note: string | null } | { action: 'reject'; reason: string })>,
 ) {
   const { submissionId, ...decision } = input;
-  const response = await client.json({
+  const response = yield* awaitPort(client.json({
     method: 'POST',
     path: `${submissionPath(submissionId)}/decisions`,
     body: {
@@ -424,36 +420,36 @@ export async function submitReviewDecision(
     },
     schema: decisionResponseSchema,
     statuses: [200, 201],
-  });
+  }));
   return { changed: response.status === 201, decision: response.data.data };
-}
+});
 
-export async function readPublication(client: OperatorClient, releasePublicationId: string): Promise<PublicationStatus> {
-  return (await client.json({
+export const readPublication = Effect.fn('ops-cli.workshop.read-publication')(function* (client: OperatorClient, releasePublicationId: string): Effect.fn.Return<PublicationStatus, unknown> {
+  return (yield* awaitPort(client.json({
     path: `/workshop/api/review/publications/${segment(releasePublicationId)}`,
     schema: publicationResponseSchema,
-  })).data.data;
-}
+  }))).data.data;
+});
 
-export async function readConversionEntry(client: OperatorClient, draftId: string, entryId: string) {
-  return (await client.json({
+export const readConversionEntry = Effect.fn('ops-cli.workshop.read-conversion-entry')(function* (client: OperatorClient, draftId: string, entryId: string) {
+  return (yield* awaitPort(client.json({
     path: `${draftPath(draftId)}/entries/${segment(entryId)}`,
     schema: entityResponseSchema,
-  })).data.data;
-}
+  }))).data.data;
+});
 
 /** Existing @daoyuan/editor/domain/entry-mutations convertDraftEntryBodySchemaV1. */
-export async function convertDraftEntry(client: OperatorClient, input: Readonly<{
+export const convertDraftEntry = Effect.fn('ops-cli.workshop.convert-draft-entry')(function* (client: OperatorClient, input: Readonly<{
   draftId: string; entryId: string; expectedRevision: number; targetType: WorkshopEntityEntryKind;
 }>) {
   const { draftId, entryId, ...data } = input;
-  return (await client.json({
+  return (yield* awaitPort(client.json({
     method: 'POST',
     path: `${draftPath(draftId)}/entries/${segment(entryId)}/conversion`,
     body: { schemaVersion: 1, data },
     schema: savedDraftResponseSchema,
-  })).data.data;
-}
+  }))).data.data;
+});
 
 // @daoyuan/publication/domain/browser-transport workshopPublicationRetryResponseSchemaV1.
 const retryResponseSchema = envelope([1], z.object({
@@ -462,15 +458,15 @@ const retryResponseSchema = envelope([1], z.object({
   changed: z.boolean(),
 }));
 
-export async function retryPublication(client: OperatorClient, input: Readonly<{
+export const retryPublication = Effect.fn('ops-cli.workshop.retry-publication')(function* (client: OperatorClient, input: Readonly<{
   publicationId: string;
   clientRequestId: string;
 }>) {
-  return (await client.json({
+  return (yield* awaitPort(client.json({
     method: 'POST',
     path: `/workshop/api/review/publications/${segment(input.publicationId)}/attempts`,
     body: { schemaVersion: 1, data: { clientRequestId: input.clientRequestId } },
     schema: retryResponseSchema,
     statuses: [200, 201],
-  })).data.data;
-}
+  }))).data.data;
+});

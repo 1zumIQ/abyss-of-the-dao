@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 
+import * as Effect from 'effect/Effect';
+
 import type { OperationContext, OperationStatus } from '@daoyuan/cli/operation';
 
 /**
@@ -26,7 +28,7 @@ export type StepEnvelope = Readonly<{
   data?: Readonly<Record<string, unknown>>;
 }>;
 
-export type StepRunner = (path: readonly string[], flags: StepFlags) => Promise<StepEnvelope>;
+export type StepRunner = (path: readonly string[], flags: StepFlags) => Effect.Effect<StepEnvelope, unknown>;
 
 function kebab(key: string): string {
   return key.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
@@ -51,7 +53,7 @@ export function stepCommand(path: readonly string[], flags: StepFlags): string {
 
 export function cliStepRunner(context: OperationContext): StepRunner {
   const entry = join(context.repositoryRoot, 'tooling/daoyuan-ops-cli/bin/daoyuan.mjs');
-  return (path, flags) => new Promise((resolve, reject) => {
+  return (path, flags) => Effect.callback<StepEnvelope, unknown>((resume) => {
     const child = spawn(process.execPath, [entry, ...stepArguments(path, flags)], {
       cwd: context.repositoryRoot,
       env: { ...context.environment },
@@ -64,16 +66,18 @@ export function cliStepRunner(context: OperationContext): StepRunner {
     child.stderr.on('data', (chunk: Buffer) => context.log.info(chunk.toString('utf8').trimEnd()));
     child.once('error', (error) => {
       context.signal.removeEventListener('abort', abort);
-      reject(error);
+      resume(Effect.fail(error));
     });
     child.once('close', () => {
       context.signal.removeEventListener('abort', abort);
       const line = Buffer.concat(output).toString('utf8').trim().split('\n').at(-1) ?? '';
       try {
-        resolve(JSON.parse(line) as StepEnvelope);
+        resume(Effect.succeed(JSON.parse(line) as StepEnvelope));
       } catch {
-        reject(new Error(`${stepCommand(path, flags)} did not print an envelope`));
+        resume(Effect.fail(new Error(`${stepCommand(path, flags)} did not print an envelope`)));
       }
     });
+    // An interrupted step stops its command as the operation's deadline does.
+    return Effect.sync(abort);
   });
 }

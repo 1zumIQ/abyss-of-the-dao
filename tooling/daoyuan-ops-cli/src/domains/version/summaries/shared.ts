@@ -1,21 +1,22 @@
 import { rm } from 'node:fs/promises';
 
 import type { CatalogVersionsProvision, SummaryMaintenance } from '@daoyuan/app-manifest/provisions';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import type { CapabilityContext, inProvision } from '../../../kernel/operation';
 import { provisionContext } from '../../../kernel/provision-context';
+import { step } from '../../../kernel/step';
 
 type SummaryContext = CapabilityContext<ReturnType<typeof inProvision<'catalogVersions'>>>;
 type SummaryRequest = Omit<Parameters<CatalogVersionsProvision['summaries']>[0], 'stagingRoot'>;
 
 /** Runs one summary pass against a staging catalog build in the run directory, then removes the staging copy. */
-export async function runSummaries(request: SummaryRequest, context: SummaryContext, step: string): Promise<SummaryMaintenance> {
+export const runSummaries = Effect.fn('ops-cli.version.run-summaries')(function* (request: SummaryRequest, context: SummaryContext, name: string): Effect.fn.Return<SummaryMaintenance, unknown> {
   const stagingRoot = context.artifacts.path('staging-catalog');
-  try {
-    return await context.steps.run(step, () => context.subject.provision.summaries({ ...request, stagingRoot }, provisionContext(context)));
-  } finally {
-    await rm(stagingRoot, { recursive: true, force: true });
-  }
-}
+  return yield* step(context, name, portStep(() => context.subject.provision.summaries({ ...request, stagingRoot }, provisionContext(context)))).pipe(
+    Effect.ensuring(portStep(() => rm(stagingRoot, { recursive: true, force: true })).pipe(Effect.orDie)),
+  );
+});
 
 /** Counts per action and the records that still need reviewed text. */
 export function reportSummaries(result: SummaryMaintenance) {

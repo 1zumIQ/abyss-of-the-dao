@@ -10,6 +10,7 @@ import { gitHistory } from '../../kernel/testing/git-history';
 import { settleOnTestClock, startAtWallTime } from '../../kernel/testing/test-clock';
 import status from './status';
 import wait from './wait';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const account = 'a'.repeat(32);
 const environment = {
@@ -91,7 +92,8 @@ async function context(variables: Readonly<Record<string, string | undefined>> =
 
 /** Runs deploy.wait, moving its clock past each poll interval as soon as the wait sleeps. */
 function waitUntilDone(input: Parameters<typeof wait.run>[0], run: Parameters<typeof wait.run>[1]) {
-  return settleOnTestClock(clocks.get(run)!, wait.run(input, run));
+  const clock = clocks.get(run)!;
+  return settleOnTestClock(clock, runPromise(wait.run(input, run), { runner: clock.runner }));
 }
 
 describe('deploy.status', () => {
@@ -104,7 +106,7 @@ describe('deploy.status', () => {
       DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN: source === 'environment' ? 'builds-token-value' : undefined,
     });
     await writeFile(join(run.repositoryRoot, '.env'), `DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN=${source === '.env' ? 'builds-token-value' : 'ignored-file-token'}\n`);
-    expect(await status.run({ target: 'preview', worker: 'wiki' }, { ...run, workspaceRoot: join(run.repositoryRoot, 'apps/wiki') })).toMatchObject({
+    expect(await runPromise(status.run({ target: 'preview', worker: 'wiki' }, { ...run, workspaceRoot: join(run.repositoryRoot, 'apps/wiki') }), { runner: run.runner })).toMatchObject({
       status: 'passed',
       data: {
         worker: 'daoyuan-wiki-preview',
@@ -121,7 +123,7 @@ describe('deploy.status', () => {
       { id: 'build-1', commit: older, outcome: 'success', createdOn: '2026-11-03T09:00:00Z' },
     ] });
     const { context: run } = await context();
-    expect(await status.run({ target: 'preview', worker: 'wiki' }, run)).toMatchObject({
+    expect(await runPromise(status.run({ target: 'preview', worker: 'wiki' }, run), { runner: run.runner })).toMatchObject({
       data: {
         deployment: { versions: [{ source: { build: { commit: older } } }] },
         latestBuild: { buildId: 'build-new', commit: candidate, outcome: 'success', active: false },
@@ -132,7 +134,7 @@ describe('deploy.status', () => {
   it('describes a mixed traffic split per version', async () => {
     provider({ versions: [{ version_id: v1, percentage: 30 }, { version_id: v2, percentage: 70 }], builds: { [v1]: { commit: candidate }, [v2]: { commit: older } } });
     const { context: run } = await context();
-    const result = await status.run({ target: 'preview', worker: 'wiki' }, run);
+    const result = await runPromise(status.run({ target: 'preview', worker: 'wiki' }, run), { runner: run.runner });
     expect(result.data).toMatchObject({ deployment: { versions: [
       { versionId: v1, percentage: 30, source: { build: { commit: candidate } } },
       { versionId: v2, percentage: 70, source: { build: { commit: older } } },
@@ -142,7 +144,7 @@ describe('deploy.status', () => {
   it('keeps an unavailable source mapping explicit instead of guessing from builds', async () => {
     provider({ versions: [{ version_id: v1, percentage: 100 }], builds: 'forbidden' });
     const { context: run } = await context();
-    expect(await status.run({ target: 'preview', worker: 'wiki' }, run)).toMatchObject({
+    expect(await runPromise(status.run({ target: 'preview', worker: 'wiki' }, run), { runner: run.runner })).toMatchObject({
       status: 'passed',
       data: {
         deployment: { versions: [{ versionId: v1, source: { available: false, reason: expect.stringContaining('DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN') } }] },
@@ -154,7 +156,7 @@ describe('deploy.status', () => {
   it('blocks without account credentials, naming only the variables', async () => {
     provider({ versions: [], builds: {} });
     const { context: run } = await createTestCapabilityContext(subject, { environment: {} });
-    await expect(status.run({ target: 'preview', worker: 'wiki' }, run)).rejects.toMatchObject({
+    await expect(runPromise(status.run({ target: 'preview', worker: 'wiki' }, run))).rejects.toMatchObject({
       status: 'blocked',
       missing: ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'],
     });
@@ -166,7 +168,7 @@ describe('Workers Builds credentials', () => {
     provider({ versions: [], builds: {} });
     const { context: run } = await context({ ...environment, DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN: undefined });
     const result = command === 'status'
-      ? status.run({ target: 'preview', worker: 'wiki' }, run)
+      ? runPromise(status.run({ target: 'preview', worker: 'wiki' }, run), { runner: run.runner })
       : waitUntilDone({ target: 'preview', worker: 'wiki', commit: candidate, traffic: '100', timeout: '0', interval: '1' }, run);
     await expect(result).rejects.toMatchObject({
       status: 'blocked',

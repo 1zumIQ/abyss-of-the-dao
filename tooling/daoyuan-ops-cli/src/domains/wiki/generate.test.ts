@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import generate from './generate';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const environment = { DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'test-operator-token-0123456789abcdef', HOME: '/nonexistent' };
 const packageId = 'dlc:daoyuan.example';
@@ -36,7 +37,7 @@ function workshop(data: unknown, schemaVersion = 1) {
 
 async function run(input: Readonly<Record<string, unknown>>) {
   const { context } = await createTestCapabilityContext({}, { environment });
-  return generate.run(generate.input.parse({ target: 'preview', package: packageId, ...input }), context);
+  return runPromise(generate.run(generate.input.parse({ target: 'preview', package: packageId, ...input }), context));
 }
 
 afterEach(() => vi.unstubAllGlobals());

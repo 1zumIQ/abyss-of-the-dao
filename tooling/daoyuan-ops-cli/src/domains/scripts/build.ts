@@ -1,12 +1,15 @@
 import { defineOperation } from '../../kernel/operation';
 import { provisionContext } from '../../kernel/provision-context';
 import { scriptsBuildContract } from './contract';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { step } from '../../kernel/step';
 
-export default defineOperation(scriptsBuildContract, async ({ channel }, context) => {
-  const { manifest, outputDirectory } = await context.steps.run('build-script-assets', () => (
+export default defineOperation(scriptsBuildContract, Effect.fn('ops-cli.scripts.build')(function* ({ channel }, context) {
+  const { manifest, outputDirectory } = yield* step(context, 'build-script-assets', portStep(() => (
     context.subject.provision.build(channel, provisionContext(context))
-  ));
-  const artifactPath = await context.artifacts.writeJson('manifest.json', manifest);
+  )));
+  const artifactPath = yield* awaitPort(context.artifacts.writeJson('manifest.json', manifest));
   return {
     status: 'passed',
     artifactPath,
@@ -19,4 +22,4 @@ export default defineOperation(scriptsBuildContract, async ({ channel }, context
       outputDirectory,
     },
   };
-});
+}));

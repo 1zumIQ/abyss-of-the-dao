@@ -6,6 +6,7 @@ import * as Schedule from 'effect/Schedule';
 import { failed, type OperationContext } from '@daoyuan/cli/operation';
 import { createOperatorClient, resolveOperatorCredential, type OperatorClient } from '@daoyuan/cli/operator';
 import type { Target } from '@daoyuan/cli/target';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { contentDigest, sameContent, type LocalRegexArtifact } from '../creator/artifact';
 import {
@@ -23,7 +24,8 @@ import {
   type SubmissionDetail,
   type ValidationRun,
 } from './client';
-import { runWait, WaitTimedOut, type Waiting } from '../../kernel/waiting';
+import { untilAborted, WaitTimedOut } from '../../kernel/waiting';
+import { step } from '../../kernel/step';
 
 /**
  * Workshop operations shared by the granular commands and `creator release`: each reads the current Workshop state first, so a rerun
@@ -40,26 +42,26 @@ export function requireRevision(editor: DraftEditor, revision: number, target: T
 }
 
 /** Resolves the operator credential as its own step and returns a client for the target. */
-export async function operatorClient(target: Target, context: OperationContext): Promise<OperatorClient> {
-  const credential = await context.steps.run('resolve-credential', () => resolveOperatorCredential(target, context.environment));
+export const operatorClient = Effect.fn('ops-cli.workshop.operator-client')(function* (target: Target, context: OperationContext): Effect.fn.Return<OperatorClient, unknown> {
+  const credential = yield* step(context, 'resolve-credential', portStep(() => resolveOperatorCredential(target, context.environment)));
   return createOperatorClient(target, credential, context.signal);
-}
+});
 
-export type WaitOptions = Waiting & Readonly<{ timeoutMs: number }>;
+export type WaitOptions = Readonly<{ signal?: AbortSignal | undefined; timeoutMs: number }>;
 
 /**
  * Polls `read` every `POLL_INTERVAL_MS` until `done`, at most `timeoutMs`
  * (the last read falls on the deadline); returns the last value read. The
  * operation's signal interrupts the wait.
  */
-export async function poll<Value>(
-  read: () => Promise<Value>,
+export function poll<Value>(
+  read: Effect.Effect<Value, unknown>,
   done: (value: Value) => boolean,
   options: WaitOptions,
-): Promise<Readonly<{ value: Value; settled: boolean }>> {
-  return runWait(Effect.gen(function* () {
+): Effect.Effect<Readonly<{ value: Value; settled: boolean }>, unknown> {
+  return untilAborted(Effect.gen(function* () {
     const deadline = (yield* Clock.currentTimeMillis) + options.timeoutMs;
-    const value = yield* Effect.tryPromise({ try: read, catch: (cause) => cause }).pipe(Effect.repeat(
+    const value = yield* read.pipe(Effect.repeat(
       Schedule.spaced(POLL_INTERVAL_MS).pipe(
         Schedule.setInputType<Value>(),
         Schedule.while(({ input, now }) => !done(input) && now < deadline),
@@ -68,7 +70,7 @@ export async function poll<Value>(
       ),
     ));
     return { value, settled: done(value) };
-  }).pipe(Effect.withSpan('ops-cli.workshop.poll')), options);
+  }), options.signal).pipe(Effect.withSpan('ops-cli.workshop.poll'));
 }
 
 function timedOut(waitedFor: string, timeoutMs: number, message: string) {
@@ -98,20 +100,20 @@ export function compareEntry(entry: DraftEntry, artifact: LocalRegexArtifact): E
 }
 
 /** Saves the artifact at the read revision, then reads the entry back and requires the exact content. */
-export async function saveEntry(
+export const saveEntry = Effect.fn('ops-cli.workshop.save-entry')(function* (
   client: OperatorClient,
   address: Readonly<{ draftId: string; entryId: string }>,
   revision: number,
   artifact: LocalRegexArtifact,
-): Promise<Readonly<{ revision: number; changed: boolean; savedDigest: string }>> {
-  const saved = await updateRegexEntry(client, { ...address, expectedRevision: revision, content: artifact.content });
-  const readback = await readDraftEntry(client, address.draftId, address.entryId);
+): Effect.fn.Return<Readonly<{ revision: number; changed: boolean; savedDigest: string }>, unknown> {
+  const saved = yield* updateRegexEntry(client, { ...address, expectedRevision: revision, content: artifact.content });
+  const readback = yield* readDraftEntry(client, address.draftId, address.entryId);
   const comparison = compareEntry(readback, artifact);
   if (!comparison.matches) {
-    throw failed(`The saved entry ${address.entryId} differs from ${artifact.path} (saved ${comparison.savedDigest}, local ${artifact.digest})`);
+    return yield* Effect.fail(failed(`The saved entry ${address.entryId} differs from ${artifact.path} (saved ${comparison.savedDigest}, local ${artifact.digest})`));
   }
   return { revision: saved.revision, changed: saved.changed, savedDigest: comparison.savedDigest };
-}
+});
 
 // Validation
 
@@ -146,35 +148,35 @@ export function describeRun(run: ValidationRun | NonNullable<DraftEditor['valida
 }
 
 /** Starts or reuses the revision's gate run and waits for it; only a passing gate returns. */
-export async function validateRevision(
+export const validateRevision = Effect.fn('ops-cli.workshop.validate-revision')(function* (
   client: OperatorClient,
   draftId: string,
   revision: number,
   options: WaitOptions,
-): Promise<ValidationRun> {
-  const started = await startValidationRun(client, draftId, revision);
+): Effect.fn.Return<ValidationRun, unknown> {
+  const started = yield* startValidationRun(client, draftId, revision);
   const { value: run, settled } = started.status === 'queued' || started.status === 'running'
-    ? await poll(() => readValidationRun(client, started.validationRunId), (current) => (
+    ? (yield* poll(readValidationRun(client, started.validationRunId), (current) => (
       current.status === 'completed' || current.status === 'failed'
-    ), options)
+    ), options))
     : { value: started, settled: true };
   if (!settled) {
-    throw timedOut(`validation run ${run.validationRunId}`, options.timeoutMs, `Validation run ${run.validationRunId} is still ${run.status} after ${options.timeoutMs / 1000}s`);
+    return yield* Effect.fail(timedOut(`validation run ${run.validationRunId}`, options.timeoutMs, `Validation run ${run.validationRunId} is still ${run.status} after ${options.timeoutMs / 1000}s`));
   }
-  if (run.status === 'failed') throw failed(`Validation run ${run.validationRunId} failed: ${run.failure.code}`);
+  if (run.status === 'failed') return yield* Effect.fail(failed(`Validation run ${run.validationRunId} failed: ${run.failure.code}`));
   if (run.status === 'completed' && run.summary.gate !== 'passed') {
-    throw failed(`Validation run ${run.validationRunId} blocks submission with ${run.summary.errorCount} errors`);
+    return yield* Effect.fail(failed(`Validation run ${run.validationRunId} blocks submission with ${run.summary.errorCount} errors`));
   }
   return run;
-}
+});
 
 // Submission
 
 /** Submits a revision; any outcome other than `submitted` fails with its validation state. */
-export async function submitRevision(client: OperatorClient, draftId: string, revision: number) {
-  const outcome = await submitDraft(client, draftId, revision);
+export const submitRevision = Effect.fn('ops-cli.workshop.submit-revision')(function* (client: OperatorClient, draftId: string, revision: number) {
+  const outcome = yield* submitDraft(client, draftId, revision);
   if (outcome.outcome !== 'submitted') {
-    throw failed(`Submission of revision ${revision} returned ${outcome.outcome} (validation run ${outcome.validation.validationRunId} is ${outcome.validation.status})`);
+    return yield* Effect.fail(failed(`Submission of revision ${revision} returned ${outcome.outcome} (validation run ${outcome.validation.validationRunId} is ${outcome.validation.status})`));
   }
   return {
     submissionId: outcome.submission.submissionId,
@@ -182,7 +184,7 @@ export async function submitRevision(client: OperatorClient, draftId: string, re
     changed: outcome.submission.changed,
     runId: outcome.validation.validationRunId,
   };
-}
+});
 
 // Review
 
@@ -212,20 +214,20 @@ export function approvedPublication(detail: SubmissionDetail): string | null {
 }
 
 /** Approves an undecided submission, or returns the existing approval's publication. */
-export async function approve(
+export const approve = Effect.fn('ops-cli.workshop.approve')(function* (
   client: OperatorClient,
   submissionId: string,
   note: string | null,
-): Promise<Readonly<{ releasePublicationId: string; changed: boolean }>> {
-  const detail = await readSubmission(client, submissionId);
+): Effect.fn.Return<Readonly<{ releasePublicationId: string; changed: boolean }>, unknown> {
+  const detail = yield* readSubmission(client, submissionId);
   const existing = approvedPublication(detail);
   if (existing !== null) return { releasePublicationId: existing, changed: false };
-  const { changed, decision } = await submitReviewDecision(client, {
+  const { changed, decision } = yield* submitReviewDecision(client, {
     submissionId, mutationToken: detail.mutationToken, action: 'approve', note,
   });
-  if (decision.outcome !== 'approved') throw failed(`Submission ${submissionId} is ${decision.outcome}, not approved`);
+  if (decision.outcome !== 'approved') return yield* Effect.fail(failed(`Submission ${submissionId} is ${decision.outcome}, not approved`));
   return { releasePublicationId: decision.releasePublication.releasePublicationId, changed };
-}
+});
 
 // Publication
 
@@ -244,22 +246,22 @@ export function describePublication(publication: PublicationStatus) {
 }
 
 /** Waits for a terminal publication; only `succeeded` returns. */
-export async function waitForPublication(
+export const waitForPublication = Effect.fn('ops-cli.workshop.wait-for-publication')(function* (
   client: OperatorClient,
   releasePublicationId: string,
   options: WaitOptions,
-): Promise<PublicationStatus> {
-  const { value, settled } = await poll(
-    () => readPublication(client, releasePublicationId),
+): Effect.fn.Return<PublicationStatus, unknown> {
+  const { value, settled } = yield* poll(
+    readPublication(client, releasePublicationId),
     (publication) => publication.status === 'succeeded' || publication.status === 'failed',
     options,
   );
   if (!settled) {
-    throw timedOut(`publication ${releasePublicationId}`, options.timeoutMs, `Publication ${releasePublicationId} is still ${value.status} after ${options.timeoutMs / 1000}s`);
+    return yield* Effect.fail(timedOut(`publication ${releasePublicationId}`, options.timeoutMs, `Publication ${releasePublicationId} is still ${value.status} after ${options.timeoutMs / 1000}s`));
   }
   if (value.status === 'failed') {
     const last = value.attempts.at(-1);
-    throw failed(`Publication ${releasePublicationId} failed${last?.failure ? `: ${last.failure.code}` : ''}`);
+    return yield* Effect.fail(failed(`Publication ${releasePublicationId} failed${last?.failure ? `: ${last.failure.code}` : ''}`));
   }
   return value;
-}
+});

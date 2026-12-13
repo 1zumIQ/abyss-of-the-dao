@@ -9,6 +9,8 @@ import {
 import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 
 import type { WikiBuiltinDataset, WikiBuiltinSelection } from '@daoyuan/app-manifest/provisions';
+import * as Effect from 'effect/Effect';
+
 import type { KvPair, ListedKey, WikiCloudflareClient } from './cloudflare';
 
 /** A produced Dataset against its selection: `new` has none, `changed` has another manifest. */
@@ -118,18 +120,18 @@ const CATALOG_KEYS_PREFIX = `${wikiDatasetKeys.prefix}c`;
  * pointer and its catalog still exist: an emptied namespace reads as
  * unpublished at once.
  */
-export async function readPublishedCatalog(client: WikiCloudflareClient): Promise<PublishedCatalog | null> {
-  const pointerJson = await client.getValue(wikiDatasetKeys.current);
+export const readPublishedCatalog = Effect.fn('ops-cli.wiki.read-published-catalog')(function* (client: WikiCloudflareClient): Effect.fn.Return<PublishedCatalog | null, unknown> {
+  const pointerJson = yield* client.getValue(wikiDatasetKeys.current);
   if (pointerJson === null) return null;
   const pointer = wikiCurrentPointerCodec.safeDecodeJson(pointerJson);
-  if (!pointer.success) throw failed(`${wikiDatasetKeys.current} is not a valid catalog pointer`);
+  if (!pointer.success) return yield* Effect.fail(failed(`${wikiDatasetKeys.current} is not a valid catalog pointer`));
   const revision = pointer.data.data.catalog;
-  const listed = new Set((await client.listKeys(CATALOG_KEYS_PREFIX)).map(({ name }) => name));
+  const listed = new Set((yield* client.listKeys(CATALOG_KEYS_PREFIX)).map(({ name }) => name));
   if (!listed.has(wikiDatasetKeys.current) || !listed.has(wikiDatasetKeys.catalog(revision))) return null;
-  const catalogJson = await client.getValue(wikiDatasetKeys.catalog(revision));
+  const catalogJson = yield* client.getValue(wikiDatasetKeys.catalog(revision));
   const catalog = catalogJson === null ? null : wikiCatalogCodec.safeDecodeJson(catalogJson);
   if (catalog === null || !catalog.success) {
-    throw failed(`The published catalog ${revision} is missing or invalid`);
+    return yield* Effect.fail(failed(`The published catalog ${revision} is missing or invalid`));
   }
   return {
     revision,
@@ -139,18 +141,18 @@ export async function readPublishedCatalog(client: WikiCloudflareClient): Promis
       .map(({ datasetId, manifest }) => [datasetId, manifest])),
     workshopEntries: catalog.data.data.workshopEntries ?? null,
   };
-}
+});
 
 /** Whether the published catalog lists a Workshop entry, in any Dataset. */
-export async function publishedCatalogListsEntry(
+export const publishedCatalogListsEntry = Effect.fn('ops-cli.wiki.published-catalog-lists-entry')(function* (
   client: WikiCloudflareClient,
   published: PublishedCatalog | null,
   entryId: string,
-): Promise<boolean> {
+): Effect.fn.Return<boolean, unknown> {
   if (published === null || published.workshopEntries === null) return false;
   const key = wikiDatasetKeys.resource(published.workshopEntries);
-  const json = await client.getValue(key);
+  const json = yield* client.getValue(key);
   const index = json === null ? null : wikiWorkshopEntryIndexCodec.safeDecodeJson(json);
-  if (index === null || !index.success) throw failed(`The published Workshop entry index ${key} is missing or invalid`);
+  if (index === null || !index.success) return yield* Effect.fail(failed(`The published Workshop entry index ${key} is missing or invalid`));
   return Object.hasOwn(index.data.data.datasets, workshopWikiEntryId(entryId));
-}
+});

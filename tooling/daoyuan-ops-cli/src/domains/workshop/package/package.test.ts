@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestCapabilityContext } from '../../../kernel/testing/capability-context';
 import get from './get';
 import list from './list';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const environment = { DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'test-operator-token-0123456789abcdef', HOME: '/nonexistent' };
 const packageId = 'mod:test.content';
@@ -31,7 +32,7 @@ describe('Workshop package reads', () => {
       } });
     }));
     const { context } = await createTestCapabilityContext({}, { environment });
-    const result = await list.run({ target: 'production', type: 'mod', query: 'lore', all: true, authoring: false }, context);
+    const result = await runPromise(list.run({ target: 'production', type: 'mod', query: 'lore', all: true, authoring: false }, context));
     expect(result.data).toMatchObject({ count: 2, pages: 2, complete: true });
     expect(requests[1].searchParams.get('cursor')).toBe('next-page');
     expect(requests[1].searchParams.get('query')).toBe('lore');
@@ -48,7 +49,7 @@ describe('Workshop package reads', () => {
       return Response.json({ schemaVersion: path.endsWith('/relations') || path.endsWith('/readme') ? 1 : 3, data: value });
     }));
     const { context } = await createTestCapabilityContext({}, { environment });
-    const result = await get.run({ target: 'production', package: packageId, version: '1.0.0', readme: true, content: false }, context);
+    const result = await runPromise(get.run({ target: 'production', package: packageId, version: '1.0.0', readme: true, content: false }, context));
     expect(result.data).toMatchObject({ relationsComplete: false, contentCounts: { worldbook: 1 } });
     const artifact = JSON.parse(await readFile(join(context.repositoryRoot, result.artifactPath!), 'utf8'));
     expect(artifact.readme).toMatchObject({ preview: 'Lore introduction', previewTruncated: true });
@@ -73,7 +74,7 @@ describe('Workshop package reads', () => {
       } });
     }));
     const { context } = await createTestCapabilityContext({}, { environment });
-    const result = await list.run({ target: 'production', type: 'mod', query: 'lore', all: true, authoring: true, ownership: 'others' }, context);
+    const result = await runPromise(list.run({ target: 'production', type: 'mod', query: 'lore', all: true, authoring: true, ownership: 'others' }, context));
     expect(result.data).toMatchObject({
       source: 'authoring', complete: true, nextOffset: null,
       items: records.map((packageRecordId) => ({ packageRecordId, actions: [{ kind: 'next_version', packageRecordId }] })),
@@ -91,6 +92,6 @@ describe('Workshop package reads', () => {
       return Response.json({ schemaVersion: path.endsWith('/relations') ? 1 : 3, data });
     }));
     const { context } = await createTestCapabilityContext({}, { environment });
-    await expect(get.run({ target: 'production', package: packageId, version: '1.0.0', readme: false, content: false }, context)).rejects.toThrow(reason);
+    await expect(runPromise(get.run({ target: 'production', package: packageId, version: '1.0.0', readme: false, content: false }, context))).rejects.toThrow(reason);
   });
 });
