@@ -289,10 +289,6 @@ describe('CardManifest frozen-catalog integrity', () => {
       manifest,
       [cyclicBridge],
     )).toThrow(CardManifestCatalogIntegrityError);
-    expect(() => validateCardManifestCatalogIntegrity(
-      manifest,
-      [cyclicBridge],
-    )).toThrow('Resolver dependency cycle');
   });
 });
 

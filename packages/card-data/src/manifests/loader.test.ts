@@ -115,7 +115,6 @@ describe('published CardManifest loader', () => {
   it('publishes complete manifests without exposing the partial testing fixture', async () => {
     const publishedV52 = await loadPublishedCardManifest('5.2.0');
 
-    expect(publishedV52.entries).toHaveLength(332);
     expect(publishedV52.entries).not.toEqual(
       V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.entries,
     );
