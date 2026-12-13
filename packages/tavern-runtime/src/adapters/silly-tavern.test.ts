@@ -997,16 +997,6 @@ describe('SillyTavern Workshop adapter', () => {
     })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
   });
 
-  it('re-renders the chat through the owner, and leaves an older owner to its own reload', async () => {
-    const reload = vi.fn(async (_characterId: unknown) => undefined);
-    await createSillyTavernWorkshopAdapter({ ...createHost({ Current: [] }), reloadWorkshopChat: reload })
-      .reloadChat!('character.png');
-    expect(reload).toHaveBeenCalledExactlyOnceWith('character.png');
-
-    await expect(createSillyTavernWorkshopAdapter(createHost({ Current: [] })).reloadChat!('character.png'))
-      .resolves.toBeUndefined();
-  });
-
   it('refuses an update that addresses a duplicated Regex ID before calling the owner', async () => {
     const mutate = vi.fn(() => undefined);
     const regex = rawRegex();

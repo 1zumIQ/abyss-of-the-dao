@@ -95,16 +95,18 @@ It never writes a filtered list of successful observations. Existing host failur
 diagnostics report native write refusal without new error fields.
 
 A later Worldbook binding saves the character form, whose hidden
-`#character_json_data` card JSON is the base SillyTavern stores. In the same task
-as the activation check, the script owner puts the confirmed collection into that
-JSON's `tavern_helper.scripts`, as SillyTavern's `writeExtensionField` does;
-Helper's variables, other extensions and the form's drafts stay. A form that
-already holds the collection, formatting aside, stays as it is. Immediately
-before submission the owner checks that the form can take the collection: a
-missing editor, unreadable JSON or an entry-list Helper field refuses the write
-before any request. It never reselects the character, so a busy chat save cannot
-stall it. Failures identify the predicate through the existing content-free
-`hostOperation`/`hostPhase` evidence.
+`#character_json_data` card JSON is the base of the whole card SillyTavern
+stores. In the same task as the activation check, a form editing this card takes
+the confirmed card's `json_data`, as selecting the card does, so the next native
+save keeps Helper's variables and other extensions however stale or empty the
+form was; the visible fields and their drafts are separate inputs and stay. A
+form editing another card or creating one is left alone. Without a character
+form the owner refuses the write before any request. It never reselects the
+character, so a busy chat save cannot stall it. Activation completes the stored
+write rather than submitting another, so it runs even once the write deadline
+has passed: Helper then runs what persistence holds. Failures identify the
+predicate through the existing content-free `hostOperation`/`hostPhase`
+evidence.
 
 The 60-second whole-write deadline starts before persistence. It bounds the
 caller's wait, reports an unknown outcome and stops the remaining apply;

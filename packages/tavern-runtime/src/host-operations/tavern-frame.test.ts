@@ -70,7 +70,7 @@ describe('Tavern frame capabilities', () => {
     expect(frame.has('getRequestHeaders')).toBe(true);
     expect(frame.has('extensionPrompts')).toBe(true);
     expect(frame.has('loadWorldInfo')).toBe(false);
-    expect(frame.has('reloadCurrentChat')).toBe(false);
+    expect(frame.has('saveSettingsDebounced')).toBe(false);
     expect(frame.has('eventOn')).toBe(true);
     expect(frame.has('getScriptTrees')).toBe(false);
     expect(frame.has('eventRemoveListener')).toBe(false);
@@ -141,21 +141,18 @@ describe('Tavern frame SillyTavern memory', () => {
     const context: HostRecord = {};
     const answers: HostRecord = { getCurrentChatId: 'chat-one', loadWorldInfo: { entries: {} } };
     for (const name of [
-      'getCurrentChatId', 'setExtensionPrompt', 'reloadCurrentChat',
-      'saveSettingsDebounced', 'loadWorldInfo',
+      'getCurrentChatId', 'setExtensionPrompt', 'saveSettingsDebounced', 'loadWorldInfo',
     ]) context[name] = log.fn(name, () => answers[name]);
     const frame = connectTavernFrame(tavernFrame(context).window);
 
     expect(frame.readCurrentChatId()).toBe('chat-one');
     frame.writeExtensionPrompt('key', 'text', -1, 0, true);
-    await frame.reloadChat();
     frame.scheduleSettingsSave();
     await expect(frame.loadWorldbook('book')).resolves.toEqual({ entries: {} });
 
     expect(log.calls.map(({ name, receiver, args }) => [name, receiver, ...args])).toEqual([
       ['getCurrentChatId', context],
       ['setExtensionPrompt', context, 'key', 'text', -1, 0, true],
-      ['reloadCurrentChat', context],
       ['saveSettingsDebounced', context],
       ['loadWorldInfo', context, 'book'],
     ]);
@@ -163,15 +160,15 @@ describe('Tavern frame SillyTavern memory', () => {
 
   it('looks up every context function per call', async () => {
     const log = hostLog();
-    const context: HostRecord = { reloadCurrentChat: log.fn('original') };
+    const context: HostRecord = { loadWorldInfo: log.fn('original') };
     const frame = connectTavernFrame(tavernFrame(context).window);
-    context.reloadCurrentChat = log.fn('replacement');
+    context.loadWorldInfo = log.fn('replacement', () => ({ entries: {} }));
 
-    await frame.reloadChat();
+    await frame.loadWorldbook('book');
     expect(log.names()).toEqual(['replacement']);
 
-    delete context.reloadCurrentChat;
-    await expect(frame.reloadChat()).rejects.toEqual(unavailable('reloadCurrentChat'));
+    delete context.loadWorldInfo;
+    await expect(frame.loadWorldbook('book')).rejects.toEqual(unavailable('loadWorldInfo'));
     expect(() => frame.scheduleSettingsSave()).toThrow(unavailable('saveSettingsDebounced'));
   });
 

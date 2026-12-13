@@ -79,8 +79,6 @@ import {
   sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
 
-const CHARACTER_EDITOR_JSON_SELECTOR = '#character_json_data';
-
 const worldbookWriteOptionsSchema = z.strictObject({
   render: z.enum(['debounced', 'immediate']).optional(),
 });
@@ -104,7 +102,6 @@ const requiredOwnerFunctions: readonly TavernFrameCapability[] = [
 
 const requiredOwnerContextFunctions: readonly TavernFrameCapability[] = [
   'getRequestHeaders',
-  'reloadCurrentChat',
   'saveSettingsDebounced',
 ];
 
@@ -459,7 +456,8 @@ async function mutateWorkshopCharacterScripts(
       throw new WorkshopTavernHostError('target-scripts-not-writable',
         'Tavern Helper cannot activate the target without rejecting a stored script item');
     }
-    updateCharacterEditorExtension(frame, 'tavern_helper.scripts', target, false);
+    // The form is reconciled after the write; without one, nothing is written.
+    findCharacterEditor(frame.window);
     await frame.mergeCharacterAttributes(
       mutation.target.avatar,
       { extensions: { tavern_helper: { scripts: target } } },
@@ -488,8 +486,9 @@ async function mutateWorkshopCharacterScripts(
       );
     }
     // The check above and this activation run in one task, so the store
-    // that receives the collection belongs to the confirmed character.
-    assertCanSubmit?.();
+    // that receives the collection belongs to the confirmed character. It
+    // completes the stored write rather than submitting another, so it runs
+    // even past the write's deadline: Helper must run what persistence holds.
     frame.replaceCharacterScriptTrees(cloneHostValue(frame.window, target));
     const active: unknown = frame.readScriptTrees('character');
     if (
@@ -501,8 +500,7 @@ async function mutateWorkshopCharacterScripts(
         'Tavern Helper did not load the confirmed character scripts',
       );
     }
-    // Still the task of the identity check above, so the form belongs to this card.
-    updateCharacterEditorExtension(frame, 'tavern_helper.scripts', target, true);
+    reconcileCharacterEditor(frame, loaded.character);
   });
 }
 
@@ -514,11 +512,14 @@ function characterEditorSynchronizationError(hostPhase: string): WorkshopTavernH
 }
 
 /**
- * The character form's hidden card JSON. SillyTavern's native character save
- * sends it as the base of the stored card, extensions included, so a later
- * form save writes back whatever this field holds.
+ * SillyTavern's character form (`#form_create`). Its native save posts the
+ * hidden card JSON (`#character_json_data`) as the base of the whole stored
+ * card, extensions included, to the card `#avatar_url_pole` names while the
+ * form edits one. `editedAvatar` is undefined while it creates a card.
  */
-function findCharacterEditorField(sourceWindow: Window): { value: string } {
+type CharacterEditor = Readonly<{ json: { value: string }; editedAvatar: string | undefined }>;
+
+function findCharacterEditor(sourceWindow: Window): CharacterEditor {
   const visited = new Set<Window>();
   let candidate: Window | undefined = sourceWindow;
   while (candidate !== undefined && !visited.has(candidate)) {
@@ -526,8 +527,20 @@ function findCharacterEditorField(sourceWindow: Window): { value: string } {
     try {
       const document = (candidate as Window & Record<string, unknown>).document;
       if (isRecord(document) && typeof document.querySelector === 'function') {
-        const field: unknown = document.querySelector.call(document, CHARACTER_EDITOR_JSON_SELECTOR);
-        if (isRecord(field) && typeof field.value === 'string') return field as { value: string };
+        const query = (selector: string): unknown => document.querySelector.call(document, selector);
+        const form = query('#form_create');
+        const json = query('#character_json_data');
+        const avatar = query('#avatar_url_pole');
+        if (
+          isRecord(form) && typeof form.getAttribute === 'function'
+          && isRecord(json) && typeof json.value === 'string'
+          && isRecord(avatar) && typeof avatar.value === 'string'
+        ) {
+          return {
+            json: json as { value: string },
+            editedAvatar: form.getAttribute.call(form, 'actiontype') === 'editcharacter' ? avatar.value : undefined,
+          };
+        }
       }
       const parentWindow: Window | undefined = (candidate as Window & { parent?: Window }).parent;
       candidate = parentWindow === candidate ? undefined : parentWindow;
@@ -538,54 +551,22 @@ function findCharacterEditorField(sourceWindow: Window): { value: string } {
   throw characterEditorSynchronizationError('editor-unavailable');
 }
 
-/** The extension a character write replaces: scoped Regexes, or Tavern Helper's scripts. */
-type CharacterEditorExtension = 'regex_scripts' | 'tavern_helper.scripts';
-
 /**
- * Puts a confirmed extension value into the form's hidden card JSON, as
- * SillyTavern's own `writeExtensionField` does, so a later native form save
- * cannot restore the value it replaced. Only that value changes: visible
- * fields and their drafts, Helper's variables and other extensions keep what
- * the form holds. A form that already holds the value stays as it is. An
- * empty form rebuilds the card without extensions, which only an empty value
- * survives. Without `commit` the form is only checked, immediately before
- * submission, so a form that cannot take the value stops the write first.
+ * Gives a form that edits the written card the confirmed card's JSON, as
+ * selecting the card does, so a later native save keeps every extension the
+ * write left in place: Helper's variables and other extensions included,
+ * whatever the form held before. The visible fields, and the drafts typed
+ * into them, are separate inputs and stay. A form that edits another card,
+ * or creates one, is left alone; selecting this card fills it from the
+ * refreshed card. Called in the task of the identity check that read
+ * `character`, so the JSON is the card SillyTavern just loaded.
  */
-function updateCharacterEditorExtension(
-  frame: TavernFrame,
-  extension: CharacterEditorExtension,
-  value: readonly unknown[],
-  commit: boolean,
-): void {
-  const field = findCharacterEditorField(frame.window);
-  if (field.value === '') {
-    if (value.length === 0) return;
-    throw characterEditorSynchronizationError('editor-json');
-  }
-  let card: unknown;
-  try {
-    card = JSON.parse(field.value);
-  } catch {
-    // The parser's message can quote the card, so it is not kept as the cause.
-    throw characterEditorSynchronizationError('editor-json');
-  }
-  const data = isRecord(card) ? card.data : undefined;
-  const extensions: unknown = isRecord(data) ? data.extensions ?? {} : undefined;
-  if (!isRecord(card) || !isRecord(data) || !isRecord(extensions)) {
-    throw characterEditorSynchronizationError('editor-json');
-  }
-  let next: Record<string, unknown>;
-  if (extension === 'regex_scripts') {
-    if (sameHostValue(extensions.regex_scripts, value)) return;
-    next = { ...extensions, regex_scripts: value };
-  } else {
-    const settings: unknown = extensions.tavern_helper ?? {};
-    // An entry-list field would lose Helper's variables; the writer refuses it too.
-    if (!isRecord(settings)) throw characterEditorSynchronizationError('editor-json');
-    if (sameHostValue(settings.scripts, value)) return;
-    next = { ...extensions, tavern_helper: { ...settings, scripts: value } };
-  }
-  if (commit) field.value = JSON.stringify({ ...card, data: { ...data, extensions: next } });
+function reconcileCharacterEditor(frame: TavernFrame, character: Record<string, unknown>): void {
+  const editor = findCharacterEditor(frame.window);
+  if (editor.editedAvatar !== character.avatar) return;
+  const json = character.json_data;
+  if (typeof json !== 'string' || json === '') throw characterEditorSynchronizationError('card-json');
+  editor.json.value = json;
 }
 
 /**
@@ -1307,10 +1288,12 @@ function otherCharacterRows(rows: readonly unknown[], characterId: string): read
 
 /**
  * The only writer of the current character's scoped Regexes. The collection
- * is persisted, read back, loaded into SillyTavern's character memory and put
- * into the editor form, so a later native form save keeps it. Re-rendering
- * the chat with the new Regexes is the controller's, once the whole apply is
- * verified.
+ * is persisted, read back and loaded into SillyTavern's character memory, and
+ * a form editing the card takes the confirmed card, so a later native form
+ * save keeps it. Shown messages are not re-rendered: SillyTavern's chat reload
+ * cancels a pending chat save and reads the chat back from storage, which
+ * drops messages not saved yet. SillyTavern applies the Regexes to messages it
+ * renders next, and to the whole chat when it next loads it.
  */
 async function mutateWorkshopCharacterRegexes(
   write: HostOperationScope,
@@ -1349,7 +1332,8 @@ async function mutateWorkshopCharacterRegexes(
     if (!sessionMatches(writeState)) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    updateCharacterEditorExtension(frame, 'regex_scripts', target, false);
+    // The form is reconciled after the write; without one, nothing is written.
+    findCharacterEditor(frame.window);
     const assertNoHelperSaveSince = admitCharacterWriteAgainstHelperSaves(frame, writeState, persistedBefore);
     await frame.mergeCharacterAttributes(
       mutation.target.avatar,
@@ -1373,8 +1357,7 @@ async function mutateWorkshopCharacterRegexes(
         'SillyTavern character Regex state was not synchronized',
       );
     }
-    // Still the task of the identity check above, so the form belongs to this card.
-    updateCharacterEditorExtension(frame, 'regex_scripts', target, true);
+    reconcileCharacterEditor(frame, loaded.character);
   });
 }
 
@@ -1745,37 +1728,16 @@ export function createWorkshopTavernOwnerBridge(
     ),
     rebindWorkshopCharacterWorldbooks: rebind,
   });
-  // The chat this bridge is re-rendering. Its change event is no chat change,
-  // so listeners would only read again what the verified apply just captured.
-  let ownReload: Readonly<{ characterId: unknown; chatId: unknown }> | null = null;
-  const readChat = () => ({
-    characterId: frame.readCurrentCharacterId(),
-    chatId: frame.has('getCurrentChatId') ? frame.readCurrentChatId() : undefined,
-  });
-  const isOwnReload = (): boolean => {
-    if (ownReload === null) return false;
-    const current = readChat();
-    return current.characterId === ownReload.characterId && current.chatId === ownReload.chatId;
-  };
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop chat listener must be a function');
     }
-    return subscribeTavernEvent(timers, events, 'chat_id_changed', (...args: unknown[]) => {
-      if (!isOwnReload()) (listener as (...args: unknown[]) => void)(...args);
-    });
-  };
-  // Additive live ABI: once an apply that changed scoped Regexes is verified,
-  // its controller re-renders the chat so shown messages use them.
-  bridge.reloadWorkshopChat = async (expectedCharacterId: unknown): Promise<void> => {
-    const reload = Object.freeze(readChat());
-    if (reload.characterId == null || reload.characterId !== expectedCharacterId) return;
-    ownReload = reload;
-    try {
-      await frame.reloadChat();
-    } finally {
-      if (ownReload === reload) ownReload = null;
-    }
+    return subscribeTavernEvent(
+      timers,
+      events,
+      'chat_id_changed',
+      listener as (...args: unknown[]) => void,
+    );
   };
   bridge.readCurrentBindingIdentity = () => {
     const character = frame.readCurrentCharacterId();
