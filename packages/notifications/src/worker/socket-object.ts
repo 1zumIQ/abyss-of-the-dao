@@ -40,7 +40,7 @@ export abstract class NotificationSocketObject<Env, Request_ extends Readonly<{ 
     return [];
   }
 
-  override async fetch(request: Request): Promise<Response> {
+  override fetch(request: Request): Response {
     const connection: NotificationConnection = {
       account: request.headers.get(CONNECT_ACCOUNT_HEADER)!,
       expiresAt: Number(request.headers.get(CONNECT_EXPIRES_HEADER)),
@@ -62,7 +62,7 @@ export abstract class NotificationSocketObject<Env, Request_ extends Readonly<{ 
     return new Response(null, { status: 101, webSocket: client, headers });
   }
 
-  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+  override webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void {
     const connection = this.liveConnection(socket);
     if (!connection) return;
     if (typeof message !== 'string') {

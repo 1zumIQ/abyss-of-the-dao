@@ -23,6 +23,8 @@ import {
   sql,
 } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { ENTRY_RESOURCE_KIND, entryUuid } from './drizzle-entry-content-primitives';
 import { lockUsageLedgers } from './drizzle-persistence-primitives';
@@ -58,14 +60,14 @@ function sameBinding(left: EntryContentBinding | undefined, right: EntryContentB
  * lifecycle and schedules their cleanup in the same transaction. An object
  * another owner still references keeps its count and is left alone.
  */
-export async function scheduleReleasedEntryContentObjects(
+export const scheduleReleasedEntryContentObjects = Effect.fn('assets.schedule-released-entry-content-objects')(function* (
   transaction: WorkshopDatabaseTransaction,
   privateObjectIds: Iterable<string>,
-): Promise<readonly string[]> {
+): Effect.fn.Return<readonly string[], unknown> {
   const outboxIds: string[] = [];
   const ids = [...new Set(privateObjectIds)];
   if (ids.length === 0) return outboxIds;
-  const objects = await transaction.select({
+  const objects = yield* awaitPort(transaction.select({
     privateObjectId: workshopPrivateImageObjects.privateObjectId,
     unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
   }).from(workshopPrivateImageObjects)
@@ -76,11 +78,11 @@ export async function scheduleReleasedEntryContentObjects(
       isNotNull(workshopPrivateImageObjects.unreferencedAt),
     ))
     .orderBy(asc(workshopPrivateImageObjects.privateObjectId))
-    .for('update');
+    .for('update'));
   if (objects.length === 0) return outboxIds;
   // Read after taking the object locks, which upload resolution also takes: a
   // ready upload resolved to an object may still attach it.
-  const held = new Set((await transaction
+  const held = new Set((yield* awaitPort(transaction
     .select({ privateObjectId: workshopImageUploadIntents.resolvedPrivateObjectId })
     .from(workshopImageUploadIntents)
     .where(and(
@@ -89,32 +91,32 @@ export async function scheduleReleasedEntryContentObjects(
         objects.map(({ privateObjectId }) => privateObjectId),
       ),
       eq(workshopImageUploadIntents.state, 'ready'),
-    ))).map(({ privateObjectId }) => privateObjectId));
+    )))).map(({ privateObjectId }) => privateObjectId));
   for (const object of objects) {
     const { privateObjectId } = object;
     if (held.has(privateObjectId)) continue;
-    const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+    const pendingDelete = yield* transitionDisposablePrivateImageToPendingDelete(
       transaction,
       privateObjectId,
       object.unreferencedAt!,
     );
     if (!pendingDelete) continue;
-    const scheduled = await scheduleAssetGcCleanup(transaction, {
+    const scheduled = yield* awaitPort(scheduleAssetGcCleanup(transaction, {
       outboxId: uuidV7(),
       privateObjectId: pendingDelete.privateObjectId,
       availableAt: pendingDelete.pendingDeleteAt,
-    });
+    }));
     if (scheduled.created) outboxIds.push(scheduled.outboxId);
   }
   return Object.freeze(outboxIds);
-}
+});
 
 /**
  * Brings a Draft's references to its effective bindings: base and slices are
  * storage details, so only the aggregate's current bindings retain objects.
  * Unchanged bindings are untouched; triggers maintain the counts.
  */
-export async function syncDraftEntryContentReferences(
+export const syncDraftEntryContentReferences = Effect.fn('assets.sync-draft-entry-content-references')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{
     draftId: string;
@@ -122,23 +124,23 @@ export async function syncDraftEntryContentReferences(
     before: EntryContentBindings;
     after: EntryContentBindings;
   }>,
-): Promise<readonly string[]> {
+): Effect.fn.Return<readonly string[], unknown> {
   const removed = [...input.before].filter(([entryId, binding]) => !sameBinding(binding, input.after.get(entryId)));
   const added = [...input.after].filter(([entryId, binding]) => !sameBinding(binding, input.before.get(entryId)));
   if (removed.length === 0 && added.length === 0) return Object.freeze([]);
   if (removed.length > 0) {
-    await transaction.delete(workshopDraftEntryContentReferences).where(and(
+    yield* awaitPort(transaction.delete(workshopDraftEntryContentReferences).where(and(
       eq(workshopDraftEntryContentReferences.draftId, input.draftId),
       inArray(workshopDraftEntryContentReferences.entryId, removed.map(([entryId]) => entryUuid(entryId))),
-    ));
+    )));
   }
   if (added.length > 0) {
-    await transaction.insert(workshopDraftEntryContentReferences).values(
+    yield* awaitPort(transaction.insert(workshopDraftEntryContentReferences).values(
       entryContentReferenceRows(input.packageRecordId, added).map((row) => ({ ...row, draftId: input.draftId })),
-    );
+    ));
   }
-  return scheduleReleasedEntryContentObjects(transaction, removed.map(([, binding]) => binding.source.privateObjectId));
-}
+  return yield* scheduleReleasedEntryContentObjects(transaction, removed.map(([, binding]) => binding.source.privateObjectId));
+});
 
 export type FrozenEntryContentOwner =
   | Readonly<{ kind: 'validation_snapshot'; snapshotId: string }>
@@ -146,28 +148,28 @@ export type FrozenEntryContentOwner =
   | Readonly<{ kind: 'release'; releaseId: string }>;
 
 /** Records the bindings a frozen owner retains under its own retention rules. */
-export async function insertFrozenEntryContentReferences(
+export const insertFrozenEntryContentReferences = Effect.fn('assets.insert-frozen-entry-content-references')(function* (
   transaction: WorkshopDatabaseTransaction,
   owner: FrozenEntryContentOwner,
   packageRecordId: string,
   bindings: EntryContentBindings,
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   if (bindings.size === 0) return;
   const rows = entryContentReferenceRows(packageRecordId, bindings);
   switch (owner.kind) {
     case 'validation_snapshot':
-      await transaction.insert(workshopValidationSnapshotEntryContentReferences)
-        .values(rows.map((row) => ({ ...row, snapshotId: owner.snapshotId })));
+      yield* awaitPort(transaction.insert(workshopValidationSnapshotEntryContentReferences)
+        .values(rows.map((row) => ({ ...row, snapshotId: owner.snapshotId }))));
       return;
     case 'submission':
-      await transaction.insert(workshopSubmissionEntryContentReferences)
-        .values(rows.map((row) => ({ ...row, submissionId: owner.submissionId })));
+      yield* awaitPort(transaction.insert(workshopSubmissionEntryContentReferences)
+        .values(rows.map((row) => ({ ...row, submissionId: owner.submissionId }))));
       return;
     case 'release':
-      await transaction.insert(workshopReleaseEntryContentReferences)
-        .values(rows.map((row) => ({ ...row, releaseId: owner.releaseId })));
+      yield* awaitPort(transaction.insert(workshopReleaseEntryContentReferences)
+        .values(rows.map((row) => ({ ...row, releaseId: owner.releaseId }))));
   }
-}
+});
 
 /**
  * A formal release takes over the Regex/script objects of its package that
@@ -176,10 +178,10 @@ export async function insertFrozenEntryContentReferences(
  * it later is charged nothing. The caller holds the package lock and has
  * recorded the release's references in this transaction.
  */
-export async function retainReleasedEntryContentObjects(
+export const retainReleasedEntryContentObjects = Effect.fn('assets.retain-released-entry-content-objects')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{ packageRecordId: string; retainedAt: Date }>,
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   const releasedByThePackage = exists(transaction.select({ value: sql`1` }).from(
     workshopReleaseEntryContentReferences,
   ).where(and(
@@ -196,22 +198,22 @@ export async function retainReleasedEntryContentObjects(
     isNull(workshopPrivateImageObjects.releaseRetainedAt),
     releasedByThePackage,
   );
-  const owners = await transaction.selectDistinct({
+  const owners = yield* awaitPort(transaction.selectDistinct({
     ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
-  }).from(workshopPrivateImageObjects).where(unretained);
+  }).from(workshopPrivateImageObjects).where(unretained));
   if (owners.length === 0) return;
 
-  const ledgers = await lockUsageLedgers(
+  const ledgers = yield* lockUsageLedgers(
     transaction,
     owners.map(({ ownerProfileId }) => ownerProfileId),
   );
-  const retained = await transaction.update(workshopPrivateImageObjects).set({
+  const retained = yield* awaitPort(transaction.update(workshopPrivateImageObjects).set({
     releaseRetainedAt: sql`greatest(${workshopPrivateImageObjects.createdAt}, ${input.retainedAt})`,
     updatedAt: sql`greatest(${workshopPrivateImageObjects.updatedAt}, ${input.retainedAt})`,
   }).where(unretained).returning({
     ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
     byteLength: workshopPrivateImageObjects.byteLength,
-  });
+  }));
 
   const creditedBytes = new Map<string, number>();
   for (const { ownerProfileId, byteLength } of retained) {
@@ -220,11 +222,11 @@ export async function retainReleasedEntryContentObjects(
   for (const [ownerProfileId, bytes] of creditedBytes) {
     const usage = ledgers.get(ownerProfileId);
     if (!usage || usage.unpublishedPrivateBlobBytes < bytes) {
-      throw new Error('Workshop released entry content could not leave its owner quota');
+      return yield* Effect.fail(new Error('Workshop released entry content could not leave its owner quota'));
     }
-    await transaction.update(workshopProfileUsage).set({
+    yield* awaitPort(transaction.update(workshopProfileUsage).set({
       unpublishedPrivateBlobBytes: usage.unpublishedPrivateBlobBytes - bytes,
       updatedAt: sql`greatest(${workshopProfileUsage.updatedAt}, ${input.retainedAt})`,
-    }).where(eq(workshopProfileUsage.profileId, ownerProfileId));
+    }).where(eq(workshopProfileUsage.profileId, ownerProfileId)));
   }
-}
+});

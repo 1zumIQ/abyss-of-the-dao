@@ -1,5 +1,8 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   APPLAUSE_FEATURED_TOP_LIMIT,
   getPreviousBeijingWeekId,
@@ -47,13 +50,16 @@ function resolveTop(
 }
 
 /** Project the previous week's rankings onto the characters already loaded by the Gallery. */
-export async function resolveGalleryFeaturedTop(
+export function resolveGalleryFeaturedTop(
   characters: readonly WeeklySortableCharacter[],
   rankingSnapshots: Pick<ApplauseRankingSnapshots, 'readWeekly'>,
   asOf = new Date(),
 ): Promise<ApplauseFeaturedTop> {
-  const previousWeekId = getPreviousBeijingWeekId(asOf);
-  const snapshot = await rankingSnapshots.readWeekly(asOf, previousWeekId);
-  const previousCounts = new Map(snapshot.characters.map(({ characterId, week }) => [characterId, week]));
-  return resolveTop(previousWeekId, characters, previousCounts);
+  return runPromise(Effect.suspend(() => {
+    const previousWeekId = getPreviousBeijingWeekId(asOf);
+    return Effect.map(portStep(() => rankingSnapshots.readWeekly(asOf, previousWeekId)), (snapshot) => {
+      const previousCounts = new Map(snapshot.characters.map(({ characterId, week }) => [characterId, week]));
+      return resolveTop(previousWeekId, characters, previousCounts);
+    });
+  }));
 }

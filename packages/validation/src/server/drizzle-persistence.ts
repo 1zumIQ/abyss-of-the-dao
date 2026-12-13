@@ -390,9 +390,9 @@ const admitValidationPreparation = Effect.fn('validation.admit-validation-prepar
     }
     // Pruning a snapshot releases only its own bindings; an object another
     // owner still references keeps its count.
-    yield* awaitPort(scheduleReleasedEntryContentObjects(transaction, [...new Set(bindings
+    yield* scheduleReleasedEntryContentObjects(transaction, [...new Set(bindings
       .filter(({ snapshotId }) => prunedIds.has(snapshotId))
-      .map(({ privateObjectId }) => privateObjectId))]));
+      .map(({ privateObjectId }) => privateObjectId))]);
   }
 
   if (
@@ -620,12 +620,12 @@ export function createDrizzleWorkshopValidationPersistence(
           }));
           // The frozen Draft references are the evidence of the resources
           // validation reads; the snapshot retains them under its own lifetime.
-          yield* awaitPort(insertFrozenEntryContentReferences(
+          yield* insertFrozenEntryContentReferences(
             transaction,
             { kind: 'validation_snapshot', snapshotId },
             packageRow.packageRecordId,
             collectDraftEntryContentSources(decodedDraft.data),
-          ));
+          );
           if (privateReferences.length > 0) {
             yield* awaitPort(transaction.insert(workshopValidationSnapshotPrivateImageSources).values(
               privateReferences.map((reference) => ({

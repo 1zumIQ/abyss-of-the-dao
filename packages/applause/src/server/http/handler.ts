@@ -1,4 +1,7 @@
 import 'server-only';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   readFailurePhase,
   readRuntimeFailureFacts,
@@ -236,14 +239,16 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
     ...overrides,
   };
 
-  async function requireAccount(
+  type AccountResult = { ok: true; identifier: string } | { ok: false; response: Response };
+
+  const requireAccount = Effect.fn('applause.require_account')(function* (
     services: ApplauseRuntimeServices,
     route: Extract<ApplauseRouteName, 'quota' | 'write'>,
     request: Request,
-    head = false,
-  ): Promise<{ ok: true; identifier: string } | { ok: false; response: Response }> {
-    try {
-      const account = await services.authenticateAccount(request);
+    head: boolean,
+  ): Effect.fn.Return<AccountResult> {
+    return yield* Effect.gen(function* (): Effect.fn.Return<AccountResult, unknown> {
+      const account = yield* portStep(() => services.authenticateAccount(request));
       if (!account) {
         return {
           ok: false,
@@ -256,8 +261,22 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
           response: serviceUnavailable(deps, services, route, request.method, account.stage, head, account.reason, account.cause),
         };
       }
-      try {
-        const admission = await services.admitSiteRequest(account.identifier);
+      const admitted = yield* portStep(() => services.admitSiteRequest(account.identifier)).pipe(
+        Effect.map((admission) => ({ admission })),
+        Effect.catch((error) => Effect.succeed({ error })),
+      );
+      if ('error' in admitted) {
+        const { error } = admitted;
+        const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timeout'
+          : error instanceof Error && error.name === 'AbortError' ? 'aborted'
+          : 'store-unavailable';
+        return {
+          ok: false,
+          response: serviceUnavailable(deps, services, route, request.method, 'auth-rate-limit', head, reason, error),
+        };
+      }
+      {
+        const { admission } = admitted;
         if (!admission.allowed) {
           report(deps, services, route, request.method, 'auth-rate-limit', 'RATE_LIMITED');
           return {
@@ -270,27 +289,20 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
             }),
           };
         }
-      } catch (error) {
-        const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timeout'
-          : error instanceof Error && error.name === 'AbortError' ? 'aborted'
-          : 'store-unavailable';
-        return {
-          ok: false,
-          response: serviceUnavailable(deps, services, route, request.method, 'auth-rate-limit', head, reason, error),
-        };
       }
       return { ok: true, identifier: account.identifier };
-    } catch (error) {
-      return {
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.succeed<AccountResult>({
         ok: false,
         response: serviceUnavailable(
           deps, services, route, request.method, 'authentication', head, 'authentication-failed', error,
         ),
-      };
-    }
-  }
+      })),
+    );
+  });
 
-  async function weeklyGet(request: Request, head = false): Promise<Response> {
+  const weeklyGetEffect = Effect.fn('applause.weekly_get')(function* (request: Request, head: boolean) {
     const route = 'weekly-rankings' as const;
     if (hasQueryParameters(request)) {
       return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
@@ -304,10 +316,10 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
     }
     const periods = getBeijingPeriods(asOf);
-    try {
-      const snapshot = await traceOperation('wiki.applause.read_weekly', () => services.rankingSnapshots.readWeekly(asOf));
+    return yield* Effect.gen(function* () {
+      const snapshot = yield* portStep(() => traceOperation('wiki.applause.read_weekly', () => services.rankingSnapshots.readWeekly(asOf)));
       if (snapshot.periods.week !== periods.week) {
-        throw new Error('Applause weekly snapshot period mismatch');
+        return yield* Effect.fail(new Error('Applause weekly snapshot period mismatch'));
       }
       return rankingSnapshotResponse(
         deps.cdnCacheHeaders,
@@ -317,12 +329,17 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
         head,
         services.config.environment,
       );
-    } catch (error) {
-      return serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error);
-    }
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error))),
+    );
+  });
+
+  function weeklyGet(request: Request, head = false): Promise<Response> {
+    return runPromise(weeklyGetEffect(request, head));
   }
 
-  async function rankingsGet(request: Request, head = false): Promise<Response> {
+  const rankingsGetEffect = Effect.fn('applause.rankings_get')(function* (request: Request, head: boolean) {
     const route = 'rankings' as const;
     if (hasQueryParameters(request)) {
       return applauseErrorResponse({ status: 400, code: 'INVALID_REQUEST', head });
@@ -336,15 +353,15 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head);
     }
     const periods = getBeijingPeriods(asOf);
-    try {
-      const snapshot = await traceOperation('wiki.applause.read_rankings', () => services.rankingSnapshots.readFull(asOf));
+    return yield* Effect.gen(function* () {
+      const snapshot = yield* portStep(() => traceOperation('wiki.applause.read_rankings', () => services.rankingSnapshots.readFull(asOf)));
       if (
         snapshot.periods.day !== periods.day
         || snapshot.periods.week !== periods.week
         || snapshot.periods.month !== periods.month
         || snapshot.periods.year !== periods.year
       ) {
-        throw new Error('Applause ranking snapshot period mismatch');
+        return yield* Effect.fail(new Error('Applause ranking snapshot period mismatch'));
       }
       return rankingSnapshotResponse(
         deps.cdnCacheHeaders,
@@ -354,12 +371,17 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
         head,
         services.config.environment,
       );
-    } catch (error) {
-      return serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error);
-    }
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error))),
+    );
+  });
+
+  function rankingsGet(request: Request, head = false): Promise<Response> {
+    return runPromise(rankingsGetEffect(request, head));
   }
 
-  async function quotaGet(request: Request, head = false): Promise<Response> {
+  const quotaGetEffect = Effect.fn('applause.quota_get')(function* (request: Request, head: boolean) {
     const route = 'quota' as const;
     const parsedRequest = parseApplauseQuotaRequest(request);
     if (!parsedRequest.ok) {
@@ -368,20 +390,23 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
     const resolved = getServices(deps, deps.getRuntimeServices, route, request.method, head);
     if (resolved instanceof Response) return resolved;
     const services = resolved;
-    const account = await requireAccount(services, route, request, head);
+    const account = yield* requireAccount(services, route, request, head);
     if (!account.ok) return account.response;
-    try {
-      const quota = await traceOperation('wiki.applause.read_quota', () => services.repository.readQuota(
-        account.identifier,
-        parsedRequest.characterId,
-      ));
-      return applauseQuotaResponse(quota, deps.cdnCacheHeaders);
-    } catch (error) {
-      return serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error);
-    }
+    return yield* portStep(() => traceOperation('wiki.applause.read_quota', () => services.repository.readQuota(
+      account.identifier,
+      parsedRequest.characterId,
+    ))).pipe(
+      Effect.map((quota) => applauseQuotaResponse(quota, deps.cdnCacheHeaders)),
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error))),
+    );
+  });
+
+  function quotaGet(request: Request, head = false): Promise<Response> {
+    return runPromise(quotaGetEffect(request, head));
   }
 
-  async function post(request: Request): Promise<Response> {
+  const postEffect = Effect.fn('applause.post')(function* (request: Request) {
     const route = 'write' as const;
     // Browser attestation before body read / Redis: reject cross-origin and
     // header-less scripts without spending parse or Upstash budget.
@@ -391,10 +416,10 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
     const resolved = getServices(deps, deps.getRuntimeServices, route, request.method, false);
     if (resolved instanceof Response) return resolved;
     const services = resolved;
-    const account = await requireAccount(services, route, request);
+    const account = yield* requireAccount(services, route, request, false);
     if (!account.ok) return account.response;
     const appliedAt = deps.now();
-    const parsed = await parseApplausePostRequest(request);
+    const parsed = yield* parseApplausePostRequest(request);
     if (!parsed.ok) {
       return applauseErrorResponse({ status: parsed.status, code: parsed.code });
     }
@@ -403,10 +428,10 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
     }
 
     const periods = getBeijingPeriods(appliedAt);
-    try {
-      const result = await traceOperation('wiki.applause.apply', () => services.repository.apply(
+    return yield* Effect.gen(function* () {
+      const result = yield* portStep(() => traceOperation('wiki.applause.apply', () => services.repository.apply(
         parsed.value.increments, periods, account.identifier,
-      ));
+      )));
       if (result.kind === 'global-rate-limited') {
         const seconds = Math.min(60, Math.max(1, Math.ceil(result.retryAfterMs / 1_000)));
         report(deps, services, route, request.method, 'write-limit', 'SERVICE_UNAVAILABLE');
@@ -436,9 +461,14 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
         }),
         result.quota,
       );
-    } catch (error) {
-      return serviceUnavailable(deps, services, route, request.method, 'write-store', false, undefined, error);
-    }
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => serviceUnavailable(deps, services, route, request.method, 'write-store', false, undefined, error))),
+    );
+  });
+
+  function post(request: Request): Promise<Response> {
+    return runPromise(postEffect(request));
   }
 
   return { weeklyGet, rankingsGet, quotaGet, post };
