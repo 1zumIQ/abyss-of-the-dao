@@ -12,7 +12,7 @@ import {
   applausePostRequestCodec,
   applausePostResponseCodec,
 } from '@daoyuan/applause/protocol';
-import { formatFullApplauseCount } from '@daoyuan/applause/client/display';
+import { formatApplauseAnnouncement, formatFullApplauseCount } from '@daoyuan/applause/client/display';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
 } from '@daoyuan/content/character/registry';
@@ -635,6 +635,10 @@ describe('ApplauseButton', () => {
 
       await advance(350);
       expect(feedback()).toBeInTheDocument();
+      // Before rankings load, the live region announces a pending session count, not a weekly total.
+      expect(screen.getByRole('status')).toHaveTextContent(
+        formatApplauseAnnouncement({ kind: 'optimistic', numericValue: 1, text: '+1' }),
+      );
 
       await advance(1_150);
       expect(feedback()).not.toBeInTheDocument();
