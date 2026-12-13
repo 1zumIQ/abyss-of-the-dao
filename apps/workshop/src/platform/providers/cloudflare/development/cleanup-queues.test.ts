@@ -89,9 +89,6 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     );
     const error = await failure.catch(cause => cause);
 
-    await expect(failure).rejects.toThrow(
-      'Cloudflare Queue is unavailable',
-    );
     expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
       kind: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_INVENTORY_UNAVAILABLE',

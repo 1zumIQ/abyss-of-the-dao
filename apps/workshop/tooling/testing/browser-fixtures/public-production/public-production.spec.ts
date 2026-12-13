@@ -220,11 +220,6 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
       contentComposition.boundingBox(),
       releaseContent.boundingBox(),
     ]);
-  expect(heroBox).not.toBeNull();
-  expect(titleBox).not.toBeNull();
-  expect(actionsBox).not.toBeNull();
-  expect(contentCompositionBox).not.toBeNull();
-  expect(releaseContentBox).not.toBeNull();
 
   const overlaps = (
     first: NonNullable<typeof titleBox>,

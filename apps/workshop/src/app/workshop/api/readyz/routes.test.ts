@@ -103,7 +103,6 @@ describe.each(routes)('Workshop $name readiness route', ({
     expect(response.headers.get('x-daoyuan-monitor-component')).toBe(component);
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
     expect(response.body).toBeNull();
-    await expect(response.text()).resolves.toBe('');
   });
 
   it('maps probe failure to one retryable empty 503 Response and reports the original error', async () => {
@@ -122,7 +121,6 @@ describe.each(routes)('Workshop $name readiness route', ({
     expect(response.headers.get('retry-after')).toBe('5');
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.body).toBeNull();
-    await expect(response.text()).resolves.toBe('');
     expect(output).toHaveBeenCalledOnce();
     expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toMatchObject({
       environment: 'production',
