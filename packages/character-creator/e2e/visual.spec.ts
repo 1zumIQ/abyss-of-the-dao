@@ -182,7 +182,6 @@ test('the gallery help panel stays within the page and step explanations are sho
   const note = page.getByRole('note');
   await expect(note).toBeVisible();
   const bounds = await note.boundingBox();
-  expect(bounds).not.toBeNull();
   expect(bounds!.x, 'help: left edge').toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width, 'help: right edge').toBeLessThanOrEqual(page.viewportSize()!.width);
   await assertNoHorizontalOverflow(page, 'gallery help');

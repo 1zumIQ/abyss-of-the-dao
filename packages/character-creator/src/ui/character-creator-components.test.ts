@@ -528,7 +528,6 @@ describe('character creator secondary preset pages', () => {
     await clickAndRender(trigger);
     await clickAndRender(view.getByRole('button', { name: '保存与导入' }));
     await nextTick();
-    expect(view.getByRole('dialog', { name: '保存与导入' })).toBeTruthy();
     await clickAndRender(within(view.getByRole('dialog', { name: '保存与导入' })).getByRole('button', { name: '关闭' }));
     expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('新同行');
@@ -538,7 +537,6 @@ describe('character creator secondary preset pages', () => {
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('新同行');
     expect((view.getByLabelText('种族') as HTMLInputElement).value).toBe('狐族');
     await clickAndRender(view.getByRole('button', { name: '添加' }));
-    expect(view.getByRole('button', { name: '新同行' })).toBeTruthy();
     await clickAndRender(view.getByRole('button', { name: '旧同行' }));
     expect(view.getByRole('button', { name: '旧同行' }).getAttribute('aria-expanded')).toBe('true');
     expect(view.getByRole('button', { name: '新同行' }).getAttribute('aria-expanded')).toBe('false');
@@ -920,7 +918,6 @@ describe('character creator failure diagnostics', () => {
     const view = renderCreator(undefined, directory, { initialError: failure });
     const label = view.getByText(ccText('Failure ID'));
     expect(label.nextElementSibling?.textContent).toBe(failure.failureId);
-    expect(view.getByText(failure.failureId!)).toBeTruthy();
     errors.mockRestore();
   });
   it('shows no failure ID for an expected outcome', () => {

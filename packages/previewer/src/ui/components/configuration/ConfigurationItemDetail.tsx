@@ -1,5 +1,7 @@
 'use client';
 
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
@@ -182,19 +184,22 @@ export function ConfigurationItemDetail({
   const title = localPreviewNodeLabelText(node.label, explorerT);
   const disabled = checking || refreshing || pending !== null;
   const installedVersion = node.kind === 'package' ? node.versions.installed : null;
-  async function run(operationId: string, operation: () => Promise<boolean>, success: string): Promise<void> {
-    if (pending !== null || checking) return;
+  function run(operationId: string, operation: () => Promise<boolean>, success: string): Promise<void> {
+    if (pending !== null || checking) return Promise.resolve();
     setPending(operationId);
     setMessage(null);
-    try {
-      const applied = await operation();
-      if (applied) setOpenDiff(null);
-      setMessage(applied ? success : explorerT('the_adjustment_was_not_applied'));
-    } catch {
-      setMessage(explorerT('the_adjustment_was_not_applied'));
-    } finally {
-      setPending(null);
-    }
+    return runPromise(portStep(operation).pipe(
+      Effect.match({
+        onSuccess: (applied) => {
+          if (applied) setOpenDiff(null);
+          setMessage(applied ? success : explorerT('the_adjustment_was_not_applied'));
+        },
+        onFailure: () => {
+          setMessage(explorerT('the_adjustment_was_not_applied'));
+        },
+      }),
+      Effect.ensuring(Effect.sync(() => setPending(null))),
+    ));
   }
 
   const membershipAction = node.kind === 'component' && node.canChangeMembership;

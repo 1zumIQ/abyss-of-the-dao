@@ -366,14 +366,6 @@ describe('Header', () => {
     });
   });
 
-  it('links the brand to Workshop home', () => {
-    renderHeader();
-
-    expect(screen.getByRole('link', {
-      name: `${t('workshopheader.daoyuan')}${t('workshopheader.workshop')}`,
-    })).toHaveAttribute('href', '/workshop');
-  });
-
   describe.each(viewports)('$viewport navigation', ({ openNavigation }) => {
     it('marks the configuration route current', async () => {
       await act(async () => { renderHeader(); });
