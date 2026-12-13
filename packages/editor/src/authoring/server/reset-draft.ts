@@ -117,7 +117,7 @@ export function resetWorkshopDraftToRelease(
           )));
           // Reference triggers retain objects shared with frozen owners. Existing GC releases private quota after deletion.
           for (const privateObjectId of objectIds) {
-            const pending = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(writeTransaction, privateObjectId, new Date()));
+            const pending = yield* transitionDisposablePrivateImageToPendingDelete(writeTransaction, privateObjectId, new Date());
             if (!pending) continue;
             const scheduled = yield* awaitPort(scheduleAssetGcCleanup(writeTransaction, { ...pending, availableAt: pending.pendingDeleteAt, outboxId: uuidV7() }));
             if (scheduled.created) cleanupOutboxIds.push(scheduled.outboxId);

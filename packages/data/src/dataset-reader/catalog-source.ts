@@ -15,6 +15,9 @@ import {
   type CatalogChangelogArtifactEntry,
 } from '@daoyuan/data/artifacts';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { termSummaryFileCodec } from '../term-summaries/contracts';
 import {
@@ -76,50 +79,55 @@ export function createDatasetCatalogSource(reader: Pick<WikiDatasetReader, 'cata
  */
 export function createPinnedCatalogSource(pinned: PinnedWikiCatalog | PinnedWikiDataset): CatalogSource {
   const lookup: DatasetLookup = 'manifestRevision' in pinned
-    ? { dataset: async (datasetId) => (datasetId === pinned.datasetId ? pinned : null) }
+    ? { dataset: (datasetId) => Promise.resolve(datasetId === pinned.datasetId ? pinned : null) }
     : pinned;
-  return createLookupCatalogSource(async () => lookup);
+  return createLookupCatalogSource(() => Promise.resolve(lookup));
 }
 
 function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): CatalogSource {
-  async function builtinDataset(version: ConcreteVersionKey): Promise<PinnedWikiDataset> {
+  const builtinDataset = Effect.fn('data.builtin-dataset')(function* (version: ConcreteVersionKey): Effect.fn.Return<PinnedWikiDataset, unknown> {
     const datasetId = builtinWikiDatasetId(version);
-    const dataset = await (await resolve()).dataset(datasetId);
-    if (dataset === null) throw new WikiDatasetNotListedError(datasetId);
+    const lookup = yield* portStep(resolve);
+    const dataset = yield* portStep(() => lookup.dataset(datasetId));
+    if (dataset === null) return yield* Effect.fail(new WikiDatasetNotListedError(datasetId));
     return dataset;
-  }
+  });
 
-  async function namedResource<Data>(
+  function namedResource<Data>(
     dataset: PinnedWikiDataset,
     name: string,
     decode: (text: string) => Data,
-  ): Promise<Data> {
-    const value = await dataset.decodedResource(name, decode);
-    if (value === null) {
-      throw new WikiDatasetUnavailableError(
-        `${dataset.datasetId} has no ${name} resource`,
-        { key: manifestKey(dataset) },
-      );
-    }
-    return value;
+  ): Effect.Effect<Data, unknown> {
+    return portStep(() => dataset.decodedResource(name, decode)).pipe(Effect.flatMap((value) => (
+      value === null
+        ? Effect.fail(new WikiDatasetUnavailableError(
+          `${dataset.datasetId} has no ${name} resource`,
+          { key: manifestKey(dataset) },
+        ))
+        : Effect.succeed(value)
+    )));
   }
 
-  async function versionResource<Data extends Readonly<{ sourceVersion: string }>>(
+  function versionResource<Data extends Readonly<{ sourceVersion: string }>>(
     version: ConcreteVersionKey,
     name: string,
     decode: (text: string) => Data,
-  ): Promise<Data> {
-    const dataset = await builtinDataset(version);
-    const value = await namedResource(dataset, name, decode);
-    if (value.sourceVersion !== version) throw identityMismatch(dataset, name, version, value.sourceVersion);
-    return value;
+  ): Effect.Effect<Data, unknown> {
+    return Effect.gen(function* () {
+      const dataset = yield* builtinDataset(version);
+      const value = yield* namedResource(dataset, name, decode);
+      if (value.sourceVersion !== version) return yield* Effect.fail(identityMismatch(dataset, name, version, value.sourceVersion));
+      return value;
+    });
   }
 
-  async function builtinDocument<Kind extends WikiEntryKind>(version: ConcreteVersionKey, kind: Kind, id: number) {
-    const dataset = await builtinDataset(version);
-    // The reader returns only a document of this ID and kind.
-    const document = await dataset.entry(builtinWikiEntryId(id), kind);
-    return document === null ? null : { dataset, document };
+  function builtinDocument<Kind extends WikiEntryKind>(version: ConcreteVersionKey, kind: Kind, id: number) {
+    return Effect.gen(function* () {
+      const dataset = yield* builtinDataset(version);
+      // The reader returns only a document of this ID and kind.
+      const document = yield* portStep(() => dataset.entry(builtinWikiEntryId(id), kind));
+      return document === null ? null : { dataset, document };
+    });
   }
 
   function withoutBuiltinRecord(dataset: PinnedWikiDataset, kind: WikiEntryKind, id: number): Error {
@@ -130,58 +138,66 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
   }
 
   return Object.freeze({
-    async loadCatalogChangelog(): Promise<readonly CatalogChangelogArtifactEntry[]> {
-      // Every builtin manifest references the same cross-version changelog;
-      // the newest registered version the catalog lists names the current one.
-      const catalog = await resolve();
-      const newestFirst = [...REGISTERED_VERSION_KEYS].reverse();
-      for (const version of newestFirst) {
-        const dataset = await catalog.dataset(builtinWikiDatasetId(version));
-        if (dataset !== null) {
-          return (await namedResource(dataset, WIKI_DATASET_RESOURCES.changelog, decodeChangelog)).entries;
+    loadCatalogChangelog(): Promise<readonly CatalogChangelogArtifactEntry[]> {
+      return runPromise(Effect.gen(function* () {
+        // Every builtin manifest references the same cross-version changelog;
+        // the newest registered version the catalog lists names the current one.
+        const catalog = yield* portStep(resolve);
+        const newestFirst = [...REGISTERED_VERSION_KEYS].reverse();
+        for (const version of newestFirst) {
+          const dataset = yield* portStep(() => catalog.dataset(builtinWikiDatasetId(version)));
+          if (dataset !== null) {
+            return (yield* namedResource(dataset, WIKI_DATASET_RESOURCES.changelog, decodeChangelog)).entries;
+          }
         }
-      }
-      throw new WikiDatasetNotListedError(builtinWikiDatasetId(newestFirst[0]!));
+        return yield* Effect.fail(new WikiDatasetNotListedError(builtinWikiDatasetId(newestFirst[0]!)));
+      }));
     },
-    loadDatasetIndex: (version) => versionResource(version, WIKI_DATASET_RESOURCES.datasetIndex, decodeDatasetIndex),
-    loadLoreIndex: (version) => versionResource(version, WIKI_DATASET_RESOURCES.loreIndex, decodeLoreIndex),
-    loadFortuneIndex: (version) => versionResource(version, WIKI_DATASET_RESOURCES.fortuneIndex, decodeFortuneIndex),
-    async loadTermSummaryFile(version) {
-      const dataset = await builtinDataset(version);
-      const name = WIKI_DATASET_RESOURCES.termSummaries;
-      const file = await namedResource(dataset, name, decodeTermSummaries);
-      if (file.version !== version) throw identityMismatch(dataset, name, version, file.version);
-      return file;
+    loadDatasetIndex: (version) => runPromise(versionResource(version, WIKI_DATASET_RESOURCES.datasetIndex, decodeDatasetIndex)),
+    loadLoreIndex: (version) => runPromise(versionResource(version, WIKI_DATASET_RESOURCES.loreIndex, decodeLoreIndex)),
+    loadFortuneIndex: (version) => runPromise(versionResource(version, WIKI_DATASET_RESOURCES.fortuneIndex, decodeFortuneIndex)),
+    loadTermSummaryFile(version) {
+      return runPromise(Effect.gen(function* () {
+        const dataset = yield* builtinDataset(version);
+        const name = WIKI_DATASET_RESOURCES.termSummaries;
+        const file = yield* namedResource(dataset, name, decodeTermSummaries);
+        if (file.version !== version) return yield* Effect.fail(identityMismatch(dataset, name, version, file.version));
+        return file;
+      }));
     },
-    async loadDatasetCharacter(version, id) {
-      const found = await builtinDocument(version, 'character', id);
-      if (found === null) throw new Error(`Missing dataset character ${id} for ${version}`);
-      const { dataset, document } = found;
-      if (document.builtin === undefined) throw withoutBuiltinRecord(dataset, 'character', id);
-      if (document.builtin.id !== id) {
-        throw identityMismatch(
-          dataset,
-          `character entry ${builtinWikiEntryId(id)}`,
-          `record ${id}`,
-          `record ${document.builtin.id}`,
-        );
-      }
-      return { sourceVersion: version, character: document.builtin };
+    loadDatasetCharacter(version, id) {
+      return runPromise(Effect.gen(function* () {
+        const found = yield* builtinDocument(version, 'character', id);
+        if (found === null) return yield* Effect.fail(new Error(`Missing dataset character ${id} for ${version}`));
+        const { dataset, document } = found;
+        if (document.builtin === undefined) return yield* Effect.fail(withoutBuiltinRecord(dataset, 'character', id));
+        if (document.builtin.id !== id) {
+          return yield* Effect.fail(identityMismatch(
+            dataset,
+            `character entry ${builtinWikiEntryId(id)}`,
+            `record ${id}`,
+            `record ${document.builtin.id}`,
+          ));
+        }
+        return { sourceVersion: version, character: document.builtin };
+      }));
     },
-    async loadLoreEntry(version, id) {
-      const found = await builtinDocument(version, 'lore', id);
-      if (found === null) throw new Error(`Missing lore entry ${id} for ${version}`);
-      const { dataset, document } = found;
-      if (document.builtin === undefined) throw withoutBuiltinRecord(dataset, 'lore', id);
-      if (document.builtin.id !== id) {
-        throw identityMismatch(
-          dataset,
-          `lore entry ${builtinWikiEntryId(id)}`,
-          `record ${id}`,
-          `record ${document.builtin.id}`,
-        );
-      }
-      return { sourceVersion: version, entry: document.builtin };
+    loadLoreEntry(version, id) {
+      return runPromise(Effect.gen(function* () {
+        const found = yield* builtinDocument(version, 'lore', id);
+        if (found === null) return yield* Effect.fail(new Error(`Missing lore entry ${id} for ${version}`));
+        const { dataset, document } = found;
+        if (document.builtin === undefined) return yield* Effect.fail(withoutBuiltinRecord(dataset, 'lore', id));
+        if (document.builtin.id !== id) {
+          return yield* Effect.fail(identityMismatch(
+            dataset,
+            `lore entry ${builtinWikiEntryId(id)}`,
+            `record ${id}`,
+            `record ${document.builtin.id}`,
+          ));
+        }
+        return { sourceVersion: version, entry: document.builtin };
+      }));
     },
   });
 }

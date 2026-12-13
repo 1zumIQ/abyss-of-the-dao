@@ -1,4 +1,6 @@
 import 'server-only';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { APPLAUSE_MAX_BATCH_CHARACTERS, APPLAUSE_MAX_BATCH_DELTA } from '@daoyuan/applause/domain';
 import {
@@ -55,7 +57,9 @@ function isSupportedContentType(value: string | null): boolean {
   return true;
 }
 
-export async function parseApplausePostRequest(request: Request): Promise<ParsedApplausePostRequest> {
+export const parseApplausePostRequest = Effect.fn('applause.parse_post_request')(function* (
+  request: Request,
+): Effect.fn.Return<ParsedApplausePostRequest> {
   if (!hasIdentityContentEncoding(request.headers.get('content-encoding'))) {
     return failure(415, 'UNSUPPORTED_MEDIA_TYPE');
   }
@@ -66,23 +70,21 @@ export async function parseApplausePostRequest(request: Request): Promise<Parsed
     return failure(413, 'PAYLOAD_TOO_LARGE');
   }
 
-  let body: Uint8Array | 'too-large' | null;
-  try {
-    body = await readBoundedRequestBody(request, MAX_BODY_BYTES);
-  } catch {
-    return failure(400, 'INVALID_REQUEST');
-  }
+  const body = yield* portStep(() => readBoundedRequestBody(request, MAX_BODY_BYTES)).pipe(
+    // An unreadable body is a malformed request.
+    Effect.orElseSucceed(() => null),
+  );
   if (body === 'too-large') return failure(413, 'PAYLOAD_TOO_LARGE');
   if (!body) return failure(400, 'INVALID_REQUEST');
 
-  let parsed: unknown;
-  try {
-    parsed = parseUtf8Json(body);
-  } catch {
-    return failure(400, 'INVALID_REQUEST');
-  }
+  const parsed = yield* Effect.try(() => parseUtf8Json(body)).pipe(
+    Effect.map((value): Readonly<{ value: unknown }> => ({ value })),
+    // Bytes that are not UTF-8 JSON are a malformed request.
+    Effect.orElseSucceed(() => null),
+  );
+  if (!parsed) return failure(400, 'INVALID_REQUEST');
 
-  const decoded = applausePostRequestCodec.safeDecode(parsed);
+  const decoded = applausePostRequestCodec.safeDecode(parsed.value);
   if (!decoded.success) return failure(400, 'INVALID_REQUEST');
   const { increments } = decoded.data.data;
   if (increments.length === 0) return failure(400, 'INVALID_REQUEST');
@@ -112,7 +114,7 @@ export async function parseApplausePostRequest(request: Request): Promise<Parsed
     value: { schemaVersion: APPLAUSE_SCHEMA_VERSION, increments },
     totalDelta,
   };
-}
+});
 
 export function parseApplauseQuotaRequest(request: Request): ParsedApplauseQuotaRequest {
   const entries = Array.from(new URL(request.url).searchParams.entries());

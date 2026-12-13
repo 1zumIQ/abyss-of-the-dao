@@ -1,7 +1,10 @@
 import 'server-only';
 
 import { createHash } from 'node:crypto';
+import * as Effect from 'effect/Effect';
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   decodeApplauseWeeklySnapshot,
   parseApplauseRankingResponse,
@@ -112,45 +115,52 @@ export function createApplauseRankingCache(options: {
     return freshUntilMs === null ? 0 : getApplauseRankingSharedMaxAgeSeconds(freshUntilMs, nowMs);
   }
 
-  async function set(
+  function set(
     key: string,
     snapshot: RankingSnapshot,
     name: string,
     tags: string[],
     closed = false,
   ): Promise<void> {
-    const ttl = cacheTtlSeconds(snapshot, closed);
-    if (ttl < 1) return;
-    const encoded = isFullSnapshot(snapshot)
-      ? encodeApplauseRankingResponse(snapshot)
-      : encodeApplauseWeeklyResponse(snapshot);
-    try {
-      await options.cache.set(key, encoded, {
+    return runPromise(Effect.suspend(() => {
+      const ttl = cacheTtlSeconds(snapshot, closed);
+      if (ttl < 1) return Effect.void;
+      const encoded = isFullSnapshot(snapshot)
+        ? encodeApplauseRankingResponse(snapshot)
+        : encodeApplauseWeeklyResponse(snapshot);
+      return portStep(() => options.cache.set(key, encoded, {
         name,
         tags,
         ttl,
-      });
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The cache's contract is best effort: a refused or unavailable Runtime Cache put (no Workers cache outside a request) only costs the next miss one Redis read.
-    } catch {
-      // Runtime Cache is a cost optimization, never an availability dependency.
-    }
+      })).pipe(
+        // The cache's contract is best effort: a refused or unavailable Runtime Cache put (no
+        // Workers cache outside a request) only costs the next miss one Redis read.
+        Effect.ignore,
+      );
+    }));
+  }
+
+  /** A cache miss, an unreadable entry and an unavailable cache all read as no snapshot. */
+  function get<T>(key: string, accept: (value: unknown) => T | undefined): Promise<T | undefined> {
+    return runPromise(portStep(() => options.cache.get(key)).pipe(
+      Effect.flatMap((value) => Effect.try(() => accept(value))),
+      // Runtime Cache is a cost optimization: any failure here is a miss that reads Redis.
+      Effect.orElseSucceed(() => undefined),
+    ));
   }
 
   return {
-    async getWeekly(weekId, closed = false) {
-      try {
-        const value = await options.cache.get(weeklyKey(weekId));
+    getWeekly(weekId, closed = false) {
+      return get(weeklyKey(weekId), (value) => {
         const snapshot = closed ? decodeApplauseWeeklySnapshot(value) : parseApplauseWeeklyResponse(value);
         return snapshot?.periods.week === weekId && cacheTtlSeconds(snapshot, closed) >= 1 ? snapshot : undefined;
-      } catch {
-        return undefined;
-      }
+      });
     },
 
-    async setWeekly(snapshot) {
+    setWeekly(snapshot) {
       const end = getApplausePeriodEndMs('week', snapshot.periods.week);
       const asOf = parseCanonicalIsoTimestamp(snapshot.asOf);
-      await set(
+      return set(
         weeklyKey(snapshot.periods.week),
         snapshot,
         'applause-weekly-rankings',
@@ -159,20 +169,17 @@ export function createApplauseRankingCache(options: {
       );
     },
 
-    async getFull(periods) {
-      try {
-        const value = await options.cache.get(fullKey(periods));
+    getFull(periods) {
+      return get(fullKey(periods), (value) => {
         const snapshot = parseApplauseRankingResponse(value);
         return snapshot && periodsEqual(snapshot.periods, periods) && cacheTtlSeconds(snapshot) >= 1
           ? snapshot
           : undefined;
-      } catch {
-        return undefined;
-      }
+      });
     },
 
-    async setFull(snapshot) {
-      await set(
+    setFull(snapshot) {
+      return set(
         fullKey(snapshot.periods),
         snapshot,
         'applause-full-rankings',

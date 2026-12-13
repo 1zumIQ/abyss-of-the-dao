@@ -11,6 +11,9 @@ import {
   type ApplauseCounts,
   type ApplausePeriods,
 } from '@daoyuan/applause/domain';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import type { ApplauseRepository } from '@daoyuan/applause/application';
@@ -67,33 +70,24 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     private readonly backgroundTasks: ApplauseBackgroundTaskScheduler,
   ) {}
 
-  private async getWeeklyCache(weekId: string, closed: boolean): Promise<ApplauseWeeklySnapshot | undefined> {
-    try {
-      return await this.cache.getWeekly(weekId, closed);
-    } catch (error) {
-      warnRuntimeCacheFailure('read-weekly', error);
-      return undefined;
-    }
-  }
-
-  private async getFullCache(periods: ApplausePeriods): Promise<ApplauseRankingResponse | undefined> {
-    try {
-      return await this.cache.getFull(periods);
-    } catch (error) {
-      warnRuntimeCacheFailure('read-full', error);
-      return undefined;
-    }
+  private readCache<T>(stage: RuntimeCacheStage, read: () => Promise<T | undefined>): Effect.Effect<T | undefined> {
+    return portStep(read).pipe(
+      Effect.catchDefect(Effect.fail),
+      // A cache read failure falls back to Redis; the warning keeps an outage visible.
+      Effect.catch((error) => Effect.sync(() => {
+        warnRuntimeCacheFailure(stage, error);
+        return undefined;
+      })),
+    );
   }
 
   private scheduleCacheWrite(write: () => Promise<void>): void {
     try {
-      this.backgroundTasks.schedule(async () => {
-        try {
-          await write();
-        } catch (error) {
-          warnRuntimeCacheFailure('write', error);
-        }
-      });
+      this.backgroundTasks.schedule(() => runPromise(portStep(write).pipe(
+        Effect.catchDefect(Effect.fail),
+        // A skipped cache write leaves the Redis read standing; the warning keeps it visible.
+        Effect.catch((error) => Effect.sync(() => { warnRuntimeCacheFailure('write', error); })),
+      )));
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- after() throws only outside a request scope (prerendering, tests), where skipping the cache write is the intended outcome.
     } catch {
       // Scheduling cache work must not change a successful Redis read into a
@@ -103,17 +97,21 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     }
   }
 
-  async readWeekly(asOf: Date, closedWeekId?: string): Promise<ApplauseWeeklySnapshot> {
+  private readonly weekly = Effect.fn('applause.ranking_snapshots.read_weekly')(function* (
+    this: ApplauseRankingSnapshotService,
+    asOf: Date,
+    closedWeekId: string | undefined,
+  ) {
     const periods = requireValidAsOf(asOf);
     const weekId = closedWeekId ?? periods.week;
     if (closedWeekId !== undefined) {
       const end = getApplausePeriodEndMs('week', closedWeekId);
-      if (end === null || end > asOf.getTime()) throw new Error('Invalid closed applause week');
+      if (end === null || end > asOf.getTime()) return yield* Effect.fail(new Error('Invalid closed applause week'));
     }
-    const weekly = await this.getWeeklyCache(weekId, closedWeekId !== undefined);
+    const weekly = yield* this.readCache('read-weekly', () => this.cache.getWeekly(weekId, closedWeekId !== undefined));
     if (weekly) return weekly;
 
-    const weeks = await this.repository.readPeriodRankings(ACTIVE_CHARACTER_IDS, 'week', weekId);
+    const weeks = yield* portStep(() => this.repository.readPeriodRankings(ACTIVE_CHARACTER_IDS, 'week', weekId));
     const snapshot: ApplauseWeeklySnapshot = {
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       asOf: asOf.toISOString(),
@@ -126,14 +124,17 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     };
     this.scheduleCacheWrite(() => this.cache.setWeekly(snapshot));
     return snapshot;
-  }
+  });
 
-  async readFull(asOf: Date): Promise<ApplauseRankingResponse> {
+  private readonly full = Effect.fn('applause.ranking_snapshots.read_full')(function* (
+    this: ApplauseRankingSnapshotService,
+    asOf: Date,
+  ) {
     const periods = requireValidAsOf(asOf);
-    const cached = await this.getFullCache(periods);
+    const cached = yield* this.readCache('read-full', () => this.cache.getFull(periods));
     if (cached) return cached;
 
-    const rankings = await this.repository.readRankings(ACTIVE_CHARACTER_IDS, periods);
+    const rankings = yield* portStep(() => this.repository.readRankings(ACTIVE_CHARACTER_IDS, periods));
     const snapshot: ApplauseRankingResponse = {
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       asOf: asOf.toISOString(),
@@ -146,6 +147,14 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     };
     this.scheduleCacheWrite(() => this.cache.setFull(snapshot));
     return snapshot;
+  });
+
+  readWeekly(asOf: Date, closedWeekId?: string): Promise<ApplauseWeeklySnapshot> {
+    return runPromise(Effect.suspend(() => this.weekly(asOf, closedWeekId)));
+  }
+
+  readFull(asOf: Date): Promise<ApplauseRankingResponse> {
+    return runPromise(Effect.suspend(() => this.full(asOf)));
   }
 }
 

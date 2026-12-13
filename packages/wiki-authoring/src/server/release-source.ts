@@ -11,6 +11,8 @@ import {
   workshopPackageReleaseEntries,
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * The rules that relate a Wiki entry to Workshop releases, stated once for
@@ -189,13 +191,13 @@ type SourceReader = Pick<WorkshopDatabase, 'selectDistinct'>;
  * written from, by entry: the one read the yank fallback needs. Callers ask
  * only for entries their highest available release omits.
  */
-export async function readWikiYankedAgentSources(
+export const readWikiYankedAgentSources = Effect.fn('wiki-authoring.read-wiki-yanked-agent-sources')(function* (
   database: SourceReader,
   entryIds: readonly string[],
-): Promise<ReadonlyMap<string, readonly WikiYankedAgentSource[]>> {
+): Effect.fn.Return<ReadonlyMap<string, readonly WikiYankedAgentSource[]>, unknown> {
   const sources = new Map<string, WikiYankedAgentSource[]>();
   if (entryIds.length === 0) return sources;
-  const rows = await database
+  const rows = yield* portStep(() => database
     .selectDistinct({
       entryId: wikiEntryRevisions.entryId,
       version: workshopPackageReleases.version,
@@ -208,7 +210,7 @@ export async function readWikiYankedAgentSources(
       eq(wikiEntryRevisions.contentAuthor, 'agent'),
       eq(wikiEntryRevisions.visibility, 'listed'),
       isNotNull(workshopPackageReleases.yankedAt),
-    ));
+    )));
   for (const { entryId, version, yankedAt } of rows) {
     if (yankedAt === null) continue;
     const list = sources.get(entryId) ?? [];
@@ -216,7 +218,7 @@ export async function readWikiYankedAgentSources(
     sources.set(entryId, list);
   }
   return sources;
-}
+});
 
 /**
  * The release an entry's documents are generated from now, by
@@ -224,11 +226,11 @@ export async function readWikiYankedAgentSources(
  * selection transaction calls it after locking the entry's head, so a release
  * committed before that lock is in the list.
  */
-export async function readWikiEntryGenerationSource(
+export const readWikiEntryGenerationSource = Effect.fn('wiki-authoring.read-wiki-entry-generation-source')(function* (
   database: Pick<WorkshopDatabase, 'select' | 'selectDistinct'>,
   entryId: string,
-): Promise<Readonly<{ releaseId: string; version: string }> | null> {
-  const releases = await database
+): Effect.fn.Return<Readonly<{ releaseId: string; version: string }> | null, unknown> {
+  const releases = yield* portStep(() => database
     .select({
       releaseId: workshopPackageReleases.releaseId,
       version: workshopPackageReleases.version,
@@ -244,14 +246,14 @@ export async function readWikiEntryGenerationSource(
       eq(workshopPackageReleaseEntries.releaseId, workshopPackageReleases.releaseId),
       eq(workshopPackageReleaseEntries.entryId, entryId),
     ))
-    .where(and(eq(workshopPackageEntryIdentities.entryId, entryId), isNull(workshopPackageReleases.yankedAt)));
+    .where(and(eq(workshopPackageEntryIdentities.entryId, entryId), isNull(workshopPackageReleases.yankedAt))));
   const latest = highestRelease(releases);
   const holding = releases.filter(({ holds }) => holds);
   const inLatest = latest !== null && holding.includes(latest);
-  const yanked = inLatest ? [] : (await readWikiYankedAgentSources(database, [entryId])).get(entryId) ?? [];
+  const yanked = inLatest ? [] : (yield* readWikiYankedAgentSources(database, [entryId])).get(entryId) ?? [];
   const source = wikiEntryGenerationSource(latest, holding, yanked);
   return source === null ? null : { releaseId: source.releaseId, version: source.version };
-}
+});
 
 /**
  * The heads of these entries now, read under `FOR SHARE` at READ COMMITTED.
@@ -261,17 +263,17 @@ export async function readWikiEntryGenerationSource(
  * before it. Generation planning uses this to confirm the heads it decided
  * to keep.
  */
-export async function readLockedWikiHeads(
+export const readLockedWikiHeads = Effect.fn('wiki-authoring.read-locked-wiki-heads')(function* (
   database: WorkshopDatabase,
   entryIds: readonly string[],
-): Promise<ReadonlyMap<string, string | null>> {
+): Effect.fn.Return<ReadonlyMap<string, string | null>, unknown> {
   if (entryIds.length === 0) return new Map();
-  return database.transaction(async (transaction) => {
-    const rows = await transaction
+  return yield* inTransaction(database, (transaction) => Effect.gen(function* () {
+    const rows = yield* portStep(() => transaction
       .select({ entryId: wikiEntries.entryId, headRevisionId: wikiEntries.headRevisionId })
       .from(wikiEntries)
       .where(inArray(wikiEntries.entryId, [...entryIds]))
-      .for('share');
+      .for('share'));
     return new Map(rows.map(({ entryId, headRevisionId }) => [entryId, headRevisionId]));
-  }, { isolationLevel: 'read committed' });
-}
+  }), { isolationLevel: 'read committed' });
+});

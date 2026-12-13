@@ -11,6 +11,7 @@ import {
 import { publishWikiCatalog, retainWikiDatasets } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
 import { selectedEntry, selectionReaders } from './testing/selections';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const DAY = 24 * 60 * 60 * 1_000;
 /** The shipped window: a week. */
@@ -106,15 +107,15 @@ describe('retainWikiDatasets', () => {
             }).map(([key]) => key),
           ];
 
-          await retainWikiDatasets({ store: once.store, pointer: once.store.pointer, now });
+          await runPromise(retainWikiDatasets({ store: once.store, pointer: once.store.pointer, now }));
           expect(protectedKeys.filter((key) => !once.store.values.has(key))).toEqual([]);
-          expect(await retainWikiDatasets({ store: once.store, pointer: once.store.pointer, now }))
+          expect(await runPromise(retainWikiDatasets({ store: once.store, pointer: once.store.pointer, now })))
             .toMatchObject({ deleted: 0, remaining: 0 });
 
           const limited = await replay(history);
           let remaining = Number.POSITIVE_INFINITY;
           for (let run = 0; run < 200 && remaining > 0; run += 1) {
-            ({ remaining } = await retainWikiDatasets({ store: limited.store, pointer: limited.store.pointer, now, maxDeletes }));
+            ({ remaining } = await runPromise(retainWikiDatasets({ store: limited.store, pointer: limited.store.pointer, now, maxDeletes })));
           }
           expect(remaining).toBe(0);
           expect([...limited.store.values.keys()].sort()).toEqual([...once.store.values.keys()].sort());

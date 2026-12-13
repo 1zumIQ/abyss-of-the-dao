@@ -225,6 +225,24 @@ transactions run through `withLent` instead of a callback that returns
 checks, cleanup operations and scheduled maintenance run on Effect behind the
 same Promise ports, and its pages' request clients and actions still hand
 Promises to SWR and React handlers.
+`packages/search`, `packages/data`, `packages/card-data` and
+`packages/wiki-authoring` follow, each in one step. Search providers, the
+dataset reader, the CardManifest loader and the Wiki operations the Workshop
+App calls keep their Promise signatures, built from Effect operations, until
+the Wiki and Workshop Apps move; the generated CardManifest loaders reach the
+default export through `defaultExportOf`, and a Workflow step runs its Effect
+body under the step's signal.
+`packages/assets` follows in one step: its operation factories, Drizzle
+persistence ports, release-image OG preparation and image normalizer keep the
+Promise shapes the Workshop App and Wiki authoring call, while the Editor,
+Publication and Validation call its Draft and release reference writes as
+Effects.
+`packages/notifications` follows in one step: its Worker entry, administration
+handlers and browser clients keep their Promise signatures for the Notification
+Worker, the Workshop App and the Wiki, and run Effects inside.
+`packages/applause` follows in one step: its Redis repository, ranking
+snapshots and cache, HTTP handlers and client store keep their Promise ports for
+the Wiki, while the CDN widget stays Effect-free.
 `packages/http`, `packages/crypto`, `packages/redis` and `packages/auth`
 finish together. The crypto key and signing helpers return Effects; the request
 body readers, Redis store commands and Auth server verifiers run on Effect

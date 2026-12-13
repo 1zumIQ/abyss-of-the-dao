@@ -1827,12 +1827,18 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/rules':
         specifier: workspace:*
         version: link:../rules
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       semver:
         specifier: 'catalog:'
         version: 7.8.6
@@ -2044,6 +2050,9 @@ importers:
 
   packages/content:
     dependencies:
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -4043,6 +4052,9 @@ importers:
       '@daoyuan/crypto':
         specifier: workspace:*
         version: link:../crypto
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -4055,6 +4067,9 @@ importers:
       '@orama/tokenizers':
         specifier: 'catalog:'
         version: 3.1.18
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       pinyin-pro:
         specifier: 'catalog:'
         version: 3.28.2

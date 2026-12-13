@@ -31,6 +31,8 @@ import {
   isNull,
   sql,
 } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopAssetDraftPort } from './draft-port';
 import type {
@@ -115,39 +117,39 @@ type EditableDraftScope = Readonly<{
   ownerProfileId: string | null;
 }>;
 
-type AfterPackageLock = (scope: EditableDraftScope) => Promise<boolean>;
+type AfterPackageLock = (scope: EditableDraftScope) => Effect.Effect<boolean, unknown>;
 
 /** Reads an authorized package scope without taking mutation locks. */
-export async function readAuthorizedDraftPackageScope(
+export const readAuthorizedDraftPackageScope = Effect.fn('assets.read-authorized-draft-package-scope')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: WorkshopAssetDraftPort,
   actor: WorkshopActor,
   draftId: string,
-): Promise<EditableDraftScope | null> {
-  const scope = await drafts.readDraftPackage(transaction, draftId);
+): Effect.fn.Return<EditableDraftScope | null, unknown> {
+  const scope = yield* awaitPort(drafts.readDraftPackage(transaction, draftId));
   return scope && hasWorkshopPackageMutationCapability(
     actor,
     scope.packageType,
     scope.ownerProfileId,
     'edit_owned_mod',
   ) ? scope : null;
-}
+});
 
 /**
  * Locks an editable Draft the actor may mutate, in the package -> workflow ->
  * Draft order; afterPackageLock takes the caller's locks between package and
  * workflow.
  */
-export async function lockEditableDraftScope(
+export const lockEditableDraftScope = Effect.fn('assets.lock-editable-draft-scope')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: WorkshopAssetDraftPort,
   actor: WorkshopActor,
   draftId: string,
   afterPackageLock?: AfterPackageLock,
-): Promise<EditableDraftScope | null> {
-  const located = await drafts.locateDraft(transaction, draftId);
+): Effect.fn.Return<EditableDraftScope | null, unknown> {
+  const located = yield* awaitPort(drafts.locateDraft(transaction, draftId));
   if (!located) return null;
-  const lockedPackage = await drafts.lockDraftPackage(transaction, located);
+  const lockedPackage = yield* awaitPort(drafts.lockDraftPackage(transaction, located));
   if (
     !lockedPackage
     || !hasWorkshopPackageMutationCapability(
@@ -159,10 +161,10 @@ export async function lockEditableDraftScope(
   ) {
     return null;
   }
-  if (afterPackageLock && !await afterPackageLock(lockedPackage)) return null;
-  if (!await drafts.lockEditableDraftWorkItem(transaction, located, lockedPackage)) return null;
+  if (afterPackageLock && !(yield* afterPackageLock(lockedPackage))) return null;
+  if (!(yield* awaitPort(drafts.lockEditableDraftWorkItem(transaction, located, lockedPackage)))) return null;
   return lockedPackage;
-}
+});
 
 /** Private resources on MODs belong to the package owner; DLC keeps actor ownership. */
 export function effectivePrivateResourceOwner(
@@ -244,33 +246,33 @@ type ReservedUploadIntent = Readonly<{
  * its owner's usage, replays an exact pending request, enforces the private
  * quota for the kind's reservation and schedules the intent's expiry.
  */
-export async function reserveUploadIntent(
+export const reserveUploadIntent = Effect.fn('assets.reserve-upload-intent')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: WorkshopAssetDraftPort,
   record: UploadIntentReservationRecord,
-): Promise<WorkshopImagePersistenceResult<ReservedUploadIntent>> {
-  let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
-  const scope = await lockEditableDraftScope(
+): Effect.fn.Return<WorkshopImagePersistenceResult<ReservedUploadIntent>, unknown> {
+  let usage: Effect.Success<ReturnType<typeof lockUsage>> | undefined;
+  const scope = yield* lockEditableDraftScope(
     transaction,
     drafts,
     record.actor,
     record.draftId,
-    async (lockedScope) => {
-      usage = await lockUsage(transaction, effectivePrivateResourceOwner(record.actor, lockedScope));
+    (lockedScope) => Effect.gen(function* () {
+      usage = yield* lockUsage(transaction, effectivePrivateResourceOwner(record.actor, lockedScope));
       return usage !== undefined;
-    },
+    }),
   );
   if (!scope || !usage) return failure('DRAFT_NOT_EDITABLE');
   const resourceOwnerProfileId = effectivePrivateResourceOwner(record.actor, scope);
 
-  const [existing] = await transaction
+  const [existing] = yield* awaitPort(transaction
     .select()
     .from(workshopImageUploadIntents)
     .where(and(
       eq(workshopImageUploadIntents.ownerProfileId, resourceOwnerProfileId),
       eq(workshopImageUploadIntents.clientRequestId, record.clientRequestId),
     ))
-    .for('update');
+    .for('update'));
   if (existing) {
     return existing.state === 'reserved'
       && existing.uploadDeadlineAt > record.createdAt
@@ -292,7 +294,7 @@ export async function reserveUploadIntent(
     return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
   }
 
-  await transaction.insert(workshopImageUploadIntents).values({
+  yield* awaitPort(transaction.insert(workshopImageUploadIntents).values({
     uploadIntentId: record.uploadIntentId,
     clientRequestId: record.clientRequestId,
     ownerProfileId: resourceOwnerProfileId,
@@ -308,18 +310,18 @@ export async function reserveUploadIntent(
     uploadDeadlineAt: record.uploadDeadlineAt,
     createdAt: record.createdAt,
     updatedAt: record.createdAt,
-  });
-  await transaction.update(workshopProfileUsage).set({
+  }));
+  yield* awaitPort(transaction.update(workshopProfileUsage).set({
     privateBlobReservedBytes: usage.privateBlobReservedBytes + record.reservedBytes,
     updatedAt: record.createdAt,
-  }).where(eq(workshopProfileUsage.profileId, resourceOwnerProfileId));
-  const expiryHandoff = await scheduleAssetExpiryCleanup(transaction, {
+  }).where(eq(workshopProfileUsage.profileId, resourceOwnerProfileId)));
+  const expiryHandoff = yield* awaitPort(scheduleAssetExpiryCleanup(transaction, {
     outboxId: record.expiryOutboxId,
     uploadIntentId: record.uploadIntentId,
     availableAt: record.uploadDeadlineAt,
-  });
+  }));
   if (!expiryHandoff.created) {
-    throw new Error('New Workshop upload collided with an existing expiry handoff');
+    return yield* Effect.fail(new Error('New Workshop upload collided with an existing expiry handoff'));
   }
   return success(Object.freeze({
     packageRecordId: scope.packageRecordId,
@@ -331,7 +333,7 @@ export async function reserveUploadIntent(
     }),
     expiryOutboxId: expiryHandoff.outboxId,
   }));
-}
+});
 
 function exactIntentReplay(
   row: UploadIntentRow,
@@ -367,41 +369,41 @@ export function sameObjectPlan(
  * Locks an upload claim's package and then its still-editable Draft's
  * workflow and Draft; afterPackageLock takes the caller's locks between them.
  */
-export async function lockClaimLineage(
+export const lockClaimLineage = Effect.fn('assets.lock-claim-lineage')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: WorkshopAssetDraftPort,
   claim: UploadClaim,
-  afterPackageLock?: () => Promise<boolean>,
-): Promise<boolean> {
-  if (!await drafts.lockDraftPackage(transaction, claim)) return false;
-  if (afterPackageLock && !await afterPackageLock()) return false;
-  return await drafts.lockEditableDraftOfPackage(transaction, claim);
-}
+  afterPackageLock?: () => Effect.Effect<boolean, unknown>,
+): Effect.fn.Return<boolean, unknown> {
+  if (!(yield* awaitPort(drafts.lockDraftPackage(transaction, claim)))) return false;
+  if (afterPackageLock && !(yield* afterPackageLock())) return false;
+  return yield* awaitPort(drafts.lockEditableDraftOfPackage(transaction, claim));
+});
 
 /**
  * Locks a claim's lineage with its owner's usage ledger between the package
  * and Draft locks. Null means the lineage or ledger is no longer lockable.
  */
-export async function lockClaimLineageAndUsage(
+export const lockClaimLineageAndUsage = Effect.fn('assets.lock-claim-lineage-and-usage')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: WorkshopAssetDraftPort,
   claim: UploadClaim,
 ) {
-  let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
-  const locked = await lockClaimLineage(transaction, drafts, claim, async () => {
-    usage = await lockUsage(transaction, claim.ownerProfileId);
+  let usage: Effect.Success<ReturnType<typeof lockUsage>> | undefined;
+  const locked = yield* lockClaimLineage(transaction, drafts, claim, () => Effect.gen(function* () {
+    usage = yield* lockUsage(transaction, claim.ownerProfileId);
     return usage !== undefined;
-  });
+  }));
   return locked && usage ? usage : null;
-}
+});
 
 /** Locks the claim's exact processing upload; the caller holds its lineage from lockClaimLineage. */
-export async function lockClaimIntent(
+export const lockClaimIntent = Effect.fn('assets.lock-claim-intent')(function* (
   transaction: WorkshopDatabaseTransaction,
   claim: UploadClaim,
   validAt?: Date,
-): Promise<UploadIntentRow | null> {
-  const [intent] = await transaction
+): Effect.fn.Return<UploadIntentRow | null, unknown> {
+  const [intent] = yield* awaitPort(transaction
     .select()
     .from(workshopImageUploadIntents)
     .where(and(
@@ -419,20 +421,20 @@ export async function lockClaimIntent(
             sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
           ]),
     ))
-    .for('update');
+    .for('update'));
   return intent ?? null;
-}
+});
 
 /**
  * Locks the exact processing upload without re-checking mutable Draft
  * editability. Failure settlement must still win after submission freezes the
  * Draft, while the stable upload/object lineage remains the exact fence.
  */
-export async function lockNormalizationSettlementIntent(
+export const lockNormalizationSettlementIntent = Effect.fn('assets.lock-normalization-settlement-intent')(function* (
   transaction: WorkshopDatabaseTransaction,
   claim: UploadClaim,
-): Promise<UploadIntentRow | null> {
-  const [intent] = await transaction
+): Effect.fn.Return<UploadIntentRow | null, unknown> {
+  const [intent] = yield* awaitPort(transaction
     .select()
     .from(workshopImageUploadIntents)
     .where(and(
@@ -442,24 +444,24 @@ export async function lockNormalizationSettlementIntent(
       eq(workshopImageUploadIntents.environment, claim.environment),
       eq(workshopImageUploadIntents.state, 'processing'),
     ))
-    .for('update');
+    .for('update'));
   return intent ?? null;
-}
+});
 
-export async function lockUsage(
+export const lockUsage = Effect.fn('assets.lock-usage')(function* (
   transaction: WorkshopDatabaseTransaction,
   profileId: string,
 ) {
-  const [usage] = await transaction
+  const [usage] = yield* awaitPort(transaction
     .select({
       unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
       privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
     })
     .from(workshopProfileUsage)
     .where(eq(workshopProfileUsage.profileId, profileId))
-    .for('update');
+    .for('update'));
   return usage;
-}
+});
 
 type LockedUsageLedger = Readonly<{
   profileId: string;
@@ -467,13 +469,13 @@ type LockedUsageLedger = Readonly<{
   privateBlobReservedBytes: number;
 }>;
 
-export async function lockUsageLedgers(
+export const lockUsageLedgers = Effect.fn('assets.lock-usage-ledgers')(function* (
   transaction: WorkshopDatabaseTransaction,
   profileIds: readonly string[],
-): Promise<Map<string, LockedUsageLedger>> {
+): Effect.fn.Return<Map<string, LockedUsageLedger>, unknown> {
   const sortedProfileIds = [...new Set(profileIds)].sort();
   if (sortedProfileIds.length === 0) return new Map();
-  const usages = await transaction
+  const usages = yield* awaitPort(transaction
     .select({
       profileId: workshopProfileUsage.profileId,
       unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
@@ -482,27 +484,27 @@ export async function lockUsageLedgers(
     .from(workshopProfileUsage)
     .where(inArray(workshopProfileUsage.profileId, sortedProfileIds))
     .orderBy(asc(workshopProfileUsage.profileId))
-    .for('update');
+    .for('update'));
   return new Map(usages.map((usage) => [usage.profileId, usage]));
-}
+});
 
 /** Shared maintenance order: package rows, then all owner usage rows in lexical order. */
-export async function lockMaintenanceLedgers(
+export const lockMaintenanceLedgers = Effect.fn('assets.lock-maintenance-ledgers')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordIds: readonly string[],
   profileIds: readonly string[],
-): Promise<Map<string, LockedUsageLedger>> {
+): Effect.fn.Return<Map<string, LockedUsageLedger>, unknown> {
   const sortedPackageIds = [...new Set(packageRecordIds)].sort();
   if (sortedPackageIds.length > 0) {
-    await transaction
+    yield* awaitPort(transaction
       .select({ packageRecordId: workshopPackages.packageRecordId })
       .from(workshopPackages)
       .where(inArray(workshopPackages.packageRecordId, sortedPackageIds))
       .orderBy(asc(workshopPackages.packageRecordId))
-      .for('update');
+      .for('update'));
   }
-  return lockUsageLedgers(transaction, profileIds);
-}
+  return yield* lockUsageLedgers(transaction, profileIds);
+});
 
 type ProcessingIntent = Pick<UploadClaim, 'uploadIntentId'>;
 
@@ -510,13 +512,13 @@ type ProcessingIntent = Pick<UploadClaim, 'uploadIntentId'>;
  * Moves a processing intent's reservation onto its just-planned object, so
  * the intent holds no reserved bytes. False means it is no longer processing.
  */
-export async function transferIntentReservation(
+export const transferIntentReservation = Effect.fn('assets.transfer-intent-reservation')(function* (
   transaction: WorkshopDatabaseTransaction,
   intent: ProcessingIntent,
   transferredAt: Date,
   expectedReservedBytes?: number,
-): Promise<boolean> {
-  const [transferred] = await transaction.update(workshopImageUploadIntents).set({
+): Effect.fn.Return<boolean, unknown> {
+  const [transferred] = yield* awaitPort(transaction.update(workshopImageUploadIntents).set({
     reservedBytes: 0,
     quotaReleasedAt: transferredAt,
     updatedAt: transferredAt,
@@ -527,22 +529,22 @@ export async function transferIntentReservation(
       ? []
       : [eq(workshopImageUploadIntents.reservedBytes, expectedReservedBytes)]),
     isNull(workshopImageUploadIntents.quotaReleasedAt),
-  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId }));
   return transferred !== undefined;
-}
+});
 
 /**
  * Settles a processing intent as ready while its upload deadline is still open.
  * An intent whose reservation was already transferred must hold no bytes; one
  * resolved without a new object releases its reservation here instead.
  */
-export async function markIntentReady(
+export const markIntentReady = Effect.fn('assets.mark-intent-ready')(function* (
   transaction: WorkshopDatabaseTransaction,
   intent: ProcessingIntent,
   readyAt: Date,
   settlement: Readonly<{ resolvedPrivateObjectId?: string; releaseReservation?: boolean }> = {},
-): Promise<boolean> {
-  const [ready] = await transaction.update(workshopImageUploadIntents).set({
+): Effect.fn.Return<boolean, unknown> {
+  const [ready] = yield* awaitPort(transaction.update(workshopImageUploadIntents).set({
     state: 'ready',
     ...(settlement.resolvedPrivateObjectId === undefined
       ? {}
@@ -555,18 +557,18 @@ export async function markIntentReady(
     eq(workshopImageUploadIntents.state, 'processing'),
     ...(settlement.releaseReservation ? [] : [eq(workshopImageUploadIntents.reservedBytes, 0)]),
     sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
-  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId }));
   return ready !== undefined;
-}
+});
 
 /** Settles a processing intent as failed, releasing whatever it still reserved. */
-export async function markIntentFailed(
+export const markIntentFailed = Effect.fn('assets.mark-intent-failed')(function* (
   transaction: WorkshopDatabaseTransaction,
   intent: Pick<UploadIntentRow, 'uploadIntentId' | 'quotaReleasedAt'>,
   failureCode: WorkshopImageErrorCode,
   failedAt: Date,
-): Promise<boolean> {
-  const [failed] = await transaction.update(workshopImageUploadIntents).set({
+): Effect.fn.Return<boolean, unknown> {
+  const [failed] = yield* awaitPort(transaction.update(workshopImageUploadIntents).set({
     state: 'failed',
     failureCode,
     reservedBytes: 0,
@@ -576,12 +578,12 @@ export async function markIntentFailed(
   }).where(and(
     eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
     eq(workshopImageUploadIntents.state, 'processing'),
-  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId }));
   return failed !== undefined;
-}
+});
 
 /** Activates the planned object of exactly this upload once its bytes are written. */
-export async function activatePlannedObject(
+export const activatePlannedObject = Effect.fn('assets.activate-planned-object')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: Readonly<{
     privateObjectId: string;
@@ -591,8 +593,8 @@ export async function activatePlannedObject(
     etag: string;
     activatedAt: Date;
   }>,
-): Promise<PrivateObjectRow | undefined> {
-  const [activated] = await transaction.update(workshopPrivateImageObjects).set({
+): Effect.fn.Return<PrivateObjectRow | undefined, unknown> {
+  const [activated] = yield* awaitPort(transaction.update(workshopPrivateImageObjects).set({
     state: 'active',
     blobUrl: record.blobUrl,
     etag: record.etag,
@@ -603,36 +605,36 @@ export async function activatePlannedObject(
     eq(workshopPrivateImageObjects.state, 'planned'),
     eq(workshopPrivateImageObjects.sourceUploadIntentId, record.sourceUploadIntentId),
     eq(workshopPrivateImageObjects.packageRecordId, record.packageRecordId),
-  )).returning();
+  )).returning());
   return activated;
-}
+});
 
 /**
  * Hands a failed upload's planned object to deletion and schedules its GC in
  * the same transaction. Returns the outbox id this transaction created.
  */
-export async function schedulePlannedObjectDeletion(
+export const schedulePlannedObjectDeletion = Effect.fn('assets.schedule-planned-object-deletion')(function* (
   transaction: WorkshopDatabaseTransaction,
   privateObjectId: string,
   gcOutboxId: string,
   deletedAt: Date,
-): Promise<string | null> {
-  const [pendingDelete] = await transaction.update(workshopPrivateImageObjects).set({
+): Effect.fn.Return<string | null, unknown> {
+  const [pendingDelete] = yield* awaitPort(transaction.update(workshopPrivateImageObjects).set({
     state: 'pending_delete',
     pendingDeleteAt: deletedAt,
     updatedAt: deletedAt,
   }).where(and(
     eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
     eq(workshopPrivateImageObjects.state, 'planned'),
-  )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
-  if (!pendingDelete) throw new Error('Workshop upload failure lost its planned object');
-  const handoff = await scheduleAssetGcCleanup(transaction, {
+  )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId }));
+  if (!pendingDelete) return yield* Effect.fail(new Error('Workshop upload failure lost its planned object'));
+  const handoff = yield* awaitPort(scheduleAssetGcCleanup(transaction, {
     outboxId: gcOutboxId,
     privateObjectId: pendingDelete.privateObjectId,
     availableAt: deletedAt,
-  });
+  }));
   return handoff.created ? handoff.outboxId : null;
-}
+});
 
 export function classifyPrivateImageGc(
   object: PrivateObjectRow,
@@ -687,12 +689,12 @@ export function hasSameReferenceOwner(
     && preliminary.ownerProfileId === locked.ownerProfileId;
 }
 
-export async function readAttachmentReplay(
+export const readAttachmentReplay = Effect.fn('assets.read-attachment-replay')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: WorkshopAssetDraftPort,
   record: AttachImageRecord,
-): Promise<WorkshopImagePersistenceResult<PersistedAttachedImage> | null> {
-  const [intent] = await transaction
+): Effect.fn.Return<WorkshopImagePersistenceResult<PersistedAttachedImage> | null, unknown> {
+  const [intent] = yield* awaitPort(transaction
     .select({
       draftId: workshopImageUploadIntents.draftId,
       packageRecordId: workshopImageUploadIntents.packageRecordId,
@@ -707,9 +709,9 @@ export async function readAttachmentReplay(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
       eq(workshopImageUploadIntents.resourceKind, 'image'),
       eq(workshopImageUploadIntents.environment, record.environment),
-    ));
+    )));
   if (!intent?.draftId || intent.state !== 'attached') return null;
-  const scope = await readAuthorizedDraftPackageScope(transaction, drafts, record.actor, intent.draftId);
+  const scope = yield* readAuthorizedDraftPackageScope(transaction, drafts, record.actor, intent.draftId);
   if (!scope || scope.packageRecordId !== intent.packageRecordId
     || intent.ownerProfileId !== effectivePrivateResourceOwner(record.actor, scope)) return null;
   if (
@@ -728,4 +730,4 @@ export async function readAttachmentReplay(
     }),
     gcOutboxId: null,
   }));
-}
+});

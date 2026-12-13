@@ -546,12 +546,12 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
 
   // The revision binds the submission's Regex/script resources by reference;
   // the submission keeps its own bindings.
-  yield* awaitPort(syncDraftEntryContentReferences(transaction, {
+  yield* syncDraftEntryContentReferences(transaction, {
     draftId: createdDraft.draftId,
     packageRecordId: lockedPackage.packageRecordId,
     before: new Map(),
     after: collectDraftEntryContentSources(projectedDraft),
-  }));
+  });
 
   return success({
     revisedFromSubmissionId: submission.submissionId,

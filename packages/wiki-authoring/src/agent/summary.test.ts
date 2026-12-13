@@ -14,6 +14,7 @@ import {
   type WikiGroupAnswer,
   type WikiSummaryContext,
 } from '@daoyuan/wiki-authoring/agent/summary';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const CHARACTER = '019b1022-8a8e-7a86-96e8-3d458ac37f01';
 const LORE = '019b1022-8a8e-7a86-96e8-3d458ac37f02';
@@ -184,37 +185,37 @@ describe('the source tools', () => {
   });
 
   it('reads an entry whole or by lines', async () => {
-    expect(await readWikiSourceEntry({ entryId: CHARACTER }, read)).toEqual({
+    expect(await runPromise(readWikiSourceEntry({ entryId: CHARACTER }, read))).toEqual({
       found: true, entryId: CHARACTER, kind: 'character', name: '李青', keys: ['李青', '剑仙'],
       totalLines: 3, startLine: 1, endLine: 3, text: '李青是青云宗弟子。\n他持有灵石。\n第三行',
     });
-    expect(await readWikiSourceEntry({ entryId: CHARACTER, startLine: 2, endLine: 2 }, read))
+    expect(await runPromise(readWikiSourceEntry({ entryId: CHARACTER, startLine: 2, endLine: 2 }, read)))
       .toMatchObject({ startLine: 2, endLine: 2, text: '他持有灵石。' });
-    expect(await readWikiSourceEntry({ entryId: 'entries/../PACKAGE' }, read)).toMatchObject({ found: false });
+    expect(await runPromise(readWikiSourceEntry({ entryId: 'entries/../PACKAGE' }, read))).toMatchObject({ found: false });
   });
 
   it('cuts a long read at a line and says where it stopped', async () => {
     const long = new Map(files).set(`entries/${LORE}.md`, Array.from({ length: 900 }, (_, line) => `行${line + 1}`).join('\n'));
     long.set('entries.json', JSON.stringify([{ entryId: LORE, kind: 'lore', name: '青云宗', keys: [], lines: 900 }]));
-    const first = await readWikiSourceEntry({ entryId: LORE }, async (path) => long.get(path) ?? null);
+    const first = await runPromise(readWikiSourceEntry({ entryId: LORE }, async (path) => long.get(path) ?? null));
     expect(first).toMatchObject({ totalLines: 900, startLine: 1, endLine: 400 });
-    expect(await readWikiSourceEntry({ entryId: LORE, startLine: 401 }, async (path) => long.get(path) ?? null))
+    expect(await runPromise(readWikiSourceEntry({ entryId: LORE, startLine: 401 }, async (path) => long.get(path) ?? null)))
       .toMatchObject({ startLine: 401, endLine: 800 });
   });
 
   it('finds entries by name, keys and text, the identifying matches first', async () => {
-    const found = await searchWikiSourceEntries({ query: '青云宗' }, read);
+    const found = await runPromise(searchWikiSourceEntries({ query: '青云宗' }, read));
     expect(found.results.map(({ entryId, matched }) => [entryId, matched])).toEqual([
       [LORE, ['name', 'keys']],
       [CHARACTER, ['text']],
       [OTHER, ['text']],
     ]);
     expect(found.results[2]?.excerpts).toEqual([{ line: 2, text: '青云宗盛产灵石。' }]);
-    expect(await searchWikiSourceEntries({ query: '灵石 李青' }, read)).toMatchObject({
+    expect(await runPromise(searchWikiSourceEntries({ query: '灵石 李青' }, read))).toMatchObject({
       results: [{ entryId: CHARACTER }],
       more: 0,
     });
-    expect(await searchWikiSourceEntries({ query: '青云宗', limit: 1 }, read)).toMatchObject({ more: 2 });
-    expect(await searchWikiSourceEntries({ query: '不存在' }, read)).toEqual({ results: [], more: 0 });
+    expect(await runPromise(searchWikiSourceEntries({ query: '青云宗', limit: 1 }, read))).toMatchObject({ more: 2 });
+    expect(await runPromise(searchWikiSourceEntries({ query: '不存在' }, read))).toEqual({ results: [], more: 0 });
   });
 });
