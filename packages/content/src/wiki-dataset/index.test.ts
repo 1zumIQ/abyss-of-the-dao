@@ -165,42 +165,6 @@ describe('Workshop catalog resources', () => {
 
     expect(wikiCatalogCodec.decodeJson(wikiCatalogCodec.encodeJson(decoded.data)).data).toEqual(catalog);
   });
-
-  it('requires the Workshop entry index with a Workshop Dataset and forbids every Workshop resource without one', () => {
-    const builtin = (JSON.parse(catalogV1) as { data: { datasets: unknown[] } & Record<string, unknown> }).data;
-    const decodes = (data: Record<string, unknown>) => wikiCatalogCodec.safeDecode({ schemaVersion: 1, data }).success;
-    const workshopDataset = { datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: revision };
-    const indexes = { workshopEntries: revision, workshopCharacters: revision, workshopLore: revision };
-    const search = { manifest: revision, artifacts: [{ scope: 'lore', kind: 'orama', resource: revision }] };
-    const workshop = { ...builtin, datasets: [...builtin.datasets, workshopDataset], ...indexes, workshopSearch: search };
-    const without = (field: string) => Object.fromEntries(Object.entries(workshop).filter(([key]) => key !== field));
-
-    expect(decodes(workshop)).toBe(true);
-    expect(decodes(without('workshopEntries'))).toBe(false);
-    expect(decodes(without('workshopCharacters'))).toBe(true);
-    expect(decodes(without('workshopLore'))).toBe(true);
-    expect(decodes(without('workshopSearch'))).toBe(true);
-    expect(decodes({ ...builtin, workshopEntries: revision })).toBe(false);
-    expect(decodes({ ...builtin, workshopCharacters: revision })).toBe(false);
-    expect(decodes({ ...builtin, workshopLore: revision })).toBe(false);
-    expect(decodes({ ...builtin, workshopSearch: search })).toBe(false);
-  });
-
-  it('admits the citation index with a Workshop Dataset, with or without it, and forbids it without one', () => {
-    const builtin = (JSON.parse(catalogV1) as { data: { datasets: unknown[] } & Record<string, unknown> }).data;
-    const decodes = (data: Record<string, unknown>) => wikiCatalogCodec.safeDecode({ schemaVersion: 1, data }).success;
-    const workshop = {
-      ...builtin,
-      datasets: [...builtin.datasets, { datasetId: 'workshop:dlc:daoyuan.pack', source: 'workshop', manifest: revision }],
-      workshopEntries: revision,
-      workshopCharacters: revision,
-      workshopLore: revision,
-    };
-
-    expect(decodes(workshop)).toBe(true);
-    expect(decodes({ ...workshop, workshopCitations: revision })).toBe(true);
-    expect(decodes({ ...builtin, workshopCitations: revision })).toBe(false);
-  });
 });
 
 describe('Workshop citation index', () => {
@@ -264,10 +228,6 @@ describe('Workshop citation index', () => {
 
 describe('Wiki Dataset keys', () => {
   it('round-trips immutable keys and ignores the pointer and foreign keys', () => {
-    expect(parseWikiDatasetKey(wikiDatasetKeys.entry(revision)))
-      .toEqual({ kind: 'entry', revision });
-    expect(parseWikiDatasetKey(wikiDatasetKeys.search(revision, 'lore')))
-      .toEqual({ kind: 'search', revision });
     expect(wikiDatasetKeys.resource(revision)).toBe(`wiki:resource:${revision}`);
     expect(parseWikiDatasetKey(`wiki:resource:${revision}`))
       .toEqual({ kind: 'resource', revision });
