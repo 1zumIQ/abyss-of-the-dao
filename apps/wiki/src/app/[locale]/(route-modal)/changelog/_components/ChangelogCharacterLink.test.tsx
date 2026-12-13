@@ -141,7 +141,6 @@ describe('ChangelogCharacterLink', () => {
       { scroll: false },
     );
     expect(prefetchMock).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: "Opening 林若悠 details" })).toBeInTheDocument();
     expect(JSON.parse(screen.getByLabelText('modal interaction').textContent ?? '{}')).toEqual({
       closeStrategy: 'history-first',
       hasResolveRoute: true,

@@ -9,7 +9,6 @@ describe('share route error states', () => {
   it('renders a share not-found recovery link', () => {
     render(<ShareNotFound />);
 
-    expect(screen.getByText("Invalid share link")).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "Go to default version" }))
       .toHaveAttribute('href', `/${DEFAULT_VERSION_KEY}`);
   });

@@ -692,7 +692,6 @@ describe('GalleryClient', () => {
     await waitFor(() => {
       expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
     });
-    expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(screen.getByRole('button', { name: '林若悠' }));
     expect(pushMock).toHaveBeenCalledWith(
@@ -731,7 +730,6 @@ describe('GalleryClient', () => {
 
     const names = characterNames();
     expect(names).toEqual(['乔梦玉', '林若悠', '韩立']);
-    expect(new Set(names).size).toBe(3);
     expect(sortButton('Random')).toHaveAttribute('aria-pressed', 'true');
     expect(window.location.search).not.toContain('sort');
   });

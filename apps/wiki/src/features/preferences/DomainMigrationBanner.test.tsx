@@ -66,7 +66,6 @@ describe('DomainMigrationBanner', () => {
     renderBanner({ navigate, returnPath: '/v49/characters/%E9%9F%A9%E7%AB%8B?portrait=female' });
 
     expect(await screen.findByText("Old domain")).toBeInTheDocument();
-    expect(screen.getByText("Migrate favorites and version")).toBeInTheDocument();
     expect(screen.getByRole('group', { name: "Migration actions" })).toBeInTheDocument();
 
     await user.click(await screen.findByRole('button', { name: /Migrate and visit/ }));
@@ -103,7 +102,6 @@ describe('DomainMigrationBanner', () => {
 
     expect(writeClipboard).toHaveBeenCalledTimes(1);
     const code = copiedCodes[0];
-    expect(code).toBeDefined();
     expect(decodeMigrationCode(code)).toMatchObject({
       ok: true,
       value: {

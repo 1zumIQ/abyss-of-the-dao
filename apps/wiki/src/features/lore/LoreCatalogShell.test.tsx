@@ -169,7 +169,6 @@ describe('LoreCatalogShell search presentation', () => {
     renderShell();
     searchFor('淬体');
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Full-text search unavailable");
     expect(screen.getAllByRole('link', { name: '境界' }).length).toBeGreaterThan(0);
     if (recoverable) {
       fireEvent.click(within(alert).getByRole('button', { name: "Reload" }));

@@ -111,7 +111,6 @@ describe('Wiki provider leaf contracts', () => {
       assets,
     );
 
-    expect(response).not.toBeNull();
     expect(response?.status).toBe(200);
     expect(assetFetch).toHaveBeenCalledTimes(1);
     expect(assetFetch.mock.calls[0]?.[0]).toBeInstanceOf(Request);
