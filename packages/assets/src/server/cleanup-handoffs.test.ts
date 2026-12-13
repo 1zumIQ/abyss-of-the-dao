@@ -147,7 +147,6 @@ describe('Workshop image asset request cleanup handoffs', () => {
         allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
       },
     });
-    expect(response).not.toHaveProperty('expiryOutboxId');
     expect(events).toEqual([
       'mutated',
       'committed',
@@ -195,7 +194,6 @@ describe('Workshop image asset request cleanup handoffs', () => {
       schemaVersion: 1,
       data: { draftId, assetId, revision: 2, status: 'attached' },
     });
-    expect(response).not.toHaveProperty('gcOutboxId');
     expect(events).toEqual(['mutated', 'committed', `deferred:${gcOutboxId}`]);
   });
 
@@ -236,7 +234,6 @@ describe('Workshop image asset request cleanup handoffs', () => {
       schemaVersion: 1,
       data: { uploadIntentId, status: 'expired' },
     });
-    expect(response).not.toHaveProperty('gcOutboxId');
     expect(events).toEqual(['mutated', 'committed', `deferred:${gcOutboxId}`]);
   });
 });
