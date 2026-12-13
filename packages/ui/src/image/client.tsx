@@ -21,6 +21,10 @@ import type {
   ImageRequestOptions,
 } from '@daoyuan/ui/image';
 import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
 
 type ImageOperations = Readonly<{
   width?: number | string;
@@ -124,12 +128,12 @@ function createSyntheticLoadEvent(
   };
 }
 
-async function decodeLoadedImage(image: HTMLImageElement): Promise<void> {
-  if (typeof image.decode !== 'function') return;
-  try {
-    await image.decode();
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Match next/image: the image already loaded, and a failed decode does not suppress that load.
-  } catch {}
+function decodeLoadedImage(image: HTMLImageElement): Effect.Effect<void> {
+  if (typeof image.decode !== 'function') return Effect.void;
+  return portStep(() => image.decode()).pipe(
+    // Match next/image: the image already loaded, and a failed decode does not suppress that load.
+    Effect.ignore,
+  );
 }
 
 function imageStyle(
@@ -248,7 +252,7 @@ export function createImageAdapter(
       const nextPendingLoad = { image, resource: loadedResource };
       pendingLoadRef.current = nextPendingLoad;
 
-      void decodeLoadedImage(image).then(() => {
+      fork(Effect.map(decodeLoadedImage(image), () => {
         if (pendingLoadRef.current !== nextPendingLoad) return;
         pendingLoadRef.current = undefined;
         if (
@@ -260,7 +264,7 @@ export function createImageAdapter(
         recordDecodedImageHandoff(src, loadedResource);
         setLoadedSource(src);
         onLoadRef.current?.(createSyntheticLoadEvent(image));
-      });
+      }));
     }, [src]);
     const handleLoad: NonNullable<ImageProps['onLoad']> = (event) => {
       settleImageLoad(event.currentTarget);
