@@ -6,6 +6,9 @@ import type {
   ScriptReviewDecisionAnalysisState,
   ScriptReviewShownState,
 } from '@daoyuan/script-review/domain/decision-evidence';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { createDrizzleScriptReviewDecisionEvidencePersistence } from './drizzle-evidence-persistence';
 import { createDrizzleScriptReviewAttemptPersistence } from './drizzle-persistence';
@@ -107,33 +110,33 @@ export function createScriptReviewDecisionParticipant<Transaction>(options: Read
   attempts: Pick<ScriptReviewAttemptPersistence<Transaction>, 'listSubmissionAttempts'>;
   evidence: Pick<ScriptReviewDecisionEvidencePersistence<Transaction>, 'insertDecisionEvidence'>;
 }>): (transaction: Transaction, subject: ScriptReviewDecisionSubject) => Promise<'accepted' | 'rejected'> {
-  async function readHistory(
+  const readHistory = Effect.fn('script-review.read-history')(function* (
     transaction: Transaction,
     subject: ScriptReviewDecisionSubject,
-  ): Promise<ScriptReviewDecisionHistory> {
-    const listed = await options.attempts.listSubmissionAttempts(transaction, subject.submissionId);
+  ): Effect.fn.Return<ScriptReviewDecisionHistory, unknown> {
+    const listed = yield* portStep(() => options.attempts.listSubmissionAttempts(transaction, subject.submissionId));
     if (!listed.ok && listed.code === 'data_integrity') return { kind: 'unavailable' };
     const attempts = evidenceValue(listed);
     if (attempts.length > 0 || subject.containsScript) return { kind: 'attempts', attempts };
     return { kind: 'scriptless' };
-  }
+  });
 
-  return async (transaction, subject) => {
+  return (transaction, subject) => runPromise(Effect.gen(function* () {
     const outcome = deriveScriptReviewDecisionEvidence({
       submissionId: subject.submissionId,
       viewToken: subject.viewToken,
-      history: await readHistory(transaction, subject),
+      history: (yield* readHistory(transaction, subject)),
     });
     if (outcome.kind !== 'record') return outcome.kind;
-    evidenceValue(await options.evidence.insertDecisionEvidence(transaction, {
+    evidenceValue((yield* portStep(() => options.evidence.insertDecisionEvidence(transaction, {
       decisionId: subject.decisionId,
       submissionId: subject.submissionId,
       packageRecordId: subject.packageRecordId,
       shown: outcome.shown,
       atDecision: outcome.atDecision,
-    }));
+    }))));
     return 'accepted';
-  };
+  }));
 }
 
 /** The decision participant Review's Drizzle decision step joins. */

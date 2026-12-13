@@ -17,6 +17,7 @@ import {
   lockScriptReviewReportCleanupPackage,
 } from './drizzle-report-cleanup-administration';
 import { writeScriptReviewReport } from './report-storage';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const ids = Object.freeze({
   profile: '019b1022-8a8e-7a86-96e8-3d458ac36101',
@@ -50,10 +51,10 @@ function inTransaction<Result>(
 /** Records a failed attempt's report, then deletes the unpublished package as authoring does. */
 async function deletePackageWithRecordedReport(): Promise<void> {
   const { store } = createMemoryScriptReviewReportStore();
-  const report = await writeScriptReviewReport(store, {
+  const report = await runPromise(writeScriptReviewReport(store, {
     packageRecordId: ids.packageRecord,
     report: failedScriptReviewReport(),
-  });
+  }));
   await seedFailedScriptReviewAttempt(testDatabase, { ids, attemptId: ids.attempt, report });
   await deleteScriptReviewPackage(testDatabase, ids.packageRecord);
 }

@@ -18,6 +18,7 @@ import { createScriptReviewAnalysisReader } from './analysis-read';
 import type { ScriptReviewAttempt, ScriptReviewPersistenceResult } from './persistence';
 import { writeScriptReviewReport, type ScriptReviewReportStore } from './report-storage';
 import { mintScriptReviewViewToken } from './view-token';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const { attemptId, submissionId, snapshotHash, badgeEntryId: scriptEntryId } = scriptReviewReportFixtureIds;
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac36001';
@@ -69,10 +70,10 @@ async function settledAttempt(
   status: 'completed' | 'failed',
   overrides: Partial<ScriptReviewAttempt> = {},
 ): Promise<ScriptReviewAttempt> {
-  const report = await writeScriptReviewReport(store, {
+  const report = await runPromise(writeScriptReviewReport(store, {
     packageRecordId,
     report: status === 'completed' ? cleanScriptReviewReport() : failedScriptReviewReport(),
-  });
+  }));
   return attempt({
     status,
     report,

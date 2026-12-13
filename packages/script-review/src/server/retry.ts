@@ -20,6 +20,9 @@ import {
   type ScriptReviewRetryCommandDataV1,
   type ScriptReviewRetryResponseDataV1,
 } from '@daoyuan/script-review/domain/transport';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep, withLent } from '@daoyuan/effect-kit/ports';
 
 import type {
   AdmitScriptReviewAttemptResult,
@@ -63,25 +66,27 @@ function requestValue<Value>(result: ScriptReviewPersistenceResult<Value>): Valu
  * caller's transaction, against the snapshot that attempt analysed. The
  * client request ID is the new attempt's ID, so replays are exact.
  */
-export async function registerScriptReviewRetry<Transaction>(
+export function registerScriptReviewRetry<Transaction>(
   deps: Readonly<{ persistence: RetryPersistence<Transaction> }>,
   actor: WorkshopActor,
   transaction: Transaction,
   input: ScriptReviewRetryInput,
-): Promise<AdmitScriptReviewAttemptResult> {
-  requireWorkshopCapability(actor, 'manage_script_review');
-  const after = requestValue(await deps.persistence.readAttempt(transaction, input.afterAttemptId));
-  if (after.submissionId !== input.submissionId) throw new ScriptReviewRequestError('SCRIPT_REVIEW_NOT_FOUND');
-  return requestValue(await deps.persistence.admitRetryAttempt(transaction, {
-    attemptId: input.clientRequestId,
-    submissionId: input.submissionId,
-    expectedSnapshotHash: after.snapshotHash,
-    reviewConfigurationId: SCRIPT_REVIEW_CONFIGURATION_ID,
-    agentBypassThreshold: SCRIPT_REVIEW_AGENT_BYPASS_THRESHOLD,
-    afterAttemptId: input.afterAttemptId,
-    initiatedByProfileId: actor.profileId,
-    bypassedToolStages: input.bypassedStages,
-  }));
+): Effect.Effect<AdmitScriptReviewAttemptResult, unknown> {
+  return Effect.gen(function* () {
+    requireWorkshopCapability(actor, 'manage_script_review');
+    const after = requestValue(yield* portStep(() => deps.persistence.readAttempt(transaction, input.afterAttemptId)));
+    if (after.submissionId !== input.submissionId) return yield* Effect.fail(new ScriptReviewRequestError('SCRIPT_REVIEW_NOT_FOUND'));
+    return requestValue(yield* portStep(() => deps.persistence.admitRetryAttempt(transaction, {
+      attemptId: input.clientRequestId,
+      submissionId: input.submissionId,
+      expectedSnapshotHash: after.snapshotHash,
+      reviewConfigurationId: SCRIPT_REVIEW_CONFIGURATION_ID,
+      agentBypassThreshold: SCRIPT_REVIEW_AGENT_BYPASS_THRESHOLD,
+      afterAttemptId: input.afterAttemptId,
+      initiatedByProfileId: actor.profileId,
+      bypassedToolStages: input.bypassedStages,
+    })));
+  }).pipe(Effect.withSpan('script-review.register-retry'));
 }
 
 /**
@@ -99,22 +104,22 @@ export function createScriptReviewRetry<Transaction>(options: Readonly<{
   input: ScriptReviewRetryInput,
   environment?: WorkshopEnvironment,
 ) => Promise<ScriptReviewRetryResponseDataV1> {
-  return async (identity, request, input, environment) => {
-    const { changed, attempt } = await runCommittedWorkshopMutation(
-      identity,
-      request,
-      (actor, transaction) => registerScriptReviewRetry(options, actor, transaction, input),
-      environment,
+  return (identity, request, input, environment) => runPromise(Effect.gen(function* () {
+    const { changed, attempt } = yield* withLent<Readonly<{ actor: WorkshopActor; transaction: Transaction }>, AdmitScriptReviewAttemptResult>(
+      (use) => runCommittedWorkshopMutation(identity, request, (actor, transaction) => use({ actor, transaction }), environment),
+      ({ actor, transaction }) => registerScriptReviewRetry(options, actor, transaction, input),
     );
-    try {
-      if (attempt.status === 'pending') await options.start(attempt.attemptId, environment);
+    // Once the retry committed, a failed start or response leaves its outcome unknown.
+    return yield* Effect.gen(function* () {
+      if (attempt.status === 'pending') yield* portStep(() => options.start(attempt.attemptId, environment));
       return scriptReviewRetryResponseSchemaV1.shape.data.parse({
         attemptId: attempt.attemptId,
         changed,
         bypassedStages: attempt.bypassedToolStages,
       });
-    } catch (error) {
-      throw new WorkshopMutationOutcomeUnknownError(error);
-    }
-  };
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError((error) => new WorkshopMutationOutcomeUnknownError(error)),
+    );
+  }));
 }
