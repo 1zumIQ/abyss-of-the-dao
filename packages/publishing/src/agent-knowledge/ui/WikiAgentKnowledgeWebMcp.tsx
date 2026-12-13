@@ -1,7 +1,11 @@
 'use client';
 
-import { registerWebMcpTools } from '@daoyuan/webmcp/registration';
+import * as Effect from 'effect/Effect';
 import { useEffect } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
+import { registerWebMcpTools } from '@daoyuan/webmcp/registration';
 
 import { createWikiAgentKnowledgeTools } from './tools';
 
@@ -28,9 +32,9 @@ export function WikiAgentKnowledgeWebMcp({
     const tools = createWikiAgentKnowledgeTools({
       origin: window.location.origin,
     });
-    void registerWebMcpTools(document, tools, controller).catch(
-      reportRegistrationFailure,
-    );
+    fork(portStep(() => registerWebMcpTools(document, tools, controller)).pipe(
+      Effect.catch((error) => Effect.sync(() => reportRegistrationFailure(error))),
+    ));
 
     return () => controller.abort();
   }, [enabled]);
