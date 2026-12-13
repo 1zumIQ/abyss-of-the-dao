@@ -8,6 +8,23 @@
       "rules": {
         "react/rules-of-hooks": "off"
       }
+    },
+    {
+      "files": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": [
+        "**/*.test.{ts,tsx}",
+        "**/__fixtures__/**",
+        "src/**/testing/**",
+        "src/**/fixtures/**"
+      ],
+      "rules": {
+        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
+        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
+        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
+        "daoyuan-effect/no-async-outside-effect": "error"
+      }
     }
   ]
 }
