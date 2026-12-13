@@ -1,4 +1,5 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import * as Effect from 'effect/Effect';
 import { decodeCanonicalBase64Url, encodeBase64Url } from '@daoyuan/schema/base64';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
@@ -66,9 +67,28 @@ export const registryTargetsCursorCodec = createSingleVersionEnvelopeCodec({
   dataSchema: registryTargetsCursorDataSchemaV1,
 });
 
-function sha256(value: string): Promise<string> {
-  return digestSha256Hex(utf8Encoder.encode(value));
+function sha256(value: string): Effect.Effect<string, unknown> {
+  return Effect.tryPromise({ try: () => digestSha256Hex(utf8Encoder.encode(value)), catch: (cause) => cause });
 }
+
+/**
+ * Makes anything a cursor operation raises, thrown or failed, the cursor's
+ * own error: a registry error stays as it is, the rest becomes `code` with
+ * the original as its cause.
+ */
+function cursorFailure(code: 'INVALID_CURSOR', message: string, keep: (error: WorkshopRegistryError) => boolean) {
+  return <A, E>(self: Effect.Effect<A, E>): Effect.Effect<A, WorkshopRegistryError> => self.pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((error) => (
+      error instanceof WorkshopRegistryError && keep(error)
+        ? error
+        : new WorkshopRegistryError(code, message, { cause: error })
+    )),
+  );
+}
+
+const anyRegistryError = () => true;
+const queryMismatch = (error: WorkshopRegistryError) => error.code === 'CURSOR_QUERY_MISMATCH';
 
 function encodeCursorEnvelope(envelope: unknown): string {
   const encoded = encodeBase64Url(utf8Encoder.encode(requireCanonicalJson(envelope)));
@@ -97,15 +117,15 @@ function decodeCursorEnvelope(value: string): unknown {
 // and its digest, independently of the position carried in each cursor.
 let lastListScope: { scope: PackageListCursorScopeInputV1; fingerprint: string } | undefined;
 
-export async function fingerprintPackageListQuery(
+export const fingerprintPackageListQuery = Effect.fn('registry.cursor.fingerprint-package-list')(function* (
   input: PackageListCursorScopeInputV1,
-): Promise<string> {
+): Effect.fn.Return<string, unknown> {
   const scope = packageListCursorScopeSchemaV1.parse(input);
   if (lastListScope && lastListScope.scope.query === scope.query && lastListScope.scope.type === scope.type
     && lastListScope.scope.tag === scope.tag && lastListScope.scope.publisherId === scope.publisherId) {
     return lastListScope.fingerprint;
   }
-  const fingerprint = await sha256(requireCanonicalJson({
+  const fingerprint = yield* sha256(requireCanonicalJson({
     schemaVersion: PackageListCursorSchemaVersion,
     query: scope.query,
     type: scope.type,
@@ -114,121 +134,75 @@ export async function fingerprintPackageListQuery(
   }));
   lastListScope = { scope, fingerprint };
   return fingerprint;
-}
+}, Effect.catchDefect(Effect.fail));
 
-export async function encodePackageListCursor(
+export const encodePackageListCursor = Effect.fn('registry.cursor.encode-package-list')(function* (
   position: PackageListCursorPositionV1,
   query: PackageListCursorScopeInputV1,
-): Promise<string> {
-  try {
-    const parsedPosition = packageListCursorPositionSchemaV1.parse(position);
-    const envelope = packageListCursorCodec.encode({
-      ...parsedPosition,
-      queryFingerprint: await fingerprintPackageListQuery(query),
-    });
-    return encodeCursorEnvelope(envelope);
-  } catch (error) {
-    if (error instanceof WorkshopRegistryError) throw error;
-    throw new WorkshopRegistryError(
-      'INVALID_CURSOR',
-      'The registry cursor could not be encoded',
-      { cause: error },
-    );
-  }
-}
+): Effect.fn.Return<string, unknown> {
+  const parsedPosition = packageListCursorPositionSchemaV1.parse(position);
+  const envelope = packageListCursorCodec.encode({
+    ...parsedPosition,
+    queryFingerprint: yield* fingerprintPackageListQuery(query),
+  });
+  return encodeCursorEnvelope(envelope);
+}, cursorFailure('INVALID_CURSOR', 'The registry cursor could not be encoded', anyRegistryError));
 
-export async function decodePackageListCursor(
+export const decodePackageListCursor = Effect.fn('registry.cursor.decode-package-list')(function* (
   value: string,
   query: PackageListCursorScopeInputV1,
-): Promise<PackageListCursorPositionV1> {
-  try {
-    const decoded = packageListCursorCodec.decode(decodeCursorEnvelope(value)).data;
-    const expectedFingerprint = await fingerprintPackageListQuery(query);
-    if (decoded.queryFingerprint !== expectedFingerprint) {
-      throw new WorkshopRegistryError(
-        'CURSOR_QUERY_MISMATCH',
-        'The registry cursor does not belong to this package query',
-      );
-    }
-    return packageListCursorPositionSchemaV1.parse({
-      latestPublishedAt: decoded.latestPublishedAt,
-      packageId: decoded.packageId,
-    });
-  } catch (error) {
-    if (
-      error instanceof WorkshopRegistryError
-      && error.code === 'CURSOR_QUERY_MISMATCH'
-    ) {
-      throw error;
-    }
-    throw new WorkshopRegistryError(
-      'INVALID_CURSOR',
-      'The registry cursor is invalid',
-      { cause: error },
-    );
+): Effect.fn.Return<PackageListCursorPositionV1, unknown> {
+  const decoded = packageListCursorCodec.decode(decodeCursorEnvelope(value)).data;
+  const expectedFingerprint = yield* fingerprintPackageListQuery(query);
+  if (decoded.queryFingerprint !== expectedFingerprint) {
+    return yield* Effect.fail(new WorkshopRegistryError(
+      'CURSOR_QUERY_MISMATCH',
+      'The registry cursor does not belong to this package query',
+    ));
   }
-}
+  return packageListCursorPositionSchemaV1.parse({
+    latestPublishedAt: decoded.latestPublishedAt,
+    packageId: decoded.packageId,
+  });
+}, cursorFailure('INVALID_CURSOR', 'The registry cursor is invalid', queryMismatch));
 
-export async function fingerprintRegistryTargetsQuery(
+export const fingerprintRegistryTargetsQuery = Effect.fn('registry.cursor.fingerprint-targets')(function* (
   input: RegistryTargetsCursorScopeInputV1,
-): Promise<string> {
+): Effect.fn.Return<string, unknown> {
   const scope = registryTargetsCursorScopeSchemaV1.parse(input);
-  return sha256(requireCanonicalJson({
+  return yield* sha256(requireCanonicalJson({
     schemaVersion: RegistryTargetsCursorSchemaVersion,
     query: scope.query,
   }));
-}
+}, Effect.catchDefect(Effect.fail));
 
-export async function encodeRegistryTargetsCursor(
+export const encodeRegistryTargetsCursor = Effect.fn('registry.cursor.encode-targets')(function* (
   position: RegistryTargetsCursorPositionV1,
   query: RegistryTargetsCursorScopeInputV1,
-): Promise<string> {
-  try {
-    const parsedPosition = registryTargetsCursorPositionSchemaV1.parse(position);
-    return encodeCursorEnvelope(registryTargetsCursorCodec.encode({
-      ...parsedPosition,
-      queryFingerprint: await fingerprintRegistryTargetsQuery(query),
-    }));
-  } catch (error) {
-    if (error instanceof WorkshopRegistryError) throw error;
-    throw new WorkshopRegistryError(
-      'INVALID_CURSOR',
-      'The registry target cursor could not be encoded',
-      { cause: error },
-    );
-  }
-}
+): Effect.fn.Return<string, unknown> {
+  const parsedPosition = registryTargetsCursorPositionSchemaV1.parse(position);
+  return encodeCursorEnvelope(registryTargetsCursorCodec.encode({
+    ...parsedPosition,
+    queryFingerprint: yield* fingerprintRegistryTargetsQuery(query),
+  }));
+}, cursorFailure('INVALID_CURSOR', 'The registry target cursor could not be encoded', anyRegistryError));
 
-export async function decodeRegistryTargetsCursor(
+export const decodeRegistryTargetsCursor = Effect.fn('registry.cursor.decode-targets')(function* (
   value: string,
   query: RegistryTargetsCursorScopeInputV1,
-): Promise<RegistryTargetsCursorPositionV1> {
-  try {
-    const decoded = registryTargetsCursorCodec.decode(decodeCursorEnvelope(value)).data;
-    const expectedFingerprint = await fingerprintRegistryTargetsQuery(query);
-    if (decoded.queryFingerprint !== expectedFingerprint) {
-      throw new WorkshopRegistryError(
-        'CURSOR_QUERY_MISMATCH',
-        'The registry target cursor does not belong to this query',
-      );
-    }
-    return registryTargetsCursorPositionSchemaV1.parse({
-      targetId: decoded.targetId,
-    });
-  } catch (error) {
-    if (
-      error instanceof WorkshopRegistryError
-      && error.code === 'CURSOR_QUERY_MISMATCH'
-    ) {
-      throw error;
-    }
-    throw new WorkshopRegistryError(
-      'INVALID_CURSOR',
-      'The registry target cursor is invalid',
-      { cause: error },
-    );
+): Effect.fn.Return<RegistryTargetsCursorPositionV1, unknown> {
+  const decoded = registryTargetsCursorCodec.decode(decodeCursorEnvelope(value)).data;
+  const expectedFingerprint = yield* fingerprintRegistryTargetsQuery(query);
+  if (decoded.queryFingerprint !== expectedFingerprint) {
+    return yield* Effect.fail(new WorkshopRegistryError(
+      'CURSOR_QUERY_MISMATCH',
+      'The registry target cursor does not belong to this query',
+    ));
   }
-}
+  return registryTargetsCursorPositionSchemaV1.parse({
+    targetId: decoded.targetId,
+  });
+}, cursorFailure('INVALID_CURSOR', 'The registry target cursor is invalid', queryMismatch));
 
 type PackageListCursorPositionV1 = z.infer<
   typeof packageListCursorPositionSchemaV1
