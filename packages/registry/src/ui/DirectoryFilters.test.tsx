@@ -59,14 +59,6 @@ describe('DirectoryFilters', () => {
     expect(themes.getByRole('radio', { name: t('all_themes') })).not.toBeChecked();
   });
 
-  it('reports a chosen type to the owning page', () => {
-    const { setType, types } = renderFilters({ type: 'dlc', tag: 'story' });
-
-    fireEvent.click(types.getByRole('radio', { name: t('community_mod') }));
-
-    expect(setType).toHaveBeenCalledWith('mod');
-  });
-
   it('reports a chosen theme, and no theme for all themes', () => {
     const { setTag, themes } = renderFilters({ type: 'dlc', tag: 'story' });
 

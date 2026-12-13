@@ -17,6 +17,9 @@ import {
   scriptReviewReportIsComplete,
   type ScriptReviewReportDataV1,
 } from '@daoyuan/script-review/domain/report';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
 
 import type { ScriptReviewAttempt, ScriptReviewReportDescriptor } from './persistence';
 
@@ -82,89 +85,87 @@ function reportPathname(
   });
 }
 
-async function readVerifiedBytes(
+const readVerifiedBytes = Effect.fn('script-review.read-verified-bytes')(function* (
   store: ScriptReviewReportReader,
   pathname: ServerOwnedBlobPathname,
   expected: Omit<ScriptReviewReportDescriptor, 'pathname'>,
-): Promise<Buffer> {
-  const read = await store.get(pathname);
-  if (!read) throw new ScriptReviewReportIntegrityError('Script Review report object is missing');
+): Effect.fn.Return<Buffer, unknown> {
+  const read = yield* portStep(() => store.get(pathname));
+  if (!read) return yield* Effect.fail(new ScriptReviewReportIntegrityError('Script Review report object is missing'));
   if (
     read.metadata.size !== expected.byteLength
     || !sameWorkshopBlobEtag(read.metadata.etag, expected.etag)
   ) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasing a body this read already rejected; the integrity error below is the failure
-    void read.stream.cancel().catch(() => undefined);
-    throw new ScriptReviewReportIntegrityError('Script Review report object was replaced');
+    // Releasing a body this read already rejected; the integrity error below is the failure.
+    fork(Effect.ignore(portStep(() => read.stream.cancel())));
+    return yield* Effect.fail(new ScriptReviewReportIntegrityError('Script Review report object was replaced'));
   }
-  const bytes = await readWorkshopBlobWithinLimit(read, expected.byteLength);
+  const bytes = yield* portStep(() => readWorkshopBlobWithinLimit(read, expected.byteLength));
   if (createHash('sha256').update(bytes).digest('hex') !== expected.sha256) {
-    throw new ScriptReviewReportIntegrityError('Script Review report bytes do not match their hash');
+    return yield* Effect.fail(new ScriptReviewReportIntegrityError('Script Review report bytes do not match their hash'));
   }
   return bytes;
-}
+});
 
 /**
  * Stores one attempt's canonical report bytes create-only. A replay after a
  * lost write response accepts only the identical existing object.
  */
-export async function writeScriptReviewReport(
+export const writeScriptReviewReport = Effect.fn('script-review.write-script-review-report')(function* (
   store: ScriptReviewReportStore,
   input: Readonly<{
     packageRecordId: string;
     report: ScriptReviewReportDataV1;
-    signal?: AbortSignal;
   }>,
-): Promise<ScriptReviewReportDescriptor> {
+): Effect.fn.Return<ScriptReviewReportDescriptor, unknown> {
   const envelope = scriptReviewReportCodec.encode(input.report);
   const { canonicalJson, sha256, payloadBytes } = canonicalJsonIdentity(envelope);
   if (payloadBytes > SCRIPT_REVIEW_REPORT_MAX_BYTES) {
-    throw new ScriptReviewReportTooLargeError(payloadBytes);
+    return yield* Effect.fail(new ScriptReviewReportTooLargeError(payloadBytes));
   }
   const pathname = reportPathname(input.packageRecordId, input.report);
-  let etag: string;
-  try {
-    const written = await store.put({
-      pathname,
-      body: canonicalJson,
-      contentType: REPORT_CONTENT_TYPE,
-      cacheControlMaxAge: REPORT_CACHE_CONTROL_MAX_AGE,
-      maximumSizeInBytes: SCRIPT_REVIEW_REPORT_MAX_BYTES,
-      expectedSha256: sha256,
-      ...(input.signal === undefined ? {} : { signal: input.signal }),
-    });
-    if (written.verifiedSha256 !== sha256) {
-      throw new ScriptReviewReportIntegrityError('Script Review report write was not verified');
-    }
-    etag = written.etag;
-  } catch (cause) {
-    if (!(cause instanceof WorkshopBlobPreconditionFailedError)) throw cause;
-    const existing = await store.head(pathname);
-    if (!existing) {
-      throw new ScriptReviewReportIntegrityError('Script Review report object is missing', { cause });
-    }
-    etag = existing.etag;
-    await readVerifiedBytes(store, pathname, { sha256, byteLength: payloadBytes, etag });
-  }
+  const etag = yield* portStep((signal) => store.put({
+    pathname,
+    body: canonicalJson,
+    contentType: REPORT_CONTENT_TYPE,
+    cacheControlMaxAge: REPORT_CACHE_CONTROL_MAX_AGE,
+    maximumSizeInBytes: SCRIPT_REVIEW_REPORT_MAX_BYTES,
+    expectedSha256: sha256,
+    signal,
+  })).pipe(
+    Effect.flatMap((written) => written.verifiedSha256 === sha256
+      ? Effect.succeed(written.etag)
+      : Effect.fail(new ScriptReviewReportIntegrityError('Script Review report write was not verified'))),
+    // A replay after a lost write response finds the object already there.
+    Effect.catchIf(
+      (cause) => cause instanceof WorkshopBlobPreconditionFailedError,
+      (cause) => Effect.gen(function* () {
+        const existing = yield* portStep(() => store.head(pathname));
+        if (!existing) {
+          return yield* Effect.fail(new ScriptReviewReportIntegrityError('Script Review report object is missing', { cause }));
+        }
+        yield* readVerifiedBytes(store, pathname, { sha256, byteLength: payloadBytes, etag: existing.etag });
+        return existing.etag;
+      }),
+    ),
+  );
   return Object.freeze({ pathname, sha256, byteLength: payloadBytes, etag });
-}
+});
 
 /** Reads the exact report an attempt recorded, bound to that attempt's submitted bytes. */
-export async function readScriptReviewReport(
+export const readScriptReviewReport = Effect.fn('script-review.read-script-review-report')(function* (
   store: ScriptReviewReportReader,
   attempt: ReportedAttempt,
-): Promise<ScriptReviewReportDataV1> {
+): Effect.fn.Return<ScriptReviewReportDataV1, unknown> {
   const pathname = reportPathname(attempt.packageRecordId, attempt);
   if (attempt.report.pathname !== pathname) {
-    throw new ScriptReviewReportIntegrityError('Script Review report is not owned by its attempt');
+    return yield* Effect.fail(new ScriptReviewReportIntegrityError('Script Review report is not owned by its attempt'));
   }
-  const bytes = await readVerifiedBytes(store, pathname, attempt.report);
-  let report: ScriptReviewReportDataV1;
-  try {
-    report = scriptReviewReportCodec.decodeJson(bytes.toString('utf8')).data;
-  } catch (cause) {
-    throw new ScriptReviewReportIntegrityError('Script Review report body is invalid', { cause });
-  }
+  const bytes = yield* readVerifiedBytes(store, pathname, attempt.report);
+  const report: ScriptReviewReportDataV1 = yield* Effect.try({
+    try: () => scriptReviewReportCodec.decodeJson(bytes.toString('utf8')).data,
+    catch: (cause) => new ScriptReviewReportIntegrityError('Script Review report body is invalid', { cause }),
+  });
   if (
     report.attemptId !== attempt.attemptId
     || report.submissionId !== attempt.submissionId
@@ -173,36 +174,36 @@ export async function readScriptReviewReport(
     || report.configuration.agentBypassThreshold !== attempt.agentBypassThreshold
     || scriptReviewReportIsComplete(report) !== (attempt.status === 'completed')
   ) {
-    throw new ScriptReviewReportIntegrityError('Script Review report does not match its attempt');
+    return yield* Effect.fail(new ScriptReviewReportIntegrityError('Script Review report does not match its attempt'));
   }
   return report;
-}
+});
 
 /**
  * Deletes exactly the report object its attempt recorded. An absent object is
  * already gone. Reports are written once, so an object whose size or ETag
  * differs from the descriptor is never touched and is an integrity error.
  */
-export async function deleteScriptReviewReport(
+export const deleteScriptReviewReport = Effect.fn('script-review.delete-script-review-report')(function* (
   store: ScriptReviewReportEraser,
   input: Readonly<{
     packageRecordId: string;
     attemptId: string;
     submissionId: string;
     report: Pick<ScriptReviewReportDescriptor, 'pathname' | 'byteLength' | 'etag'>;
-    signal?: AbortSignal;
   }>,
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   const pathname = reportPathname(input.packageRecordId, input);
   if (input.report.pathname !== pathname) {
-    throw new ScriptReviewReportIntegrityError('Script Review report is not owned by its attempt');
+    return yield* Effect.fail(new ScriptReviewReportIntegrityError('Script Review report is not owned by its attempt'));
   }
-  const options = input.signal === undefined ? {} : { signal: input.signal };
-  const current = await store.head(pathname, options);
+  const current = yield* portStep((signal) => store.head(pathname, { signal }));
   if (current === null) return;
   if (current.size !== input.report.byteLength || !sameWorkshopBlobEtag(current.etag, input.report.etag)) {
-    throw new ScriptReviewReportIntegrityError('Script Review report object was replaced');
+    return yield* Effect.fail(new ScriptReviewReportIntegrityError('Script Review report object was replaced'));
   }
-  await store.delete(pathname, { ...options, ifMatch: input.report.etag });
-  if (await store.head(pathname, options) !== null) throw new ScriptReviewReportDeleteUnconfirmedError();
-}
+  yield* portStep((signal) => store.delete(pathname, { signal, ifMatch: input.report.etag }));
+  if ((yield* portStep((signal) => store.head(pathname, { signal }))) !== null) {
+    return yield* Effect.fail(new ScriptReviewReportDeleteUnconfirmedError());
+  }
+});

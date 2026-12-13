@@ -1,10 +1,16 @@
 import 'server-only';
 
+import * as Cause from 'effect/Cause';
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+import * as Result from 'effect/Result';
+
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { tavernHelperScriptModule } from '@daoyuan/rules/entry';
 
 import {
   buildScriptReviewDecisionsRequest,
-  classifyScriptReviewRequest,
+  classifyScriptReview,
   SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET,
   SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS,
   SCRIPT_REVIEW_QUESTION_SET_ID,
@@ -12,6 +18,7 @@ import {
   type ScriptReviewClassifier,
   type ScriptReviewDecisionsRequest,
 } from './classifier';
+import { durableStep } from './durable-step';
 import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
@@ -62,32 +69,34 @@ type Planned =
 /** A script step's output, which a replay reads back instead of asking again. */
 type ScriptResult = Classified | Failed;
 
-async function prepareRequests<Transaction>(
+function prepareRequests<Transaction>(
   reader: ScriptReviewSubjectReader<Transaction>,
   input: ClassifyInput,
-): Promise<Prepared> {
-  const subject = await readScriptReviewSubject(reader, input);
-  if (subject === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
-  const requests: ScriptRequest[] = [];
-  for (const script of subject.scripts) {
-    const { entryId, content } = script;
-    const module = tavernHelperScriptModule(content);
-    const context = scriptReviewClassifierContext(
-      script, { subject, evidence: input.evidence, stages: input.stages }, moduleStartLine(content, module.offset),
-    );
-    const built = buildScriptReviewDecisionsRequest(module.code, context);
-    // Classification covers every script or none, so nothing is sent when one cannot be.
-    if (built.kind === 'too_large') {
-      return {
-        outcome: 'not_applicable',
-        detail: `Script ${entryId} needs a request over the risk classifier's `
-          + `${SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET}-byte budget, `
-          + 'so no script is classified here and the Agent classifies the lines it chooses',
-      };
+): Effect.Effect<Prepared, unknown> {
+  return Effect.gen(function* (): Effect.fn.Return<Prepared, unknown> {
+    const subject = yield* readScriptReviewSubject(reader, input);
+    if (subject === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+    const requests: ScriptRequest[] = [];
+    for (const script of subject.scripts) {
+      const { entryId, content } = script;
+      const module = tavernHelperScriptModule(content);
+      const context = scriptReviewClassifierContext(
+        script, { subject, evidence: input.evidence, stages: input.stages }, moduleStartLine(content, module.offset),
+      );
+      const built = buildScriptReviewDecisionsRequest(module.code, context);
+      // Classification covers every script or none, so nothing is sent when one cannot be.
+      if (built.kind === 'too_large') {
+        return {
+          outcome: 'not_applicable',
+          detail: `Script ${entryId} needs a request over the risk classifier's `
+            + `${SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET}-byte budget, `
+            + 'so no script is classified here and the Agent classifies the lines it chooses',
+        };
+      }
+      requests.push({ entryId, request: built.request });
     }
-    requests.push({ entryId, request: built.request });
-  }
-  return { outcome: 'prepared', requests };
+    return { outcome: 'prepared', requests };
+  });
 }
 
 /**
@@ -107,34 +116,26 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
   const now = options.now ?? Date.now;
 
   return Object.freeze({
-    async classify(input, step) {
+    classify(input, step) {
       /**
        * Every script's request, or the outcome that sends none. Each step
        * that needs them reads the verified source itself; within one
        * invocation they share a read, which a failure clears for the retry.
+       * A step that stops waiting leaves the shared read to the others.
        */
-      let preparing: Promise<Prepared> | undefined;
-      function prepare(): Promise<Prepared> {
-        preparing ??= prepareRequests(options, input).catch((error: unknown) => {
-          preparing = undefined;
-          throw error;
-        });
-        return preparing;
-      }
-
-      const planned = await step.do('plan', async (): Promise<Planned> => {
-        const prepared = await prepare();
-        return prepared.outcome === 'prepared'
-          ? { outcome: 'planned', scripts: prepared.requests.length, deadline: now() + SCRIPT_REVIEW_STAGE_BUDGET_MS }
-          : prepared;
+      let preparing: Fiber.Fiber<Prepared, unknown> | undefined;
+      const prepare = Effect.suspend(() => {
+        // The joiners receive its failure, so the shared read reports none of its own.
+        const reading = preparing ??= fork(prepareRequests(options, input), { onFailure: () => undefined });
+        return Fiber.join(reading).pipe(Effect.onError((cause) => Effect.sync(() => {
+          if (!Cause.hasInterruptsOnly(cause) && preparing === reading) preparing = undefined;
+        })));
       });
-      if (planned.outcome !== 'planned') return planned;
-      const { deadline } = planned;
 
       /** One script's durable step, so a retry or replay asks the classifier again only for this script. */
-      function classifyScript(index: number): Promise<ScriptResult> {
-        return step.do(String(index), async (): Promise<ScriptResult> => {
-          const prepared = await prepare();
+      function classifyScript(index: number, deadline: number): Effect.Effect<ScriptResult, unknown> {
+        return durableStep(step, String(index), Effect.gen(function* (): Effect.fn.Return<ScriptResult, unknown> {
+          const prepared = yield* prepare;
           // The plan saw every request, so a source unreadable since then fails the script.
           const script = prepared.outcome === 'prepared' ? prepared.requests[index] : undefined;
           if (script === undefined) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
@@ -142,7 +143,7 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
           const remaining = deadline - now();
           if (remaining < SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS) return FAILURES.timeout;
           const { entryId, request } = script;
-          const answer = await classifyScriptReviewRequest(options.classifier, {
+          const answer = yield* classifyScriptReview(options.classifier, {
             attemptId: input.attemptId, entryId, request, budgetMs: remaining,
           });
           switch (answer.kind) {
@@ -157,36 +158,50 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
             case 'answered':
               return { outcome: 'succeeded', script: { entryId, risks: [...answer.risks] } };
           }
-        });
+        }));
       }
 
-      // A bounded pool that starts no script after the first failure or
-      // error, and settles once no script is still in flight. The outcome
-      // reported is the first failure or error in script order.
-      const results: (ScriptResult | { outcome: 'threw'; error: unknown })[] = [];
-      let halted = false;
-      let next = 0;
-      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, planned.scripts) }, async () => {
-        while (!halted && next < planned.scripts) {
-          const index = next;
-          next += 1;
-          try {
-            const result = await classifyScript(index);
-            results[index] = result;
-            if (result.outcome === 'failed') halted = true;
-          } catch (error) {
-            results[index] = { outcome: 'threw', error };
-            halted = true;
+      return runPromise(Effect.gen(function* () {
+        const planned = yield* durableStep(step, 'plan', Effect.map(prepare, (prepared): Planned => (
+          prepared.outcome === 'prepared'
+            ? { outcome: 'planned', scripts: prepared.requests.length, deadline: now() + SCRIPT_REVIEW_STAGE_BUDGET_MS }
+            : prepared
+        )));
+        if (planned.outcome !== 'planned') return planned;
+        const { deadline } = planned;
+
+        // A bounded pool that starts no script after the first failure or
+        // error, and settles once no script is still in flight. The outcome
+        // reported is the first failure or error in script order.
+        const results: (ScriptResult | { outcome: 'threw'; error: unknown })[] = [];
+        let halted = false;
+        let next = 0;
+        const worker = Effect.gen(function* () {
+          while (!halted && next < planned.scripts) {
+            const index = next;
+            next += 1;
+            const result = yield* Effect.result(classifyScript(index, deadline).pipe(Effect.catchDefect(Effect.fail)));
+            if (Result.isFailure(result)) {
+              results[index] = { outcome: 'threw', error: result.failure };
+              halted = true;
+            } else {
+              results[index] = result.success;
+              if (result.success.outcome === 'failed') halted = true;
+            }
           }
+        });
+        yield* Effect.all(
+          Array.from({ length: Math.min(CONCURRENCY, planned.scripts) }, () => worker),
+          { concurrency: 'unbounded', discard: true },
+        );
+        const scripts: Classified['script'][] = [];
+        for (const result of results) {
+          if (result.outcome === 'threw') return yield* Effect.fail(result.error);
+          if (result.outcome === 'failed') return result;
+          scripts.push(result.script);
         }
+        return { outcome: 'succeeded', output: { questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID, scripts } } as const;
       }));
-      const scripts: Classified['script'][] = [];
-      for (const result of results) {
-        if (result.outcome === 'threw') throw result.error;
-        if (result.outcome === 'failed') return result;
-        scripts.push(result.script);
-      }
-      return { outcome: 'succeeded', output: { questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID, scripts } };
     },
   });
 }

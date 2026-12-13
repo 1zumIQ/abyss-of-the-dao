@@ -365,8 +365,6 @@ describe('publishScriptAssets', () => {
         appOrigin: 'https://daoyuan.mayuworld.com',
       },
     });
-    expect(latestIndex.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
-    expect(latestIndex.appOrigin).toBe('https://daoyuan.mayuworld.com');
     expect(latestIndex.records).toEqual([
       expect.objectContaining({
         href: 'https://daoyuan.mayuworld.com/v52/characters/%E6%9E%97%E9%9B%AA',

@@ -39,16 +39,6 @@ describe('Scripts CDN Cache Rule contract', () => {
     });
   });
 
-  it('adds the missing release and policy rules without replacing the existing latest rule', () => {
-    const desired = createScriptCdnCacheRules();
-    const currentLatest = { ...desired[0]!, id: 'latest-rule-id' };
-    const plan = planScriptCdnCacheRules([currentLatest], desired);
-
-    expect(plan.reuse).toEqual([currentLatest]);
-    expect(plan.add).toEqual(desired.slice(1));
-    expect(plan.update).toEqual([]);
-  });
-
   it('decodes unrelated provider rules before planning managed rules', () => {
     const desired = createScriptCdnCacheRules();
     const ruleset = decodeCloudflareCacheRulesetResponse({

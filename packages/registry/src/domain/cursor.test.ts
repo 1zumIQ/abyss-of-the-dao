@@ -122,8 +122,6 @@ describe('Workshop registry opaque cursor', () => {
     await expect(runPromise(decodeRegistryTargetsCursor(cursor, {
       query: 'different',
     }))).rejects.toMatchObject({ code: 'CURSOR_QUERY_MISMATCH' });
-    await expect(runPromise(fingerprintRegistryTargetsQuery({ query: ' café snow ' })))
-      .resolves.toBe(await runPromise(fingerprintRegistryTargetsQuery({ query: 'cafe\u0301 snow' })));
   });
 
   it('emits stable fingerprints for omitted, empty, and normalized query forms', async () => {

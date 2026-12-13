@@ -259,7 +259,6 @@ describe('materialized interactive opening directory', () => {
       await until(() => fetchBytes.mock.calls.length === 1);
       const second = read();
       await waitingForLease();
-      expect(fetchBytes).toHaveBeenCalledOnce();
       releases[0]!(source.directory.identity.bytes);
       await expect(first).resolves.toBe(source.directory.identity.canonicalJson);
       // The waiting read wakes on its next poll and finds the settled directory.

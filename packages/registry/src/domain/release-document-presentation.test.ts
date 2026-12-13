@@ -454,7 +454,6 @@ describe('consumer ReleaseDocument presentation', () => {
       0,
     );
     expect(detail.entryId).toBe(entryId(10));
-    expect(detail.presentation).toBe('source');
     if (detail.presentation !== 'source') throw new Error('Expected source presentation');
     expect(detail.kind).toBe('regex');
     expect(detail.page.nextOffset).not.toBeNull();
@@ -617,7 +616,6 @@ describe('consumer ReleaseDocument presentation', () => {
         selectedEntryId,
         0,
       );
-      expect(detail.presentation).toBe('modal');
       if (detail.presentation !== 'modal') throw new Error('Expected modal presentation');
       expect(detail.allowedImageUrls).toHaveLength(51);
       expect(detail.allowedImageUrls).toContain(matchingImageUrl);
@@ -680,7 +678,6 @@ describe('consumer ReleaseDocument presentation', () => {
           selectedEntryId,
           offset,
         );
-        expect(detail.presentation).toBe('source');
         if (detail.presentation !== 'source') throw new Error('Expected source presentation');
         expect(detail.kind).toBe(document.entries[selectedEntryId]?.type);
         expect(detail.page.offset).toBe(offset);

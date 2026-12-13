@@ -162,8 +162,6 @@ describe('buildScriptAssets', () => {
         schemaVersion: TERM_INDEX_SCHEMA_VERSION,
         data: { sourceVersion: TERM_INDEX_LATEST_VERSION_KEY },
       });
-      expect(latestEnvelope.schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
-      expect(latest.sourceVersion).toBe(TERM_INDEX_LATEST_VERSION_KEY);
       expect(latest.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
       expect(latest.appOrigin).toBe('https://daoyuan-preview.example.com');
       expect(latest.records?.length).toBeGreaterThan(0);
@@ -182,11 +180,6 @@ describe('buildScriptAssets', () => {
           releaseId: '20260707153022-a1b2c3d',
           gitSha: 'a1b2c3d4',
         },
-      });
-      expect(manifest).toMatchObject({
-        channel: 'preview',
-        releaseId: '20260707153022-a1b2c3d',
-        gitSha: 'a1b2c3d4',
       });
       expect(manifest.files).toMatchObject({
         loader: 'daoyuan-term-widget.js',
@@ -260,7 +253,6 @@ describe('buildScriptAssets', () => {
       for (const file of [paths.workshopBundle, paths.workshopMinBundle,
         paths.workshopControllerBundle, paths.workshopControllerMinBundle]) {
         const output = outputs.get(file);
-        expect(output).toBeDefined();
         expect(Object.keys(output!.inputs).some((input) => input.includes('/@sentry/'))).toBe(false);
         const sdkReferences = output!.imports.filter((dependency) => (
           dependency.path === `./${manifest.files.workshopSentry}`
@@ -294,7 +286,6 @@ describe('buildScriptAssets', () => {
       expect(readsEffect(paths.workshopControllerMinBundle)).toBe(true);
 
       const sdk = outputs.get(paths.workshopSentryBundle);
-      expect(sdk).toBeDefined();
       expect(Object.keys(sdk!.inputs).some((input) => input.includes('/@sentry/'))).toBe(true);
       expect(sdk!.imports.some((dependency) => dependency.external)).toBe(false);
     } finally {

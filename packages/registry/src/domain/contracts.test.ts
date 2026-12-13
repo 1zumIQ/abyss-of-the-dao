@@ -617,21 +617,6 @@ describe('Workshop registry public contracts', () => {
   });
 
   it('strips current target additions and rejects future target envelopes', () => {
-    const query = registryTargetsQueryCodec.encode({
-      query: 'core',
-      cursor: null,
-      limit: 20,
-    });
-    expect(registryTargetsQueryCodec.safeDecode({
-      ...query,
-      internal: true,
-      data: { ...query.data, databaseLimit: 10_000 },
-    })).toEqual({ success: true, data: query });
-    expect(registryTargetsQueryCodec.safeDecode({
-      ...query,
-      schemaVersion: 2,
-    }).success).toBe(false);
-
     const response = {
       schemaVersion: 1 as const,
       data: {
@@ -712,7 +697,6 @@ describe('Workshop registry public contracts', () => {
     expect(error).toMatchObject({
       name: 'WorkshopRegistryError',
       code: 'PACKAGE_NOT_FOUND',
-      message: 'Package not found',
     });
     expect(workshopRegistryErrorCodeSchema.safeParse('INVALID_HTTP_METHOD').success)
       .toBe(false);

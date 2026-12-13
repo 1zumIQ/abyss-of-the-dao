@@ -1,6 +1,8 @@
 import 'server-only';
 
 import { tool } from 'ai';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
 import {
@@ -49,6 +51,8 @@ import {
   agentWorkspaceRelativePath,
   type AgentWorkspaceFile,
 } from '@daoyuan/agent-runtime/workspace';
+import { portStep, settledPortStep } from '@daoyuan/effect-kit/ports';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import { agentDocumentTools } from './documents';
 
@@ -164,14 +168,16 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   protected abstract readonly delivery: AttemptAgentDelivery<Env>;
 
   /** A task whose sandbox can be reconstructed from its immutable inputs restores a stopped checkout. */
-  protected restoreStoppedCheckout?(settings: AgentSettings): Promise<void>;
+  protected restoreStoppedCheckout?(settings: AgentSettings): Effect.Effect<void, unknown>;
 
   /** The running turn's step budget and when it must answer, fixed by `beforeTurn`. */
   private turnBudget: Readonly<{ maxSteps: number; answerDueAt: number }> | undefined;
 
-  /** The host's clock in milliseconds, against which a turn's answer falls due; a test's Agent fixes it. */
-  protected now(): number {
-    return Date.now();
+  /** The same runner owns the synchronous Think hooks and the Agent's Promise boundaries. */
+  protected readonly effectRunner: EffectRunner = liveRunner;
+
+  protected runAgentEffect<A, E>(operation: Effect.Effect<A, E>, signal?: AbortSignal): Promise<A> {
+    return runPromise(operation, { runner: this.effectRunner, signal });
   }
 
   /** Whether a turn offers and may run a tool. */
@@ -274,14 +280,22 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   }
 
   /** Fixes the settings every later turn of the attempt uses. */
-  protected async storeTurnSettings(settings: AgentSettings): Promise<void> {
-    await this.ctx.storage.put(this.storageKey('settings'), settings);
-  }
+  protected readonly storeTurnSettings = Effect.fn('attempt-agent.store-settings')((settings: AgentSettings) =>
+    portStep(() => this.ctx.storage.put(this.storageKey('settings'), settings)));
 
-  /** The settings the attempt fixed, or `undefined` before it fixed any. */
-  protected readTurnSettings(): Promise<AgentSettings | undefined> {
-    return this.ctx.storage.get<AgentSettings>(this.storageKey('settings'));
-  }
+  /** Think's synchronous model hook and later turns read the same durable snapshot, even after a reset. */
+  protected readonly readTurnSettings = Effect.fn('attempt-agent.read-settings')(() => Effect.try({
+    try: () => this.ctx.storage.kv.get<AgentSettings>(this.storageKey('settings')),
+    catch: (cause) => cause,
+  }));
+
+  private readonly preparedSettings = Effect.fn('attempt-agent.prepared-settings')({ self: this }, function* () {
+    const settings = yield* this.readTurnSettings();
+    if (settings === undefined) {
+      return yield* Effect.fail(new Error(`The ${this.delivery.model.agent} has no prepared ${this.task.work}`));
+    }
+    return settings;
+  });
 
   protected storageKey(name: string): string {
     return `${this.task.storagePrefix}:${name}`;
@@ -294,24 +308,31 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   /**
    * Starts a new sandbox for the attempt, with the SDK unpacked, the material
    * `writeMaterials` copies into it and the SDK's own setup. `false` when this
-   * environment runs no containers.
+   * environment runs no containers. A running container looks ready to the
+   * next turn, so wait for any in-flight setup RPC before discarding a
+   * failed or interrupted checkout.
    */
-  protected async prepareSandbox(
+  protected readonly prepareSandbox = Effect.fn('attempt-agent.prepare-sandbox')({ self: this }, function* (
     manifest: AgentSdkManifest,
-    writeMaterials?: (write: (path: string, content: string) => Promise<void>) => Promise<void>,
-  ): Promise<boolean> {
+    writeMaterials?: (write: (path: string, content: string) => Effect.Effect<void, unknown>) => Effect.Effect<void, unknown>,
+  ) {
     const sandbox = this.sandbox();
-    const started = await sandbox.startCheckout({
+    const started = yield* settledPortStep(() => sandbox.startCheckout({
       attemptId: this.name,
       revision: manifest.revision,
       archiveKey: agentSdkObjectKey(this.delivery.sdk, manifest.revision, AGENT_SDK_ARCHIVE),
       allow: manifest.network.allow,
-    });
+    }));
     if (!started) return false;
-    await writeMaterials?.((path, content) => sandbox.writeMaterial(path, content));
-    await sandbox.bootstrapCheckout();
+    if (writeMaterials) yield* writeMaterials((path, content) => settledPortStep(() => sandbox.writeMaterial(path, content)));
+    yield* settledPortStep(() => sandbox.bootstrapCheckout());
     return true;
-  }
+  }, Effect.onError(() => this.releaseSandbox()));
+
+  private readonly releaseSandbox = Effect.fn('attempt-agent.release-sandbox')(() =>
+    portStep(() => this.sandbox().release()).pipe(
+      Effect.catch((error) => Effect.sync(() => this.delivery.reportSandboxReleaseFailure(error, this.name))),
+    ));
 
   /** The tool that runs one command in the attempt's sandbox. */
   protected commandTool(description: string) {
@@ -331,25 +352,33 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
    * sandbox release is reported, and its inactivity timeout still stops the
    * container.
    */
-  protected async releaseAttempt(): Promise<void> {
-    try {
-      await this.sandbox().release();
-    } catch (error) {
-      this.delivery.reportSandboxReleaseFailure(error, this.name);
-    }
-    await this.schedule(RELEASE_DESTROY_DELAY_SECONDS, 'destroy', undefined, { idempotent: true });
+  protected readonly releaseAttempt = Effect.fn('attempt-agent.release')({ self: this }, function* () {
+    yield* this.releaseSandbox();
+    yield* portStep(() => this.schedule(RELEASE_DESTROY_DELAY_SECONDS, 'destroy', undefined, { idempotent: true }));
+  });
+
+  /**
+   * Think asks for the model ID synchronously before each step, even when
+   * beforeTurn supplies the concrete model with the task's own credentials.
+   */
+  override getModel(): string {
+    return this.effectRunner.runSync(this.preparedSettings()).model;
   }
 
-  override async beforeTurn(turn: TurnContext): Promise<TurnConfig> {
-    const settings = await this.readTurnSettings();
-    if (settings === undefined) throw new Error(`The ${this.delivery.model.agent} has no prepared ${this.task.work}`);
+  override beforeTurn(turn: TurnContext): Promise<TurnConfig> {
+    return this.runAgentEffect(this.prepareTurn(turn), turn.abortSignal);
+  }
+
+  private readonly prepareTurn = Effect.fn('attempt-agent.prepare-turn')({ self: this }, function* (turn: TurnContext) {
+    const settings = yield* this.preparedSettings();
     // Touch the checkout for every submission, including corrections and conversation restarts.
-    const checkout = await this.sandbox().runCommand({ command: 'true' });
-    if (checkout.kind === 'stopped') await this.restoreStoppedCheckout?.(settings);
-    const instructions = await this.workspace.fs.readFile(INSTRUCTIONS_PATH, 'utf8');
-    const { model, providerOptions } = await createAgentModel(this.env, this.delivery.model, settings, { attemptId: this.name });
+    const checkout = yield* portStep(() => this.sandbox().runCommand({ command: 'true' }));
+    if (checkout.kind === 'stopped' && this.restoreStoppedCheckout) yield* this.restoreStoppedCheckout(settings);
+    const instructions = yield* portStep(() => this.workspace.fs.readFile(INSTRUCTIONS_PATH, 'utf8'));
+    const { model, providerOptions } = yield* portStep(() =>
+      createAgentModel(this.env, this.delivery.model, settings, { attemptId: this.name }));
     // The Workflow's wait began with this submission, and a recovered turn continues the same one.
-    const [submission] = await this.listSubmissions({ status: 'running', limit: 1 });
+    const [submission] = yield* portStep(() => this.listSubmissions({ status: 'running', limit: 1 }));
     const waitMs = settings.promptTimeoutMinutes * 60_000;
     // A turn gets what its conversation has left, and always the one step that answers.
     const conversation = this.conversationBudget();
@@ -360,7 +389,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
         : Math.max(1, Math.min(settings.maxSteps, conversation.modelSteps - conversation.spentSteps));
     this.turnBudget = {
       maxSteps,
-      answerDueAt: (submission?.createdAt ?? this.now()) + waitMs * (1 - ANSWER_RESERVE),
+      answerDueAt: (submission?.createdAt ?? (yield* Clock.currentTimeMillis)) + waitMs * (1 - ANSWER_RESERVE),
     };
     return {
       model,
@@ -375,7 +404,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
       // Traces otherwise name the Agent after its minified class, a new name each build.
       telemetry: { functionId: this.delivery.telemetryId },
     };
-  }
+  });
 
   /**
    * Counts the request the step starts against its conversation's budget,
@@ -394,6 +423,12 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
    * AI SDK failed the turn. Every structured step already requires a call.
    */
   override beforeStep(step: PrepareStepContext): StepConfig | undefined {
+    return this.effectRunner.runSync(this.prepareStepBudget(step));
+  }
+
+  private readonly prepareStepBudget = Effect.fn('attempt-agent.prepare-step')({ self: this }, function* (
+    step: PrepareStepContext,
+  ): Effect.fn.Return<StepConfig | undefined> {
     const conversation = this.conversationBudget();
     this.countStartedRequest();
     // This request is the last the budget holds when one more of its size would not fit after it.
@@ -404,13 +439,13 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     }) !== null;
     const budget = this.turnBudget;
     if (!lastRequest && (budget === undefined
-      || (step.stepNumber < budget.maxSteps - 1 && this.now() < budget.answerDueAt))) return undefined;
+      || (step.stepNumber < budget.maxSteps - 1 && (yield* Clock.currentTimeMillis) < budget.answerDueAt))) return undefined;
     return {
       activeTools: [FINAL_ANSWER_TOOL],
       toolChoice: 'required',
       messages: [...step.messages, { role: 'user', content: this.task.answerNow }],
     };
-  }
+  });
 
   /**
    * Counts each model request through the synchronous API, so no other step

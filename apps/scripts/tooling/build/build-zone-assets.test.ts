@@ -35,7 +35,6 @@ describe('buildZoneAssets', () => {
         outputRoot,
       });
 
-      expect(buildAssets).toHaveBeenCalledTimes(2);
       expect(buildAssets.mock.calls.map(([options]) => ({
         channel: options.channel,
         registry: options.dymodPublicKeyRegistry,
@@ -78,7 +77,6 @@ describe('buildZoneAssets', () => {
           outputRoot,
         });
 
-        expect(buildAssets).toHaveBeenCalledTimes(2);
         expect(buildAssets.mock.calls.map(([options]) => ({
           channel: options.channel,
           registry: options.dymodPublicKeyRegistry,
