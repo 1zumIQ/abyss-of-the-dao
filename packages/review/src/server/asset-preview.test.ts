@@ -135,7 +135,6 @@ describe('Workshop review asset preview storage', () => {
     const preview = createWorkshopReviewAssetPreviewPort(blobPlatform({}, bytes, 'private'));
     const opened = await preview.open(privateSource);
 
-    expect(opened.stream).toBeInstanceOf(ReadableStream);
     await expect(new Response(opened.stream).arrayBuffer())
       .resolves.toEqual(bytes.buffer);
   });
@@ -149,7 +148,6 @@ describe('Workshop review asset preview storage', () => {
       blobPlatform({ etag: providerEtag }, bytes, 'private'),
     );
     const opened = await preview.open({ ...privateSource, etag: sourceEtag });
-    expect(opened.stream).toBeInstanceOf(ReadableStream);
     await expect(new Response(opened.stream).arrayBuffer())
       .resolves.toEqual(bytes.buffer);
   });

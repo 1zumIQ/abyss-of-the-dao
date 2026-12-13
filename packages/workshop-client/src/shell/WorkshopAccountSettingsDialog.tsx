@@ -27,6 +27,11 @@ import {
   useState,
 } from 'react';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
+
 import { WorkshopBrowserContinuationLink } from './LoginAction';
 import {
   normalizeWorkshopReturnTo,
@@ -114,15 +119,10 @@ export function WorkshopAccountSettingsDialog({
   ]);
 
   useEffect(() => {
-    let active = true;
-    if (!open) {
-      return () => {
-        active = false;
-      };
-    }
+    if (!open) return;
     consumerCompleted.current = false;
-    void facade.requireConsumer(loginPolicyId).then((result) => {
-      if (!active) return;
+    const consumer = fork(Effect.gen(function* () {
+      const result = yield* portStep(() => facade.requireConsumer(loginPolicyId));
       if (result.kind === 'authorized') {
         completeConsumer();
         return;
@@ -130,9 +130,9 @@ export function WorkshopAccountSettingsDialog({
       if (result.kind === 'failure') {
         setError(result.presentation);
       }
-    });
+    }));
     return () => {
-      active = false;
+      consumer.interruptUnsafe();
     };
   }, [
     completeConsumer,
@@ -152,15 +152,17 @@ export function WorkshopAccountSettingsDialog({
     if (sessionKey !== undefined) setError(undefined);
   }, [sessionKey]);
 
-  async function logout(): Promise<void> {
-    setLogoutPending(true);
-    setError(undefined);
-    const result = await facade.logout();
-    setLogoutFailed(result.kind === 'failure');
-    if (result.kind === 'failure') {
-      setError(result.presentation);
-    }
-    setLogoutPending(false);
+  function logout(): Promise<void> {
+    return runPromise(Effect.gen(function* () {
+      setLogoutPending(true);
+      setError(undefined);
+      const result = yield* portStep(() => facade.logout());
+      setLogoutFailed(result.kind === 'failure');
+      if (result.kind === 'failure') {
+        setError(result.presentation);
+      }
+      setLogoutPending(false);
+    }));
   }
 
   const errorReportingSection = useErrorReportingSettingsSection(reportingAvailable);

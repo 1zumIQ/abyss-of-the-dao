@@ -2067,7 +2067,6 @@ describe('Workshop Tavern iframe bridge', () => {
       });
     });
 
-    expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
     await expect(bridge.captureSnapshot()).rejects.toMatchObject({
       operation: 'capture',
       reason: 'unavailable',

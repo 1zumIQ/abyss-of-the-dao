@@ -200,10 +200,8 @@ describe('local preview selected-detail protocol', () => {
     });
 
     expect(decoded).not.toHaveProperty('ignoredResponseField');
-    expect(decoded.status).toBe('success');
     if (decoded.status !== 'success') throw new TypeError('Expected success');
     expect(decoded.result).not.toHaveProperty('ignoredResultField');
-    expect(decoded.result.kind).toBe('package-entry-content');
     if (decoded.result.kind !== 'package-entry-content') {
       throw new TypeError('Expected package entry content');
     }

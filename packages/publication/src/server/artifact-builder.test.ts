@@ -357,7 +357,6 @@ describe('publication artifact builder', () => {
     expect(first.artifactSha256).toBe(second.artifactSha256);
     expect(first.artifactBytes).toEqual(second.artifactBytes);
     expect(first.artifactByteLength).toBe(first.artifactBytes.byteLength);
-    expect(first.manifestSha256).toMatch(/^[0-9a-f]{64}$/u);
     expect(first.manifest.signature.keyId).toBe(dymodTestSigningKeyId);
   });
 

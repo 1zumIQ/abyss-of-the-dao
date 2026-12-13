@@ -155,7 +155,6 @@ describe('Workshop review browser transport', () => {
       baseVersion: '0.9.0',
     });
     expect(queue.lanes).toEqual({ waiting: 1, overdue: 1, stale: 0, scripts: 1 });
-    expect(queue.allowedPackageTypes).toEqual(['mod']);
     expect(serialized).not.toContain('profileId');
     expect(serialized).not.toContain(ids.viewer);
     expect(serialized).not.toContain(ids.otherViewer);

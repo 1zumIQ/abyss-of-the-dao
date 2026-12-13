@@ -110,14 +110,15 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
     totalReservedBytes / (WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + WORKSHOP_RAW_IMAGE_MAX_BYTES),
   );
   const declaredTotal = totalReservedBytes - intentCount * WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-  if (declaredTotal < intentCount || intentCount > 100) {
+  // Each fixture UUID reserves its last two hexadecimal digits for the intent index.
+  if (declaredTotal < intentCount || intentCount > 0x100) {
     throw new RangeError('Upload reservation fixture cannot divide into valid intents');
   }
   for (let index = 0; index < intentCount; index += 1) {
     const declaredByteLength = Math.floor(declaredTotal / intentCount)
       + (index < declaredTotal % intentCount ? 1 : 0);
     const reservedBytes = declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-    const suffix = String(index).padStart(2, '0');
+    const suffix = index.toString(16).padStart(2, '0');
     await seedRows(testDatabase, workshopImageUploadIntents, {
       uploadIntentId: `01890d57-02d8-7cc1-98a1-123456789b${suffix}`,
       clientRequestId: `01890d57-02d8-7cc1-98a1-123456789c${suffix}`,
@@ -835,6 +836,19 @@ describe('rejected submission authoring revision persistence', () => {
       ok: false, code,
     });
     await expect(readCreationState()).resolves.toEqual(before);
+  });
+
+  it('refuses recovery when other allocations already fill the current allowance', async () => {
+    // A previously admitted submission can survive a reduction in the quota.
+    const submission = encodeEnvelope(createSubmissionEnvelope('mod'));
+    await seedRejectedSubmission({
+      unpublishedContentBytes: WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES + submission.payloadBytes,
+    });
+    const before = await readCreationState();
+    await expect(createRevision()).resolves.toEqual({
+      ok: false, code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
+    });
+    expect(await readCreationState()).toEqual(before);
   });
 
   it('transfers the same rejected work while content and image quota are fully occupied', async () => {

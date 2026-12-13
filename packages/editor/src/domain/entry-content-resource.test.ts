@@ -110,23 +110,23 @@ describe('Regex/script resource preparation', () => {
 });
 
 describe('Regex/script resource bound', () => {
-  const prepareScript = (code: string) => prepareWorkshopEntryContentResource({
-    resourceKind: 'script',
-    bytes: nativeScript(code),
+  const prepare = (resourceKind: 'regex' | 'script', text: string) => prepareWorkshopEntryContentResource({
+    resourceKind,
+    bytes: resourceKind === 'script' ? nativeScript(text) : nativeRegex({ replaceString: text }),
     scriptAuthoringEnabled: true,
   });
 
-  it('admits a resource exactly when its entry is within the authoring budget', async () => {
-    const emptyResourceBytes = (await prepareScript('')).canonicalBytes.byteLength;
+  it.each(['script', 'regex'] as const)('admits a %s resource exactly up to the authoring budget', async (kind) => {
+    const emptyResourceBytes = (await prepare(kind, '')).canonicalBytes.byteLength;
     const emptyEntryBytes = emptyResourceBytes - WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES;
-    const exact = await prepareScript('x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyEntryBytes));
+    const exact = await prepare(kind, 'x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyEntryBytes));
 
     expect(exact.canonicalBytes.byteLength).toBe(WORKSHOP_ENTRY_CONTENT_MAX_BYTES);
-    const { type, content } = parseEntryContentResource('script', JSON.parse(new TextDecoder().decode(exact.canonicalBytes)));
+    const { type, content } = parseEntryContentResource(kind, JSON.parse(new TextDecoder().decode(exact.canonicalBytes)));
     // The same entry inline, as authoring measured it before it moved to a resource.
     expect(requireWorkshopAuthoringEntrySize({ type, content } as never)).toBe(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES);
     // One byte more: the importer's authoring entry budget refuses it before the resource bound.
-    await expect(rejectionCode(prepareScript('x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyEntryBytes + 1))))
-      .resolves.toBe('ENTRY_CONTENT_INVALID');
+    await expect(rejectionCode(prepare(kind, 'x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyEntryBytes + 1))))
+      .resolves.toBe('ENTRY_CONTENT_SIZE_EXCEEDED');
   });
 });

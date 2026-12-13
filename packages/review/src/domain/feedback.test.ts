@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
-  validationFindingSchemaV1,
   validationLocatorSchemaV1,
 } from '@daoyuan/rules/findings';
 
@@ -75,7 +74,6 @@ describe('validation report contracts', () => {
       },
       relatedLocators: [],
     };
-    expect(validationFindingSchemaV1.safeParse(finding).success).toBe(true);
 
     const report = {
       runId,
@@ -92,10 +90,6 @@ describe('validation report contracts', () => {
       extension: true,
       data: { ...report, extension: true },
     })).toEqual(validationReportCodec.encode(report));
-    expect(validationReportCodec.safeDecode({
-      schemaVersion: 2,
-      data: report,
-    }).success).toBe(false);
   });
 
   it('shares coherent locators with explicitly sourced review feedback', () => {

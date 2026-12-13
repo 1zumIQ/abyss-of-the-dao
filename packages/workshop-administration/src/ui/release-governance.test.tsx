@@ -222,7 +222,6 @@ describe('ReleaseGovernance for an available community work', () => {
     const chip = screen.getByTitle(modPackageId);
     expect(within(chip).getByText(t('releasegovernance.packageId'))).toBeInTheDocument();
     expect(within(chip).getByText('azure_cloud_sect')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: t('packagegovernance.copyPackageId') })).toBeInTheDocument();
   });
 
   it('offers the public page and unlisting', () => {

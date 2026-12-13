@@ -13,6 +13,7 @@ import {
 } from '@daoyuan/editor/domain/section-size';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import {
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
@@ -223,10 +224,10 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
 
   // Only a MOD owner's content allocation changes; private references move
   // reference counts, not billed bytes.
-  if (
-    lockedPackage.ownerProfileId !== null
-    && !(yield* lockWorkshopProfileUsage(transaction, lockedPackage.ownerProfileId))
-  ) {
+  const usage = lockedPackage.ownerProfileId === null
+    ? null
+    : yield* lockWorkshopProfileUsage(transaction, lockedPackage.ownerProfileId);
+  if (lockedPackage.packageType === 'mod' && !usage) {
     return failure('PROFILE_USAGE_NOT_FOUND');
   }
 
@@ -417,6 +418,16 @@ const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-dr
       : 0)
   ) {
     return failure('REJECTED_REVISION_CONFLICT');
+  }
+
+  // Projection can change the canonical byte count of a frozen submission.
+  // Only the replacement allocation is charged, and replays above cost nothing.
+  if (lockedPackage.packageType === 'mod' && usage) {
+    const remaining = usage.unpublishedContentBytes - allocation.contentBytes;
+    if (remaining < 0) return failure('SUBMISSION_DATA_INVALID');
+    if (remaining + encodedDraft.payloadBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES) {
+      return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
+    }
   }
 
   const privateAssets = Object.entries(content.assets)

@@ -2,7 +2,6 @@ import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
-  WORKSHOP_ENTRY_RESOURCE_KINDS,
   parseEntryContentResource,
   seedWorkshopEntryResourceMetadata,
   type WorkshopEntryResourceKind,
@@ -41,15 +40,15 @@ export const prepareWorkshopEntryContentResource = promiseFunction(Effect.fn('ed
   } catch (error) {
     throw new WorkshopImageError('ENTRY_CONTENT_INVALID', 'Entry content is not UTF-8 text', { cause: error });
   }
-  const options = { scriptEditingEnabled: input.scriptAuthoringEnabled };
-  const imported = parseTavernJsonImportEntry(text, { ...options, type: input.resourceKind });
+  const imported = parseTavernJsonImportEntry(text, { scriptEditingEnabled: input.scriptAuthoringEnabled });
+  if (imported === 'too-large') {
+    throw new WorkshopImageError('ENTRY_CONTENT_SIZE_EXCEEDED', 'Entry content exceeds the authoring limit');
+  }
   if (!imported) {
-    const isOtherKind = WORKSHOP_ENTRY_RESOURCE_KINDS.some((kind) => (
-      kind !== input.resourceKind && parseTavernJsonImportEntry(text, { ...options, type: kind }) !== null
-    ));
-    throw isOtherKind
-      ? new WorkshopImageError('ENTRY_CONTENT_KIND_MISMATCH', 'Entry content is another entry kind')
-      : new WorkshopImageError('ENTRY_CONTENT_INVALID', 'Entry content is not one importable native entry');
+    throw new WorkshopImageError('ENTRY_CONTENT_INVALID', 'Entry content is not one importable native entry');
+  }
+  if (imported.entry.type !== input.resourceKind) {
+    throw new WorkshopImageError('ENTRY_CONTENT_KIND_MISMATCH', 'Entry content is another entry kind');
   }
   const resource = parseEntryContentResource(input.resourceKind, {
     contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
