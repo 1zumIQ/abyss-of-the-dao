@@ -1,10 +1,12 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
 import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/data/paths';
 import type { ImageAssetManifest } from '@daoyuan/data/image-manifest';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { boundedRequest } from './remote-request';
@@ -142,101 +144,115 @@ export function createImageCleanupPlan({
   };
 }
 
-export async function cleanUnusedImageAssets({
+export function cleanUnusedImageAssets({
   manifest,
   directory = DEFAULT_DIRECTORY,
   apply = false,
   listObjects,
   deleteObject,
 }: CleanUnusedImageAssetsOptions): Promise<ImageCleanupResult> {
-  const normalizedDirectory = normalizeImageCleanupDirectory(directory);
-  const plan = createImageCleanupPlan({
-    manifest,
-    directory: normalizedDirectory,
-    objectKeys: await listObjects(normalizedDirectory),
-  });
+  return runPromise(Effect.gen(function* () {
+    const normalizedDirectory = normalizeImageCleanupDirectory(directory);
+    const plan = createImageCleanupPlan({
+      manifest,
+      directory: normalizedDirectory,
+      objectKeys: yield* portStep(() => listObjects(normalizedDirectory)),
+    });
 
-  if (!apply) return { ...plan, deletedKeys: [] };
+    if (!apply) return { ...plan, deletedKeys: [] };
 
-  for (const key of plan.unusedKeys) {
-    await deleteObject(key);
-  }
+    for (const key of plan.unusedKeys) {
+      yield* portStep(() => deleteObject(key));
+    }
 
-  const remainingKeys = new Set(
-    (await listObjects(normalizedDirectory))
-      .filter((key) => isImmediateChildKey(key, normalizedDirectory)),
-  );
-  const failedKeys = plan.unusedKeys.filter((key) => remainingKeys.has(key));
-  if (failedKeys.length > 0) {
-    throw new Error(
-      `R2 image cleanup verification failed; objects still exist:\n${failedKeys.join('\n')}`,
+    const remainingKeys = new Set(
+      (yield* portStep(() => listObjects(normalizedDirectory)))
+        .filter((key) => isImmediateChildKey(key, normalizedDirectory)),
     );
-  }
+    const failedKeys = plan.unusedKeys.filter((key) => remainingKeys.has(key));
+    if (failedKeys.length > 0) {
+      return yield* Effect.fail(new Error(
+        `R2 image cleanup verification failed; objects still exist:\n${failedKeys.join('\n')}`,
+      ));
+    }
 
-  return { ...plan, deletedKeys: plan.unusedKeys };
+    return { ...plan, deletedKeys: plan.unusedKeys };
+  }));
 }
 
-async function readWranglerJson(
+const readWranglerJson = Effect.fn('data.read-wrangler-json')(function* (
   command: 'auth-token' | 'whoami',
   environment: Environment,
-): Promise<unknown> {
+): Effect.fn.Return<unknown, unknown> {
   const args = command === 'auth-token'
     ? ['exec', 'wrangler', 'auth', 'token', '--json']
     : ['exec', 'wrangler', 'whoami', '--json'];
-  const { stdout } = await execFileAsync('pnpm', args, {
+  const { stdout } = yield* portStep(() => execFileAsync('pnpm', args, {
     cwd: catalogDataPackageRoot,
     env: { ...environment } as NodeJS.ProcessEnv,
-  });
+  }));
   return JSON.parse(stdout) as unknown;
-}
+});
 
-async function readWranglerAuthToken(environment: Environment): Promise<string> {
-  const parsed = wranglerTokenSchema.parse(await readWranglerJson('auth-token', environment));
+const readWranglerAuthToken = Effect.fn('data.read-wrangler-auth-token')(function* (environment: Environment): Effect.fn.Return<string, unknown> {
+  const parsed = wranglerTokenSchema.parse((yield* readWranglerJson('auth-token', environment)));
   const token = parsed.token ?? parsed.value;
-  if (!token) throw new Error('Unable to read Wrangler auth token');
+  if (!token) return yield* Effect.fail(new Error('Unable to read Wrangler auth token'));
   return token;
-}
+});
 
-async function resolveCloudflareAccountId(
+const resolveCloudflareAccountId = Effect.fn('data.resolve-cloudflare-account-id')(function* (
   explicitAccountId: string | undefined,
   environment: Environment,
-): Promise<string> {
+): Effect.fn.Return<string, unknown> {
   const configuredAccountId = explicitAccountId ?? environment.CLOUDFLARE_ACCOUNT_ID;
   if (configuredAccountId) return accountIdSchema.parse(configuredAccountId);
 
-  const { accounts } = wranglerWhoAmISchema.parse(await readWranglerJson('whoami', environment));
+  const { accounts } = wranglerWhoAmISchema.parse((yield* readWranglerJson('whoami', environment)));
   if (accounts.length !== 1) {
-    throw new Error(
+    return yield* Effect.fail(new Error(
       'Wrangler has access to multiple Cloudflare accounts; pass --account-id explicitly',
-    );
+    ));
   }
   return accounts[0]!.id;
-}
+});
 
 function encodeObjectKey(key: string): string {
   return key.split('/').map(encodeURIComponent).join('/');
 }
 
-async function decodeCloudflareResponse(
+const decodeCloudflareResponse = Effect.fn('data.decode-cloudflare-response')(function* (
   response: Response,
   operation: string,
-): Promise<unknown> {
-  const value = await response.json() as unknown;
+): Effect.fn.Return<unknown, unknown> {
+  const value = (yield* portStep(() => response.json())) as unknown;
   const failure = cloudflareFailureSchema.safeParse(value);
   if (!response.ok || failure.success) {
     const details = failure.success && failure.data.errors.length > 0
       ? failure.data.errors.map((error) => error.message).join('; ')
       : `${response.status} ${response.statusText}`;
-    throw new Error(`${operation} failed: ${details}`);
+    return yield* Effect.fail(new Error(`${operation} failed: ${details}`));
   }
   return value;
+});
+
+/**
+ * `fetch` under the exchange's signal, so the deadline that aborts it also
+ * cancels the reading of its body.
+ */
+function fetchStep(input: string | URL, init: RequestInit): Effect.Effect<Response, unknown> {
+  return portStep(() => fetch(input, init));
+}
+
+function cloudflareExchange(response: Effect.Effect<Response, unknown>, operation: string): Effect.Effect<unknown, unknown> {
+  return Effect.flatMap(response, (received) => decodeCloudflareResponse(received, operation));
 }
 
 /** Bounds each R2 API exchange, the reading of its body included. */
 const R2_REQUEST_TIMEOUT_MS = 30_000;
 
 /** The R2 object client cleanup lists and deletes through, authenticated like Wrangler. */
-export async function createImageCleanupR2Client({
+export function createImageCleanupR2Client({
   accountId: explicitAccountId,
   bucket = DEFAULT_BUCKET,
   environment,
@@ -245,11 +261,13 @@ export async function createImageCleanupR2Client({
   bucket?: string;
   environment: Environment;
 }): Promise<ReturnType<typeof createR2Client>> {
-  const [accountId, token] = await Promise.all([
-    resolveCloudflareAccountId(explicitAccountId, environment),
-    readWranglerAuthToken(environment),
-  ]);
-  return createR2Client({ accountId, bucket, token });
+  return runPromise(Effect.gen(function* () {
+    const [accountId, token] = yield* Effect.all([
+      resolveCloudflareAccountId(explicitAccountId, environment),
+      readWranglerAuthToken(environment),
+    ], { concurrency: 'unbounded' });
+    return createR2Client({ accountId, bucket, token });
+  }));
 }
 
 function createR2Client({
@@ -267,40 +285,44 @@ function createR2Client({
   const headers = { Authorization: `Bearer ${token}` };
 
   return {
-    async listObjects(directory: string): Promise<string[]> {
-      const keys: string[] = [];
-      let cursor: string | undefined;
-      do {
-        const url = new URL(objectsUrl);
-        url.searchParams.set('prefix', `${directory}/`);
-        url.searchParams.set('delimiter', '/');
-        url.searchParams.set('per_page', '1000');
-        if (cursor) url.searchParams.set('cursor', cursor);
+    listObjects(directory: string): Promise<string[]> {
+      return runPromise(Effect.gen(function* () {
+        const keys: string[] = [];
+        let cursor: string | undefined;
+        do {
+          const url = new URL(objectsUrl);
+          url.searchParams.set('prefix', `${directory}/`);
+          url.searchParams.set('delimiter', '/');
+          url.searchParams.set('per_page', '1000');
+          if (cursor) url.searchParams.set('cursor', cursor);
 
-        const operation = `Failed to list R2 directory ${directory}`;
-        const page = r2ObjectListResponseSchema.parse(await runPromise(boundedRequest(
-          `Listing R2 directory ${directory}`,
-          R2_REQUEST_TIMEOUT_MS,
-          async (signal) => decodeCloudflareResponse(await fetch(url, { headers, signal }), operation),
-        )));
-        keys.push(...page.result.map((object) => object.key));
-        cursor = page.result_info?.is_truncated ? page.result_info.cursor : undefined;
-        if (page.result_info?.is_truncated && !cursor) {
-          throw new Error('R2 object listing was truncated without a continuation cursor');
-        }
-      } while (cursor);
-      return keys;
+          const operation = `Failed to list R2 directory ${directory}`;
+          const page = r2ObjectListResponseSchema.parse(yield* boundedRequest(
+            `Listing R2 directory ${directory}`,
+            R2_REQUEST_TIMEOUT_MS,
+            (signal) => runPromise(cloudflareExchange(fetchStep(url, { headers, signal }), operation), { signal }),
+          ));
+          keys.push(...page.result.map((object) => object.key));
+          cursor = page.result_info?.is_truncated ? page.result_info.cursor : undefined;
+          if (page.result_info?.is_truncated && !cursor) {
+            return yield* Effect.fail(new Error('R2 object listing was truncated without a continuation cursor'));
+          }
+        } while (cursor);
+        return keys;
+      }));
     },
 
-    async deleteObject(key: string): Promise<void> {
-      r2ObjectDeleteResponseSchema.parse(await runPromise(boundedRequest(
+    deleteObject(key: string): Promise<void> {
+      return runPromise(boundedRequest(
         `Deleting R2 object ${key}`,
         R2_REQUEST_TIMEOUT_MS,
-        async (signal) => decodeCloudflareResponse(
-          await fetch(`${objectsUrl}/${encodeObjectKey(key)}`, { method: 'DELETE', headers, signal }),
+        (signal) => runPromise(cloudflareExchange(
+          fetchStep(`${objectsUrl}/${encodeObjectKey(key)}`, { method: 'DELETE', headers, signal }),
           `Failed to delete R2 object ${key}`,
-        ),
-      )));
+        ), { signal }),
+      ).pipe(Effect.map((value) => {
+        r2ObjectDeleteResponseSchema.parse(value);
+      })));
     },
   };
 }

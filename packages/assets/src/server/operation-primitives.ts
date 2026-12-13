@@ -1,6 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
+import { portStep, withLent } from '@daoyuan/effect-kit/ports';
 import { isExpectedRejection, markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WorkshopImageError,
@@ -15,7 +18,7 @@ import {
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 
-import type { WorkshopImagePersistenceResult } from './persistence';
+import type { WorkshopImagePersistenceFailure, WorkshopImagePersistenceResult } from './persistence';
 
 const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
   UPLOAD_INTENT_NOT_FOUND: 'The requested image upload does not exist',
@@ -49,30 +52,51 @@ const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
   SCRIPT_AUTHORING_UNAVAILABLE: 'Script authoring is not available',
 };
 
+function imagePersistenceError(failure: WorkshopImagePersistenceFailure): WorkshopImageError {
+  const error = new WorkshopImageError(failure.code, failureMessages[failure.code]);
+  if (isExpectedRejection(failure)) markExpectedRejection(error);
+  return error;
+}
+
 export function unwrapImagePersistenceResult<Value>(
   result: WorkshopImagePersistenceResult<Value>,
 ): Value {
   if (result.ok) return result.value;
-  const error = new WorkshopImageError(result.code, failureMessages[result.code]);
-  if (isExpectedRejection(result)) markExpectedRejection(error);
-  throw error;
+  throw imagePersistenceError(result);
+}
+
+/** A returned persistence rejection as the operation's failure. */
+export function requireImagePersistenceResult<Value>(
+  result: WorkshopImagePersistenceResult<Value>,
+): Effect.Effect<Value, WorkshopImageError> {
+  return result.ok ? Effect.succeed(result.value) : Effect.fail(imagePersistenceError(result));
+}
+
+/** One persistence port call whose returned rejection is the step's failure. */
+export function imagePersistenceStep<Value>(
+  call: () => Promise<WorkshopImagePersistenceResult<Value>>,
+): Effect.Effect<Value, unknown> {
+  return Effect.flatMap(portStep(call), requireImagePersistenceResult);
 }
 
 /** Runs one image mutation for an actor allowed to edit owned MODs, then commits it. */
-export async function runCommittedImageMutation<Transaction, Result>(
+export function runCommittedImageMutation<Transaction, Result>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   request: Request,
   environment: Readonly<Record<string, string | undefined>> | undefined,
-  mutation: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
-): Promise<Result> {
-  return runCommittedWorkshopMutation(
-    requestIdentity,
-    request,
-    (actor, transaction) => {
-      requireWorkshopCapability(actor, 'edit_owned_mod');
-      return mutation(actor, transaction);
-    },
-    environment,
+  mutation: (actor: WorkshopActor, transaction: Transaction) => Effect.Effect<Result, unknown>,
+): Effect.Effect<Result, unknown> {
+  return withLent<Readonly<{ actor: WorkshopActor; transaction: Transaction }>, Result>(
+    (use) => runCommittedWorkshopMutation(
+      requestIdentity,
+      request,
+      (actor, transaction) => {
+        requireWorkshopCapability(actor, 'edit_owned_mod');
+        return use({ actor, transaction });
+      },
+      environment,
+    ),
+    ({ actor, transaction }) => mutation(actor, transaction),
   );
 }
 

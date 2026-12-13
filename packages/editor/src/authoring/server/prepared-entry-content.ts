@@ -26,7 +26,6 @@ import {
 import { requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { drizzleDraftAdmission } from './drizzle-draft-admission';
 import { updateDraft, type DraftUpdateProfileRecorder } from './drizzle-draft-write';
@@ -58,15 +57,15 @@ export const applyPreparedEntryContentUploads = Effect.fn('editor.apply-prepared
     transaction: readTransaction,
     lockedDraft,
   }) => Effect.gen(function* () {
-    const uploads = yield* awaitPort(lockAttachableEntryContents(readTransaction, {
+    const uploads = yield* lockAttachableEntryContents(readTransaction, {
       ...record,
       ownerProfileId: effectivePrivateResourceOwner(record.actor, lockedDraft),
       packageRecordId: lockedDraft.packageRecordId,
-    }));
+    });
     const { attachments, ...proposal } = propose(lockedDraft.draft, uploads);
     return {
       ...proposal,
-      afterWrite: ({ transaction: writeTransaction, savedDraft }) => portStep(() => markEntryContentsAttached(
+      afterWrite: ({ transaction: writeTransaction, savedDraft }) => markEntryContentsAttached(
         writeTransaction,
         {
           attachments,
@@ -74,7 +73,7 @@ export const applyPreparedEntryContentUploads = Effect.fn('editor.apply-prepared
           draftRevision: savedDraft.revision,
           attachedAt: record.attachedAt,
         },
-      )),
+      ),
     };
   }), profile);
   if (!mutation.ok) {
@@ -93,12 +92,12 @@ export function attachWorkshopDraftEntryContent(
 ): Promise<SingleAttachmentResult> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(record.actor, 'edit_owned_mod');
-    const scope = yield* awaitPort(readAuthorizedDraftPackageScope(
+    const scope = yield* readAuthorizedDraftPackageScope(
       transaction,
       drizzleDraftAdmission,
       record.actor,
       record.draftId,
-    ));
+    );
     const uploadIntentIds = [record.uploadIntentId];
     const attachmentFingerprint = record.mutationFingerprint;
     const outcome = yield* applyPreparedEntryContentUploads(transaction, {
@@ -108,17 +107,17 @@ export function attachWorkshopDraftEntryContent(
       requiredPrivateUsageProfileIds: scope?.packageType === 'dlc' ? [record.actor.profileId] : [],
     }, (afterFailedWrite): Effect.Effect<SingleAttachmentResult | null, unknown> => Effect.gen(function* () {
       const replayScope = afterFailedWrite
-        ? (yield* awaitPort(readAuthorizedDraftPackageScope(transaction, drizzleDraftAdmission, record.actor, record.draftId)))
+        ? (yield* readAuthorizedDraftPackageScope(transaction, drizzleDraftAdmission, record.actor, record.draftId))
         : scope;
       if (!replayScope) return null;
-      const replay = yield* awaitPort(readEntryContentAttachmentReplay(transaction, {
+      const replay = yield* readEntryContentAttachmentReplay(transaction, {
         ownerProfileId: effectivePrivateResourceOwner(record.actor, replayScope),
         environment: record.environment,
         draftId: record.draftId,
         packageRecordId: replayScope.packageRecordId,
         uploadIntentIds,
         attachmentFingerprint,
-      }));
+      });
       if (replay.kind === 'none') return null;
       if (replay.kind === 'conflict') return { ok: false, code: 'UPLOAD_INTENT_STATE_CONFLICT' };
       // The single-attach contract returns its recorded result even after later edits.

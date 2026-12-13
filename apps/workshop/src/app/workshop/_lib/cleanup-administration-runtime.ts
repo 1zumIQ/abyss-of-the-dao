@@ -7,6 +7,7 @@ import type {
 import {
   transitionDisposablePrivateImageToPendingDelete,
 } from '@daoyuan/assets/server/private-image-gc-transition';
+import { promiseFunction } from '@daoyuan/effect-kit/ports';
 import { decodePersistedPublicationFailure } from '@daoyuan/publication/server/canonical';
 import {
   listOverdueScriptReviewReportCleanupPackages,
@@ -16,7 +17,7 @@ import {
 /** Assets, Publication and Script Review operations composed into cleanup administration. */
 export const workshopCleanupAdministrationCollaborators:
   WorkshopCleanupAdministrationCollaborators & WorkshopScriptReviewReportCleanupCollaborators = Object.freeze({
-    transitionPrivateImageToPendingDelete: transitionDisposablePrivateImageToPendingDelete,
+    transitionPrivateImageToPendingDelete: promiseFunction(transitionDisposablePrivateImageToPendingDelete),
     decodePublicationFailure: decodePersistedPublicationFailure,
     listOverdueScriptReviewReportCleanupPackages,
     lockScriptReviewReportCleanupPackage,

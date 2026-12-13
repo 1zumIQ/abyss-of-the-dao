@@ -1,6 +1,7 @@
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as FiberHandle from 'effect/FiberHandle';
 import * as FiberSet from 'effect/FiberSet';
 import * as Scope from 'effect/Scope';
@@ -478,30 +479,36 @@ export class NotificationStore {
    * one, as each read applies on arrival; the other read keeps going and
    * still applies when it lands.
    */
-  readonly refresh = async (): Promise<void> => {
+  readonly refresh = (): Promise<void> => runPromise(Effect.suspend(() => {
     this.connectNow();
-    try {
-      // Each applies on arrival, so it cannot overwrite an event that follows it on its socket.
-      await Promise.all([
-        this.perform(this.feed.request('read_list', { op: 'snapshot' }, notificationFeedPageSchema).pipe(
-          Effect.map((page) => {
-            this.applyFeedPage(page);
-            this.publish();
-          }),
-        )),
-        this.perform(this.user.request('read_list', { op: 'snapshot' }, notificationUserSnapshotSchema).pipe(
-          Effect.map((snapshot) => {
-            this.applyUserSnapshot(snapshot);
-            this.publish();
-          }),
-        )),
-      ]);
-      this.listError = undefined;
-    } catch (error) {
-      this.listError = this.reported(error);
-    }
-    this.publish();
-  };
+    // Each applies on arrival, so it cannot overwrite an event that follows it on its socket.
+    // A read keeps going after the other fails and still applies when it lands; only the first
+    // failure is shown, so a read's own fiber reports nothing.
+    const silent = { runner: this.runner, onFailure: () => undefined };
+    const reads = [
+      fork(this.feed.request('read_list', { op: 'snapshot' }, notificationFeedPageSchema).pipe(
+        Effect.map((page) => {
+          this.applyFeedPage(page);
+          this.publish();
+        }),
+      ), silent),
+      fork(this.user.request('read_list', { op: 'snapshot' }, notificationUserSnapshotSchema).pipe(
+        Effect.map((snapshot) => {
+          this.applyUserSnapshot(snapshot);
+          this.publish();
+        }),
+      ), silent),
+    ];
+    return Effect.all(reads.map((read) => Fiber.join(read)), { concurrency: 'unbounded' }).pipe(
+      // A defect in a read is shown and reported like a failed read, as a rejection was.
+      Effect.catchDefect(Effect.fail),
+      Effect.match({
+        onSuccess: () => { this.listError = undefined; },
+        onFailure: (error) => { this.listError = this.reported(error); },
+      }),
+      Effect.andThen(Effect.sync(() => this.publish())),
+    );
+  }), { runner: this.runner });
 
   readonly loadMore = (): Promise<void> => this.perform(Effect.suspend(() => {
     const before = this.history.length > 0 ? this.historyNext : this.next;

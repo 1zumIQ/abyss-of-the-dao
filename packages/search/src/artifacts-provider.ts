@@ -1,3 +1,9 @@
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import type { SearchHit } from '@daoyuan/search/ranking';
 import {
   CATALOG_SEARCH_FORMAT,
@@ -7,7 +13,6 @@ import {
   searchShardName,
   type CatalogSearchManifest,
 } from '@daoyuan/search/contracts';
-import { matchCatalogSearchDocumentsSubstring } from '@daoyuan/search/substring';
 import {
   decodeCatalogSearchManifestResource,
   searchShardBits,
@@ -18,17 +23,22 @@ import {
 } from '@daoyuan/search/resource';
 import {
   createFallbackSearchProvider,
+  runSearch,
   SearchResourceUnavailableError,
+  searchStep,
   searchUnavailableReason,
-  waitForSearchResource,
-  throwIfSearchAborted,
+  sharedSearchLoad,
+  type SearchOutcome,
   type SearchProvider,
 } from '@daoyuan/search/provider';
 import {
   createOramaSearchProvider,
   restoreOramaSnapshot,
 } from '@daoyuan/search/orama';
-import { createSubstringSearchProvider } from '@daoyuan/search/substring';
+import {
+  createSubstringSearchProviderOf,
+  matchCatalogSearchDocumentsSubstring,
+} from '@daoyuan/search/substring';
 
 export type ArtifactSearchProvider = SearchProvider<
   string,
@@ -54,16 +64,18 @@ export function decodeSearchArtifactResources(
   readBytes: (kind: 'manifest' | CatalogSearchArtifactKind, scope: string) => Promise<unknown>,
 ): VerifiedSearchArtifacts {
   return {
-    async loadManifest() {
-      return (await decodeCatalogSearchManifestResource(identity.sourceVersion, null, await readBytes('manifest', identity.scope), policy)).manifest;
-    },
-    async loadArtifact(kind, manifest, scope) {
-      return decodeCatalogSearchArtifactResource(identity.sourceVersion, scope, kind, await readBytes(kind, scope), manifest, policy);
-    },
+    loadManifest: () => runPromise(Effect.gen(function* () {
+      const bytes = yield* portStep(() => readBytes('manifest', identity.scope));
+      return (yield* decodeCatalogSearchManifestResource(identity.sourceVersion, null, bytes, policy)).manifest;
+    })),
+    loadArtifact: (kind, manifest, scope) => runPromise(Effect.gen(function* () {
+      const bytes = yield* portStep(() => readBytes(kind, scope));
+      return yield* decodeCatalogSearchArtifactResource(identity.sourceVersion, scope, kind, bytes, manifest, policy);
+    })),
   };
 }
 
-function assertOramaFormat(manifest: CatalogSearchManifest): void {
+function assertOramaFormat(manifest: CatalogSearchManifest): Effect.Effect<void, SearchResourceUnavailableError> {
   const actual = manifest.data.format;
   if (
     actual.engineVersion !== CATALOG_SEARCH_FORMAT.engineVersion
@@ -74,23 +86,25 @@ function assertOramaFormat(manifest: CatalogSearchManifest): void {
     || actual.tokenizerFingerprint !== CATALOG_SEARCH_FORMAT.tokenizerFingerprint
     || actual.rankingFingerprint !== CATALOG_SEARCH_FORMAT.rankingFingerprint
   ) {
-    throw new SearchResourceUnavailableError(
+    return Effect.fail(new SearchResourceUnavailableError(
       'provider-failed',
       'Catalog Orama format mismatch',
-    );
+    ));
   }
+  return Effect.void;
 }
 
-function assertDocumentFormat(manifest: CatalogSearchManifest): void {
+function assertDocumentFormat(manifest: CatalogSearchManifest): Effect.Effect<void, SearchResourceUnavailableError> {
   if (
     manifest.data.format.documentSchemaVersion
     !== CATALOG_SEARCH_FORMAT.documentSchemaVersion
   ) {
-    throw new SearchResourceUnavailableError(
+    return Effect.fail(new SearchResourceUnavailableError(
       'provider-failed',
       'Catalog search document format mismatch',
-    );
+    ));
   }
+  return Effect.void;
 }
 
 function providerCacheKey(
@@ -102,16 +116,6 @@ function providerCacheKey(
 }
 
 const providerCache = new Map<string, { provider: ArtifactSearchProvider; keys: ReadonlySet<string> }>();
-
-/** Share each resource load across queries. A rejected load can be retried by the same or a new caller. */
-function retryableLoad<T>(load: () => Promise<T>, forget: () => void): () => Promise<T> {
-  let pending: Promise<T> | undefined;
-  return () => pending ??= load().catch((error: unknown) => {
-    pending = undefined;
-    forget();
-    throw error;
-  });
-}
 
 export function getArtifactSearchProvider({
   cacheNamespace,
@@ -140,25 +144,25 @@ export function getArtifactSearchProvider({
   const forget = () => {
     if (providerCache.get(cacheKey)?.provider === provider) providerCache.delete(cacheKey);
   };
-  const ensureManifest = retryableLoad(async () => {
-    const manifest = await resources.loadManifest();
+  const ensureManifest = sharedSearchLoad(() => Effect.gen(function* () {
+    const manifest = yield* portStep(() => resources.loadManifest());
     if (manifest.data.sourceVersion !== identity.sourceVersion || manifest.data.searchRevision !== revision) {
-      throw new SearchResourceUnavailableError('provider-failed', 'Catalog search manifest revision mismatch');
+      return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Catalog search manifest revision mismatch'));
     }
     return manifest;
-  }, forget);
+  }), forget);
   function leaf(scope: string, keys: ReadonlySet<string>): ArtifactSearchProvider {
     return createArtifactLeaf(scope, keys, ensureManifest, resources, policy, forget);
   }
-  const provider = policy.documentScope ? createPartitionedProvider(async () => {
-    const manifest = await ensureManifest();
+  const provider = policy.documentScope ? createPartitionedProvider(() => Effect.gen(function* () {
+    const manifest = yield* Fiber.join(ensureManifest());
     const parts = searchShardPrefixes(identity.scope, Object.keys(manifest.data.scopes));
-    if (parts.length === 0) throw new SearchResourceUnavailableError('provider-failed', 'Missing search scope');
+    if (parts.length === 0) return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Missing search scope'));
     if (parts.length === 1 && parts[0] === '') return [leaf(identity.scope, expectedKeys)];
     const buckets = new Map(parts.map((prefix) => [prefix, new Set<string>()]));
     const depth = Math.max(...parts.map((part) => part.length));
-    await Promise.all(expectedKeysInput.map(async (key) => {
-      const bits = await searchShardBits(key, depth);
+    yield* Effect.forEach(expectedKeysInput, (key) => Effect.gen(function* () {
+      const bits = yield* searchShardBits(key, depth);
       for (let length = 1; length <= depth; length++) {
         const bucket = buckets.get(bits.slice(0, length));
         if (bucket) {
@@ -166,59 +170,82 @@ export function getArtifactSearchProvider({
           return;
         }
       }
-      throw new TypeError('A search key has no published shard');
-    }));
+      return yield* Effect.fail(new TypeError('A search key has no published shard'));
+    }), { concurrency: 'unbounded', discard: true });
     return Array.from(buckets, ([prefix, keys]) => leaf(searchShardName(identity.scope, prefix), keys));
-  }, forget) : leaf(identity.scope, expectedKeys);
+  }), forget) : leaf(identity.scope, expectedKeys);
   providerCache.set(cacheKey, { provider, keys: expectedKeys });
   return provider;
 }
 
 /** Keep one query lifecycle across shards. Each leaf owns its verified Orama/substring fallback. */
-function createPartitionedProvider(load: () => Promise<ArtifactSearchProvider[]>, forget: () => void): ArtifactSearchProvider {
-  const leaves = retryableLoad(load, forget);
+function createPartitionedProvider(
+  load: () => Effect.Effect<ArtifactSearchProvider[], unknown>,
+  forget: () => void,
+): ArtifactSearchProvider {
+  const leaves = sharedSearchLoad(load, forget);
+  type Outcome = SearchOutcome<string, 'orama' | 'substring'>;
+  const unavailable = (error: unknown): Effect.Effect<Outcome> => Effect.succeed({
+    status: 'unavailable',
+    reason: searchUnavailableReason(error),
+  });
   return {
     preload() {
       // Warm the first shard; a full query loads the remainder with bounded concurrency.
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the shards; a rejected load is forgotten, and the search that needs it loads again and returns its failure as an outcome.
-      void leaves().then((providers) => providers[0]?.preload()).catch(() => undefined);
+      // A rejected load is forgotten, and the search that needs it loads again and returns its failure as an outcome.
+      const loading = leaves();
+      loading.addObserver((exit) => {
+        if (Exit.isSuccess(exit)) exit.value[0]?.preload();
+      });
     },
-    async search(query, signal, options) {
-      try {
-        const providers = await waitForSearchResource(leaves(), signal);
-        if (providers.length === 1) return providers[0]!.search(query, signal, options);
-        const hits: SearchHit<string, 'orama' | 'substring'>[] = [];
-        let provider: 'orama' | 'substring' = 'orama';
-        let failed = false;
-        for (let offset = 0; offset < providers.length; offset += 2) {
-          const results = await Promise.all(providers.slice(offset, offset + 2).map((part) => part.search(query, signal, options)));
-          throwIfSearchAborted(signal);
-          for (const result of results) {
-            if (result.status === 'unavailable') {
-              // A later leaf may still establish that the whole catalog has expired.
-              if (result.reason === 'stale-resource') return result;
-              failed = true;
-              continue;
-            }
-            if (result.provider === 'substring') provider = 'substring';
-            // BM25 is shard-local. The list's stable source order breaks ties within a tier.
-            for (const hit of result.hits) hits.push({ ...hit, score: 0 });
-          }
-        }
-        if (failed) return { status: 'unavailable', reason: 'provider-failed' };
-        return { status: 'success', provider, hits };
-      } catch (error) {
-        throwIfSearchAborted(signal);
-        return { status: 'unavailable', reason: searchUnavailableReason(error) };
-      }
+    search(query, signal, options) {
+      return runSearch(Effect.gen(function* (): Effect.fn.Return<Outcome, unknown> {
+        const providers = yield* Fiber.join(leaves()).pipe(Effect.result);
+        if (providers._tag === 'Failure') return yield* unavailable(providers.failure);
+        // One shard answers as itself, its failure included.
+        if (providers.success.length === 1) return yield* searchStep(providers.success[0]!, query, options);
+        return yield* searchShards(providers.success, query, options).pipe(Effect.catch(unavailable));
+      }), signal);
     },
   };
+}
+
+function searchShards(
+  providers: readonly ArtifactSearchProvider[],
+  query: string,
+  options: Parameters<ArtifactSearchProvider['search']>[2],
+): Effect.Effect<SearchOutcome<string, 'orama' | 'substring'>, unknown> {
+  return Effect.gen(function* () {
+    const hits: SearchHit<string, 'orama' | 'substring'>[] = [];
+    let provider: 'orama' | 'substring' = 'orama';
+    let failed = false;
+    for (let offset = 0; offset < providers.length; offset += 2) {
+      const results = yield* Effect.forEach(
+        providers.slice(offset, offset + 2),
+        (part) => searchStep(part, query, options),
+        { concurrency: 'unbounded' },
+      );
+      for (const result of results) {
+        if (result.status === 'unavailable') {
+          // A later leaf may still establish that the whole catalog has expired.
+          if (result.reason === 'stale-resource') return result;
+          failed = true;
+          continue;
+        }
+        if (result.provider === 'substring') provider = 'substring';
+        // BM25 is shard-local. The list's stable source order breaks ties within a tier.
+        for (const hit of result.hits) hits.push({ ...hit, score: 0 });
+      }
+    }
+    if (failed) return { status: 'unavailable', reason: 'provider-failed' };
+    return { status: 'success', provider, hits };
+  });
 }
 
 function createArtifactLeaf(
   scope: string,
   expectedKeys: ReadonlySet<string>,
-  ensureManifest: () => Promise<CatalogSearchManifest>,
+  ensureManifest: () => Fiber.Fiber<CatalogSearchManifest, unknown>,
   resources: VerifiedSearchArtifacts,
   policy: SearchArtifactPolicy,
   forget: () => void,
@@ -228,23 +255,23 @@ function createArtifactLeaf(
     documentCount: expectedKeys.size,
     tiers: CATALOG_SEARCH_MATCH_TIER,
     matchDocuments: matchCatalogSearchDocumentsSubstring,
-    async loadIndex() {
-      const manifest = await ensureManifest();
-      assertDocumentFormat(manifest);
-      assertOramaFormat(manifest);
+    loadIndex: () => Effect.gen(function* () {
+      const manifest = yield* Fiber.join(ensureManifest());
+      yield* assertDocumentFormat(manifest);
+      yield* assertOramaFormat(manifest);
       const descriptor = manifest.data.scopes[scope];
-      if (!descriptor) throw new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest');
+      if (!descriptor) return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest'));
       if (descriptor.documentCount !== expectedKeys.size) {
-        throw new SearchResourceUnavailableError(
+        return yield* Effect.fail(new SearchResourceUnavailableError(
           'provider-failed',
           'Catalog search document count mismatch',
-        );
+        ));
       }
       // The bytes match the manifest's hash, and the build proved they restore to
       // its admitted documents; restore checks only count, hit identity and key closure.
-      const resource = await resources.loadArtifact('orama', manifest, scope);
-      if (resource.kind !== 'orama') throw new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch');
-      return restoreOramaSnapshot({
+      const resource = yield* portStep(() => resources.loadArtifact('orama', manifest, scope));
+      if (resource.kind !== 'orama') return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch'));
+      return yield* restoreOramaSnapshot({
         snapshot: resource.value,
         documentCount: descriptor.documentCount,
         validateDocuments: (documents) => policy.validateDocumentKeys(
@@ -253,24 +280,23 @@ function createArtifactLeaf(
           expectedKeys,
         ),
       });
-    },
+    }),
   });
-  const ensureLegacy = retryableLoad(async () => {
-    const manifest = await ensureManifest();
-    assertDocumentFormat(manifest);
-    if (!manifest.data.scopes[scope]) throw new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest');
-    const resource = await resources.loadArtifact('legacy', manifest, scope);
-    if (resource.kind !== 'legacy') throw new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch');
+  const ensureLegacy = sharedSearchLoad(() => Effect.gen(function* () {
+    const manifest = yield* Fiber.join(ensureManifest());
+    yield* assertDocumentFormat(manifest);
+    if (!manifest.data.scopes[scope]) return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Catalog search scope is missing from its manifest'));
+    const resource = yield* portStep(() => resources.loadArtifact('legacy', manifest, scope));
+    if (resource.kind !== 'legacy') return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Catalog search artifact kind mismatch'));
     const documents = resource.value.data.documents;
-    validateSearchDocumentClosure(documents, expectedKeys);
+    yield* Effect.try({ try: () => validateSearchDocumentClosure(documents, expectedKeys), catch: (cause) => cause });
     return documents;
-  }, forget);
-  const fallback = createSubstringSearchProvider({
+  }), forget);
+  const fallback = createSubstringSearchProviderOf({
     provider: 'substring',
-    async search(query, signal, options) {
-      const documents = await waitForSearchResource(ensureLegacy(), signal);
-      return matchCatalogSearchDocumentsSubstring(documents, query, options);
-    },
+    search: (query, options) => Fiber.join(ensureLegacy()).pipe(
+      Effect.map((documents) => matchCatalogSearchDocumentsSubstring(documents, query, options)),
+    ),
   });
   return createFallbackSearchProvider({ primary, fallback });
 }

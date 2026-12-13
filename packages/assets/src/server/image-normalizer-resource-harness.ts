@@ -21,7 +21,8 @@ import {
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
-import { fork } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const FIXTURE_WIDTH = 8_000;
 const FIXTURE_HEIGHT = 5_000;
@@ -57,58 +58,52 @@ function deterministicNoiseTile(): Buffer {
   return bytes;
 }
 
-async function createFortyMegapixelFixture(pathname: string): Promise<number> {
-  const tile = await sharp(deterministicNoiseTile(), {
+const createFortyMegapixelFixture = Effect.fn('assets.create-forty-megapixel-fixture')(function* (pathname: string) {
+  const tile = yield* portStep(() => sharp(deterministicNoiseTile(), {
     raw: {
       width: FIXTURE_TILE_EDGE,
       height: FIXTURE_TILE_EDGE,
       channels: 3,
     },
-  }).png().toBuffer();
-  const metadata = await sharp({
+  }).png().toBuffer());
+  const metadata = yield* portStep(() => sharp({
     create: {
       width: FIXTURE_WIDTH,
       height: FIXTURE_HEIGHT,
       channels: 3,
       background: '#000000',
     },
-  }).composite([{ input: tile, tile: true }]).png().toFile(pathname);
+  }).composite([{ input: tile, tile: true }]).png().toFile(pathname));
   if (metadata.size <= 0 || metadata.size > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-    throw new Error('The 40 MP image budget fixture exceeds the production source-byte contract');
+    return yield* Effect.fail(new Error('The 40 MP image budget fixture exceeds the production source-byte contract'));
   }
   return metadata.size;
-}
+});
 
-async function measureChild(pathname: string): Promise<void> {
-  const source = await readFile(pathname);
+const measureChild = Effect.fn('assets.measure-image-normalizer-child')(function* (pathname: string) {
+  const source = yield* portStep(() => readFile(pathname));
   globalThis.gc?.();
   const startRssBytes = process.memoryUsage().rss;
   let peakRssBytes = startRssBytes;
   // Samples the resident set every 2 ms of real time while the normalizer runs.
-  const sampler = fork(Effect.repeat(
+  const sampler = Effect.repeat(
     Effect.sync(() => {
       peakRssBytes = Math.max(peakRssBytes, process.memoryUsage().rss);
     }),
     Schedule.spaced(Duration.millis(2)),
-  ));
+  );
   const startedAt = performance.now();
-  let outcome: ResourceMeasurement['outcome'] = 'ready';
-  try {
-    await normalizeWorkshopImage({
-      bytes: source,
-      declaredMediaType: 'image/png',
-    });
-  } catch (error) {
-    if (
-      !(error instanceof WorkshopImageError)
-      || error.code !== 'NORMALIZED_SIZE_EXCEEDED'
-    ) {
-      throw error;
-    }
-    outcome = 'normalized-size-exceeded';
-  } finally {
-    sampler.interruptUnsafe();
-  }
+  const outcome: ResourceMeasurement['outcome'] = yield* portStep(() => normalizeWorkshopImage({
+    bytes: source,
+    declaredMediaType: 'image/png',
+  })).pipe(
+    Effect.as('ready' as const),
+    Effect.catchIf(
+      (error) => error instanceof WorkshopImageError && error.code === 'NORMALIZED_SIZE_EXCEEDED',
+      () => Effect.succeed('normalized-size-exceeded' as const),
+    ),
+    Effect.raceFirst(Effect.andThen(sampler, Effect.never)),
+  );
   peakRssBytes = Math.max(
     peakRssBytes,
     process.memoryUsage().rss,
@@ -124,7 +119,7 @@ async function measureChild(pathname: string): Promise<void> {
     outcome,
   });
   process.stdout.write(`${JSON.stringify(measurement)}\n`);
-}
+});
 
 function childEnvironment(): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {
@@ -139,7 +134,7 @@ function childEnvironment(): NodeJS.ProcessEnv {
   return environment;
 }
 
-async function runMeasurementChild(pathname: string): Promise<ResourceMeasurement> {
+const runMeasurementChild = Effect.fn('assets.run-image-normalizer-child')(function* (pathname: string) {
   const scriptPathname = fileURLToPath(import.meta.url);
   const child = spawn(process.execPath, [
     '--conditions=react-server',
@@ -166,51 +161,47 @@ async function runMeasurementChild(pathname: string): Promise<ResourceMeasuremen
     stderr += chunk;
     if (Buffer.byteLength(stderr, 'utf8') > MAX_CHILD_OUTPUT_BYTES) child.kill();
   });
-  const exitCode = await new Promise<number | null>((resolve, reject) => {
-    child.once('error', reject);
-    child.once('exit', resolve);
+  const exitCode = yield* Effect.callback<number | null, Error>((resume) => {
+    child.once('error', (error) => resume(Effect.fail(error)));
+    child.once('exit', (code) => resume(Effect.succeed(code)));
   });
   if (exitCode !== 0) {
-    throw new Error(`Image resource measurement child failed: ${stderr.trim()}`);
+    return yield* Effect.fail(new Error(`Image resource measurement child failed: ${stderr.trim()}`));
   }
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(stdout);
-  } catch (error) {
-    throw new Error('Image resource measurement child returned invalid JSON', {
-      cause: error,
-    });
-  }
+  const decoded = yield* Effect.try({
+    try: (): unknown => JSON.parse(stdout),
+    catch: (error) => new Error('Image resource measurement child returned invalid JSON', { cause: error }),
+  });
   return resourceMeasurementCodec.decode(decoded).data;
-}
+});
 
-async function verifyBudget(): Promise<void> {
-  const temporaryDirectory = await mkdtemp(join(tmpdir(), 'daoyuan-image-budget-'));
+const verifyBudget = Effect.fn('assets.verify-image-normalizer-budget')(function* () {
+  const temporaryDirectory = yield* portStep(() => mkdtemp(join(tmpdir(), 'daoyuan-image-budget-')));
   const fixturePathname = join(temporaryDirectory, `${randomUUID()}.png`);
-  try {
-    const sourceBytes = await createFortyMegapixelFixture(fixturePathname);
-    const measurement = await runMeasurementChild(fixturePathname);
+  yield* Effect.gen(function* () {
+    const sourceBytes = yield* createFortyMegapixelFixture(fixturePathname);
+    const measurement = yield* runMeasurementChild(fixturePathname);
     if (
       measurement.fixturePixels !== FIXTURE_WIDTH * FIXTURE_HEIGHT
       || measurement.sourceBytes !== sourceBytes
     ) {
-      throw new Error('Image resource measurement identity does not match its fixture');
+      return yield* Effect.fail(new Error('Image resource measurement identity does not match its fixture'));
     }
     if (measurement.peakRssBytes > MAX_PEAK_RSS_BYTES) {
-      throw new Error(
+      return yield* Effect.fail(new Error(
         `40 MP normalization peak RSS ${measurement.peakRssBytes} exceeds ${
           MAX_PEAK_RSS_BYTES
         } bytes (start ${measurement.startRssBytes}, delta ${
           measurement.peakDeltaBytes
         }, duration ${measurement.durationMs}ms)`,
-      );
+      ));
     }
     if (measurement.durationMs > MAX_DURATION_MS) {
-      throw new Error(
+      return yield* Effect.fail(new Error(
         `40 MP normalization duration ${measurement.durationMs}ms exceeds ${
           MAX_DURATION_MS
         }ms`,
-      );
+      ));
     }
     process.stdout.write(
       `40 MP image normalization verified: peak RSS ${
@@ -221,16 +212,14 @@ async function verifyBudget(): Promise<void> {
         measurement.durationMs
       }ms / ${MAX_DURATION_MS}ms, outcome ${measurement.outcome}.\n`,
     );
-  } finally {
-    await rm(temporaryDirectory, { recursive: true, force: true });
-  }
-}
+  }).pipe(Effect.ensuring(Effect.orDie(portStep(() => rm(temporaryDirectory, { recursive: true, force: true })))));
+});
 
 const childIndex = process.argv.indexOf('--child');
 if (childIndex >= 0) {
   const pathname = process.argv[childIndex + 1];
   if (!pathname) throw new Error('Image resource measurement child pathname is missing');
-  await measureChild(pathname);
+  await runPromise(measureChild(pathname));
 } else {
-  await verifyBudget();
+  await runPromise(verifyBudget());
 }
