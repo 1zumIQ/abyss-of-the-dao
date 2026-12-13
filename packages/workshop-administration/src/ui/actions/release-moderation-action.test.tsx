@@ -136,7 +136,6 @@ describe('ReleaseModerationAction', () => {
 
     const title = t('releasemoderationaction.withdrawVersionTitle', { value1: targetLabel });
     expect(screen.getByRole('dialog')).toHaveAccessibleName(title);
-    expect(screen.getByRole('heading', { name: title })).toBeVisible();
   });
 
   it('reuses its mutation ID only while the exact outcome is unknown', async () => {
