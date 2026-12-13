@@ -1,9 +1,12 @@
 'use client';
 
 import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { fork } from '@daoyuan/effect-kit/run';
 import type { SearchHit } from '@daoyuan/search/ranking';
 import type { WikiCatalogSearchProvider } from './search-provider';
 import { useCatalogSearchSession } from './CatalogSearchSessionProvider';
@@ -19,8 +22,8 @@ function loadCatalogSearchProviderModule(): Promise<CatalogSearchProviderModule>
 type CatalogSearchProviderLoader = Readonly<{
   /** True once the page was refreshed because its earlier session's resources were gone. */
   refreshed: boolean;
-  load(): Promise<WikiCatalogSearchProvider>;
-  reset(): Promise<void>;
+  load: Effect.Effect<WikiCatalogSearchProvider, unknown>;
+  reset: Effect.Effect<void, unknown>;
 }>;
 
 type SearchResourceSession = Pick<CatalogSearchSession, 'searchRevision' | 'token'>;
@@ -31,27 +34,31 @@ function createCatalogSearchProviderLoader(
   expectedKeys: readonly string[],
   refreshed: boolean,
 ): CatalogSearchProviderLoader {
-  let providerPromise: Promise<WikiCatalogSearchProvider> | undefined;
+  /** The shared load: a caller that stops waiting leaves it running for the others. */
+  let loading: Fiber.Fiber<WikiCatalogSearchProvider, unknown> | undefined;
 
   return {
     refreshed,
-    load() {
+    load: Effect.suspend(() => {
+      if (session === null) return Effect.fail(new Error('The page supplied no Catalog search session'));
       // A failed load is forgotten, so the next preload or search loads again.
-      providerPromise ??= (session === null
-        ? Promise.reject(new Error('The page supplied no Catalog search session'))
-        : loadCatalogSearchProviderModule().then((providerModule) => (
+      // The module import always settles later, so the slot is set before that.
+      loading ??= fork(portStep(loadCatalogSearchProviderModule).pipe(
+        Effect.flatMap((providerModule) => portStep(() => (
           providerModule.getWikiCatalogSearchProvider(identity, session, expectedKeys)
-        ))).catch((error: unknown) => {
-        providerPromise = undefined;
-        throw error;
-      });
-      return providerPromise;
-    },
-    async reset() {
+        ))),
+        Effect.onError(() => Effect.sync(() => {
+          loading = undefined;
+        })),
+      // The callers that join the load receive its failure.
+      ), { onFailure: () => undefined });
+      return Fiber.join(loading);
+    }),
+    reset: Effect.gen(function* () {
       if (session === null) return;
-      const providerModule = await loadCatalogSearchProviderModule();
+      const providerModule = yield* portStep(loadCatalogSearchProviderModule);
       providerModule.resetWikiCatalogSearchProvider(identity, session);
-    },
+    }),
   };
 }
 
@@ -139,16 +146,11 @@ export function useCatalogSearch({
   // A newer query, a new provider or unmounting interrupts the search, which aborts its signal.
   useScopedEffect(() => {
     if (!enabled) return undefined;
-    const searching = Effect.tryPromise({
-      try: async (signal) => {
-        const provider = await providerLoader.load();
-        if (signal.aborted) return undefined;
-        return provider.search(query, signal, { includeContent });
-      },
-      catch: (cause) => cause,
-    });
-    const show = (outcome: Awaited<ReturnType<WikiCatalogSearchProvider['search']>> | undefined) => {
-      if (!outcome) return;
+    const searching = Effect.flatMap(
+      providerLoader.load,
+      (provider) => portStep((signal) => provider.search(query, signal, { includeContent })),
+    );
+    const show = (outcome: Awaited<ReturnType<WikiCatalogSearchProvider['search']>>) => {
       if (
         outcome.status === 'unavailable'
         && outcome.reason === 'stale-resource'
@@ -160,7 +162,7 @@ export function useCatalogSearch({
           refreshRequested.current = true;
           setStaleSession(current);
           // A retained provider would keep requesting the gone resources.
-          void providerLoader.reset().finally(() => navigation.refresh());
+          fork(providerLoader.reset.pipe(Effect.ensuring(Effect.sync(() => navigation.refresh()))));
           return;
         }
       }
@@ -211,16 +213,16 @@ export function useCatalogSearch({
   }, [enabled, includeContent, providerLoader, query]);
 
   const preload = useCallback(() => {
-    void providerLoader.load()
-      .then((provider) => provider.preload())
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the provider; a failed load is forgotten, so the search that needs it loads again and shows its failure.
-      .catch(() => undefined);
+    // A preload only warms the provider; a failed load is forgotten, so the
+    // search that needs it loads again and shows its failure.
+    fork(providerLoader.load.pipe(Effect.flatMap((provider) => portStep(() => provider.preload())), Effect.ignore));
   }, [providerLoader]);
   const retry = useCallback(() => {
     const startNextAttempt = () => {
       setAttempt((value) => value + 1);
     };
-    void providerLoader.reset().then(startNextAttempt, startNextAttempt);
+    // The next attempt starts whether or not the reset settled cleanly.
+    fork(Effect.exit(providerLoader.reset).pipe(Effect.andThen(Effect.sync(startNextAttempt))));
   }, [providerLoader]);
 
   const state = useMemo<CatalogSearchState>(() => {

@@ -1,10 +1,15 @@
 import { enumerateWeeklyBoardParams } from '@/features/rankings/rankings-board';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { rankingsPeriodMetadata, rankingsPeriodPage } from '../../_components/period-board';
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string; weekId: string }> }) {
-  const { locale, weekId } = await params;
-  return rankingsPeriodMetadata('weekly', locale, weekId);
+export function generateMetadata({ params }: { params: Promise<{ locale: string; weekId: string }> }) {
+  return runPromise(Effect.gen(function* () {
+    const { locale, weekId } = yield* portStep(() => params);
+    return rankingsPeriodMetadata('weekly', locale, weekId);
+  }));
 }
 
 // Weekly boards are immutable once the week closes; the weekly cron keeps the
@@ -16,10 +21,12 @@ export function generateStaticParams() {
   return enumerateWeeklyBoardParams(new Date()).map((weekId) => ({ weekId }));
 }
 
-export default async function WeeklyRankingsBoardPage({
+export default function WeeklyRankingsBoardPage({
   params,
 }: {
   params: Promise<{ weekId: string }>;
 }) {
-  return rankingsPeriodPage('weekly', (await params).weekId);
+  return runPromise(Effect.gen(function* () {
+    return rankingsPeriodPage('weekly', (yield* portStep(() => params)).weekId);
+  }));
 }

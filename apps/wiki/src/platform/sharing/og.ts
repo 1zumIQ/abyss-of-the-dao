@@ -13,6 +13,8 @@ import { createWikiProviderCacheHeaders } from '#wiki/provider/cache-headers';
 import { parseWikiProviderFontOriginConfig } from '#wiki/provider/fonts';
 import { defaultShareStore } from './share-store';
 import { wikiCatalog } from '@/platform/catalog';
+import * as Effect from 'effect/Effect';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 const OG_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 const OG_CDN_CACHE_CONTROL = 'public, s-maxage=3600';
@@ -31,35 +33,33 @@ let ogFonts: ImageResponseFont[] | null = null;
  * in progress belongs to the request that started it, so a later request
  * fetches its own until one has completed, and a failed load is not kept.
  */
-async function loadBundledOgFonts(): Promise<ImageResponseFont[]> {
+const loadBundledOgFonts = Effect.fn('wiki.og.load-bundled-fonts')(function* (): Effect.fn.Return<ImageResponseFont[], unknown> {
   if (ogFonts) return ogFonts;
 
   const { origin, invalidVariables } = parseWikiProviderFontOriginConfig(process.env);
   if (!origin) {
     if (invalidVariables.length > 0) {
-      throw new Error(`OG font origin is not configured (${invalidVariables.join(', ')})`);
+      return yield* Effect.fail(new Error(`OG font origin is not configured (${invalidVariables.join(', ')})`));
     }
     return [];
   }
 
-  const fonts = await Promise.all(
-    OG_FONT_WEIGHTS.map(async (weight) => {
-      const url = ogFontUrl(origin, weight);
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch font from ${url}: ${response.statusText}`);
-      }
-      return {
-        name: OG_FONT_NAME,
-        data: await response.arrayBuffer(),
-        weight,
-        style: 'normal' as const,
-      };
-    })
-  );
+  const fonts = yield* Effect.forEach(OG_FONT_WEIGHTS, (weight) => Effect.gen(function* () {
+    const url = ogFontUrl(origin, weight);
+    const response = yield* portStep(() => fetch(url));
+    if (!response.ok) {
+      return yield* Effect.fail(new Error(`Failed to fetch font from ${url}: ${response.statusText}`));
+    }
+    return {
+      name: OG_FONT_NAME,
+      data: yield* portStep(() => response.arrayBuffer()),
+      weight,
+      style: 'normal' as const,
+    };
+  }), { concurrency: 'unbounded' });
   ogFonts = fonts;
   return fonts;
-}
+});
 
 type WikiOgHandlerOptions = Pick<ShareOgHandlerOptions, 'ImageResponse'>
   & Partial<Pick<ShareOgHandlerOptions, 'loadFonts' | 'store'>>
@@ -69,7 +69,7 @@ type WikiOgHandlerOptions = Pick<ShareOgHandlerOptions, 'ImageResponse'>
 export function createOgHandler({
   ImageResponse,
   wikiAvatarUrl,
-  loadFonts = loadBundledOgFonts,
+  loadFonts = promiseFunction(loadBundledOgFonts),
   store = defaultShareStore,
 }: WikiOgHandlerOptions) {
   return createShareOgHandler({

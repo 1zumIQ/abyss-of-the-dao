@@ -1,5 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+
 import {
   LORE_CATEGORIES,
   type LoreCategory,
@@ -41,18 +45,16 @@ export function createLoreReads(
   assetOrigin: () => string | null,
   publishedVersions: () => Promise<readonly VersionKey[]>,
 ) {
-  async function getLoreIndexData(
-    versionValue: unknown,
-  ): Promise<WikiLoreIndexData> {
+  const getLoreIndexData = Effect.fn('wiki.lore-reads.index-data')(function* (versionValue: unknown) {
     const version = requireWikiCatalogVersion(versionValue);
-    return loadLoreCatalogIndex(source, version);
-  }
+    return yield* portStep((): Promise<WikiLoreIndexData> => loadLoreCatalogIndex(source, version));
+  });
 
-  async function getLoreCategoryData(
+  const getLoreCategoryData = Effect.fn('wiki.lore-reads.category-data')(function* (
     versionValue: unknown,
     rawCategory: string,
-  ): Promise<LoreCategoryData | null> {
-    const indexData = await getLoreIndexData(versionValue);
+  ) {
+    const indexData = yield* getLoreIndexData(versionValue);
     const category = resolveLoreCategory(rawCategory);
     if (!category) return null;
 
@@ -60,25 +62,24 @@ export function createLoreReads(
     if (categoryIndexEntries.length === 0) return null;
 
     // A card shows its entry's summary, never the body or images themselves.
-    const categoryEntries = await Promise.all(
-      categoryIndexEntries.map(async (entry) => loreEntryCard((
-        await source.loadLoreEntry(indexData.version, entry.id)
-      ).entry)),
-    );
+    const categoryEntries = yield* Effect.forEach(categoryIndexEntries, (entry) => Effect.map(
+      portStep(() => source.loadLoreEntry(indexData.version, entry.id)),
+      (file) => loreEntryCard(file.entry),
+    ), { concurrency: 'unbounded' });
 
     return {
       ...indexData,
       category,
       categoryEntries,
-    };
-  }
+    } satisfies LoreCategoryData;
+  });
 
-  async function getLoreEntryData(
+  const getLoreEntryData = Effect.fn('wiki.lore-reads.entry-data')(function* (
     versionValue: unknown,
     rawCategory: string,
     rawEntry: string,
-  ): Promise<LoreEntryData | null> {
-    const indexData = await getLoreIndexData(versionValue);
+  ) {
+    const indexData = yield* getLoreIndexData(versionValue);
     const category = resolveLoreCategory(rawCategory);
     if (!category) return null;
 
@@ -88,7 +89,7 @@ export function createLoreReads(
     const indexEntry = indexData.entries.find((entry) => entry.id === parsed.id);
     if (!indexEntry || indexEntry.category !== category || indexEntry.title !== parsed.title) return null;
 
-    const file = await source.loadLoreEntry(indexData.version, indexEntry.id);
+    const file = yield* portStep(() => source.loadLoreEntry(indexData.version, indexEntry.id));
     if (file.entry.category !== category || !matchesLoreEntrySlug(rawEntry, file.entry)) return null;
     const projectedEntry = projectLoreAssetOrigin(file.entry);
 
@@ -105,8 +106,8 @@ export function createLoreReads(
       previousEntry: previous,
       nextEntry: next,
       categoryEntries,
-    };
-  }
+    } satisfies LoreEntryData;
+  });
 
   function loreEntryCard(entry: LoreRecord): LoreEntryCard {
     return {
@@ -125,23 +126,25 @@ export function createLoreReads(
     };
   }
 
-  async function findLoreSummary(
+  const findLoreSummary = Effect.fn('wiki.lore-reads.summary')(function* (
     versionValue: unknown,
     entry: LoreRecord,
-  ): Promise<string | null> {
+  ) {
     const version = requireWikiCatalogVersion(versionValue);
-    return findLoreTermSummary(source, version, entry);
-  }
+    return yield* portStep((): Promise<string | null> => findLoreTermSummary(source, version, entry));
+  });
 
   /**
    * Every entry route of every published version in the catalog the request
    * reads. The versions' indexes are read together, each once per request
    * with the layout and page that read it too.
    */
-  async function getAllLoreEntryRouteParams(): Promise<LoreEntryRouteParams[]> {
+  const getAllLoreEntryRouteParams = Effect.fn('wiki.lore-reads.entry-route-params')(function* () {
     const params: LoreEntryRouteParams[] = [];
-    const versions = await publishedVersions();
-    const indexes = await Promise.all(versions.map((version) => source.loadLoreIndex(version)));
+    const versions = yield* portStep(() => publishedVersions());
+    const indexes = yield* Effect.forEach(versions, (version) => portStep(() => source.loadLoreIndex(version)), {
+      concurrency: 'unbounded',
+    });
 
     for (const [position, index] of indexes.entries()) {
       const version = versions[position]!;
@@ -155,13 +158,13 @@ export function createLoreReads(
     }
 
     return params;
-  }
+  });
 
   return Object.freeze({
-    getLoreIndexData,
-    getLoreCategoryData,
-    getLoreEntryData,
-    findLoreSummary,
-    getAllLoreEntryRouteParams,
+    getLoreIndexData: promiseFunction(getLoreIndexData),
+    getLoreCategoryData: promiseFunction(getLoreCategoryData),
+    getLoreEntryData: promiseFunction(getLoreEntryData),
+    findLoreSummary: promiseFunction(findLoreSummary),
+    getAllLoreEntryRouteParams: promiseFunction(getAllLoreEntryRouteParams),
   });
 }

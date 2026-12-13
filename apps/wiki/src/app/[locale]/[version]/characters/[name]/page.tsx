@@ -14,6 +14,9 @@ import { formatWikiTitle, localizedPageMetadata } from '@/platform/publishing/me
 import { parseLocale } from '@daoyuan/i18n/core';
 import { getCharacterPageRouteData } from '@/shared/catalog/character-detail-projection';
 import { wikiCatalog } from '@/platform/catalog';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type CharacterPageParams = {
   version: string;
@@ -28,72 +31,76 @@ export const dynamic = 'force-static';
 // docs/architecture/wiki-datasets-and-workshop-publishing.md.
 export const revalidate = 31_536_000;
 
-export async function generateMetadata({ params }: { params: Promise<CharacterPageParams & { locale: string }> }): Promise<Metadata> {
-  const { locale: rawLocale, version: rawVersion, name: rawName } = await params;
-  const locale = parseLocale(rawLocale);
-  const version = normalizeVersionKey(rawVersion);
-  if (!locale || !version) return {};
+export function generateMetadata({ params }: { params: Promise<CharacterPageParams & { locale: string }> }): Promise<Metadata> {
+  return runPromise(Effect.gen(function* () {
+    const { locale: rawLocale, version: rawVersion, name: rawName } = yield* portStep(() => params);
+    const locale = parseLocale(rawLocale);
+    const version = normalizeVersionKey(rawVersion);
+    if (!locale || !version) return {};
 
-  const resolution = await wikiCatalog.resolveCharacterRouteName(version, rawName);
-  if (!resolution) return {};
+    const resolution = yield* portStep(() => wikiCatalog.resolveCharacterRouteName(version, rawName));
+    if (!resolution) return {};
 
-  const description = await wikiCatalog.getCharacterTermSummary(version, resolution.character);
-  const page = localizedPageMetadata(
-    characterPath(version, resolution.canonicalName),
-    locale,
-    isAgentFriendlyEnabled(process.env)
-      ? { 'text/markdown': absoluteAgentUrl(characterMarkdownPath(version, resolution.canonicalName)) }
-      : undefined,
-  );
-  const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}&lang=${locale}`;
-  const socialTitle = formatWikiTitle(resolution.canonicalName);
+    const description = yield* portStep(() => wikiCatalog.getCharacterTermSummary(version, resolution.character));
+    const page = localizedPageMetadata(
+      characterPath(version, resolution.canonicalName),
+      locale,
+      isAgentFriendlyEnabled(process.env)
+        ? { 'text/markdown': absoluteAgentUrl(characterMarkdownPath(version, resolution.canonicalName)) }
+        : undefined,
+    );
+    const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}&lang=${locale}`;
+    const socialTitle = formatWikiTitle(resolution.canonicalName);
 
-  return {
-    title: formatWikiTitle(resolution.canonicalName, VERSION_LABELS[version]),
-    description,
-    alternates: page.alternates,
-    openGraph: {
-      ...page.openGraph,
-      title: socialTitle,
+    return {
+      title: formatWikiTitle(resolution.canonicalName, VERSION_LABELS[version]),
       description,
-      images: [
-        {
-          url: ogUrl,
-          width: 1200,
-          height: 630,
-          alt: socialTitle,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: socialTitle,
-      description,
-      images: [ogUrl],
-    },
-  };
+      alternates: page.alternates,
+      openGraph: {
+        ...page.openGraph,
+        title: socialTitle,
+        description,
+        images: [
+          {
+            url: ogUrl,
+            width: 1200,
+            height: 630,
+            alt: socialTitle,
+          },
+        ],
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title: socialTitle,
+        description,
+        images: [ogUrl],
+      },
+    };
+  }));
 }
 
-export default async function CharacterPage({ params }: { params: Promise<CharacterPageParams> }) {
-  const { version: rawVersion, name: rawName } = await params;
-  const version = normalizeVersionKey(rawVersion);
-  if (!version) notFound();
+export default function CharacterPage({ params }: { params: Promise<CharacterPageParams> }) {
+  return runPromise(Effect.gen(function* () {
+    const { version: rawVersion, name: rawName } = yield* portStep(() => params);
+    const version = normalizeVersionKey(rawVersion);
+    if (!version) notFound();
 
-  const routeData = await getCharacterPageRouteData(wikiCatalog, version, rawName);
-  if (!routeData) notFound();
+    const routeData = yield* portStep(() => getCharacterPageRouteData(wikiCatalog, version, rawName));
+    if (!routeData) notFound();
 
-  if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {
-    redirect(characterPath(version, routeData.canonicalName));
-  }
+    if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {
+      redirect(characterPath(version, routeData.canonicalName));
+    }
 
-  return (
-    <>
-      <StandaloneCharacterPage
-        entry={{ kind: 'builtin', version, character: routeData.character }}
-        neighbours={routeData.neighbours}
-        characterLinks={routeData.characterLinks}
-        loreEntriesForLinks={routeData.loreEntriesForLinks}
-      />
-    </>
-  );
+    return (
+      <>
+        <StandaloneCharacterPage
+          entry={{ kind: 'builtin', version, character: routeData.character }}
+          neighbours={routeData.neighbours}
+          characterLinks={routeData.characterLinks}
+          loreEntriesForLinks={routeData.loreEntriesForLinks}
+        />
+      </>
+    );
+  }));
 }

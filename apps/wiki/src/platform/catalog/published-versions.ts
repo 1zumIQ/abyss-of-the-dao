@@ -8,6 +8,9 @@ import {
 } from '@daoyuan/content/versioning';
 import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import type { WikiDatasetReader } from '@daoyuan/data/dataset-reader';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { listedVersionKeys } from './listed-versions';
 import { notFoundOutsideRouteDomain } from './response-cache';
@@ -43,33 +46,40 @@ export type PublishedVersions = Readonly<{
 
 /** The rule over the request's pinned catalog. */
 export function createPublishedVersions(reader: Pick<WikiDatasetReader, 'catalog'>): PublishedVersions {
-  async function list(): Promise<readonly VersionKey[]> {
-    return listedVersionKeys(await reader.catalog());
-  }
+  const list = Effect.fn('wiki.published-versions.list')(function* (): Effect.fn.Return<readonly VersionKey[], unknown> {
+    return listedVersionKeys(yield* portStep(() => reader.catalog()));
+  });
 
-  async function requireListed(version: VersionKey): Promise<VersionKey> {
-    const dataset = await (await reader.catalog()).dataset(builtinWikiDatasetId(version));
+  const requireListed = Effect.fn('wiki.published-versions.require-listed')(function* (version: VersionKey): Effect.fn.Return<VersionKey, unknown> {
+    const catalog = yield* portStep(() => reader.catalog());
+    const dataset = yield* portStep(() => catalog.dataset(builtinWikiDatasetId(version)));
     if (dataset === null) notFound();
     return version;
-  }
+  });
 
   return Object.freeze({
-    list,
-    async require(rawVersion: unknown): Promise<VersionKey> {
-      const version = normalizeVersionKey(rawVersion);
-      if (!version) notFoundOutsideRouteDomain();
-      return requireListed(version);
+    list: promiseFunction(list),
+    require(rawVersion: unknown): Promise<VersionKey> {
+      return runPromise(Effect.gen(function* () {
+        const version = normalizeVersionKey(rawVersion);
+        if (!version) notFoundOutsideRouteDomain();
+        return yield* requireListed(version);
+      }));
     },
-    async ofStaticRoute(rawVersion: unknown): Promise<VersionKey | null> {
-      const version = normalizeVersionKey(rawVersion);
-      return version ? requireListed(version) : null;
+    ofStaticRoute(rawVersion: unknown): Promise<VersionKey | null> {
+      return runPromise(Effect.suspend(() => {
+        const version = normalizeVersionKey(rawVersion);
+        return version ? requireListed(version) : Effect.succeed(null);
+      }));
     },
-    async landing(preferred: unknown): Promise<VersionKey> {
-      const published = await list();
-      const version = normalizeVersionKey(preferred);
-      if (version && published.includes(version)) return version;
-      if (published.includes(DEFAULT_VERSION_KEY)) return DEFAULT_VERSION_KEY;
-      return published.at(-1) ?? DEFAULT_VERSION_KEY;
+    landing(preferred: unknown): Promise<VersionKey> {
+      return runPromise(Effect.gen(function* () {
+        const published = yield* list();
+        const version = normalizeVersionKey(preferred);
+        if (version && published.includes(version)) return version;
+        if (published.includes(DEFAULT_VERSION_KEY)) return DEFAULT_VERSION_KEY;
+        return published.at(-1) ?? DEFAULT_VERSION_KEY;
+      }));
     },
   });
 }
