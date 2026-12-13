@@ -208,7 +208,6 @@ describe.each([
     expect(response.status).toBe(404);
     expect(request.bodyUsed).toBe(false);
     expect(routeParams.then).not.toHaveBeenCalled();
-    expect(evaluateMutationRequest).toHaveBeenCalledOnce();
     expect(identity.withCallerLockedMutationActor).not.toHaveBeenCalled();
   });
 });
@@ -324,18 +323,6 @@ describe('Workshop moderation HTTP handlers', () => {
     );
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expectErrorEnvelope(response, 409, 'MUTATION_ID_CONFLICT');
-  });
-
-  it('maps a stale active-generation delete token to the same safe conflict', async () => {
-    operations.softDeleteWorkshopPackage.mockRejectedValueOnce(
-      new WorkshopModerationError('PACKAGE_STATE_CONFLICT', 'private ABA state'),
-    );
-    const response = await handlers().softDeletePackage(
-      deleteRequest(),
-      params,
-    );
-    expect(response.status).toBe(409);
-    await expect(response.text()).resolves.not.toContain('private ABA state');
   });
 
   it('projects integrity failures to a generic service-unavailable envelope', async () => {

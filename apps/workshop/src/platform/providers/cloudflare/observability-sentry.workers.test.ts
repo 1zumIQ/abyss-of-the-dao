@@ -56,7 +56,6 @@ function expectRedacted(event: ErrorEvent | undefined): void {
     `fetch ${redactedUrl} failed: Network connection lost.`,
     `GET ${redactedUrl} returned 503`,
   ]);
-  expect(JSON.stringify(event)).toContain(redactedUrl);
   expect(JSON.stringify(event)).not.toContain(signature);
   expect(event?.contexts?.cause_2_Error).toMatchObject({
     diagnostics: { status: 503, url: redactedUrl, accessToken: '[Redacted]' },

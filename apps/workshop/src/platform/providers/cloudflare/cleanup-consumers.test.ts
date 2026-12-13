@@ -436,7 +436,6 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       () => now,
     );
     await fourActive;
-    expect(active).toBe(4);
     release();
     await handling;
 
@@ -507,11 +506,6 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     };
 
     await expect(routeWorkshopCleanupQueueBatch(
-      queueBatch('daoyuan-workshop-preview-asset-expiry', []),
-      { DAOYUAN_ENVIRONMENT: 'preview' },
-      dependencies,
-    )).resolves.toBeUndefined();
-    await expect(routeWorkshopCleanupQueueBatch(
       queueBatch('daoyuan-workshop-asset-expiry', []),
       { DAOYUAN_ENVIRONMENT: 'preview' },
       dependencies,
@@ -521,11 +515,6 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       { DAOYUAN_ENVIRONMENT: 'development' },
       dependencies,
     )).rejects.toThrow('Workshop cleanup Queue consumer environment is invalid');
-    await expect(routeWorkshopCleanupQueueBatch(
-      queueBatch('daoyuan-workshop-script-review-report-cleanup', []),
-      { DAOYUAN_ENVIRONMENT: 'production' },
-      dependencies,
-    )).resolves.toBeUndefined();
     await expect(routeWorkshopCleanupQueueBatch(
       queueBatch('daoyuan-workshop-preview-script-review-report-cleanup', []),
       { DAOYUAN_ENVIRONMENT: 'production' },

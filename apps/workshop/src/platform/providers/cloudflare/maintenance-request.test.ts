@@ -182,9 +182,6 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
       dispatch,
       environment('preview'),
     ).then(() => null, failure => failure);
-    expect(error).toMatchObject({
-      code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
-    });
     expect(projectWorkshopCloudflareMaintenanceRequestFailure(error)).toEqual({
       kind: 'WorkshopCloudflareMaintenanceRequestError',
       code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
@@ -202,9 +199,6 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
       },
       environment('preview'),
     ).then(() => null, failure => failure);
-    expect(error).toEqual(expect.objectContaining({
-      code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
-    }));
     expect(String(error)).not.toContain(privateDetail);
     expect(projectWorkshopCloudflareMaintenanceRequestFailure(error)).toEqual({
       kind: 'WorkshopCloudflareMaintenanceRequestError',

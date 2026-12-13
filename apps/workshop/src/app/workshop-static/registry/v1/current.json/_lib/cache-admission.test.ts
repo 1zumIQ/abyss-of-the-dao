@@ -84,7 +84,6 @@ describe('Registry current pointer CDN admission', () => {
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate, no-transform');
     expect(response.headers.get('cloudflare-cdn-cache-control') ?? response.headers.get('cdn-cache-control')).toMatch(/(?:s-maxage|max-age)=60(?:,|$)/u);
     expect(response.headers.get('etag')).toBe(etag);
-    expect(response.headers.get('cache-control')).toContain('no-transform');
     expect(await response.text()).toBe('');
   });
 

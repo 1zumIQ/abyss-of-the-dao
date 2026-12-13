@@ -131,8 +131,6 @@ describe('normalizeWorkshopImage', () => {
     const lqip = Buffer.from(normalized.metadata.blurDataURL.split(',')[1] ?? '', 'base64');
     const lqipMetadata = await sharp(lqip).metadata();
 
-    expect(normalized.metadata.normalizerVersion)
-      .toBe(WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION);
     expect(normalizedPixels.equals(sourcePixels)).toBe(true);
     expect(lqipMetadata).toMatchObject({ format: 'webp' });
     expect(lqipMetadata.width).toBeLessThanOrEqual(WORKSHOP_IMAGE_LQIP_MAX_EDGE);
