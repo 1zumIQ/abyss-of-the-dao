@@ -1,6 +1,10 @@
 import 'server-only';
 
-import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 
 import type {
   WorkshopDatabase,
@@ -12,17 +16,14 @@ import type {
 export function createWorkshopDatabaseExecutor(
   openSession: WorkshopDatabaseSessionFactory,
 ): WorkshopDatabaseExecutor {
-  return async function withDatabase<Result>(
+  return function withDatabase<Result>(
     operation: (database: WorkshopDatabase) => Promise<Result>,
     environment: Readonly<Record<string, string | undefined>> = process.env,
   ): Promise<Result> {
-    const session = await runFailurePhase(
-      'database_connect', () => openSession(environment),
-    );
-    try {
-      return await operation(session.db);
-    } finally {
-      await runFailurePhase('database_close', () => session.close());
-    }
+    return runPromise(Effect.acquireUseRelease(
+      portStep(() => openSession(environment)).pipe(withFailurePhase('database_connect')),
+      (session) => portStep(() => operation(session.db)),
+      (session) => portStep(() => session.close()).pipe(withFailurePhase('database_close')),
+    ));
   };
 }

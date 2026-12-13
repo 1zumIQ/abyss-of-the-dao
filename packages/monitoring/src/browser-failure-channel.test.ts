@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 import { createBrowserFailureChannel } from '@daoyuan/monitoring/browser-failure-channel';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
@@ -68,10 +68,10 @@ describe('browser failure channel', () => {
   });
 
   it('stops waiting when no reporter arrives in time', async () => {
-    const timers = createVirtualTimers();
-    const channel = createBrowserFailureChannel<Failure>({ reporterTimeoutMs: 1_000, timers: timers.port });
+    const clock = makeTestRunner();
+    const channel = createBrowserFailureChannel<Failure>({ reporterTimeoutMs: 1_000, runner: clock.runner });
     const upload = channel.send(new Error('blocked'), failureOf('blocked'));
-    timers.advance(1_000);
+    await clock.advance(await clock.nextWakeUp());
     await expect(upload).resolves.toBe('unavailable');
 
     const reporter = createFakeBrowserFailureReporter<Failure>();

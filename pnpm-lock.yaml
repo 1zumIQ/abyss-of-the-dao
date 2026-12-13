@@ -2260,6 +2260,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../monitoring
@@ -2272,9 +2275,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@cloudflare/workers-types@5.20261208.1)(@electric-sql/pglite@0.5.17)(@neondatabase/serverless@1.2.2)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(@upstash/redis@1.41.1)(pg@8.23.1)
-      p-map:
+      effect:
         specifier: 'catalog:'
-        version: 7.1.2
+        version: 4.2.1
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
@@ -3290,6 +3293,9 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../data
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -3299,6 +3305,9 @@ importers:
       '@daoyuan/webmcp':
         specifier: workspace:*
         version: link:../webmcp
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -3842,6 +3851,9 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -3857,6 +3869,9 @@ importers:
       acorn:
         specifier: 'catalog:'
         version: 8.17.0
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       semver:
         specifier: 'catalog:'
         version: 7.8.6

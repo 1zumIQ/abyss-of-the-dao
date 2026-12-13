@@ -29,7 +29,19 @@ export type RunPromiseOptions = Readonly<{
   /** Aborting interrupts the run; its finalizers complete before the Promise rejects. */
   signal?: AbortSignal;
   runner?: EffectRunner;
+  /**
+   * Keeps what a reporter reads with the run's failures before the Promise
+   * rejects. The default remembers each failure's span names for
+   * `readFailureSpans`; a server boundary also keeps the failure's kind.
+   */
+  recordFailures?: (report: CauseReport) => void;
 }>;
+
+function recordSpans(report: CauseReport): void {
+  for (const failure of [report.primary, ...report.others]) {
+    if (failure !== undefined) recordFailureSpans(failure.error, failure.spans);
+  }
+}
 
 function interruption(signal: AbortSignal | undefined): unknown {
   if (signal?.aborted === true) return signal.reason;
@@ -43,12 +55,12 @@ function interruption(signal: AbortSignal | undefined): unknown {
  * does: the signal's own reason, or an `AbortError`.
  */
 export async function runPromise<A, E>(effect: Effect.Effect<A, E>, options: RunPromiseOptions = {}): Promise<A> {
-  const { signal, runner = liveRunner } = options;
+  const { signal, runner = liveRunner, recordFailures = recordSpans } = options;
   const exit = await runner.runPromiseExit(effect, signal === undefined ? undefined : { signal });
   if (Exit.isSuccess(exit)) return exit.value;
   const report = causeReport(exit.cause);
   if (report.primary === undefined) throw interruption(signal);
-  for (const failure of [report.primary, ...report.others]) recordFailureSpans(failure.error, failure.spans);
+  recordFailures(report);
   throw report.primary.error;
 }
 

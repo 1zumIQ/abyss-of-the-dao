@@ -1,6 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import { readBearerCredential, secretsEqual } from '@daoyuan/crypto/secret';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { productionReadinessSecretSchema } from '@daoyuan/monitoring/production-readiness-secret';
 import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import { z } from 'zod';
@@ -139,7 +143,11 @@ export function createProductionReadinessHandler(
 ): (request: Request) => Promise<Response> {
   const options = resolveOptions(rawOptions);
 
-  return async function readiness(request: Request): Promise<Response> {
+  return function readiness(request: Request): Promise<Response> {
+    return runPromise(Effect.suspend(() => respond(request)));
+  };
+
+  function respond(request: Request): Effect.Effect<Response> {
     const environment = readEnabledEnvironment(options);
     const secret = environment
       && resolveRuntimeEnvironment(environment).environment === 'production'
@@ -148,26 +156,26 @@ export function createProductionReadinessHandler(
       )
       : null;
     if (!environment || !secret?.success) {
-      return emptyResponse(404, options);
+      return Effect.succeed(emptyResponse(404, options));
     }
     if (!hasValidBearerSecret(request, secret.data)) {
-      return emptyResponse(401, options);
+      return Effect.succeed(emptyResponse(401, options));
     }
     if (!hasCanonicalRequestShape(request)) {
-      return emptyResponse(400, options);
+      return Effect.succeed(emptyResponse(400, options));
     }
 
-    try {
-      await rawOptions.probe(environment);
-      return emptyResponse(204, options);
-    } catch (error) {
-      try {
-        rawOptions.onProbeFailure?.(error, request);
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- onProbeFailure is the reporter for this probe failure; its own failure has no channel left and must not change the 503 readiness answer.
-      } catch {}
-      const response = emptyResponse(503, options);
-      response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
-      return response;
-    }
-  };
+    return portStep(() => rawOptions.probe(environment)).pipe(
+      Effect.map(() => emptyResponse(204, options)),
+      Effect.catch((error) => Effect.sync(() => {
+        try {
+          rawOptions.onProbeFailure?.(error, request);
+        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- onProbeFailure is the reporter for this probe failure; its own failure has no channel left and must not change the 503 readiness answer.
+        } catch {}
+        const response = emptyResponse(503, options);
+        response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
+        return response;
+      })),
+    );
+  }
 }
