@@ -3,7 +3,7 @@
 import type { Client, Envelope, ErrorEvent, Event, Scope, TransportMakeRequestResponse } from '@sentry/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 import {
   captureConsentedBrowserSentryDelivery,
@@ -137,10 +137,10 @@ describe('browser Sentry delivery confirmation', () => {
   });
 
   it('leaves a send without any response unconfirmed rather than failed', async () => {
-    const timers = createVirtualTimers();
+    const clock = makeTestRunner();
     const sdk = createClient();
-    const delivery = captureConsentedBrowserSentryDelivery(sdk.client, () => 'silent', 1_000, timers.port);
-    timers.advance(1_000);
+    const delivery = captureConsentedBrowserSentryDelivery(sdk.client, () => 'silent', 1_000, clock.runner);
+    await clock.advance(await clock.nextWakeUp());
     await expect(delivery).resolves.toBe('unconfirmed');
     expect(sdk.listeners.size).toBe(0);
   });
@@ -149,16 +149,17 @@ describe('browser Sentry delivery confirmation', () => {
     { label: 'after capture returns', synchronous: false },
     { label: 'before capture returns', synchronous: true },
   ])('settles a sanitizer drop $label as rejected without waiting', async ({ synchronous }) => {
-    const timers = createVirtualTimers();
+    const clock = makeTestRunner();
     const sdk = createClient();
     const drop = (eventId: string) => sanitizeConsentedBrowserSentryEvent({ event_id: eventId, type: undefined }, {}, () => null);
     const delivery = captureConsentedBrowserSentryDelivery(sdk.client, () => {
       if (synchronous) drop(`dropped-${String(synchronous)}`);
       return `dropped-${String(synchronous)}`;
-    }, 1_000, timers.port);
+    }, 1_000, clock.runner);
     if (!synchronous) drop('dropped-false');
     await expect(delivery).resolves.toBe('rejected');
-    expect(timers.pending()).toBe(0);
+    expect(clock.pendingSleeps()).toBe(0);
+    await clock.dispose();
   });
 
   it('captures nothing without consent so the failure stays eligible for a later send', () => {
