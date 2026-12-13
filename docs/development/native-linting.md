@@ -275,6 +275,13 @@ Tavern runtime and the operator CLI, and release the ZIP reader with
 `packages/publishing` follows in one step: the Markdown renderers, the Agent
 knowledge search, its HTTP handlers and its browser client keep their Promise
 signatures for the Wiki, and the WebMCP registration runs as a forked Effect.
+`packages/http`, `packages/crypto`, `packages/redis` and `packages/auth`
+finish together. The crypto key and signing helpers return Effects; the request
+body readers, Redis store commands and Auth server verifiers run on Effect
+behind the Promise exports that unmigrated Apps await, and each Wiki Auth entry
+builds those exports from its Effect operations with `promiseFunction`. The
+browser Auth facade keeps its Promise surface for React and the Workshop App,
+with every step inside it running as an Effect.
 
 ### Baselines
 
