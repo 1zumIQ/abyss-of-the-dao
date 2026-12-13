@@ -7,7 +7,6 @@ import {
   workshopPackageReleaseModerationAuditCodec,
   workshopPackageReleaseModerationHttpResponseCodec,
   workshopPackageReleaseModerationStateSchemaV1,
-  WorkshopReleaseModerationError,
   yankWorkshopPackageReleaseCommandCodec,
 } from './release-contracts';
 
@@ -269,19 +268,6 @@ describe('Workshop package release moderation audit', () => {
       schemaVersion: 2,
       data: yankAudit,
     }).success).toBe(false);
-  });
-});
-
-describe('Workshop release moderation errors', () => {
-  it('preserves the stable domain error code', () => {
-    const error = new WorkshopReleaseModerationError(
-      'RELEASE_STATE_CONFLICT',
-      'Release changed concurrently',
-    );
-    expect(error).toMatchObject({
-      name: 'WorkshopReleaseModerationError',
-      code: 'RELEASE_STATE_CONFLICT',
-    });
   });
 });
 

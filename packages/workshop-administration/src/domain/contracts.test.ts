@@ -56,7 +56,6 @@ describe('CardManifest administration response codec', () => {
     const entry = encoded.data.selected.components[0]?.entries[0];
 
     expect(encoded.schemaVersion).toBe(1);
-    expect(entry?.provenance).toBe('source-backed');
     if (entry?.provenance !== 'source-backed') {
       throw new Error('Expected a source-backed administration entry');
     }

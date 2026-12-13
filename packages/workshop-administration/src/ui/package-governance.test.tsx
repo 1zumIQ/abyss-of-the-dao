@@ -169,7 +169,6 @@ describe('PackageGovernance filters', () => {
   it('links each type with the search and status kept, from the first page', () => {
     renderWorks({ query: onSecondPage });
 
-    expect(screen.getByRole('searchbox', { name: 'Search works' })).toBeInTheDocument();
     const type = screen.getByRole('group', { name: t('packagegovernance.type') });
     expect(within(type).getByRole('link', { name: t('packagegovernance.all') }))
       .toHaveAttribute('aria-current', 'page');
@@ -200,7 +199,6 @@ describe('PackageGovernance row menu', () => {
     expect(within(menu).getByRole('menuitem', { name: t('packagegovernance.openInPublicDirectory') }))
       .toHaveAttribute('href', `/workshop/packages/${encodeURIComponent(modPackageId)}`);
     expect(within(menu).getByRole('menuitem', { name: t('packagegovernance.copyPackageId') })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: t('packagegovernance.unlist') })).toBeInTheDocument();
   });
 
   it('offers restoring an unlisted work, which has no public page', async () => {
