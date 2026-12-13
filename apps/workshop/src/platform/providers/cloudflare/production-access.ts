@@ -1,5 +1,6 @@
 import 'server-only';
 
+
 import { env } from 'cloudflare:workers';
 
 import type { WorkshopAccessFlagProvider } from '@daoyuan/workshop-governance/access/server';
@@ -11,7 +12,7 @@ import {
 
 export const workshopAccessFlagProvider:
 WorkshopAccessFlagProvider = Object.freeze({
-  async evaluate(verifiedDiscordId) {
+  evaluate(verifiedDiscordId) {
     return evaluateWorkshopAccessFlag(
       env.WORKSHOP_ACCESS_FLAGS,
       verifiedDiscordId,

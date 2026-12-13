@@ -1,6 +1,9 @@
 import 'server-only';
 
-import pMap from 'p-map';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { sendWorkshopCleanupQueueMessage } from '#workshop/provider/cleanup-queues';
 import {
@@ -65,7 +68,7 @@ type CleanupLane<Service, Data> = Readonly<{
   concurrency: number;
   decode(body: unknown): Readonly<{ data: Data }>;
   workItemId(data: Data): string;
-  run(service: Service, workItemId: string, now: () => number): Promise<CleanupDecision>;
+  run(service: Service, workItemId: string, now: () => number): Effect.Effect<CleanupDecision, unknown>;
 }>;
 
 const ACK: CleanupDecision = Object.freeze({ kind: 'ack' });
@@ -126,9 +129,8 @@ const assetExpiryLane: CleanupLane<
   concurrency: 4,
   decode: assetExpiryMessageCodec.decode,
   workItemId: data => data.uploadIntentId,
-  run: async (service, uploadIntentId, now) => assetDecision(
-    await service.runExpiryCleanup(uploadIntentId),
-    now(),
+  run: (service, uploadIntentId, now) => portStep(() => service.runExpiryCleanup(uploadIntentId)).pipe(
+    Effect.map((result) => assetDecision(result, now())),
   ),
 };
 
@@ -140,9 +142,8 @@ const assetGcLane: CleanupLane<
   concurrency: 4,
   decode: assetGcMessageCodec.decode,
   workItemId: data => data.privateObjectId,
-  run: async (service, privateObjectId, now) => assetDecision(
-    await service.runGcCleanup(privateObjectId),
-    now(),
+  run: (service, privateObjectId, now) => portStep(() => service.runGcCleanup(privateObjectId)).pipe(
+    Effect.map((result) => assetDecision(result, now())),
   ),
 };
 
@@ -154,11 +155,10 @@ const publicationCleanupLane: CleanupLane<
   concurrency: 2,
   decode: publicationCleanupMessageCodec.decode,
   workItemId: data => data.cleanupBatchId,
-  async run(service, cleanupBatchId, now) {
-    const result = await service.runCleanupById(
-      cleanupBatchId,
-      { deadlineAt: now() + PUBLICATION_WORK_WINDOW_MS },
-    );
+  run: (service, cleanupBatchId, now) => portStep(() => service.runCleanupById(
+    cleanupBatchId,
+    { deadlineAt: now() + PUBLICATION_WORK_WINDOW_MS },
+  )).pipe(Effect.map((result): CleanupDecision => {
     switch (result.status) {
       case 'completed':
       case 'terminal':
@@ -170,7 +170,7 @@ const publicationCleanupLane: CleanupLane<
       case 'retryable':
         return { kind: 'retry', retryAfterMs: result.retryAfterMs };
     }
-  },
+  })),
 };
 
 const scriptReviewReportCleanupLane: CleanupLane<
@@ -181,8 +181,7 @@ const scriptReviewReportCleanupLane: CleanupLane<
   concurrency: 2,
   decode: scriptReviewReportCleanupMessageCodec.decode,
   workItemId: data => data.packageRecordId,
-  async run(service, packageRecordId) {
-    const result = await service.runCleanup(packageRecordId);
+  run: (service, packageRecordId) => portStep(() => service.runCleanup(packageRecordId)).pipe(Effect.map((result): CleanupDecision => {
     switch (result.status) {
       case 'completed':
         return ACK;
@@ -201,10 +200,10 @@ const scriptReviewReportCleanupLane: CleanupLane<
           },
         };
     }
-  },
+  })),
 };
 
-async function consumeCleanupBatch<Service, Data>(
+function consumeCleanupBatch<Service, Data>(
   lane: CleanupLane<Service, Data>,
   batch: WorkshopCloudflareQueueBatch,
   getService: () => Service,
@@ -212,21 +211,21 @@ async function consumeCleanupBatch<Service, Data>(
   sendQueueMessage: WorkshopCleanupQueueSender = sendWorkshopCleanupQueueMessage,
 ): Promise<void> {
   let service: Service | undefined;
-  await pMap(batch.messages, async (message: WorkshopCloudflareQueueMessage) => {
+  const deliver = (message: WorkshopCloudflareQueueMessage) => {
     let workItemId: string | undefined;
     let stage: CleanupDeliveryStage = 'decode_message';
-    try {
+    return Effect.gen(function* () {
       const envelope = decodeDelivery(lane, message.body);
       const id = lane.workItemId(envelope.data);
       workItemId = id;
       stage = 'cleanup_run';
       const current = service ??= getService();
       // One span per delivery; Queue retries appear as separate attempts.
-      const decision = await traceOperation(
+      const decision = yield* portStep(() => traceOperation(
         `workshop.cleanup.${lane.topic}`,
-        () => lane.run(current, id, now),
+        () => runPromise(lane.run(current, id, now)),
         { 'daoyuan.attempt': message.attempts },
-      );
+      ));
       if (decision.kind === 'retry') {
         if (decision.failure !== undefined) {
           reportWorkshopFailure(decision.failure.cause, {
@@ -253,32 +252,37 @@ async function consumeCleanupBatch<Service, Data>(
       stage = 'queue_handoff';
       if (decision.kind === 'handoff') {
         // Re-send the decoded envelope: writers emit only the current version.
-        await sendQueueMessage(
+        yield* portStep(() => sendQueueMessage(
           lane.topic,
           envelope,
           decision.delaySeconds === undefined ? {} : { delaySeconds: decision.delaySeconds },
-        );
+        ));
       }
       message.ack();
-    } catch (error) {
-      reportWorkshopFailure(error, {
-        boundary: 'maintenance',
-        subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
-        operation: `consume_${lane.topic}`,
-        attempt: message.attempts,
-        ...(workItemId === undefined ? {} : { workItemId }),
-        retryable: true,
-        errorProjection: {
-          // A tagged error names itself; any other failure groups by its exception.
-          ...projectWorkshopError(error),
-          // A deeper phase recorded by the service names the failed step inside the run.
-          phase: stage === 'cleanup_run' ? readFailurePhase(error)?.phase ?? stage : stage,
-          counters: { batchMessages: batch.messages.length, concurrency: lane.concurrency },
-        },
-      });
-      message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
-    }
-  }, { concurrency: lane.concurrency });
+    }).pipe(
+      // A delivery that throws is retried and reported like one that fails.
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => {
+        reportWorkshopFailure(error, {
+          boundary: 'maintenance',
+          subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
+          operation: `consume_${lane.topic}`,
+          attempt: message.attempts,
+          ...(workItemId === undefined ? {} : { workItemId }),
+          retryable: true,
+          errorProjection: {
+            // A tagged error names itself; any other failure groups by its exception.
+            ...projectWorkshopError(error),
+            // A deeper phase recorded by the service names the failed step inside the run.
+            phase: stage === 'cleanup_run' ? readFailurePhase(error)?.phase ?? stage : stage,
+            counters: { batchMessages: batch.messages.length, concurrency: lane.concurrency },
+          },
+        });
+        message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
+      })),
+    );
+  };
+  return runPromise(Effect.forEach(batch.messages, deliver, { concurrency: lane.concurrency, discard: true }));
 }
 
 export function handleAssetExpiryBatch(
@@ -352,13 +356,15 @@ const CLEANUP_BATCH_HANDLERS = Object.freeze({
   (batch: WorkshopCloudflareQueueBatch, dependencies: CleanupRouteDependencies) => Promise<void>
 >>);
 
-export async function routeWorkshopCleanupQueueBatch(
+export function routeWorkshopCleanupQueueBatch(
   batch: WorkshopCloudflareQueueBatch,
   environment: Readonly<{ DAOYUAN_ENVIRONMENT?: string }>,
   dependencies: CleanupRouteDependencies,
 ): Promise<void> {
-  const queueNames = workshopCleanupQueueNames[requireDeploymentEnvironment(environment)];
-  const topic = WORKSHOP_CLEANUP_OUTBOX_TOPICS.find((candidate) => queueNames[candidate] === batch.queue);
-  if (topic === undefined) throw new Error('Workshop cleanup Queue source is invalid');
-  return CLEANUP_BATCH_HANDLERS[topic](batch, dependencies);
+  return runPromise(Effect.gen(function* () {
+    const queueNames = workshopCleanupQueueNames[requireDeploymentEnvironment(environment)];
+    const topic = WORKSHOP_CLEANUP_OUTBOX_TOPICS.find((candidate) => queueNames[candidate] === batch.queue);
+    if (topic === undefined) return yield* Effect.fail(new Error('Workshop cleanup Queue source is invalid'));
+    yield* portStep(() => CLEANUP_BATCH_HANDLERS[topic](batch, dependencies));
+  }));
 }

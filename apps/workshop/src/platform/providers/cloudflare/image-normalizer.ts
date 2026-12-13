@@ -3,6 +3,10 @@ import 'server-only';
 import { Buffer } from 'node:buffer';
 
 import { env } from 'cloudflare:workers';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
@@ -145,7 +149,7 @@ function sourceProviderFailure(
   );
 }
 
-async function transform(
+const transform = Effect.fn('workshop.image-normalizer.transform')(function* (
   bytes: Uint8Array,
   width: number,
   height: number,
@@ -155,58 +159,49 @@ async function transform(
     transform: WorkshopImageFailurePhase;
     outputValidation: WorkshopImageFailurePhase;
   }>,
-): Promise<Uint8Array> {
-  let output: ImageTransformationResult;
-  try {
-    output = await env.IMAGES
-      .input(imageStream(bytes))
-      .transform({ width, height, fit: 'scale-down' })
-      .output({
-        format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-        quality,
-        anim: WORKSHOP_IMAGE_NORMALIZATION_PROFILE.output.animated,
-      });
-  } catch (error) {
-    throw sourceProviderFailure(
-      error,
-      phases.transform,
-      'Image provider could not transform the source image',
-    );
-  }
+) {
+  const output = yield* portStep(() => env.IMAGES
+    .input(imageStream(bytes))
+    .transform({ width, height, fit: 'scale-down' })
+    .output({
+      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      quality,
+      anim: WORKSHOP_IMAGE_NORMALIZATION_PROFILE.output.animated,
+    })).pipe(Effect.mapError((error) => sourceProviderFailure(
+    error,
+    phases.transform,
+    'Image provider could not transform the source image',
+  )));
 
-  let contentType: string;
-  try {
-    contentType = output.contentType();
-  } catch (error) {
-    throw sourceProviderFailure(
+  const contentType = yield* Effect.try({
+    try: () => output.contentType(),
+    catch: (error) => sourceProviderFailure(
       error,
       phases.outputValidation,
       'Image provider could not describe transformed bytes',
-    );
-  }
+    ),
+  });
   if (contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
-    throw new WorkshopImageError(
+    return yield* Effect.fail(new WorkshopImageError(
       'NORMALIZATION_FAILED',
       'Image provider returned an unexpected media type',
       { phase: phases.outputValidation },
-    );
+    ));
   }
 
-  let transformed: Uint8Array;
-  try {
-    transformed = await boundedBytes(
-      output.image(),
-      maximumSize + HOSTED_METADATA_ALLOWANCE,
-      phases.outputValidation,
-    );
-  } catch (error) {
-    if (error instanceof WorkshopImageError) throw error;
-    throw sourceProviderFailure(
+  const transformed = yield* Effect.suspend(() => boundedBytes(
+    output.image(),
+    maximumSize + HOSTED_METADATA_ALLOWANCE,
+    phases.outputValidation,
+  )).pipe(
+    // A stream that throws while it is opened fails like one that rejects a read.
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((error) => error instanceof WorkshopImageError ? error : sourceProviderFailure(
       error,
       phases.outputValidation,
       'Image provider could not stream transformed bytes',
-    );
-  }
+    )),
+  );
   // Under its default `metadata=copyright` mode hosted Images still writes EXIF
   // and XMP chunks for a source that carries them, and the binding has no
   // option to turn that off, so the adapter completes the metadata removal.
@@ -215,12 +210,19 @@ async function transform(
     maximumSize,
     phases.outputValidation,
   );
-}
+});
 
-export async function normalizeWorkshopImage(
+export function normalizeWorkshopImage(
   input: NormalizeWorkshopImageInput,
   options: NormalizeWorkshopImageOptions = {},
 ): Promise<NormalizedWorkshopImage> {
+  return runPromise(normalize(input, options), options.signal === undefined ? {} : { signal: options.signal });
+}
+
+const normalize = Effect.fn('workshop.image-normalizer.normalize')(function* (
+  input: NormalizeWorkshopImageInput,
+  options: NormalizeWorkshopImageOptions,
+) {
   const signature = requireWorkshopImageInput(input);
   if (
     (signature === 'image/png' && isAnimatedPng(input.bytes))
@@ -229,36 +231,30 @@ export async function normalizeWorkshopImage(
       && inspectWebpChunks(input.bytes).animated
     )
   ) {
-    throw new WorkshopImageError(
+    return yield* Effect.fail(new WorkshopImageError(
       'SOURCE_ANIMATION_NOT_ALLOWED',
       'Animated images are not supported',
-    );
+    ));
   }
 
   const budget = requireBudget(options);
-  let sourceInfo: ReturnType<typeof requireRasterInfo>;
-  try {
-    sourceInfo = requireRasterInfo(
-      await env.IMAGES.info(imageStream(input.bytes)),
-    );
-    if (sourceInfo.format !== signature) {
-      throw new WorkshopImageError(
-        'SOURCE_MEDIA_TYPE_MISMATCH',
-        'Decoded source media type does not match the image signature',
-      );
-    }
-  } catch (error) {
-    if (error instanceof WorkshopImageError) throw error;
-    throw sourceProviderFailure(
+  const sourceInfo = requireRasterInfo(yield* portStep(() => env.IMAGES.info(imageStream(input.bytes))).pipe(
+    Effect.mapError((error) => sourceProviderFailure(
       error,
       'source_provider_info',
       'Image provider could not inspect the source image',
-    );
+    )),
+  ));
+  if (sourceInfo.format !== signature) {
+    return yield* Effect.fail(new WorkshopImageError(
+      'SOURCE_MEDIA_TYPE_MISMATCH',
+      'Decoded source media type does not match the image signature',
+    ));
   }
   assertBudget(budget);
   requireWorkshopImageDimensions(sourceInfo.width, sourceInfo.height);
 
-  const [normalized, lqip] = await Promise.all([
+  const [normalized, lqip] = yield* Effect.all([
     transform(
       input.bytes,
       WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
@@ -281,7 +277,7 @@ export async function normalizeWorkshopImage(
         outputValidation: 'lqip_output_validation',
       },
     ),
-  ]);
+  ], { concurrency: 'unbounded' });
   assertBudget(budget);
 
   const normalizedInfo = inspectNormalizedWebp(normalized, {
@@ -305,7 +301,7 @@ export async function normalizeWorkshopImage(
     WORKSHOP_IMAGE_LQIP_MAX_EDGE,
     'lqip_frame_projection',
   );
-  const digest = await sha256(normalized);
+  const digest = yield* portStep(() => sha256(normalized));
   assertBudget(budget);
 
   const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
@@ -322,4 +318,4 @@ export async function normalizeWorkshopImage(
     bytes: Buffer.from(normalized),
     metadata: Object.freeze(metadata),
   });
-}
+});

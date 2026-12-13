@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import type { WorkshopDymodSigningConfiguration } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -54,9 +59,9 @@ export function createWorkshopRegistryPublicationRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopRegistryPublicationRuntime {
   const { blob, signing } = publication;
-  const loadCardManifests = async () => (
-    await loadPublishedWorkshopRegistryCardCatalog()
-  ).map(({ manifest }) => manifest);
+  const loadCardManifests = () => runPromise(portStep(() => loadPublishedWorkshopRegistryCardCatalog()).pipe(
+    Effect.map((catalog) => catalog.map(({ manifest }) => manifest)),
+  ));
   const service = createWorkshopRegistryPublicationService<
     WorkshopDatabaseTransaction
   >({
@@ -77,9 +82,9 @@ export function createWorkshopRegistryPublicationRuntime(
   });
   const maintenanceService = createWorkshopRegistryMaintenanceService({
     publication: service,
-    loadCardManifests: async () => (
-      await loadPublishedWorkshopRegistryReviewedCardCatalog()
-    ).map(({ envelope }) => envelope),
+    loadCardManifests: () => runPromise(portStep(() => loadPublishedWorkshopRegistryReviewedCardCatalog()).pipe(
+      Effect.map((catalog) => catalog.map(({ envelope }) => envelope)),
+    )),
   });
 
   return Object.freeze({
