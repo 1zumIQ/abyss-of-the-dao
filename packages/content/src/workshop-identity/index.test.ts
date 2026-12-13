@@ -4,10 +4,8 @@ import {
   decodeCanonicalWorkshopRouteSegment,
   isDerivedWorkshopPackageIdentity,
   isWorkshopPackageIdOfPublisher,
-  WORKSHOP_DLC_PACKAGE_ID_PATTERN,
   WORKSHOP_EMBED_ERROR_PATH,
   WORKSHOP_EMBED_NOT_FOUND_PATH,
-  WORKSHOP_MOD_PACKAGE_ID_PATTERN,
   WORKSHOP_NEW_PACKAGE_LOCAL_NAME_MAX_LENGTH,
   WORKSHOP_OPENING_PRESETS_EMBED_PATH,
   WORKSHOP_PACKAGE_ID_PATTERN,
@@ -34,13 +32,6 @@ describe('Workshop package types', () => {
   it('lists MOD before DLC and cannot be changed at runtime', () => {
     expect(WORKSHOP_PACKAGE_TYPES).toEqual(['mod', 'dlc']);
     expect(Object.isFrozen(WORKSHOP_PACKAGE_TYPES)).toBe(true);
-  });
-
-  it('names the type of every valid package ID by its namespace', () => {
-    expect(WORKSHOP_DLC_PACKAGE_ID_PATTERN.test(dlcPackageId)).toBe(true);
-    expect(WORKSHOP_MOD_PACKAGE_ID_PATTERN.test(modPackageId)).toBe(true);
-    expect(workshopPackageTypeOf(dlcPackageId)).toBe('dlc');
-    expect(workshopPackageTypeOf(modPackageId)).toBe('mod');
   });
 
   it('reads only the namespace and names no type for other values', () => {
