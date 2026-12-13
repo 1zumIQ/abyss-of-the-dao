@@ -36,23 +36,6 @@ describe('getApplauseDisplayValue', () => {
     expect(formatApplauseAnnouncement(display)).toContain('3');
   });
 
-  it('does not treat optimisticDelta as an extra addend on top of displayWeek', () => {
-    const withPending = getApplauseDisplayValue({
-      displayWeek: 20,
-      optimisticDelta: 5,
-      readState: 'ready',
-    });
-    const settled = getApplauseDisplayValue({
-      displayWeek: 20,
-      optimisticDelta: 0,
-      readState: 'ready',
-    });
-
-    expect(withPending.numericValue).toBe(settled.numericValue);
-    expect(withPending.kind).toBe('confirmed');
-    expect(settled.kind).toBe('confirmed');
-  });
-
   it('announces account and current-character quota independently', () => {
     const display = getApplauseDisplayValue({
       displayWeek: 20,

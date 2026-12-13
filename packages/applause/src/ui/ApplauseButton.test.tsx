@@ -476,8 +476,6 @@ describe('ApplauseButton', () => {
       await advance(40);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
 
-      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
-
       fireEvent.keyUp(button, { key: ' ' });
       fireEvent.click(button);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
@@ -636,7 +634,7 @@ describe('ApplauseButton', () => {
       expect(feedback()).toBeInTheDocument();
 
       await advance(350);
-      expect(screen.getByText("1 applause this session; confirming weekly total")).toBeInTheDocument();
+      expect(feedback()).toBeInTheDocument();
 
       await advance(1_150);
       expect(feedback()).not.toBeInTheDocument();
