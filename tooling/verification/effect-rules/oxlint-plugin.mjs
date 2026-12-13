@@ -356,6 +356,16 @@ const noTimerSeam = ratchetRule({
       ImportExpression(node) {
         if (moduleSource(node) === timerPortModule) report({ node, messageId: 'port', data: { name: timerPortModule } });
       },
+      // `const schedule = timers.setTimeout` takes the method out of a port, as destructuring does.
+      VariableDeclarator(node) {
+        const init = node.init?.type === 'ChainExpression' ? node.init.expression : node.init;
+        if (node.id.type !== 'Identifier' || init?.type !== 'MemberExpression') return;
+        const name = propertyName(init);
+        if (name === null || !timerGlobals.has(name)) return;
+        // `const later = globalThis.setTimeout` is a `no-raw-timers` site.
+        if (init.object.type === 'Identifier' && globalObjects.has(init.object.name) && isUndeclared(sourceCode, init.object)) return;
+        report({ node: init, messageId: 'seam', data: { name: `${sourceCode.getText(init.object)}.${name}` } });
+      },
       // `const { setTimeout: schedule } = timers` takes the method out of a port to arm timers with it.
       ObjectPattern(node) {
         const declarator = node.parent;
@@ -385,6 +395,50 @@ const noTimerSeam = ratchetRule({
     };
   },
 });
+
+/**
+ * How a program reaches `effect/Effect`'s own functions: names bound to the
+ * module (`import * as Effect from 'effect/Effect'`, `import { Effect } from
+ * 'effect'`) and named imports by local name (`import { gen as run }` maps
+ * `run` to `gen`).
+ */
+function effectModuleBindings(program) {
+  const modules = new Set();
+  const named = new Map();
+  for (const statement of program.body) {
+    if (statement.type !== 'ImportDeclaration' || statement.importKind === 'type') continue;
+    const source = moduleSource(statement);
+    if (source !== effectModule && source !== 'effect') continue;
+    for (const specifier of statement.specifiers) {
+      if (specifier.type === 'ImportNamespaceSpecifier' && source === effectModule) modules.add(specifier.local.name);
+      if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') continue;
+      const imported = moduleExportName(specifier.imported);
+      if (source === 'effect' && imported === 'Effect') modules.add(specifier.local.name);
+      if (source === effectModule) named.set(specifier.local.name, imported);
+    }
+  }
+  return { modules, named };
+}
+
+/** Whether `identifier` refers to an import, not a parameter or local that shadows it. */
+function refersToImport(sourceCode, identifier) {
+  for (let scope = sourceCode.getScope(identifier); scope; scope = scope.upper) {
+    const variable = scope.set.get(identifier.name);
+    if (variable !== undefined && variable.defs.length > 0) return variable.defs[0].type === 'ImportBinding';
+  }
+  return false;
+}
+
+/** The `effect/Effect` function a callee names through its import: `Effect.gen`, `gen`, or `run` for `import { gen as run }`. */
+function effectFunction(callee, bindings, sourceCode) {
+  if (callee.type === 'MemberExpression' && callee.object.type === 'Identifier' && bindings.modules.has(callee.object.name)) {
+    return refersToImport(sourceCode, callee.object) ? propertyName(callee) : null;
+  }
+  if (callee.type === 'Identifier' && bindings.named.has(callee.name)) {
+    return refersToImport(sourceCode, callee) ? bindings.named.get(callee.name) : null;
+  }
+  return null;
+}
 
 /** Local names bound to an Effect module namespace, such as `Effect` in `import * as Effect from 'effect/Effect'`. */
 function effectNamespaces(program) {
@@ -513,15 +567,14 @@ const effectGeneratorConstructors = new Set(['gen', 'fn', 'fnUntraced']);
  * `Effect.fn('owner.op')(function* …)`. A native generator's `try` sees its
  * delegate's failure and closing.
  */
-function inEffectGenerator(node, namespaces) {
+function inEffectGenerator(node, bindings, sourceCode) {
   let generator = node.parent;
   while (generator !== null && generator !== undefined && !/Function/u.test(generator.type)) generator = generator.parent;
   if (generator?.generator !== true) return false;
   const call = generator.parent;
   if (call?.type !== 'CallExpression' || !call.arguments.includes(generator)) return false;
   const callee = call.callee.type === 'CallExpression' ? call.callee.callee : call.callee;
-  return callee.type === 'MemberExpression' && callee.object.type === 'Identifier'
-    && namespaces.has(callee.object.name) && effectGeneratorConstructors.has(propertyName(callee));
+  return effectGeneratorConstructors.has(effectFunction(callee, bindings, sourceCode));
 }
 
 /**
@@ -546,13 +599,14 @@ const noTryAwait = ratchetRule({
   },
   create(context, report) {
     if (isEffectFree(context.filename)) return {};
-    let namespaces = new Set();
+    const { sourceCode } = context;
+    let bindings = { modules: new Set(), named: new Map() };
     return {
-      Program(node) { namespaces = effectNamespaces(node); },
+      Program(node) { bindings = effectModuleBindings(node); },
       TryStatement(node) {
         if (awaitsDirectly(node.block) || awaitsDirectly(node.handler?.body) || awaitsDirectly(node.finalizer)) {
           report({ node, messageId: 'tryAwait' });
-        } else if ((node.handler !== null || node.finalizer !== null) && inEffectGenerator(node, namespaces)
+        } else if ((node.handler !== null || node.finalizer !== null) && inEffectGenerator(node, bindings, sourceCode)
           && [node.block, node.handler?.body, node.finalizer].some((part) => awaitsDirectly(part, delegatesYield))) {
           report({ node, messageId: 'tryYield' });
         }
@@ -562,11 +616,9 @@ const noTryAwait = ratchetRule({
 });
 
 /** `Effect.tryPromise(...)`, `Effect.promise(...)`: the calls whose callback may be foreign async code. */
-function isForeignPromiseCall(node, namespaces) {
+function isForeignPromiseCall(node, bindings, sourceCode) {
   if (node?.type !== 'CallExpression') return false;
-  const callee = node.callee;
-  if (callee.type !== 'MemberExpression' || callee.object.type !== 'Identifier' || !namespaces.has(callee.object.name)) return false;
-  const name = propertyName(callee);
+  const name = effectFunction(node.callee, bindings, sourceCode);
   return name === 'tryPromise' || name === 'promise';
 }
 
@@ -587,21 +639,22 @@ const noAsyncOutsideEffect = {
   },
   create(context) {
     if (isEffectFree(context.filename)) return {};
-    let namespaces = new Set();
+    const { sourceCode } = context;
+    let bindings = { modules: new Set(), named: new Map() };
     const check = (node) => {
       if (!node.async) return;
       const parent = node.parent;
       // `Effect.tryPromise(async (signal) => …)`, `Effect.promise(async () => …)`
-      if (isForeignPromiseCall(parent, namespaces) && parent.arguments.includes(node)) return;
+      if (isForeignPromiseCall(parent, bindings, sourceCode) && parent.arguments.includes(node)) return;
       // `Effect.tryPromise({ try: async (signal) => …, catch })`
       if (
         parent?.type === 'Property' && parent.value === node && patternKey(parent) === 'try'
-        && parent.parent?.type === 'ObjectExpression' && isForeignPromiseCall(parent.parent.parent, namespaces)
+        && parent.parent?.type === 'ObjectExpression' && isForeignPromiseCall(parent.parent.parent, bindings, sourceCode)
       ) return;
       context.report({ node, messageId: 'async' });
     };
     return {
-      Program(node) { namespaces = effectNamespaces(node); },
+      Program(node) { bindings = effectModuleBindings(node); },
       FunctionDeclaration: check,
       FunctionExpression: check,
       ArrowFunctionExpression: check,

@@ -130,6 +130,7 @@ tester.run('no-timer-seam', native(effectRules['no-timer-seam']), {
     // The platform globals are `no-raw-timers`' sites.
     { code: 'globalThis.setTimeout(callback, 5);', options: noBaseline },
     { code: 'const { setTimeout: later } = globalThis;', options: noBaseline },
+    { code: 'const later = globalThis.setTimeout;', options: noBaseline },
     // An Effect-free entry closure reaches the host-operations kernel, which keeps its TimerPort.
     {
       code: 'timers.setTimeout(callback, 5);\nawait new Promise((resolve) => { timers.setTimeout(resolve, 5); });',
@@ -154,6 +155,7 @@ tester.run('no-timer-seam', native(effectRules['no-timer-seam']), {
     },
     { code: "const port = await import('@daoyuan/effect-kit/timer-port');", options: noBaseline, errors: [{ messageId: 'port' }] },
     // A timer method taken out of a port, renamed or not, arms timers all the same.
+    { code: 'const schedule = timers.setTimeout;\nschedule(tick, 100);', options: noBaseline, errors: [{ messageId: 'seam', data: { name: 'timers.setTimeout' } }] },
     {
       code: 'const { setTimeout: schedule } = timers;\nschedule(tick, 100);',
       options: noBaseline,
@@ -209,6 +211,9 @@ tester.run('no-try-await', native(effectRules['no-try-await']), {
     { code: 'function* rows(items) { try { yield* items; } finally { close(); } }', options: noBaseline },
     // Only a generator Effect drives ends without throwing into it.
     { code: "import * as Stream from 'effect/Stream';\nconst rows = Stream.fromIterable(function* () { try { yield* items; } finally { close(); } });", options: noBaseline },
+    // A parameter that shadows the import is not Effect.
+    { code: `${effectImport}function run(Effect) { return Effect.gen(function* () { try { yield* items; } finally { close(); } }); }`, options: noBaseline },
+    { code: "import { gen } from 'effect/Effect';\nfunction run(gen) { return gen(function* () { try { yield* items; } finally { close(); } }); }", options: noBaseline },
   ],
   invalid: [
     { code: 'async function f() { try { await frame.reloadChat(); } catch (error) { offerReload(); throw error; } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
@@ -219,6 +224,10 @@ tester.run('no-try-await', native(effectRules['no-try-await']), {
     { code: `${effectImport}const f = Effect.fn("x")(function* () { try { yield* read(); } catch (error) { report(error); } });`, options: noBaseline, errors: [{ messageId: 'tryYield' }] },
     { code: `${effectImport}const f = Effect.gen(function* () { try { yield* read(); } finally { release(); } });`, options: noBaseline, errors: [{ messageId: 'tryYield' }] },
     { code: "import { Effect } from 'effect';\nconst f = Effect.fn(function* () { try { yield* read(); } finally { release(); } });", options: noBaseline, errors: [{ messageId: 'tryYield' }] },
+    // A named import is the same constructor, aliased or not.
+    { code: "import { gen } from 'effect/Effect';\ngen(function* () { try { yield* work; } finally { release(); } });", options: noBaseline, errors: [{ messageId: 'tryYield' }] },
+    { code: "import { gen as operation } from 'effect/Effect';\noperation(function* () { try { yield* work; } finally { release(); } });", options: noBaseline, errors: [{ messageId: 'tryYield' }] },
+    { code: "import { fn as operation } from 'effect/Effect';\nconst f = operation('x')(function* () { try { yield* work; } catch { recover(); } });", options: noBaseline, errors: [{ messageId: 'tryYield' }] },
   ],
 });
 
@@ -228,6 +237,9 @@ tester.run('no-async-outside-effect', native(effectRules['no-async-outside-effec
     "import * as Effect from 'effect/Effect';\nconst load = Effect.tryPromise(async () => (await read()).value);",
     "import * as Effect from 'effect/Effect';\nconst load = Effect.promise(async () => settled());",
     "import { runPromise } from '@daoyuan/effect-kit/run';\nconst api = { refresh: (id) => runPromise(refresh(id), { runner }) };",
+    // A named import is the same function, aliased or not.
+    "import { tryPromise } from 'effect/Effect';\nconst load = tryPromise(async () => fetch(url));",
+    "import { tryPromise as attempt } from 'effect/Effect';\nconst load = attempt({ try: async () => fetch(url), catch: (cause) => cause });",
   ],
   invalid: [
     { code: 'async function refresh() { await reload(); }', errors: [{ messageId: 'async' }] },
@@ -236,6 +248,9 @@ tester.run('no-async-outside-effect', native(effectRules['no-async-outside-effec
     // Any other call's callback, or a `tryPromise` of something that is not Effect, runs outside Effect.
     { code: 'register(async () => { await save(); });', errors: [{ messageId: 'async' }] },
     { code: 'client.tryPromise({ try: async () => read(), catch: () => failure });', errors: [{ messageId: 'async' }] },
+    // A parameter that shadows the import is not Effect.
+    { code: "import * as Effect from 'effect/Effect';\nfunction wrap(Effect) { return Effect.tryPromise(async () => fetch(url)); }", errors: [{ messageId: 'async' }] },
+    { code: "import { tryPromise } from 'effect/Effect';\nfunction wrap(tryPromise) { return tryPromise(async () => fetch(url)); }", errors: [{ messageId: 'async' }] },
   ],
 });
 
