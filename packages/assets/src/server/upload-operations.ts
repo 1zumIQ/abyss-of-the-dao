@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
@@ -14,10 +16,12 @@ import {
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { v7 as uuidV7 } from 'uuid';
 
+import { promiseFunction } from '@daoyuan/effect-kit/ports';
+
 import {
   deferCommittedCleanupOutbox,
+  imagePersistenceStep,
   runCommittedImageMutation,
-  unwrapImagePersistenceResult,
   type WorkshopCleanupOutboxDeferrer,
   type WorkshopImageClock,
   type WorkshopImageIdGenerator,
@@ -70,39 +74,41 @@ export function createWorkshopImageUploadOperations<Transaction>(
     now = () => new Date(),
   } = options;
 
-  return Object.freeze({
-    async beginUpload(request, command, environment) {
-      const createdAt = now();
-      const prepared = Object.freeze({
-        environment: deploymentEnvironment,
-        draftId: command.data.draftId,
-        clientRequestId: command.data.clientRequestId,
-        declaredByteLength: command.data.declaredByteLength,
-        declaredMediaType: command.data.declaredMediaType,
-        uploadIntentId: generateId(),
-        privateObjectId: generateId(),
-        // The quota covers stored bytes: the source is read into memory and
-        // never stored, so only the normalized output is reserved.
-        reservedBytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-        createdAt,
-        uploadDeadlineAt: new Date(
-          createdAt.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-        ),
-        expiryOutboxId: generateId(),
-      });
-      const persisted: PersistedUploadReservation = await runCommittedImageMutation(
-        requestIdentity,
-        request,
-        environment,
-        async (actor, transaction) => {
-          return unwrapImagePersistenceResult(await persistence.beginUpload(transaction, {
-            ...prepared,
-            actor,
-          }));
-        },
-      );
-      deferCommittedCleanupOutbox(persisted.expiryOutboxId, deferCleanupOutbox);
-      return projectBegunUpload(persisted.intent);
-    },
+  const beginUpload = Effect.fn('assets.begin-image-upload')(function* (
+    request: Request,
+    command: BeginImageUploadCommandV1,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) {
+    const createdAt = now();
+    const prepared = Object.freeze({
+      environment: deploymentEnvironment,
+      draftId: command.data.draftId,
+      clientRequestId: command.data.clientRequestId,
+      declaredByteLength: command.data.declaredByteLength,
+      declaredMediaType: command.data.declaredMediaType,
+      uploadIntentId: generateId(),
+      privateObjectId: generateId(),
+      // The quota covers stored bytes: the source is read into memory and
+      // never stored, so only the normalized output is reserved.
+      reservedBytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      createdAt,
+      uploadDeadlineAt: new Date(
+        createdAt.getTime() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
+      ),
+      expiryOutboxId: generateId(),
+    });
+    const persisted: PersistedUploadReservation = yield* runCommittedImageMutation(
+      requestIdentity,
+      request,
+      environment,
+      (actor, transaction) => imagePersistenceStep(() => persistence.beginUpload(transaction, {
+        ...prepared,
+        actor,
+      })),
+    );
+    deferCommittedCleanupOutbox(persisted.expiryOutboxId, deferCleanupOutbox);
+    return projectBegunUpload(persisted.intent);
   });
+
+  return Object.freeze({ beginUpload: promiseFunction(beginUpload) });
 }

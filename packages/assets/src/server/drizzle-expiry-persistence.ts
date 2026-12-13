@@ -9,6 +9,8 @@ import {
   workshopProfileUsage,
 } from '@daoyuan/database/workshop/schema';
 import { and, eq, isNull } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { entryContentObjectHeldByReadyUpload } from './drizzle-entry-content-primitives';
 import { lockMaintenanceLedgers } from './drizzle-persistence-primitives';
@@ -84,11 +86,11 @@ type ExpireDrizzleWorkshopImageUploadInput = ExpireUploadRecord & Readonly<{
  * The caller chooses only whether the persisted deadline must be observed;
  * quota, canonical-object and GC handoff settlement stay identical.
  */
-export async function expireDrizzleWorkshopImageUpload(
+export const expireDrizzleWorkshopImageUpload = Effect.fn('assets.expire-drizzle-workshop-image-upload')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: ExpireDrizzleWorkshopImageUploadInput,
-): Promise<DrizzleUploadExpirationResult> {
-  const [preliminaryIntent] = await transaction
+): Effect.fn.Return<DrizzleUploadExpirationResult, unknown> {
+  const [preliminaryIntent] = yield* awaitPort(transaction
     .select()
     .from(workshopImageUploadIntents)
     .where(and(
@@ -97,15 +99,15 @@ export async function expireDrizzleWorkshopImageUpload(
       input.ownerProfileId === undefined
         ? undefined
         : eq(workshopImageUploadIntents.ownerProfileId, input.ownerProfileId),
-    ));
+    )));
   if (!preliminaryIntent) return Object.freeze({ status: 'not_found' as const });
 
-  const ledgers = await lockMaintenanceLedgers(
+  const ledgers = yield* lockMaintenanceLedgers(
     transaction,
     preliminaryIntent.packageRecordId === null ? [] : [preliminaryIntent.packageRecordId],
     [preliminaryIntent.ownerProfileId],
   );
-  const [intent] = await transaction
+  const [intent] = yield* awaitPort(transaction
     .select()
     .from(workshopImageUploadIntents)
     .where(and(
@@ -113,7 +115,7 @@ export async function expireDrizzleWorkshopImageUpload(
       eq(workshopImageUploadIntents.environment, input.environment),
       eq(workshopImageUploadIntents.ownerProfileId, preliminaryIntent.ownerProfileId),
     ))
-    .for('update');
+    .for('update'));
   if (!intent) return Object.freeze({ status: 'not_found' as const });
   if (
     input.expectedStates !== undefined
@@ -146,20 +148,20 @@ export async function expireDrizzleWorkshopImageUpload(
   const objectId = intent.resourceKind !== 'image' && intent.state === 'ready'
     ? intent.resolvedPrivateObjectId ?? intent.privateObjectId
     : intent.privateObjectId;
-  const [object] = await transaction
+  const [object] = yield* awaitPort(transaction
     .select()
     .from(workshopPrivateImageObjects)
     .where(eq(workshopPrivateImageObjects.privateObjectId, objectId))
-    .for('update');
+    .for('update'));
 
   let transitionObject = false;
   let scheduleObjectGc = false;
   if (intent.resourceKind !== 'image') {
     const heldByOtherUpload = object?.state === 'active' && object.referenceCount === 0
-      && await entryContentObjectHeldByReadyUpload(transaction, object.privateObjectId, intent.uploadIntentId);
+      && (yield* entryContentObjectHeldByReadyUpload(transaction, object.privateObjectId, intent.uploadIntentId));
     ({ transitionObject, scheduleObjectGc } = settleEntryContentObject(intent, object, heldByOtherUpload));
   } else if (intent.state === 'reserved') {
-    if (object) throw new Error('Workshop reserved upload allocation is inconsistent');
+    if (object) return yield* Effect.fail(new Error('Workshop reserved upload allocation is inconsistent'));
   } else if (intent.state === 'processing') {
     if (object) {
       if (
@@ -168,18 +170,18 @@ export async function expireDrizzleWorkshopImageUpload(
         || intent.reservedBytes !== 0
         || intent.quotaReleasedAt === null
       ) {
-        throw new Error('Workshop processing upload object allocation is inconsistent');
+        return yield* Effect.fail(new Error('Workshop processing upload object allocation is inconsistent'));
       }
       if (object.state === 'deleted' && object.quotaReleasedAt === null) {
-        throw new Error('Workshop deleted upload object allocation is inconsistent');
+        return yield* Effect.fail(new Error('Workshop deleted upload object allocation is inconsistent'));
       }
       if (object.state !== 'deleted' && object.quotaReleasedAt !== null) {
-        throw new Error('Workshop retained upload object allocation is inconsistent');
+        return yield* Effect.fail(new Error('Workshop retained upload object allocation is inconsistent'));
       }
       transitionObject = object.state === 'planned';
       scheduleObjectGc = object.state !== 'deleted';
     } else if (intent.reservedBytes !== WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES) {
-      throw new Error('Workshop processing upload reservation is inconsistent');
+      return yield* Effect.fail(new Error('Workshop processing upload reservation is inconsistent'));
     }
   } else {
     if (
@@ -189,10 +191,10 @@ export async function expireDrizzleWorkshopImageUpload(
       || intent.reservedBytes !== 0
       || intent.quotaReleasedAt === null
     ) {
-      throw new Error('Workshop ready upload object allocation is inconsistent');
+      return yield* Effect.fail(new Error('Workshop ready upload object allocation is inconsistent'));
     }
     if ((object.state === 'deleted') !== (object.quotaReleasedAt !== null)) {
-      throw new Error('Workshop ready upload quota allocation is inconsistent');
+      return yield* Effect.fail(new Error('Workshop ready upload quota allocation is inconsistent'));
     }
     transitionObject = object.state === 'active';
     scheduleObjectGc = object.state !== 'deleted';
@@ -200,15 +202,15 @@ export async function expireDrizzleWorkshopImageUpload(
 
   const usage = ledgers.get(intent.ownerProfileId);
   if (!usage || usage.privateBlobReservedBytes < intent.reservedBytes) {
-    throw new Error('Workshop upload reservation ledger is inconsistent');
+    return yield* Effect.fail(new Error('Workshop upload reservation ledger is inconsistent'));
   }
   if (intent.reservedBytes > 0) {
-    await transaction.update(workshopProfileUsage).set({
+    yield* awaitPort(transaction.update(workshopProfileUsage).set({
       privateBlobReservedBytes: usage.privateBlobReservedBytes - intent.reservedBytes,
       updatedAt: input.now,
-    }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
+    }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId)));
   }
-  const [expired] = await transaction.update(workshopImageUploadIntents).set({
+  const [expired] = yield* awaitPort(transaction.update(workshopImageUploadIntents).set({
     state: 'expired',
     reservedBytes: 0,
     quotaReleasedAt: intent.quotaReleasedAt ?? input.now,
@@ -217,13 +219,13 @@ export async function expireDrizzleWorkshopImageUpload(
   }).where(and(
     eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
     eq(workshopImageUploadIntents.state, intent.state),
-  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-  if (!expired) throw new Error('Workshop upload expiration lost its intent lock');
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId }));
+  if (!expired) return yield* Effect.fail(new Error('Workshop upload expiration lost its intent lock'));
 
   let gcOutboxId: string | null = null;
   if (object && scheduleObjectGc) {
     if (transitionObject) {
-      const [transitioned] = await transaction.update(workshopPrivateImageObjects).set({
+      const [transitioned] = yield* awaitPort(transaction.update(workshopPrivateImageObjects).set({
         state: 'pending_delete',
         pendingDeleteAt: input.now,
         updatedAt: input.now,
@@ -233,16 +235,16 @@ export async function expireDrizzleWorkshopImageUpload(
         eq(workshopPrivateImageObjects.referenceCount, 0),
         eq(workshopPrivateImageObjects.ownerProfileId, object.ownerProfileId),
         isNull(workshopPrivateImageObjects.quotaReleasedAt),
-      )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
+      )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId }));
       if (!transitioned) {
-        throw new Error('Workshop upload expiration lost its retained object');
+        return yield* Effect.fail(new Error('Workshop upload expiration lost its retained object'));
       }
     }
-    const handoff = await scheduleAssetGcCleanup(transaction, {
+    const handoff = yield* awaitPort(scheduleAssetGcCleanup(transaction, {
       outboxId: input.gcOutboxId,
       privateObjectId: object.privateObjectId,
       availableAt: input.now,
-    });
+    }));
     gcOutboxId = handoff.created ? handoff.outboxId : null;
   }
   return Object.freeze({
@@ -250,4 +252,4 @@ export async function expireDrizzleWorkshopImageUpload(
     uploadIntentId: intent.uploadIntentId,
     gcOutboxId,
   });
-}
+});

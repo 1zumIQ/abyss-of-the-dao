@@ -2,6 +2,8 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
+import * as Effect from 'effect/Effect';
+
 import {
   buildReleaseImageOgBlobPathname,
   type ServerOwnedBlobPathname,
@@ -10,6 +12,7 @@ import {
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
 import { managedImageOgSize, type ManagedImageSize } from '@daoyuan/content/images';
 import { parseWorkshopDymodReleaseAssetPathname } from '@daoyuan/content/workshop-identity/release-object-pathname';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 export const RELEASE_IMAGE_OG_CONTENT_TYPE = 'image/jpeg';
 /** Far above a 512 by 2048 JPEG at the profile quality. */
@@ -79,26 +82,86 @@ export function readJpegSize(bytes: Uint8Array): ManagedImageSize | null {
   return null;
 }
 
-async function readAll(stream: ReadableStream<Uint8Array>, expectedBytes: number): Promise<Uint8Array | null> {
-  const reader = stream.getReader();
-  const bytes = new Uint8Array(expectedBytes);
-  let size = 0;
-  try {
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) break;
-      if (size + next.value.byteLength > expectedBytes) {
-        await reader.cancel();
-        return null;
+function readAll(stream: ReadableStream<Uint8Array>, expectedBytes: number): Effect.Effect<Uint8Array | null, unknown> {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => stream.getReader()),
+    (reader) => Effect.gen(function* () {
+      const bytes = new Uint8Array(expectedBytes);
+      let size = 0;
+      for (;;) {
+        const next = yield* portStep(() => reader.read());
+        if (next.done) break;
+        if (size + next.value.byteLength > expectedBytes) {
+          yield* portStep(() => reader.cancel());
+          return null;
+        }
+        bytes.set(next.value, size);
+        size += next.value.byteLength;
       }
-      bytes.set(next.value, size);
-      size += next.value.byteLength;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return size === expectedBytes ? bytes : null;
+      return size === expectedBytes ? bytes : null;
+    }),
+    (reader) => Effect.sync(() => reader.releaseLock()),
+  );
 }
+
+const prepareOg = Effect.fn('assets.prepare-release-image-og')(function* (input: Readonly<{
+  publicStore: Pick<WorkshopBlobStorePort<'public'>, 'head' | 'get' | 'put'>;
+  image: ReleaseImageOgSource;
+  derive: ReleaseImageOgDeriver;
+  signal?: AbortSignal;
+}>) {
+  const { publicStore, image, derive, signal } = input;
+  const { sha256 } = parseWorkshopDymodReleaseAssetPathname(image.pathname);
+  const pathname = buildReleaseImageOgBlobPathname(image.pathname);
+
+  const existing = yield* portStep(() => publicStore.head(pathname, { signal }));
+  if (existing !== null) {
+    if (existing.contentType !== RELEASE_IMAGE_OG_CONTENT_TYPE || existing.size <= 0) {
+      return yield* Effect.fail(new ReleaseImageOgError('STORED_OBJECT_INVALID', 'The stored OG object is not a JPEG'));
+    }
+    return 'reused' as const;
+  }
+
+  const source = yield* portStep(() => publicStore.get(image.pathname as ServerOwnedBlobPathname, { signal }));
+  if (source === null) {
+    return yield* Effect.fail(new ReleaseImageOgError('SOURCE_MISSING', 'The published image is not in the public store'));
+  }
+  const bytes = yield* readAll(source.stream, image.byteLength);
+  if (bytes === null || createHash('sha256').update(bytes).digest('hex') !== sha256) {
+    return yield* Effect.fail(
+      new ReleaseImageOgError('SOURCE_MISMATCH', 'The published image does not match its content identity'),
+    );
+  }
+
+  const size = managedImageOgSize(image);
+  const derived = yield* portStep(() => derive(bytes, size, { signal }));
+  const derivedSize = readJpegSize(derived);
+  if (
+    derived.byteLength > RELEASE_IMAGE_OG_MAX_BYTES
+    || derivedSize?.width !== size.width
+    || derivedSize.height !== size.height
+  ) {
+    return yield* Effect.fail(new ReleaseImageOgError(
+      'DERIVATIVE_INVALID',
+      `The derived OG image is not a ${size.width}x${size.height} JPEG within its byte limit`,
+    ));
+  }
+
+  return yield* portStep(() => publicStore.put({
+    pathname,
+    body: Buffer.from(derived.buffer, derived.byteOffset, derived.byteLength),
+    contentType: RELEASE_IMAGE_OG_CONTENT_TYPE,
+    cacheControlMaxAge: RELEASE_IMAGE_OG_CACHE_CONTROL_MAX_AGE,
+    maximumSizeInBytes: RELEASE_IMAGE_OG_MAX_BYTES,
+    signal,
+  })).pipe(
+    Effect.as('created' as const),
+    Effect.catchIf(
+      (error) => error instanceof WorkshopBlobPreconditionFailedError,
+      () => Effect.succeed('reused' as const),
+    ),
+  );
+});
 
 /**
  * Makes sure the OG derivative of one published image exists in the public
@@ -107,59 +170,5 @@ async function readAll(stream: ReadableStream<Uint8Array>, expectedBytes: number
  * an earlier preparation and is reused. Safe to repeat and to race: the store
  * never overwrites, and whoever loses the write finds the winner's object.
  */
-export async function prepareReleaseImageOg(input: Readonly<{
-  publicStore: Pick<WorkshopBlobStorePort<'public'>, 'head' | 'get' | 'put'>;
-  image: ReleaseImageOgSource;
-  derive: ReleaseImageOgDeriver;
-  signal?: AbortSignal;
-}>): Promise<'reused' | 'created'> {
-  const { publicStore, image, derive, signal } = input;
-  const { sha256 } = parseWorkshopDymodReleaseAssetPathname(image.pathname);
-  const pathname = buildReleaseImageOgBlobPathname(image.pathname);
-
-  const existing = await publicStore.head(pathname, { signal });
-  if (existing !== null) {
-    if (existing.contentType !== RELEASE_IMAGE_OG_CONTENT_TYPE || existing.size <= 0) {
-      throw new ReleaseImageOgError('STORED_OBJECT_INVALID', 'The stored OG object is not a JPEG');
-    }
-    return 'reused';
-  }
-
-  const source = await publicStore.get(image.pathname as ServerOwnedBlobPathname, { signal });
-  if (source === null) {
-    throw new ReleaseImageOgError('SOURCE_MISSING', 'The published image is not in the public store');
-  }
-  const bytes = await readAll(source.stream, image.byteLength);
-  if (bytes === null || createHash('sha256').update(bytes).digest('hex') !== sha256) {
-    throw new ReleaseImageOgError('SOURCE_MISMATCH', 'The published image does not match its content identity');
-  }
-
-  const size = managedImageOgSize(image);
-  const derived = await derive(bytes, size, { signal });
-  const derivedSize = readJpegSize(derived);
-  if (
-    derived.byteLength > RELEASE_IMAGE_OG_MAX_BYTES
-    || derivedSize?.width !== size.width
-    || derivedSize.height !== size.height
-  ) {
-    throw new ReleaseImageOgError(
-      'DERIVATIVE_INVALID',
-      `The derived OG image is not a ${size.width}x${size.height} JPEG within its byte limit`,
-    );
-  }
-
-  try {
-    await publicStore.put({
-      pathname,
-      body: Buffer.from(derived.buffer, derived.byteOffset, derived.byteLength),
-      contentType: RELEASE_IMAGE_OG_CONTENT_TYPE,
-      cacheControlMaxAge: RELEASE_IMAGE_OG_CACHE_CONTROL_MAX_AGE,
-      maximumSizeInBytes: RELEASE_IMAGE_OG_MAX_BYTES,
-      signal,
-    });
-  } catch (error) {
-    if (error instanceof WorkshopBlobPreconditionFailedError) return 'reused';
-    throw error;
-  }
-  return 'created';
-}
+export const prepareReleaseImageOg: (input: Parameters<typeof prepareOg>[0]) => Promise<'reused' | 'created'> =
+  promiseFunction(prepareOg);
