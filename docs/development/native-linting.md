@@ -213,6 +213,11 @@ holds its whole `src`.
 in one step; the Promise ports they declare for the Workshop App (persistence,
 catalogs, cleanup, Workflow steps, review reads) stay Promise functions built
 from their Effect operations until their callers move.
+`packages/assets` follows in one step: its operation factories, Drizzle
+persistence ports, release-image OG preparation and image normalizer keep the
+Promise shapes the Workshop App and Wiki authoring call, while the Editor,
+Publication and Validation call its Draft and release reference writes as
+Effects.
 
 ### Baselines
 

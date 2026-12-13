@@ -15,13 +15,15 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-export async function transitionDisposablePrivateImageToPendingDelete(
+export const transitionDisposablePrivateImageToPendingDelete = Effect.fn('assets.transition-disposable-private-image-to-pending-delete')(function* (
   transaction: WorkshopDatabaseTransaction,
   privateObjectId: string,
   transitionedAt: Date,
-): Promise<Readonly<{ privateObjectId: string; pendingDeleteAt: Date }> | null> {
-  const [transitioned] = await transaction.update(workshopPrivateImageObjects).set({
+): Effect.fn.Return<Readonly<{ privateObjectId: string; pendingDeleteAt: Date }> | null, unknown> {
+  const [transitioned] = yield* awaitPort(transaction.update(workshopPrivateImageObjects).set({
     state: 'pending_delete',
     pendingDeleteAt: sql`coalesce(${workshopPrivateImageObjects.unreferencedAt}, ${transitionedAt})`,
     updatedAt: sql`greatest(${workshopPrivateImageObjects.updatedAt}, ${transitionedAt})`,
@@ -52,10 +54,10 @@ export async function transitionDisposablePrivateImageToPendingDelete(
   )).returning({
     privateObjectId: workshopPrivateImageObjects.privateObjectId,
     pendingDeleteAt: workshopPrivateImageObjects.pendingDeleteAt,
-  });
+  }));
   if (!transitioned?.pendingDeleteAt) return null;
   return Object.freeze({
     privateObjectId: transitioned.privateObjectId,
     pendingDeleteAt: transitioned.pendingDeleteAt,
   });
-}
+});

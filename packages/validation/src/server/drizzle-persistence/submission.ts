@@ -712,12 +712,12 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
   }).returning());
   if (!inserted) return failure('SUBMISSION_CONFLICT');
   // The submission retains its Regex/script resources under its own lifetime.
-  yield* awaitPort(insertFrozenEntryContentReferences(
+  yield* insertFrozenEntryContentReferences(
     transaction,
     { kind: 'submission', submissionId: inserted.submissionId },
     target.packageRecordId,
     collectDraftEntryContentSources(verifiedContent.data),
-  ));
+  );
 
   const [updatedAllocation] = yield* awaitPort(transaction.update(
     workshopUnpublishedQuotaAllocations,
@@ -779,11 +779,11 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
       || object.referenceCount !== 0
       || object.unreferencedAt === null
     ) continue;
-    const pendingDelete = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(
+    const pendingDelete = yield* transitionDisposablePrivateImageToPendingDelete(
       transaction,
       object.privateObjectId,
       object.unreferencedAt,
-    ));
+    );
     if (!pendingDelete) {
       throw new Error('Submitted Draft private image could not enter GC');
     }

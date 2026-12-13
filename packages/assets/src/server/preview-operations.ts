@@ -2,6 +2,8 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
+import * as Effect from 'effect/Effect';
+
 import {
   WorkshopImageError,
   type GetDraftAssetPreviewCommandV1,
@@ -20,8 +22,9 @@ import {
   type WorkshopBlobReadPlatformPort,
   type WorkshopBlobReadStorePort,
 } from '@daoyuan/blob/workshop';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
-import { unwrapImagePersistenceResult } from './operation-primitives';
+import { imagePersistenceStep } from './operation-primitives';
 import type {
   DraftAssetPreviewDescriptor,
   PrivateImagePreviewDescriptor,
@@ -80,114 +83,119 @@ function streamVerifiedImageBytes(bytes: Uint8Array): ReadableStream<Uint8Array>
   }, { highWaterMark: 0 });
 }
 
-async function openVerifiedImagePreview(
+const openVerifiedImagePreview = Effect.fn('assets.open-verified-image-preview')(function* (
   store: WorkshopBlobReadStorePort,
   descriptor: ImagePreviewDescriptor,
   failureCode: ImagePreviewFailureCode,
   operationOptions?: WorkshopBlobOperationOptions,
-): Promise<WorkshopImagePreviewRead> {
+) {
   const unavailableMessage = failureCode === 'ASSET_NOT_FOUND'
     ? 'The requested Workshop asset is not available'
     : 'The requested private image is not available';
   const unavailable = () => new WorkshopImageError(failureCode, unavailableMessage);
-  const image = await store.get(descriptor.pathname, operationOptions);
-  if (!image) throw unavailable();
+  const image = yield* portStep(() => store.get(descriptor.pathname, operationOptions));
+  if (!image) return yield* Effect.fail(unavailable());
   if (
     image.metadata.pathname !== descriptor.pathname
     || image.metadata.contentType !== descriptor.mimeType
     || image.metadata.size !== descriptor.byteLength
     || !sameWorkshopBlobEtag(image.metadata.etag, descriptor.etag)
   ) {
-    await image.stream.cancel();
-    throw unavailable();
+    yield* portStep(() => image.stream.cancel());
+    return yield* Effect.fail(unavailable());
   }
 
-  const bytes = await readWorkshopBlobWithinLimit(image, descriptor.byteLength);
+  const bytes = yield* portStep(() => readWorkshopBlobWithinLimit(image, descriptor.byteLength));
   if (createHash('sha256').update(bytes).digest('hex') !== descriptor.sha256) {
-    throw unavailable();
+    return yield* Effect.fail(unavailable());
   }
   return Object.freeze({
     stream: streamVerifiedImageBytes(bytes),
     metadata: Object.freeze({ size: descriptor.byteLength, etag: descriptor.etag }),
-  });
-}
+  }) satisfies WorkshopImagePreviewRead;
+});
 
 export function createWorkshopImagePreviewOperations<Transaction>(
   options: CreateWorkshopImagePreviewOperationsOptions<Transaction>,
 ): WorkshopImagePreviewOperations {
   const { persistence, requestIdentity, blobPlatform } = options;
 
-  async function readDescriptor<Descriptor extends ImagePreviewDescriptor>(
+  function readDescriptor<Descriptor extends ImagePreviewDescriptor>(
     request: Request,
     environment: Readonly<Record<string, string | undefined>> | undefined,
-    read: (actor: WorkshopActor, transaction: Transaction) => Promise<Descriptor>,
+    read: (actor: WorkshopActor, transaction: Transaction) => Effect.Effect<Descriptor, unknown>,
     missingCode: 'PRIVATE_IMAGE_NOT_FOUND' | 'ASSET_NOT_FOUND',
-  ): Promise<Descriptor> {
-    const outcome = await requestIdentity.withReadOnlyActor(
-      request,
-      (actor, transaction) => read(actor, transaction),
-      environment,
+  ): Effect.Effect<Descriptor, unknown> {
+    return Effect.flatMap(
+      // The read-only identity lends its transaction to a Promise callback.
+      portStep(() => requestIdentity.withReadOnlyActor(request, promiseFunction(read), environment)),
+      (outcome) => outcome
+        ? Effect.succeed(outcome.result)
+        : Effect.fail(new WorkshopImageError(
+            missingCode,
+            missingCode === 'ASSET_NOT_FOUND'
+              ? 'The requested Workshop asset does not exist'
+              : 'The requested Workshop private image does not exist',
+          )),
     );
-    if (!outcome) {
-      throw new WorkshopImageError(
-        missingCode,
-        missingCode === 'ASSET_NOT_FOUND'
-          ? 'The requested Workshop asset does not exist'
-          : 'The requested Workshop private image does not exist',
-      );
-    }
-    return outcome.result;
   }
 
-  return Object.freeze({
-    async getPrivatePreview(request, command, environment) {
-      const descriptor = await readDescriptor<PrivateImagePreviewDescriptor>(
-        request,
-        environment,
-        async (actor, transaction) => unwrapImagePersistenceResult(
-          await persistence.getPreviewDescriptor(transaction, {
-            actor,
-            environment: blobPlatform.environment,
-            privateObjectId: command.data.privateObjectId,
-          }),
-        ),
-        'PRIVATE_IMAGE_NOT_FOUND',
-      );
-      return openVerifiedImagePreview(
-        blobPlatform.privateStore,
-        descriptor,
-        'PRIVATE_IMAGE_NOT_AVAILABLE',
-        { signal: request.signal },
-      );
-    },
+  const getPrivatePreview = Effect.fn('assets.get-private-image-preview')(function* (
+    request: Request,
+    command: GetPrivateImagePreviewCommandV1,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) {
+    const descriptor = yield* readDescriptor<PrivateImagePreviewDescriptor>(
+      request,
+      environment,
+      (actor, transaction) => imagePersistenceStep(() => persistence.getPreviewDescriptor(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        privateObjectId: command.data.privateObjectId,
+      })),
+      'PRIVATE_IMAGE_NOT_FOUND',
+    );
+    return yield* openVerifiedImagePreview(
+      blobPlatform.privateStore,
+      descriptor,
+      'PRIVATE_IMAGE_NOT_AVAILABLE',
+      { signal: request.signal },
+    );
+  });
 
-    async getDraftAssetPreview(request, command, environment) {
-      const descriptor = await readDescriptor<DraftAssetPreviewDescriptor>(
-        request,
-        environment,
-        async (actor, transaction) => unwrapImagePersistenceResult(
-          await persistence.getDraftAssetPreviewDescriptor(transaction, {
-            actor,
-            environment: blobPlatform.environment,
-            draftId: command.data.draftId,
-            assetId: command.data.assetId,
-          }),
-        ),
-        'ASSET_NOT_FOUND',
-      );
-      // The URL names one image; other bytes must never be cached under it.
-      if (descriptor.sha256 !== command.data.contentVersion) {
-        throw new WorkshopImageError('ASSET_NOT_FOUND', 'The requested Workshop asset is not available');
-      }
-      const store = descriptor.store === 'private'
-        ? blobPlatform.privateStore
-        : blobPlatform.publicStore;
-      return openVerifiedImagePreview(
-        store,
-        descriptor,
-        'ASSET_NOT_FOUND',
-        { signal: request.signal },
-      );
-    },
+  const getDraftAssetPreview = Effect.fn('assets.get-draft-asset-preview')(function* (
+    request: Request,
+    command: GetDraftAssetPreviewCommandV1,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) {
+    const descriptor = yield* readDescriptor<DraftAssetPreviewDescriptor>(
+      request,
+      environment,
+      (actor, transaction) => imagePersistenceStep(() => persistence.getDraftAssetPreviewDescriptor(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        draftId: command.data.draftId,
+        assetId: command.data.assetId,
+      })),
+      'ASSET_NOT_FOUND',
+    );
+    // The URL names one image; other bytes must never be cached under it.
+    if (descriptor.sha256 !== command.data.contentVersion) {
+      return yield* Effect.fail(new WorkshopImageError('ASSET_NOT_FOUND', 'The requested Workshop asset is not available'));
+    }
+    const store = descriptor.store === 'private'
+      ? blobPlatform.privateStore
+      : blobPlatform.publicStore;
+    return yield* openVerifiedImagePreview(
+      store,
+      descriptor,
+      'ASSET_NOT_FOUND',
+      { signal: request.signal },
+    );
+  });
+
+  return Object.freeze({
+    getPrivatePreview: promiseFunction(getPrivatePreview),
+    getDraftAssetPreview: promiseFunction(getDraftAssetPreview),
   });
 }
