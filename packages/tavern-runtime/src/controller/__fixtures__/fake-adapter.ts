@@ -289,8 +289,8 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   scriptHost: WorkshopTavernAdapter | null = null;
   afterScriptMutation: (() => void) | null = null;
 
-  async captureCharacterScripts() {
-    return this.scriptHost === null ? null : this.scriptHost.captureCharacterScripts();
+  async captureCharacterScripts(options?: Readonly<{ compareActive?: boolean }>) {
+    return this.scriptHost === null ? null : this.scriptHost.captureCharacterScripts(options);
   }
 
   async mutateCharacterScripts(

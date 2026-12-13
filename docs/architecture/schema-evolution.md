@@ -195,6 +195,14 @@ placeholder when an older bridge cannot confirm native activation. Worldbook
 names and entry UIDs used for this confirmation stay in the in-memory inventory;
 entry indexes, ledgers, artifacts and persisted schemas are unchanged.
 
+The durable script capture's optional `compareActive` read option and its
+`activeMatchesStored` answer are additive too. Only a controller recovering from
+a script write with an unknown outcome sends the option. An older bridge ignores
+it and omits the answer, and a new controller then neither reports the
+`script-activation-unconfirmed` notice nor asks that bridge's writer to activate
+an unchanged collection, which it would write again. A new bridge's writer has
+Helper load a target persistence already holds without writing it.
+
 The owner bridge's optional `onHelperGeneration` callback is also additive: it
 reports Tavern Helper's request, response-start and end events by generation
 ID, and `onGenerationEnd` now passes the ID Helper gives a stop as an optional

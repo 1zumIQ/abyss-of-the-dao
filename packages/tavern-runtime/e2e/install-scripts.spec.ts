@@ -454,6 +454,81 @@ async function storedExtensions(page: Page, avatar: string) {
 }
 const storedRegexes = async (page: Page, avatar: string) => z.array(object).parse((await storedExtensions(page, avatar)).regex_scripts ?? []);
 
+test('a script switch stored after its write deadline is reported, then loaded into Helper by the next apply', async ({ page }) => {
+  test.setTimeout(300_000);
+  expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
+  const avatar = await importCard(page, `Late script switch ${Date.now()}`, { scripts: [], variables: {} });
+  await page.goto(fixture.url);
+  await page.waitForFunction(avatar => {
+    const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
+    return Reflect.get(window, 'TavernHelper') && context?.characters.some((character: { avatar: string }) => character.avatar === avatar);
+  }, avatar);
+  await page.evaluate(async ({ avatar, realm }) => {
+    const context = Reflect.get(window, 'SillyTavern').getContext();
+    const regex = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);
+    regex.allowScopedScripts(context.characters.find((character: { avatar: string }) => character.avatar === avatar));
+    const helper = Reflect.get(window, 'TavernHelper');
+    helper.replaceScriptTrees([...helper.getScriptTrees({ type: 'global' }).filter((tree: { name: string }) => (
+      tree.name !== realm.name && tree.name !== 'Imported global')), realm], { type: 'global' });
+  }, { avatar, realm: nativeScript(realmId, 'Workshop realm', { content: '' }) });
+  await selectCharacter(page, avatar);
+  await connect(page);
+  const { worldbook, regex, mixedScript } = input.entryIds;
+  const target = (scriptEnabled: boolean): ScriptInstallTarget => [{
+    release: 'mixed@1.0.0',
+    entries: [worldbook, regex, mixedScript].map(entryId => ({
+      entryId, enabled: entryId !== mixedScript || scriptEnabled, body: 'restore-signed' as const,
+    })),
+  }];
+  const installed = await apply(page, target(true));
+  expectApplied(installed);
+  const id = installed.snapshot!.scripts.find(item => item.managed?.entryId === mixedScript)!.script.id;
+  await expect.poll(() => running(page)).toContain(id);
+
+  // The switch's script write reaches the server only after its 60-second
+  // deadline; the late write stores and loads the card, then the deadline
+  // guard refuses Helper activation.
+  let releaseWrite!: () => void;
+  const heldWrite = new Promise<void>(resolve => { releaseWrite = resolve; });
+  let writeReached!: () => void;
+  const reached = new Promise<void>(resolve => { writeReached = resolve; });
+  let scriptWrites = 0;
+  await page.route('**/api/characters/merge-attributes', async route => {
+    const body = object.parse(route.request().postDataJSON());
+    if (object.parse(object.parse(body.data).extensions).tavern_helper !== undefined) {
+      scriptWrites += 1;
+      if (scriptWrites === 1) {
+        writeReached();
+        await heldWrite;
+      }
+    }
+    await route.continue();
+  });
+  // The harness returns once the controller's queue settles, after the late write.
+  const switching = apply(page, target(false));
+  await reached;
+  // The write's deadline started just before this request.
+  await page.waitForTimeout(61_000);
+  releaseWrite();
+  const switched = await switching;
+  expect(switched.terminal, JSON.stringify(switched.terminal)).toMatchObject({ type: 'failure', code: 'partial-apply', partial: true });
+  const stale = await capture(page);
+  expect(stale.diagnostics).toContainEqual({ code: 'script-activation-unconfirmed' });
+  expect(stale.scripts.find(item => item.script.id === id)?.script.enabled).toBe(false);
+  expect((await storedScripts(page, avatar)).find(item => item.id === id)).toMatchObject({ enabled: false });
+  expect(await running(page)).toContain(id);
+
+  // The same target changes nothing; Helper loads the stored collection without another script write.
+  const recovered = await apply(page, target(false));
+  expectApplied(recovered);
+  expect(scriptWrites).toBe(1);
+  await expect.poll(() => running(page)).not.toContain(id);
+  expect((await capture(page)).diagnostics).not.toContainEqual({ code: 'script-activation-unconfirmed' });
+  await page.unroute('**/api/characters/merge-attributes');
+  await page.reload();
+  expect((await storedScripts(page, avatar)).find(item => item.id === id)).toMatchObject({ enabled: false });
+});
+
 test('a Helper save held across a mixed apply cannot undo a reported success', async ({ page }) => {
   test.setTimeout(300_000);
   expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });

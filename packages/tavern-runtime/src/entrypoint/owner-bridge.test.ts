@@ -3000,7 +3000,8 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
   });
 
-  it('activates the stored scripts even when the write deadline passed during the write', async () => {
+  /** Stores a disabled script, then lets the write deadline refuse Helper activation. */
+  async function storedButNotActivated() {
     const { host, adapter } = scriptBridge();
     const capture = (await adapter.captureCharacterScripts())!;
     let expired = false;
@@ -3008,12 +3009,115 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     const assertCanSubmit = () => {
       if (expired) throw new TypeError('Host write deadline expired before submission');
     };
+    const late = await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
+      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }, assertCanSubmit)
+      .then(() => null, (error: unknown) => error);
+    return { host, adapter, late };
+  }
 
-    await adapter.mutateCharacterScripts({ target: capture.target, expectedRawTrees: capture.rawTrees,
-      removals: [], updates: [{ kind: 'enabled', id: scriptId, enabled: false }] }, assertCanSubmit);
+  /** The mutation an apply sends when nothing changed but Helper must load the stored collection. */
+  async function activationOnly(adapter: ReturnType<typeof scriptBridge>['adapter']) {
+    const capture = (await adapter.captureCharacterScripts({ compareActive: true }))!;
+    return { capture, mutation: { target: capture.target, expectedRawTrees: capture.rawTrees, removals: [], updates: [] } };
+  }
 
+  it('refuses Helper activation once the write deadline passed during the write', async () => {
+    const { host, late } = await storedButNotActivated();
+
+    expect(late).toMatchObject({ submission: 'unknown' });
+    expect((late as Error).cause).toEqual(new TypeError('Host write deadline expired before submission'));
     expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ scripts: [{ ...stored, enabled: false }] });
+    expect(host.loadedCard().data.extensions.tavern_helper).toMatchObject({ scripts: [{ ...stored, enabled: false }] });
+    expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
+  });
+
+  it('compares Helper\'s collection with the stored one only when asked', async () => {
+    const { adapter } = scriptBridge();
+    await expect(adapter.captureCharacterScripts()).resolves.not.toHaveProperty('activeMatchesStored');
+    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ activeMatchesStored: true });
+
+    const stale = await storedButNotActivated();
+    await expect(stale.adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ rawTrees: [{ enabled: false }], synchronized: true, activeMatchesStored: false });
+  });
+
+  it('ignores the state running scripts rewrite when comparing Helper\'s collection', async () => {
+    const { host, adapter } = scriptBridge();
+    const release = host.helper.holdSaves();
+    host.helper.replaceScriptData(scriptId, { notes: ['unsaved'] });
+    await host.helper.nextHeldSave();
+
+    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ activeMatchesStored: true });
+    release();
+    await host.helper.settle();
+  });
+
+  it('reports a Helper collection it cannot read as not activated', async () => {
+    const { host, adapter } = scriptBridge();
+    (host.window as unknown as Record<string, unknown>).getScriptTrees = () => { throw new Error('store unavailable'); };
+
+    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ rawTrees: [stored], activeMatchesStored: false });
+  });
+
+  it('has Helper load an already stored collection without writing it again', async () => {
+    const { host, adapter } = await storedButNotActivated();
+    const { mutation } = await activationOnly(adapter);
+    const assertCanSubmit = vi.fn();
+
+    await adapter.mutateCharacterScripts(mutation, assertCanSubmit);
+
+    expect(assertCanSubmit).toHaveBeenCalled();
+    expect(host.merges).toHaveLength(1);
     expect(host.helper.runningScripts()).toEqual([]);
+    await host.helper.settle();
+    expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ scripts: [{ ...stored, enabled: false }] });
+    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ activeMatchesStored: true });
+  });
+
+  it('has Helper load a stored collection only before the write deadline', async () => {
+    const { host, adapter } = await storedButNotActivated();
+    const { mutation } = await activationOnly(adapter);
+
+    const failure = await adapter.mutateCharacterScripts(mutation, () => {
+      throw new TypeError('Host write deadline expired before submission');
+    }).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ submission: 'not-submitted' });
+    expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
+  });
+
+  it('keeps Helper\'s collection when the loaded card holds an unsaved edit', async () => {
+    const { host, adapter } = await storedButNotActivated();
+    const { mutation } = await activationOnly(adapter);
+    const release = host.helper.holdSaves();
+    // A running script saves its data: Helper's save carries its whole collection.
+    host.helper.replaceScriptData(scriptId, { notes: ['unsaved'] });
+    await host.helper.nextHeldSave();
+
+    const failure = await adapter.mutateCharacterScripts(mutation).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkshopTavernMutationConflictError);
+    expect(failure).toMatchObject({ conflict: 'cache-diverged' });
+    expect(host.merges).toHaveLength(1);
+    expect(host.helper.characterTrees()).toMatchObject([{ id: scriptId, enabled: true, data: { notes: ['unsaved'] } }]);
+    release();
+    await host.helper.settle();
+  });
+
+  it('refuses to have Helper load a collection captured for another character', async () => {
+    const { host, adapter } = await storedButNotActivated();
+    const { mutation } = await activationOnly(adapter);
+
+    const failure = await adapter.mutateCharacterScripts({
+      ...mutation, target: { ...mutation.target, avatar: 'another.png' },
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkshopTavernMutationConflictError);
+    expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
   });
 
   it('refuses an entry-list settings field before any request', async () => {
