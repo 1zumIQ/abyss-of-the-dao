@@ -329,8 +329,8 @@ const timerPortModule = '@daoyuan/effect-kit/timer-port';
  * same timer around it, so the ADR's "time comes from Clock" holds only if
  * those seams stay in the entries module-boundaries declares Effect-free.
  * Passing a port along (`runnerTimers(runner)` to an Effect-free module, a
- * `TimerPort` type) is not a seam; arming a timer through one, or taking the
- * system's or a window's port, is.
+ * `TimerPort` type) is not a seam; arming a timer through one, taking a timer
+ * method out of one, or taking the system's or a window's port, is.
  */
 const noTimerSeam = ratchetRule({
   meta: {
@@ -355,6 +355,23 @@ const noTimerSeam = ratchetRule({
       },
       ImportExpression(node) {
         if (moduleSource(node) === timerPortModule) report({ node, messageId: 'port', data: { name: timerPortModule } });
+      },
+      // `const { setTimeout: schedule } = timers` takes the method out of a port to arm timers with it.
+      ObjectPattern(node) {
+        const declarator = node.parent;
+        // `const { setTimeout } = globalThis` is a `no-raw-timers` site.
+        if (
+          declarator?.type === 'VariableDeclarator' && declarator.id === node && declarator.init?.type === 'Identifier'
+          && globalObjects.has(declarator.init.name) && isUndeclared(sourceCode, declarator.init)
+        ) return;
+        const source = declarator?.type === 'VariableDeclarator' && declarator.id === node && declarator.init
+          ? sourceCode.getText(declarator.init)
+          : null;
+        for (const property of node.properties) {
+          const name = patternKey(property);
+          if (name === null || !timerGlobals.has(name)) continue;
+          report({ node: property, messageId: 'seam', data: { name: source === null ? name : `${source}.${name}` } });
+        }
       },
       CallExpression(node) {
         const callee = node.callee.type === 'ChainExpression' ? node.callee.expression : node.callee;
@@ -392,12 +409,22 @@ function isHandlerless(node) {
   return valueArgumentTypes.has(first.type) || (first.type === 'Identifier' && first.name === 'undefined');
 }
 
-/** A Zod schema chain by naming convention: rooted at `z` or at an identifier named `…Schema` or `…SchemaV<n>`. */
+/** Schema methods that return a Promise: Zod's `parseAsync`, `safeParseAsync` (`spa`), `decodeAsync` and their kin. */
+const asyncSchemaMethod = /^(?:spa|\w+Async)$/u;
+
+/**
+ * A Zod schema chain by naming convention: rooted at `z` or at an identifier
+ * named `…Schema` or `…SchemaV<n>`, with no async parse on the way, since that
+ * returns a Promise whose `.catch` is a rejection handler.
+ */
 function isSchemaChain(node) {
   let current = node;
   while (current.type === 'CallExpression' || current.type === 'MemberExpression' || current.type === 'ChainExpression') {
-    if (current.type === 'CallExpression') current = current.callee;
-    else if (current.type === 'MemberExpression') current = current.object;
+    if (current.type === 'CallExpression') {
+      const callee = current.callee.type === 'ChainExpression' ? current.callee.expression : current.callee;
+      if (callee.type === 'MemberExpression' && asyncSchemaMethod.test(propertyName(callee) ?? '')) return false;
+      current = current.callee;
+    } else if (current.type === 'MemberExpression') current = current.object;
     else current = current.expression;
   }
   return current.type === 'Identifier' && (current.name === 'z' || /Schema(?:V\d+)?$/.test(current.name));
@@ -478,6 +505,25 @@ function awaitsDirectly(node, matches = (current) => (
 /** `yield* step` in a generator: in Effect code, one step of an operation. */
 const delegatesYield = (current) => current.type === 'YieldExpression' && current.delegate === true;
 
+const effectGeneratorConstructors = new Set(['gen', 'fn', 'fnUntraced']);
+
+/**
+ * Whether `node` runs directly in a generator Effect drives:
+ * `Effect.gen(function* …)`, `Effect.fn(function* …)` or
+ * `Effect.fn('owner.op')(function* …)`. A native generator's `try` sees its
+ * delegate's failure and closing.
+ */
+function inEffectGenerator(node, namespaces) {
+  let generator = node.parent;
+  while (generator !== null && generator !== undefined && !/Function/u.test(generator.type)) generator = generator.parent;
+  if (generator?.generator !== true) return false;
+  const call = generator.parent;
+  if (call?.type !== 'CallExpression' || !call.arguments.includes(generator)) return false;
+  const callee = call.callee.type === 'CallExpression' ? call.callee.callee : call.callee;
+  return callee.type === 'MemberExpression' && callee.object.type === 'Identifier'
+    && namespaces.has(callee.object.name) && effectGeneratorConstructors.has(propertyName(callee));
+}
+
 /**
  * A `try` around an `await` handles an async failure, and a `finally` around
  * one releases a resource, by hand. In Effect code the failure is a tagged
@@ -500,12 +546,14 @@ const noTryAwait = ratchetRule({
   },
   create(context, report) {
     if (isEffectFree(context.filename)) return {};
+    let namespaces = new Set();
     return {
+      Program(node) { namespaces = effectNamespaces(node); },
       TryStatement(node) {
         if (awaitsDirectly(node.block) || awaitsDirectly(node.handler?.body) || awaitsDirectly(node.finalizer)) {
           report({ node, messageId: 'tryAwait' });
-        } else if ((node.handler !== null || node.finalizer !== null) && [node.block, node.handler?.body, node.finalizer]
-          .some((part) => awaitsDirectly(part, delegatesYield))) {
+        } else if ((node.handler !== null || node.finalizer !== null) && inEffectGenerator(node, namespaces)
+          && [node.block, node.handler?.body, node.finalizer].some((part) => awaitsDirectly(part, delegatesYield))) {
           report({ node, messageId: 'tryYield' });
         }
       },
