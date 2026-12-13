@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 import { createHash } from 'node:crypto';
@@ -117,48 +122,45 @@ function assertZipJsMetadata(entry: Entry, raw: DymodRawZipEntry): void {
   }
 }
 
-async function extractStoredEntry(
+function extractStoredEntry(
   entry: Entry,
   raw: DymodRawZipEntry,
   signal: AbortSignal | undefined,
-): Promise<Uint8Array> {
-  if (entry.directory) {
-    throw new DymodArchiveError('ARCHIVE_METADATA_INVALID', 'Directory entries are forbidden');
-  }
-  signal?.throwIfAborted();
-  let bytes: Uint8Array;
-  try {
-    bytes = await entry.getData(new Uint8ArrayWriter(Math.max(1, raw.byteLength)), {
+): Effect.Effect<Uint8Array, unknown> {
+  return Effect.gen(function* () {
+    if (entry.directory) {
+      throw new DymodArchiveError('ARCHIVE_METADATA_INVALID', 'Directory entries are forbidden');
+    }
+    signal?.throwIfAborted();
+    const bytes = yield* portStep(() => entry.getData(new Uint8ArrayWriter(Math.max(1, raw.byteLength)), {
       checkSignature: true,
       checkOverlappingEntry: true,
       strictness: 'strict',
       signal,
       useWebWorkers: false,
-    });
-  } catch (error) {
-    throw new DymodArchiveError(
+    })).pipe(Effect.mapError((error) => new DymodArchiveError(
       'FILE_INTEGRITY_INVALID',
       `Stored entry ${raw.path} failed CRC or structural verification`,
       { cause: error },
-    );
-  }
-  const local = entry.localDirectory;
-  if (
-    bytes.byteLength !== raw.byteLength
-    || local === undefined
-    || local.rawExtraField.byteLength !== 0
-    || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionNeededToExtract
-    || local.compressionMethod !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.compressionMethod
-    || local.encrypted
-    || local.bitFlag.dataDescriptor
-    || !local.bitFlag.languageEncodingFlag
-  ) {
-    throw new DymodArchiveError(
-      'ARCHIVE_METADATA_INVALID',
-      `Local metadata is not canonical for ${raw.path}`,
-    );
-  }
-  return bytes;
+    )));
+    const local = entry.localDirectory;
+    if (
+      bytes.byteLength !== raw.byteLength
+      || local === undefined
+      || local.rawExtraField.byteLength !== 0
+      || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionNeededToExtract
+      || local.compressionMethod !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.compressionMethod
+      || local.encrypted
+      || local.bitFlag.dataDescriptor
+      || !local.bitFlag.languageEncodingFlag
+    ) {
+      throw new DymodArchiveError(
+        'ARCHIVE_METADATA_INVALID',
+        `Local metadata is not canonical for ${raw.path}`,
+      );
+    }
+    return bytes;
+  });
 }
 
 function decodeCanonicalManifest(bytes: Uint8Array, expectedCanonical?: string): DymodManifestWire {
@@ -222,13 +224,15 @@ function verifyManifestSignature(
  * Reads a fixed immutable byte snapshot and returns trusted content only after
  * ZIP metadata, CRC, JCS, Ed25519, byte inventory, and semantic closure pass.
  */
-export async function readDymodArchive(
+export function readDymodArchive(
   artifact: Uint8Array,
   options: ReadDymodArchiveOptions,
 ): Promise<VerifiedDymodArchive> {
-  options.signal?.throwIfAborted();
-  assertArtifactSize(artifact);
-  return verifyDymodArchiveSnapshot(Uint8Array.from(artifact), options);
+  return runPromise(Effect.suspend(() => {
+    options.signal?.throwIfAborted();
+    assertArtifactSize(artifact);
+    return verifySnapshot(Uint8Array.from(artifact), options);
+  }));
 }
 
 /**
@@ -236,7 +240,7 @@ export async function readDymodArchive(
  * owns outright and hands over: nothing else may hold or change them until it
  * settles. Use `readDymodArchive` for any other bytes.
  */
-export async function readOwnedDymodArchive(
+export function readOwnedDymodArchive(
   ownedArtifact: Uint8Array,
   options: ReadDymodArchiveOptions,
 ): Promise<VerifiedDymodArchive> {
@@ -256,107 +260,111 @@ function assertArtifactSize(artifact: Uint8Array): void {
   }
 }
 
-export async function verifyDymodArchiveSnapshot(
+export function verifyDymodArchiveSnapshot(
   snapshot: Uint8Array,
   options: ReadDymodArchiveOptions,
   build?: Readonly<{ canonical: string; context: DymodArchiveVerificationContextV1 }>,
 ): Promise<VerifiedDymodArchive> {
-  options.signal?.throwIfAborted();
-  assertArtifactSize(snapshot);
-  const artifactSha256 = sha256(snapshot);
-  assertExpectedArtifactHash(artifactSha256, options.expectedArtifactSha256);
-  const rawProfile = inspectDymodRawZipProfile(snapshot);
+  return runPromise(verifySnapshot(snapshot, options, build));
+}
 
-  const zipReader = new ZipReader(new Uint8ArrayReader(snapshot), {
-    checkAmbiguity: true,
-    checkOverlappingEntry: true,
-    checkSignature: true,
-    maxAppendedDataSize: 0,
-    strictness: 'strict',
-    useWebWorkers: false,
-  });
-  try {
-    let entries: Entry[];
-    try {
-      entries = await zipReader.getEntries({
+function verifySnapshot(
+  snapshot: Uint8Array,
+  options: ReadDymodArchiveOptions,
+  build?: Readonly<{ canonical: string; context: DymodArchiveVerificationContextV1 }>,
+): Effect.Effect<VerifiedDymodArchive, unknown> {
+  return Effect.gen(function* () {
+    options.signal?.throwIfAborted();
+    assertArtifactSize(snapshot);
+    const artifactSha256 = sha256(snapshot);
+    assertExpectedArtifactHash(artifactSha256, options.expectedArtifactSha256);
+    const rawProfile = inspectDymodRawZipProfile(snapshot);
+
+    const zipReader = new ZipReader(new Uint8ArrayReader(snapshot), {
+      checkAmbiguity: true,
+      checkOverlappingEntry: true,
+      checkSignature: true,
+      maxAppendedDataSize: 0,
+      strictness: 'strict',
+      useWebWorkers: false,
+    });
+    return yield* Effect.gen(function* () {
+      const entries: Entry[] = yield* portStep(() => zipReader.getEntries({
         checkAmbiguity: true,
         maxAppendedDataSize: 0,
         strictness: 'strict',
-      });
-    } catch (error) {
-      throw new DymodArchiveError(
+      })).pipe(Effect.mapError((error) => new DymodArchiveError(
         'ARCHIVE_STRUCTURE_INVALID',
         'zip.js rejected the archive structure',
         { cause: error },
+      )));
+      if (
+        zipReader.comment.byteLength !== 0
+        || entries.length !== rawProfile.entries.length
+      ) {
+        throw new DymodArchiveError(
+          'ARCHIVE_STRUCTURE_INVALID',
+          'Archive directory does not match its canonical raw profile',
+        );
+      }
+      entries.forEach((entry, index) => assertZipJsMetadata(entry, rawProfile.entries[index]));
+
+      const manifestBytes = yield* extractStoredEntry(
+        entries[0],
+        rawProfile.entries[0],
+        options.signal,
       );
-    }
-    if (
-      zipReader.comment.byteLength !== 0
-      || entries.length !== rawProfile.entries.length
-    ) {
-      throw new DymodArchiveError(
+      const wireManifest = deepFreeze(decodeCanonicalManifest(manifestBytes, build?.canonical));
+      if (
+        options.expectedSigningKeyId !== undefined
+        && wireManifest.signature.keyId !== dymodKeyIdSchema.parse(options.expectedSigningKeyId)
+      ) {
+        throw new DymodArchiveError(
+          'SIGNATURE_INVALID',
+          'manifest.json does not use the expected frozen signing key',
+        );
+      }
+      verifyManifestSignature(wireManifest, options.signatureVerifier);
+
+      const extracted: DymodArchiveContentFile[] = [];
+      for (let index = 1; index < entries.length; index += 1) {
+        options.signal?.throwIfAborted();
+        const raw = rawProfile.entries[index];
+        const bytes = yield* extractStoredEntry(entries[index], raw, options.signal);
+        extracted.push({ path: raw.path, bytes });
+      }
+      // Closure is dispatched on the verified historical wire version. Only
+      // after those bytes pass do we migrate to the current in-memory model.
+      const context = parseVerificationContext(options.verificationContext);
+      if (!build || (build.context !== context && !canonicalJsonEquals(build.context, context))) {
+        assertDymodArchiveClosure(wireManifest, extracted, context);
+      }
+      const files = extracted.map(({ path, bytes }) => immutableVerifiedFile(path, bytes));
+      if (build) {
+        // The pre-sign closure proved the exact inventory whose hashes these signed bytes bind.
+        const declared = wireManifest.payload.files;
+        if (files.length !== declared.length || files.some((file, i) => file.path !== declared[i].path)) {
+          throw new DymodArchiveError('FILE_INVENTORY_INVALID', 'Readback file inventory differs from the signed build');
+        }
+        if (files.some((file, i) => file.sha256 !== declared[i].sha256 || extracted[i].bytes.byteLength !== declared[i].byteLength)) {
+          throw new DymodArchiveError('FILE_INTEGRITY_INVALID', 'Readback file bytes differ from the signed build');
+        }
+      }
+      const verifiedManifest = migrateVerifiedDymodManifest(wireManifest);
+      return Object.freeze({
+        artifactSha256,
+        manifest: deepFreeze(verifiedManifest),
+        files: Object.freeze(files),
+      });
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError((error) => (isDymodArchiveError(error) ? error : new DymodArchiveError(
         'ARCHIVE_STRUCTURE_INVALID',
-        'Archive directory does not match its canonical raw profile',
-      );
-    }
-    entries.forEach((entry, index) => assertZipJsMetadata(entry, rawProfile.entries[index]));
-
-    const manifestBytes = await extractStoredEntry(
-      entries[0],
-      rawProfile.entries[0],
-      options.signal,
+        'Dymod archive verification failed',
+        { cause: error },
+      ))),
+      // Releasing a reader whose result or verification failure is already decided.
+      Effect.ensuring(portStep(() => zipReader.close()).pipe(Effect.ignore)),
     );
-    const wireManifest = deepFreeze(decodeCanonicalManifest(manifestBytes, build?.canonical));
-    if (
-      options.expectedSigningKeyId !== undefined
-      && wireManifest.signature.keyId !== dymodKeyIdSchema.parse(options.expectedSigningKeyId)
-    ) {
-      throw new DymodArchiveError(
-        'SIGNATURE_INVALID',
-        'manifest.json does not use the expected frozen signing key',
-      );
-    }
-    verifyManifestSignature(wireManifest, options.signatureVerifier);
-
-    const extracted: DymodArchiveContentFile[] = [];
-    for (let index = 1; index < entries.length; index += 1) {
-      options.signal?.throwIfAborted();
-      const raw = rawProfile.entries[index];
-      const bytes = await extractStoredEntry(entries[index], raw, options.signal);
-      extracted.push({ path: raw.path, bytes });
-    }
-    // Closure is dispatched on the verified historical wire version. Only
-    // after those bytes pass do we migrate to the current in-memory model.
-    const context = parseVerificationContext(options.verificationContext);
-    if (!build || (build.context !== context && !canonicalJsonEquals(build.context, context))) {
-      assertDymodArchiveClosure(wireManifest, extracted, context);
-    }
-    const files = extracted.map(({ path, bytes }) => immutableVerifiedFile(path, bytes));
-    if (build) {
-      // The pre-sign closure proved the exact inventory whose hashes these signed bytes bind.
-      const declared = wireManifest.payload.files;
-      if (files.length !== declared.length || files.some((file, i) => file.path !== declared[i].path)) {
-        throw new DymodArchiveError('FILE_INVENTORY_INVALID', 'Readback file inventory differs from the signed build');
-      }
-      if (files.some((file, i) => file.sha256 !== declared[i].sha256 || extracted[i].bytes.byteLength !== declared[i].byteLength)) {
-        throw new DymodArchiveError('FILE_INTEGRITY_INVALID', 'Readback file bytes differ from the signed build');
-      }
-    }
-    const verifiedManifest = migrateVerifiedDymodManifest(wireManifest);
-    return Object.freeze({
-      artifactSha256,
-      manifest: deepFreeze(verifiedManifest),
-      files: Object.freeze(files),
-    });
-  } catch (error) {
-    if (isDymodArchiveError(error)) throw error;
-    throw new DymodArchiveError(
-      'ARCHIVE_STRUCTURE_INVALID',
-      'Dymod archive verification failed',
-      { cause: error },
-    );
-  } finally {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- releasing a reader whose result or verification failure is already decided above
-    await zipReader.close().catch(() => undefined);
-  }
+  });
 }

@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { bytesToHex, isBytes } from '@noble/hashes/utils.js';
 
 import { CryptoOperationError, operationFailure, type CryptoOperation } from '@daoyuan/crypto/errors';
@@ -6,12 +7,18 @@ import { CryptoOperationError, operationFailure, type CryptoOperation } from '@d
 // bytes, so it never has the protection of a nonextractable CryptoKey. Callers own that tradeoff.
 type Ed25519 = typeof import('@noble/curves/ed25519.js').ed25519;
 
-async function loadEd25519(operation: CryptoOperation): Promise<Ed25519> {
-  try {
-    return (await import('@noble/curves/ed25519.js')).ed25519;
-  } catch (error) {
-    throw new CryptoOperationError('CRYPTO_UNAVAILABLE', 'Ed25519', operation, { cause: error });
-  }
+/** Loads the library on demand, then runs `use` with it; a library fault is the operation's failure. */
+function withEd25519<A>(
+  operation: CryptoOperation,
+  use: (ed25519: Ed25519) => A,
+): Effect.Effect<A, CryptoOperationError> {
+  return Effect.tryPromise({
+    try: () => import('@noble/curves/ed25519.js'),
+    catch: (error) => new CryptoOperationError('CRYPTO_UNAVAILABLE', 'Ed25519', operation, { cause: error }),
+  }).pipe(Effect.flatMap(({ ed25519 }) => Effect.try({
+    try: () => use(ed25519),
+    catch: (error) => operationFailure(error, 'Ed25519', operation),
+  })));
 }
 
 /** Key generation needs secure randomness, which nonsecure contexts still expose. */
@@ -19,35 +26,25 @@ export function supportsEd25519KeyGeneration(): boolean {
   return typeof (globalThis as Readonly<{ crypto?: Crypto }>).crypto?.getRandomValues === 'function';
 }
 
-export async function generateEd25519KeyPair(): Promise<Readonly<{
+export function generateEd25519KeyPair(): Effect.Effect<Readonly<{
   privateKey: Uint8Array<ArrayBuffer>;
   publicKey: Uint8Array<ArrayBuffer>;
-}>> {
-  const ed25519 = await loadEd25519('generate-key');
-  try {
+}>, CryptoOperationError> {
+  return withEd25519('generate-key', (ed25519) => {
     const privateKey = Uint8Array.from(ed25519.utils.randomSecretKey());
     return { privateKey, publicKey: Uint8Array.from(ed25519.getPublicKey(privateKey)) };
-  } catch (error) {
-    throw operationFailure(error, 'Ed25519', 'generate-key');
-  }
+  });
 }
 
-export async function deriveEd25519PublicKey(privateKey: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
-  const ed25519 = await loadEd25519('export-key');
-  try {
-    return Uint8Array.from(ed25519.getPublicKey(privateKey));
-  } catch (error) {
-    throw operationFailure(error, 'Ed25519', 'export-key');
-  }
+export function deriveEd25519PublicKey(privateKey: Uint8Array): Effect.Effect<Uint8Array<ArrayBuffer>, CryptoOperationError> {
+  return withEd25519('export-key', (ed25519) => Uint8Array.from(ed25519.getPublicKey(privateKey)));
 }
 
-export async function signEd25519(privateKey: Uint8Array, bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
-  const ed25519 = await loadEd25519('sign');
-  try {
-    return Uint8Array.from(ed25519.sign(bytes, privateKey));
-  } catch (error) {
-    throw operationFailure(error, 'Ed25519', 'sign');
-  }
+export function signEd25519(
+  privateKey: Uint8Array,
+  bytes: Uint8Array,
+): Effect.Effect<Uint8Array<ArrayBuffer>, CryptoOperationError> {
+  return withEd25519('sign', (ed25519) => Uint8Array.from(ed25519.sign(bytes, privateKey)));
 }
 
 const strictPublicKeys = new Map<string, boolean>();
@@ -64,9 +61,8 @@ function isPrimeOrderKey(ed25519: Ed25519, bytes: Uint8Array): boolean {
 }
 
 /** Canonical and prime-order only; native engines disagree about small-order keys. */
-export async function isStrictEd25519PublicKey(publicKey: Uint8Array): Promise<boolean> {
-  const ed25519 = await loadEd25519('import-key');
-  try {
+export function isStrictEd25519PublicKey(publicKey: Uint8Array): Effect.Effect<boolean, CryptoOperationError> {
+  return withEd25519('import-key', (ed25519) => {
     if (publicKey.byteLength !== 32 || !isBytes(publicKey)) return false;
     // Key and validate the same snapshot, including when the caller uses shared memory.
     const bytes = new Uint8Array(publicKey);
@@ -79,7 +75,5 @@ export async function isStrictEd25519PublicKey(publicKey: Uint8Array): Promise<b
     }
     strictPublicKeys.set(key, valid);
     return valid;
-  } catch (error) {
-    throw operationFailure(error, 'Ed25519', 'import-key');
-  }
+  });
 }

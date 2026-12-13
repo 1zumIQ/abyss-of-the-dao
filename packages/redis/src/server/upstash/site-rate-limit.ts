@@ -2,8 +2,11 @@ import 'server-only';
 
 import { Ratelimit } from '@upstash/ratelimit';
 import { errors } from '@upstash/redis';
-import type { EffectRunner } from '@daoyuan/effect-kit/run';
-import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import type { RedisRestConfig } from '@daoyuan/redis/config';
 import { createRedisOperationDeadline } from '../operation-deadline';
 import { redactCommandEcho } from './command-echo';
@@ -30,8 +33,7 @@ class QuotaTransportError extends Error {
   }
 }
 
-async function readFixedWindowResponse(response: Response, command: string) {
-  const raw = await response.text();
+function parseFixedWindowReply(response: Response, raw: string, command: string) {
   let reply: unknown;
   try {
     reply = JSON.parse(raw);
@@ -48,6 +50,28 @@ async function readFixedWindowResponse(response: Response, command: string) {
     throw new TypeError('Invalid Redis fixed-window count or limit');
   }
   return { result };
+}
+
+/** One fixed-window command over HTTP; transport failures leave as `QuotaTransportError`. */
+function fixedWindowExchange(url: string, token: string, body: unknown, signal: AbortSignal) {
+  const command = JSON.stringify(body);
+  return Effect.gen(function* () {
+    const response = yield* portStep(() => fetch(url, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: command,
+      cache: 'no-store',
+      keepalive: true,
+      signal,
+    })).pipe(Effect.mapError((cause) => new QuotaTransportError(true, cause)));
+    return yield* portStep(() => response.text()).pipe(
+      Effect.flatMap((raw) => Effect.try({
+        try: () => parseFixedWindowReply(response, raw, command),
+        catch: (cause) => cause,
+      })),
+      Effect.mapError((cause) => (isExplicitNoScriptError(cause) ? cause : new QuotaTransportError(false, cause))),
+    );
+  });
 }
 
 class DenialCache extends Map<string, number> {
@@ -94,28 +118,8 @@ export function createUpstashSiteRateLimiter(
   });
   // The pinned Redis SDK does not expose fetch. Its request middleware is the
   // boundary where this fixed-window client can distinguish headers from body.
-  redis.use(async ({ body }) => {
-    const command = JSON.stringify(body);
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: command,
-        cache: 'no-store',
-        keepalive: true,
-        signal: deadline.signal(),
-      });
-    } catch (cause) {
-      throw new QuotaTransportError(true, cause);
-    }
-    try {
-      return await readFixedWindowResponse(response, command);
-    } catch (cause) {
-      if (isExplicitNoScriptError(cause)) throw cause;
-      throw new QuotaTransportError(false, cause);
-    }
-  });
+  // The deadline's signal belongs to the calling operation's async context, so it is read at once.
+  redis.use(({ body }) => runPromise(fixedWindowExchange(url, token, body, deadline.signal())));
   const limiter = new Ratelimit({
     redis,
     prefix: `daoyuan:ratelimit:v1:${environment}`,
@@ -127,25 +131,26 @@ export function createUpstashSiteRateLimiter(
     ephemeralCache: new DenialCache(),
   });
 
+  type LimitResult = Awaited<ReturnType<typeof limiter.limit>>;
   // Redis may already have charged a request whose headers never arrived.
-  const limit = async (subject: string, retry = true): ReturnType<typeof limiter.limit> => {
-    try {
-      return await deadline.run(() => limiter.limit(subject));
-    } catch (error) {
-      if (!(error instanceof QuotaTransportError)) throw error;
-      if (error.retryable && retry) return limit(subject, false);
-      throw error.cause;
-    }
-  };
+  const limit = (subject: string, retry = true): Effect.Effect<LimitResult, unknown> => (
+    portStep(() => deadline.run(() => limiter.limit(subject))).pipe(
+      Effect.catchIf(
+        (error): error is QuotaTransportError => error instanceof QuotaTransportError,
+        (error) => (error.retryable && retry ? limit(subject, false) : Effect.fail(error.cause)),
+      ),
+    )
+  );
 
-  const admit: SiteRequestLimiter = async (subject) => {
+  const admit: SiteRequestLimiter = (subject) => runPromise(Effect.gen(function* () {
     if (!/^[a-f0-9]{64}$/u.test(subject)) {
-      throw new TypeError('Invalid site rate-limit subject');
+      return yield* Effect.fail(new TypeError('Invalid site rate-limit subject'));
     }
     // The quota command carries the subject in its key.
-    const result = await runFailurePhase('site_rate_limit', () => limit(subject).catch((error: unknown) => {
-      throw redactCommandEcho(error, 'site_rate_limit');
-    }));
+    const result = yield* limit(subject).pipe(
+      Effect.mapError((error) => redactCommandEcho(error, 'site_rate_limit')),
+      withFailurePhase('site_rate_limit'),
+    );
     if (
       result.reason === 'timeout'
       || typeof result.success !== 'boolean'
@@ -154,15 +159,15 @@ export function createUpstashSiteRateLimiter(
       || !Number.isSafeInteger(result.reset)
       || result.reset <= 0
     ) {
-      throw new Error('Site rate limit is unavailable');
+      return yield* Effect.fail(new Error('Site rate limit is unavailable'));
     }
-    if (result.success) return { allowed: true };
+    if (result.success) return { allowed: true } as const;
     return {
       allowed: false,
       // @upstash/ratelimit states `reset` on Date.now(), so the delay is measured on that clock too.
       retryAfterSeconds: Math.max(1, Math.ceil((result.reset - Date.now()) / 1_000)),
-    };
-  };
+    } as const;
+  }));
   runtimes.set(environment, { url, token, runner, admit });
   return admit;
 }

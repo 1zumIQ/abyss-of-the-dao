@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
@@ -46,10 +50,10 @@ const UPLOAD_OUTCOME_ORDER: readonly DiagnosticsUploadOutcome[] = ['failed', 'un
 /** One send for every reported failure a notice shows; null when none can be sent. */
 function combinedUpload(uploads: readonly DiagnosticsUpload[]): DiagnosticsUpload | null {
   if (uploads.length <= 1) return uploads[0] ?? null;
-  return async () => {
-    const outcomes = await Promise.all(uploads.map((upload) => upload()));
-    return UPLOAD_OUTCOME_ORDER.find((outcome) => outcomes.includes(outcome)) ?? 'sent';
-  };
+  return () => runPromise(Effect.map(
+    portStep(() => Promise.all(uploads.map((upload) => upload()))),
+    (outcomes) => UPLOAD_OUTCOME_ORDER.find((outcome) => outcomes.includes(outcome)) ?? 'sent',
+  ));
 }
 
 function sameUploads(left: readonly DiagnosticsUpload[], right: readonly DiagnosticsUpload[]): boolean {

@@ -13,6 +13,8 @@ import {
 } from '@daoyuan/auth/server/dpop-consumer';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import type { SiteRequestLimiter } from '@daoyuan/redis/server';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { mintDpopConsumerAccessToken } from './access-token';
 
 const MAX_DPOP_PROOF_CHARS = 8_192;
@@ -46,7 +48,7 @@ function readDpopProof(request: Request): string | null {
     : null;
 }
 
-export async function exchangeDpopConsumerToken(
+export const exchangeDpopConsumerToken = Effect.fn('auth.exchange-dpop-consumer-token')(function* (
   request: Request,
   input: DpopTokenExchangeRequest,
   config: DpopTokenExchangeConfig,
@@ -54,12 +56,12 @@ export async function exchangeDpopConsumerToken(
     replay: DpopConsumerReplayPort;
     admitSiteRequest: SiteRequestLimiter;
   }>,
-  now = new Date(),
-): Promise<DpopTokenExchangeResult> {
+  now: Date = new Date(),
+): Effect.fn.Return<DpopTokenExchangeResult, unknown> {
   const proof = readDpopProof(request);
   if (!proof) return { kind: 'error', error: 'invalid-dpop-proof' };
 
-  const grant = await verifyDpopGrant(
+  const grant = yield* verifyDpopGrant(
     input.grant,
     config,
     { now: () => now },
@@ -68,7 +70,7 @@ export async function exchangeDpopConsumerToken(
 
   const policy = getDpopConsumerPolicy(input.consumerPolicyId);
 
-  const proofVerification = await verifyDpopGrantExchangeProof({
+  const proofVerification = yield* verifyDpopGrantExchangeProof({
     proof,
     requestUrl: request.url,
     expectedJkt: grant.jkt,
@@ -87,12 +89,11 @@ export async function exchangeDpopConsumerToken(
     return { kind: 'error', error: 'consumer-not-authorized' };
   }
 
-  let rateLimit;
-  try {
-    rateLimit = await admitSiteRequest(grant.subject);
-  } catch (cause) {
-    return { kind: 'error', error: 'service-unavailable', cause };
+  const admitted = yield* Effect.result(portStep(() => admitSiteRequest(grant.subject)));
+  if (admitted._tag === 'Failure') {
+    return { kind: 'error', error: 'service-unavailable', cause: admitted.failure };
   }
+  const rateLimit = admitted.success;
   if (!rateLimit.allowed) {
     return {
       kind: 'error',
@@ -101,7 +102,7 @@ export async function exchangeDpopConsumerToken(
     };
   }
 
-  const token = await mintDpopConsumerAccessToken(
+  const token = yield* mintDpopConsumerAccessToken(
     policy,
     grant.subject,
     grant.jkt,
@@ -117,4 +118,4 @@ export async function exchangeDpopConsumerToken(
       ...token,
     },
   };
-}
+});

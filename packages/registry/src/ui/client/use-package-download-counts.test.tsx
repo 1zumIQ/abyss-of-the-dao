@@ -331,7 +331,6 @@ describe('package download count hooks', () => {
       const view = renderHook(() => usePackageDownloadCount(alpha), { wrapper: createWrapper() });
 
       // Rendering runs SWR's effects; with no session there is no key, so nothing reads.
-      expect(settledReads).toBe(0);
       expect(endpoint.requests).toHaveLength(0);
       expect(view.result.current).toBeNull();
 

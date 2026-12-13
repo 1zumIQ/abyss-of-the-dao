@@ -1,6 +1,9 @@
 import 'server-only';
 
 import type { AgentProvider } from '@daoyuan/agent-runtime/settings';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * What a task brings to the shared model adapter: its own key secrets and AI
@@ -26,45 +29,54 @@ type AgentProviderKeyRead =
   | Readonly<{ key: string }>
   | Readonly<{ key: null; storeFailure?: unknown }>;
 
-async function readKeyBinding(binding: unknown): Promise<Readonly<{ value: unknown; storeFailure?: unknown }>> {
-  if (typeof binding === 'string') return { value: binding };
+function readKeyBinding(binding: unknown): Effect.Effect<Readonly<{ value: unknown; storeFailure?: unknown }>> {
+  if (typeof binding === 'string') return Effect.succeed({ value: binding });
   // A Secrets Store binding: its get() rejects while the store has no such secret, and with no
   // other sign when the store itself fails, so the rejection is kept for a caller that needs the key.
   const secret = binding as Partial<SecretsStoreSecret> | null | undefined;
-  if (typeof secret?.get !== 'function') return { value: null };
-  return secret.get().then(
-    (value) => ({ value }),
-    (storeFailure: unknown) => ({ value: null, storeFailure }),
-  );
+  const get = secret?.get;
+  if (typeof get !== 'function') return Effect.succeed({ value: null });
+  return portStep(() => get.call(secret)).pipe(Effect.match({
+    onSuccess: (value) => ({ value }),
+    onFailure: (storeFailure) => ({ value: null, storeFailure }),
+  }));
 }
+
+const readProviderKey = Effect.fn('agent-runtime.read-provider-key')(function* (
+  env: object,
+  access: Pick<AgentModelAccess, 'keySecretPrefix'>,
+  provider: AgentProvider,
+): Effect.fn.Return<AgentProviderKeyRead> {
+  const name = provider.apiKeySecret;
+  if (name === null || !name.startsWith(access.keySecretPrefix)) return { key: null };
+  const { value, storeFailure } = yield* readKeyBinding(Reflect.get(env, name));
+  if (typeof value === 'string' && value !== '') return { key: value };
+  return storeFailure === undefined ? { key: null } : { key: null, storeFailure };
+});
 
 /**
  * The provider key a settings row names: a Worker secret or a Secrets Store
  * binding under the task's Agent key prefix. Only those names are read, so a
  * row cannot send any other binding to its endpoint.
  */
-export async function agentProviderKey(
+export function agentProviderKey(
   env: object,
   access: Pick<AgentModelAccess, 'keySecretPrefix'>,
   provider: AgentProvider,
 ): Promise<string | null> {
-  return (await readAgentProviderKey(env, access, provider)).key;
+  return runPromise(Effect.map(readProviderKey(env, access, provider), (read) => read.key));
 }
 
 /**
  * The provider key as {@link agentProviderKey} reads it, keeping the Secrets
  * Store's rejection so a caller that needs the key can name it as the cause.
  */
-export async function readAgentProviderKey(
+export function readAgentProviderKey(
   env: object,
   access: Pick<AgentModelAccess, 'keySecretPrefix'>,
   provider: AgentProvider,
 ): Promise<AgentProviderKeyRead> {
-  const name = provider.apiKeySecret;
-  if (name === null || !name.startsWith(access.keySecretPrefix)) return { key: null };
-  const { value, storeFailure } = await readKeyBinding(Reflect.get(env, name));
-  if (typeof value === 'string' && value !== '') return { key: value };
-  return storeFailure === undefined ? { key: null } : { key: null, storeFailure };
+  return runPromise(readProviderKey(env, access, provider));
 }
 
 export function agentGatewayId(
@@ -78,14 +90,14 @@ export function agentGatewayId(
 }
 
 /** Checks the local bindings required by the selected transport. The gateway enforces billing on each request. */
-export async function agentCredentialAvailable(
+export function agentCredentialAvailable(
   env: AgentModelEnv,
   access: Pick<AgentModelAccess, 'keySecretPrefix' | 'gatewayBinding'>,
   provider: AgentProvider,
 ): Promise<boolean> {
-  return agentAccessThroughGateway(provider.access)
-    ? env.AI !== undefined && agentGatewayId(env, access, provider) !== null
-    : await agentProviderKey(env, access, provider) !== null;
+  return runPromise(agentAccessThroughGateway(provider.access)
+    ? Effect.sync(() => env.AI !== undefined && agentGatewayId(env, access, provider) !== null)
+    : Effect.map(readProviderKey(env, access, provider), (read) => read.key !== null));
 }
 
 function agentAccessThroughGateway(access: AgentProvider['access']): boolean {
