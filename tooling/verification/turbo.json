@@ -34,6 +34,8 @@
         "!**/README.md",
         "$TURBO_ROOT$/eslint.config.mjs",
         "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/apps/wiki/oxlint-overrides.json",
+        "$TURBO_ROOT$/packages/character-creator/oxlint-overrides.json",
         "$TURBO_ROOT$/packages/tavern-runtime/oxlint-overrides.json",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/pnpm-workspace.yaml",
