@@ -23,7 +23,7 @@ import {
 import { and, asc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort, onDatabase, portStep } from '@daoyuan/effect-kit/ports';
+import { awaitPort, onDatabase, settledPortStep } from '@daoyuan/effect-kit/ports';
 
 import {
   discordSubjectKeySchema,
@@ -236,7 +236,7 @@ export function createDrizzleReadOnlyProfilePersistence(
   execute: WorkshopDatabaseExecutor,
 ): WorkshopReadOnlyProfilePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    findProfile(rawLookup) {
+    findProfile(rawLookup, signal) {
       return runPromise(Effect.gen(function* () {
         const lookup = runFailurePhaseSync(
           'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
@@ -248,12 +248,13 @@ export function createDrizzleReadOnlyProfilePersistence(
         return resolution === null
           ? null
           : Object.freeze({ actor: resolution.actor });
-      }));
+      }), { signal });
     },
 
     withReadOnlyProfile<Result>(
       rawLookup: WorkshopProfileLookup,
       callback: WorkshopReadOnlyProfileCallback<WorkshopDatabaseTransaction, Result>,
+      signal?: AbortSignal,
     ): Promise<WorkshopReadOnlyProfileOutcome<Result> | null> {
       return runPromise(Effect.gen(function* () {
         const lookup = runFailurePhaseSync(
@@ -262,7 +263,7 @@ export function createDrizzleReadOnlyProfilePersistence(
         return yield* inReadOnlyProfileTransaction(execute, (transaction) => Effect.gen(function* () {
           const resolution = yield* resolveWorkshopReadOnlyProfile(transaction, lookup);
           if (!resolution) return null;
-          const result = yield* portStep(() => callback(resolution.actor, transaction)).pipe(
+          const result = yield* settledPortStep((stop) => callback(resolution.actor, transaction, stop)).pipe(
             withFailurePhase('profile_callback'),
           );
           return Object.freeze({
@@ -270,7 +271,7 @@ export function createDrizzleReadOnlyProfilePersistence(
             result,
           });
         }));
-      }));
+      }), { signal });
     },
   });
 }

@@ -17,7 +17,7 @@ import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import { eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort, onDatabase, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+import { awaitPort, onDatabase, promiseFunction, settledPortStep } from '@daoyuan/effect-kit/ports';
 
 import { readWorkshopCurrentActor } from './drizzle-read-only-profile-persistence';
 import type {
@@ -57,11 +57,12 @@ export type WorkshopOperatorProfileReader = Readonly<{
  * never performs Discord identity maintenance.
  */
 export type WorkshopOperatorReadOnlyActors<Transaction> = Readonly<{
-  readActor: (profileId: string) => Promise<WorkshopActor>;
+  readActor: (profileId: string, signal?: AbortSignal) => Promise<WorkshopActor>;
   /** Repeatable-read, read-only transaction; the Profile row stays unlocked. */
   withReadOnlyActor: <Result>(
     profileId: string,
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
+    signal?: AbortSignal,
   ) => Promise<WorkshopReadOnlyActorOutcome<Result>>;
 }>;
 
@@ -185,7 +186,7 @@ function withOperatorCallback<Result>(
 ): Effect.Effect<Readonly<{ actor: WorkshopActor; result: Result }>, unknown> {
   return inReadOnlyTransaction(execute, (transaction) => Effect.gen(function* () {
     const actor = yield* requireOperatorActor(transaction, profileId, false);
-    const result = yield* portStep(() => callback(actor, transaction)).pipe(
+    const result = yield* settledPortStep((stop) => callback(actor, transaction, stop)).pipe(
       withFailurePhase('profile_callback'),
     );
     return Object.freeze({ actor, result });
@@ -197,12 +198,13 @@ export function createDrizzleWorkshopOperatorReadOnlyActors(
   execute: WorkshopDatabaseExecutor,
 ): WorkshopOperatorReadOnlyActors<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    readActor: (profileId) => runPromise(inReadOnlyTransaction(
+    readActor: (profileId, signal) => runPromise(inReadOnlyTransaction(
       execute,
       (transaction) => requireOperatorActor(transaction, profileId, false),
-    )),
-    withReadOnlyActor: (profileId, callback) => runPromise(
+    ), { signal }),
+    withReadOnlyActor: (profileId, callback, signal) => runPromise(
       withOperatorCallback(execute, profileId, callback),
+      { signal },
     ),
   });
 }

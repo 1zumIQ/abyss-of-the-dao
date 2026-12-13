@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/auth/session/server';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep, settledPortStep } from '@daoyuan/effect-kit/ports';
 
 import {
   readWorkshopIdentityKeyConfig,
@@ -54,11 +54,13 @@ export type WorkshopReadOnlyIdentityService<Transaction> = Readonly<{
   readActor: (
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
+    signal?: AbortSignal,
   ) => Promise<WorkshopActor | null>;
   withReadOnlyActor: <Result>(
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
+    signal?: AbortSignal,
   ) => Promise<WorkshopReadOnlyActorOutcome<Result> | null>;
 }>;
 
@@ -149,24 +151,24 @@ export function createWorkshopReadOnlyIdentityService<Transaction>(
   now: WorkshopIdentityClock = () => new Date(),
 ): WorkshopReadOnlyIdentityService<Transaction> {
   return Object.freeze({
-    readActor(rawSession, config) {
+    readActor(rawSession, config, signal) {
       return runPromise(Effect.gen(function* () {
         const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-        const resolution = yield* awaitPort(persistence.findProfile(lookup));
+        const resolution = yield* settledPortStep((stop) => persistence.findProfile(lookup, stop));
         return resolution?.actor ?? null;
-      }));
+      }), { signal });
     },
 
-    withReadOnlyActor(rawSession, config, callback) {
+    withReadOnlyActor(rawSession, config, callback, signal) {
       return runPromise(Effect.gen(function* () {
         const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-        const outcome = yield* awaitPort(persistence.withReadOnlyProfile(lookup, callback));
+        const outcome = yield* settledPortStep((stop) => persistence.withReadOnlyProfile(lookup, callback, stop));
         if (!outcome) return null;
         return Object.freeze({
           actor: outcome.resolution.actor,
           result: outcome.result,
         });
-      }));
+      }), { signal });
     },
   });
 }
@@ -229,24 +231,26 @@ export function createWorkshopReadOnlyRequestIdentity<Transaction>(
   now: WorkshopIdentityClock = systemClock,
 ): WorkshopReadOnlyRequestIdentity<Transaction> {
   return Object.freeze({
+    // A cancelled request interrupts the read: the actor port's transaction
+    // rolls back once its callback settles, and the call rejects.
     readActor(request, environment = process.env) {
       return runPromise(Effect.gen(function* () {
         const actor = yield* resolveWorkshopRequestIdentity(request, environment, operators, admit, now);
         if (!actor) return null;
-        return yield* portStep(() => actor.kind === 'operator'
-          ? actor.operators.readActor(actor.profileId)
-          : identity.readActor(actor.session, actor.config));
-      }));
+        return yield* settledPortStep((signal) => actor.kind === 'operator'
+          ? actor.operators.readActor(actor.profileId, signal)
+          : identity.readActor(actor.session, actor.config, signal));
+      }), { signal: request.signal });
     },
 
     withReadOnlyActor(request, callback, environment = process.env) {
       return runPromise(Effect.gen(function* () {
         const actor = yield* resolveWorkshopRequestIdentity(request, environment, operators, admit, now);
         if (!actor) return null;
-        return yield* portStep(() => actor.kind === 'operator'
-          ? actor.operators.withReadOnlyActor(actor.profileId, callback)
-          : identity.withReadOnlyActor(actor.session, actor.config, callback));
-      }));
+        return yield* settledPortStep((signal) => actor.kind === 'operator'
+          ? actor.operators.withReadOnlyActor(actor.profileId, callback, signal)
+          : identity.withReadOnlyActor(actor.session, actor.config, callback, signal));
+      }), { signal: request.signal });
     },
   });
 }

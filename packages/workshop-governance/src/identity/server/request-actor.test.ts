@@ -123,7 +123,7 @@ function createFakeService() {
       readOnlyActorCallCount += 1;
       return {
         actor,
-        result: await callback(actor, {}),
+        result: await callback(actor, {}, new AbortController().signal),
       };
     },
     async withExistingActor<Result>(
@@ -237,6 +237,7 @@ describe('Workshop request identity composition', () => {
         discordSubjectLookup: expect.any(Object),
         publisher: expect.any(Object),
       }),
+      expect.any(AbortSignal),
     );
   });
 
@@ -275,7 +276,7 @@ describe('Workshop request identity composition', () => {
 
     await expect(identity.withReadOnlyActor(request, callback, env))
       .resolves.toEqual({ actor, result: 'read-result' });
-    expect(callback).toHaveBeenCalledWith(actor, expect.any(Object));
+    expect(callback).toHaveBeenCalledWith(actor, expect.any(Object), expect.any(AbortSignal));
     expect(fake.readOnlyActorCallCount()).toBe(1);
     expect(fake.existingActorCallCount()).toBe(0);
     expect(fake.mutationCallCount()).toBe(0);
@@ -447,7 +448,7 @@ describe('Workshop operator request identity composition', () => {
       },
       async withReadOnlyActor(profileId, callback) {
         profileIds.push(profileId);
-        return { actor: operatorActor, result: await callback(operatorActor, {}) };
+        return { actor: operatorActor, result: await callback(operatorActor, {}, new AbortController().signal) };
       },
       async withExistingActor(profileId, callback) {
         profileIds.push(profileId);
