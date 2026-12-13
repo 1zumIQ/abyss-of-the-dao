@@ -1,10 +1,11 @@
 name: Check
+run-name: ${{ inputs.candidate_pr && format('Check PR #{0} on current dev-cf', inputs.candidate_pr) || 'Check' }}
 
 on:
   pull_request:
     branches: [dev-cf]
     # Draft and Ready have the same coverage. Review state changes need no run.
-    types: [opened, synchronize, reopened, edited, labeled]
+    types: [opened, synchronize, reopened, edited]
   merge_group:
     branches: [dev-cf]
   push:
@@ -22,23 +23,31 @@ on:
         description: Ignore all cached task results
         type: boolean
         default: false
+      candidate_pr:
+        description: PR number for a current-base verification
+        type: string
+      candidate_head:
+        description: Pinned PR head SHA
+        type: string
+      candidate_base:
+        description: Pinned dev-cf SHA
+        type: string
 
 permissions:
   contents: read
 
-# Metadata changes must neither cancel a real check nor replace its result.
-# Let a narrower run publish its results before expanding coverage by label.
+# Unrelated metadata must not cancel a check. A current-base request is
+# independent of an ordinary PR run and of other PRs.
 concurrency:
   group: >-
     check-${{ github.event_name }}-${{
-      ((github.event.action == 'edited' && !github.event.changes.base) ||
-       (github.event.action == 'labeled' && github.event.label.name != 'run-full-e2e'))
-      && github.run_id || github.event.number || github.ref }}
-  cancel-in-progress: ${{ github.event.action != 'labeled' }}
+      (github.event.action == 'edited' && !github.event.changes.base)
+      && github.run_id || inputs.candidate_pr || github.event.number || github.ref }}
+  cancel-in-progress: ${{ !inputs.candidate_pr }}
 
 env:
   CHECK_FULL: >-
-    ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'schedule' || inputs.full }}
+    ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'schedule' || inputs.full || inputs.candidate_pr != '' }}
   TURBO_LOG_ORDER: stream
   TURBO_FORCE: ${{ inputs.force && 'true' || 'false' }}
   TURBO_TELEMETRY_DISABLED: '1'
@@ -53,12 +62,9 @@ env:
 jobs:
   plan:
     name: >-
-      ${{ ((github.event.action == 'edited' && !github.event.changes.base) ||
-          (github.event.action == 'labeled' && github.event.label.name != 'run-full-e2e'))
+      ${{ (github.event.action == 'edited' && !github.event.changes.base)
           && 'Ignored PR metadata' || 'pnpm check' }}
-    if: >-
-      (github.event.action != 'edited' || github.event.changes.base) &&
-      (github.event.action != 'labeled' || github.event.label.name == 'run-full-e2e')
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: jog
     permissions: &cache-permissions
       contents: read
@@ -76,6 +82,7 @@ jobs:
     outputs:
       full: ${{ env.CHECK_FULL }}
       revision: ${{ steps.plan.outputs.revision }}
+      fresh-revision: ${{ steps.current.outputs.revision }}
       reused: ${{ steps.plan.outputs.reused }}
       candidate: ${{ steps.plan.outputs.candidate }}
       results-key: ${{ steps.previous.outputs.cache-primary-key }}
@@ -84,11 +91,30 @@ jobs:
       verify: ${{ steps.plan.outputs.verify }}
       workloads: ${{ steps.plan.outputs.workloads }}
     steps:
-      # The planner reads both parents of the proposed merge.
+      - name: Validate current-candidate dispatch
+        if: inputs.candidate_pr || inputs.candidate_base || inputs.candidate_head
+        env:
+          CANDIDATE_PR: ${{ inputs.candidate_pr }}
+          CANDIDATE_BASE: ${{ inputs.candidate_base }}
+          CANDIDATE_HEAD: ${{ inputs.candidate_head }}
+        run: |
+          [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$GITHUB_REF" = refs/heads/dev-cf ]]
+          [[ "$CANDIDATE_PR" =~ ^[1-9][0-9]*$ && "$CANDIDATE_BASE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE_HEAD" =~ ^[0-9a-f]{40}$ ]]
+      # The planner reads both parents of the proposed merge. The exceptional
+      # dispatch fetches history from the trusted base, not the stale merge ref.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          ref: ${{ inputs.candidate_base || '' }}
+          fetch-depth: ${{ inputs.candidate_pr && '0' || github.event_name == 'pull_request' && '2' || '1' }}
           persist-credentials: false
+      - name: Build current PR candidate
+        if: inputs.candidate_pr
+        id: current
+        uses: ./.github/actions/check-candidate
+        with:
+          pr: ${{ inputs.candidate_pr }}
+          base: ${{ inputs.candidate_base }}
+          head: ${{ inputs.candidate_head }}
       # On a new lockfile seed the full store once before fanout.
       - name: Check for a warm workspace store
         id: store
@@ -114,9 +140,13 @@ jobs:
           PR_RESULTS_KEY: ${{ steps.previous.outputs.cache-primary-key }}
           PR_PREVIOUS_KEY: ${{ steps.previous.outputs.cache-matched-key }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-e2e') }}
+          PR_BASE: ${{ inputs.candidate_base }}
+          FULL_LABEL: ${{ inputs.candidate_pr != '' || contains(github.event.pull_request.labels.*.name, 'run-full-e2e') }}
           VITEST_MAX_WORKERS: '1'
-        run: pnpm -s check:ci plan
+          CURRENT_REVISION: ${{ steps.current.outputs.revision }}
+        run: |
+          if [[ -n "$CURRENT_REVISION" ]]; then export GITHUB_SHA="$CURRENT_REVISION"; fi
+          pnpm -s check:ci plan
       - name: Restore the workspace store for inline checks
         id: inline
         if: steps.store.outputs.cache-hit == 'true' && (steps.plan.outputs.static || steps.plan.outputs.test)
@@ -166,8 +196,18 @@ jobs:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ matrix.depth }}
+          ref: ${{ inputs.candidate_base || '' }}
+          fetch-depth: ${{ inputs.candidate_pr && '0' || format('{0}', matrix.depth) }}
           persist-credentials: false
+      - &candidate
+        name: Rebuild and verify the planner's candidate
+        if: inputs.candidate_pr
+        uses: ./.github/actions/check-candidate
+        with:
+          pr: ${{ inputs.candidate_pr }}
+          base: ${{ inputs.candidate_base }}
+          head: ${{ inputs.candidate_head }}
+          expected: ${{ needs.plan.outputs.fresh-revision }}
       - uses: ./.github/actions/check-setup
       - uses: ./.github/actions/solver-toolchain
         if: matrix.solver
@@ -195,6 +235,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.verify) }}
     steps:
       - *checkout
+      - *candidate
       - uses: ./.github/actions/check-setup
       - name: Install Playwright browsers
         if: matrix.browsers
@@ -217,9 +258,11 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Require every selected job
+        env:
+          EXPECTED_REVISION: ${{ needs.plan.outputs.fresh-revision || github.sha }}
         run: |
           test "${{ needs.plan.result }}" = success
-          test "${{ needs.plan.outputs.revision }}" = "$GITHUB_SHA"
+          test "${{ needs.plan.outputs.revision }}" = "$EXPECTED_REVISION"
           [[ "${{ needs.plan.outputs.fanout }}" =~ ^(true|false)$ ]]
           test "${{ needs.shard.result }}" = "${{ needs.plan.outputs.fanout == 'true' && 'success' || 'skipped' }}"
 
@@ -234,12 +277,13 @@ jobs:
         env:
           REUSED: ${{ needs.plan.outputs.reused }}
           JOBS: ${{ needs.plan.outputs.workloads }}
+          VERIFIED_REVISION: ${{ needs.plan.outputs.revision }}
         run: |
           # Fast already requires the planner to succeed on this revision.
           test "${{ needs.result.result }}" = success
           [[ "$JOBS" =~ ^[0-9]+$ ]]
           test "${{ needs.verify.result }}" = "${{ needs.plan.outputs.workloads == '0' && 'skipped' || 'success' }}"
-          echo "Verified \`$GITHUB_SHA\`. Reused $REUSED selected Full workloads. Ran $JOBS matrix jobs." >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified \`$VERIFIED_REVISION\`. Reused $REUSED selected Full workloads. Ran $JOBS matrix jobs." >> "$GITHUB_STEP_SUMMARY"
       - name: Record completed PR checks
         if: github.event_name == 'pull_request' && needs.plan.outputs.candidate
         env:
