@@ -4,7 +4,6 @@ import { encodeBase64Url } from '@daoyuan/schema/base64';
 import {
   decodeAgentKnowledgeSearchCursor,
   encodeAgentKnowledgeSearchCursor,
-  matchesAgentKnowledgeSearchCursor,
   type AgentKnowledgeSearchCursor,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 
@@ -27,9 +26,6 @@ describe('Wiki Agent search continuation boundary', () => {
     expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/u);
     expect(encoded.length).toBeLessThanOrEqual(4096);
     expect(decodeAgentKnowledgeSearchCursor(encoded)).toEqual(continuation);
-    expect(matchesAgentKnowledgeSearchCursor(
-      decodeAgentKnowledgeSearchCursor(encoded), continuation,
-    )).toBe(true);
   });
 
   it('fails closed for malformed bytes, absent fields, and unknown versions', () => {

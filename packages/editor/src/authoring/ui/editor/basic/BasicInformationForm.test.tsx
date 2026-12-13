@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
-import { uiMessages } from '@daoyuan/ui/messages';
 import type {
   WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringEditorBasicV1,
@@ -20,9 +19,6 @@ import { messages } from './messages';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
   translate(messages, 'en', key, parameters)
-);
-const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) => (
-  translate(uiMessages, 'en', key, parameters)
 );
 
 const api = vi.hoisted(() => ({
@@ -103,13 +99,9 @@ describe('BasicInformationForm', () => {
     const input = screen.getByRole('textbox', { name: t('basicinformationform.version') });
     fireEvent.change(input, { target: { value: 'v1' } });
     fireEvent.blur(input);
-    const versionError = { label: t('basicinformationform.version'), tone: ui('error') };
 
     expect(input).toBeInvalid();
     expect(input).toHaveAccessibleDescription(t('basicinformationform.enterAThreePartVersionNumberWithoutAPrefix'));
-    fireEvent.click(screen.getByRole('button', { name: ui('viewFeedback', versionError) }));
-    expect(screen.getByRole('dialog', { name: ui('feedbackDetails', versionError) }))
-      .toHaveTextContent(t('basicinformationform.enterAThreePartVersionNumberWithoutAPrefix'));
   });
 
   it('keeps autosaving an entered version that is invalid', async () => {

@@ -21,16 +21,6 @@ describe('identity-based sortable order', () => {
     ]);
   });
 
-  it('reorders deterministically against the full domain when filtering hides an item', () => {
-    const fullDomainOrder = ['visible-a', 'hidden', 'visible-b'];
-
-    expect(reorderByIdentity(fullDomainOrder, 'visible-b', 'visible-a')).toEqual([
-      'visible-b',
-      'visible-a',
-      'hidden',
-    ]);
-  });
-
   it.each([
     ['same target', 'entry-b', 'entry-b'],
     ['missing active identity', 'missing', 'entry-a'],

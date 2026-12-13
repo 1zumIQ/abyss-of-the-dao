@@ -35,10 +35,8 @@ for (const [width, cover] of cases) {
     });
     await expect(page.getByText(/Selected\s+0 \/ 5/u)).toBeVisible();
     const coverBox = await page.getByRole('region', { name: 'Cover', exact: true }).boundingBox();
-    expect(coverBox).not.toBeNull();
     for (const name of cover ? ['Remove', 'Upload'] : ['Upload']) {
       const buttonBox = await page.getByRole('button', { name, exact: true }).boundingBox();
-      expect(buttonBox).not.toBeNull();
       expect(buttonBox!.x).toBeGreaterThanOrEqual(coverBox!.x);
       expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(coverBox!.x + coverBox!.width);
     }

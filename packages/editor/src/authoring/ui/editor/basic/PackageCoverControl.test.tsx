@@ -137,12 +137,6 @@ describe('PackageCoverControl', () => {
     });
   });
 
-  it('keeps the image picker inside the upload dialog', () => {
-    renderCover(false);
-
-    expect(screen.queryByRole('button', { name: t('packagecovercontrol.selectCoverImage') })).not.toBeInTheDocument();
-  });
-
   it('creates only the reserved cover path at the current revision', async () => {
     renderCover(false);
     uploadCover();

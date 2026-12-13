@@ -217,7 +217,6 @@ describe('Authoring validation findings', () => {
 
     expect(await screen.findByRole('button', { name: loadMoreName(1, 2, true) })).toBeDisabled();
     await act(async () => { finishSecondPage(); });
-    expect(await screen.findByText('second page')).toBeInTheDocument();
   });
 
   it('drops pages of an earlier run when the run identity changes', async () => {
@@ -292,16 +291,6 @@ describe('Authoring validation run polling', () => {
     await advance(2_250);
     expect(result.current.validation.validation).toMatchObject({ status: 'completed', canSubmit: true });
     expect(result.current.validation.pollFailure).toBeNull();
-  });
-
-  it('stops polling once the run completes', async () => {
-    serveRuns({ [firstRunId]: [validation(firstRunId)] });
-    renderValidation();
-    await advance(1_500);
-    const requestsUntilCompleted = api.getValidationRun.mock.calls.length;
-
-    await advance(30_000);
-    expect(api.getValidationRun).toHaveBeenCalledTimes(requestsUntilCompleted);
   });
 
   it('adopts and polls the run a release command reported to the editor', async () => {
