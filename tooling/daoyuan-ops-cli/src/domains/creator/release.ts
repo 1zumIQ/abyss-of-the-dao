@@ -6,7 +6,7 @@ import * as Schedule from 'effect/Schedule';
 import { failed, type OperationReference } from '@daoyuan/cli/operation';
 
 import { defineOperation } from '../../kernel/operation';
-import { runWait } from '../../kernel/waiting';
+import { untilAborted } from '../../kernel/waiting';
 import { readRegexArtifact } from './artifact';
 import { CREATOR_SNAPSHOT_WAIT_MS, creatorReleaseContract } from './contract';
 import { ReleaseNotListedError, verifyPublishedRegex, type VerifiedRelease } from './release-verification';
@@ -21,6 +21,7 @@ import {
 } from '../workshop/stages';
 import { WORKSHOP_VALIDATION_WAIT_MS } from '../workshop/contract';
 import { readDraftEditor, readDraftEntry, readPublication, type PublicationStatus } from '../workshop/client';
+import { step } from '../../kernel/step';
 
 const PUBLICATION_WAIT_MS = 300_000;
 const SNAPSHOT_RETRY_MS = 10_000;
@@ -34,24 +35,24 @@ const SUBMITTED_STAGES = new Set(['awaiting_review', 'approved', 'publishing', '
  * resumes at the first missing step. Without --apply it only reads. It never
  * builds and never touches the Scripts CDN.
  */
-export default defineOperation(creatorReleaseContract, async (input, context) => {
+export default defineOperation(creatorReleaseContract, Effect.fn('ops-cli.creator.release')(function* (input, context) {
   const { steps } = context;
   const target = input.target;
   const debug = (operation: string, values: Readonly<Record<string, unknown>>): Readonly<{ debug: OperationReference }> => ({
     debug: { operation, input: { target, ...values } },
   });
-  const artifact = await steps.run('read-artifact', () => readRegexArtifact(context.repositoryRoot, input.artifact));
-  const client = await operatorClient(target, context);
+  const artifact = yield* step({ steps }, 'read-artifact', readRegexArtifact(context.repositoryRoot, input.artifact));
+  const client = yield* operatorClient(target, context);
   const address = { draftId: input.draft, entryId: input.entryId };
 
-  const state = await steps.run('read-draft', async () => {
-    const editor = await readDraftEditor(client, input.draft);
-    const entry = compareEntry(await readDraftEntry(client, input.draft, input.entryId), artifact);
+  const state = yield* step({ steps }, 'read-draft', Effect.gen(function* () {
+    const editor = yield* readDraftEditor(client, input.draft);
+    const entry = compareEntry((yield* readDraftEntry(client, input.draft, input.entryId)), artifact);
     if (SUBMITTED_STAGES.has(editor.stage) && !entry.matches) {
-      throw failed(`Draft ${input.draft} is ${editor.stage} with entry content ${entry.savedDigest}, not the artifact's ${artifact.digest}`);
+      return yield* Effect.fail(failed(`Draft ${input.draft} is ${editor.stage} with entry content ${entry.savedDigest}, not the artifact's ${artifact.digest}`));
     }
     return { editor, entry };
-  }, debug('creator.draft.get', { draft: input.draft, entryId: input.entryId }));
+  }), debug('creator.draft.get', { draft: input.draft, entryId: input.entryId }));
 
   const { editor } = state;
   const editable = !SUBMITTED_STAGES.has(editor.stage);
@@ -71,7 +72,7 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
   } else if (!input.apply) {
     steps.skip('update-draft', plan('save the artifact'));
   } else {
-    revision = (await steps.run('update-draft', () => saveEntry(client, address, revision, artifact), debug('creator.draft.update', {
+    revision = (yield* step({ steps }, 'update-draft', saveEntry(client, address, revision, artifact), debug('creator.draft.update', {
       draft: input.draft, entryId: input.entryId, artifact: artifact.path,
     }))).revision;
     applied = true;
@@ -84,12 +85,11 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
     steps.skip('validate-draft', plan(`validate revision ${revision}`));
     steps.skip('submit-draft', plan(`submit revision ${revision}`));
   } else {
-    runId = (await steps.run('validate-draft', () => validateRevision(client, input.draft, revision, {
+    runId = (yield* step({ steps }, 'validate-draft', validateRevision(client, input.draft, revision, {
       timeoutMs: WORKSHOP_VALIDATION_WAIT_MS,
       signal: context.signal,
-      runner: context.runner,
     }), debug('workshop.draft.validate', { draft: input.draft }))).validationRunId;
-    const submitted = await steps.run('submit-draft', () => submitRevision(client, input.draft, revision), debug('workshop.draft.submit', {
+    const submitted = yield* step({ steps }, 'submit-draft', submitRevision(client, input.draft, revision), debug('workshop.draft.submit', {
       draft: input.draft, expectedRevision: String(revision),
     }));
     submissionId = submitted.submissionId;
@@ -103,7 +103,7 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
     steps.skip('approve-submission', plan(submissionId === null ? 'approve the new submission' : `approve submission ${submissionId}`));
   } else {
     const pendingSubmission = submissionId;
-    const approval = await steps.run('approve-submission', () => approve(client, pendingSubmission, input.note ?? null), debug('creator.submission.approve', {
+    const approval = yield* step({ steps }, 'approve-submission', approve(client, pendingSubmission, input.note ?? null), debug('creator.submission.approve', {
       submissionId: pendingSubmission,
     }));
     releasePublicationId = approval.releasePublicationId;
@@ -114,14 +114,13 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
     steps.skip('wait-publication', 'There is no publication yet');
   } else if (input.apply) {
     const pendingPublication = releasePublicationId;
-    publication = await steps.run('wait-publication', () => waitForPublication(client, pendingPublication, {
+    publication = yield* step({ steps }, 'wait-publication', waitForPublication(client, pendingPublication, {
       timeoutMs: PUBLICATION_WAIT_MS,
       signal: context.signal,
-      runner: context.runner,
     }), debug('workshop.publication.wait', { publicationId: pendingPublication }));
   } else {
     const pendingPublication = releasePublicationId;
-    const current = await steps.run('read-publication', () => readPublication(client, pendingPublication), debug('workshop.publication.status', {
+    const current = yield* step({ steps }, 'read-publication', readPublication(client, pendingPublication), debug('workshop.publication.status', {
       publicationId: pendingPublication,
     }));
     if (current.status === 'succeeded') publication = current;
@@ -134,17 +133,16 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
     const release = { packageId: publication.packageId, version: publication.version };
     const waitMs = input.apply ? CREATOR_SNAPSHOT_WAIT_MS : 0;
     // A release the snapshot does not list yet is retried until the wait ends; any other failure ends it.
-    verified = await steps.run('verify-release', () => runWait(Effect.gen(function* () {
+    verified = yield* step({ steps }, 'verify-release', untilAborted(Effect.gen(function* () {
       const deadline = (yield* Clock.currentTimeMillis) + waitMs;
-      return yield* Effect.tryPromise({
-        try: () => verifyPublishedRegex(client, release, artifact, { signal: context.signal, step: (_name, run) => run() }),
-        catch: (cause) => cause,
-      }).pipe(Effect.retry(Schedule.spaced(SNAPSHOT_RETRY_MS).pipe(
-        Schedule.setInputType<unknown>(),
-        Schedule.while(({ input, now }) => input instanceof ReleaseNotListedError && now < deadline),
-        Schedule.modifyDelay(({ now, duration }) => Effect.succeed(Math.min(Duration.toMillis(duration), deadline - now))),
-      )));
-    }).pipe(Effect.withSpan('ops-cli.creator.verify-release')), context), debug('creator.publication.verify', { package: release.packageId, version: release.version, artifact: artifact.path }));
+      return yield* verifyPublishedRegex(client, release, artifact, { signal: context.signal, step: (_name, run) => run }).pipe(
+        Effect.retry(Schedule.spaced(SNAPSHOT_RETRY_MS).pipe(
+          Schedule.setInputType<unknown>(),
+          Schedule.while(({ input, now }) => input instanceof ReleaseNotListedError && now < deadline),
+          Schedule.modifyDelay(({ now, duration }) => Effect.succeed(Math.min(Duration.toMillis(duration), deadline - now))),
+        )),
+      );
+    }), context.signal).pipe(Effect.withSpan('ops-cli.creator.verify-release')), debug('creator.publication.verify', { package: release.packageId, version: release.version, artifact: artifact.path }));
   }
 
   return {
@@ -167,4 +165,4 @@ export default defineOperation(creatorReleaseContract, async (input, context) =>
       ...(verified === null ? {} : { release: verified }),
     },
   };
-});
+}));

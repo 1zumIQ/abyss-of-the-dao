@@ -1,6 +1,8 @@
 import { defineOperation } from '../../../kernel/operation';
 import { versionSummariesUpdateContract } from '../contract';
 import { reportSummaries, runSummaries } from './shared';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /**
  * Reuses unchanged reviewed records, applies reviewed edits and, only with
@@ -8,15 +10,15 @@ import { reportSummaries, runSummaries } from './shared';
  * reviewed text are reported as pending; locked and unrelated records keep
  * their bytes.
  */
-export default defineOperation(versionSummariesUpdateContract, async (input, context) => {
-  const result = await runSummaries({
+export default defineOperation(versionSummariesUpdateContract, Effect.fn('ops-cli.version.summaries.update')(function* (input, context) {
+  const result = yield* runSummaries({
     series: input.series,
     recordIds: input.records ?? [],
     ...(input.reviewed ? { reviewedPath: input.reviewed } : {}),
     llm: input.llm,
     apply: input.apply,
   }, context, input.apply ? 'update-summaries' : 'plan-summaries');
-  const artifactPath = await context.artifacts.writeJson('summaries.json', result);
+  const artifactPath = yield* awaitPort(context.artifacts.writeJson('summaries.json', result));
   const data = reportSummaries(result);
   return {
     status: 'passed',
@@ -29,4 +31,4 @@ export default defineOperation(versionSummariesUpdateContract, async (input, con
         : {}),
     },
   };
-});
+}));

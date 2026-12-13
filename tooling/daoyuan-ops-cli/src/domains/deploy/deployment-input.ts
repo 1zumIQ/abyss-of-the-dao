@@ -1,4 +1,6 @@
 import { blocked } from '@daoyuan/cli/operation';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * Deployment input errors name variables only, in the shared
@@ -16,12 +18,9 @@ export function invalidDeploymentVariables(error: unknown): readonly string[] | 
 }
 
 /** Runs one deploy step, turning invalid deployment input into `blocked` with the variables it names. */
-export async function blockingInvalidInput<T>(worker: string, target: string, step: () => Promise<T>): Promise<T> {
-  try {
-    return await step();
-  } catch (error) {
+export function blockingInvalidInput<T>(worker: string, target: string, step: () => Promise<T>): Effect.Effect<T, unknown> {
+  return portStep(step).pipe(Effect.mapError((error) => {
     const missing = invalidDeploymentVariables(error);
-    if (missing === null) throw error;
-    throw blocked(`${worker} ${target} Cloudflare deployment input is incomplete or invalid`, { missing });
-  }
+    return missing === null ? error : blocked(`${worker} ${target} Cloudflare deployment input is incomplete or invalid`, { missing });
+  }));
 }

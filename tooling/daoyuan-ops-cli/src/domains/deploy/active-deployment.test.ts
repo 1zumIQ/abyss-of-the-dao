@@ -5,6 +5,7 @@ import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 import { stalledResponse } from '../../kernel/testing/stalled-response';
 import { settleOnTestClock } from '../../kernel/testing/test-clock';
 import { observeDeployment } from './active-deployment';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 describe('a Cloudflare API read', () => {
   it('fails at the 30 s request deadline when the response body stalls after its headers', async () => {
@@ -22,7 +23,7 @@ describe('a Cloudflare API read', () => {
     };
 
     try {
-      await expect(settleOnTestClock(clock, observeDeployment('daoyuan-wiki', request))).rejects.toMatchObject({
+      await expect(settleOnTestClock(clock, runPromise(observeDeployment('daoyuan-wiki', request), { runner: request.runner }))).rejects.toMatchObject({
         status: 'failed',
         cause: { _tag: 'RequestTimedOut', timeoutMs: 30_000 },
       });
@@ -49,7 +50,7 @@ describe('a Cloudflare API read', () => {
     };
 
     try {
-      await expect(observeDeployment('daoyuan-wiki', request)).rejects.toMatchObject({
+      await expect(runPromise(observeDeployment('daoyuan-wiki', request), { runner: request.runner })).rejects.toMatchObject({
         status: 'failed',
         message: expect.stringContaining('Could not reach the Cloudflare API'),
         cause: broken,

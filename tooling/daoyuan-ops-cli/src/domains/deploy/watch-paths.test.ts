@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { gitHistory } from '../../kernel/testing/git-history';
 import { compareWatchedSources, watches } from './watch-paths';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /** The Preview Workshop trigger's include rules, as Workers Builds stores them. */
 const workshop = { includes: ['apps/workshop/*', 'packages/*', 'package.json', 'tooling/cli/**'], excludes: [] };
@@ -50,7 +51,7 @@ describe('compareWatchedSources', () => {
     const served = await repo.commit({ 'apps/workshop/a.ts': 'a', 'docs/notes.md': 'a' });
     await repo.commit({ 'docs/notes.md': 'b' });
     const candidate = await repo.commit({ 'apps/workshop/b.ts': 'a', 'tooling/daoyuan-ops-cli/x.ts': 'b' });
-    expect(await compareWatchedSources(repository, served, candidate, workshop)).toEqual({ known: true, watchedChanges: ['apps/workshop/b.ts'] });
+    expect(await runPromise(compareWatchedSources(repository, served, candidate, workshop))).toEqual({ known: true, watchedChanges: ['apps/workshop/b.ts'] });
   });
 
   it('counts a file moved out of the watch paths as a watched change', async () => {
@@ -58,14 +59,14 @@ describe('compareWatchedSources', () => {
     const contents = 'export const moved = true;\n'.repeat(20);
     const served = await repo.commit({ 'apps/workshop/moved.ts': contents });
     const candidate = await repo.commit({ 'docs/moved.ts': contents }, ['apps/workshop/moved.ts']);
-    expect(await compareWatchedSources(repository, served, candidate, workshop)).toEqual({ known: true, watchedChanges: ['apps/workshop/moved.ts'] });
+    expect(await runPromise(compareWatchedSources(repository, served, candidate, workshop))).toEqual({ known: true, watchedChanges: ['apps/workshop/moved.ts'] });
   });
 
   it('finds no watched change when a candidate touches only unwatched files', async () => {
     const repo = await history();
     const served = await repo.commit({ 'apps/workshop/a.ts': 'a' });
     const candidate = await repo.commit({ 'docs/notes.md': 'b' });
-    expect(await compareWatchedSources(repository, served, candidate, workshop)).toEqual({ known: true, watchedChanges: [] });
+    expect(await runPromise(compareWatchedSources(repository, served, candidate, workshop))).toEqual({ known: true, watchedChanges: [] });
   });
 
   it.each([
@@ -76,6 +77,6 @@ describe('compareWatchedSources', () => {
     const first = await repo.commit({ 'apps/workshop/a.ts': 'a' });
     const second = await repo.commit({ 'docs/notes.md': 'b' });
     const [served, candidate] = kind === 'missing' ? [first, 'c0ffee1234567890c0ffee1234567890c0ffee12'] : [second, first];
-    expect(await compareWatchedSources(repository, served, candidate, workshop)).toMatchObject({ known: false });
+    expect(await runPromise(compareWatchedSources(repository, served, candidate, workshop))).toMatchObject({ known: false });
   });
 });

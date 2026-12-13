@@ -1,5 +1,8 @@
 import { spawn } from 'node:child_process';
 
+import type { OperationResult } from '@daoyuan/cli/operation';
+import * as Effect from 'effect/Effect';
+
 import { z } from 'zod';
 
 import { defineOperation, defineOperationContract, inCli } from '../operation';
@@ -23,7 +26,7 @@ export const fixtureStreamContract = defineOperationContract({
   execution: 'stream',
 });
 
-export default defineOperation(fixtureStreamContract, async (input) => {
+export default defineOperation(fixtureStreamContract, (input) => Effect.tryPromise({ try: async (): Promise<OperationResult> => {
   switch (input.mode) {
     case 'print':
       process.stdout.write('stream stdout line\n');
@@ -52,4 +55,4 @@ export default defineOperation(fixtureStreamContract, async (input) => {
       return { status: 'passed' };
     }
   }
-});
+}, catch: (cause) => cause }));

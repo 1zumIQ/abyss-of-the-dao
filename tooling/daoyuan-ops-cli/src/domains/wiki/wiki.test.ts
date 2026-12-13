@@ -19,6 +19,7 @@ import exportReferences from './export-references';
 import publish from './publish';
 import status from './status';
 import takedown from './takedown';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const accountId = 'a'.repeat(32);
 const namespaceId = 'b'.repeat(32);
@@ -172,7 +173,7 @@ async function run(
 ) {
   const { context } = await createTestCapabilityContext({ provision: wiki });
   const targeted = 'target' in operation.input.shape ? { target: 'preview', ...input } : input;
-  return operation.run(operation.input.parse(targeted) as never, context as never);
+  return runPromise(operation.run(operation.input.parse(targeted) as never, context as never));
 }
 
 afterEach(() => vi.unstubAllGlobals());

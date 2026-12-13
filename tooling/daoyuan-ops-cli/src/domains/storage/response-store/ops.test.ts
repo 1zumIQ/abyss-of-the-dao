@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestCapabilityContext } from '../../../kernel/testing/capability-context';
 import apply from './apply';
 import preview from './preview';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const active = '11111111-1111-4111-8111-111111111111';
 const retired = '44444444-4444-4444-8444-444444444444';
@@ -62,7 +63,7 @@ const workshop = {
 describe('storage.response-store.preview', () => {
   it('blocks without Cloudflare credentials', async () => {
     const { context } = await createTestCapabilityContext(workshop, { repositoryRoot: await repository(), environment: {} });
-    await expect(preview.run({ worker: 'workshop', target: 'preview' }, context)).rejects.toMatchObject({
+    await expect(runPromise(preview.run({ worker: 'workshop', target: 'preview' }, context))).rejects.toMatchObject({
       status: 'blocked',
       missing: ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'],
     });
@@ -73,7 +74,7 @@ describe('storage.response-store.preview', () => {
     vi.stubGlobal('fetch', fetch);
     const repositoryRoot = await repository();
     const previewRun = await createTestCapabilityContext(workshop, { repositoryRoot, environment: credentials });
-    const result = await preview.run({ worker: 'workshop', target: 'preview' }, previewRun.context);
+    const result = await runPromise(preview.run({ worker: 'workshop', target: 'preview' }, previewRun.context));
     expect(result).toMatchObject({
       status: 'passed',
       data: { worker: 'workshop-preview', bucket: 'cache-preview', classes: { retired: { versions: 1 } } },
@@ -86,7 +87,7 @@ describe('storage.response-store.preview', () => {
     await mkdir(join(repositoryRoot, 'plans'));
     await writeFile(join(repositoryRoot, planPath), await readFile(previewRun.context.artifacts.path('retention-plan.json')));
     const applyRun = await createTestCapabilityContext({}, { repositoryRoot, environment: credentials });
-    const dryRun = await apply.run({ plan: planPath, apply: false }, applyRun.context);
+    const dryRun = await runPromise(apply.run({ plan: planPath, apply: false }, applyRun.context));
     expect(dryRun).toEqual({
       status: 'passed',
       data: {
@@ -106,7 +107,7 @@ describe('storage.response-store.preview', () => {
 describe('storage.response-store.apply', () => {
   it('fails on a missing plan before reading credentials', async () => {
     const { context, steps } = await createTestCapabilityContext({}, { repositoryRoot: await repository(), environment: {} });
-    await expect(apply.run({ plan: 'absent.json', apply: false }, context)).rejects.toMatchObject({ status: 'failed' });
+    await expect(runPromise(apply.run({ plan: 'absent.json', apply: false }, context))).rejects.toMatchObject({ status: 'failed' });
     expect(steps.map(({ name, status }) => [name, status])).toEqual([['read-plan', 'failed']]);
   });
 });

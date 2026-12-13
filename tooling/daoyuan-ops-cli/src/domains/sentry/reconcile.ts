@@ -1,33 +1,32 @@
 import { blocked } from '@daoyuan/cli/operation';
 import { readSentryUploadConfiguration, recordSentryRelease } from '@daoyuan/cli/sentry';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
 import { sentryReconcileContract } from './contract';
+import { step } from '../../kernel/step';
 
 /**
  * Plans, or with `apply` records, one already deployed release. The dry run
  * also resolves the Sentry credential, so a passing plan means `--apply` can write.
  */
-export default defineOperation(sentryReconcileContract, async (input, context) => {
-  const configuration = await context.steps.run('resolve-credentials', async () => {
-    try {
-      return await readSentryUploadConfiguration(context.repositoryRoot, input.target, context.environment);
-    } catch {
-      throw blocked('Sentry credentials are not configured (SENTRY_AUTH_TOKEN or .env.sentry-build-plugin)', {
-        missing: ['SENTRY_AUTH_TOKEN'],
-      });
-    }
-  });
+export default defineOperation(sentryReconcileContract, Effect.fn('ops-cli.sentry.reconcile')(function* (input, context) {
+  const configuration = yield* step(context, 'resolve-credentials', portStep(() => (
+    readSentryUploadConfiguration(context.repositoryRoot, input.target, context.environment)
+  )).pipe(Effect.mapError(() => blocked('Sentry credentials are not configured (SENTRY_AUTH_TOKEN or .env.sentry-build-plugin)', {
+    missing: ['SENTRY_AUTH_TOKEN'],
+  }))));
   const deployedAt = new Date(input.deployedAt);
   const result = { target: input.target, version: input.version, commit: input.commit, deployedAt: deployedAt.toISOString() };
-  await context.steps.run(input.apply ? 'apply-release' : 'plan-release', async () => {
+  yield* step(context, input.apply ? 'apply-release' : 'plan-release', Effect.gen(function* () {
     // A dry run writes nothing to Sentry.
     if (input.apply) {
-      await recordSentryRelease(configuration, input.version, input.target, { commit: input.commit, deployedAt });
+      yield* awaitPort(recordSentryRelease(configuration, input.version, input.target, { commit: input.commit, deployedAt }));
     }
-  });
+  }));
   return {
     status: 'passed',
     data: { ...result, applied: input.apply, organization: configuration.org, project: configuration.project },
   };
-});
+}));

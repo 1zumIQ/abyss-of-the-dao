@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { WorkshopAuthoringProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../../../kernel/testing/capability-context';
 import convert from './convert';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const draftId = '01890d57-02d8-7cc1-98a1-000000000001';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-000000000002';
@@ -60,10 +61,10 @@ afterEach(() => vi.unstubAllGlobals());
 it.each(['worldbook', 'character'] as const)('plans without writing and converts to %s using the Editor preview', async (targetType) => {
   const remote = server(targetType);
   const { context } = await createTestCapabilityContext({ provision }, { environment });
-  const plan = await convert.run({ ...input, targetType }, context);
+  const plan = await runPromise(convert.run({ ...input, targetType }, context));
   expect(remote.writes).toEqual([]);
   expect(plan.data).toMatchObject({ applied: false, label: worldbookContent.displayName, targetType });
-  const result = await convert.run({ ...input, targetType, apply: true }, context);
+  const result = await runPromise(convert.run({ ...input, targetType, apply: true }, context));
   expect(remote.writes).toEqual([{ method: 'POST', path: `/workshop/api/drafts/${draftId}/entries/${entryId}/conversion`,
     body: { schemaVersion: 1, data: { expectedRevision: 5, targetType } },
   }]);
@@ -77,7 +78,7 @@ it.each(['worldbook', 'character'] as const)('plans without writing and converts
 it('refuses a stale revision before sending a conversion', async () => {
   const remote = server();
   const { context } = await createTestCapabilityContext({ provision }, { environment });
-  await expect(convert.run({ ...input, expectedRevision: '4', apply: true }, context)).rejects.toThrow('at revision 5');
+  await expect(runPromise(convert.run({ ...input, expectedRevision: '4', apply: true }, context))).rejects.toThrow('at revision 5');
   expect(remote.writes).toEqual([]);
 });
 
@@ -85,5 +86,5 @@ it('rejects a readback that changes authored enabled state', async () => {
   const remote = server();
   remote.state.corruptReadback = true;
   const { context } = await createTestCapabilityContext({ provision }, { environment });
-  await expect(convert.run({ ...input, apply: true }, context)).rejects.toThrow('expected identity and content');
+  await expect(runPromise(convert.run({ ...input, apply: true }, context))).rejects.toThrow('expected identity and content');
 });

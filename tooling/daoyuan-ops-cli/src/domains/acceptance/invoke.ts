@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import type { OperationContext } from '@daoyuan/cli/operation';
+import * as Effect from 'effect/Effect';
 
 /**
  * Runs another registered `daoyuan` command as its own run, with its own
@@ -31,10 +32,10 @@ export function renderDaoyuan(args: readonly string[]): string {
   return ['daoyuan', ...args.map((arg) => (/^[\w./:=@,+-]+$/u.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`))].join(' ');
 }
 
-export async function runDaoyuan(context: OperationContext, args: readonly string[]): Promise<ChildEnvelope> {
+export const runDaoyuan = Effect.fn('ops-cli.acceptance.run-daoyuan')(function* (context: OperationContext, args: readonly string[]) {
   // `DAOYUAN_BIN` substitutes the entry point, for composite tests.
   const bin = context.environment.DAOYUAN_BIN ?? join(context.repositoryRoot, 'tooling/daoyuan-ops-cli/bin/daoyuan.mjs');
-  return new Promise((resolvePromise, reject) => {
+  return yield* Effect.callback<ChildEnvelope, unknown>((resume) => {
     const child = spawn(process.execPath, [bin, ...args], {
       cwd: context.repositoryRoot,
       env: context.environment as NodeJS.ProcessEnv,
@@ -45,7 +46,7 @@ export async function runDaoyuan(context: OperationContext, args: readonly strin
     child.stderr.on('data', (chunk: Buffer) => context.log.warn(chunk.toString('utf8').trimEnd()));
     const abort = () => child.kill('SIGINT');
     context.signal.addEventListener('abort', abort, { once: true });
-    child.once('error', reject);
+    child.once('error', (error) => { resume(Effect.fail(error)); });
     child.once('close', () => {
       context.signal.removeEventListener('abort', abort);
       const parsed = envelopeSchema.safeParse((() => {
@@ -55,8 +56,9 @@ export async function runDaoyuan(context: OperationContext, args: readonly strin
           return null;
         }
       })());
-      if (parsed.success) resolvePromise(parsed.data);
-      else reject(new Error(`${renderDaoyuan(args)} did not print one envelope`));
+      resume(parsed.success ? Effect.succeed(parsed.data) : Effect.fail(new Error(`${renderDaoyuan(args)} did not print one envelope`)));
     });
+    // An interrupted run stops the child as the operation's deadline does.
+    return Effect.sync(abort);
   });
-}
+});

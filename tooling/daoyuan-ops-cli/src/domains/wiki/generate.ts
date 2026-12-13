@@ -2,9 +2,12 @@ import { failed } from '@daoyuan/cli/operation';
 import { createOperatorClient, resolveOperatorCredential } from '@daoyuan/cli/operator';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
 import { wikiGenerateContract } from './contract';
+import { step } from '../../kernel/step';
 
 // Operator clients can address older Workers. Keep additional skip reasons
 // reported by a newer Worker and preserve absence on earlier v1 releases.
@@ -54,15 +57,16 @@ const UNAVAILABLE: Readonly<Record<string, string>> = {
  * are selected and published by the Workshop as they are accepted; this
  * command returns once the lanes are started.
  */
-export default defineOperation(wikiGenerateContract, async (input, context) => {
-  const credential = await context.steps.run('resolve-credential', () => (
+export default defineOperation(wikiGenerateContract, Effect.fn('ops-cli.wiki.generate')(function* (input, context) {
+  const credential = yield* step(context, 'resolve-credential', portStep(() => (
     resolveOperatorCredential(input.target, context.environment)
-  ));
+  )));
   const client = createOperatorClient(input.target, credential, context.signal);
   const clientRequestId = input.apply ? input.clientRequestId ?? uuidV7() : undefined;
   if (clientRequestId) context.log.info(`Wiki generation request ID: ${clientRequestId}`);
-  const outcome = await context.steps.run(input.apply ? 'start-generation' : 'plan-generation', async () => (
-    (await client.json({
+  const outcome = yield* step(context, input.apply ? 'start-generation' : 'plan-generation', Effect.gen(function* () {
+  return (
+    (yield* awaitPort(client.json({
       method: 'POST',
       path: '/workshop/api/admin/wiki/generation',
       idempotencyKey: clientRequestId,
@@ -75,11 +79,12 @@ export default defineOperation(wikiGenerateContract, async (input, context) => {
         },
       },
       schema: responseSchema,
-    })).data.data
-  ), { debug: { operation: wikiGenerateContract.id, input: { ...input, clientRequestId } } });
+    }))).data.data
+  );
+}), { debug: { operation: wikiGenerateContract.id, input: { ...input, clientRequestId } } });
   if (outcome.status === 'unavailable') {
     const detail = outcome.problems.length === 0 ? '' : ` (${outcome.problems.join(', ')})`;
-    throw failed(`Wiki generation is unavailable on ${input.target}: ${UNAVAILABLE[outcome.reason] ?? outcome.reason}${detail}`);
+    return yield* Effect.fail(failed(`Wiki generation is unavailable on ${input.target}: ${UNAVAILABLE[outcome.reason] ?? outcome.reason}${detail}`));
   }
   return {
     status: 'passed',
@@ -93,4 +98,4 @@ export default defineOperation(wikiGenerateContract, async (input, context) => {
       runs: outcome.runs,
     },
   };
-});
+}));
