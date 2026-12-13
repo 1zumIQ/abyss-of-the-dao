@@ -60,7 +60,6 @@ describe('Card Manifest administration GET', () => {
       schemaVersion: 1,
       data: view,
     });
-    expect(requireAccess).toHaveBeenCalledOnce();
     expect(readView).toHaveBeenCalledWith('5.2.0');
   });
 

@@ -397,7 +397,6 @@ describe('Editor and Assets private image attachment transactions', () => {
     ));
     expect(preliminaryReferenceIndex).toBeGreaterThanOrEqual(0);
     expect(packageLockIndex).toBeGreaterThan(preliminaryReferenceIndex);
-    expect(packageLockIndex).toBeGreaterThanOrEqual(0);
     expect(ownerUsageLockIndex).toBeGreaterThan(packageLockIndex);
     expect(workflowLockIndex).toBeGreaterThan(ownerUsageLockIndex);
     expect(draftLockIndex).toBeGreaterThan(workflowLockIndex);
