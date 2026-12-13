@@ -40,6 +40,8 @@ import {
 import {
   type PublicationBuildData,
 } from '@daoyuan/publication/domain';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   publicationCanonicalIdentity,
 } from './canonical';
@@ -177,9 +179,9 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
 }
 
 /** Builds and hostile-reader verifies the exact artifact bytes before upload. */
-export async function buildPublicationArtifact(
+export const buildPublicationArtifact = Effect.fn('publication.build-publication-artifact')(function* (
   input: BuildPublicationArtifactInput,
-): Promise<BuiltPublicationArtifact> {
+): Effect.fn.Return<BuiltPublicationArtifact, unknown> {
   const frozen = requireFrozenInputs(input);
   const verifiedPublicBlobs = frozen.assets.map(({ metadata, pathname }) => ({
     blobId: metadata.blobId,
@@ -196,18 +198,18 @@ export async function buildPublicationArtifact(
   if (sealed !== undefined && sealed.buildPlanHash !== input.buildPlan.hash) {
     throw new PublicationArtifactInputError();
   }
-  if (!await verifyLegacyEntryContentRecord(
+  if (!(yield* awaitPort(verifyLegacyEntryContentRecord(
     input.submissionContent.envelope,
     { sha256: input.submissionContent.hash, payloadBytes: input.submissionContent.payloadBytes },
     input.entryContent,
     publicationCanonicalIdentity,
-  )) {
+  )))) {
     throw new PublicationArtifactInputError();
   }
   // Compilation reads complete native entries; the frozen content holds
   // references to the objects validation and review read.
   const compilerInput = {
-    submissionContent: await materializeSubmissionContent(frozen.submissionContent, input.entryContent),
+    submissionContent: (yield* awaitPort(materializeSubmissionContent(frozen.submissionContent, input.entryContent))),
     verifiedPublicBlobs,
   };
   const profile = frozen.buildPlan.buildProfile.contentCompiler;
@@ -229,11 +231,11 @@ export async function buildPublicationArtifact(
     filesOwned: true,
   };
   const built = sealed === undefined
-    ? await buildDymodArchive(
+    ? (yield* awaitPort(buildDymodArchive(
       { manifestVersion: compiledManifestVersion, manifestPayloadSource, files },
       { ...verificationOptions, manifestSigner: input.manifestSigner },
-    )
-    : await rebuildSignedDymodArchive({ manifest: sealed.signedManifest.manifest, files }, verificationOptions);
+    )))
+    : (yield* awaitPort(rebuildSignedDymodArchive({ manifest: sealed.signedManifest.manifest, files }, verificationOptions)));
   const artifactBytes = built.sharedArtifactBytes;
   const manifestBytes = utf8Encoder.encode(requireCanonicalJson(built.manifest));
   const manifestSha256 = sha256(manifestBytes);
@@ -260,4 +262,4 @@ export async function buildPublicationArtifact(
       artifactBytes.byteLength,
     ),
   });
-}
+});

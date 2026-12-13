@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
@@ -54,13 +55,13 @@ async function readReleaseAssetSource(
     }>;
   }>,
 ): Promise<ReviewReleaseAssetStorageSource | null> {
-  const source = await readVerifiedPackageReleaseAssetIdentity(transaction, {
+  const source = await runPromise(readVerifiedPackageReleaseAssetIdentity(transaction, {
     packageRecordId: input.packageRecordId,
     releaseId: input.releaseId,
     assetId: input.assetId,
     environment: input.frozen.environment,
     frozen: input.frozen,
-  });
+  }));
   return source ? projectReviewReleaseAssetStorageSource(source) : null;
 }
 
@@ -183,7 +184,7 @@ async function readSubmissionAsset(
   ));
   // A rejected Submission's image leaves once its revision published it unchanged.
   if (!storage) {
-    return releasedTo(await readRevisionReleaseId(transaction, { packageRecordId, submissionId }));
+    return releasedTo(await runPromise(readRevisionReleaseId(transaction, { packageRecordId, submissionId })));
   }
   if (storage.etag === null || storage.packageRecordId === null) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');

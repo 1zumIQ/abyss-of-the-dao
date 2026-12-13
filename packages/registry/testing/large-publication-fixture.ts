@@ -1,3 +1,4 @@
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { buildPublicationArtifact } from '@daoyuan/publication/server/artifact-builder';
 import { publicationCanonicalIdentity } from '@daoyuan/publication/server/canonical';
 import { createLargePublicationArtifactTestFixture } from '@daoyuan/publication/testing/artifact-fixtures';
@@ -9,7 +10,7 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media
 /** Real signed build and verified publication ledgers, shared by Node/workerd probes. */
 export async function createLargePublicationRead(shape: Parameters<typeof createLargePublicationArtifactTestFixture>[0]) {
   const input = createLargePublicationArtifactTestFixture(shape);
-  const built = await buildPublicationArtifact(input);
+  const built = await runPromise(buildPublicationArtifact(input));
   const plan = input.buildPlan.data;
   const lineage = plan.sourceLineage;
   const builtAt = '2026-07-20T00:00:00.000Z';

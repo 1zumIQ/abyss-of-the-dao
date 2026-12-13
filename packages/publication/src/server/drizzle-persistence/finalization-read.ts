@@ -26,6 +26,8 @@ import {
   workshopReleasePublicationObjectLineage,
   workshopSubmissionLineage,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   publicationCanonicalIdentity,
@@ -85,32 +87,32 @@ function publicationRelationTargetIds(
  * hint is used only to discover the MOD owner profile; every identity fact is
  * checked again after the package rows themselves are locked.
  */
-async function lockPublicationPackageFacts(
+const lockPublicationPackageFacts = Effect.fn('publication.lock-publication-package-facts')(function* (
   transaction: WorkshopDatabaseTransaction,
   build: PublicationBuildFacts,
   enforceCurrentEligibility: boolean,
-): Promise<PublicationPersistenceResult<LockedPublicationPackageFacts>> {
+): Effect.fn.Return<PublicationPersistenceResult<LockedPublicationPackageFacts>, unknown> {
   const lineage = build.data.buildPlan.data.sourceLineage;
   const manifestPackage = build.data.signedManifest.manifest.payload.package;
-  const [sourceHint] = await transaction.select({
+  const [sourceHint] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     type: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
   }).from(workshopPackages).where(eq(
     workshopPackages.packageRecordId,
     lineage.packageRecordId,
-  ));
+  )));
   if (!sourceHint) return failure('data_integrity');
 
   const ownerProfile = sourceHint.type === 'mod' && sourceHint.ownerProfileId !== null
-    ? (await transaction.select({
+    ? (yield* awaitPort(transaction.select({
         profileId: workshopPublisherProfiles.profileId,
         publisherId: workshopPublisherProfiles.publisherId,
         status: workshopPublisherProfiles.status,
       }).from(workshopPublisherProfiles).where(eq(
         workshopPublisherProfiles.profileId,
         sourceHint.ownerProfileId,
-      )).for(WORKSHOP_PROFILE_ROW_LOCK))[0]
+      )).for(WORKSHOP_PROFILE_ROW_LOCK)))[0]
     : null;
   if (sourceHint.type === 'mod' && ownerProfile === undefined) {
     return failure('data_integrity');
@@ -123,7 +125,7 @@ async function lockPublicationPackageFacts(
         eq(workshopPackages.packageRecordId, lineage.packageRecordId),
         inArray(workshopPackages.packageId, relationTargetIds),
       )!;
-  const lockedPackages = await transaction.select({
+  const lockedPackages = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     type: workshopPackages.type,
@@ -132,7 +134,7 @@ async function lockPublicationPackageFacts(
     deletedAt: workshopPackages.deletedAt,
   }).from(workshopPackages).where(packageCondition).orderBy(
     asc(workshopPackages.packageRecordId),
-  ).for('update');
+  ).for('update'));
   const sourcePackage = lockedPackages.find(({ packageRecordId }) => (
     packageRecordId === lineage.packageRecordId
   ));
@@ -191,7 +193,7 @@ async function lockPublicationPackageFacts(
     }),
     relationPackageRecords,
   }));
-}
+});
 
 /** The existing release's lineage, without its build or plan payloads. */
 const existingReleaseLineageColumns = {
@@ -235,12 +237,12 @@ function exactExistingReleaseLineage(
     && row.version === lineage.version;
 }
 
-export async function lockCurrentEligibility(
+export const lockCurrentEligibility = Effect.fn('publication.lock-current-eligibility')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
   read: PublicationFinalizationFacts,
-): Promise<PublicationPersistenceResult<PublicationCurrentEligibilityLock>> {
-  const packageFacts = await lockPublicationPackageFacts(
+): Effect.fn.Return<PublicationPersistenceResult<PublicationCurrentEligibilityLock>, unknown> {
+  const packageFacts = yield* lockPublicationPackageFacts(
     transaction,
     read.build,
     true,
@@ -285,15 +287,15 @@ export async function lockCurrentEligibility(
       ? undefined
       : inArray(workshopPackageReleases.packageRecordId, dependencyPackageRecordIds),
   )!;
-  const lockedReleaseIds = await transaction.select({
+  const lockedReleaseIds = yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleases.releaseId,
   }).from(workshopPackageReleases).where(collisionCondition).orderBy(
     asc(workshopPackageReleases.packageRecordId),
     asc(workshopPackageReleases.releaseId),
-  ).for('update');
+  ).for('update'));
   const lockedReleases = lockedReleaseIds.length === 0
     ? []
-    : await transaction.select({
+    : (yield* awaitPort(transaction.select({
         releaseId: workshopPackageReleases.releaseId,
         releasePublicationId: workshopPackageReleases.releasePublicationId,
         packageRecordId: workshopPackageReleases.packageRecordId,
@@ -306,7 +308,7 @@ export async function lockCurrentEligibility(
       ).where(inArray(
         workshopPackageReleases.releaseId,
         lockedReleaseIds.map(({ releaseId }) => releaseId),
-      ));
+      ))));
 
   const sourceCollisions = lockedReleases.filter((row) => (
     row.releasePublicationId === fence.releasePublicationId
@@ -318,12 +320,12 @@ export async function lockCurrentEligibility(
   ));
   if (sourceCollisions.length > 1) return failure('state_conflict');
   if (sourceCollisions.length === 1) {
-    const [sourceLineage] = await transaction.select(existingReleaseLineageColumns).from(
+    const [sourceLineage] = yield* awaitPort(transaction.select(existingReleaseLineageColumns).from(
       workshopPackageReleaseLineage,
     ).where(eq(
       workshopPackageReleaseLineage.releaseId,
       sourceCollisions[0]!.releaseId,
-    ));
+    )));
     if (!sourceLineage || !exactExistingReleaseLineage(sourceLineage, read.build)) {
       return failure('state_conflict');
     }
@@ -339,7 +341,7 @@ export async function lockCurrentEligibility(
     if (!satisfiable) return failure('state_conflict');
   }
   return success(Object.freeze({ state: 'eligible' }));
-}
+});
 
 type LockedFinalizationState = Readonly<{
   publication: PublicationStateRow;
@@ -351,17 +353,17 @@ type LockedFinalizationState = Readonly<{
  * publication -> attempt order and enforces the execution fence. A replay of
  * the attempt that already succeeded is admitted.
  */
-async function lockFinalizationState(
+const lockFinalizationState = Effect.fn('publication.lock-finalization-state')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
   build: PublicationBuildFacts,
-): Promise<PublicationPersistenceResult<LockedFinalizationState>> {
-  const lockedPackageFacts = await lockPublicationPackageFacts(transaction, build, false);
+): Effect.fn.Return<PublicationPersistenceResult<LockedFinalizationState>, unknown> {
+  const lockedPackageFacts = yield* lockPublicationPackageFacts(transaction, build, false);
   if (!lockedPackageFacts.ok) return lockedPackageFacts;
 
-  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
+  const publication = yield* lockPublicationState(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
-  const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
+  const attempt = yield* lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
   const replay = publication.status === 'succeeded'
     && attempt?.status === 'succeeded';
   if (!replay && !exactFence(publication, fence)) return failure('fence_lost');
@@ -369,7 +371,7 @@ async function lockFinalizationState(
     publication,
     relationPackageRecords: lockedPackageFacts.value.relationPackageRecords,
   }));
-}
+});
 
 function selectLockedBuildIdentity(
   transaction: WorkshopDatabaseTransaction,
@@ -442,17 +444,17 @@ function verifyFinalizationLedgers(
   }));
 }
 
-export async function readFinalization(
+export const readFinalization = Effect.fn('publication.read-finalization')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-): Promise<PublicationPersistenceResult<PublicationFinalizationRead>> {
+): Effect.fn.Return<PublicationPersistenceResult<PublicationFinalizationRead>, unknown> {
   // The only build payload read: the locked recheck below compares identities.
-  const [unlockedBuildRow] = await transaction.select().from(
+  const [unlockedBuildRow] = yield* awaitPort(transaction.select().from(
     workshopPublicationBuilds,
   ).where(eq(
     workshopPublicationBuilds.releasePublicationId,
     fence.releasePublicationId,
-  ));
+  )));
   if (!unlockedBuildRow) return failure('data_integrity');
   let build: VerifiedPublicationEnvelope<PublicationBuildData>;
   try {
@@ -460,24 +462,20 @@ export async function readFinalization(
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-  const locked = await lockFinalizationState(transaction, fence, build);
+  const locked = yield* lockFinalizationState(transaction, fence, build);
   if (!locked.ok) return locked;
   const { publication, relationPackageRecords } = locked.value;
 
   // Transport/query failures belong to the existing infrastructure retry path.
   // Only failures decoding the returned facts are data-integrity failures.
-  const [[lockedBuild], [submission], objectRows] = await Promise.all([
-    selectLockedBuildIdentity(transaction, fence.releasePublicationId),
-    transaction.select({
+  const [[lockedBuild], [submission], objectRows] = yield* Effect.all([awaitPort(selectLockedBuildIdentity(transaction, fence.releasePublicationId)), awaitPort(transaction.select({
       contentEnvelope: workshopSubmissionLineage.contentEnvelope,
       contentHash: workshopSubmissionLineage.contentHash,
       payloadBytes: workshopSubmissionLineage.payloadBytes,
     }).from(workshopSubmissionLineage).where(eq(
       workshopSubmissionLineage.submissionId,
       publication.submissionId,
-    )),
-    selectObjectRows(transaction, fence.releasePublicationId),
-  ]);
+    ))), awaitPort(selectObjectRows(transaction, fence.releasePublicationId))], { concurrency: 'unbounded' });
   try {
     if (!lockedBuild || !lockedBuildMatches(build, publication, lockedBuild)) {
       return failure('data_integrity');
@@ -514,7 +512,7 @@ export async function readFinalization(
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-}
+});
 
 /**
  * Re-takes readFinalization's locks and rechecks every immutable identity with
@@ -526,27 +524,23 @@ export async function readFinalization(
  * same invocation verified it, and frozen validation-run envelopes are
  * append-only history.
  */
-export async function relockFinalization(
+export const relockFinalization = Effect.fn('publication.relock-finalization')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
   build: PublicationBuildFacts,
-): Promise<PublicationPersistenceResult<PublicationFinalizationIdentityFacts>> {
-  const locked = await lockFinalizationState(transaction, fence, build);
+): Effect.fn.Return<PublicationPersistenceResult<PublicationFinalizationIdentityFacts>, unknown> {
+  const locked = yield* lockFinalizationState(transaction, fence, build);
   if (!locked.ok) return locked;
   const { publication, relationPackageRecords } = locked.value;
 
   // Transport/query failures belong to the existing infrastructure retry path.
-  const [[lockedBuild], [submission], objectRows] = await Promise.all([
-    selectLockedBuildIdentity(transaction, fence.releasePublicationId),
-    transaction.select({
+  const [[lockedBuild], [submission], objectRows] = yield* Effect.all([awaitPort(selectLockedBuildIdentity(transaction, fence.releasePublicationId)), awaitPort(transaction.select({
       contentHash: workshopSubmissionLineage.contentHash,
       payloadBytes: workshopSubmissionLineage.payloadBytes,
     }).from(workshopSubmissionLineage).where(eq(
       workshopSubmissionLineage.submissionId,
       publication.submissionId,
-    )),
-    selectObjectRows(transaction, fence.releasePublicationId),
-  ]);
+    ))), awaitPort(selectObjectRows(transaction, fence.releasePublicationId))], { concurrency: 'unbounded' });
   try {
     if (!lockedBuild || !lockedBuildMatches(build, publication, lockedBuild)) {
       return failure('data_integrity');
@@ -572,14 +566,14 @@ export async function relockFinalization(
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-}
+});
 
-export async function lockFinalization(
+export const lockFinalization = Effect.fn('publication.lock-finalization')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
   read: PublicationFinalizationFacts,
-): Promise<PublicationPersistenceResult<PublicationFinalizationLock>> {
-  const packageFacts = await lockPublicationPackageFacts(
+): Effect.fn.Return<PublicationPersistenceResult<PublicationFinalizationLock>, unknown> {
+  const packageFacts = yield* lockPublicationPackageFacts(
     transaction,
     read.build,
     false,
@@ -590,21 +584,21 @@ export async function lockFinalization(
     read.relationPackageRecords,
   )) return failure('data_integrity');
 
-  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
+  const publication = yield* lockPublicationState(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
   const current = exactFence(publication, fence);
   if (!current) {
     if (publication.status !== 'succeeded') return failure('fence_lost');
-    const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
+    const attempt = yield* lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);
     if (attempt?.status !== 'succeeded') return failure('fence_lost');
   }
 
-  const [existingRelease] = await transaction.select({
+  const [existingRelease] = yield* awaitPort(transaction.select({
     publishedAt: workshopPackageReleases.publishedAt,
   }).from(workshopPackageReleases).where(eq(
     workshopPackageReleases.releasePublicationId,
     fence.releasePublicationId,
-  )).for('update');
+  )).for('update'));
   if (existingRelease) {
     return success(Object.freeze({ publishedAt: iso(existingRelease.publishedAt) }));
   }
@@ -613,6 +607,6 @@ export async function lockFinalization(
   }
   if (!current) return failure('data_integrity');
   return success(Object.freeze({
-    publishedAt: await readStatementTimestamp(transaction),
+    publishedAt: (yield* readStatementTimestamp(transaction)),
   }));
-}
+});

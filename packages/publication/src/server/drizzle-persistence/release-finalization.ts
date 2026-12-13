@@ -54,6 +54,8 @@ import {
   workshopSubmissions,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type {
   CompletePublicationFinalizationResult,
@@ -195,20 +197,20 @@ function sameReleaseReplay(
     && iso(row.publishedAt) === release.publishedAt;
 }
 
-async function sameReleaseProjectionReplay(
+const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projection-replay')(function* (
   transaction: WorkshopDatabaseTransaction,
   row: ExistingReleaseReplayRow,
   release: PackageReleasePrivateData,
   build: VerifiedPublicationEnvelope<PublicationBuildData>,
   publication: PublicationStateRow,
-): Promise<boolean> {
+): Effect.fn.Return<boolean, unknown> {
   if (!sameReleaseReplay(row, release, build, publication)) return false;
 
-  const [authoringSnapshot] = await transaction.select().from(
+  const [authoringSnapshot] = yield* awaitPort(transaction.select().from(
     workshopPackageReleaseAuthoringSnapshots,
   ).where(and(
     eq(workshopPackageReleaseAuthoringSnapshots.releaseId, release.releaseId),
-  )).for('update');
+  )).for('update'));
   if (
     !authoringSnapshot
     || authoringSnapshot.sourceSubmissionId !== release.sourceLineage.submissionId
@@ -218,7 +220,7 @@ async function sameReleaseProjectionReplay(
     || iso(authoringSnapshot.createdAt) !== release.publishedAt
   ) return false;
 
-  const relationRows = await transaction.select().from(
+  const relationRows = yield* awaitPort(transaction.select().from(
     workshopPackageReleaseRelations,
   ).where(eq(
     workshopPackageReleaseRelations.releaseId,
@@ -226,7 +228,7 @@ async function sameReleaseProjectionReplay(
   )).orderBy(
     asc(workshopPackageReleaseRelations.relationKind),
     asc(workshopPackageReleaseRelations.targetId),
-  ).for('update');
+  ).for('update'));
   if (relationRows.some(({ packageRecordId }) => (
     packageRecordId !== release.sourceLineage.packageRecordId
   ))) return false;
@@ -248,12 +250,12 @@ async function sameReleaseProjectionReplay(
   });
   if (!canonicalEqual(persistedRelations, expectedRelations)) return false;
 
-  const entryRows = await transaction.select().from(
+  const entryRows = yield* awaitPort(transaction.select().from(
     workshopPackageReleaseEntries,
   ).where(eq(
     workshopPackageReleaseEntries.releaseId,
     release.releaseId,
-  )).orderBy(asc(workshopPackageReleaseEntries.entryId)).for('update');
+  )).orderBy(asc(workshopPackageReleaseEntries.entryId)).for('update'));
   if (entryRows.some(({ packageRecordId }) => (
     packageRecordId !== release.sourceLineage.packageRecordId
   ))) return false;
@@ -272,20 +274,20 @@ async function sameReleaseProjectionReplay(
   ));
   if (!canonicalEqual(persistedEntries, expectedEntries)) return false;
 
-  await transaction.select({
+  yield* awaitPort(transaction.select({
     assetId: workshopPackageReleaseAssets.assetId,
   }).from(
     workshopPackageReleaseAssets,
   ).where(eq(
     workshopPackageReleaseAssets.releaseId,
     release.releaseId,
-  )).orderBy(asc(workshopPackageReleaseAssets.assetId)).for('update');
-  const assetRows = await transaction.select().from(
+  )).orderBy(asc(workshopPackageReleaseAssets.assetId)).for('update'));
+  const assetRows = yield* awaitPort(transaction.select().from(
     workshopPackageReleaseAssetLineage,
   ).where(eq(
     workshopPackageReleaseAssetLineage.releaseId,
     release.releaseId,
-  )).orderBy(asc(workshopPackageReleaseAssetLineage.assetId));
+  )).orderBy(asc(workshopPackageReleaseAssetLineage.assetId)));
   if (assetRows.some(({ packageRecordId }) => (
     packageRecordId !== release.sourceLineage.packageRecordId
   ))) return false;
@@ -312,7 +314,7 @@ async function sameReleaseProjectionReplay(
     left.assetId < right.assetId ? -1 : left.assetId > right.assetId ? 1 : 0
   )).map(({ contentType: _contentType, ...asset }) => asset);
   return canonicalEqual(persistedAssets, expectedAssets);
-}
+});
 
 function sameVerifiedReleaseObjectInventory(
   release: PackageReleasePrivateData,
@@ -407,17 +409,17 @@ type RevisedSubmissionPrivateImageReleasePlan = readonly Readonly<{
  * work item was revised from, then the one that Submission's work item was
  * revised from, and so on. A rejected Submission has at most one revision.
  */
-async function readRevisedSubmissionLineage(
+const readRevisedSubmissionLineage = Effect.fn('publication.read-revised-submission-lineage')(function* (
   transaction: WorkshopDatabaseTransaction,
   release: PackageReleasePrivateData,
-): Promise<readonly string[]> {
+): Effect.fn.Return<readonly string[], unknown> {
   const { packageRecordId } = release.sourceLineage;
   const sourceWorkflow = alias(workshopPackageVersionWorkflows, 'source_workflow');
   const lineage: string[] = [];
   const visited = new Set([release.sourceLineage.submissionId]);
   let workItemId = release.sourceLineage.workItemId;
   for (;;) {
-    const [source] = await transaction.select({
+    const [source] = yield* awaitPort(transaction.select({
       submissionId: workshopSubmissions.submissionId,
       workItemId: workshopSubmissions.workItemId,
     }).from(workshopPackageVersionWorkflows).innerJoin(
@@ -436,13 +438,13 @@ async function readRevisedSubmissionLineage(
     ).where(and(
       eq(workshopPackageVersionWorkflows.packageRecordId, packageRecordId),
       eq(workshopPackageVersionWorkflows.workItemId, workItemId),
-    )).limit(1);
+    )).limit(1));
     if (!source || visited.has(source.submissionId)) return Object.freeze(lineage);
     visited.add(source.submissionId);
     lineage.push(source.submissionId);
     workItemId = source.workItemId;
   }
-}
+});
 
 /**
  * A rejected Submission keeps private copies of the images its revision
@@ -450,14 +452,14 @@ async function readRevisedSubmissionLineage(
  * identity and bytes, that public copy serves the rejected history, so the
  * private owner is released. A changed or removed image keeps its copy.
  */
-async function lockRevisedSubmissionPrivateImageReleasePlan(
+const lockRevisedSubmissionPrivateImageReleasePlan = Effect.fn('publication.lock-revised-submission-private-image-release-plan')(function* (
   transaction: WorkshopDatabaseTransaction,
   release: PackageReleasePrivateData,
-): Promise<RevisedSubmissionPrivateImageReleasePlan> {
+): Effect.fn.Return<RevisedSubmissionPrivateImageReleasePlan, unknown> {
   if (release.assets.length === 0) return Object.freeze([]);
-  const submissionIds = await readRevisedSubmissionLineage(transaction, release);
+  const submissionIds = yield* readRevisedSubmissionLineage(transaction, release);
   if (submissionIds.length === 0) return Object.freeze([]);
-  const references = await transaction.select({
+  const references = yield* awaitPort(transaction.select({
     submissionId: workshopSubmissionPrivateImageReferences.submissionId,
     assetId: workshopSubmissionPrivateImageReferences.assetId,
     privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
@@ -488,7 +490,7 @@ async function lockRevisedSubmissionPrivateImageReleasePlan(
     asc(workshopPrivateImageObjects.privateObjectId),
     asc(workshopSubmissionPrivateImageReferences.submissionId),
     asc(workshopSubmissionPrivateImageReferences.assetId),
-  ).for('update', { of: workshopPrivateImageObjects });
+  ).for('update', { of: workshopPrivateImageObjects }));
 
   const publicAssetById = new Map(release.assets.map((asset) => (
     [asset.assetId, asset]
@@ -522,21 +524,21 @@ async function lockRevisedSubmissionPrivateImageReleasePlan(
         })]
       : [];
   }));
-}
+});
 
 /** `submissionAssets` are the frozen Submission's, verified by readFinalization. */
-async function lockSubmissionPrivateImageReleasePlan(
+const lockSubmissionPrivateImageReleasePlan = Effect.fn('publication.lock-submission-private-image-release-plan')(function* (
   transaction: WorkshopDatabaseTransaction,
   release: PackageReleasePrivateData,
   submissionAssets: StoredSubmissionContentData['assets'],
-): Promise<SubmissionPrivateImageReleasePlan | null> {
+): Effect.fn.Return<SubmissionPrivateImageReleasePlan | null, unknown> {
   const frozenPrivateAssets = Object.entries(submissionAssets).filter((entry): entry is [
     string,
     typeof entry[1] & Readonly<{
       source: Extract<typeof entry[1]['source'], { kind: 'draft_private' }>;
     }>,
   ] => entry[1].source.kind === 'draft_private');
-  const references = await transaction.select({
+  const references = yield* awaitPort(transaction.select({
     assetId: workshopSubmissionPrivateImageReferences.assetId,
     privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
     referenceBlobId: workshopSubmissionPrivateImageReferences.blobId,
@@ -566,7 +568,7 @@ async function lockSubmissionPrivateImageReleasePlan(
   )).orderBy(
     asc(workshopPrivateImageObjects.privateObjectId),
     asc(workshopSubmissionPrivateImageReferences.assetId),
-  ).for('update', { of: workshopPrivateImageObjects });
+  ).for('update', { of: workshopPrivateImageObjects }));
   if (references.length !== frozenPrivateAssets.length) return null;
 
   const referenceByAssetId = new Map(references.map((reference) => (
@@ -615,30 +617,30 @@ async function lockSubmissionPrivateImageReleasePlan(
   return Object.freeze(references.map(({ privateObjectId }) => (
     Object.freeze({ privateObjectId })
   )));
-}
+});
 
-async function releaseSubmissionPrivateImageOwners(
+const releaseSubmissionPrivateImageOwners = Effect.fn('publication.release-submission-private-image-owners')(function* (
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
   plan: SubmissionPrivateImageReleasePlan,
   revisedPlan: RevisedSubmissionPrivateImageReleasePlan,
-): Promise<readonly string[]> {
+): Effect.fn.Return<readonly string[], unknown> {
   if (plan.length === 0 && revisedPlan.length === 0) return Object.freeze([]);
   if (plan.length > 0) {
-    const deleted = await transaction.delete(
+    const deleted = yield* awaitPort(transaction.delete(
       workshopSubmissionPrivateImageReferences,
     ).where(eq(
       workshopSubmissionPrivateImageReferences.submissionId,
       submissionId,
     )).returning({
       privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
-    });
+    }));
     if (deleted.length !== plan.length) {
       throw new Error('Workshop successful Submission private owners changed');
     }
   }
   for (const reference of revisedPlan) {
-    const [deleted] = await transaction.delete(
+    const [deleted] = yield* awaitPort(transaction.delete(
       workshopSubmissionPrivateImageReferences,
     ).where(and(
       eq(workshopSubmissionPrivateImageReferences.submissionId, reference.submissionId),
@@ -646,7 +648,7 @@ async function releaseSubmissionPrivateImageOwners(
       eq(workshopSubmissionPrivateImageReferences.privateObjectId, reference.privateObjectId),
     )).returning({
       privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
-    });
+    }));
     if (!deleted) {
       throw new Error('Workshop revised Submission private owners changed');
     }
@@ -655,7 +657,7 @@ async function releaseSubmissionPrivateImageOwners(
   const privateObjectIds = [...new Set([...plan, ...revisedPlan].map(({ privateObjectId }) => (
     privateObjectId
   )))].sort(compareBinaryText);
-  const objects = await transaction.select({
+  const objects = yield* awaitPort(transaction.select({
     privateObjectId: workshopPrivateImageObjects.privateObjectId,
     state: workshopPrivateImageObjects.state,
     referenceCount: workshopPrivateImageObjects.referenceCount,
@@ -663,7 +665,7 @@ async function releaseSubmissionPrivateImageOwners(
   }).from(workshopPrivateImageObjects).where(inArray(
     workshopPrivateImageObjects.privateObjectId,
     privateObjectIds,
-  )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
+  )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update'));
   if (objects.length !== privateObjectIds.length) {
     throw new Error('Workshop successful Submission private objects changed');
   }
@@ -682,34 +684,34 @@ async function releaseSubmissionPrivateImageOwners(
     if (object.unreferencedAt === null) {
       throw new Error('Workshop released private object has no unreferenced time');
     }
-    const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+    const pendingDelete = yield* awaitPort(transitionDisposablePrivateImageToPendingDelete(
       transaction,
       object.privateObjectId,
       object.unreferencedAt,
-    );
+    ));
     if (!pendingDelete) {
       throw new Error('Workshop successful Submission private object could not enter GC');
     }
-    const scheduled = await scheduleAssetGcCleanup(transaction, {
+    const scheduled = yield* awaitPort(scheduleAssetGcCleanup(transaction, {
       outboxId: uuidV7(),
       privateObjectId: pendingDelete.privateObjectId,
       availableAt: pendingDelete.pendingDeleteAt,
-    });
+    }));
     cleanupOutboxIds.push(scheduled.outboxId);
   }
   return Object.freeze(cleanupOutboxIds);
-}
+});
 
 /**
  * Acquires the shared package -> publication -> attempt -> object -> release -> build lock order.
  * `release` was projected from `record.finalization` in this call; the locked
  * rows must still carry that read's immutable identities.
  */
-async function lockReleaseFinalizationContext(
+const lockReleaseFinalizationContext = Effect.fn('publication.lock-release-finalization-context')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: MaterializeReleaseRecord,
   release: PackageReleasePrivateData,
-): Promise<PublicationPersistenceResult<ReleaseFinalizationContext>> {
+): Effect.fn.Return<PublicationPersistenceResult<ReleaseFinalizationContext>, unknown> {
   const { finalization } = record;
   const targetPackageRecordIds = release.relations.flatMap((relation) => (
     relation.targetKind === 'package' ? [relation.targetPackageRecordId] : []
@@ -718,10 +720,10 @@ async function lockReleaseFinalizationContext(
     release.sourceLineage.packageRecordId,
     ...targetPackageRecordIds,
   ])].sort(compareBinaryText);
-  const packages = await transaction.select().from(workshopPackages).where(inArray(
+  const packages = yield* awaitPort(transaction.select().from(workshopPackages).where(inArray(
     workshopPackages.packageRecordId,
     packageRecordIds,
-  )).orderBy(asc(workshopPackages.packageRecordId)).for('update');
+  )).orderBy(asc(workshopPackages.packageRecordId)).for('update'));
   if (packages.length !== packageRecordIds.length) return failure('not_found');
   const packageByRecord = new Map(packages.map((row) => [row.packageRecordId, row]));
   if (
@@ -732,43 +734,43 @@ async function lockReleaseFinalizationContext(
     ))
   ) return failure('state_conflict');
 
-  const publication = await lockPublicationState(transaction, record.fence.releasePublicationId);
+  const publication = yield* lockPublicationState(transaction, record.fence.releasePublicationId);
   if (!publication) return failure('not_found');
-  const attempt = await lockAttempt(
+  const attempt = yield* lockAttempt(
     transaction,
     record.fence.releasePublicationId,
     record.fence.attemptId,
   );
   if (!attempt) return failure('not_found');
-  await transaction.select({
+  yield* awaitPort(transaction.select({
     objectId: workshopReleasePublicationObjects.objectId,
   }).from(
     workshopReleasePublicationObjects,
   ).where(eq(
     workshopReleasePublicationObjects.releasePublicationId,
     record.fence.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjects.ordinal)).for('update');
-  const objects = await transaction.select().from(
+  )).orderBy(asc(workshopReleasePublicationObjects.ordinal)).for('update'));
+  const objects = yield* awaitPort(transaction.select().from(
     workshopReleasePublicationObjectLineage,
   ).where(eq(
     workshopReleasePublicationObjectLineage.releasePublicationId,
     record.fence.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
-  const [lockedExistingRelease] = await transaction.select({
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal)));
+  const [lockedExistingRelease] = yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleases.releaseId,
   }).from(
     workshopPackageReleases,
   ).where(eq(
     workshopPackageReleases.releasePublicationId,
     record.fence.releasePublicationId,
-  )).for('update');
+  )).for('update'));
   const [existingRelease] = lockedExistingRelease
-    ? await transaction.select(existingReleaseReplayColumns).from(
+    ? (yield* awaitPort(transaction.select(existingReleaseReplayColumns).from(
         workshopPackageReleaseLineage,
       ).where(eq(
         workshopPackageReleaseLineage.releaseId,
         lockedExistingRelease.releaseId,
-      ))
+      ))))
     : [];
   if (lockedExistingRelease && !existingRelease) return failure('data_integrity');
   if (!exactFence(publication, record.fence) && !(
@@ -778,13 +780,13 @@ async function lockReleaseFinalizationContext(
   )) return failure('fence_lost');
   // Builds are insert-only (workshop_guard_publication_build), so the build
   // readFinalization verified in full stands for the locked row it names.
-  const [lockedBuild] = await transaction.select({
+  const [lockedBuild] = yield* awaitPort(transaction.select({
     buildId: workshopPublicationBuilds.buildId,
     buildHash: workshopPublicationBuilds.buildHash,
   }).from(workshopPublicationBuilds).where(eq(
     workshopPublicationBuilds.releasePublicationId,
     record.fence.releasePublicationId,
-  )).for('update');
+  )).for('update'));
   if (
     lockedBuild?.buildHash !== finalization.build.hash
     || lockedBuild.buildId !== finalization.build.data.buildId
@@ -803,12 +805,12 @@ async function lockReleaseFinalizationContext(
     build: finalization.build,
     submissionAssets: finalization.submissionContent.data.assets,
   }));
-}
+});
 
-async function materializeVerifiedRelease(
+const materializeVerifiedRelease = Effect.fn('publication.materialize-verified-release')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: ReleaseFinalizationContext,
-): Promise<PublicationPersistenceResult<MaterializeReleaseResult>> {
+): Effect.fn.Return<PublicationPersistenceResult<MaterializeReleaseResult>, unknown> {
   const {
     release,
     packages,
@@ -821,13 +823,13 @@ async function materializeVerifiedRelease(
   if (!inventory.ok) return inventory;
   if (!inventory.value) return failure('data_integrity');
   if (existingRelease) {
-    return await sameReleaseProjectionReplay(
+    return (yield* sameReleaseProjectionReplay(
       transaction,
       existingRelease,
       release,
       persistedBuild,
       publication,
-    )
+    ))
       ? success(Object.freeze({ releaseId: existingRelease.releaseId, changed: false }))
       : failure('data_integrity');
   }
@@ -847,7 +849,7 @@ async function materializeVerifiedRelease(
     || artifactObjectRow.url === null
     || artifactObjectRow.downloadUrl !== null
   ) return failure('data_integrity');
-  await transaction.insert(workshopPackageReleases).values({
+  yield* awaitPort(transaction.insert(workshopPackageReleases).values({
     releaseId: release.releaseId,
     releasePublicationId: release.releasePublicationId,
     buildId: build.buildId,
@@ -867,25 +869,25 @@ async function materializeVerifiedRelease(
     trustDomain: manifest.signature.trustDomain,
     artifactObjectId: release.artifact.objectId,
     publishedAt: new Date(release.publishedAt),
-  });
-  await transaction.insert(workshopPackageReleaseAuthoringSnapshots).values({
+  }));
+  yield* awaitPort(transaction.insert(workshopPackageReleaseAuthoringSnapshots).values({
     releaseId: release.releaseId,
     sourceSubmissionId: lineage.submissionId,
     sourceContentHash: lineage.contentHash,
     snapshotEnvelope: release.authoringSnapshot,
     snapshotHash: release.authoringSnapshotHash,
     createdAt: new Date(release.publishedAt),
-  });
+  }));
   // The release retains its authoring resources, so later versions inherit
   // the same private objects without copying them.
-  await insertFrozenEntryContentReferences(
+  yield* awaitPort(insertFrozenEntryContentReferences(
     transaction,
     { kind: 'release', releaseId: release.releaseId },
     lineage.packageRecordId,
     collectDraftEntryContentSources(content),
-  );
+  ));
   if (release.relations.length > 0) {
-    await transaction.insert(workshopPackageReleaseRelations).values(
+    yield* awaitPort(transaction.insert(workshopPackageReleaseRelations).values(
       release.relations.map((relation) => ({
         releaseId: release.releaseId,
         packageRecordId: lineage.packageRecordId,
@@ -895,10 +897,10 @@ async function materializeVerifiedRelease(
         targetPackageRecordId: relation.targetPackageRecordId,
         versionRange: relation.versionRange,
       })),
-    );
+    ));
   }
   if (release.entries.length > 0) {
-    await transaction.insert(workshopPackageReleaseEntries).values(
+    yield* awaitPort(transaction.insert(workshopPackageReleaseEntries).values(
       release.entries.map((entry) => ({
         releaseId: release.releaseId,
         packageRecordId: lineage.packageRecordId,
@@ -911,10 +913,10 @@ async function materializeVerifiedRelease(
         contentHash: entry.contentHash,
         byteLength: entry.byteLength,
       })),
-    );
+    ));
   }
   if (release.assets.length > 0) {
-    await transaction.insert(workshopPackageReleaseAssets).values(
+    yield* awaitPort(transaction.insert(workshopPackageReleaseAssets).values(
       release.assets.map((asset) => ({
         releaseId: release.releaseId,
         packageRecordId: lineage.packageRecordId,
@@ -923,24 +925,24 @@ async function materializeVerifiedRelease(
         label: asset.label,
         virtualPath: asset.virtualPath,
       })),
-    );
+    ));
   }
   return success(Object.freeze({ releaseId: release.releaseId, changed: true }));
-}
+});
 
 /** Used only while the exact release and its publication rows remain locked. */
-async function completeVerifiedFinalization(
+const completeVerifiedFinalization = Effect.fn('publication.complete-verified-finalization')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: MaterializeReleaseRecord,
   context: ReleaseFinalizationContext,
-): Promise<PublicationPersistenceResult<CompletePublicationFinalizationResult>> {
+): Effect.fn.Return<PublicationPersistenceResult<CompletePublicationFinalizationResult>, unknown> {
   const { release, packages, publication, attempt } = context;
   const sourcePackage = packages.find(({ packageRecordId }) => (
     packageRecordId === release.sourceLineage.packageRecordId
   ));
   if (sourcePackage === undefined) return failure('data_integrity');
 
-  const [workflow] = await transaction.select().from(
+  const [workflow] = yield* awaitPort(transaction.select().from(
     workshopPackageVersionWorkflows,
   ).where(and(
     eq(
@@ -948,23 +950,23 @@ async function completeVerifiedFinalization(
       release.sourceLineage.packageRecordId,
     ),
     eq(workshopPackageVersionWorkflows.workItemId, release.sourceLineage.workItemId),
-  )).for('update');
+  )).for('update'));
   if (!workflow) return failure('not_found');
 
-  const [quotaAllocation] = await transaction.select({
+  const [quotaAllocation] = yield* awaitPort(transaction.select({
     workItemId: workshopUnpublishedQuotaAllocations.workItemId,
   }).from(workshopUnpublishedQuotaAllocations).where(eq(
     workshopUnpublishedQuotaAllocations.packageRecordId,
     release.sourceLineage.packageRecordId,
-  )).for('update');
+  )).for('update'));
 
   if (publication.status === 'succeeded') {
-    const [retainedPrivateOwner] = await transaction.select({
+    const [retainedPrivateOwner] = yield* awaitPort(transaction.select({
       assetId: workshopSubmissionPrivateImageReferences.assetId,
     }).from(workshopSubmissionPrivateImageReferences).where(eq(
       workshopSubmissionPrivateImageReferences.submissionId,
       release.sourceLineage.submissionId,
-    )).limit(1);
+    )).limit(1));
     return attempt.status === 'succeeded'
       && workflow.status === 'published'
       && sourcePackage.firstPublishedAt !== null
@@ -988,20 +990,20 @@ async function completeVerifiedFinalization(
     || publication.plannedReleaseId !== release.releaseId
   ) return failure('fence_lost');
 
-  const privateImageReleasePlan = await lockSubmissionPrivateImageReleasePlan(
+  const privateImageReleasePlan = yield* lockSubmissionPrivateImageReleasePlan(
     transaction,
     release,
     context.submissionAssets,
   );
   if (privateImageReleasePlan === null) return failure('data_integrity');
-  const revisedImageReleasePlan = await lockRevisedSubmissionPrivateImageReleasePlan(
+  const revisedImageReleasePlan = yield* lockRevisedSubmissionPrivateImageReleasePlan(
     transaction,
     release,
   );
 
   const lineage = release.sourceLineage;
   const publishedAt = new Date(release.publishedAt);
-  const [packageUpdated] = await transaction.update(workshopPackages).set({
+  const [packageUpdated] = yield* awaitPort(transaction.update(workshopPackages).set({
     firstPublishedAt: sql`coalesce(${workshopPackages.firstPublishedAt}, ${publishedAt})`,
     // Availability may have changed while this publication was running. Never
     // move the aggregate clock behind that later authority transition.
@@ -1009,8 +1011,8 @@ async function completeVerifiedFinalization(
   }).where(and(
     eq(workshopPackages.packageRecordId, lineage.packageRecordId),
     isNull(workshopPackages.deletedAt),
-  )).returning({ packageRecordId: workshopPackages.packageRecordId });
-  const [workflowUpdated] = await transaction.update(workshopPackageVersionWorkflows).set({
+  )).returning({ packageRecordId: workshopPackages.packageRecordId }));
+  const [workflowUpdated] = yield* awaitPort(transaction.update(workshopPackageVersionWorkflows).set({
     status: 'published',
     completedAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
@@ -1018,21 +1020,21 @@ async function completeVerifiedFinalization(
     eq(workshopPackageVersionWorkflows.packageRecordId, lineage.packageRecordId),
     eq(workshopPackageVersionWorkflows.workItemId, lineage.workItemId),
     eq(workshopPackageVersionWorkflows.status, 'approved'),
-  )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId });
-  const [publicationUpdated] = await transaction.update(workshopReleasePublications).set({
+  )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId }));
+  const [publicationUpdated] = yield* awaitPort(transaction.update(workshopReleasePublications).set({
     status: 'succeeded',
     activeAttemptId: null,
   }).where(and(
     eq(workshopReleasePublications.releasePublicationId, record.fence.releasePublicationId),
     eq(workshopReleasePublications.status, 'running'),
     eq(workshopReleasePublications.activeAttemptId, record.fence.attemptId),
-  )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
-  const [attemptUpdated] = await transaction.update(workshopPublicationAttempts).set({
+  )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId }));
+  const [attemptUpdated] = yield* awaitPort(transaction.update(workshopPublicationAttempts).set({
     status: 'succeeded',
   }).where(and(
     eq(workshopPublicationAttempts.attemptId, record.fence.attemptId),
     eq(workshopPublicationAttempts.status, 'running'),
-  )).returning({ attemptId: workshopPublicationAttempts.attemptId });
+  )).returning({ attemptId: workshopPublicationAttempts.attemptId }));
   if (
     !packageUpdated
     || !workflowUpdated
@@ -1041,22 +1043,22 @@ async function completeVerifiedFinalization(
   ) {
     throw new Error('Workshop publication finalization lost a locked invariant');
   }
-  const cleanupOutboxIds = await releaseSubmissionPrivateImageOwners(
+  const cleanupOutboxIds = yield* releaseSubmissionPrivateImageOwners(
     transaction,
     lineage.submissionId,
     privateImageReleasePlan,
     revisedImageReleasePlan,
   );
-  await retainReleasedEntryContentObjects(transaction, {
+  yield* awaitPort(retainReleasedEntryContentObjects(transaction, {
     packageRecordId: lineage.packageRecordId,
     retainedAt: publishedAt,
-  });
-  const [quotaReleased] = await transaction.delete(
+  }));
+  const [quotaReleased] = yield* awaitPort(transaction.delete(
     workshopUnpublishedQuotaAllocations,
   ).where(and(
     eq(workshopUnpublishedQuotaAllocations.packageRecordId, lineage.packageRecordId),
     eq(workshopUnpublishedQuotaAllocations.workItemId, lineage.workItemId),
-  )).returning({ packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId });
+  )).returning({ packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId }));
   if (
     !quotaReleased
   ) {
@@ -1067,7 +1069,7 @@ async function completeVerifiedFinalization(
     changed: true,
     cleanupOutboxIds,
   }));
-}
+});
 
 /**
  * Keeps the verified context inside this transaction/call. The PackageRelease
@@ -1076,24 +1078,24 @@ async function completeVerifiedFinalization(
  * ledgers only; it must not mutate core publication rows. The caller must
  * unwrap a failed result so the enclosing transaction rolls back.
  */
-export async function finalizeReleasePostCas<RegistryResult>(
+export const finalizeReleasePostCas = Effect.fn('publication.finalize-release-post-cas')(function* <RegistryResult>(
   transaction: WorkshopDatabaseTransaction,
   record: MaterializeReleaseRecord,
   finalizeRegistry: () => Promise<RegistryResult>,
-): Promise<PublicationPersistenceResult<Readonly<{
+): Effect.fn.Return<PublicationPersistenceResult<Readonly<{
   materialized: MaterializeReleaseResult;
   registry: RegistryResult;
   completed: CompletePublicationFinalizationResult;
-}>>> {
+}>>, unknown> {
   const release = projectPackageRelease(record.finalization, record.publishedAt);
-  const context = await lockReleaseFinalizationContext(transaction, record, release);
+  const context = yield* lockReleaseFinalizationContext(transaction, record, release);
   if (!context.ok) return context;
-  const materialized = await materializeVerifiedRelease(transaction, context.value);
+  const materialized = yield* materializeVerifiedRelease(transaction, context.value);
   if (!materialized.ok) return materialized;
-  const registry = await finalizeRegistry();
+  const registry = yield* awaitPort(finalizeRegistry());
   // materializeVerifiedRelease either inserted these exact locked facts or
   // verified an existing release in full. Neither path needs a second decode.
-  const completed = await completeVerifiedFinalization(transaction, record, context.value);
+  const completed = yield* completeVerifiedFinalization(transaction, record, context.value);
   if (!completed.ok) return completed;
   return success({ materialized: materialized.value, registry, completed: completed.value });
-}
+});

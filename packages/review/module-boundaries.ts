@@ -108,6 +108,7 @@ export default {
       'workshop-administration.ui',
     ],
     'review.server': [
+      'effect-kit.run',
       'content.workshop-identity',
       'blob.workshop',
       'database.workshop.contract',

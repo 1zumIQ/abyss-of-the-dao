@@ -62,7 +62,7 @@
     "@daoyuan/workshop-governance": "workspace:*",
     "@daoyuan/workshop-observability": "workspace:*",
     "drizzle-orm": "catalog:",
-    "p-map": "catalog:",
+    "effect": "catalog:",
     "semver": "catalog:",
     "server-only": "catalog:",
     "sharp": "catalog:",
