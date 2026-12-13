@@ -18,6 +18,7 @@ import {
   ScriptReviewReportTooLargeError,
   writeScriptReviewReport,
 } from './report-storage';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac30002';
 const { attemptId, submissionId, snapshotHash } = scriptReviewReportFixtureIds;
@@ -40,10 +41,10 @@ function failedAttempt(report: ScriptReviewReportDescriptor) {
 describe('Script Review report storage', () => {
   it('stores canonical report bytes once and reads them back verified', async () => {
     const { store, objects } = createMemoryScriptReviewReportStore();
-    const descriptor = await writeScriptReviewReport(store, {
+    const descriptor = await runPromise(writeScriptReviewReport(store, {
       packageRecordId,
       report: failedScriptReviewReport(),
-    });
+    }));
     expect(descriptor.pathname).toBe(
       `packages/${packageRecordId}/submissions/${submissionId}/script-review/${attemptId}/report.json`,
     );
@@ -51,23 +52,23 @@ describe('Script Review report storage', () => {
     expect(descriptor.byteLength).toBe(stored.bytes.byteLength);
     expect(descriptor.sha256).toBe(createHash('sha256').update(stored.bytes).digest('hex'));
 
-    await expect(readScriptReviewReport(store, failedAttempt(descriptor)))
+    await expect(runPromise(readScriptReviewReport(store, failedAttempt(descriptor))))
       .resolves.toEqual(failedScriptReviewReport());
   });
 
   it('accepts only the identical object after a lost write response', async () => {
     const lossy = createMemoryScriptReviewReportStore({ loseWriteResponse: true });
-    await expect(writeScriptReviewReport(lossy.store, { packageRecordId, report: failedScriptReviewReport() }))
+    await expect(runPromise(writeScriptReviewReport(lossy.store, { packageRecordId, report: failedScriptReviewReport() })))
       .rejects.toBeInstanceOf(LostWriteResponseError);
     const { store, objects } = createMemoryScriptReviewReportStore();
     for (const [pathname, object] of lossy.objects) objects.set(pathname, object);
 
-    const replayed = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
+    const replayed = await runPromise(writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() }));
     expect(replayed.etag).toBe(objects.get(replayed.pathname)!.etag);
-    await expect(writeScriptReviewReport(store, {
+    await expect(runPromise(writeScriptReviewReport(store, {
       packageRecordId,
       report: failedScriptReviewReport({ agent: { kind: 'not_run', reason: 'Different evidence' } }),
-    })).rejects.toBeInstanceOf(ScriptReviewReportIntegrityError);
+    }))).rejects.toBeInstanceOf(ScriptReviewReportIntegrityError);
   });
 
   it.each([
@@ -76,18 +77,18 @@ describe('Script Review report storage', () => {
     ['status', { status: 'completed' }],
   ] as const)('rejects a report whose %s does not match its attempt', async (_field, attempt) => {
     const { store } = createMemoryScriptReviewReportStore();
-    const descriptor = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
-    await expect(readScriptReviewReport(store, { ...failedAttempt(descriptor), ...attempt }))
+    const descriptor = await runPromise(writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() }));
+    await expect(runPromise(readScriptReviewReport(store, { ...failedAttempt(descriptor), ...attempt })))
       .rejects.toBeInstanceOf(ScriptReviewReportIntegrityError);
   });
 
   it('rejects tampered report bytes', async () => {
     const { store, objects } = createMemoryScriptReviewReportStore();
-    const descriptor = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
+    const descriptor = await runPromise(writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() }));
     const stored = objects.get(descriptor.pathname)!;
     const tampered = Buffer.from(stored.bytes.toString('utf8').replace('Sandbox', 'Sandbax'), 'utf8');
     objects.set(descriptor.pathname, { ...stored, bytes: tampered });
-    await expect(readScriptReviewReport(store, failedAttempt(descriptor)))
+    await expect(runPromise(readScriptReviewReport(store, failedAttempt(descriptor))))
       .rejects.toBeInstanceOf(ScriptReviewReportIntegrityError);
   });
 
@@ -101,25 +102,25 @@ describe('Script Review report storage', () => {
       })),
     }));
     const report = failedScriptReviewReport();
-    await expect(writeScriptReviewReport(store, {
+    await expect(runPromise(writeScriptReviewReport(store, {
       packageRecordId,
       report: {
         ...report,
         stages: { ...report.stages, classification: { outcome: 'succeeded' } },
         classification: { questionSetId: 'script-review-risk-v1', scripts, bypassScore: 0.5 },
       },
-    })).rejects.toBeInstanceOf(ScriptReviewReportTooLargeError);
+    }))).rejects.toBeInstanceOf(ScriptReviewReportTooLargeError);
     expect(objects.size).toBe(0);
   });
 
   it('deletes exactly the recorded report object, once', async () => {
     const { store, objects } = createMemoryScriptReviewReportStore();
-    const report = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
+    const report = await runPromise(writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() }));
     const input = { packageRecordId, attemptId, submissionId, report } as const;
 
-    await deleteScriptReviewReport(store, input);
+    await runPromise(deleteScriptReviewReport(store, input));
     expect(objects.has(report.pathname)).toBe(false);
-    await expect(deleteScriptReviewReport(store, input)).resolves.toBeUndefined();
+    await expect(runPromise(deleteScriptReviewReport(store, input))).resolves.toBeUndefined();
   });
 
   it.each<[string, (report: ScriptReviewReportDescriptor) => Partial<DeleteInput>]>([
@@ -128,22 +129,22 @@ describe('Script Review report storage', () => {
     ['another package', () => ({ packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac30999' })],
   ])('never deletes an object its attempt did not record (%s)', async (_case, change) => {
     const { store, objects } = createMemoryScriptReviewReportStore();
-    const report = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
+    const report = await runPromise(writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() }));
 
-    await expect(deleteScriptReviewReport(store, {
+    await expect(runPromise(deleteScriptReviewReport(store, {
       packageRecordId,
       attemptId,
       submissionId,
       report,
       ...change(report),
-    })).rejects.toBeInstanceOf(ScriptReviewReportIntegrityError);
+    }))).rejects.toBeInstanceOf(ScriptReviewReportIntegrityError);
     expect(objects.has(report.pathname)).toBe(true);
   });
 
   it('reports a delete that left the object in place', async () => {
     const { store } = createMemoryScriptReviewReportStore({ keepDeleted: true });
-    const report = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
-    await expect(deleteScriptReviewReport(store, { packageRecordId, attemptId, submissionId, report }))
+    const report = await runPromise(writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() }));
+    await expect(runPromise(deleteScriptReviewReport(store, { packageRecordId, attemptId, submissionId, report })))
       .rejects.toBeInstanceOf(ScriptReviewReportDeleteUnconfirmedError);
   });
 });

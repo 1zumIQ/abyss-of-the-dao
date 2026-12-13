@@ -6,6 +6,9 @@ import {
   SCRIPT_REVIEW_AGENT_BYPASS_THRESHOLD,
   SCRIPT_REVIEW_CONFIGURATION_ID,
 } from '@daoyuan/script-review/domain/attempt';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep, withLent } from '@daoyuan/effect-kit/ports';
 
 import type {
   ScriptReviewAttempt,
@@ -45,7 +48,7 @@ export function createScriptReviewAdmission<Transaction>(options: Readonly<{
   ) => Promise<Result>;
   start: (attemptId: string) => Promise<void>;
 }>): (submission: ScriptReviewCommittedSubmission) => Promise<ScriptReviewAttempt | null> {
-  return async (submission) => {
+  return (submission) => runPromise(Effect.gen(function* () {
     const record = Object.freeze({
       attemptId: uuidV7(),
       submissionId: submission.submissionId,
@@ -53,14 +56,14 @@ export function createScriptReviewAdmission<Transaction>(options: Readonly<{
       reviewConfigurationId: SCRIPT_REVIEW_CONFIGURATION_ID,
       agentBypassThreshold: SCRIPT_REVIEW_AGENT_BYPASS_THRESHOLD,
     });
-    const attempt = await options.runTransaction(async (transaction) => {
+    const attempt = yield* withLent<Transaction, ScriptReviewAttempt | null>((use) => options.runTransaction(use), Effect.fn('script-review.admit-initial')(function* (transaction: Transaction) {
       const scripts = admissionValue(
-        await options.persistence.readSubmissionScriptEntryIds(transaction, record),
+        yield* portStep(() => options.persistence.readSubmissionScriptEntryIds(transaction, record)),
       );
       if (scripts.length === 0) return null;
-      return admissionValue(await options.persistence.admitInitialAttempt(transaction, record)).attempt;
-    });
-    if (attempt?.status === 'pending') await options.start(attempt.attemptId);
+      return admissionValue(yield* portStep(() => options.persistence.admitInitialAttempt(transaction, record))).attempt;
+    }));
+    if (attempt?.status === 'pending') yield* portStep(() => options.start(attempt.attemptId));
     return attempt;
-  };
+  }));
 }
