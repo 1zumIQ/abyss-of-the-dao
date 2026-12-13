@@ -1,4 +1,8 @@
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { OPERATOR_TOKEN_VARIABLE, resolveOperatorToken, type ResolvedCredential } from '@daoyuan/cli/credentials';
 import { blocked, failed } from '@daoyuan/cli/operation';
@@ -47,32 +51,37 @@ export type OperatorClient = Readonly<{
 }>;
 
 /** The target's operator token; blocks with the variable to set when there is none. */
-export async function resolveOperatorCredential(target: Target, environment: Environment): Promise<ResolvedCredential> {
-  const resolved = await resolveOperatorToken(target, environment);
-  if (!resolved) {
-    throw blocked(`No operator token for ${target}; set ${OPERATOR_TOKEN_VARIABLE} or run daoyuan auth login`, {
-      missing: [OPERATOR_TOKEN_VARIABLE],
-    });
-  }
-  return resolved;
+export const resolveOperatorCredential: (target: Target, environment: Environment) => Promise<ResolvedCredential> = promiseFunction(
+  Effect.fn('cli.operator.resolve-credential')(function* (target: Target, environment: Environment) {
+    const resolved = yield* portStep(() => resolveOperatorToken(target, environment));
+    if (!resolved) {
+      return yield* Effect.fail(blocked(`No operator token for ${target}; set ${OPERATOR_TOKEN_VARIABLE} or run daoyuan auth login`, {
+        missing: [OPERATOR_TOKEN_VARIABLE],
+      }));
+    }
+    return resolved;
+  }),
+);
+
+function serverError(response: Response): Effect.Effect<Readonly<{ code: string; text: string }> | null> {
+  return portStep(() => response.json() as Promise<unknown>).pipe(
+    // The error body only details a rejection already decided by its status; an unreadable or non-JSON body leaves the rejection naming the HTTP status, which is still the failure printed.
+    Effect.orElseSucceed((): unknown => null),
+    Effect.map((body) => {
+      const parsed = errorResponseSchema.safeParse(body);
+      return parsed.success
+        ? { code: parsed.data.data.code, text: `${parsed.data.data.code}: ${parsed.data.data.message}` }
+        : null;
+    }),
+  );
 }
 
-async function serverError(response: Response): Promise<Readonly<{ code: string; text: string }> | null> {
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The error body only details a rejection already decided by its status; an unreadable or non-JSON body leaves the rejection naming the HTTP status, which is still the failure printed.
-  const parsed = errorResponseSchema.safeParse(await response.json().catch(() => null));
-  return parsed.success
-    ? { code: parsed.data.data.code, text: `${parsed.data.data.code}: ${parsed.data.data.message}` }
-    : null;
-}
-
-/** The parsed body, or null when it is not JSON; a body that cannot be read (network, abort) still rejects. */
-async function readJsonBody(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch (error) {
-    if (error instanceof SyntaxError) return null;
-    throw error;
-  }
+/** The parsed body, or null when it is not JSON; a body that cannot be read (network, abort) still fails. */
+function readJsonBody(response: Response): Effect.Effect<unknown, unknown> {
+  return portStep(() => response.json() as Promise<unknown>).pipe(
+    // A body that is not JSON is reported as null; the caller's schema then rejects it.
+    Effect.catchIf((error) => error instanceof SyntaxError, () => Effect.succeed(null)),
+  );
 }
 
 export function createOperatorClient(
@@ -83,32 +92,28 @@ export function createOperatorClient(
   const origin = TARGET_SITE_ORIGINS[target];
   const url = (path: string) => new URL(path, origin).href;
 
-  async function send(
+  function send(
     method: string,
     path: string,
     { body, serializedBody, idempotencyKey }: Pick<OperatorRequest<unknown>, 'body' | 'serializedBody' | 'idempotencyKey'> = {},
-  ): Promise<Response> {
+  ): Effect.Effect<Response, unknown> {
     const endpoint = url(path);
-    try {
-      return await fetch(endpoint, {
-        method,
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${credential.value}`,
-          ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey }),
-          ...(body === undefined && serializedBody === undefined ? {} : { 'Content-Type': 'application/json' }),
-        },
-        ...(serializedBody !== undefined ? { body: serializedBody } : body === undefined ? {} : { body: JSON.stringify(body) }),
-        redirect: 'error',
-        signal,
-      });
-    } catch (error) {
-      throw failed(`Could not reach ${endpoint}`, { cause: error });
-    }
+    return portStep(() => fetch(endpoint, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${credential.value}`,
+        ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey }),
+        ...(body === undefined && serializedBody === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(serializedBody !== undefined ? { body: serializedBody } : body === undefined ? {} : { body: JSON.stringify(body) }),
+      redirect: 'error',
+      signal,
+    })).pipe(Effect.mapError((error) => failed(`Could not reach ${endpoint}`, { cause: error })));
   }
 
-  async function rejection(method: string, path: string, response: Response): Promise<Error> {
-    const error = await serverError(response);
+  const rejection = Effect.fn('cli.operator.rejection')(function* (method: string, path: string, response: Response) {
+    const error = yield* serverError(response);
     const answer = error?.text ?? `HTTP ${response.status}`;
     const operatorRoute = path === OPERATOR_ROUTE_ROOT || path.startsWith(`${OPERATOR_ROUTE_ROOT}/`);
     if (response.status === 401) {
@@ -124,31 +129,39 @@ export function createOperatorClient(
       return blocked(`The operator route is not enabled on ${target}; the server needs DAOYUAN_WORKSHOP_OPERATOR_TOKEN and DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID`);
     }
     return failed(`${method} ${url(path)} answered ${answer}`);
+  });
+
+  function json<Data>(request: OperatorRequest<Data>): Promise<OperatorResponse<Data>> {
+    return runPromise(Effect.gen(function* () {
+      const method = request.method ?? 'GET';
+      const response = yield* send(method, request.path, request);
+      if (!(request.statuses ?? [200]).includes(response.status)) {
+        return yield* Effect.fail(yield* rejection(method, request.path, response));
+      }
+      const body = yield* readJsonBody(response).pipe(
+        Effect.mapError((error) => failed(`Could not read the response of ${method} ${url(request.path)}`, { cause: error })),
+      );
+      const parsed = request.schema.safeParse(body);
+      if (!parsed.success) {
+        return yield* Effect.fail(failed(`${method} ${url(request.path)} returned an unrecognized response (HTTP ${response.status})`));
+      }
+      const result: OperatorResponse<Data> = { status: response.status, headers: response.headers, data: parsed.data };
+      return result;
+    }));
   }
+
+  const head = promiseFunction(Effect.fn('cli.operator.head')(function* (path: string) {
+    const response = yield* send('HEAD', path);
+    if (response.status !== 200) return yield* Effect.fail(yield* rejection('HEAD', path, response));
+    return response.headers;
+  }));
 
   return Object.freeze({
     target,
     origin,
     credential: Object.freeze({ source: credential.source, fingerprint: credential.fingerprint }),
     url,
-    async json<Data>(request: OperatorRequest<Data>): Promise<OperatorResponse<Data>> {
-      const method = request.method ?? 'GET';
-      const response = await send(method, request.path, request);
-      if (!(request.statuses ?? [200]).includes(response.status)) {
-        throw await rejection(method, request.path, response);
-      }
-      const parsed = request.schema.safeParse(await readJsonBody(response).catch((error: unknown) => {
-        throw failed(`Could not read the response of ${method} ${url(request.path)}`, { cause: error });
-      }));
-      if (!parsed.success) {
-        throw failed(`${method} ${url(request.path)} returned an unrecognized response (HTTP ${response.status})`);
-      }
-      return { status: response.status, headers: response.headers, data: parsed.data };
-    },
-    async head(path: string): Promise<Headers> {
-      const response = await send('HEAD', path);
-      if (response.status !== 200) throw await rejection('HEAD', path, response);
-      return response.headers;
-    },
+    json,
+    head,
   });
 }

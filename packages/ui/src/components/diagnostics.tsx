@@ -3,7 +3,11 @@
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Check, ChevronDown, CircleAlert, Copy } from 'lucide-react';
+import * as Effect from 'effect/Effect';
 import { useState, type ReactNode } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
 
 import { Button, buttonVariants } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
@@ -67,9 +71,11 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint, i
       ? failureHint ?? t('copyManuallyBelow')
       : label;
 
-  async function copy() {
-    const result = await writeClipboardText(report, { operation: 'copy-diagnostics' });
-    setCopyResult({ report, status: result.ok ? 'copied' : 'failed' });
+  function copy() {
+    fork(Effect.gen(function* () {
+      const result = yield* portStep(() => writeClipboardText(report, { operation: 'copy-diagnostics' }));
+      setCopyResult({ report, status: result.ok ? 'copied' : 'failed' });
+    }));
   }
 
   return (
@@ -82,7 +88,7 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint, i
         data-state={status ?? 'idle'}
         aria-label={status === 'copied' ? t('copiedCopyAgain', { action: actionLabel }) : undefined}
         title={hint}
-        onClick={() => { void copy(); }}
+        onClick={copy}
       >
         {status === 'copied' ? <Check aria-hidden="true" /> : status === 'failed' ? <CircleAlert aria-hidden="true" /> : idleIcon ? <Copy aria-hidden="true" /> : null}
         {label}

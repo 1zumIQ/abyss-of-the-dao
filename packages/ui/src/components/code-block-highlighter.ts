@@ -1,7 +1,10 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
 import { createHighlighterCore, type HighlighterCore } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export type CodeBlockHighlightToken = Readonly<{
   content: string;
@@ -29,17 +32,21 @@ function getHighlighter(): Promise<HighlighterCore> {
 /**
  * One token list per line of JavaScript, or `null` for text over the limit.
  * Load this module with a dynamic import: it is what brings Shiki into a page.
+ * Interrupting it stops waiting, while the shared highlighter keeps loading.
  */
-export async function highlightJavaScriptTokens(
-  code: string,
-): Promise<readonly (readonly CodeBlockHighlightToken[])[] | null> {
+export const highlightJavaScriptTokens = Effect.fn('ui.code-block.highlight-javascript')(function* (code: string) {
   if (code.length > MAX_HIGHLIGHT_LENGTH) return null;
-  const shiki = await getHighlighter();
-  return shiki.codeToTokens(code, {
-    lang: 'javascript',
-    themes: { light: 'github-light', dark: 'github-dark' },
-    defaultColor: false,
-    tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH,
-    tokenizeTimeLimit: TOKENIZE_TIME_LIMIT_MS,
-  }).tokens.map((line) => line.map(({ content, htmlStyle }) => ({ content, style: { ...htmlStyle } })));
-}
+  const shiki = yield* portStep(getHighlighter);
+  // A tokenizer failure stays a failure of the highlight, which callers may fall back from.
+  const tokens: readonly (readonly CodeBlockHighlightToken[])[] = yield* Effect.try({
+    try: () => shiki.codeToTokens(code, {
+      lang: 'javascript',
+      themes: { light: 'github-light', dark: 'github-dark' },
+      defaultColor: false,
+      tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH,
+      tokenizeTimeLimit: TOKENIZE_TIME_LIMIT_MS,
+    }).tokens.map((line) => line.map(({ content, htmlStyle }) => ({ content, style: { ...htmlStyle } }))),
+    catch: (cause) => cause,
+  });
+  return tokens;
+});
