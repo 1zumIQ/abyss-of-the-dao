@@ -21,6 +21,9 @@ import {
   workshopMutationFailureDetails,
   WorkshopMutationError,
 } from '@daoyuan/workshop-client/shell/client-http';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { AdministrationNotice, type AdministrationNoticeState } from './administration-notice';
 
 /**
@@ -80,45 +83,51 @@ export function CleanupReprocessAction({
   }
   const committed = registered !== null;
 
-  async function reprocess(): Promise<void> {
-    if (disabled || scheduling || committed || submitting.current) return;
-    submitting.current = true;
-    if (!clientRequestId.current || failedSince(latestFailureAt, clientRequestId.current.failureAt)) {
-      clientRequestId.current = { id: uuidV7(), failureAt: latestFailureAt };
-    }
-    const attempt = clientRequestId.current;
-    setPending(true);
-    setMessage(null);
-    try {
-      const response = await sendWorkshopMutation({
-        report: { subsystem: 'administration', operation: 'reprocess_cleanup' },
-        pathname,
-        body: cleanupReprocessCommandCodec.encode({
-          clientRequestId: attempt.id,
-        }),
-        responseSchema,
-        operationLabel: translateCopy("cleanupreprocessaction.cleanupReprocessing"),
-      });
-      setRegistered({ failureAt: attempt.failureAt });
-      const committedMessage = selectMessage(messages, response.data.result === 'completed'
-        ? 'resultmessages.thisCleanupTaskHasAlreadyCompleted'
-        : response.data.result === 'already_scheduled' ? 'resultmessages.thisCleanupTaskHasAlreadyBeenRescheduled'
-          : 'resultmessages.reprocessingScheduled');
-      const refreshed = await refreshWorkshopProjection(onReadModelChanged);
-      setMessage(refreshed ? { text: committedMessage, tone: 'success' }
-        : { text: selectMessage(messages, 'cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe'), tone: 'error' });
-    } catch (error) {
-      if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) {
-        clientRequestId.current = null;
-        await refreshWorkshopProjection(onReadModelChanged);
+  function reprocess(): Promise<void> {
+    return runPromise(Effect.gen(function* () {
+      if (disabled || scheduling || committed || submitting.current) return;
+      submitting.current = true;
+      if (!clientRequestId.current || failedSince(latestFailureAt, clientRequestId.current.failureAt)) {
+        clientRequestId.current = { id: uuidV7(), failureAt: latestFailureAt };
       }
-      const fallback = selectMessage(messages, 'cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry');
-      setMessage({ text: fallback, error, tone: 'error',
-        details: workshopMutationFailureDetails(error, 'administration_cleanup_reprocess') });
-    } finally {
-      submitting.current = false;
-      setPending(false);
-    }
+      const attempt = clientRequestId.current;
+      setPending(true);
+      setMessage(null);
+      yield* Effect.gen(function* () {
+        const response = yield* awaitPort(sendWorkshopMutation({
+          report: { subsystem: 'administration', operation: 'reprocess_cleanup' },
+          pathname,
+          body: cleanupReprocessCommandCodec.encode({
+            clientRequestId: attempt.id,
+          }),
+          responseSchema,
+          operationLabel: translateCopy("cleanupreprocessaction.cleanupReprocessing"),
+        }));
+        setRegistered({ failureAt: attempt.failureAt });
+        const committedMessage = selectMessage(messages, response.data.result === 'completed'
+          ? 'resultmessages.thisCleanupTaskHasAlreadyCompleted'
+          : response.data.result === 'already_scheduled' ? 'resultmessages.thisCleanupTaskHasAlreadyBeenRescheduled'
+            : 'resultmessages.reprocessingScheduled');
+        const refreshed = yield* awaitPort(refreshWorkshopProjection(onReadModelChanged));
+        setMessage(refreshed ? { text: committedMessage, tone: 'success' }
+          : { text: selectMessage(messages, 'cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe'), tone: 'error' });
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.gen(function* () {
+          if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) {
+            clientRequestId.current = null;
+            yield* awaitPort(refreshWorkshopProjection(onReadModelChanged));
+          }
+          const fallback = selectMessage(messages, 'cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry');
+          setMessage({ text: fallback, error, tone: 'error',
+            details: workshopMutationFailureDetails(error, 'administration_cleanup_reprocess') });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          submitting.current = false;
+          setPending(false);
+        })),
+      );
+    }));
   }
 
   const unavailable = disabled || scheduling || committed;

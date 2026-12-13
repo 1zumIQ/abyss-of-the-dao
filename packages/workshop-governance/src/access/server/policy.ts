@@ -11,6 +11,10 @@ import type {
   WorkshopAccessFlagProvider,
 } from './provider';
 import { reportWorkshopFailureId } from '@daoyuan/workshop-observability/server/reporter';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import * as Result from 'effect/Result';
 
 type VerifiedSession = Awaited<ReturnType<typeof readVerifiedAuthSession>>;
 
@@ -68,45 +72,42 @@ export type WorkshopAccessPolicy = ReturnType<typeof createWorkshopAccessPolicy>
 export function createWorkshopAccessPolicy(
   dependencies: WorkshopAccessDependencies,
 ) {
-  return async function readWorkshopAccess(
+  const readAccess = Effect.fn('governance.read-workshop-access')(function* (
+    request: Request,
+    environment: Readonly<Record<string, string | undefined>>,
+    options: Readonly<{ allowAnonymous?: boolean }>,
+  ): Effect.fn.Return<WorkshopAccessResult> {
+    const deployment = Result.try(() => readWorkshopRuntimeEnvironment(environment));
+    if (Result.isFailure(deployment)) {
+      return unavailable('deployment-environment', deployment.failure);
+    }
+    if (deployment.success === null || deployment.success === 'development') {
+      return ALLOWED_IN_DEVELOPMENT;
+    }
+
+    const read = yield* Effect.result(portStep(() => dependencies.readSession(request, environment, {
+      sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+    })));
+    if (Result.isFailure(read)) return unavailable('session', read.failure);
+    const session: VerifiedSession = read.success;
+    if (!session && !options.allowAnonymous) return UNAUTHENTICATED;
+    if (session && session.principal.provider !== 'discord') return unavailable('session');
+
+    const evaluation = yield* Effect.result(portStep(() => dependencies.accessProvider.evaluate(
+      session?.principal.subject,
+      environment,
+    )));
+    if (Result.isFailure(evaluation)) return unavailable('flags', evaluation.failure);
+    return evaluation.success
+      ? Object.freeze({ kind: 'allowed', source: 'access-flag', session })
+      : DENIED;
+  });
+
+  return function readWorkshopAccess(
     request: Request,
     environment: Readonly<Record<string, string | undefined>> = process.env,
     options: Readonly<{ allowAnonymous?: boolean }> = {},
   ): Promise<WorkshopAccessResult> {
-    let deployment;
-    try {
-      deployment = readWorkshopRuntimeEnvironment(environment);
-    } catch (error) {
-      return unavailable('deployment-environment', error);
-    }
-    if (deployment === null) {
-      return ALLOWED_IN_DEVELOPMENT;
-    }
-    if (deployment === 'development') {
-      return ALLOWED_IN_DEVELOPMENT;
-    }
-
-    let session: VerifiedSession;
-    try {
-      session = await dependencies.readSession(request, environment, {
-        sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
-      });
-    } catch (error) {
-      return unavailable('session', error);
-    }
-    if (!session && !options.allowAnonymous) return UNAUTHENTICATED;
-    if (session && session.principal.provider !== 'discord') return unavailable('session');
-
-    try {
-      const allowed = await dependencies.accessProvider.evaluate(
-        session?.principal.subject,
-        environment,
-      );
-      return allowed
-        ? Object.freeze({ kind: 'allowed', source: 'access-flag', session })
-        : DENIED;
-    } catch (error) {
-      return unavailable('flags', error);
-    }
+    return runPromise(readAccess(request, environment, options));
   };
 }

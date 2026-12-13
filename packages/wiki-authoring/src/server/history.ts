@@ -11,6 +11,9 @@ import {
   wikiGenerationRuns,
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
 import { wikiGenerationOperationId } from '../generation-operation-id';
 
@@ -72,13 +75,13 @@ export function pruneWikiHistory(database: WorkshopDatabase, request: PruneReque
   const wantedRevisions = new Set(request.revisionIds);
   const runIds = [...wantedRuns];
   const revisionIds = [...wantedRevisions];
-  return database.transaction(async (transaction) => {
+  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
     const selectingEntries = transaction.selectDistinct({ entryId: wikiEntryRevisions.entryId })
       .from(wikiEntryRevisions).where(inArray(wikiEntryRevisions.revisionId, revisionIds));
     // Revision writers and prune both lock the entry before locking a generation run.
     const headQuery = transaction.select({ revisionId: wikiEntries.headRevisionId })
       .from(wikiEntries).where(inArray(wikiEntries.entryId, selectingEntries)).orderBy(wikiEntries.entryId);
-    const editorial = revisionIds.length === 0 ? [] : await (request.apply ? headQuery.for('update') : headQuery);
+    const editorial = revisionIds.length === 0 ? [] : (yield* portStep(() => (request.apply ? headQuery.for('update') : headQuery)));
 
     const historyQuery = transaction.select({
       entryId: wikiEntryRevisions.entryId,
@@ -93,12 +96,12 @@ export function pruneWikiHistory(database: WorkshopDatabase, request: PruneReque
       .innerJoin(workshopPackageReleases, eq(workshopPackageReleases.releaseId, wikiEntryRevisions.sourceReleaseId))
       .where(inArray(wikiEntryRevisions.entryId, selectingEntries))
       .orderBy(desc(wikiEntryRevisions.createdAt), desc(wikiEntryRevisions.revisionId));
-    const history = revisionIds.length === 0 ? [] : await (
+    const history = revisionIds.length === 0 ? [] : (yield* portStep(() => (
       request.apply ? historyQuery.for('share', { of: workshopPackageReleases }) : historyQuery
-    );
+    )));
 
     const affectedEntries = new Set(history.map(({ entryId }) => entryId));
-    const outcomes = await transaction.select({
+    const outcomes = yield* portStep(() => transaction.select({
       runId: wikiGenerationRunEntries.runId,
       entryId: wikiGenerationRunEntries.entryId,
       revisionId: wikiGenerationRunEntries.revisionId,
@@ -106,7 +109,7 @@ export function pruneWikiHistory(database: WorkshopDatabase, request: PruneReque
     }).from(wikiGenerationRunEntries).where(or(
       inArray(wikiGenerationRunEntries.runId, runIds),
       inArray(wikiGenerationRunEntries.entryId, [...affectedEntries]),
-    )).orderBy(wikiGenerationRunEntries.runId, wikiGenerationRunEntries.entryId);
+    )).orderBy(wikiGenerationRunEntries.runId, wikiGenerationRunEntries.entryId));
     const affectedRuns = new Set(runIds);
     for (const { runId, entryId, outcome } of outcomes) {
       if (affectedEntries.has(entryId) && (outcome === 'pending' || outcome === 'selected' || outcome === 'proposed')) {
@@ -122,7 +125,7 @@ export function pruneWikiHistory(database: WorkshopDatabase, request: PruneReque
       inArray(wikiGenerationRuns.runId, [...affectedRuns]),
       inArray(wikiGenerationRuns.retryOfRunId, runIds),
     )).orderBy(wikiGenerationRuns.runId);
-    const runs = await (request.apply ? runQuery.for('update') : runQuery);
+    const runs = yield* portStep(() => (request.apply ? runQuery.for('update') : runQuery));
     const removingRuns = runs.filter(({ runId }) => wantedRuns.has(runId));
     const removingRevisions = history.filter(({ revisionId }) => wantedRevisions.has(revisionId));
     const clearedRetryLinks = runs.filter(({ runId, retryOfRunId }) =>
@@ -163,31 +166,31 @@ export function pruneWikiHistory(database: WorkshopDatabase, request: PruneReque
     };
     if (!request.apply || blockers.length > 0) return { ...plan, applied: false };
 
-    await transaction.execute(sql`set local daoyuan.wiki_history_prune = 'on'`);
+    yield* portStep(() => transaction.execute(sql`set local daoyuan.wiki_history_prune = 'on'`));
     if (runIds.length > 0) {
-      await transaction.delete(wikiGenerationRunEntries).where(inArray(wikiGenerationRunEntries.runId, runIds));
+      yield* portStep(() => transaction.delete(wikiGenerationRunEntries).where(inArray(wikiGenerationRunEntries.runId, runIds)));
       if (clearedRetryLinks.length > 0) {
-        await transaction.update(wikiGenerationRuns).set({ retryOfRunId: null })
-          .where(inArray(wikiGenerationRuns.runId, clearedRetryLinks));
+        yield* portStep(() => transaction.update(wikiGenerationRuns).set({ retryOfRunId: null })
+          .where(inArray(wikiGenerationRuns.runId, clearedRetryLinks)));
       }
-      await transaction.delete(wikiGenerationRuns).where(inArray(wikiGenerationRuns.runId, runIds));
+      yield* portStep(() => transaction.delete(wikiGenerationRuns).where(inArray(wikiGenerationRuns.runId, runIds)));
     }
     if (revisionIds.length > 0) {
       if (clearedParents.length > 0) {
-        await transaction.update(wikiEntryRevisions).set({ parentRevisionId: null })
-          .where(inArray(wikiEntryRevisions.revisionId, clearedParents));
+        yield* portStep(() => transaction.update(wikiEntryRevisions).set({ parentRevisionId: null })
+          .where(inArray(wikiEntryRevisions.revisionId, clearedParents)));
       }
       if (clearedResults.length > 0) {
-        await transaction.update(wikiGenerationRunEntries).set({ revisionId: null })
-          .where(inArray(wikiGenerationRunEntries.revisionId, revisionIds));
+        yield* portStep(() => transaction.update(wikiGenerationRunEntries).set({ revisionId: null })
+          .where(inArray(wikiGenerationRunEntries.revisionId, revisionIds)));
       }
       for (const { runId, entryId } of preservedApprovals) {
-        await transaction.update(wikiGenerationRunEntries).set({ acceptedRevisionPruned: true }).where(and(
+        yield* portStep(() => transaction.update(wikiGenerationRunEntries).set({ acceptedRevisionPruned: true }).where(and(
           eq(wikiGenerationRunEntries.runId, runId), eq(wikiGenerationRunEntries.entryId, entryId),
-        ));
+        )));
       }
-      await transaction.delete(wikiEntryRevisions).where(inArray(wikiEntryRevisions.revisionId, revisionIds));
+      yield* portStep(() => transaction.delete(wikiEntryRevisions).where(inArray(wikiEntryRevisions.revisionId, revisionIds)));
     }
     return { ...plan, applied: true };
-  }, request.apply ? { isolationLevel: 'repeatable read' } : { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  }), request.apply ? { isolationLevel: 'repeatable read' } : { isolationLevel: 'repeatable read', accessMode: 'read only' }));
 }

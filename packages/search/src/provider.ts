@@ -1,3 +1,9 @@
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import type * as Fiber from 'effect/Fiber';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
 export type SearchOutcome<
@@ -50,28 +56,50 @@ export function searchUnavailableReason(
     : 'provider-failed';
 }
 
-export function abortReason(signal: AbortSignal): unknown {
-  return signal.reason ?? new DOMException('The operation was aborted', 'AbortError');
-}
-
-export function throwIfSearchAborted(signal: AbortSignal): void {
-  if (signal.aborted) throw abortReason(signal);
-}
-
-export async function waitForSearchResource<T>(
-  resource: Promise<T>,
-  signal: AbortSignal,
-): Promise<T> {
-  throwIfSearchAborted(signal);
-  return new Promise<T>((resolve, reject) => {
-    // AbortSignal.reason is intentionally propagated by identity.
-    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
-    const onAbort = () => reject(abortReason(signal));
-    signal.addEventListener('abort', onAbort, { once: true });
-    void resource.then(resolve, reject).finally(() => {
-      signal.removeEventListener('abort', onAbort);
+/**
+ * Shares one resource load across searches. Each caller joins the load, so an
+ * interrupted search stops waiting without stopping the load another search
+ * still needs. A failed load is forgotten (and `forget` runs), so the next
+ * caller loads again. Calling the returned function starts the load if none
+ * is pending, which is how a preload warms it.
+ */
+export function sharedSearchLoad<T>(
+  load: () => Effect.Effect<T, unknown>,
+  forget: () => void = () => {},
+): () => Fiber.Fiber<T, unknown> {
+  let pending: Fiber.Fiber<T, unknown> | undefined;
+  return () => {
+    if (pending) return pending;
+    const fiber = fork(Effect.suspend(load), { onFailure: failureReachesJoiners });
+    pending = fiber;
+    fiber.addObserver((exit) => {
+      if (Exit.isFailure(exit) && pending === fiber) {
+        pending = undefined;
+        forget();
+      }
     });
-  });
+    return fiber;
+  };
+}
+
+/** A shared load's failure is the failure of each search that joins it; a preload joins none. */
+function failureReachesJoiners(): void {}
+
+/** A search outcome as the Promise a `SearchProvider` returns; aborting `signal` interrupts it. */
+export function runSearch<TKey extends string, TProvider extends string>(
+  search: Effect.Effect<SearchOutcome<TKey, TProvider>, unknown>,
+  signal: AbortSignal,
+): Promise<SearchOutcome<TKey, TProvider>> {
+  return runPromise(search, { signal });
+}
+
+/** Another provider's search as one step; interrupting the step aborts it. */
+export function searchStep<TKey extends string, TProvider extends string>(
+  provider: SearchProvider<TKey, TProvider>,
+  query: string,
+  options?: SearchOptions,
+): Effect.Effect<SearchOutcome<TKey, TProvider>, unknown> {
+  return portStep((signal) => provider.search(query, signal, options));
 }
 
 export function createFallbackSearchProvider<
@@ -87,15 +115,6 @@ export function createFallbackSearchProvider<
 }>): SearchProvider<TKey, TPrimary | TFallback> {
   let degraded = false;
 
-  async function searchFallback(
-    query: string,
-    signal: AbortSignal,
-    options?: SearchOptions,
-  ): Promise<SearchOutcome<TKey, TPrimary | TFallback>> {
-    throwIfSearchAborted(signal);
-    return fallback.search(query, signal, options);
-  }
-
   return Object.freeze({
     preload(): void {
       if (degraded) {
@@ -105,22 +124,22 @@ export function createFallbackSearchProvider<
       primary.preload();
     },
 
-    async search(
+    search(
       query: string,
       signal: AbortSignal,
       options?: SearchOptions,
     ): Promise<SearchOutcome<TKey, TPrimary | TFallback>> {
-      throwIfSearchAborted(signal);
-      if (degraded) return searchFallback(query, signal, options);
+      return runSearch(Effect.gen(function* (): Effect.fn.Return<SearchOutcome<TKey, TPrimary | TFallback>, unknown> {
+        if (degraded) return yield* searchStep(fallback, query, options);
 
-      const outcome = await primary.search(query, signal, options);
-      throwIfSearchAborted(signal);
-      if (outcome.status === 'success' || outcome.reason === 'stale-resource') {
-        return outcome;
-      }
+        const outcome = yield* searchStep(primary, query, options);
+        if (outcome.status === 'success' || outcome.reason === 'stale-resource') {
+          return outcome;
+        }
 
-      degraded = true;
-      return searchFallback(query, signal, options);
+        degraded = true;
+        return yield* searchStep(fallback, query, options);
+      }), signal);
     },
   });
 }

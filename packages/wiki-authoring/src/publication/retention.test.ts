@@ -11,6 +11,7 @@ import {
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
 import { selectedEdition, selectedEntry, selectionReaders } from './testing/selections';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const DAY = 24 * 60 * 60 * 1_000;
 const start = Date.parse('2026-11-01T00:00:00.000Z');
@@ -46,7 +47,7 @@ function workshopKeys(catalog: WikiCatalog): string[] {
 }
 
 async function currentWorkshopKeys(store: MemoryWikiDatasetStore): Promise<string[]> {
-  return workshopKeys((await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.catalog);
+  return workshopKeys((await runPromise(readCurrentWikiCatalog({ store, pointer: store.pointer })))!.catalog);
 }
 
 describe('retainWikiDatasets', () => {
@@ -55,7 +56,7 @@ describe('retainWikiDatasets', () => {
     const uploaded = wikiDatasetKeys.dataset('c'.repeat(64));
     await store.put(uploaded, '{}', { metadata: { writtenAt: at(0)().toISOString() } });
 
-    expect(await retainWikiDatasets({ store, pointer: store.pointer, now: at(30) }))
+    expect(await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(30) })))
       .toEqual({ status: 'no_catalog', scanned: 0, deleted: 0, remaining: 0 });
     expect(store.values.has(uploaded)).toBe(true);
   });
@@ -75,11 +76,11 @@ describe('retainWikiDatasets', () => {
     expect(superseded).toHaveLength(7);
     expect(superseded.filter((key) => key.startsWith('wiki:search:'))).toHaveLength(2);
 
-    const early = await retainWikiDatasets({ store, pointer: store.pointer, now: at(26) });
+    const early = await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(26) }));
     expect(early).toMatchObject({ status: 'retained', deleted: 0 });
     expect(superseded.every((key) => store.values.has(key))).toBe(true);
 
-    const late = await retainWikiDatasets({ store, pointer: store.pointer, now: at(28) });
+    const late = await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(28) }));
     expect(late).toMatchObject({ deleted: superseded.length, remaining: 0 });
     expect(superseded.some((key) => store.values.has(key))).toBe(false);
     expect([...shared].every((key) => store.values.has(key))).toBe(true);
@@ -97,9 +98,9 @@ describe('retainWikiDatasets', () => {
       pointer: store.pointer, now: at(20), ...selectionReaders({ builtin: [], entries: [] }),
     });
 
-    await retainWikiDatasets({ store, pointer: store.pointer, now: at(26) });
+    await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(26) }));
     expect(workshop.every((key) => store.values.has(key))).toBe(true);
-    await retainWikiDatasets({ store, pointer: store.pointer, now: at(28) });
+    await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(28) }));
     expect(workshop.some((key) => store.values.has(key))).toBe(false);
   });
 
@@ -109,14 +110,14 @@ describe('retainWikiDatasets', () => {
     await publish(store, 1, ['kept', 'changed']);
     const before = new Set(store.values.keys());
 
-    await retainWikiDatasets({ store, pointer: store.pointer, now: at(400) });
+    await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(400) }));
 
     // Only the first catalog, its manifest, its Dataset projection, the replaced
     // document and the Lore search built from it (search manifest, index and
     // document set) left.
     expect([...before].filter((key) => !store.values.has(key))).toHaveLength(7);
     expect((await currentWorkshopKeys(store)).every((key) => store.values.has(key))).toBe(true);
-    const current = await readCurrentWikiCatalog({ store, pointer: store.pointer });
+    const current = await runPromise(readCurrentWikiCatalog({ store, pointer: store.pointer }));
     const manifest = wikiDatasetManifestCodec.safeDecodeJson(
       (await store.get(wikiDatasetKeys.dataset(current?.catalog.datasets[0]?.manifest ?? ''))) ?? '',
     );
@@ -142,14 +143,14 @@ describe('retainWikiDatasets', () => {
       }),
     });
     const projectionOf = async (datasetId: string) => {
-      const current = await readCurrentWikiCatalog({ store, pointer: store.pointer });
+      const current = await runPromise(readCurrentWikiCatalog({ store, pointer: store.pointer }));
       return wikiDatasetKeys.resource(current!.catalog.datasets.find((dataset) => dataset.datasetId === datasetId)!.projection!);
     };
     await publishBoth(0, 'first');
     const [kept, replaced] = await Promise.all(['workshop:dlc:daoyuan.pack', 'workshop:dlc:daoyuan.other'].map(projectionOf));
     await publishBoth(1, 'second');
 
-    await retainWikiDatasets({ store, pointer: store.pointer, now: at(400) });
+    await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(400) }));
 
     expect(await projectionOf('workshop:dlc:daoyuan.pack')).toBe(kept);
     expect(store.values.has(kept!)).toBe(true);
@@ -166,7 +167,7 @@ describe('retainWikiDatasets', () => {
       ...selectionReaders({ builtin: [], entries: [selectedEntry(1, { editions: [edition] })] }),
     });
 
-    await retainWikiDatasets({ store, pointer: store.pointer, now: at(400) });
+    await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(400) }));
 
     expect(store.values.has(wikiDatasetKeys.entry(wikiEntryDocumentRevision(edition.document)!))).toBe(true);
   });
@@ -207,7 +208,7 @@ describe('retainWikiDatasets', () => {
       }),
     });
 
-    expect(await retainWikiDatasets({ store, pointer: store.pointer, now: at(400) })).toMatchObject({ deleted: 1 });
+    expect(await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(400) }))).toMatchObject({ deleted: 1 });
     expect([named, search, entry, wikiDatasetKeys.dataset(manifestRevision)]
       .every((key) => store.values.has(key))).toBe(true);
     expect(store.values.has(stale)).toBe(false);
@@ -223,8 +224,8 @@ describe('retainWikiDatasets', () => {
     store.values.set(unstamped, { value: '{}', metadata: undefined });
     await store.put(foreign, '{}', { metadata: { writtenAt: at(0)().toISOString() } });
 
-    expect(await retainWikiDatasets({ store, pointer: store.pointer, now: at(10) })).toMatchObject({ deleted: 0 });
-    expect(await retainWikiDatasets({ store, pointer: store.pointer, now: at(17) })).toMatchObject({ deleted: 1 });
+    expect(await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(10) }))).toMatchObject({ deleted: 0 });
+    expect(await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(17) }))).toMatchObject({ deleted: 1 });
     expect(store.values.has(uploaded)).toBe(false);
     expect(store.values.has(unstamped)).toBe(true);
     expect(store.values.has(foreign)).toBe(true);
@@ -235,9 +236,9 @@ describe('retainWikiDatasets', () => {
     await publish(store, 0, ['a', 'b', 'c']);
     await publish(store, 1, ['d', 'e', 'f']);
 
-    const first = await retainWikiDatasets({ store, pointer: store.pointer, now: at(30), maxDeletes: 2 });
+    const first = await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(30), maxDeletes: 2 }));
     expect(first).toMatchObject({ deleted: 2, remaining: 7 });
-    const second = await retainWikiDatasets({ store, pointer: store.pointer, now: at(30) });
+    const second = await runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(30) }));
     expect(second).toMatchObject({ deleted: 7, remaining: 0 });
   });
 
@@ -260,7 +261,7 @@ describe('retainWikiDatasets', () => {
 
     // Three entries, the manifest, the Dataset projection, the Lore search
     // index and document set, the search manifest and the catalog.
-    expect(await retainWikiDatasets({ store: counted, pointer: store.pointer, now: at(30) }))
+    expect(await runPromise(retainWikiDatasets({ store: counted, pointer: store.pointer, now: at(30) })))
       .toMatchObject({ deleted: 9 });
     expect(maxInFlight).toBeGreaterThan(1);
     expect(maxInFlight).toBeLessThanOrEqual(8);
@@ -273,7 +274,7 @@ describe('retainWikiDatasets', () => {
     const size = store.values.size;
     store.values.set(wikiDatasetKeys.catalog(catalog), { value: 'corrupt', metadata: undefined });
 
-    await expect(retainWikiDatasets({ store, pointer: store.pointer, now: at(30) })).rejects.toThrow('cannot read');
+    await expect(runPromise(retainWikiDatasets({ store, pointer: store.pointer, now: at(30) }))).rejects.toThrow('cannot read');
     expect(store.values.size).toBe(size);
   });
 });

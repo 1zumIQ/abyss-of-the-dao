@@ -12,6 +12,9 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { and, eq, sql } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, inTransaction, onDatabase } from '@daoyuan/effect-kit/ports';
 
 import type {
   WorkshopAdminBootstrapPersistence,
@@ -34,35 +37,35 @@ function nextSecurityRevision(current: number): number {
   return current + 1;
 }
 
-async function advanceSecurityRevision(
+const advanceSecurityRevision = Effect.fn('governance.advance-security-revision')(function* (
   transaction: WorkshopTransaction,
   target: Readonly<{ profileId: string; securityRevision: number }>,
   occurredAt: Date,
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   const securityRevision = nextSecurityRevision(target.securityRevision);
-  const [updated] = await transaction
+  const [updated] = yield* awaitPort(transaction
     .update(workshopPublisherProfiles)
     .set({ securityRevision, updatedAt: occurredAt })
     .where(and(
       eq(workshopPublisherProfiles.profileId, target.profileId),
       eq(workshopPublisherProfiles.securityRevision, target.securityRevision),
     ))
-    .returning({ securityRevision: workshopPublisherProfiles.securityRevision });
+    .returning({ securityRevision: workshopPublisherProfiles.securityRevision }));
   if (updated?.securityRevision !== securityRevision) {
     throw new Error('Workshop security revision changed during bootstrap');
   }
-}
+});
 
-async function inspectBootstrapAdminTarget(
+const inspectBootstrapAdminTarget = Effect.fn('governance.inspect-bootstrap-admin-target')(function* (
   transaction: WorkshopTransaction,
   targetPublisherId: string,
   lockTarget: boolean,
 ) {
-  const [historicalAdminGrant] = await transaction
+  const [historicalAdminGrant] = yield* awaitPort(transaction
     .select({ roleGrantId: workshopRoleGrants.roleGrantId })
     .from(workshopRoleGrants)
     .where(eq(workshopRoleGrants.role, 'admin'))
-    .limit(1);
+    .limit(1));
   if (historicalAdminGrant) return failure('BOOTSTRAP_ALREADY_COMPLETED');
 
   const targetQuery = transaction
@@ -73,13 +76,13 @@ async function inspectBootstrapAdminTarget(
     })
     .from(workshopPublisherProfiles)
     .where(eq(workshopPublisherProfiles.publisherId, targetPublisherId));
-  const [targetProfile] = lockTarget ? await targetQuery.for(WORKSHOP_PROFILE_ROW_LOCK) : await targetQuery;
+  const [targetProfile] = yield* awaitPort(lockTarget ? targetQuery.for(WORKSHOP_PROFILE_ROW_LOCK) : targetQuery);
   if (!targetProfile) return failure('TARGET_PROFILE_NOT_FOUND');
   if (targetProfile.status !== 'active') return failure('PROFILE_BANNED');
   return { ok: true as const, value: targetProfile };
-}
+});
 
-async function insertSecurityAudit(
+const insertSecurityAudit = Effect.fn('governance.insert-security-audit')(function* (
   transaction: WorkshopTransaction,
   input: Readonly<{
     eventId: string;
@@ -87,69 +90,69 @@ async function insertSecurityAudit(
     occurredAt: Date;
     data: WorkshopSecurityAuditData;
   }>,
-): Promise<void> {
-  await transaction.insert(workshopSecurityAuditEvents).values({
+): Effect.fn.Return<void, unknown> {
+  yield* awaitPort(transaction.insert(workshopSecurityAuditEvents).values({
     eventId: input.eventId,
     eventType: `workshop.${input.data.action}`,
     actorProfileId: input.actorProfileId,
     subjectProfileId: input.data.subjectProfileId,
     detailsEnvelope: workshopSecurityAuditCodec.encode(input.data),
     occurredAt: input.occurredAt,
-  });
-}
+  }));
+});
 
 export function createDrizzleAdminBootstrapPersistence(
   execute: WorkshopDatabaseExecutor,
 ): WorkshopAdminBootstrapPersistence {
   return Object.freeze({
-    async bootstrapAdmin(record: WorkshopBootstrapAdminRecord) {
-      return execute((database) => database.transaction(async (transaction) => {
-        await transaction.execute(sql.raw(
-          'LOCK TABLE "public"."workshop_role_grants" IN SHARE ROW EXCLUSIVE MODE',
-        ));
+    bootstrapAdmin(record: WorkshopBootstrapAdminRecord) {
+      return runPromise(onDatabase(execute, (database) => inTransaction(database, (transaction) => Effect.gen(function* () {
+          yield* awaitPort(transaction.execute(sql.raw(
+            'LOCK TABLE "public"."workshop_role_grants" IN SHARE ROW EXCLUSIVE MODE',
+          )));
 
-        const target = await inspectBootstrapAdminTarget(
-          transaction,
-          record.targetPublisherId,
-          true,
-        );
-        if (!target.ok) return target;
-        const targetProfile = target.value;
+          const target = yield* inspectBootstrapAdminTarget(
+            transaction,
+            record.targetPublisherId,
+            true,
+          );
+          if (!target.ok) return target;
+          const targetProfile = target.value;
 
-        await transaction.insert(workshopRoleGrants).values({
-          roleGrantId: record.roleGrantId,
-          profileId: targetProfile.profileId,
-          role: 'admin',
-          grantSource: 'bootstrap',
-          grantedAt: record.occurredAt,
-          grantedByProfileId: null,
-        });
-        await advanceSecurityRevision(transaction, targetProfile, record.occurredAt);
-        await insertSecurityAudit(transaction, {
-          eventId: record.auditEventId,
-          actorProfileId: null,
-          occurredAt: record.occurredAt,
-          data: {
-            action: 'bootstrap_admin',
+          yield* awaitPort(transaction.insert(workshopRoleGrants).values({
+            roleGrantId: record.roleGrantId,
+            profileId: targetProfile.profileId,
             role: 'admin',
-            roleGrantId: record.roleGrantId,
-            subjectProfileId: targetProfile.profileId,
-          },
-        });
+            grantSource: 'bootstrap',
+            grantedAt: record.occurredAt,
+            grantedByProfileId: null,
+          }));
+          yield* advanceSecurityRevision(transaction, targetProfile, record.occurredAt);
+          yield* insertSecurityAudit(transaction, {
+            eventId: record.auditEventId,
+            actorProfileId: null,
+            occurredAt: record.occurredAt,
+            data: {
+              action: 'bootstrap_admin',
+              role: 'admin',
+              roleGrantId: record.roleGrantId,
+              subjectProfileId: targetProfile.profileId,
+            },
+          });
 
-        return {
-          ok: true as const,
-          value: {
-            targetProfileId: targetProfile.profileId,
-            roleGrantId: record.roleGrantId,
-          },
-        };
-      }));
+          return {
+            ok: true as const,
+            value: {
+              targetProfileId: targetProfile.profileId,
+              roleGrantId: record.roleGrantId,
+            },
+          };
+        }))));
     },
 
     inspectBootstrapAdmin(targetPublisherId: string) {
-      return execute((database) => database.transaction(async (transaction) => {
-        const target = await inspectBootstrapAdminTarget(
+      return runPromise(onDatabase(execute, (database) => inTransaction(database, (transaction) => Effect.gen(function* () {
+        const target = yield* inspectBootstrapAdminTarget(
           transaction,
           targetPublisherId,
           false,
@@ -159,7 +162,7 @@ export function createDrizzleAdminBootstrapPersistence(
           ok: true as const,
           value: { targetProfileId: target.value.profileId },
         };
-      }));
+      }))));
     },
   });
 }

@@ -1,4 +1,7 @@
+import * as Effect from 'effect/Effect';
+
 import { digestSha256, digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   CATALOG_SEARCH_LIMITS,
@@ -56,94 +59,95 @@ function resourceFailure(
 }
 
 /** One digest implementation for resource bytes and canonical search identities. */
-export async function hashSearchResourceBytes(bytes: Uint8Array<ArrayBuffer>): Promise<`sha256:${string}`> {
-  return `sha256:${await digestSha256Hex(bytes)}`;
-}
+export const hashSearchResourceBytes = Effect.fn('search.hash-resource-bytes')(function* (
+  bytes: Uint8Array<ArrayBuffer>,
+): Effect.fn.Return<`sha256:${string}`, unknown> {
+  return `sha256:${yield* portStep(() => digestSha256Hex(bytes))}`;
+});
 
 /** The search revision a manifest's own descriptor hashes to: the only `searchRevision` it may declare. */
-export function catalogSearchManifestRevision(manifest: CatalogSearchManifest): Promise<`sha256:${string}`> {
+export function catalogSearchManifestRevision(manifest: CatalogSearchManifest): Effect.Effect<`sha256:${string}`, unknown> {
   return hashSearchResourceBytes(utf8Encoder.encode(canonicalizeJson(createCatalogSearchRevisionDescriptor(manifest))));
 }
 
 /** SHA-256 of the UTF-8 document key, most significant bit first. */
-export async function searchShardBits(key: string, depth: number): Promise<string> {
-  const digest = await digestSha256(utf8Encoder.encode(key));
+export const searchShardBits = Effect.fn('search.shard-bits')(function* (key: string, depth: number) {
+  const digest = yield* portStep(() => digestSha256(utf8Encoder.encode(key)));
   const prefix = new Uint8Array(digest).subarray(0, Math.ceil(depth / 8));
   return Array.from(prefix, (byte) => byte.toString(2).padStart(8, '0')).join('').slice(0, depth);
-}
+});
 
-async function readSearchResourceBytes(
+const readSearchResourceBytes = Effect.fn('search.read-resource-bytes')(function* (
   input: unknown,
   maxBytes: number,
-): Promise<CatalogSearchResource> {
+): Effect.fn.Return<CatalogSearchResource, unknown> {
   if (!(input instanceof Uint8Array)) {
-    throw new TypeError('Catalog search resource loader must return bytes');
+    return yield* Effect.fail(new TypeError('Catalog search resource loader must return bytes'));
   }
   if (input.byteLength > maxBytes) {
-    throw resourceFailure('Catalog search resource exceeds its server budget', input.byteLength, { resourceByteLimit: maxBytes });
+    return yield* Effect.fail(resourceFailure('Catalog search resource exceeds its server budget', input.byteLength, { resourceByteLimit: maxBytes }));
   }
 
   const bytes: Uint8Array<ArrayBuffer> = input.buffer instanceof ArrayBuffer
     ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
     : Uint8Array.from(input);
-  return Object.freeze({ bytes, sha256: await hashSearchResourceBytes(bytes) });
-}
+  return Object.freeze({ bytes, sha256: yield* hashSearchResourceBytes(bytes) });
+});
 
-function decodeSearchJson(resource: CatalogSearchResource): unknown {
-  try {
-    return JSON.parse(utf8Decoder.decode(resource.bytes)) as unknown;
-  } catch (error) {
-    throw resourceFailure('Catalog search resource is not valid UTF-8 JSON', resource.bytes.byteLength, { cause: error });
-  }
+function decodeSearchJson(resource: CatalogSearchResource): Effect.Effect<unknown, Error> {
+  return Effect.try({
+    try: () => JSON.parse(utf8Decoder.decode(resource.bytes)) as unknown,
+    catch: (error) => resourceFailure('Catalog search resource is not valid UTF-8 JSON', resource.bytes.byteLength, { cause: error }),
+  });
 }
 
 /**
  * A manifest of `version` whose descriptor hashes to its declared revision
  * and, when supplied, to the expected revision.
  */
-export async function decodeCatalogSearchManifestResource(
+export const decodeCatalogSearchManifestResource = Effect.fn('search.decode-manifest-resource')(function* (
   version: string,
   expectedSearchRevision: `sha256:${string}` | null,
   input: unknown,
   policy: SearchArtifactPolicy,
-): Promise<CatalogSearchManifestResource> {
-  const resource = await readSearchResourceBytes(input, CATALOG_SEARCH_LIMITS.manifestBytes);
-  const decoded = policy.manifest.safeDecode(decodeSearchJson(resource));
+): Effect.fn.Return<CatalogSearchManifestResource, unknown> {
+  const resource = yield* readSearchResourceBytes(input, CATALOG_SEARCH_LIMITS.manifestBytes);
+  const decoded = policy.manifest.safeDecode(yield* decodeSearchJson(resource));
   if (
     !decoded.success
     || decoded.data.data.sourceVersion !== version
     || (expectedSearchRevision !== null && decoded.data.data.searchRevision !== expectedSearchRevision)
-    || decoded.data.data.searchRevision !== await catalogSearchManifestRevision(decoded.data)
+    || decoded.data.data.searchRevision !== (yield* catalogSearchManifestRevision(decoded.data))
   ) {
-    throw resourceFailure(`Invalid Catalog search manifest for ${version}`, resource.bytes.byteLength, {
+    return yield* Effect.fail(resourceFailure(`Invalid Catalog search manifest for ${version}`, resource.bytes.byteLength, {
       cause: decoded.success ? undefined : decoded.error,
-    });
+    }));
   }
 
   return Object.freeze({ manifest: decoded.data, resource });
-}
+});
 
-export async function decodeCatalogSearchArtifactResource(
+export const decodeCatalogSearchArtifactResource = Effect.fn('search.decode-artifact-resource')(function* (
   version: string,
   scope: string,
   kind: CatalogSearchArtifactKind,
   input: unknown,
   manifest: CatalogSearchManifest,
   policy: SearchArtifactPolicy,
-): Promise<CatalogSearchArtifactResource> {
+): Effect.fn.Return<CatalogSearchArtifactResource, unknown> {
   const descriptor = manifest.data.scopes[scope]!;
   const expected = descriptor.artifacts[kind].sha256;
-  const rawResource = await readSearchResourceBytes(
+  const rawResource = yield* readSearchResourceBytes(
     input,
     kind === 'orama'
       ? CATALOG_SEARCH_LIMITS.oramaBytes
       : CATALOG_SEARCH_LIMITS.legacyBytes,
   );
   if (rawResource.sha256 !== expected) {
-    throw resourceFailure(`Invalid Catalog search ${scope}.${kind} hash for ${version}`, rawResource.bytes.byteLength);
+    return yield* Effect.fail(resourceFailure(`Invalid Catalog search ${scope}.${kind} hash for ${version}`, rawResource.bytes.byteLength));
   }
 
-  const rawValue = decodeSearchJson(rawResource);
+  const rawValue = yield* decodeSearchJson(rawResource);
   if (kind === 'legacy') {
     const decoded = policy.documents.safeDecode(rawValue);
     if (
@@ -153,15 +157,15 @@ export async function decodeCatalogSearchArtifactResource(
       || decoded.data.data.documentSetHash
         !== descriptor.documentSetHash
     ) {
-      throw resourceFailure(`Invalid Catalog search ${scope}.legacy payload for ${version}`, rawResource.bytes.byteLength, {
+      return yield* Effect.fail(resourceFailure(`Invalid Catalog search ${scope}.legacy payload for ${version}`, rawResource.bytes.byteLength, {
         cause: decoded.success ? undefined : decoded.error,
-      });
+      }));
     }
     return Object.freeze({ ...rawResource, kind, value: decoded.data });
   }
   const decoded = catalogSearchOramaSnapshotSchema.safeParse(rawValue);
   if (!decoded.success) {
-    throw resourceFailure(`Invalid Catalog search ${scope}.orama payload for ${version}`, rawResource.bytes.byteLength, { cause: decoded.error });
+    return yield* Effect.fail(resourceFailure(`Invalid Catalog search ${scope}.orama payload for ${version}`, rawResource.bytes.byteLength, { cause: decoded.error }));
   }
   return Object.freeze({ ...rawResource, kind, value: rawValue });
-}
+});

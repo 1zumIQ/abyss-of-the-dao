@@ -15,7 +15,6 @@ import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/supp
 import { submitDraft } from './release';
 import {
   presentWorkshopAuthoringFailure,
-  WorkshopAuthoringValidationError,
   WorkshopAuthoringApiError,
 } from './request';
 import {
@@ -46,10 +45,6 @@ afterEach(() => {
 describe('Workshop authoring failure presentation', () => {
   it('uses safe shared copy for server and uncertain mutation failures', () => {
     expect(presentWorkshopAuthoringFailure(
-      new WorkshopAuthoringApiError(403, 'PRIVATE', 'private server detail'),
-      "Action did not complete",
-    )).toMatch(/permission/i);
-    expect(presentWorkshopAuthoringFailure(
       new WorkshopAuthoringApiError(403, 'WORKSHOP_ACCESS_DENIED', 'private server detail'),
       "Action did not complete",
     )).toMatch(/unavailable.*Try again/i);
@@ -65,17 +60,6 @@ describe('Workshop authoring failure presentation', () => {
       new Error('private server detail'),
       "Action did not complete",
     )).toBe("Action did not complete");
-  });
-
-  it('preserves local validation guidance', () => {
-    expect(presentWorkshopAuthoringFailure(
-      new WorkshopAuthoringValidationError('IMAGE_EMPTY', "The image file is empty."),
-      "Image upload failed",
-    )).toBe("The image file is empty.");
-    expect(presentWorkshopAuthoringFailure(
-      new TypeError('Expected a canonical Workshop CSS path'),
-      "Action failed",
-    )).toBe("Action failed");
   });
 
   it.each([

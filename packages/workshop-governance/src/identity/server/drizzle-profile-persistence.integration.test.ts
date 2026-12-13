@@ -22,6 +22,8 @@ import {
   readWorkshopIdentityKeyConfig,
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
 } from './config';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { lockWorkshopActorWithProfile } from './actor-profile-lock';
 import { createDrizzleProfilePersistence } from './drizzle-profile-persistence';
 import { createDrizzleReadOnlyProfilePersistence } from './drizzle-read-only-profile-persistence';
@@ -500,6 +502,26 @@ describe('Drizzle Workshop profile persistence', () => {
     expect(readWorkshopFailurePhase(callbackError)).toMatchObject({
       phase: 'profile_callback', classification: 'database_query_cancelled', code: '57014',
     });
+  });
+
+  it('starts no query after a cancelled read-only actor callback settles', async () => {
+    await seedObservedSnowProfile(new Date('2026-07-18T07:50:00Z'));
+    await seedBootstrapAdmin();
+    const queries: string[] = [];
+    const service = identityService([profileId], createQueryLoggingExecutor(queries), () => observedAt);
+    const controller = new AbortController();
+    const reason = new Error('client left');
+
+    await expect(service.withReadOnlyActor(session, config, async (_actor, transaction, signal) => {
+      controller.abort(reason);
+      await transaction.select({ status: workshopPublisherProfiles.status }).from(workshopPublisherProfiles);
+      queries.push('callback settled');
+      if (signal.aborted) return 'stopped';
+      await transaction.select({ status: workshopPublisherProfiles.status }).from(workshopPublisherProfiles);
+      return 'read';
+    }, controller.signal)).rejects.toBe(reason);
+
+    expect(queries.at(-1)).toBe('callback settled');
   });
 
   it('keeps the common readActor and existing-actor GET paths lock-free inside the touch window', async () => {
@@ -1371,7 +1393,7 @@ describe('Drizzle Workshop profile persistence', () => {
         session,
         config,
         async (actor, transaction) => commitWorkshopProfileMutation(
-          await lockWorkshopActorWithProfile(transaction, actor, secondProfileId),
+          await runPromise(lockWorkshopActorWithProfile(transaction, actor, secondProfileId)),
         ),
       );
 

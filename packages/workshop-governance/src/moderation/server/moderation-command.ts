@@ -5,6 +5,9 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type {
   WorkshopModerationCommandRecord,
@@ -71,22 +74,22 @@ export function createWorkshopModerationCommandFactory<
       record: WorkshopModerationCommandRecord<Command>,
     ) => Promise<WorkshopModerationWriteResult<Mutation, FailureCode>>,
   ): WorkshopModerationCommand<Transaction, Mutation, Persistence> {
-    return async (actor, transaction, rawCommand, options = {}) => {
+    return (actor, transaction, rawCommand, options = {}) => runPromise(Effect.gen(function* () {
       if (!hasWorkshopCapability(actor, 'moderate_packages')) {
         throw policy.fail(policy.hiddenCode);
       }
       const now = options.now ?? (() => new Date());
       const persistence = options.persistence ?? policy.persistence;
-      const result = await persist(persistence, transaction, {
+      const result = yield* awaitPort(persist(persistence, transaction, {
         actor,
         command: decode(rawCommand),
         createOccurredAt: () => readOccurredAt(now),
-      });
+      }));
       if (!result.ok) throw policy.fail(result.code, { cause: result.cause });
       return Object.freeze({
         mutation: policy.mutationSchema.parse(result.value),
         registryRequestId: result.registryRequestId,
       });
-    };
+    }));
   };
 }

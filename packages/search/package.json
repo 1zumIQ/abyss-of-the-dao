@@ -9,10 +9,12 @@
   },
   "dependencies": {
     "@daoyuan/crypto": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@orama/orama": "catalog:",
     "@orama/stopwords": "catalog:",
     "@orama/tokenizers": "catalog:",
+    "effect": "catalog:",
     "pinyin-pro": "catalog:",
     "zod": "catalog:"
   },

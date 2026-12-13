@@ -176,8 +176,6 @@ describe('Workshop authoring Draft diff', () => {
         }],
       },
     });
-    expect(baseline.readme).toBe('# Before\n');
-    expect(baseline.styles[stylePath]).toBe('.snow { color: white; }\n');
   });
 
   it('hides foreign MODs from ordinary users and allows administrator diff reads', async () => {

@@ -24,6 +24,9 @@ import {
 } from '@daoyuan/data/artifacts';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { loadGeneratedTermSummaryFile } from './term-summaries';
 
 
@@ -42,92 +45,102 @@ function loadCatalogChangelog(): readonly CatalogChangelogArtifactEntry[] {
   return decoded.data.data.entries;
 }
 
-export async function loadDatasetIndex(version: ConcreteVersionKey): Promise<DatasetIndex> {
-  const value: unknown = await datasetIndexLoaders[version]();
-  const decoded = datasetIndexCodec.safeDecode(value);
-  if (!decoded.success) throw decodeFailure(`Invalid dataset index for ${version}`, decoded.error);
-  if (decoded.data.data.sourceVersion !== version) {
-    throw identityMismatch(
-      `Invalid dataset index for ${version}`,
-      { sourceVersion: version },
-      { sourceVersion: decoded.data.data.sourceVersion },
-    );
-  }
-  return decoded.data.data;
+export function loadDatasetIndex(version: ConcreteVersionKey): Promise<DatasetIndex> {
+  return runPromise(Effect.gen(function* () {
+    const value: unknown = yield* awaitPort(datasetIndexLoaders[version]());
+    const decoded = datasetIndexCodec.safeDecode(value);
+    if (!decoded.success) return yield* Effect.fail(decodeFailure(`Invalid dataset index for ${version}`, decoded.error));
+    if (decoded.data.data.sourceVersion !== version) {
+      return yield* Effect.fail(identityMismatch(
+        `Invalid dataset index for ${version}`,
+        { sourceVersion: version },
+        { sourceVersion: decoded.data.data.sourceVersion },
+      ));
+    }
+    return decoded.data.data;
+  }));
 }
 
-export async function loadDatasetCharacter(
+export function loadDatasetCharacter(
   version: ConcreteVersionKey,
   id: number,
 ): Promise<DatasetCharacterFile> {
-  const loader = datasetCharacterLoaders[version]?.[id];
-  if (!loader) throw new Error(`Missing dataset character ${id} for ${version}`);
+  return runPromise(Effect.gen(function* () {
+    const loader = datasetCharacterLoaders[version]?.[id];
+    if (!loader) return yield* Effect.fail(new Error(`Missing dataset character ${id} for ${version}`));
 
-  const value: unknown = await loader();
-  const decoded = datasetCharacterCodec.safeDecode(value);
-  if (!decoded.success) throw decodeFailure(`Invalid dataset character ${id} for ${version}`, decoded.error);
-  if (
-    decoded.data.data.sourceVersion !== version
-    || decoded.data.data.character.id !== id
-  ) {
-    throw identityMismatch(
-      `Invalid dataset character ${id} for ${version}`,
-      { sourceVersion: version, id },
-      { sourceVersion: decoded.data.data.sourceVersion, id: decoded.data.data.character.id },
-    );
-  }
-  return decoded.data.data;
+    const value: unknown = yield* awaitPort(loader());
+    const decoded = datasetCharacterCodec.safeDecode(value);
+    if (!decoded.success) return yield* Effect.fail(decodeFailure(`Invalid dataset character ${id} for ${version}`, decoded.error));
+    if (
+      decoded.data.data.sourceVersion !== version
+      || decoded.data.data.character.id !== id
+    ) {
+      return yield* Effect.fail(identityMismatch(
+        `Invalid dataset character ${id} for ${version}`,
+        { sourceVersion: version, id },
+        { sourceVersion: decoded.data.data.sourceVersion, id: decoded.data.data.character.id },
+      ));
+    }
+    return decoded.data.data;
+  }));
 }
 
-export async function loadLoreIndex(version: ConcreteVersionKey): Promise<DatasetLoreIndex> {
-  const value: unknown = await datasetLoreIndexLoaders[version]();
-  const decoded = datasetLoreIndexCodec.safeDecode(value);
-  if (!decoded.success) throw decodeFailure(`Invalid lore index for ${version}`, decoded.error);
-  if (decoded.data.data.sourceVersion !== version) {
-    throw identityMismatch(
-      `Invalid lore index for ${version}`,
-      { sourceVersion: version },
-      { sourceVersion: decoded.data.data.sourceVersion },
-    );
-  }
-  return decoded.data.data;
+export function loadLoreIndex(version: ConcreteVersionKey): Promise<DatasetLoreIndex> {
+  return runPromise(Effect.gen(function* () {
+    const value: unknown = yield* awaitPort(datasetLoreIndexLoaders[version]());
+    const decoded = datasetLoreIndexCodec.safeDecode(value);
+    if (!decoded.success) return yield* Effect.fail(decodeFailure(`Invalid lore index for ${version}`, decoded.error));
+    if (decoded.data.data.sourceVersion !== version) {
+      return yield* Effect.fail(identityMismatch(
+        `Invalid lore index for ${version}`,
+        { sourceVersion: version },
+        { sourceVersion: decoded.data.data.sourceVersion },
+      ));
+    }
+    return decoded.data.data;
+  }));
 }
 
-export async function loadLoreEntry(
+export function loadLoreEntry(
   version: ConcreteVersionKey,
   id: number,
 ): Promise<DatasetLoreFile> {
-  const loader = datasetLoreLoaders[version]?.[id];
-  if (!loader) throw new Error(`Missing lore entry ${id} for ${version}`);
+  return runPromise(Effect.gen(function* () {
+    const loader = datasetLoreLoaders[version]?.[id];
+    if (!loader) return yield* Effect.fail(new Error(`Missing lore entry ${id} for ${version}`));
 
-  const value: unknown = await loader();
-  const decoded = datasetLoreFileCodec.safeDecode(value);
-  if (!decoded.success) throw decodeFailure(`Invalid lore entry ${id} for ${version}`, decoded.error);
-  if (
-    decoded.data.data.sourceVersion !== version
-    || decoded.data.data.entry.id !== id
-  ) {
-    throw identityMismatch(
-      `Invalid lore entry ${id} for ${version}`,
-      { sourceVersion: version, id },
-      { sourceVersion: decoded.data.data.sourceVersion, id: decoded.data.data.entry.id },
-    );
-  }
-  return decoded.data.data;
+    const value: unknown = yield* awaitPort(loader());
+    const decoded = datasetLoreFileCodec.safeDecode(value);
+    if (!decoded.success) return yield* Effect.fail(decodeFailure(`Invalid lore entry ${id} for ${version}`, decoded.error));
+    if (
+      decoded.data.data.sourceVersion !== version
+      || decoded.data.data.entry.id !== id
+    ) {
+      return yield* Effect.fail(identityMismatch(
+        `Invalid lore entry ${id} for ${version}`,
+        { sourceVersion: version, id },
+        { sourceVersion: decoded.data.data.sourceVersion, id: decoded.data.data.entry.id },
+      ));
+    }
+    return decoded.data.data;
+  }));
 }
 
-export async function loadFortuneIndex(version: ConcreteVersionKey): Promise<DatasetFortuneIndex> {
-  const value: unknown = await datasetFortuneIndexLoaders[version]();
-  const decoded = datasetFortuneIndexCodec.safeDecode(value);
-  if (!decoded.success) throw decodeFailure(`Invalid fortune index for ${version}`, decoded.error);
-  if (decoded.data.data.sourceVersion !== version) {
-    throw identityMismatch(
-      `Invalid fortune index for ${version}`,
-      { sourceVersion: version },
-      { sourceVersion: decoded.data.data.sourceVersion },
-    );
-  }
-  return decoded.data.data;
+export function loadFortuneIndex(version: ConcreteVersionKey): Promise<DatasetFortuneIndex> {
+  return runPromise(Effect.gen(function* () {
+    const value: unknown = yield* awaitPort(datasetFortuneIndexLoaders[version]());
+    const decoded = datasetFortuneIndexCodec.safeDecode(value);
+    if (!decoded.success) return yield* Effect.fail(decodeFailure(`Invalid fortune index for ${version}`, decoded.error));
+    if (decoded.data.data.sourceVersion !== version) {
+      return yield* Effect.fail(identityMismatch(
+        `Invalid fortune index for ${version}`,
+        { sourceVersion: version },
+        { sourceVersion: decoded.data.data.sourceVersion },
+      ));
+    }
+    return decoded.data.data;
+  }));
 }
 
 /**
@@ -141,12 +154,12 @@ function decodedOncePerVersion<Value>(
   load: (version: ConcreteVersionKey) => Promise<Value>,
 ): (version: ConcreteVersionKey) => Promise<Value> {
   const decoded = new Map<ConcreteVersionKey, Value>();
-  return async (version) => {
+  return (version) => runPromise(Effect.gen(function* () {
     if (decoded.has(version)) return decoded.get(version) as Value;
-    const value = await load(version);
+    const value = yield* portStep(() => load(version));
     decoded.set(version, value);
     return value;
-  };
+  }));
 }
 
 /**
@@ -156,11 +169,11 @@ function decodedOncePerVersion<Value>(
  * published Datasets.
  */
 export const generatedCatalogSource: CatalogSource = Object.freeze({
-  loadCatalogChangelog: async () => loadCatalogChangelog(),
+  loadCatalogChangelog: () => runPromise(Effect.try({ try: loadCatalogChangelog, catch: (cause) => cause })),
   loadDatasetIndex: decodedOncePerVersion(loadDatasetIndex),
   loadDatasetCharacter,
   loadLoreIndex: decodedOncePerVersion(loadLoreIndex),
   loadLoreEntry,
   loadFortuneIndex: decodedOncePerVersion(loadFortuneIndex),
-  loadTermSummaryFile: loadGeneratedTermSummaryFile,
+  loadTermSummaryFile: promiseFunction(loadGeneratedTermSummaryFile),
 });

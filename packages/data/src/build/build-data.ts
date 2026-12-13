@@ -94,6 +94,9 @@ import {
   TERM_SUMMARY_PROMPT_VERSION,
   type TermSummaryFile,
 } from '@daoyuan/data/term-summaries';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const monorepoRoot = path.resolve(packageRoot, '../..');
@@ -801,182 +804,186 @@ export function catalogTimestampInputs(
   ];
 }
 
-export async function buildCatalogData(options?: BuildCatalogDataOptions) {
-  const paths = options?.outputRoot === undefined
-    ? defaultPaths
-    : createBuildPaths(path.resolve(options.outputRoot));
-  const sources = Object.fromEntries(
-    REGISTERED_VERSION_KEYS.map((version) => [version, readJson(getSourcePathForVersion(version))]),
-  ) as Record<ConcreteVersionKey, unknown>;
-  const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
-  const rawConfig = readJson(extractionSettingPath);
-  const configLabel = path.relative(packageRoot, extractionSettingPath);
-  const extractionConfigs = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => (
-    [version, resolveExtractionConfig(rawConfig, version, configLabel)]
-  ))) as Record<ConcreteVersionKey, CompiledExtractionConfig>;
-  const discoveredSourceImages = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => {
-    const sourcePath = getSourcePathForVersion(version);
-    const imagesPath = getImagesPathForVersion(version);
-    const extractionConfig = extractionConfigs[version];
-    const discovered = discoverSourceImages({
-      imageDiscovery: extractionConfig.imageDiscovery,
-      source: sources[version],
-      sourceLabel: path.relative(monorepoRoot, sourcePath),
-      ...(extractionConfig.imageDiscovery === 'images-json'
-        ? {
-            imagesJson: readJson(imagesPath),
-            imagesLabel: path.relative(monorepoRoot, imagesPath),
-          }
-        : {}),
-    });
-    return [
-      version,
-      {
-        character: appendSourceImageHistory(
-          applySourceImageOverrides(
-            discovered.character,
-            manualOverlays.sourceImages[version],
-          ),
-          manualOverlays.historyImages[version],
-        ),
-        sect: discovered.sect,
-      },
-    ];
-  })) as Record<ConcreteVersionKey, SourceImageDomains>;
-  const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
-  const manifestUsageIndex = buildManifestUsageIndex(imageAssetManifest);
-  const versionInputs = REGISTERED_VERSION_KEYS.flatMap((version) => sourceInputsForExtraction(version, extractionConfigs[version]));
-  const generatedAt = getGeneratedAtForSourceFiles(catalogTimestampInputs(versionInputs));
-  const datasets = {} as Record<ConcreteVersionKey, CatalogArtifactData>;
-  const loreDatasets = {} as Record<ConcreteVersionKey, LoreData>;
-  const fortuneDatasets = {} as Record<ConcreteVersionKey, FortuneData>;
-  const searchArtifacts = {} as Record<
-    ConcreteVersionKey,
-    CatalogSearchVersionArtifacts
-  >;
-  const termSummaryFiles = {} as Record<ConcreteVersionKey, TermSummaryFile>;
-  const searchPinyinDictionary = readCatalogSearchPinyinDictionary(
-    searchPinyinDictionaryPath,
-  );
-
-  for (const version of REGISTERED_VERSION_KEYS) {
-    const extractionConfig = extractionConfigs[version];
-    const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
-    const data = buildCharacterData(
-      sources[version],
-      generatedAt,
-      overlays,
-      version,
-      manualOverlays.textReplacements,
-      extractionConfig,
-    );
-    const loreData = buildLoreData(
-      sources[version],
-      generatedAt,
-      version,
-      extractionConfig,
-    );
-    const sourceImages: SourceImageDomains = {
-      character: resolveSourceImageCharacterNames(
-        discoveredSourceImages[version].character,
-        data.characters,
-        `${version} character source images`,
-      ),
-      sect: resolveSourceImageLoreTitles(
-        discoveredSourceImages[version].sect,
-        loreData.entries,
-        `${version} sect source images`,
-      ),
-    };
-    const imageProjection = applyImageAssetManifest(
-      data,
-      loreData,
-      sourceImages,
-      imageAssetManifest,
-      manifestUsageIndex,
-    );
-    datasets[version] = imageProjection.characters;
-    loreDatasets[version] = imageProjection.lore;
-    fortuneDatasets[version] = buildFortuneData(sources[version], generatedAt, version);
-    const termSummaryPath = termSummaryOutputPath(packageRoot, version);
-    // A staging build of a series without summaries yet starts from an empty file.
-    const termSummaryFile: TermSummaryFile = options?.termSummaries === 'unchecked' && !fs.existsSync(termSummaryPath)
-      ? {
-          version,
-          promptVersion: TERM_SUMMARY_PROMPT_VERSION,
-          maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
-          generatedAt: datasets[version].generatedAt,
-          records: {},
-        }
-      : readTermSummaryFile(termSummaryPath);
-    const termIndex = buildTermIndex({
-      version,
-      generatedAt: datasets[version].generatedAt,
-      ...CATALOG_TERM_INDEX_ORIGINS,
-      characters: datasets[version].characters,
-      loreEntries: loreDatasets[version].entries,
-    });
-    if (options?.termSummaries !== 'unchecked') {
-      validateTermSummaryFile({
+export function buildCatalogData(options?: BuildCatalogDataOptions) {
+  return runPromise(Effect.gen(function* () {
+    const paths = options?.outputRoot === undefined
+      ? defaultPaths
+      : createBuildPaths(path.resolve(options.outputRoot));
+    const sources = Object.fromEntries(
+      REGISTERED_VERSION_KEYS.map((version) => [version, readJson(getSourcePathForVersion(version))]),
+    ) as Record<ConcreteVersionKey, unknown>;
+    const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
+    const rawConfig = readJson(extractionSettingPath);
+    const configLabel = path.relative(packageRoot, extractionSettingPath);
+    const extractionConfigs = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => (
+      [version, resolveExtractionConfig(rawConfig, version, configLabel)]
+    ))) as Record<ConcreteVersionKey, CompiledExtractionConfig>;
+    const discoveredSourceImages = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => {
+      const sourcePath = getSourcePathForVersion(version);
+      const imagesPath = getImagesPathForVersion(version);
+      const extractionConfig = extractionConfigs[version];
+      const discovered = discoverSourceImages({
+        imageDiscovery: extractionConfig.imageDiscovery,
+        source: sources[version],
+        sourceLabel: path.relative(monorepoRoot, sourcePath),
+        ...(extractionConfig.imageDiscovery === 'images-json'
+          ? {
+              imagesJson: readJson(imagesPath),
+              imagesLabel: path.relative(monorepoRoot, imagesPath),
+            }
+          : {}),
+      });
+      return [
         version,
-        file: termSummaryFile,
-        records: termIndex.records,
+        {
+          character: appendSourceImageHistory(
+            applySourceImageOverrides(
+              discovered.character,
+              manualOverlays.sourceImages[version],
+            ),
+            manualOverlays.historyImages[version],
+          ),
+          sect: discovered.sect,
+        },
+      ];
+    })) as Record<ConcreteVersionKey, SourceImageDomains>;
+    const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
+    const manifestUsageIndex = buildManifestUsageIndex(imageAssetManifest);
+    const versionInputs = REGISTERED_VERSION_KEYS.flatMap((version) => sourceInputsForExtraction(version, extractionConfigs[version]));
+    const generatedAt = getGeneratedAtForSourceFiles(catalogTimestampInputs(versionInputs));
+    const datasets = {} as Record<ConcreteVersionKey, CatalogArtifactData>;
+    const loreDatasets = {} as Record<ConcreteVersionKey, LoreData>;
+    const fortuneDatasets = {} as Record<ConcreteVersionKey, FortuneData>;
+    const searchArtifacts = {} as Record<
+      ConcreteVersionKey,
+      CatalogSearchVersionArtifacts
+    >;
+    const termSummaryFiles = {} as Record<ConcreteVersionKey, TermSummaryFile>;
+    const searchPinyinDictionary = readCatalogSearchPinyinDictionary(
+      searchPinyinDictionaryPath,
+    );
+
+    for (const version of REGISTERED_VERSION_KEYS) {
+      const extractionConfig = extractionConfigs[version];
+      const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
+      const data = buildCharacterData(
+        sources[version],
+        generatedAt,
+        overlays,
+        version,
+        manualOverlays.textReplacements,
+        extractionConfig,
+      );
+      const loreData = buildLoreData(
+        sources[version],
+        generatedAt,
+        version,
+        extractionConfig,
+      );
+      const sourceImages: SourceImageDomains = {
+        character: resolveSourceImageCharacterNames(
+          discoveredSourceImages[version].character,
+          data.characters,
+          `${version} character source images`,
+        ),
+        sect: resolveSourceImageLoreTitles(
+          discoveredSourceImages[version].sect,
+          loreData.entries,
+          `${version} sect source images`,
+        ),
+      };
+      const imageProjection = applyImageAssetManifest(
+        data,
+        loreData,
+        sourceImages,
+        imageAssetManifest,
+        manifestUsageIndex,
+      );
+      datasets[version] = imageProjection.characters;
+      loreDatasets[version] = imageProjection.lore;
+      fortuneDatasets[version] = buildFortuneData(sources[version], generatedAt, version);
+      const termSummaryPath = termSummaryOutputPath(packageRoot, version);
+      // A staging build of a series without summaries yet starts from an empty file.
+      const termSummaryFile: TermSummaryFile = options?.termSummaries === 'unchecked' && !fs.existsSync(termSummaryPath)
+        ? {
+            version,
+            promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+            maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
+            generatedAt: datasets[version].generatedAt,
+            records: {},
+          }
+        : readTermSummaryFile(termSummaryPath);
+      const termIndex = buildTermIndex({
+        version,
+        generatedAt: datasets[version].generatedAt,
+        ...CATALOG_TERM_INDEX_ORIGINS,
         characters: datasets[version].characters,
         loreEntries: loreDatasets[version].entries,
       });
+      if (options?.termSummaries !== 'unchecked') {
+        validateTermSummaryFile({
+          version,
+          file: termSummaryFile,
+          records: termIndex.records,
+          characters: datasets[version].characters,
+          loreEntries: loreDatasets[version].entries,
+        });
+      }
+      termSummaryFiles[version] = termSummaryFile;
+      const projection = buildCatalogSearchProjection({
+        characters: datasets[version],
+        lore: loreDatasets[version],
+        fortunes: fortuneDatasets[version],
+        dictionary: searchPinyinDictionary,
+      });
+      searchArtifacts[version] = yield* buildCatalogSearchVersionArtifacts({
+        sourceVersion: version,
+        generatedAt: datasets[version].generatedAt,
+        projection,
+      });
     }
-    termSummaryFiles[version] = termSummaryFile;
-    const projection = buildCatalogSearchProjection({
-      characters: datasets[version],
-      lore: loreDatasets[version],
-      fortunes: fortuneDatasets[version],
-      dictionary: searchPinyinDictionary,
-    });
-    searchArtifacts[version] = await buildCatalogSearchVersionArtifacts({
-      sourceVersion: version,
-      generatedAt: datasets[version].generatedAt,
-      projection,
-    });
-  }
 
-  const applauseCharacterRegistry = validateApplauseCharacterRegistry(
-    applauseCharacterRegistryCodec.encode({ characters: [...APPLAUSE_CHARACTERS] }),
-    datasets,
-  );
-  const publishedApplauseCharacterIds = new Set(PUBLISHED_VERSION_KEYS.flatMap((version) => (
-    datasets[version].characters.map(({ id }) => id)
-  )));
-  const applauseCharacterRegistryOutputPath = paths.applauseRegistry();
-  writeJsonFile(
-    applauseCharacterRegistryOutputPath,
-    publicApplauseCharacterRegistryCodec.encode(
-      buildPublicApplauseCharacterRegistry(applauseCharacterRegistry, publishedApplauseCharacterIds),
-    ),
-  );
-  console.log(`[applause-registry] wrote ${path.relative(monorepoRoot, applauseCharacterRegistryOutputPath)}`);
-  removePublicDataArtifacts(paths);
+    const applauseCharacterRegistry = validateApplauseCharacterRegistry(
+      applauseCharacterRegistryCodec.encode({ characters: [...APPLAUSE_CHARACTERS] }),
+      datasets,
+    );
+    const publishedApplauseCharacterIds = new Set(PUBLISHED_VERSION_KEYS.flatMap((version) => (
+      datasets[version].characters.map(({ id }) => id)
+    )));
+    const applauseCharacterRegistryOutputPath = paths.applauseRegistry();
+    writeJsonFile(
+      applauseCharacterRegistryOutputPath,
+      publicApplauseCharacterRegistryCodec.encode(
+        buildPublicApplauseCharacterRegistry(applauseCharacterRegistry, publishedApplauseCharacterIds),
+      ),
+    );
+    console.log(`[applause-registry] wrote ${path.relative(monorepoRoot, applauseCharacterRegistryOutputPath)}`);
+    removePublicDataArtifacts(paths);
 
-  const generatedCatalogRoot = paths.generatedCatalogRoot();
-  fs.rmSync(generatedCatalogRoot, { recursive: true, force: true });
+    const generatedCatalogRoot = paths.generatedCatalogRoot();
+    fs.rmSync(generatedCatalogRoot, { recursive: true, force: true });
 
-  for (const version of REGISTERED_VERSION_KEYS) {
-    const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
-    writeDataset(paths, version, datasets[version], Object.keys(overlays).length);
-    writeLoreDataset(paths, version, loreDatasets[version]);
-    writeFortuneDataset(paths, version, fortuneDatasets[version]);
-    writeJsonFile(paths.termSummary(version), encodeTermSummaryFile(termSummaryFiles[version]));
-    writeCatalogSearchArtifacts(paths, version, searchArtifacts[version]);
-  }
+    for (const version of REGISTERED_VERSION_KEYS) {
+      const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
+      writeDataset(paths, version, datasets[version], Object.keys(overlays).length);
+      writeLoreDataset(paths, version, loreDatasets[version]);
+      writeFortuneDataset(paths, version, fortuneDatasets[version]);
+      writeJsonFile(paths.termSummary(version), encodeTermSummaryFile(termSummaryFiles[version]));
+      writeCatalogSearchArtifacts(paths, version, searchArtifacts[version]);
+    }
 
-  writeDatasetIndexManifest(paths);
-  writeDatasetManifest(paths, datasets, loreDatasets);
-  writeCatalogSearchRevisions(paths, searchArtifacts);
-  writeChangelog(paths, datasets);
+    writeDatasetIndexManifest(paths);
+    writeDatasetManifest(paths, datasets, loreDatasets);
+    writeCatalogSearchRevisions(paths, searchArtifacts);
+    writeChangelog(paths, datasets);
+  }));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  void buildCatalogData().catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
+  fork(portStep(() => buildCatalogData()).pipe(
+    Effect.catch((error) => Effect.sync(() => {
+      console.error(error);
+      process.exitCode = 1;
+    })),
+  ));
 }

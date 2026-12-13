@@ -6,6 +6,7 @@ import { extractOpeningSourceData } from './extract';
 import fs from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assertOpeningArtifactsCurrent, writeOpeningArtifacts } from './index';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -16,7 +17,7 @@ describe('generated opening projections', () => {
   });
 
   it('keeps every checked-in supported snapshot and identity current', async () => {
-    await expect(assertOpeningArtifactsCurrent()).resolves.toBeUndefined();
+    await expect(runPromise(assertOpeningArtifactsCurrent())).resolves.toBeUndefined();
   });
 
   it.each(['builtin-data.json', 'card-identities.json'])('rejects drift in %s', async (artifact) => {
@@ -24,7 +25,7 @@ describe('generated opening projections', () => {
     vi.spyOn(fs, 'readFile').mockImplementation(async (target, options) => (
       String(target).endsWith(`/opening/${artifact}`) ? '{}\n' : readFile(target, options)
     ));
-    await expect(assertOpeningArtifactsCurrent()).rejects.toThrow(`/${artifact}`);
+    await expect(runPromise(assertOpeningArtifactsCurrent())).rejects.toThrow(`/${artifact}`);
   });
 
   it('rejects a missing projection', async () => {
@@ -35,7 +36,7 @@ describe('generated opening projections', () => {
       }
       return readFile(target, options);
     });
-    await expect(assertOpeningArtifactsCurrent()).rejects.toThrow('/card-identities.json');
+    await expect(runPromise(assertOpeningArtifactsCurrent())).rejects.toThrow('/card-identities.json');
   });
 
   it('does not replace either projection when a declared source cannot be read', async () => {
@@ -45,7 +46,7 @@ describe('generated opening projections', () => {
       return readFile(target, options);
     });
     const writeFile = vi.spyOn(fs, 'writeFile').mockResolvedValue();
-    await expect(writeOpeningArtifacts()).rejects.toThrow('Missing reviewed source');
+    await expect(runPromise(writeOpeningArtifacts())).rejects.toThrow('Missing reviewed source');
     expect(writeFile).not.toHaveBeenCalled();
   });
 });
