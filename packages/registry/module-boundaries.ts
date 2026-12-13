@@ -128,6 +128,7 @@ export default {
       'workshop-client.shell',
     ],
     'registry.domain': [
+      'effect-kit.run',
       'content.workshop-identity',
       'crypto.sha256',
       'domain.assets',

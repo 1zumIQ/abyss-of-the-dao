@@ -8,6 +8,10 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import type { RegistryArtifactIdentityV1 } from '@daoyuan/domain/registry/snapshot';
 
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
 import { createMaterializedRegistryQuery } from './query';
 import type {
   MaterializedRegistryReader,
@@ -76,9 +80,15 @@ export function createMaterializedArtifactAdmissionLoader(
 ): MaterializedArtifactAdmissionLoader {
   const now = options.now ?? Date.now;
 
-  return async (input) => {
-    const snapshot = await options.loadSnapshot();
-    assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
-    return projectMaterializedArtifactAdmission(snapshot, input);
-  };
+  return (input) => runServerEffect(Effect.tryPromise({
+    try: () => options.loadSnapshot(),
+    catch: (cause) => cause,
+  }).pipe(
+    Effect.map((snapshot) => {
+      assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
+      return projectMaterializedArtifactAdmission(snapshot, input);
+    }),
+    Effect.catchDefect(Effect.fail),
+    Effect.withSpan('registry.materialized.artifact-admission'),
+  ));
 }
