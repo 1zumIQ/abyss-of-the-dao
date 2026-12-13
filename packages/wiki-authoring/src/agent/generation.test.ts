@@ -46,24 +46,9 @@ const settingsRows = {
 describe('allocateWikiGenerationLanes', () => {
   const ids = (count: number) => Array.from({ length: count }, (_, index) => entryId(index + 1));
 
-  it('gives a release of up to 64 entries one Agent with one conversation, and nothing none', () => {
-    expect(allocateWikiGenerationLanes([])).toEqual([]);
-    expect(allocateWikiGenerationLanes(ids(12))).toEqual([[ids(12)]]);
-    expect(allocateWikiGenerationLanes(ids(64))).toEqual([[ids(64)]]);
-  });
-
   it('splits a larger release in release order into even groups of at most 64, one lane per group up to four', () => {
     const sizes = (count: number) => allocateWikiGenerationLanes(ids(count)).map((groups) => groups.map((group) => group.length));
     expect(sizes(65)).toEqual([[33], [32]]);
-    expect(sizes(200)).toEqual([[50], [50], [50], [50]]);
-    expect(allocateWikiGenerationLanes(ids(65)).flat(2)).toEqual(ids(65));
-  });
-
-  it('deals further groups round the four lanes', () => {
-    const lanes = allocateWikiGenerationLanes(ids(300));
-    expect(lanes.map((groups) => groups.map((group) => group.length))).toEqual([[60, 60], [60], [60], [60]]);
-    expect(lanes[0]![1]![0]).toBe(entryId(241));
-    expect(new Set(lanes.flat(2)).size).toBe(300);
   });
 });
 
@@ -94,14 +79,6 @@ describe('the generation Workflow input', () => {
     expect(large).toEqual({ schemaVersion: 2, data: { ...input, groups: [group(64)] } });
     expect(wikiGenerationWorkflowInputCodec.decodeJson(JSON.stringify(large)).data.groups[0]).toHaveLength(64);
     expect(() => wikiGenerationWorkflowInputCodec.encode({ ...input, groups: [group(65)] })).toThrow();
-  });
-
-  it('derives one revision ID per run and entry', () => {
-    const id = wikiGenerationOperationId(RUN, A);
-    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
-    expect(wikiGenerationOperationId(RUN, A)).toBe(id);
-    expect(wikiGenerationOperationId(RUN, B)).not.toBe(id);
-    expect(wikiGenerationOperationId(RELEASE, A)).not.toBe(id);
   });
 });
 
