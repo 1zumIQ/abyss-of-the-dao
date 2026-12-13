@@ -1090,6 +1090,24 @@ describe('monorepo operational safety', () => {
     }
   });
 
+  it('keys the native lint smoke on the workspace overrides its fixtures load', () => {
+    // Each fixture directory's workspace overrides apply when the smoke lints it
+    // through lint.mjs or the staged check, so its cache key must hold them.
+    const smoke = readFileSync(resolve(root, 'tooling/verification/tests/native-lint.smoke.test.ts'), 'utf8');
+    const workspaces = new Set(Array.from(smoke.matchAll(/\}, '((?:apps|packages|tooling)\/[^/']+)[^']*'\);/gu), (match) => match[1]!));
+    const overrides = [...workspaces].map((workspace) => resolve(root, workspace, 'oxlint-overrides.json')).filter((file) => existsSync(file));
+    expect(overrides.map((file) => file.slice(root.length + 1)).sort()).toEqual([
+      'apps/wiki/oxlint-overrides.json',
+      'packages/character-creator/oxlint-overrides.json',
+      'packages/tavern-runtime/oxlint-overrides.json',
+    ]);
+    const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+      'run', 'test:smoke:native-lint', '--filter=@daoyuan/verification', '--dry=json',
+    ], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })) as { tasks: DryRunTask[] };
+    const files = hashedFiles(tasks, '@daoyuan/verification#test:smoke:native-lint');
+    for (const file of overrides) expect(files, file).toContain(file);
+  });
+
   it('caches the generated preview fixture but always checks external fixtures', () => {
     const fixturePath = 'DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH';
     const external = appTurbo.workshop.tasks?.['test:e2e:cloudflare-preview'];
