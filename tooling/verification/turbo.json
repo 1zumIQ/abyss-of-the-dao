@@ -56,7 +56,7 @@
         "$TURBO_ROOT$/e2e/android/modal-display-analysis.ts",
         "$TURBO_ROOT$/e2e/fixtures/standalone-selection.ts",
         "$TURBO_ROOT$/e2e/fixtures/wiki-suites.ts",
-        "$TURBO_ROOT$/tooling/dev/*"
+        "$TURBO_ROOT$/tooling/dev/*.ts"
       ]
     },
     "test:repo-config": {
