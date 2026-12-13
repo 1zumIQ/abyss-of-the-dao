@@ -185,12 +185,17 @@ tester.run('no-try-await', native(effectRules['no-try-await']), {
     { code: 'function parse(text) { try { return JSON.parse(text); } catch { return undefined; } }', options: noBaseline },
     // An await inside a function the try only defines is that function's business.
     { code: 'try { register(async () => { await save(); }); } catch (error) { report(error); }', options: noBaseline },
+    // A synchronous parse in an Effect generator still catches its own throw.
+    { code: 'const f = Effect.gen(function* () { const text = yield* read(); try { return JSON.parse(text); } catch { return null; } });', options: noBaseline },
   ],
   invalid: [
     { code: 'async function f() { try { await frame.reloadChat(); } catch (error) { offerReload(); throw error; } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
     { code: 'async function f() { try { run(); } finally { await release(); } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
     { code: 'async function f() { try { run(); } catch (error) { await report(error); } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
     { code: 'async function f() { try { for await (const chunk of body) use(chunk); } catch { stop(); } }', options: noBaseline, errors: [{ messageId: 'tryAwait' }] },
+    // A failed step ends the generator without throwing into it.
+    { code: 'const f = Effect.fn("x")(function* () { try { yield* read(); } catch (error) { report(error); } });', options: noBaseline, errors: [{ messageId: 'tryYield' }] },
+    { code: 'const f = Effect.gen(function* () { try { yield* read(); } finally { release(); } });', options: noBaseline, errors: [{ messageId: 'tryYield' }] },
   ],
 });
 

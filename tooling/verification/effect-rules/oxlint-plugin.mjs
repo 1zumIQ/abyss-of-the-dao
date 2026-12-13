@@ -453,13 +453,14 @@ const noPromisePlumbing = ratchetRule({
 });
 
 /** Whether `node` awaits outside the functions nested in it. */
-function awaitsDirectly(node) {
+function awaitsDirectly(node, matches = (current) => (
+  current.type === 'AwaitExpression' || (current.type === 'ForOfStatement' && current.await)
+)) {
   if (node === null || node === undefined) return false;
   const stack = [node];
   while (stack.length > 0) {
     const current = stack.pop();
-    if (current.type === 'AwaitExpression') return true;
-    if (current.type === 'ForOfStatement' && current.await) return true;
+    if (matches(current)) return true;
     if (current !== node && /Function/u.test(current.type)) continue;
     for (const key of Object.keys(current)) {
       if (key === 'parent') continue;
@@ -474,12 +475,19 @@ function awaitsDirectly(node) {
   return false;
 }
 
+/** `yield* step` in a generator: in Effect code, one step of an operation. */
+const delegatesYield = (current) => current.type === 'YieldExpression' && current.delegate === true;
+
 /**
  * A `try` around an `await` handles an async failure, and a `finally` around
  * one releases a resource, by hand. In Effect code the failure is a tagged
  * error recovered with `Effect.catchTag`, and the release is
  * `Effect.ensuring` or `Effect.acquireRelease`. A synchronous `try` (a parse
  * with a fallback) is a pure function's business and stays.
+ *
+ * A `try` around `yield*` is worse than manual: a step that fails ends the
+ * Effect generator without throwing into it, so neither its `catch` nor its
+ * `finally` runs.
  */
 const noTryAwait = ratchetRule({
   meta: {
@@ -487,6 +495,7 @@ const noTryAwait = ratchetRule({
     docs: { description: 'Effect-owned code types and recovers async failures with Effect.' },
     messages: {
       tryAwait: 'This `try` handles an awaited failure or release by hand. Enter foreign code once with `Effect.tryPromise` and a tagged error, recover with `Effect.catchTag` and release with `Effect.ensuring` or `Effect.acquireRelease` (docs/development/effect.md#failures).',
+      tryYield: 'This `try` wraps a `yield*`, but a failed step ends an Effect generator without throwing into it: neither `catch` nor `finally` runs. Recover on the step with `Effect.catch` or `Effect.catchTag` and release with `Effect.ensuring` (docs/development/effect.md#failures).',
     },
   },
   create(context, report) {
@@ -495,6 +504,9 @@ const noTryAwait = ratchetRule({
       TryStatement(node) {
         if (awaitsDirectly(node.block) || awaitsDirectly(node.handler?.body) || awaitsDirectly(node.finalizer)) {
           report({ node, messageId: 'tryAwait' });
+        } else if ((node.handler !== null || node.finalizer !== null) && [node.block, node.handler?.body, node.finalizer]
+          .some((part) => awaitsDirectly(part, delegatesYield))) {
+          report({ node, messageId: 'tryYield' });
         }
       },
     };
