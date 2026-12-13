@@ -42,6 +42,7 @@
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
         "!lint-baseline.json",
+        "!oxlint-overrides.json",
         "!module-boundaries.ts",
         "!e2e/**",
         "!tooling/testing/**",
