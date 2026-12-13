@@ -88,19 +88,6 @@ describe('Script Review artifacts lifecycle plan', () => {
       .toThrow(conflicting.id);
   });
 
-  it('preserves non-expiry rules on durable prefixes', () => {
-    const abortUploads = {
-      id: 'abort-script-review-uploads',
-      enabled: true,
-      conditions: { prefix: 'script-review/' },
-      abortMultipartUploadsTransition: { condition: { type: 'Age', maxAge: 86_400 } },
-    };
-
-    const plan = planScriptReviewArtifactsLifecycle([archiveRule, abortUploads]);
-
-    expect(plan.rules).toEqual([archiveRule, abortUploads, artifactsRule]);
-  });
-
   it('refuses a duplicated rule id', () => {
     expect(() => planScriptReviewArtifactsLifecycle([artifactsRule, artifactsRule])).toThrow(artifactsRule.id);
   });

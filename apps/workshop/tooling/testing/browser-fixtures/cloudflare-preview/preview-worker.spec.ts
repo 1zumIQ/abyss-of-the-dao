@@ -266,9 +266,7 @@ test('fresh Cloudflare dist bootstraps the Preview Worker from a completed prefe
   await expect.poll(() => workerUrls.length).toBeGreaterThan(0);
   const expectedWorkerPath = await previewWorkerPath();
   const previewWorkerUrl = workerUrls.find((url) => new URL(url).pathname === expectedWorkerPath);
-  expect(previewWorkerUrl).toBeDefined();
   const workerUrl = new URL(previewWorkerUrl!);
-  expect(workerUrl.protocol).toBe('http:');
   expect(workerUrl.origin).toBe(CLOUDFLARE_PREVIEW_ORIGIN);
   expect(workerUrl.search).toBe('');
   expect(workerUrl.hash).toBe('');
