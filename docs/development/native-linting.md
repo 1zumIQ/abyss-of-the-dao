@@ -243,6 +243,12 @@ Worker, the Workshop App and the Wiki, and run Effects inside.
 `packages/applause` follows in one step: its Redis repository, ranking
 snapshots and cache, HTTP handlers and client store keep their Promise ports for
 the Wiki, while the CDN widget stays Effect-free.
+`packages/monitoring` follows in one step: `runServerEffect` leaves Effect
+through `runPromise` from the kit, and the wrappers that observe a foreign
+callback (invocations, failure phases, trace spans, entry points, the
+readiness probe) keep their Promise signatures and run the callback as a port
+step. The browser failure channel and Sentry delivery wait on the runner's
+clock, and the consented Sentry loader stays Effect-free.
 
 ### Baselines
 

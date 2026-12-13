@@ -4,7 +4,9 @@ import { makeFetchTransport } from '@sentry/browser';
 import type * as SentryBrowser from '@sentry/browser';
 import type { Client, Envelope, ErrorEvent, EventHint, Scope, Transport } from '@sentry/core';
 
-import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+import * as Effect from 'effect/Effect';
+
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import type { BrowserFailureDelivery, BrowserFailureReporter } from '@daoyuan/monitoring/browser-failure-channel';
 import { readErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
@@ -111,22 +113,26 @@ export function captureConsentedBrowserSentryDelivery(
   client: Pick<Client, 'on'> | undefined,
   capture: () => string,
   timeoutMs: number,
-  timers: TimerPort = systemTimers,
+  runner: EffectRunner = liveRunner,
 ): Promise<BrowserFailureDelivery> | undefined {
   if (!readErrorReportingPreference().enabled) return undefined;
   if (client === undefined) {
     capture();
     return Promise.resolve('rejected');
   }
-  return new Promise((resolve) => {
+  const settled = Effect.callback<BrowserFailureDelivery>((resume) => {
     let eventId: string | undefined;
-    let settled = false;
+    let done = false;
     const cleanups: Array<() => void> = [];
-    const settle = (delivery: BrowserFailureDelivery) => {
-      if (settled) return;
-      settled = true;
+    const release = () => {
+      if (done) return;
+      done = true;
       for (const cleanup of cleanups) cleanup();
-      resolve(delivery);
+    };
+    const settle = (delivery: BrowserFailureDelivery) => {
+      if (done) return;
+      release();
+      resume(Effect.succeed(delivery));
     };
     // The SDK emits after an asynchronous send, so the ID is known before any callback.
     cleanups.push(client.on('afterSendEvent', (event, response) => {
@@ -134,19 +140,26 @@ export function captureConsentedBrowserSentryDelivery(
       settle(response.statusCode !== undefined && response.statusCode >= 200 && response.statusCode < 300
         ? 'accepted' : 'rejected');
     }));
-    const timer = timers.setTimeout(() => settle('unconfirmed'), timeoutMs);
-    cleanups.push(() => timers.clearTimeout(timer));
     try {
       eventId = capture();
     } catch {
       settle('rejected');
       return;
     }
-    if (droppedEventIds.delete(eventId)) { settle('rejected'); return; }
+    if (droppedEventIds.delete(eventId)) {
+      settle('rejected');
+      return;
+    }
     const id = eventId;
     dropListeners.set(id, () => settle('rejected'));
     cleanups.push(() => { dropListeners.delete(id); });
+    // The timeout interrupts the wait: no response arrived, so stop listening.
+    return Effect.sync(release);
   });
+  return runPromise(settled.pipe(Effect.timeoutOrElse({
+    duration: timeoutMs,
+    orElse: () => Effect.succeed<BrowserFailureDelivery>('unconfirmed'),
+  })), { runner });
 }
 
 /** The SDK calls a failure reporter makes; apps pass their framework SDK. */
