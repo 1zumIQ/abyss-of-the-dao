@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -8,13 +9,22 @@ import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { agentSdkDescriptorShape, agentSdkManifestShape } from '@daoyuan/agent-runtime/sdk';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
+import { readFailureSpans } from '@daoyuan/effect-kit/failure-spans';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 
 const mocks = vi.hoisted(() => ({ model: vi.fn() }));
 
 vi.mock('@daoyuan/agent-runtime/model', () => ({ createAgentModel: mocks.model }));
 
-beforeEach(() => {
+const now = Date.parse('2026-11-22T12:00:00Z');
+let clock: TestRunner;
+
+beforeEach(async () => {
   vi.clearAllMocks();
+  clock = makeTestRunner();
+  await clock.advance(now);
+  return clock.dispose;
 });
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac37201';
@@ -67,9 +77,6 @@ const delivery: AttemptAgentDelivery<TestEnv> = {
   reportSandboxReleaseFailure,
 };
 
-/** The time on the test Agent's clock, which never moves. */
-const now = Date.parse('2026-11-22T12:00:00Z');
-
 /** The smallest task: it prepares a turn from an SDK commit and offers only reading and its sandbox. */
 class TestAttemptAgent extends AttemptAgent<TestEnv> {
   protected override readonly task = {
@@ -77,22 +84,22 @@ class TestAttemptAgent extends AttemptAgent<TestEnv> {
   };
   protected override readonly delivery = delivery;
 
-  protected override now(): number {
-    return now;
-  }
+  protected override readonly effectRunner = clock.runner;
 
-  async prepare(fixed: AgentSettings = settings): Promise<boolean> {
-    const sdk = await this.seedTrustedFiles(fixed.sdkRevision);
-    await this.storeTurnSettings(fixed);
-    return this.prepareSandbox(sdk, async (write) => write('/workspace/task/INPUT.md', '# Input'));
+  prepare(fixed: AgentSettings = settings): Promise<boolean> {
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
+      const sdk = yield* portStep(() => this.seedTrustedFiles(fixed.sdkRevision));
+      yield* this.storeTurnSettings(fixed);
+      return yield* this.prepareSandbox(sdk, (write) => write('/workspace/task/INPUT.md', '# Input'));
+    }));
   }
 
   async beginConversation(fixed: AgentSettings = settings): Promise<void> {
     this.openConversationBudget(fixed);
   }
 
-  async release(): Promise<void> {
-    await this.releaseAttempt();
+  release(): Promise<void> {
+    return this.runAgentEffect(this.releaseAttempt());
   }
 
   override getTools() {
@@ -152,6 +159,17 @@ it('reports an environment without containers, and sets nothing up in it', async
   expect(sandbox.bootstrapCheckout).not.toHaveBeenCalled();
 });
 
+it('keeps the setup failure when discarding an incomplete sandbox also fails', async () => {
+  const { agent, sandbox } = attemptAgent();
+  const setup = new Error('Bootstrap failed');
+  const cleanup = new Error('Sandbox unreachable');
+  sandbox.bootstrapCheckout.mockRejectedValueOnce(setup);
+  sandbox.release.mockRejectedValueOnce(cleanup);
+
+  await expect(agent.prepare()).rejects.toBe(setup);
+  expect(reportSandboxReleaseFailure).toHaveBeenCalledExactlyOnceWith(cleanup, attemptId);
+});
+
 it('refuses to prepare without a complete SDK publication', async () => {
   const incomplete = attemptAgent(memorySdkBucket(sdkPrefix, { 'MANIFEST.json': JSON.stringify(manifest), 'AGENTS.md': '# Agent' }));
   await expect(incomplete.agent.prepare()).rejects.toThrow('docs/rules.md');
@@ -186,6 +204,30 @@ it('refuses model selection and turn setup without a prepared task', async () =>
   await expect(agent.beforeTurn({ tools: {} } as never)).rejects.toBeInstanceOf(Error);
 });
 
+it('preserves the provider failure and its turn span at the Think boundary', async () => {
+  const { agent } = attemptAgent();
+  await agent.prepare();
+  const failure = new TypeError('Provider unavailable');
+  mocks.model.mockRejectedValueOnce(failure);
+
+  await expect(agent.beforeTurn({ tools: {} } as never)).rejects.toBe(failure);
+  expect(readFailureSpans(failure)).toContain('attempt-agent.prepare-turn');
+});
+
+it('stops preparing a cancelled Think turn before opening the provider', async () => {
+  const { agent, sandbox } = attemptAgent();
+  await agent.prepare();
+  const controller = new AbortController();
+  const reason = new DOMException('Turn cancelled', 'AbortError');
+  sandbox.runCommand.mockImplementationOnce(async () => {
+    controller.abort(reason);
+    return { kind: 'exited', exitCode: 0, output: '', truncated: false };
+  });
+
+  await expect(agent.beforeTurn({ tools: {}, abortSignal: controller.signal } as never)).rejects.toBe(reason);
+  expect(mocks.model).not.toHaveBeenCalled();
+});
+
 it('runs a turn with the fixed settings, the published instructions and only the offered tools', async () => {
   const { agent, sandbox } = attemptAgent();
   const model = { modelId: 'openai/gpt-5.5' };
@@ -217,6 +259,18 @@ const answerNow = {
   toolChoice: 'required',
   messages: [...stepMessages, { role: 'user', content: 'Answer with what you have.' }],
 };
+
+it('uses the same clock for turn setup and synchronous steps without a running submission', async () => {
+  const { agent } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  await agent.prepare();
+  await agent.beforeTurn({ tools: {} } as never);
+
+  const step = { stepNumber: 0, messages: stepMessages } as never;
+  expect(agent.beforeStep(step)).toBeUndefined();
+  await clock.advance('8 minutes');
+  expect(agent.beforeStep(step)).toEqual(answerNow);
+});
 
 it('answers on the last step of its budget and tells that step why', async () => {
   const { agent, submissions } = attemptAgent();
