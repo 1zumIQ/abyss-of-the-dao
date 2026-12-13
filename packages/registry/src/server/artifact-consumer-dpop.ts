@@ -12,8 +12,13 @@ import {
   parseAuthSessionRuntimeConfigSchema,
 } from '@daoyuan/auth/session/config';
 
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
 import type {
   ArtifactConsumerDpopVerifier,
+  ArtifactConsumerResource,
 } from './artifact-consumer-auth';
 export function createArtifactConsumerDpopVerifier(options: Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
@@ -27,7 +32,10 @@ export function createArtifactConsumerDpopVerifier(options: Readonly<{
   }
   const clock = options.clock ?? SYSTEM_DPOP_CONSUMER_CLOCK;
 
-  return async (request, resource) => {
+  const verify = Effect.fn('registry.artifact-consumer.verify-dpop')(function* (
+    request: Request,
+    resource: ArtifactConsumerResource,
+  ): Effect.fn.Return<Awaited<ReturnType<ArtifactConsumerDpopVerifier>>, unknown> {
     let requestUrl: URL;
     try {
       requestUrl = new URL(request.url);
@@ -42,15 +50,18 @@ export function createArtifactConsumerDpopVerifier(options: Readonly<{
     ) {
       return Object.freeze({ kind: 'unauthenticated' });
     }
-    const authentication = await authenticateDpopConsumerRequest(request, {
-      policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
-      tokenConfig: {
-        environment: session.environment,
-        sessionSecret: session.sessionSecret,
-      },
-      publicOrigin: origin.authOrigin,
-      replay: options.replay,
-      clock,
+    const authentication = yield* Effect.tryPromise({
+      try: () => authenticateDpopConsumerRequest(request, {
+        policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
+        tokenConfig: {
+          environment: session.environment,
+          sessionSecret: session.sessionSecret,
+        },
+        publicOrigin: origin.authOrigin,
+        replay: options.replay,
+        clock,
+      }),
+      catch: (cause) => cause,
     });
     switch (authentication.kind) {
       case 'authenticated':
@@ -63,5 +74,7 @@ export function createArtifactConsumerDpopVerifier(options: Readonly<{
       case 'unauthorized':
         return Object.freeze({ kind: 'unauthenticated' });
     }
-  };
+  });
+
+  return (request, resource) => runServerEffect(verify(request, resource));
 }
