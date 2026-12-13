@@ -2,6 +2,10 @@ import 'server-only';
 
 import { ThinkWorkflow, type ThinkWorkflowStep } from '@cloudflare/think/workflows';
 import type { AgentWorkflowEvent } from 'agents/workflows';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
@@ -25,35 +29,34 @@ export class WorkshopScriptReviewWorkflowBase extends ThinkWorkflow<WorkshopScri
     return this.analyse(event, step);
   }
 
-  private async analyse(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
-    try {
-      return await createWorkshopScriptReviewAnalysis({
-        openSandbox: (input, stage) => openWorkshopScriptReviewSandbox(
-          this.env.WORKSHOP_SCRIPT_REVIEW_SANDBOX,
-          input,
-          stage,
-          event.instanceId,
-        ),
-        classifier: createWorkshopScriptReviewClassifier(this.env),
-        settings: createWorkshopScriptReviewAgentRuntime(this.env),
-        agent: this.agent,
-      })(
-        { payload: event.payload, workflowRunId: event.instanceId },
-        step,
-      );
-    } catch (error) {
+  private analyse(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
+    return runPromise(portStep(() => createWorkshopScriptReviewAnalysis({
+      openSandbox: (input, stage) => openWorkshopScriptReviewSandbox(
+        this.env.WORKSHOP_SCRIPT_REVIEW_SANDBOX,
+        input,
+        stage,
+        event.instanceId,
+      ),
+      classifier: createWorkshopScriptReviewClassifier(this.env),
+      settings: createWorkshopScriptReviewAgentRuntime(this.env),
+      agent: this.agent,
+    })(
+      { payload: event.payload, workflowRunId: event.instanceId },
+      step,
+    )).pipe(
       // The core settles every stage failure; only start, settle or invalid
       // input failures end the run here, leaving the attempt unsettled.
-      const input = scriptReviewWorkflowInputCodec.safeDecode(event.payload);
-      reportWorkshopFailure(error, {
-        boundary: 'workflow',
-        subsystem: 'script_review',
-        operation: 'run_script_review_workflow',
-        executionId: event.instanceId,
-        ...(input.success ? { actionId: input.data.data.attemptId } : {}),
-      });
-      throw error;
-    }
+      Effect.tapError((error) => Effect.sync(() => {
+        const input = scriptReviewWorkflowInputCodec.safeDecode(event.payload);
+        reportWorkshopFailure(error, {
+          boundary: 'workflow',
+          subsystem: 'script_review',
+          operation: 'run_script_review_workflow',
+          executionId: event.instanceId,
+          ...(input.success ? { actionId: input.data.data.attemptId } : {}),
+        });
+      })),
+    ));
   }
 }
 

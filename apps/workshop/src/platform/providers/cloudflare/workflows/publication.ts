@@ -6,7 +6,11 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
+import * as Effect from 'effect/Effect';
 import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   runReleasePublicationWorkflow,
@@ -39,28 +43,24 @@ function runStep(
   operation: PublicationWorkflowOperationName,
   dispatch: PublicationStepDispatch,
 ) {
-  return step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
+  return step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, (context) => {
     const finalAttempt = context.attempt > RETRIES.limit;
-    let result: ReturnType<typeof decodePublicationStepResult>;
-    try {
-      result = decodePublicationStepResult(await dispatch({
-        operation,
-        persisted,
-        identity,
-        attempt: context.attempt,
-        finalAttempt,
-      }));
-    } catch (error) {
+    return runPromise(portStep(() => dispatch({
+      operation,
+      persisted,
+      identity,
+      attempt: context.attempt,
+      finalAttempt,
+    })).pipe(
+      Effect.flatMap((dispatched) => Effect.try({ try: () => decodePublicationStepResult(dispatched), catch: (error) => error })),
       // No step attempt observed this failure: its invocation failed, for
       // example by exceeding its CPU limit, or it returned an invalid result.
-      if (finalAttempt || error instanceof NonRetryableError) {
-        reportFailure(error, identity, context.attempt);
-      }
-      throw error;
-    }
-    // The step attempt reported its own terminal failure.
-    if ('error' in result) throw result.error;
-    return result.output;
+      Effect.tapError((error) => Effect.sync(() => {
+        if (finalAttempt || error instanceof NonRetryableError) reportFailure(error, identity, context.attempt);
+      })),
+      // The step attempt reported its own terminal failure.
+      Effect.flatMap((result) => ('error' in result ? Effect.fail(result.error) : Effect.succeed(result.output))),
+    ));
   }));
 }
 
@@ -68,7 +68,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
   CloudflareEnv,
   unknown
 > {
-  async run(
+  run(
     event: Readonly<WorkflowEvent<unknown>>,
     step: WorkflowStep,
   ) {
@@ -88,38 +88,40 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
       reportFailure(error, identity);
       throw error;
     };
-    if (!decodedInput.success) {
-      return fail('Publication Workflow durable boundary is invalid', decodedInput.error);
-    }
-    if (event.instanceId !== publicationWorkflowRunId(decodedInput.data.data.attemptId)) {
-      return fail('Publication Workflow instance does not match its attempt');
-    }
     // Each step runs in its own invocation; this one only orchestrates them.
     const dispatch: PublicationStepDispatch = (request) => (
       this.ctx.exports.WorkshopPublicationStepEntrypoint.runStep(request)
     );
-
-    try {
-      return await runReleasePublicationWorkflow(decodedInput.data, {
+    return runPromise(Effect.gen(function* () {
+      if (!decodedInput.success) {
+        return fail('Publication Workflow durable boundary is invalid', decodedInput.error);
+      }
+      if (event.instanceId !== publicationWorkflowRunId(decodedInput.data.data.attemptId)) {
+        return fail('Publication Workflow instance does not match its attempt');
+      }
+      const input = decodedInput.data;
+      return yield* portStep(() => runReleasePublicationWorkflow(input, {
         fatal: fail,
-        run: (name, operation, input) => runStep(step, name, input, identity, operation, dispatch),
-        handoffToRegistryQueue: async (name, requestId) => {
-          await step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
-            try {
-              await publishWorkshopRegistryMetadataQueueMessage({ kind: 'request_committed', requestId });
-            } catch (error) {
+        run: (name, operation, stepInput) => runStep(step, name, stepInput, identity, operation, dispatch),
+        handoffToRegistryQueue: (name, requestId) => runPromise(Effect.asVoid(portStep(() => step.do(
+          name,
+          { retries: RETRIES },
+          markWorkflowStep({ operation: name, ...identity }, (context) => runPromise(portStep(
+            () => publishWorkshopRegistryMetadataQueueMessage({ kind: 'request_committed', requestId }),
+          ).pipe(
+            Effect.tapError((error) => Effect.sync(() => {
               if (context.attempt > RETRIES.limit) reportFailure(error, identity, context.attempt);
-              throw error;
-            }
-            return null;
-          }));
-        },
-      });
-    } catch (error) {
-      // A classified terminal outcome also records the run-level warning.
-      if (error instanceof PublicationWorkflowTerminalError) reportFailure(error, identity);
-      throw error;
-    }
+            })),
+            Effect.as(null),
+          ))),
+        )))),
+      })).pipe(
+        // A classified terminal outcome also records the run-level warning.
+        Effect.tapError((error) => Effect.sync(() => {
+          if (error instanceof PublicationWorkflowTerminalError) reportFailure(error, identity);
+        })),
+      );
+    }));
   }
 }
 
