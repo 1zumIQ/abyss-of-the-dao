@@ -200,6 +200,10 @@ tester.run('no-promise-plumbing', native(effectRules['no-promise-plumbing']), {
     { code: "const loaded = import('./Page').then((module) => module.Page);", options: noBaseline, errors: [{ messageId: 'chain' }] },
     { code: "const Page = dynamic(() => import('./Page').then((module) => module.Page, fallback));", options: noBaseline, errors: [{ messageId: 'chain' }] },
     { code: "const Page = dynamic(() => import('./Page').catch(() => Missing));", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    // A handler that does more than pick an export is ordinary async work.
+    { code: "const Page = dynamic(() => import('./Page').then((module) => initialize(module)));", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    { code: "const Page = dynamic(() => import('./Page').then(initialize));", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    { code: "const Page = React.lazy(() => import('./Page').then((module) => ({ default: module.Page, extra: setup() })));", options: noBaseline, errors: [{ messageId: 'chain' }] },
     // An async parse returns a Promise: its `.catch` is a rejection handler.
     { code: 'const user = userSchema.parseAsync(input).catch(report);', options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'catch' } }] },
     { code: "const label = z.string().safeParseAsync(input).then(read);", options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'then' } }] },

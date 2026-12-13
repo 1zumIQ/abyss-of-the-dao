@@ -22,7 +22,6 @@ import { WorkshopBrowserAuthProvider, useWorkshopBrowserAuth } from '@daoyuan/wo
 import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
 import { workshopEntryPreviewApiPath, type WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
 import { installOpeningDirectoryBridge, OpeningDirectoryBridgeError, readOpeningDirectory } from './opening-directory-bridge';
-import { portCall } from './effect-port';
 import { WorkshopModalContent } from './WorkshopModalContent';
 
 type PreviewContent = (
@@ -48,26 +47,36 @@ function previewStatusKind(status: number): PreviewFailureKind {
   return status === 401 ? 'login' : status === 403 ? 'denied' : status === 404 ? 'missing' : 'error';
 }
 
-/** Reads one entry's published preview asset, refusing one that names another entry. */
+type PreviewResponse = Readonly<{ ok: true; body: unknown }> | Readonly<{ ok: false; status: number }>;
+
+/**
+ * Reads one entry's published preview asset, refusing one that names another
+ * entry. The request and its body are one step under one signal, so
+ * interrupting it while the body streams still aborts the download.
+ */
 function readEntryPreview(
   request: typeof fetch,
   entry: WorkshopModalEntryRouteParams,
 ): Effect.Effect<PreviewContent, unknown> {
-  return portCall((signal) => request(workshopEntryPreviewApiPath(entry), { cache: 'no-store', signal })).pipe(
-    Effect.flatMap((response) => {
-      if (!response.ok) return Effect.succeed<PreviewContent>({ kind: previewStatusKind(response.status) });
-      return portCall(() => response.json()).pipe(Effect.flatMap((body: unknown) => Effect.try({
-        try: (): PreviewContent => {
-          const asset = workshopModalAssetCodecV4.decode(body);
-          if (asset.data.packageId !== entry.packageId || asset.data.version !== entry.version || asset.data.entryId !== entry.entryId) {
-            throw new Error('Preview identity mismatch');
-          }
-          return { kind: 'entry', asset };
-        },
-        catch: (cause) => cause,
-      })));
-    }),
-  );
+  return Effect.tryPromise({
+    try: async (signal): Promise<PreviewResponse> => {
+      const response = await request(workshopEntryPreviewApiPath(entry), { cache: 'no-store', signal });
+      return response.ok ? { ok: true, body: await response.json() } : { ok: false, status: response.status };
+    },
+    catch: (cause) => cause,
+  }).pipe(Effect.flatMap((response) => {
+    if (!response.ok) return Effect.succeed<PreviewContent>({ kind: previewStatusKind(response.status) });
+    return Effect.try({
+      try: (): PreviewContent => {
+        const asset = workshopModalAssetCodecV4.decode(response.body);
+        if (asset.data.packageId !== entry.packageId || asset.data.version !== entry.version || asset.data.entryId !== entry.entryId) {
+          throw new Error('Preview identity mismatch');
+        }
+        return { kind: 'entry', asset };
+      },
+      catch: (cause) => cause,
+    });
+  }));
 }
 
 function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: PreviewProps & Readonly<{
