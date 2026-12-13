@@ -8,6 +8,9 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type {
   WorkshopAdminBootstrapPersistence,
@@ -52,22 +55,22 @@ export function createWorkshopAdminBootstrapService(
   generateId: WorkshopRbacIdGenerator = uuidV7,
   now: WorkshopRbacClock = () => new Date(),
 ) {
-  const inspectBootstrapAdmin = async (
+  const inspectBootstrapAdmin = (
     input: unknown,
-  ): Promise<WorkshopBootstrapAdminInspection> => {
+  ): Promise<WorkshopBootstrapAdminInspection> => runPromise(Effect.gen(function* () {
     const parsed = bootstrapAdminInputSchema.parse(input);
-    return unwrapRbacResult(await persistence.inspectBootstrapAdmin(
+    return unwrapRbacResult((yield* awaitPort(persistence.inspectBootstrapAdmin(
       parsed.targetPublisherId,
-    ));
-  };
-  const bootstrapAdmin = async (input: unknown): Promise<WorkshopBootstrapAdminResult> => {
+    ))));
+  }));
+  const bootstrapAdmin = (input: unknown): Promise<WorkshopBootstrapAdminResult> => runPromise(Effect.gen(function* () {
     const parsed = bootstrapAdminInputSchema.parse(input);
     const ids = createIds(generateId);
-    return unwrapRbacResult(await persistence.bootstrapAdmin({
+    return unwrapRbacResult((yield* awaitPort(persistence.bootstrapAdmin({
       ...parsed,
       ...ids,
       occurredAt: now(),
-    }));
-  };
+    }))));
+  }));
   return Object.freeze({ bootstrapAdmin, inspectBootstrapAdmin });
 }

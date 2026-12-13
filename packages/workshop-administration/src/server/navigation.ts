@@ -15,6 +15,9 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   countStalledCleanupIssues,
@@ -52,49 +55,51 @@ export function createWorkshopAdministrationNavigationRead<Transaction>(options:
   now?: () => Date;
 }>) {
   const now = options.now ?? (() => new Date());
-  return async function readWorkshopAdministrationNavigation(
+  return function readWorkshopAdministrationNavigation(
     request: Request,
     environment: WorkshopEnvironment = process.env,
   ): Promise<WorkshopAdministrationNavigationViewV1> {
-    const target = resolveWorkshopDeploymentEnvironment(environment);
-    const observedAt = now();
-    const limit = WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT;
-    const outcome = await options.identity.withExistingActor(
-      request,
-      async (actor, transaction) => {
-        const { access, destinations } = workshopAdministrationNavigationAccess(actor);
-        const reviewedTypes = WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
-          hasWorkshopReviewCapability(actor, packageType)
-        ));
-        const pendingReviews = destinations.includes('review')
-          ? await options.readers.countPendingReviews(transaction, reviewedTypes, limit)
-          : null;
-        const stalledCleanup = destinations.includes('cleanup')
-          ? await options.readers.countStalledCleanup(transaction, target, observedAt, limit)
-          : null;
-        const failedWikiRuns = destinations.includes('wiki')
-          ? await options.readers.countFailedWikiRuns(transaction, observedAt, limit)
-          : null;
-        return workshopAdministrationNavigationViewSchemaV1.parse({
-          access,
-          destinations,
-          counts: { pendingReviews, stalledCleanup, failedWikiRuns },
-        });
-      },
-      environment,
-    );
-    if (outcome) return outcome.result;
-    if (!(await hasWorkshopSession(request, environment))) {
-      throw new WorkshopIdentityError(
-        'AUTHENTICATION_REQUIRED',
-        'A verified Discord session is required for the Workshop management navigation',
-      );
-    }
-    return {
-      access: 'none',
-      destinations: [],
-      counts: { pendingReviews: null, stalledCleanup: null, failedWikiRuns: null },
-    };
+    return runPromise(Effect.gen(function* () {
+      const target = resolveWorkshopDeploymentEnvironment(environment);
+      const observedAt = now();
+      const limit = WORKSHOP_ADMINISTRATION_NAVIGATION_COUNT_LIMIT;
+      const outcome = yield* awaitPort(options.identity.withExistingActor(
+        request,
+        (actor, transaction) => runPromise(Effect.gen(function* () {
+          const { access, destinations } = workshopAdministrationNavigationAccess(actor);
+          const reviewedTypes = WORKSHOP_PACKAGE_TYPES.filter((packageType) => (
+            hasWorkshopReviewCapability(actor, packageType)
+          ));
+          const pendingReviews = destinations.includes('review')
+            ? (yield* awaitPort(options.readers.countPendingReviews(transaction, reviewedTypes, limit)))
+            : null;
+          const stalledCleanup = destinations.includes('cleanup')
+            ? (yield* awaitPort(options.readers.countStalledCleanup(transaction, target, observedAt, limit)))
+            : null;
+          const failedWikiRuns = destinations.includes('wiki')
+            ? (yield* awaitPort(options.readers.countFailedWikiRuns(transaction, observedAt, limit)))
+            : null;
+          return workshopAdministrationNavigationViewSchemaV1.parse({
+            access,
+            destinations,
+            counts: { pendingReviews, stalledCleanup, failedWikiRuns },
+          });
+        })),
+        environment,
+      ));
+      if (outcome) return outcome.result;
+      if (!(yield* awaitPort(hasWorkshopSession(request, environment)))) {
+        throw new WorkshopIdentityError(
+          'AUTHENTICATION_REQUIRED',
+          'A verified Discord session is required for the Workshop management navigation',
+        );
+      }
+      return {
+        access: 'none',
+        destinations: [],
+        counts: { pendingReviews: null, stalledCleanup: null, failedWikiRuns: null },
+      };
+    }));
   };
 }
 

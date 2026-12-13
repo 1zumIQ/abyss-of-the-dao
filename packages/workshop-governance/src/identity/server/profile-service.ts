@@ -6,6 +6,9 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { VerifiedAuthSession } from '@daoyuan/auth/contracts';
 import { v7 as uuidv7 } from 'uuid';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopIdentityKeyConfig } from './config';
 import {
@@ -59,15 +62,12 @@ export type WorkshopIdentityService<Transaction> =
 function requireActiveMutationActor<Transaction, Result>(
   mutation: WorkshopProfileMutation<Transaction, Result>,
 ): WorkshopProfileMutation<Transaction, Result> {
-  return async (actor, transaction) => {
-    if (actor.status !== 'active') {
-      throw new WorkshopIdentityError(
-        'PROFILE_BANNED',
-        'The Workshop publisher profile is not active',
-      );
-    }
-    return mutation(actor, transaction);
-  };
+  return (actor, transaction) => runPromise(actor.status === 'active'
+    ? portStep(() => mutation(actor, transaction))
+    : Effect.fail(new WorkshopIdentityError(
+      'PROFILE_BANNED',
+      'The Workshop publisher profile is not active',
+    )));
 }
 
 export function createWorkshopIdentityService<Transaction>(
@@ -80,46 +80,54 @@ export function createWorkshopIdentityService<Transaction>(
   return Object.freeze({
     ...readOnlyIdentity,
 
-    async readActor(rawSession, config) {
-      const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-      const resolution = await persistence.findMaintainedProfile(lookup);
-      return resolution?.actor ?? null;
+    readActor(rawSession, config) {
+      return runPromise(Effect.gen(function* () {
+        const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
+        const resolution = yield* awaitPort(persistence.findMaintainedProfile(lookup));
+        return resolution?.actor ?? null;
+      }));
     },
 
-    async withExistingActor(rawSession, config, callback) {
-      const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-      const outcome = await persistence.withMaintainedProfile(lookup, callback);
-      if (!outcome) return null;
-      return Object.freeze({
-        ...outcome.resolution,
-        result: outcome.result,
-      });
+    withExistingActor(rawSession, config, callback) {
+      return runPromise(Effect.gen(function* () {
+        const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
+        const outcome = yield* awaitPort(persistence.withMaintainedProfile(lookup, callback));
+        if (!outcome) return null;
+        return Object.freeze({
+          ...outcome.resolution,
+          result: outcome.result,
+        });
+      }));
     },
 
-    async withMutationActor(rawSession, config, mutation) {
-      const { session, lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-      const outcome = await persistence.withMutationProfile({
-        ...lookup,
-        profileId: workshopProfileIdSchema.parse(generateProfileId()),
-        publisherId: derivePublisherId(session.principal.subject, config),
-      }, requireActiveMutationActor(mutation));
-      return Object.freeze({
-        ...outcome.resolution,
-        result: outcome.result,
-      });
+    withMutationActor(rawSession, config, mutation) {
+      return runPromise(Effect.gen(function* () {
+        const { session, lookup } = createWorkshopIdentityLookup(rawSession, config, now);
+        const outcome = yield* awaitPort(persistence.withMutationProfile({
+          ...lookup,
+          profileId: workshopProfileIdSchema.parse(generateProfileId()),
+          publisherId: derivePublisherId(session.principal.subject, config),
+        }, requireActiveMutationActor(mutation)));
+        return Object.freeze({
+          ...outcome.resolution,
+          result: outcome.result,
+        });
+      }));
     },
 
-    async withCallerLockedMutationActor(rawSession, config, mutation) {
-      const { session, lookup } = createWorkshopIdentityLookup(rawSession, config, now);
-      const outcome = await persistence.withCallerLockedMutationProfile({
-        ...lookup,
-        profileId: workshopProfileIdSchema.parse(generateProfileId()),
-        publisherId: derivePublisherId(session.principal.subject, config),
-      }, requireActiveMutationActor(mutation));
-      return Object.freeze({
-        ...outcome.resolution,
-        result: outcome.result,
-      });
+    withCallerLockedMutationActor(rawSession, config, mutation) {
+      return runPromise(Effect.gen(function* () {
+        const { session, lookup } = createWorkshopIdentityLookup(rawSession, config, now);
+        const outcome = yield* awaitPort(persistence.withCallerLockedMutationProfile({
+          ...lookup,
+          profileId: workshopProfileIdSchema.parse(generateProfileId()),
+          publisherId: derivePublisherId(session.principal.subject, config),
+        }, requireActiveMutationActor(mutation)));
+        return Object.freeze({
+          ...outcome.resolution,
+          result: outcome.result,
+        });
+      }));
     },
   });
 }

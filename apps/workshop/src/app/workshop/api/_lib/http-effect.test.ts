@@ -132,6 +132,22 @@ describe('Workshop route Effect boundary', () => {
     expect(serializeFailure(original)).toMatchObject({ related: [{ name: 'RangeError' }] });
   });
 
+  it("does not report the request's own cancellation, but reports another failure of a cancelled request", async () => {
+    const controller = new AbortController();
+    const cancelled = new Request('https://daoyuan.example/workshop/api/example', { signal: controller.signal });
+    const options = { request: cancelled, subsystem: 'registry', operation: 'read_example', project } as const;
+    controller.abort(new DOMException('The client left.', 'AbortError'));
+
+    const response = await respondWorkshopRoute('example', () => Promise.reject(cancelled.signal.reason), options);
+
+    expect(response.status).toBe(503);
+    expect(capturedWorkshopFailures()).toEqual([]);
+
+    const outage = new Error('database unavailable');
+    await respondWorkshopRoute('example', () => Promise.reject(outage), options);
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: outage }]);
+  });
+
   it('answers a rejection that carries its response without reporting it', async () => {
     const quota = new Response(null, { status: 429, headers: { 'Retry-After': '7' } });
 

@@ -20,6 +20,9 @@ import {
   wikiEntryAdministrationRoute,
   wikiPackageAdministrationRoute,
 } from '@daoyuan/workshop-administration/routes';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { AdministrationNotice, type AdministrationNoticeState } from '../actions/administration-notice';
 import { useAdministrationMutation } from '../actions/administration-mutation';
@@ -126,36 +129,40 @@ export function WikiQueue({
   const review = useAdministrationMutation(onReadModelChanged);
   const busy = actionsDisabled || review.pending;
 
-  async function sendRounds(
+  function sendRounds(
     bulkTarget: WikiBulkTarget,
     action: { type: 'mark_reviewed' } | { type: 'hide'; reason: string },
     operationId: string,
   ): Promise<number> {
-    let changed = 0;
-    for (let round = 0; round < BULK_ROUNDS; round += 1) {
-      const result = await sendWikiBulkAction({ operationId, target: bulkTarget, action });
-      if (result.action === 'regenerate') throw new Error('The Wiki bulk action answered another action');
-      changed += result.changed;
-      if (!result.remaining) break;
-    }
-    return changed;
+    return runPromise(Effect.gen(function* () {
+      let changed = 0;
+      for (let round = 0; round < BULK_ROUNDS; round += 1) {
+        const result = yield* awaitPort(sendWikiBulkAction({ operationId, target: bulkTarget, action }));
+        if (result.action === 'regenerate') return yield* Effect.fail(new Error('The Wiki bulk action answered another action'));
+        changed += result.changed;
+        if (!result.remaining) break;
+      }
+      return changed;
+    }));
   }
 
-  async function markReviewed() {
-    setNotice(null);
-    const bulkTarget = target;
-    const outcome = await review.run(
-      { action: 'mark_reviewed', target: bulkTarget },
-      (operationId) => sendRounds(bulkTarget, { type: 'mark_reviewed' }, operationId),
-    );
-    if (outcome.status === 'committed') {
-      select(new Set());
-      setNotice(await outcome.reloaded
-        ? { tone: 'success', text: localized('queue.reviewed', { count: number(outcome.value) }) }
-        : { tone: 'error', text: selectMessage(messages, 'queue.reloadFailed') });
-    } else if (outcome.status !== 'ignored') {
-      setNotice({ tone: 'error', text: selectMessage(messages, 'queue.reviewFailed'), error: outcome.error });
-    }
+  function markReviewed() {
+    return runPromise(Effect.gen(function* () {
+      setNotice(null);
+      const bulkTarget = target;
+      const outcome = yield* awaitPort(review.run(
+        { action: 'mark_reviewed', target: bulkTarget },
+        (operationId) => sendRounds(bulkTarget, { type: 'mark_reviewed' }, operationId),
+      ));
+      if (outcome.status === 'committed') {
+        select(new Set());
+        setNotice((yield* awaitPort(outcome.reloaded))
+          ? { tone: 'success', text: localized('queue.reviewed', { count: number(outcome.value) }) }
+          : { tone: 'error', text: selectMessage(messages, 'queue.reloadFailed') });
+      } else if (outcome.status !== 'ignored') {
+        setNotice({ tone: 'error', text: selectMessage(messages, 'queue.reviewFailed'), error: outcome.error });
+      }
+    }));
   }
 
   const hide = useModerationReasonAction({
@@ -166,10 +173,10 @@ export function WikiQueue({
     },
     disabled: busy,
     failureOperation: 'hide_wiki_entries',
-    onReadModelChanged: async () => {
+    onReadModelChanged: () => runPromise(Effect.gen(function* () {
       select(new Set());
-      await onReadModelChanged?.();
-    },
+      yield* awaitPort(onReadModelChanged?.());
+    })),
     request: (reason) => {
       const bulkTarget = target;
       return {

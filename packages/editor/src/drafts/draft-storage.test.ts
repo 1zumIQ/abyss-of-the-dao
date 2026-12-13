@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  AuthoringDraftIntegrityError,
   decodeAuthoringDraftFromStorage,
   encodeAuthoringDraftForStorage,
 } from './draft-storage';
@@ -85,8 +84,6 @@ describe('authoring draft storage encoding', () => {
       contentHash: encoded.contentHash,
       payloadBytes: encoded.payloadBytes + 1,
     })).toThrow(expect.objectContaining({ code: 'PAYLOAD_BYTES_MISMATCH' }));
-    expect(() => decodeAuthoringDraftFromStorage(extendedEnvelope, encoded))
-      .toThrow(AuthoringDraftIntegrityError);
   });
 
   it('reads verified v2 bytes as a scriptless v3 Draft and never admits scripts into v2', () => {

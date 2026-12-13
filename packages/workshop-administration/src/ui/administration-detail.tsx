@@ -7,7 +7,9 @@ import { Copy } from 'lucide-react';
 import type { Route } from 'next';
 import { useState, type ReactNode } from 'react';
 
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { AdministrationCoverMark, type AdministrationCover } from './administration-list';
@@ -163,7 +165,10 @@ function CopyableIdChip({
           aria-label={copyLabel}
           className="c-admin-id__copy"
           onClick={() => {
-            void writeClipboardText(value, { operation }).then((result) => setCopied(result.ok));
+            void runPromise(Effect.map(
+              awaitPort(writeClipboardText(value, { operation })),
+              (result) => setCopied(result.ok),
+            ));
           }}
           type="button"
         >

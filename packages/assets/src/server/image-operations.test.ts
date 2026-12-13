@@ -147,7 +147,7 @@ function readIdentity(): WorkshopReadOnlyRequestIdentity<typeof transaction> {
   return {
     readActor: async () => actor,
     async withReadOnlyActor(_request, callback) {
-      return { actor, result: await callback(actor, transaction) };
+      return { actor, result: await callback(actor, transaction, new AbortController().signal) };
     },
   };
 }
