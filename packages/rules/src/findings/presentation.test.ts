@@ -20,6 +20,8 @@ describe('deterministic finding presentation', () => {
     ['script_inline_end_tag', /<\\\/script/u, /<\\\/script/u],
     ['resource_reference_dangling', /managed image/iu, /托管图片/u],
     ['relation_range_invalid', /version range/iu, /版本范围/u],
+    ['resource_count_exceeded', /1024 managed images/u, /1024 张图片/u],
+    ['resource_bytes_exceeded', /1024 MiB/u, /1024 MiB/u],
     ['asset_unused', /unused image/iu, /未使用图片/u],
     ['version_not_newer', /higher/iu, /高于/u],
     ['entry_recursion_activation_enabled', /Disable recursive activation/u, /关闭递归激活/u],
@@ -49,6 +51,9 @@ describe('deterministic finding presentation', () => {
   });
 
   it('distinguishes import errors from fields allowed to remain in a draft', () => {
+    const oversized = { code: 'entry-too-large', parameters: { value1: '6 MiB' } };
+    expect(presentFindingCode(oversized, 'zh')).toMatch(/6 MiB.*元数据/u);
+    expect(presentFindingCode(oversized, 'en')).toMatch(/6 MiB.*metadata/u);
     expect(presentFindingCode({ code: 'field-invalid', severity: 'error' }, 'en')).toMatch(/before importing/u);
     expect(presentFindingCode({ code: 'field-invalid', severity: 'warning' }, 'en')).toMatch(/saved as a draft/u);
     expect(presentFindingCode({ code: 'field-invalid', severity: 'warning' }, 'zh')).toMatch(/存为草稿/u);

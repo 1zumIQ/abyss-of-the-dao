@@ -494,8 +494,8 @@ describe('active Workshop validation rules', () => {
       .toMatchObject({ area: 'styles', target: { kind: 'file', path: 'assets/theme.css' } });
   });
 
-  it('enforces 100 referenced images and 100 MiB distinct Blob limits', async () => {
-    const paths = Array.from({ length: 101 }, (_, index) => `assets/image_${index + 1}.webp`);
+  it('rejects more than 1,024 referenced images and 1 GiB of distinct blobs', async () => {
+    const paths = Array.from({ length: 1_025 }, (_, index) => `assets/image_${index + 1}.webp`);
     const css = paths.map((path) => `.i${path.length} { background: url("./${path.slice('assets/'.length)}"); }`)
       .join('\n');
     const draft = draftWithAssets(paths, css);
@@ -660,7 +660,7 @@ describe('archive submission closure', () => {
 
 
 describe('archive payload rule', () => {
-  // Under 3 MiB of canonical entry, the authoring budget of one script.
+  // Several individually valid scripts can exhaust the aggregate payload budget.
   const scriptBody = 'x'.repeat(2_900_000);
 
   function snapshotWithScripts(count: number, extra: Readonly<{ readme?: string; css?: string }> = {}) {

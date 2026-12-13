@@ -194,6 +194,11 @@ describe('authoring failure copy', () => {
       .toMatch(/couldn’t confirm the result/i);
   });
 
+  it.each(['en', 'zh'] as const)('shows the entry budget for oversized uploads in %s', (locale) => {
+    const error = new WorkshopAuthoringApiError(413, 'ENTRY_CONTENT_SIZE_EXCEEDED', 'private');
+    expect(presentWorkshopAuthoringFailure(error, 'fallback', locale)).toContain('6 MiB');
+  });
+
   it('localizes typed image validation codes without exposing diagnostic prose', () => {
     const error = new WorkshopAuthoringValidationError('IMAGE_TOO_LARGE', 'private diagnostic prose');
     expect(presentWorkshopAuthoringFailure(error, 'fallback', 'en')).toBe('Images can be up to 10 MiB.');

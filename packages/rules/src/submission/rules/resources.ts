@@ -14,7 +14,7 @@ import { analyzeSnapshotResourceReferences } from '../resource-analysis';
 
 export const resourceReferencesRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
   ruleId: 'resources.references',
-  ruleVersion: '1',
+  ruleVersion: '2',
   target: 'resources',
   evaluate(snapshot) {
     const analysis = analyzeSnapshotResourceReferences(snapshot);
@@ -39,7 +39,7 @@ export const resourceReferencesRule = defineRule<ValidationSnapshotDataV3, Valid
     if (totalBytes > WORKSHOP_DYMOD_LIMITS.releaseImageBytes) {
       findings.push(ruleFinding(
         'resource_bytes_exceeded',
-        'Distinct referenced image content cannot exceed 100 MiB',
+        `Distinct referenced image content cannot exceed ${WORKSHOP_DYMOD_LIMITS.releaseImageBytes / (1024 * 1024)} MiB`,
         packageLocator('/assets'),
       ));
     }

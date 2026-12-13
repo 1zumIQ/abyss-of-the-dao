@@ -309,6 +309,13 @@
       "when": 1797069986237,
       "tag": "20261212100626_contract_unused_profile_usage_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797170135354,
+      "tag": "20261213135535_contract_workshop_content_capacities",
+      "breakpoints": true
     }
   ]
 }

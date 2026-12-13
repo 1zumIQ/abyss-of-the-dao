@@ -16,6 +16,7 @@ import {
 } from '@daoyuan/domain/tavern/helper-script';
 import { tavernJsonImportEntryRuleset } from '@daoyuan/rules/entry';
 
+import { WorkshopAuthoringError } from './contracts';
 import {
   requireWorkshopAuthoringEntrySize,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
@@ -24,7 +25,6 @@ import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntryResourceKind,
   regexLocalIdSchema,
-  type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
 import {
   deriveTavernWorldbookImportDisplayName,
@@ -67,6 +67,7 @@ type TavernJsonImportIssueCode =
   | 'collection-too-large'
   | 'compatibility-conversion'
   | 'duplicate-key'
+  | 'entry-too-large'
   | 'field-conflict'
   | 'field-invalid'
   | 'identity-conflict'
@@ -477,12 +478,20 @@ function appendCandidateIssues(
   const fullEntry = importedDraftEntry(parsed.data);
   try {
     requireWorkshopAuthoringEntrySize(fullEntry);
-  } catch {
+  } catch (error) {
+    if (!(error instanceof WorkshopAuthoringError) || error.code !== 'AUTHORING_SECTION_TOO_LARGE') {
+      issues.add(issue('error', 'field-invalid', basePath, 'The entry cannot be represented as canonical JSON.'));
+      return null;
+    }
+    const limit = formatMebibytes(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES);
     issues.add(issue(
       'error',
-      'field-invalid',
+      'entry-too-large',
       basePath,
-      `The converted Workshop entry exceeds the ${formatMebibytes(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES)} limit.`,
+      `The converted Workshop entry exceeds the ${limit} limit.`,
+      undefined,
+      undefined,
+      { value1: limit },
     ));
     return null;
   }
@@ -1102,6 +1111,8 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       path,
       `A JSON string exceeds the ${formatMebibytes(WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.stringUtf8Bytes)} limit${locationText}.`,
       error.line === undefined || error.column === undefined ? undefined : { start: { line: error.line, column: error.column } },
+      'string-too-large',
+      { value1: formatMebibytes(WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.stringUtf8Bytes) },
     );
   }
   return syntaxIssue(text, error);
@@ -1280,21 +1291,22 @@ export type TavernJsonImportedEntry = Readonly<{
 /**
  * Parses exactly one native Regex or script object with the same importer,
  * normalization and publication checks as the import preview. A resource
- * upload uses it to prepare the stored content; any error, another kind or a
- * collection is refused rather than partially imported.
+ * upload checks the resulting kind without parsing a second time. A collection
+ * cannot be imported as a single resource, even if it contains just one entry.
  */
 export function parseTavernJsonImportEntry(
   text: string,
-  options: Readonly<{ type: WorkshopEntryResourceKind; scriptEditingEnabled: boolean }>,
-): TavernJsonImportedEntry | null {
+  options: Readonly<{ scriptEditingEnabled: boolean }>,
+): TavernJsonImportedEntry | 'too-large' | null {
   const preview = parseTavernJsonImport(text, {
     mode: 'append',
     existingEntries: [],
     scriptEditingEnabled: options.scriptEditingEnabled,
   });
-  const format = options.type === 'regex' ? 'regex-single' : 'script-single';
+  if (preview.format !== 'regex-single' && preview.format !== 'script-single') return null;
+  if (preview.issues.some(({ code }) => code === 'entry-too-large')) return 'too-large';
   const [candidate] = preview.entries;
-  if (!preview.canImport || preview.format !== format || preview.entries.length !== 1 || !candidate) {
+  if (!preview.canImport || preview.entries.length !== 1 || !candidate) {
     return null;
   }
   return Object.freeze({

@@ -20,6 +20,7 @@ import {
 } from '@daoyuan/domain/normalized-image';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import {
+  PUBLICATION_MAX_ASSET_OBJECTS,
   publicationObjectUrl,
 } from '@daoyuan/publication/domain/shared';
 import {
@@ -572,7 +573,7 @@ export const listUnverifiedAssetObjectIds = Effect.fn('publication.list-unverifi
   if (
     !Number.isSafeInteger(assetObjectCount)
     || assetObjectCount < 0
-    || assetObjectCount > 100
+    || assetObjectCount > PUBLICATION_MAX_ASSET_OBJECTS
   ) return failure('data_integrity');
   const rows = yield* awaitPort(transaction.select({
     objectId: workshopReleasePublicationObjects.objectId,
