@@ -179,7 +179,8 @@ entry can let one back in. A deliberate exception keeps an
 The overrides that hold the rules this way are the list of finished
 workspaces. The first is `packages/tavern-runtime`: its Effect-free files (the
 host-operations kernel and what the loaders bundle) keep their Promises, as
-any Effect-free file does.
+any Effect-free file does. `packages/registry` follows; the snapshot client and
+what the preview Worker's byte acceptor bundles stay Effect-free the same way.
 
 ### Baselines
 

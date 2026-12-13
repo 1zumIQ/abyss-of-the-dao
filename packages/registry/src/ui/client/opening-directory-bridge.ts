@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 
 import { dpopTokenExchangeErrorCodec } from '@daoyuan/auth/contracts';
 import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
@@ -13,6 +13,8 @@ import {
 } from '@daoyuan/domain/opening/bridge';
 import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/domain/opening/directory';
 import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
+
+import { portCall } from './effect-port';
 
 export class OpeningDirectoryBridgeError extends Error {
   constructor(
@@ -49,66 +51,103 @@ function isConsumerAuthorizationDenial(body: string): boolean {
   return decoded.success && decoded.data.data.error === 'consumer-not-authorized';
 }
 
-async function readUtf8Response(response: Response, maximumBytes: number): Promise<string> {
-  if (response.body === null) throw new OpeningDirectoryBridgeError('invalid-directory');
-  const length = response.headers.get('content-length');
-  if (length !== null && (!/^\d+$/u.test(length) || Number(length) > maximumBytes)) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- cleanup cannot replace the invalid-directory failure thrown below
-    void response.body.cancel().catch(() => undefined);
-    throw new OpeningDirectoryBridgeError('invalid-directory');
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  const decode = (bytes?: Uint8Array, stream = false) => {
-    try { return decoder.decode(bytes, { stream }); }
-    catch (cause) { throw new OpeningDirectoryBridgeError('invalid-directory', undefined, { cause }); }
-  };
-  const text: string[] = [];
-  let byteLength = 0;
-  try {
-    while (true) {
-      const result = await reader.read();
-      if (result.done) break;
-      byteLength += result.value.byteLength;
-      if (byteLength > maximumBytes) throw new OpeningDirectoryBridgeError('invalid-directory');
-      text.push(decode(result.value, true));
-    }
-    text.push(decode());
-    return text.join('');
-  } catch (error) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the read's own failure is rethrown below; a failed cancel adds nothing to it
-    void reader.cancel().catch(() => undefined);
-    throw error;
-  } finally { reader.releaseLock(); }
+/**
+ * Cancels a body read without making its failure wait for transport cleanup:
+ * the read's own outcome stands, and a failed cancel adds nothing to it.
+ */
+function cancelQuietly(cancel: () => PromiseLike<void>): Effect.Effect<void> {
+  return Effect.forkDetach(
+    // The read already failed or was stopped; its cancel's outcome changes nothing.
+    Effect.ignore(portCall(() => cancel())),
+    { startImmediately: true },
+  ).pipe(Effect.asVoid);
 }
 
-export async function fetchOpeningDirectory(signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<string> {
-  const response = await fetcher('/workshop/api/registry/opening-directory', {
-    credentials: 'same-origin', cache: 'no-store', signal,
+function releaseQuietly(reader: ReadableStreamDefaultReader<Uint8Array>): void {
+  try {
+    reader.releaseLock();
+    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an interrupted pending read releases its lock after cancellation settles
+  } catch {}
+}
+
+const readUtf8Response = Effect.fn('registry.opening-directory.read-text')(function* (
+  response: Response,
+  maximumBytes: number,
+): Effect.fn.Return<string, unknown> {
+  const body = response.body;
+  if (body === null) return yield* Effect.fail(new OpeningDirectoryBridgeError('invalid-directory'));
+  const length = response.headers.get('content-length');
+  if (length !== null && (!/^\d+$/u.test(length) || Number(length) > maximumBytes)) {
+    yield* cancelQuietly(() => body.cancel());
+    return yield* Effect.fail(new OpeningDirectoryBridgeError('invalid-directory'));
+  }
+  const reader = body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const decode = (bytes?: Uint8Array, stream = false) => Effect.try({
+    try: () => decoder.decode(bytes, { stream }),
+    catch: (cause) => new OpeningDirectoryBridgeError('invalid-directory', undefined, { cause }),
   });
+  const text: string[] = [];
+  let byteLength = 0;
+  return yield* Effect.gen(function* (): Effect.fn.Return<string, unknown> {
+    while (true) {
+      const result = yield* portCall(() => reader.read());
+      if (result.done) break;
+      byteLength += result.value.byteLength;
+      if (byteLength > maximumBytes) return yield* Effect.fail(new OpeningDirectoryBridgeError('invalid-directory'));
+      text.push(yield* decode(result.value, true));
+    }
+    text.push(yield* decode());
+    return text.join('');
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.tapError(() => cancelQuietly(() => reader.cancel())),
+    Effect.onInterrupt(() => cancelQuietly(() => reader.cancel())),
+    Effect.ensuring(Effect.sync(() => releaseQuietly(reader))),
+  );
+});
+
+/**
+ * Reads the opening directory through Workshop. A caller's `signal` is handed
+ * to `fetcher` as is; without one, interrupting the read aborts it.
+ */
+export const readOpeningDirectory = Effect.fn('registry.opening-directory.read')(function* (
+  fetcher: typeof fetch,
+  callerSignal?: AbortSignal,
+): Effect.fn.Return<string, unknown> {
+  const response = yield* portCall((signal) => fetcher('/workshop/api/registry/opening-directory', {
+    credentials: 'same-origin', cache: 'no-store', signal: callerSignal ?? signal,
+  }));
   if (!response.ok) {
     // A bare 403 never asks for another account: Production reads are public,
     // so only a structured denial below means access policy refused this read.
     let code: OpeningDirectoryErrorCode = response.status === 401 ? 'unauthenticated'
       : response.status === 409 ? 'incompatible' : 'unavailable';
-    try {
-      const body = await readUtf8Response(response, 4096);
+    const body = yield* readUtf8Response(response, 4096).pipe(
+      // A proxy response may have no bounded JSON error body; the status code above stands.
+      Effect.orElseSucceed(() => null),
+    );
+    if (body !== null) {
       const decoded = openingDirectoryHttpErrorCodec.safeDecodeJson(body);
       if (decoded.success) code = decoded.data.data.code;
       else if (response.status === 403 && isConsumerAuthorizationDenial(body)) code = 'forbidden';
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a proxy response may have no bounded JSON error body; the status code above stands
-    } catch {}
+    }
     const failureId = failureIdOf(response.headers);
     const retryAfter = retryAfterSeconds(response.headers);
-    throw new OpeningDirectoryBridgeError(code, {
+    return yield* Effect.fail(new OpeningDirectoryBridgeError(code, {
       reason: 'http-status', httpStatus: response.status,
       ...(failureId ? { failureId } : {}), ...(retryAfter === undefined ? {} : { retryAfterSeconds: retryAfter }),
-    });
+    }));
   }
   if (!response.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
-    throw new OpeningDirectoryBridgeError('invalid-directory');
+    return yield* Effect.fail(new OpeningDirectoryBridgeError('invalid-directory'));
   }
-  return readUtf8Response(response, OPENING_DIRECTORY_MAX_BYTES);
+  return yield* readUtf8Response(response, OPENING_DIRECTORY_MAX_BYTES);
+});
+
+/** Promise form of `readOpeningDirectory`: aborting `signal` stops the read and rejects with its reason. */
+export function fetchOpeningDirectory(signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<string> {
+  return runPromise(readOpeningDirectory(fetcher, signal), { signal });
 }
 
 /** The same bounded read handshake serves the data page and its access gate. */

@@ -10,8 +10,12 @@ import {
   type PublicIndexQuery,
 } from '@daoyuan/registry/domain/public-index-query';
 import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
+
 import { createLifetime, type Lifetime, type TimerSlot } from '@daoyuan/effect-kit/lifetime';
-import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   resolveSessionNow,
   resolveSessionRunner,
@@ -95,6 +99,17 @@ function defaultLoadReleaseContentModule(): Promise<ReleaseContentModule> {
   return import('./consumer-release-content-session');
 }
 
+/** Enters a Promise port, keeping its rejection as raised. */
+function portCall<A>(call: () => PromiseLike<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({ try: call, catch: (cause) => cause });
+}
+
+/**
+ * A shared load is joined by every caller that needs it, so its failure
+ * reaches them; it was recorded where it happened and needs no second report.
+ */
+function failureReachesJoiners(): void {}
+
 export class WorkshopConsumerRegistrySession
 implements WorkshopConsumerRegistrySessionPort {
   readonly #createSnapshotClient: () => WorkshopRegistrySnapshotClient;
@@ -109,10 +124,15 @@ implements WorkshopConsumerRegistrySessionPort {
   #snapshotClient: WorkshopRegistrySnapshotClient | null = null;
   #acceptance: WorkshopRegistrySnapshotAcceptance | null = null;
   #query: PublicIndexQuery | null = null;
-  #loadPromise: Promise<WorkshopRegistrySnapshotAcceptance> | null = null;
+  /** The one snapshot load in flight; callers join it instead of starting another. */
+  #loadFiber: Fiber.Fiber<
+    WorkshopRegistrySnapshotAcceptance,
+    WorkshopRegistrySnapshotUnavailableError
+  > | null = null;
   #previewReaders = 0;
-  #releaseContentPromise:
-    Promise<WorkshopConsumerReleaseContentSessionPort> | null = null;
+  /** The release content session, loaded once and kept until it fails. */
+  #releaseContentFiber:
+    Fiber.Fiber<WorkshopConsumerReleaseContentSessionPort, unknown> | null = null;
   #snapshot: WorkshopConsumerRegistrySessionSnapshot = INITIAL_SNAPSHOT;
   #connectionLeases = 0;
   #connectionGeneration = 0;
@@ -123,15 +143,17 @@ implements WorkshopConsumerRegistrySessionPort {
   });
 
   readonly releaseContent: WorkshopConsumerReleaseContentClient = Object.freeze({
-    matchesEntries: async (packageId, version, text, signal) => {
-      const acceptance = await this.#ensureLoaded();
-      return (await this.#getReleaseContentSession(acceptance)).matchesEntries(packageId, version, text, signal);
-    },
-    open: (packageId, version, options) => (
-      this.#openReleaseContent(packageId, version, options)
+    matchesEntries: (packageId, version, text, signal) => this.#run(
+      this.#ensureLoaded().pipe(
+        Effect.flatMap((acceptance) => this.#getReleaseContentSession(acceptance)),
+        Effect.flatMap((session) => portCall(() => session.matchesEntries(packageId, version, text, signal))),
+      ),
     ),
-    query: (packageId, version, view, options) => (
-      this.#queryReleaseContent(packageId, version, view, options)
+    open: (packageId, version, options) => this.#run(
+      this.#openReleaseContent(packageId, version, options),
+    ),
+    query: (packageId, version, view, options) => this.#run(
+      this.#queryReleaseContent(packageId, version, view, options),
     ),
   });
 
@@ -165,7 +187,7 @@ implements WorkshopConsumerRegistrySessionPort {
     }
     this.#connectionLeases += 1;
     this.#connectionGeneration += 1;
-    void this.retry();
+    fork(this.#refresh(), { runner: this.#runner });
     let active = true;
     return () => {
       if (!active) return;
@@ -186,99 +208,130 @@ implements WorkshopConsumerRegistrySessionPort {
     };
   }
 
-  readonly retry = async (): Promise<boolean> => {
-    if (this.#disposed) return false;
-    if (this.#acceptance) {
-      this.#refreshFreshnessState();
-      return this.#snapshot.status === 'ready';
-    }
-    try {
-      await this.#ensureLoaded();
-      return this.#snapshot.status === 'ready';
-    } catch {
-      return false;
-    }
-  };
+  readonly retry = (): Promise<boolean> => this.#run(this.#refresh());
 
-  readonly copyPinnedBytesForPreview = async ():
-    Promise<WorkshopConsumerRegistryPinnedBytesV1> => {
+  readonly copyPinnedBytesForPreview = ():
+    Promise<WorkshopConsumerRegistryPinnedBytesV1> => this.#run(Effect.suspend(() => {
     this.#previewReaders += 1;
-    try {
-      const acceptance = await this.#ensureLoaded();
-      acceptance.handle.assertFreshAt(this.#now());
-      return Object.freeze({
-        source: acceptance.source,
-        descriptorBytes: acceptance.handle.copyDescriptorBytes(),
-        indexBytes: acceptance.handle.copyIndexBytes(),
-      });
-    } finally {
-      this.#previewReaders -= 1;
-    }
-  };
+    return this.#ensureLoaded().pipe(
+      Effect.flatMap((acceptance) => Effect.try({
+        try: () => {
+          acceptance.handle.assertFreshAt(this.#now());
+          return Object.freeze({
+            source: acceptance.source,
+            descriptorBytes: acceptance.handle.copyDescriptorBytes(),
+            indexBytes: acceptance.handle.copyIndexBytes(),
+          });
+        },
+        catch: (cause) => cause,
+      })),
+      Effect.ensuring(Effect.sync(() => { this.#previewReaders -= 1; })),
+    );
+  }));
 
-  async #queryConsumerRegistry(
+  #run<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
+    return runPromise(effect, { runner: this.#runner });
+  }
+
+  /** Whether the session is ready after loading or re-checking its snapshot. */
+  #refresh(): Effect.Effect<boolean> {
+    return Effect.suspend(() => {
+      if (this.#disposed) return Effect.succeed(false);
+      if (this.#acceptance) {
+        this.#refreshFreshnessState();
+        return Effect.succeed(this.#snapshot.status === 'ready');
+      }
+      return this.#ensureLoaded().pipe(
+        Effect.map(() => this.#snapshot.status === 'ready'),
+        // The load already recorded and reported its failure in the snapshot;
+        // a retry only answers whether the session is ready.
+        Effect.orElseSucceed(() => false),
+      );
+    });
+  }
+
+  #queryConsumerRegistry(
     queryInput: WorkshopConsumerRegistryQueryV1,
   ): Promise<WorkshopConsumerRegistryQueryResultV1> {
     const parsed = workshopConsumerRegistryQuerySchemaV1.safeParse(queryInput);
     if (!parsed.success) {
-      throw new WorkshopConsumerRegistryQueryError('QUERY_INVALID');
+      return this.#run(Effect.fail(new WorkshopConsumerRegistryQueryError('QUERY_INVALID')));
     }
-    try {
-      await this.#ensureLoaded();
-      const query = this.#query;
-      if (!query) {
-        throw new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY');
-      }
-      const request = parsed.data;
-      if (request.kind === 'directory') {
-        return {
+    const request = parsed.data;
+    return this.#run(this.#ensureLoaded().pipe(
+      Effect.flatMap(() => {
+        const query = this.#query;
+        if (!query) {
+          return Effect.fail(new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY'));
+        }
+        return this.#projectQuery(query, request);
+      }),
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => this.#queryFailure(request, error)),
+    ));
+  }
+
+  #projectQuery(
+    query: PublicIndexQuery,
+    request: WorkshopConsumerRegistryQueryV1,
+  ): Effect.Effect<WorkshopConsumerRegistryQueryResultV1, unknown> {
+    if (request.kind === 'directory') {
+      return portCall(() => query.getConsumerDirectoryPage(request.query)).pipe(
+        Effect.map((page) => ({
           kind: 'directory',
-          projection: consumerDirectoryPageCodec.encode(
-            await query.getConsumerDirectoryPage(request.query),
-          ),
-        };
-      }
-      if (request.kind === 'publisher') {
-        return {
+          projection: consumerDirectoryPageCodec.encode(page),
+        })),
+      );
+    }
+    if (request.kind === 'publisher') {
+      return portCall(() => query.getConsumerPublisherPage(
+        request.publisherId,
+        request.query,
+      )).pipe(
+        Effect.map((page) => ({
           kind: 'publisher',
-          projection: consumerPublisherPageCodec.encode(
-            await query.getConsumerPublisherPage(
-              request.publisherId,
-              request.query,
+          projection: consumerPublisherPageCodec.encode(page),
+        })),
+      );
+    }
+    return Effect.try({
+      try: (): WorkshopConsumerRegistryQueryResultV1 => (request.kind === 'latest-package'
+        ? {
+            kind: 'latest-package',
+            projection: consumerPackagePageCodec.encode(
+              query.getConsumerPackagePage(request.packageId),
             ),
-          ),
-        };
-      }
-      if (request.kind === 'latest-package') {
-        return {
-          kind: 'latest-package',
-          projection: consumerPackagePageCodec.encode(
-            query.getConsumerPackagePage(request.packageId),
-          ),
-        };
-      }
-      return {
-        kind: 'exact-release',
-        projection: consumerExactReleasePageCodec.encode(
-          query.getConsumerExactReleasePage(
-            request.packageId,
-            request.version,
-          ),
-        ),
-      };
-    } catch (error) {
-      const notFound = this.#notFoundResult(parsed.data, error);
-      if (notFound) return notFound;
-      if (error instanceof WorkshopConsumerRegistryQueryError) throw error;
+          }
+        : {
+            kind: 'exact-release',
+            projection: consumerExactReleasePageCodec.encode(
+              query.getConsumerExactReleasePage(
+                request.packageId,
+                request.version,
+              ),
+            ),
+          }),
+      catch: (cause) => cause,
+    });
+  }
+
+  #queryFailure(
+    request: WorkshopConsumerRegistryQueryV1,
+    error: unknown,
+  ): Effect.Effect<WorkshopConsumerRegistryQueryResultV1, WorkshopConsumerRegistryQueryError> {
+    return Effect.suspend(() => {
+      const notFound = this.#notFoundResult(request, error);
+      if (notFound) return Effect.succeed(notFound);
+      if (error instanceof WorkshopConsumerRegistryQueryError) return Effect.fail(error);
       if (error instanceof WorkshopRegistrySnapshotUnavailableError) {
-        throw new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY', { cause: error });
+        return Effect.fail(new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY', { cause: error }));
       }
       const handle = this.#acceptance?.handle;
       const failure = new WorkshopConsumerRegistryQueryError(
         error instanceof WorkshopRegistryError ? 'QUERY_INVALID' : 'INTERNAL',
         { cause: error },
         {
-          queryKind: parsed.data.kind,
+          queryKind: request.kind,
           ...(handle === undefined ? {} : {
             packageCount: handle.index.packages.length,
             cardManifestCount: handle.index.cardManifests.length,
@@ -291,8 +344,8 @@ implements WorkshopConsumerRegistrySessionPort {
           subsystem: 'registry', operation: 'query_consumer_registry',
         });
       }
-      throw failure;
-    }
+      return Effect.fail(failure);
+    });
   }
 
   #notFoundResult(
@@ -321,103 +374,127 @@ implements WorkshopConsumerRegistrySessionPort {
     return null;
   }
 
-  async #openReleaseContent(
+  #openReleaseContent(
     packageId: string,
     version: string,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
   ) {
-    const acceptance = await this.#ensureLoaded();
-    const existingReleaseContent = this.#releaseContentPromise;
-    if (existingReleaseContent) {
-      return (await existingReleaseContent).open(packageId, version, options);
-    }
-    if (!acceptance.handle.isFreshAt(this.#now())) {
-      this.#refreshFreshnessState();
-      throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED');
-    }
-    const releaseContent = await this.#getReleaseContentSession(acceptance);
-    return releaseContent.open(packageId, version, options);
+    return this.#ensureLoaded().pipe(
+      Effect.flatMap((acceptance) => {
+        if (this.#releaseContentFiber === null && !acceptance.handle.isFreshAt(this.#now())) {
+          this.#refreshFreshnessState();
+          return Effect.fail(new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED'));
+        }
+        return this.#getReleaseContentSession(acceptance);
+      }),
+      Effect.flatMap((releaseContent) => portCall(() => releaseContent.open(packageId, version, options))),
+    );
   }
 
-  async #queryReleaseContent(
+  #queryReleaseContent(
     packageId: string,
     version: string,
     view: WorkshopConsumerReleaseContentViewV1,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
   ) {
-    const releaseContent = this.#releaseContentPromise;
-    if (!releaseContent) {
-      throw new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED');
-    }
-    return (await releaseContent).query(packageId, version, view, options);
+    return Effect.suspend(() => {
+      const releaseContent = this.#releaseContentFiber;
+      if (!releaseContent) {
+        return Effect.fail(new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED'));
+      }
+      return Fiber.join(releaseContent).pipe(
+        Effect.flatMap((session) => portCall(() => session.query(packageId, version, view, options))),
+      );
+    });
   }
 
   #getReleaseContentSession(
     acceptance: WorkshopRegistrySnapshotAcceptance,
-  ): Promise<WorkshopConsumerReleaseContentSessionPort> {
-    if (this.#releaseContentPromise) return this.#releaseContentPromise;
-    const pending = this.#loadReleaseContentModule().then((module) => {
-      const session = module.createWorkshopConsumerReleaseContentSession({
-        handle: acceptance.handle,
-        now: this.#now,
-        fetch: this.#fetchReleaseDocument,
-        runner: this.#runner,
+  ): Effect.Effect<WorkshopConsumerReleaseContentSessionPort, unknown> {
+    return Effect.suspend(() => {
+      const existing = this.#releaseContentFiber;
+      if (existing) return Fiber.join(existing);
+      const load = portCall(() => this.#loadReleaseContentModule()).pipe(
+        Effect.flatMap((module) => Effect.try({
+          try: () => {
+            const session = module.createWorkshopConsumerReleaseContentSession({
+              handle: acceptance.handle,
+              now: this.#now,
+              fetch: this.#fetchReleaseDocument,
+              runner: this.#runner,
+            });
+            if (this.#disposed) {
+              session.dispose();
+              throw new WorkshopConsumerReleaseContentError('INTERNAL');
+            }
+            return session;
+          },
+          catch: (cause) => cause,
+        })),
+      );
+      const fiber = fork(load, { runner: this.#runner, onFailure: failureReachesJoiners });
+      this.#releaseContentFiber = fiber;
+      // A failed load is forgotten, so the next request loads again.
+      fiber.addObserver((exit) => {
+        if (Exit.isFailure(exit) && this.#releaseContentFiber === fiber) {
+          this.#releaseContentFiber = null;
+        }
       });
-      if (this.#disposed) {
-        session.dispose();
-        throw new WorkshopConsumerReleaseContentError('INTERNAL');
-      }
-      return session;
+      return Fiber.join(fiber);
     });
-    this.#releaseContentPromise = pending;
-    void pending.catch(() => {
-      if (this.#releaseContentPromise === pending) {
-        this.#releaseContentPromise = null;
-      }
-    });
-    return pending;
   }
 
-  #ensureLoaded(): Promise<WorkshopRegistrySnapshotAcceptance> {
-    if (this.#disposed) {
-      return Promise.reject(new WorkshopRegistrySnapshotUnavailableError());
-    }
-    if (this.#acceptance) {
-      this.#refreshFreshnessState();
-      return Promise.resolve(this.#acceptance);
-    }
-    if (this.#loadPromise) return this.#loadPromise;
-    this.#setSnapshot(INITIAL_SNAPSHOT);
-    let snapshotClient = this.#snapshotClient;
-    if (!snapshotClient) {
-      try {
-        snapshotClient = this.#createSnapshotClient();
-        this.#snapshotClient = snapshotClient;
-      } catch (error) {
-        const failure = this.#recordSnapshotFailure(error);
-        return Promise.reject(failure);
-      }
-    }
-    const pending = snapshotClient.load().then((acceptance) => {
-      const query = createPublicIndexQuery(
-        acceptance.handle.index,
-        acceptance.handle.descriptor.contentBaseUrl,
-      );
+  #ensureLoaded(): Effect.Effect<
+    WorkshopRegistrySnapshotAcceptance,
+    WorkshopRegistrySnapshotUnavailableError
+  > {
+    return Effect.suspend(() => {
       if (this.#disposed) {
-        throw new WorkshopRegistrySnapshotUnavailableError();
+        return Effect.fail(new WorkshopRegistrySnapshotUnavailableError());
       }
-      this.#acceptance = acceptance;
-      this.#query = query;
-      this.#refreshFreshnessState();
-      return acceptance;
-    }).catch((error: unknown) => {
-      const failure = this.#recordSnapshotFailure(error);
-      throw failure;
-    }).finally(() => {
-      if (this.#loadPromise === pending) this.#loadPromise = null;
+      if (this.#acceptance) {
+        this.#refreshFreshnessState();
+        return Effect.succeed(this.#acceptance);
+      }
+      if (this.#loadFiber) return Fiber.join(this.#loadFiber);
+      this.#setSnapshot(INITIAL_SNAPSHOT);
+      let snapshotClient = this.#snapshotClient;
+      if (!snapshotClient) {
+        try {
+          snapshotClient = this.#createSnapshotClient();
+          this.#snapshotClient = snapshotClient;
+        } catch (error) {
+          return Effect.fail(this.#recordSnapshotFailure(error));
+        }
+      }
+      const client = snapshotClient;
+      const load = portCall(() => client.load()).pipe(
+        Effect.flatMap((acceptance) => Effect.try({
+          try: () => {
+            const query = createPublicIndexQuery(
+              acceptance.handle.index,
+              acceptance.handle.descriptor.contentBaseUrl,
+            );
+            if (this.#disposed) {
+              throw new WorkshopRegistrySnapshotUnavailableError();
+            }
+            this.#acceptance = acceptance;
+            this.#query = query;
+            this.#refreshFreshnessState();
+            return acceptance;
+          },
+          catch: (cause) => cause,
+        })),
+        Effect.catchDefect(Effect.fail),
+        Effect.mapError((error) => this.#recordSnapshotFailure(error)),
+      );
+      const fiber = fork(load, { runner: this.#runner, onFailure: failureReachesJoiners });
+      this.#loadFiber = fiber;
+      fiber.addObserver(() => {
+        if (this.#loadFiber === fiber) this.#loadFiber = null;
+      });
+      return Fiber.join(fiber);
     });
-    this.#loadPromise = pending;
-    return pending;
   }
 
   #recordSnapshotFailure(error: unknown): WorkshopRegistrySnapshotUnavailableError {
@@ -493,14 +570,11 @@ implements WorkshopConsumerRegistrySessionPort {
     this.#disposed = true;
     this.#lifetime.close();
     this.#snapshotClient?.dispose?.();
-    const releaseContent = this.#releaseContentPromise;
-    if (releaseContent) {
-      void releaseContent.then(
-        (session) => session.dispose(),
-        // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a release content session that failed to load has nothing to dispose; its caller already received the failure
-        () => undefined,
-      );
-    }
+    // A session still loading disposes itself when it sees the session closed;
+    // one that failed to load has nothing to dispose.
+    this.#releaseContentFiber?.addObserver((exit) => {
+      if (Exit.isSuccess(exit)) exit.value.dispose();
+    });
     this.#listeners.clear();
   }
 }
