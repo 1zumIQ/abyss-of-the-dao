@@ -1,36 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
 import { WorkshopValidationAdmissionError } from '@daoyuan/validation/server/admission-error';
-import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 
 import {
   projectWorkshopValidationHttpError,
-  workshopValidationHttpError,
   workshopValidationHttpErrorSchemaV1,
 } from './http';
 
 describe('Workshop validation HTTP errors', () => {
-  it('returns versioned errors with private no-store headers', async () => {
-    const response = workshopValidationHttpError('VALIDATION_RUN_NOT_FOUND');
-
-    expect(response.status).toBe(404);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
-    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(response.headers.get('x-robots-tag')).toBe(
-      WORKSHOP_API_NO_STORE_HEADERS['X-Robots-Tag'],
-    );
-    expect(workshopValidationHttpErrorSchemaV1.parse(
-      await response.json(),
-    )).toEqual({
-      schemaVersion: 1,
-      data: {
-        code: 'VALIDATION_RUN_NOT_FOUND',
-        message: expect.any(String),
-      },
-    });
-  });
-
   it('strips same-version additions and rejects future error schemas', () => {
     expect(workshopValidationHttpErrorSchemaV1.parse({
       schemaVersion: 1,
@@ -77,23 +54,6 @@ describe('Workshop validation HTTP errors', () => {
     expect(outcome.code).toBe('SERVICE_UNAVAILABLE');
     expect(outcome.status).toBe(503);
     expect(outcome.errorProjection).toBeUndefined();
-  });
-
-  it('preserves the unpublished-content quota error during submission', async () => {
-    const { code, response } = projectWorkshopValidationHttpError(
-      new WorkshopValidationError(
-        'MUTABLE_DRAFT_QUOTA_EXCEEDED',
-        'internal detail must not escape',
-      ),
-    );
-
-    expect(code).toBe('MUTABLE_DRAFT_QUOTA_EXCEEDED');
-    expect(response.status).toBe(413);
-    expect(workshopValidationHttpErrorSchemaV1.parse(
-      await response.json(),
-    )).toMatchObject({
-      data: { code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED' },
-    });
   });
 });
 

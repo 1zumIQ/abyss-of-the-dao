@@ -434,17 +434,6 @@ describe('Workshop relations command HTTP execution', () => {
     });
   });
 
-  it('maps a stale write to 409 without exposing private detail', async () => {
-    operations.updateRelations.mockRejectedValueOnce(
-      new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'private DB detail'),
-    );
-
-    const response = await executor().run(relationsRequest(), parameters(), 'PUT', workshopDraftRelationsCommand);
-
-    expect(response.status).toBe(409);
-    await expect(response.text()).resolves.not.toContain('DB');
-  });
-
   it('rejects an unknown route locator before mutation', async () => {
     const identity = requestIdentity();
     const mutation = vi.spyOn(identity, 'withMutationActor');

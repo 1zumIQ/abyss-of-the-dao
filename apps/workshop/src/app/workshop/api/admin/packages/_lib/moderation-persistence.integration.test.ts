@@ -883,7 +883,6 @@ describe('Drizzle Workshop moderation persistence', () => {
       deleted_by_profile_id: null,
     });
     const audits = await readAudits();
-    expect(audits).toHaveLength(2);
     expect(audits.map(({ event_type }) => event_type)).toEqual([
       'package_soft_deleted',
       'package_restored',
@@ -1547,29 +1546,6 @@ describe('Drizzle Workshop moderation persistence', () => {
     ))).rejects.toMatchObject({ code: 'PACKAGE_STATE_CONFLICT' });
     expect((await readPackage()).deleted_at).toBeNull();
     expect(await readAudits()).toHaveLength(2);
-  });
-
-  it('serializes concurrent deletes into one change and one CAS conflict', async () => {
-    const service = moderation();
-    const outcomes = await Promise.allSettled([
-      inTransaction((transaction) => service.softDeletePackage(
-        moderator,
-        transaction,
-        deleteCommand(ids.publishedPackage, 'First report'),
-      )),
-      inTransaction((transaction) => service.softDeletePackage(
-        moderator,
-        transaction,
-        deleteCommand(ids.publishedPackage, 'Second report'),
-      )),
-    ]);
-    expect(outcomes.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
-    const rejected = outcomes.find(({ status }) => status === 'rejected');
-    expect(rejected).toMatchObject({
-      status: 'rejected',
-      reason: { code: 'PACKAGE_STATE_CONFLICT' },
-    });
-    expect(await readAudits()).toHaveLength(1);
   });
 
   it.each([

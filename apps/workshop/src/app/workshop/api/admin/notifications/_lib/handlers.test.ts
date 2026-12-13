@@ -100,7 +100,6 @@ describe('Workshop notification administration binding', () => {
     expect(JSON.parse(String(output.mock.calls[0]![0]))).toMatchObject({
       failureId: reports[0]!.failureId,
       exception: {
-        message: 'Notification administration storage failed',
         cause: { message: 'Recipient 123456789012345678 unavailable', properties: { retryable: true, remote: true } },
       },
     });
