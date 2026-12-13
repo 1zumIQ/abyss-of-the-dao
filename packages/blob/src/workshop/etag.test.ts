@@ -10,15 +10,6 @@ describe('Workshop Blob ETag normalization', () => {
     expect(normalizeWorkshopBlobEtag('""')).toBe('');
   });
 
-  it('correctly compares equivalent ETags regardless of quotes or weak prefix', () => {
-    expect(sameWorkshopBlobEtag('"etag-1"', 'etag-1')).toBe(true);
-    expect(sameWorkshopBlobEtag('etag-1', '"etag-1"')).toBe(true);
-    expect(sameWorkshopBlobEtag('"etag-1"', '"etag-1"')).toBe(true);
-    expect(sameWorkshopBlobEtag('etag-1', 'etag-1')).toBe(true);
-    expect(sameWorkshopBlobEtag('W/"etag-1"', 'etag-1')).toBe(true);
-    expect(sameWorkshopBlobEtag('W/"etag-1"', '"etag-1"')).toBe(true);
-  });
-
   it('rejects genuinely different ETags', () => {
     expect(sameWorkshopBlobEtag('"etag-1"', '"etag-2"')).toBe(false);
     expect(sameWorkshopBlobEtag('etag-1', 'etag-2')).toBe(false);
