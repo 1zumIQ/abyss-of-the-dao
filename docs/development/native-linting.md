@@ -243,6 +243,12 @@ Worker, the Workshop App and the Wiki, and run Effects inside.
 `packages/applause` follows in one step: its Redis repository, ranking
 snapshots and cache, HTTP handlers and client store keep their Promise ports for
 the Wiki, while the CDN widget stays Effect-free.
+`packages/script-review` follows in one step, except its Sandbox runner
+(`src/sandbox`): the Sandbox image copies that Node script verbatim and installs
+no Effect, so it stays outside the override under its baseline. The analysis
+core, its stages, persistence and report storage run on Effect behind the
+Promise ports the Workshop App wires (stages, persistence, the Agent's RPC
+methods), and each durable step runs its Effect body under the step's signal.
 `packages/http`, `packages/crypto`, `packages/redis` and `packages/auth`
 finish together. The crypto key and signing helpers return Effects; the request
 body readers, Redis store commands and Auth server verifiers run on Effect

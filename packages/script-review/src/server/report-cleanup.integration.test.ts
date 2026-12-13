@@ -18,6 +18,7 @@ import { createDrizzleScriptReviewReportCleanupPersistence } from './drizzle-rep
 import type { ScriptReviewReportDescriptor } from './persistence';
 import { createScriptReviewReportCleanup } from './report-cleanup';
 import { writeScriptReviewReport } from './report-storage';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const ids = Object.freeze({
   profile: '019b1022-8a8e-7a86-96e8-3d458ac36001',
@@ -88,10 +89,10 @@ async function rejection(statement: string, parameters: unknown[] = []): Promise
 
 async function writeReport() {
   const memory = createMemoryScriptReviewReportStore();
-  const report = await writeScriptReviewReport(memory.store, {
+  const report = await runPromise(writeScriptReviewReport(memory.store, {
     packageRecordId: ids.packageRecord,
     report: failedScriptReviewReport(),
-  });
+  }));
   return { ...memory, report };
 }
 
