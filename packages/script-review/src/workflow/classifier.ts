@@ -7,6 +7,8 @@ import type { ScriptReviewSubject, ScriptReviewSubjectScript } from '@daoyuan/sc
 
 import type { ScriptReviewEvidence, ScriptReviewPreAgentStages } from './stages';
 import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
+import * as Effect from 'effect/Effect';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 /**
  * The risk classifier: OpenAI Decisions on `gpt-6-luna`, which the Workflow,
@@ -323,7 +325,7 @@ export type ScriptReviewClassifier = Readonly<{
 }>;
 
 /** Calls and decodes the classifier under the same policy for the stage and the Agent's tool. */
-export async function classifyScriptReviewRequest(
+export const classifyScriptReview = Effect.fn('script-review.classify')(function* (
   classifier: ScriptReviewClassifier,
   input: Readonly<{
     attemptId: string;
@@ -333,8 +335,8 @@ export async function classifyScriptReviewRequest(
     /** The Workflow uses the time remaining until its durable stage deadline. */
     budgetMs?: number;
   }>,
-): Promise<ScriptReviewDecisionsAnswer | Readonly<{ kind: 'unavailable' | 'timed_out' }>> {
-  const result = await classifier.decide({
+): Effect.fn.Return<ScriptReviewDecisionsAnswer | Readonly<{ kind: 'unavailable' | 'timed_out' }>, unknown> {
+  const result = yield* portStep(() => classifier.decide({
     model: SCRIPT_REVIEW_CLASSIFIER_MODEL,
     request: input.request,
     metadata: { attemptId: input.attemptId, entryId: input.entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
@@ -342,6 +344,9 @@ export async function classifyScriptReviewRequest(
     retries: AGENT_MODEL_REQUEST_RETRY,
     signal: input.signal,
     budgetMs: input.budgetMs ?? SCRIPT_REVIEW_CLASSIFIER_CALL_BUDGET_MS,
-  });
+  }));
   return result.kind === 'answered' ? decodeScriptReviewDecisions(result.body) : result;
-}
+});
+
+/** `classifyScriptReview` as a Promise, for callers outside Effect. */
+export const classifyScriptReviewRequest = promiseFunction(classifyScriptReview);
