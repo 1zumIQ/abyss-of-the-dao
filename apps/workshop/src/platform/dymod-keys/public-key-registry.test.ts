@@ -77,7 +77,6 @@ describe('Workshop public .dymod key registry reader', () => {
       createHash('sha256').update(document.bytes).digest('hex'),
     );
     expect(document.etag).toBe(`"${document.sha256}"`);
-    expect(document.etag.startsWith('W/')).toBe(false);
   });
 
   it('reads only the deployment domain and public registry environment variables', () => {

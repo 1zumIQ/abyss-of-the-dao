@@ -43,7 +43,6 @@ describe('cloud database bridge', () => {
       probeDirect: async () => false,
     });
     try {
-      expect(bridge).toBeDefined();
       expect(new URL(bridge!.connectionString).hostname).toBe('127.0.0.1');
     } finally {
       await bridge?.close();

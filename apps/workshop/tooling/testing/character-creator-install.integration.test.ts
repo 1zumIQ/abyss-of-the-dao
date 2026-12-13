@@ -120,7 +120,6 @@ describe('compiled character creator Workshop installation', () => {
       preferredComponents: [creatorId, mvuId], excludedComponents: [], implementationPreferences: [],
       packages: [{packageId: content.package.id, proposedVersion: '1.0.0', installedPreference: null, hardPin: null, provenance: 'user'}], hardExclusions: [],
     });
-    expect(result.status).toBe('resolved');
     if (result.status !== 'resolved') throw new Error('Expected installable compiled creator');
     expect(result.components).toContainEqual({componentId: mvuId, version: coreVersion});
     expect(result.components.some(component => component.componentId === creatorId)).toBe(false);

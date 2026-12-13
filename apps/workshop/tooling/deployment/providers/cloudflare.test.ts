@@ -600,8 +600,6 @@ describe('Cloudflare Registry deployment hook', () => {
     });
 
     expect(events).toEqual(['preflight', 'deploy', 'sentry', 'registry']);
-    expect(prepare).toHaveBeenCalledOnce();
-    expect(deploy).toHaveBeenCalledOnce();
   });
 
   it('does not prepare or publish drift for an upload or dry run', async () => {
