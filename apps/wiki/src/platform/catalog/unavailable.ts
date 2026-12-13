@@ -9,6 +9,10 @@ import {
   logWikiServerWarning,
   WIKI_FAILURE_ID_HEADER,
 } from '@daoyuan/wiki-observability/server';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   catalogRequestUnavailability,
@@ -160,13 +164,12 @@ export function serveCatalogRequest(
   now: () => number = Date.now,
 ): Promise<Response> {
   const startedAt = now();
-  return runWithCatalogRequestScope(async () => {
-    let response: Response;
-    try {
-      response = await handle();
-    } catch (error) {
+  return runWithCatalogRequestScope(() => runPromise(Effect.gen(function* () {
+    const handled = yield* Effect.result(portStep(() => handle()));
+    if (Result.isFailure(handled)) {
+      const error = handled.failure;
       const escaped = wikiDatasetUnavailability(error);
-      if (escaped === null) throw error;
+      if (escaped === null) return yield* Effect.fail(error);
       if (catalogRequestUnavailability() === null) {
         markCatalogRequestUnavailable({
           failureId: logWikiServerFailure({
@@ -180,10 +183,12 @@ export function serveCatalogRequest(
       }
       return answerUnavailable(request, { ...escaped, ...catalogRequestUnavailability() }, startedAt, now);
     }
+    const response = handled.success;
     const unavailable = catalogRequestUnavailability();
     if (unavailable === null || response.status < 500) return response;
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The failed render body is replaced by the unavailable answer, whose failure is already logged; a body that refuses to cancel is cleanup only.
-    await response.body?.cancel().catch(() => undefined);
+    // The failed render body is replaced by the unavailable answer, whose
+    // failure is already logged; a body that refuses to cancel is cleanup only.
+    yield* portStep(() => response.body?.cancel()).pipe(Effect.ignore);
     return answerUnavailable(request, unavailable, startedAt, now);
-  });
+  })));
 }

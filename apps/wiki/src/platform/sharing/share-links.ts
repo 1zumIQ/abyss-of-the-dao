@@ -14,13 +14,16 @@ import {
 import { createShareLink, type ShareSubjectResolver } from '@daoyuan/sharing/server';
 import { defaultShareStore } from './share-store';
 import { wikiCatalog } from '@/platform/catalog';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** Wiki shares catalog characters of a published Wiki version. */
-export const resolveWikiShareSubject: ShareSubjectResolver = async ({ name, version }) => {
+export const resolveWikiShareSubject: ShareSubjectResolver = ({ name, version }) => runPromise(Effect.gen(function* () {
   const catalogVersion = requireWikiCatalogVersion(version);
-  const character = await wikiCatalog.findDatasetCharacterByName(catalogVersion, name);
+  const character = yield* portStep(() => wikiCatalog.findDatasetCharacterByName(catalogVersion, name));
   return character ? { name: character.name, version: catalogVersion } : null;
-};
+}));
 
 /**
  * The language the sharer's page rendered in, by the locale middleware's own
@@ -49,16 +52,16 @@ function pageUrl(referer: string | null): string {
   }
 }
 
-export async function createShareLinkForRequest(
+export function createShareLinkForRequest(
   payload: CreateSharePayload,
   headers: HttpHeaderReader,
 ): Promise<CreateShareResult> {
-  return createShareLink(payload, {
-    origin: getRequestHeadersOrigin(headers, {
-      fallbackUrl: 'https://localhost:3000',
-    }),
-    locale: sharerLocale(headers),
-    store: defaultShareStore,
-    resolveSubject: resolveWikiShareSubject,
-  });
+  return runPromise(portStep(() => createShareLink(payload, {
+      origin: getRequestHeadersOrigin(headers, {
+        fallbackUrl: 'https://localhost:3000',
+      }),
+      locale: sharerLocale(headers),
+      store: defaultShareStore,
+      resolveSubject: resolveWikiShareSubject,
+    })));
 }

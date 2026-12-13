@@ -1,6 +1,10 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
 import { useState } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { logoutMessages } from './messages';
 import { useAuth } from '@daoyuan/auth/wiki/client';
@@ -13,13 +17,14 @@ export function LogoutControl() {
   const { logout } = useAuth();
   const [state, setState] = useState<LogoutState>('idle');
 
-  async function handleLogout(): Promise<void> {
+  function handleLogout(): Promise<void> {
     setState('pending');
-    try {
-      setState(await logout() ? 'success' : 'error');
-    } catch {
-      setState('error');
-    }
+    return runPromise(portStep(() => logout()).pipe(
+      Effect.match({
+        onSuccess: (cleared) => setState(cleared ? 'success' : 'error'),
+        onFailure: () => setState('error'),
+      }),
+    ));
   }
 
   const label = state === 'pending'

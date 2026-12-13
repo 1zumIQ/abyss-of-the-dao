@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
 import type { ManagedImageAsset } from '@daoyuan/content/images';
 import type { ModalMediaRenderRequest } from '@daoyuan/modal/media';
 import type { ModalPortraitPreviewRenderRequest } from '@daoyuan/modal/portrait-controls';
@@ -131,17 +135,15 @@ export function prefetchWikiModalImageThumbnails<ImageSource extends ManagedImag
     image.decoding = 'async';
     image.fetchPriority = 'low';
     image.onload = () => {
-      void (async () => {
+      fork(Effect.gen(function* () {
         if (typeof image.decode === 'function') {
-          try {
-            await image.decode();
-          // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A loaded thumbnail remains cacheable when eager decode is unavailable.
-          } catch {}
+          // A loaded thumbnail remains cacheable when eager decode is unavailable.
+          yield* portStep(() => image.decode()).pipe(Effect.ignore);
         }
         if (pendingThumbnails.get(resourceUrl) !== image) return;
         recordDecodedImageHandoff(sourceUrl, image.currentSrc || image.src);
         settle(true);
-      })();
+      }));
     };
     image.onerror = () => settle(false);
     current = { resourceUrl, image };

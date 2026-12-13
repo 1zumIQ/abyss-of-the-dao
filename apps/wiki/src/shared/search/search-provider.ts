@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { SearchResourceUnavailableError } from '@daoyuan/search/provider';
 import {
   decodeSearchArtifactResources,
@@ -24,23 +28,23 @@ function createBrowserResourceReader(
   identity: CatalogSearchIdentity,
   token: string,
 ) {
-  return async (kind: 'manifest' | 'orama' | 'legacy', scope: string) => {
+  return (kind: 'manifest' | 'orama' | 'legacy', scope: string): Promise<Uint8Array<ArrayBuffer>> => runPromise(Effect.gen(function* () {
     const resource = kind === 'manifest' ? kind : `${scope}.${kind}` as const;
-    const response = await fetch(catalogSearchResourcePath(identity.sourceVersion, resource, token), { credentials: 'omit' });
+    const response = yield* portStep(() => fetch(catalogSearchResourcePath(identity.sourceVersion, resource, token), { credentials: 'omit' }));
     if (response.status === 410) {
-      throw new SearchResourceUnavailableError(
+      return yield* Effect.fail(new SearchResourceUnavailableError(
         'stale-resource',
         'Catalog search resources are no longer published',
-      );
+      ));
     }
     if (!response.ok) {
-      throw new SearchResourceUnavailableError(
+      return yield* Effect.fail(new SearchResourceUnavailableError(
         'provider-failed',
         `Catalog search resource request failed (${response.status})`,
-      );
+      ));
     }
-    return new Uint8Array(await response.arrayBuffer());
-  };
+    return new Uint8Array(yield* portStep(() => response.arrayBuffer()));
+  }));
 }
 
 /** The browser provider of the resources a page's search session names. */

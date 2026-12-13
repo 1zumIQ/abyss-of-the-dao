@@ -9,6 +9,9 @@ import {
   type WikiCatalogProjectionResource,
 } from '@/shared/catalog/projection-resource';
 import { requireWikiCatalogVersion } from '@/shared/catalog/version';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 function projectFortuneDescriptions(
   version: VersionKey,
@@ -24,30 +27,34 @@ function projectFortuneDescriptions(
   });
 }
 
-export async function getFortuneSummaryData(
+export function getFortuneSummaryData(
   versionValue: unknown,
 ): Promise<FortuneSummaryData> {
-  const version = requireWikiCatalogVersion(versionValue);
-  const data = await wikiCatalogSource.loadFortuneIndex(version);
-  const descriptionsResource = projectFortuneDescriptions(version, data);
+  return runPromise(Effect.gen(function* () {
+    const version = requireWikiCatalogVersion(versionValue);
+    const data = yield* portStep(() => wikiCatalogSource.loadFortuneIndex(version));
+    const descriptionsResource = projectFortuneDescriptions(version, data);
 
-  return {
-    sourceVersion: version,
-    generatedAt: data.generatedAt,
-    descriptionsRevision: descriptionsResource.revision,
-    stats: data.stats,
-    categories: data.categories,
-    fortunes: data.fortunes.map((fortune) => ({
-      id: fortune.id,
-      category: fortune.category,
-      name: fortune.name,
-    })),
-  };
+    return {
+      sourceVersion: version,
+      generatedAt: data.generatedAt,
+      descriptionsRevision: descriptionsResource.revision,
+      stats: data.stats,
+      categories: data.categories,
+      fortunes: data.fortunes.map((fortune) => ({
+        id: fortune.id,
+        category: fortune.category,
+        name: fortune.name,
+      })),
+    };
+  }));
 }
 
-export async function getFortuneDescriptionsResource(
+export function getFortuneDescriptionsResource(
   versionValue: unknown,
 ): Promise<WikiCatalogProjectionResource<FortuneDescriptionsData>> {
-  const version = requireWikiCatalogVersion(versionValue);
-  return projectFortuneDescriptions(version, await wikiCatalogSource.loadFortuneIndex(version));
+  return runPromise(Effect.gen(function* () {
+    const version = requireWikiCatalogVersion(versionValue);
+    return projectFortuneDescriptions(version, (yield* portStep(() => wikiCatalogSource.loadFortuneIndex(version))));
+  }));
 }

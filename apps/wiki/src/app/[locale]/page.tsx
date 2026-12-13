@@ -5,6 +5,9 @@ import { versionPath } from '@daoyuan/content/versioning';
 import { parseLocale, DEFAULT_LOCALE } from '@daoyuan/i18n/core';
 import { localizedPathname } from '@daoyuan/i18n/routing';
 import { wikiPublishedVersions } from '@/platform/catalog';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type RootSearchParams = Record<string, string | string[] | undefined>;
 
@@ -35,21 +38,23 @@ function serializeSearchParams(searchParams: RootSearchParams | undefined): stri
   return params.toString();
 }
 
-export default async function Page({ params, searchParams }: PageProps = {}) {
-  const resolvedSearchParams = searchParams ? await searchParams : undefined;
-  const locale = parseLocale(params ? (await params).locale : undefined) ?? DEFAULT_LOCALE;
+export default function Page({ params, searchParams }: PageProps = {}) {
+  return runPromise(Effect.gen(function* () {
+    const resolvedSearchParams = searchParams ? (yield* portStep(() => searchParams)) : undefined;
+    const locale = parseLocale(params ? (yield* portStep(() => params)).locale : undefined) ?? DEFAULT_LOCALE;
 
-  const cookieStore = await cookies();
-  const preferredVersion = cookieStore.get('default-version')?.value;
-  const version = await wikiPublishedVersions.landing(preferredVersion);
+    const cookieStore = yield* portStep(() => cookies());
+    const preferredVersion = cookieStore.get('default-version')?.value;
+    const version = yield* portStep(() => wikiPublishedVersions.landing(preferredVersion));
 
-  // A Chinese landing opens the Chinese address, so `/zh` stays Chinese for crawlers.
-  const targetPath = localizedPathname(versionPath(version), locale);
-  const queryMap = { ...resolvedSearchParams };
-  if (!preferredVersion) {
-    queryMap.fromHome = 'true';
-  }
-  const query = serializeSearchParams(queryMap);
+    // A Chinese landing opens the Chinese address, so `/zh` stays Chinese for crawlers.
+    const targetPath = localizedPathname(versionPath(version), locale);
+    const queryMap = { ...resolvedSearchParams };
+    if (!preferredVersion) {
+      queryMap.fromHome = 'true';
+    }
+    const query = serializeSearchParams(queryMap);
 
-  redirect((query ? `${targetPath}?${query}` : targetPath) as Route);
+    redirect((query ? `${targetPath}?${query}` : targetPath) as Route);
+  }));
 }

@@ -4,24 +4,29 @@ import { LoreCatalogShell } from '@/features/lore/LoreCatalogShell';
 import { builtinLoreSource } from '@/features/lore/lore-source';
 import { loadCatalogSearchSession, wikiCatalog } from '@/platform/catalog';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-export async function LoreCatalogContent({
+export function LoreCatalogContent({
   children,
   version,
 }: {
   children: ReactNode;
   version: VersionKey;
 }) {
-  const [data, searchSession] = await Promise.all([
-    wikiCatalog.getLoreIndexData(version),
-    loadCatalogSearchSession(version),
-  ]);
+  return runPromise(Effect.gen(function* () {
+    const [data, searchSession] = yield* Effect.all([
+      portStep(() => wikiCatalog.getLoreIndexData(version)),
+      portStep(() => loadCatalogSearchSession(version)),
+    ], { concurrency: 'unbounded' });
 
-  return (
-    <CatalogSearchSessionProvider session={searchSession}>
-      <LoreCatalogShell source={builtinLoreSource(version)} groups={data.groups}>
-        {children}
-      </LoreCatalogShell>
-    </CatalogSearchSessionProvider>
-  );
+    return (
+      <CatalogSearchSessionProvider session={searchSession}>
+        <LoreCatalogShell source={builtinLoreSource(version)} groups={data.groups}>
+          {children}
+        </LoreCatalogShell>
+      </CatalogSearchSessionProvider>
+    );
+  }));
 }
