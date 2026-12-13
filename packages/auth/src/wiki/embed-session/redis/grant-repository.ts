@@ -1,5 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import type { RedisStringStore } from '@daoyuan/redis/server';
@@ -43,11 +47,11 @@ export class RedisEmbedGrantRepository implements EmbedGrantRepository {
     );
   }
 
-  async consumeOneTimeGrant(grant: string): Promise<string | null> {
-    const parsed = embedGrantCodec.safeDecode(
-      await this.store.getAndDelete(this.grantKey(grant)),
-    );
-    return parsed.success ? parsed.data.data.sessionToken : null;
+  consumeOneTimeGrant(grant: string): Promise<string | null> {
+    return runPromise(portStep(() => this.store.getAndDelete(this.grantKey(grant))).pipe(Effect.map((value) => {
+      const parsed = embedGrantCodec.safeDecode(value);
+      return parsed.success ? parsed.data.data.sessionToken : null;
+    })));
   }
 
   private grantKey(grant: string): string {

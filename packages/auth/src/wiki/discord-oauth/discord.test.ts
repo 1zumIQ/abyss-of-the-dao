@@ -3,6 +3,7 @@ import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 import { createDiscordAuthorizeUrl, DiscordProviderError, exchangeDiscordCode } from './discord';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const config: DiscordOAuthRuntimeConfig = {
   environment: 'development',
@@ -52,10 +53,10 @@ describe('Discord OAuth client', () => {
       }
       throw new Error(`Unexpected URL ${url}`);
     });
-    await expect(exchangeDiscordCode(config, {
+    await expect(runPromise(exchangeDiscordCode(config, {
       code: 'authorization_code',
       verifier: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_',
-    }, fetchMock as typeof fetch)).resolves.toEqual({
+    }, fetchMock as typeof fetch))).resolves.toEqual({
       id: '123456789012345678',
       username: 'dao_user',
       displayName: '道友',
@@ -96,10 +97,10 @@ describe('Discord OAuth client', () => {
       throw new Error(`Unexpected URL ${url}`);
     });
 
-    await expect(exchangeDiscordCode(config, {
+    await expect(runPromise(exchangeDiscordCode(config, {
       code: 'authorization_code',
       verifier: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_',
-    }, fetchMock as typeof fetch)).resolves.toEqual({
+    }, fetchMock as typeof fetch))).resolves.toEqual({
       id: '123456789012345678',
       username: 'dao_user',
       displayName: '道友',
@@ -132,10 +133,10 @@ describe('Discord OAuth client', () => {
       throw new Error(`Unexpected URL ${String(input)}`);
     });
 
-    await expect(exchangeDiscordCode(config, {
+    await expect(runPromise(exchangeDiscordCode(config, {
       code: 'authorization_code',
       verifier: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_',
-    }, fetchMock as typeof fetch)).rejects.toThrow('Discord response failed');
+    }, fetchMock as typeof fetch))).rejects.toThrow('Discord response failed');
   });
 
   it('sends one RFC 6749 token request with PKCE and one client authentication', async () => {
@@ -148,7 +149,7 @@ describe('Discord OAuth client', () => {
     });
     const verifier = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
 
-    await expect(exchangeDiscordCode(config, { code: 'authorization_code', verifier }, fetchMock as typeof fetch))
+    await expect(runPromise(exchangeDiscordCode(config, { code: 'authorization_code', verifier }, fetchMock as typeof fetch)))
       .rejects.toBeInstanceOf(DiscordProviderError);
 
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -180,10 +181,10 @@ describe('Discord OAuth client', () => {
       ? new Response(body, { status, headers: { 'Content-Type': 'text/html' } })
       : Response.json(body, { status })));
 
-    const error = await exchangeDiscordCode(config, {
+    const error = await runPromise(exchangeDiscordCode(config, {
       code: 'authorization_code',
       verifier: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_',
-    }, fetchMock as typeof fetch).catch((caught: unknown) => caught);
+    }, fetchMock as typeof fetch)).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(DiscordProviderError);
     expect(error).toMatchObject({ request: 'token', reason: 'status', providerStatus: status });
@@ -203,7 +204,7 @@ describe('Discord OAuth client', () => {
         },
       }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     });
-    const pending = exchangeDiscordCode(config, { code: 'code', verifier: 'verifier' }, fetchImpl, test.runner)
+    const pending = runPromise(exchangeDiscordCode(config, { code: 'code', verifier: 'verifier' }, fetchImpl), { runner: test.runner })
       .catch((error: unknown) => error);
 
     await test.advance('7999 millis');
