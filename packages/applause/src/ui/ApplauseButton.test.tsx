@@ -12,7 +12,7 @@ import {
   applausePostRequestCodec,
   applausePostResponseCodec,
 } from '@daoyuan/applause/protocol';
-import { formatFullApplauseCount } from '@daoyuan/applause/client/display';
+import { formatApplauseAnnouncement, formatFullApplauseCount } from '@daoyuan/applause/client/display';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
 } from '@daoyuan/content/character/registry';
@@ -476,8 +476,6 @@ describe('ApplauseButton', () => {
       await advance(40);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
 
-      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
-
       fireEvent.keyUp(button, { key: ' ' });
       fireEvent.click(button);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(80);
@@ -636,7 +634,11 @@ describe('ApplauseButton', () => {
       expect(feedback()).toBeInTheDocument();
 
       await advance(350);
-      expect(screen.getByText("1 applause this session; confirming weekly total")).toBeInTheDocument();
+      expect(feedback()).toBeInTheDocument();
+      // Before rankings load, the live region announces a pending session count, not a weekly total.
+      expect(screen.getByRole('status')).toHaveTextContent(
+        formatApplauseAnnouncement({ kind: 'optimistic', numericValue: 1, text: '+1' }),
+      );
 
       await advance(1_150);
       expect(feedback()).not.toBeInTheDocument();
