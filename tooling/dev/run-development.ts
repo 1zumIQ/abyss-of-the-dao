@@ -2,11 +2,15 @@ import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import * as Effect from 'effect/Effect';
+
 import {
   developmentPort,
   developmentPortOffset,
   type DevelopmentZone,
 } from '@daoyuan/config/development-ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { killPort } from './kill-port';
 import { wikiDevelopmentOrigins } from './development-origins';
@@ -95,21 +99,19 @@ function releaseZonePorts(): void {
   }
 }
 
-async function removeDevelopmentArtifacts(): Promise<void> {
-  for (const path of developmentDirectories) {
-    try {
-      await rm(resolve(root, path), { recursive: true, force: true });
-    } catch (error) {
-      // Caches are only an optimization; keep the zones startable when the
-      // host refuses the bulk deletion.
-      console.warn(
-        `Skipped removing ${path}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-    }
-  }
-}
+const removeDevelopmentArtifacts = Effect.forEach(developmentDirectories, (path) => portStep(
+  () => rm(resolve(root, path), { recursive: true, force: true }),
+).pipe(
+  // Caches are only an optimization; keep the zones startable when the
+  // host refuses the bulk deletion.
+  Effect.catch((error) => Effect.sync(() => {
+    console.warn(
+      `Skipped removing ${path}: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  })),
+), { discard: true });
 
 function runDevelopmentServer(
   environment: NodeJS.ProcessEnv,
@@ -145,7 +147,7 @@ function runDevelopmentServer(
   });
 }
 
-async function main(): Promise<void> {
+const main = Effect.gen(function* () {
   const arguments_ = process.argv.slice(2);
   const separator = arguments_.indexOf('--');
   const launcherArguments = separator === -1 ? arguments_ : arguments_.slice(0, separator);
@@ -163,16 +165,19 @@ async function main(): Promise<void> {
   const environment = developmentEnvironment();
   if (clean) {
     releaseZonePorts();
-    await removeDevelopmentArtifacts();
+    yield* removeDevelopmentArtifacts;
   }
   runDevelopmentServer(environment, [...filters, ...forwardedArguments]);
-}
-
-void main().catch((error: unknown) => {
-  console.error(
-    error instanceof Error
-      ? error.message
-      : 'Daoyuan development command failed',
-  );
-  process.exitCode = 1;
 });
+
+void runPromise(main.pipe(
+  Effect.catchDefect(Effect.fail),
+  Effect.catch((error) => Effect.sync(() => {
+    console.error(
+      error instanceof Error
+        ? error.message
+        : 'Daoyuan development command failed',
+    );
+    process.exitCode = 1;
+  })),
+));
