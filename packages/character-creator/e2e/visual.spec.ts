@@ -574,6 +574,15 @@ test.describe('accepted values at their limits keep the controls inside the fram
     await expectContained(results, roll);
   });
 
+  test('Undo and Workshop presets keep separate click targets in a narrow header', async ({ page }, testInfo) => {
+    runAt(testInfo, ['message-280', 'mobile-360']);
+    await openEditor(page);
+    const undo = page.getByRole('button', { name: ccText('Undo'), exact: true });
+    const presets = page.getByRole('button', { name: ccText('Workshop presets'), exact: true });
+    await expectDisjoint(undo, presets);
+    await expect(presets).toBeInViewport({ ratio: 1 });
+  });
+
   test('preset type labels fit their own buttons in a narrow message', async ({ page }, testInfo) => {
     runAt(testInfo, ['message-280']);
     await openEditor(page);
