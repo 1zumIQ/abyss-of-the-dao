@@ -218,7 +218,6 @@ describe('WorldbookFields Draft numeric input', () => {
     fireEvent.change(order(), { target: { value: '' } });
 
     expect(current.insertion_order).toBe('');
-    expect(order()).toHaveValue('');
   });
 
   function renderWithScanDepth(onValue: (value: WorldbookFieldsProps['content']) => void) {

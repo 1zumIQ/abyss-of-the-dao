@@ -31,6 +31,9 @@ import {
   writeTermSummaryFile,
   type SourceRecord,
 } from '@daoyuan/data/term-summaries';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const projectRoot = catalogDataPackageRoot;
 
@@ -174,274 +177,276 @@ type OpenAiCompatibleEnv = {
   DAOYUAN_OPENAI_DISABLE_RESPONSE_FORMAT?: string;
 };
 
-export async function generateTermSummaries(options: GenerateTermSummariesOptions = {}): Promise<GenerateTermSummariesResult> {
-  const datasetRoot = options.datasetRoot ?? projectRoot;
-  const outputRoot = options.outputRoot ?? projectRoot;
-  const noLlm = options.noLlm ?? false;
-  const dryRun = options.dryRun ?? false;
-  const deferGeneration = options.generation === 'defer';
-  const reviewed = new Map(Object.entries(options.reviewed ?? {}));
-  const progressiveWrite = options.progressiveWrite ?? false;
-  const ignoreExistingSummaries = options.ignoreExistingSummaries ?? false;
-  const now = options.now ?? (() => new Date());
-  const versions = options.versions ?? [...REGISTERED_VERSION_KEYS];
-  const origins = resolveTermIndexOrigins(options, process.env);
-  const requestedRecordIds = Array.from(new Set((options.recordIds ?? []).map((recordId) => recordId.trim()).filter(Boolean)));
-  const contexts = versions.map((version) => buildTermSummaryContext(
-    version,
-    datasetRoot,
-    origins,
-  ));
-  const existingFiles = new Map<VersionKey, ExistingSummaryFile>();
-  if (!ignoreExistingSummaries) {
-    for (const version of REGISTERED_VERSION_KEYS) {
-      existingFiles.set(version, readExistingSummaryFile(termSummaryOutputPath(outputRoot, version)));
-    }
-  }
-  const preservationFiles = new Map<VersionKey, ExistingSummaryFile>();
-  if (ignoreExistingSummaries && requestedRecordIds.length > 0) {
-    for (const version of versions) {
-      preservationFiles.set(version, readExistingSummaryFile(termSummaryOutputPath(outputRoot, version)));
-    }
-  }
-
-  const remainingRequestedRecordIds = new Set(requestedRecordIds);
-  const recordsByVersion = new Map<VersionKey, TermRecord[]>();
-  for (const context of contexts) {
-    const selectedRecords = requestedRecordIds.length === 0
-      ? context.records
-      : context.records.filter((record) => requestedRecordIds.includes(record.id));
-    for (const record of selectedRecords) {
-      remainingRequestedRecordIds.delete(record.id);
-    }
-    recordsByVersion.set(context.version, selectedRecords);
-  }
-  if (remainingRequestedRecordIds.size > 0) {
-    throw new Error(`Unknown record ids for selected versions: ${Array.from(remainingRequestedRecordIds).join(', ')}`);
-  }
-
-  const reuseCandidates = ignoreExistingSummaries ? new Map<string, { version: VersionKey; record: TermSummaryRecord }>() : collectReuseCandidates(existingFiles);
-  const result: GenerateTermSummariesResult = { versions: [] };
-
-  for (const context of contexts) {
-    const selectedRecords = recordsByVersion.get(context.version) ?? [];
-    if (selectedRecords.length === 0) {
-      continue;
-    }
-    const existingFile = existingFiles.get(context.version) ?? {};
-    const preservationFile = preservationFiles.get(context.version) ?? existingFile;
-    const generatedAt = noLlm || deferGeneration ? context.generatedAt : now().toISOString();
-    const outputPath = termSummaryOutputPath(outputRoot, context.version);
-    const allRecordIds = new Set(context.records.map((record) => record.id));
-    if (requestedRecordIds.length > 0 && !preservationFile.records) {
-      throw new Error(`Scoped record reruns require an existing summary file: ${outputPath}`);
-    }
-    const file: TermSummaryFile = {
-      version: context.version,
-      promptVersion: TERM_SUMMARY_PROMPT_VERSION,
-      maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
-      generatedAt,
-      records: requestedRecordIds.length > 0
-        ? seedExistingRecords(preservationFile.records, allRecordIds)
-        : ignoreExistingSummaries
-          ? {}
-          : seedExistingRecords(existingFile.records, allRecordIds),
-    };
-    let changedCount = 0;
-    let skippedCount = 0;
-    let completedCount = 0;
-
-    options.onProgress?.({
-      type: 'version-start',
-      version: context.version,
-      outputPath,
-      total: selectedRecords.length,
-    });
-
-    const processRecord = async (record: TermRecord): Promise<ProcessedTermSummaryRecord> => {
-      const source = requireSource(context, record.id);
-      const sourceHash = termSummarySourceHash(source);
-      const existing = ignoreExistingSummaries ? undefined : existingFile.records?.[record.id];
-
-      const reviewedSummary = reviewed.get(record.id);
-      if (reviewedSummary !== undefined) {
-        const summary = reviewedSummary.trim();
-        const manual: TermSummaryRecord = {
-          kind: record.kind,
-          title: record.title,
-          summary,
-          sourceHash,
-          promptVersion: TERM_SUMMARY_PROMPT_VERSION,
-          model: null,
-          generatedBy: TERM_SUMMARY_GENERATED_BY_MANUAL,
-          ...(existing?.locked ? { locked: true } : {}),
-          updatedAt: generatedAt,
-          qualityIssues: diagnoseTermSummary(summary, record.title),
-        };
-        const unchanged = existing !== undefined && existing.summary === manual.summary && existing.sourceHash === sourceHash
-          && existing.generatedBy === TERM_SUMMARY_GENERATED_BY_MANUAL;
-        return { record: unchanged ? existing : manual, action: unchanged ? 'unchanged' : 'manual', changed: !unchanged, skipped: false };
+export function generateTermSummaries(options: GenerateTermSummariesOptions = {}): Promise<GenerateTermSummariesResult> {
+  return runPromise(Effect.gen(function* () {
+    const datasetRoot = options.datasetRoot ?? projectRoot;
+    const outputRoot = options.outputRoot ?? projectRoot;
+    const noLlm = options.noLlm ?? false;
+    const dryRun = options.dryRun ?? false;
+    const deferGeneration = options.generation === 'defer';
+    const reviewed = new Map(Object.entries(options.reviewed ?? {}));
+    const progressiveWrite = options.progressiveWrite ?? false;
+    const ignoreExistingSummaries = options.ignoreExistingSummaries ?? false;
+    const now = options.now ?? (() => new Date());
+    const versions = options.versions ?? [...REGISTERED_VERSION_KEYS];
+    const origins = resolveTermIndexOrigins(options, process.env);
+    const requestedRecordIds = Array.from(new Set((options.recordIds ?? []).map((recordId) => recordId.trim()).filter(Boolean)));
+    const contexts = versions.map((version) => buildTermSummaryContext(
+      version,
+      datasetRoot,
+      origins,
+    ));
+    const existingFiles = new Map<VersionKey, ExistingSummaryFile>();
+    if (!ignoreExistingSummaries) {
+      for (const version of REGISTERED_VERSION_KEYS) {
+        existingFiles.set(version, readExistingSummaryFile(termSummaryOutputPath(outputRoot, version)));
       }
-
-      if (noLlm) {
-        const baseline = buildBaselineRecord(record, sourceHash, generatedAt);
-        return {
-          record: baseline,
-          action: sameSummaryRecord(existing, baseline) ? 'unchanged' : 'baseline',
-          changed: !sameSummaryRecord(existing, baseline),
-          skipped: false,
-        };
+    }
+    const preservationFiles = new Map<VersionKey, ExistingSummaryFile>();
+    if (ignoreExistingSummaries && requestedRecordIds.length > 0) {
+      for (const version of versions) {
+        preservationFiles.set(version, readExistingSummaryFile(termSummaryOutputPath(outputRoot, version)));
       }
+    }
 
-      const existingSummary = ignoreExistingSummaries ? '' : existing?.summary?.trim() || record.summary.trim();
-      const currentIssues = diagnoseTermSummary(existingSummary, record.title);
-      const stale = !existing || existing.sourceHash !== sourceHash || existing.promptVersion !== TERM_SUMMARY_PROMPT_VERSION;
-      const invalid = currentIssues.length > 0 || (existing?.qualityIssues?.length ?? 0) > 0;
-      const missing = !existing;
-      const shouldSkip = !options.force
-        && !options.forceLocked
-        && !missing
-        && !stale
-        && !invalid
-        && existing.generatedBy !== TERM_SUMMARY_GENERATED_BY_BASELINE;
-
-      if (existing?.locked && !options.forceLocked) {
-        if ((stale || invalid) && deferGeneration) {
-          return { record: existing, action: 'pending', changed: false, skipped: true };
-        }
-        if (stale || invalid) {
-          throw new Error(`Locked summary is stale or invalid: ${context.version} ${record.id}`);
-        }
-        return {
-          record: existing,
-          action: 'locked',
-          changed: false,
-          skipped: true,
-        };
+    const remainingRequestedRecordIds = new Set(requestedRecordIds);
+    const recordsByVersion = new Map<VersionKey, TermRecord[]>();
+    for (const context of contexts) {
+      const selectedRecords = requestedRecordIds.length === 0
+        ? context.records
+        : context.records.filter((record) => requestedRecordIds.includes(record.id));
+      for (const record of selectedRecords) {
+        remainingRequestedRecordIds.delete(record.id);
       }
+      recordsByVersion.set(context.version, selectedRecords);
+    }
+    if (remainingRequestedRecordIds.size > 0) {
+      return yield* Effect.fail(new Error(`Unknown record ids for selected versions: ${Array.from(remainingRequestedRecordIds).join(', ')}`));
+    }
 
-      if (shouldSkip || (options.onlyMissing && !missing)) {
-        return {
-          record: existing as TermSummaryRecord,
-          action: 'skipped',
-          changed: false,
-          skipped: true,
-        };
+    const reuseCandidates = ignoreExistingSummaries ? new Map<string, { version: VersionKey; record: TermSummaryRecord }>() : collectReuseCandidates(existingFiles);
+    const result: GenerateTermSummariesResult = { versions: [] };
+
+    for (const context of contexts) {
+      const selectedRecords = recordsByVersion.get(context.version) ?? [];
+      if (selectedRecords.length === 0) {
+        continue;
       }
-
-      const reused = reuseCandidates.get(reuseKey({
-        sourceHash,
+      const existingFile = existingFiles.get(context.version) ?? {};
+      const preservationFile = preservationFiles.get(context.version) ?? existingFile;
+      const generatedAt = noLlm || deferGeneration ? context.generatedAt : now().toISOString();
+      const outputPath = termSummaryOutputPath(outputRoot, context.version);
+      const allRecordIds = new Set(context.records.map((record) => record.id));
+      if (requestedRecordIds.length > 0 && !preservationFile.records) {
+        return yield* Effect.fail(new Error(`Scoped record reruns require an existing summary file: ${outputPath}`));
+      }
+      const file: TermSummaryFile = {
+        version: context.version,
         promptVersion: TERM_SUMMARY_PROMPT_VERSION,
-        kind: record.kind,
-        title: record.title,
-      }));
-      if (reused && reused.version !== context.version && !options.force) {
-        return {
-          record: {
-            ...reused.record,
+        maxSummaryChars: MAX_TERM_SUMMARY_CHARS,
+        generatedAt,
+        records: requestedRecordIds.length > 0
+          ? seedExistingRecords(preservationFile.records, allRecordIds)
+          : ignoreExistingSummaries
+            ? {}
+            : seedExistingRecords(existingFile.records, allRecordIds),
+      };
+      let changedCount = 0;
+      let skippedCount = 0;
+      let completedCount = 0;
+
+      options.onProgress?.({
+        type: 'version-start',
+        version: context.version,
+        outputPath,
+        total: selectedRecords.length,
+      });
+
+      const processRecord = Effect.fn('data.process-record')(function* (record: TermRecord): Effect.fn.Return<ProcessedTermSummaryRecord, unknown> {
+        const source = requireSource(context, record.id);
+        const sourceHash = termSummarySourceHash(source);
+        const existing = ignoreExistingSummaries ? undefined : existingFile.records?.[record.id];
+
+        const reviewedSummary = reviewed.get(record.id);
+        if (reviewedSummary !== undefined) {
+          const summary = reviewedSummary.trim();
+          const manual: TermSummaryRecord = {
             kind: record.kind,
             title: record.title,
+            summary,
             sourceHash,
             promptVersion: TERM_SUMMARY_PROMPT_VERSION,
-            copiedFrom: reused.version,
-            qualityIssues: diagnoseTermSummary(reused.record.summary, record.title),
-          },
-          action: 'reused',
+            model: null,
+            generatedBy: TERM_SUMMARY_GENERATED_BY_MANUAL,
+            ...(existing?.locked ? { locked: true } : {}),
+            updatedAt: generatedAt,
+            qualityIssues: diagnoseTermSummary(summary, record.title),
+          };
+          const unchanged = existing !== undefined && existing.summary === manual.summary && existing.sourceHash === sourceHash
+            && existing.generatedBy === TERM_SUMMARY_GENERATED_BY_MANUAL;
+          return { record: unchanged ? existing : manual, action: unchanged ? 'unchanged' : 'manual', changed: !unchanged, skipped: false };
+        }
+
+        if (noLlm) {
+          const baseline = buildBaselineRecord(record, sourceHash, generatedAt);
+          return {
+            record: baseline,
+            action: sameSummaryRecord(existing, baseline) ? 'unchanged' : 'baseline',
+            changed: !sameSummaryRecord(existing, baseline),
+            skipped: false,
+          };
+        }
+
+        const existingSummary = ignoreExistingSummaries ? '' : existing?.summary?.trim() || record.summary.trim();
+        const currentIssues = diagnoseTermSummary(existingSummary, record.title);
+        const stale = !existing || existing.sourceHash !== sourceHash || existing.promptVersion !== TERM_SUMMARY_PROMPT_VERSION;
+        const invalid = currentIssues.length > 0 || (existing?.qualityIssues?.length ?? 0) > 0;
+        const missing = !existing;
+        const shouldSkip = !options.force
+          && !options.forceLocked
+          && !missing
+          && !stale
+          && !invalid
+          && existing.generatedBy !== TERM_SUMMARY_GENERATED_BY_BASELINE;
+
+        if (existing?.locked && !options.forceLocked) {
+          if ((stale || invalid) && deferGeneration) {
+            return { record: existing, action: 'pending', changed: false, skipped: true };
+          }
+          if (stale || invalid) {
+            return yield* Effect.fail(new Error(`Locked summary is stale or invalid: ${context.version} ${record.id}`));
+          }
+          return {
+            record: existing,
+            action: 'locked',
+            changed: false,
+            skipped: true,
+          };
+        }
+
+        if (shouldSkip || (options.onlyMissing && !missing)) {
+          return {
+            record: existing as TermSummaryRecord,
+            action: 'skipped',
+            changed: false,
+            skipped: true,
+          };
+        }
+
+        const reused = reuseCandidates.get(reuseKey({
+          sourceHash,
+          promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+          kind: record.kind,
+          title: record.title,
+        }));
+        if (reused && reused.version !== context.version && !options.force) {
+          return {
+            record: {
+              ...reused.record,
+              kind: record.kind,
+              title: record.title,
+              sourceHash,
+              promptVersion: TERM_SUMMARY_PROMPT_VERSION,
+              copiedFrom: reused.version,
+              qualityIssues: diagnoseTermSummary(reused.record.summary, record.title),
+            },
+            action: 'reused',
+            changed: true,
+            skipped: false,
+          };
+        }
+
+        if (deferGeneration) {
+          return { record: existing, action: 'pending', changed: false, skipped: true };
+        }
+
+        if (dryRun) {
+          return {
+            record: existing ?? buildBaselineRecord(record, sourceHash, generatedAt),
+            action: 'dry-run',
+            changed: false,
+            skipped: true,
+          };
+        }
+
+        const llmClient = options.llmClient ?? openAiCompatibleLlmClient();
+        const generated = yield* generateRecordWithRetries({
+          version: context.version,
+          record,
+          source,
+          sourceHash,
+          existingSummary,
+          generatedAt,
+          llmClient,
+        });
+        return {
+          record: generated,
+          action: 'generated',
           changed: true,
           skipped: false,
         };
-      }
-
-      if (deferGeneration) {
-        return { record: existing, action: 'pending', changed: false, skipped: true };
-      }
-
-      if (dryRun) {
-        return {
-          record: existing ?? buildBaselineRecord(record, sourceHash, generatedAt),
-          action: 'dry-run',
-          changed: false,
-          skipped: true,
-        };
-      }
-
-      const llmClient = options.llmClient ?? openAiCompatibleLlmClient();
-      const generated = await generateRecordWithRetries({
-        version: context.version,
-        record,
-        source,
-        sourceHash,
-        existingSummary,
-        generatedAt,
-        llmClient,
       });
-      return {
-        record: generated,
-        action: 'generated',
-        changed: true,
-        skipped: false,
+
+      const processedRecords = yield* mapWithConcurrency(
+        selectedRecords,
+        Math.max(1, options.concurrency ?? 4),
+        (record) => Effect.gen(function* () {
+          const processed = yield* processRecord(record);
+          if (processed.changed) changedCount += 1;
+          if (processed.skipped) skippedCount += 1;
+          assignRecord(file, record.id, processed.record);
+          const written = !dryRun && progressiveWrite;
+          if (written) {
+            writeTermSummaryFile(outputPath, file);
+          }
+          completedCount += 1;
+          options.onProgress?.({
+            type: 'record',
+            version: context.version,
+            outputPath,
+            recordId: record.id,
+            kind: record.kind,
+            title: record.title,
+            index: completedCount,
+            total: selectedRecords.length,
+            action: processed.action,
+            summary: processed.record?.summary ?? '',
+            changedCount,
+            skippedCount,
+            written,
+          });
+          return processed.record;
+        }),
+      );
+
+      selectedRecords.forEach((record, index) => {
+        assignRecord(file, record.id, processedRecords[index]);
+      });
+      if (changedCount === 0 && existingFile.generatedAt !== undefined && deferGeneration) {
+        // A rerun that changes no record keeps the committed file bytes.
+        file.generatedAt = existingFile.generatedAt;
+      }
+
+      if (!dryRun) {
+        writeTermSummaryFile(outputPath, file);
+      }
+      const versionResult = {
+        version: context.version,
+        outputPath,
+        recordCount: selectedRecords.length,
+        changedCount,
+        skippedCount,
+        written: !dryRun,
       };
-    };
-
-    const processedRecords = await mapWithConcurrency(
-      selectedRecords,
-      Math.max(1, options.concurrency ?? 4),
-      async (record) => {
-        const processed = await processRecord(record);
-        if (processed.changed) changedCount += 1;
-        if (processed.skipped) skippedCount += 1;
-        assignRecord(file, record.id, processed.record);
-        const written = !dryRun && progressiveWrite;
-        if (written) {
-          writeTermSummaryFile(outputPath, file);
-        }
-        completedCount += 1;
-        options.onProgress?.({
-          type: 'record',
-          version: context.version,
-          outputPath,
-          recordId: record.id,
-          kind: record.kind,
-          title: record.title,
-          index: completedCount,
-          total: selectedRecords.length,
-          action: processed.action,
-          summary: processed.record?.summary ?? '',
-          changedCount,
-          skippedCount,
-          written,
-        });
-        return processed.record;
-      },
-    );
-
-    selectedRecords.forEach((record, index) => {
-      assignRecord(file, record.id, processedRecords[index]);
-    });
-    if (changedCount === 0 && existingFile.generatedAt !== undefined && deferGeneration) {
-      // A rerun that changes no record keeps the committed file bytes.
-      file.generatedAt = existingFile.generatedAt;
+      result.versions.push(versionResult);
+      options.onProgress?.({
+        type: 'version-complete',
+        ...versionResult,
+      });
     }
 
-    if (!dryRun) {
-      writeTermSummaryFile(outputPath, file);
-    }
-    const versionResult = {
-      version: context.version,
-      outputPath,
-      recordCount: selectedRecords.length,
-      changedCount,
-      skippedCount,
-      written: !dryRun,
-    };
-    result.versions.push(versionResult);
-    options.onProgress?.({
-      type: 'version-complete',
-      ...versionResult,
-    });
-  }
-
-  return result;
+    return result;
+  }));
 }
 
 export function formatTermSummaryProgressLine(event: Extract<TermSummaryProgressEvent, { type: 'record' }>): string {
@@ -481,7 +486,7 @@ export function openAiCompatibleLlmClient(
   env: OpenAiCompatibleEnv = process.env as OpenAiCompatibleEnv,
   fetchImpl: typeof fetch = fetch,
 ): TermSummaryLlmClient {
-  return async (request) => {
+  return (request) => runPromise(Effect.gen(function* () {
     const apiKey = requireEnv(env.DAOYUAN_OPENAI_API_KEY, 'DAOYUAN_OPENAI_API_KEY');
     const baseUrl = requireEnv(env.DAOYUAN_OPENAI_BASE_URL, 'DAOYUAN_OPENAI_BASE_URL').replace(/\/+$/, '');
     const model = requireEnv(env.DAOYUAN_OPENAI_MODEL, 'DAOYUAN_OPENAI_MODEL');
@@ -499,20 +504,21 @@ export function openAiCompatibleLlmClient(
       body.response_format = { type: 'json_object' };
     }
 
-    const response = await fetchImpl(`${baseUrl}/v1/chat/completions`, {
+    const response = yield* portStep(() => fetchImpl(`${baseUrl}/v1/chat/completions`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
-    });
+    }));
     if (!response.ok) {
-      const errorText = await response.text().catch(() => '');
-      throw new Error(`OpenAI-compatible summary request failed with ${response.status}: ${errorText.slice(0, 500)}`);
+      // The status already reports the failure; an unreadable body only leaves its text out.
+      const errorText = yield* portStep(() => response.text()).pipe(Effect.orElseSucceed(() => ''));
+      return yield* Effect.fail(new Error(`OpenAI-compatible summary request failed with ${response.status}: ${errorText.slice(0, 500)}`));
     }
-    return decodeOpenAiCompatibleSummaryResponse(await response.json(), model);
-  };
+    return decodeOpenAiCompatibleSummaryResponse(yield* portStep(() => response.json()), model);
+  }));
 }
 
 export function decodeOpenAiCompatibleSummaryResponse(
@@ -638,7 +644,7 @@ function buildBaselineRecord(record: TermRecord, sourceHash: string, updatedAt: 
   };
 }
 
-async function generateRecordWithRetries({
+const generateRecordWithRetries = Effect.fn('data.generate-record-with-retries')(function* ({
   version,
   record,
   source,
@@ -654,11 +660,11 @@ async function generateRecordWithRetries({
   existingSummary: string;
   generatedAt: string;
   llmClient: TermSummaryLlmClient;
-}): Promise<TermSummaryRecord> {
+}): Effect.fn.Return<TermSummaryRecord, unknown> {
   let previousSummary: string | undefined;
   let validationIssues: TermSummaryQualityIssue[] | undefined;
   for (let attempt = 0; attempt <= 2; attempt += 1) {
-    const result = await llmClient({
+    const result = yield* portStep(() => llmClient({
       version,
       record,
       existingSummary,
@@ -667,7 +673,7 @@ async function generateRecordWithRetries({
       attempt,
       previousSummary,
       validationIssues,
-    });
+    }));
     const summary = result.summary.trim();
     const issues = diagnoseTermSummary(summary, record.title);
     if (issues.length === 0) {
@@ -686,8 +692,8 @@ async function generateRecordWithRetries({
     previousSummary = summary;
     validationIssues = issues;
   }
-  throw new Error(`LLM summary failed validation after retries: ${version} ${record.id} ${validationIssues?.join(', ') ?? ''}`);
-}
+  return yield* Effect.fail(new Error(`LLM summary failed validation after retries: ${version} ${record.id} ${validationIssues?.join(', ') ?? ''}`));
+});
 
 function requireSource(context: TermSummaryBuildContext, id: string): SourceRecord {
   const source = context.sourcesById.get(id);
@@ -775,22 +781,13 @@ function sameSummaryRecord(left: TermSummaryRecord | undefined, right: TermSumma
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-async function mapWithConcurrency<T, R>(
+/** Maps every item with at most `concurrency` in flight; results keep the items' order. */
+function mapWithConcurrency<T, R>(
   items: readonly T[],
   concurrency: number,
-  mapper: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let nextIndex = 0;
-  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-    while (nextIndex < items.length) {
-      const index = nextIndex;
-      nextIndex += 1;
-      results[index] = await mapper(items[index], index);
-    }
-  });
-  await Promise.all(workers);
-  return results;
+  mapper: (item: T, index: number) => Effect.Effect<R, unknown>,
+): Effect.Effect<R[], unknown> {
+  return Effect.forEach(items, mapper, { concurrency });
 }
 
 

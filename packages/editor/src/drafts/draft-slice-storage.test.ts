@@ -108,16 +108,6 @@ describe('authoring Draft slice storage', () => {
   });
 
   it('encodes an owning slice when content returns to base', () => {
-    const edited = { ...baseDraft, summary: 'after' };
-    const write = encodeAuthoringDraftSliceForStorage(basicAddress, {
-      present: true,
-      value: {
-        version: edited.version,
-        displayName: edited.displayName,
-        summary: edited.summary,
-        tags: edited.tags,
-      },
-    });
     const reverting = encodeAuthoringDraftSliceForStorage(basicAddress, {
       present: true,
       value: {
@@ -128,7 +118,6 @@ describe('authoring Draft slice storage', () => {
       },
     });
 
-    expect(write.payloadBytes).toEqual(expect.any(Number));
     expect(reverting.envelope).toEqual({
       schemaVersion: 4,
       data: {

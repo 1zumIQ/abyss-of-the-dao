@@ -15,6 +15,9 @@ import {
   workshopPackages,
   workshopRegistryPublicationRequests,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   automaticWikiSelectionRefusal,
@@ -107,40 +110,42 @@ type Snapshot = Readonly<{
  * A head that keeps moving after a few reads is planned anyway; the
  * selection recheck discards a redundant result.
  */
-export async function readWikiGenerationTargets(
+export function readWikiGenerationTargets(
   database: WorkshopDatabase,
   packageId: string,
 ): Promise<WikiGenerationTargets | null> {
-  for (let attempt = 1; ; attempt += 1) {
-    const snapshot = await readSnapshot(database, packageId);
-    if (snapshot === null) return null;
-    const locked = await readLockedWikiHeads(database, [...snapshot.unchanged.keys()]);
-    const moved = new Set([...snapshot.unchanged]
-      .filter(([entryId, headRevisionId]) => (locked.get(entryId) ?? null) !== headRevisionId)
-      .map(([entryId]) => entryId));
-    if (moved.size === 0) return snapshot.targets;
-    if (attempt < CONFIRMATION_ATTEMPTS) continue;
-    return {
-      ...snapshot.targets,
-      releases: snapshot.targets.releases.map((release) => ({
-        ...release,
-        entries: release.entries.map((entry) => (
-          moved.has(entry.entryId) ? { ...entry, refusal: null } : entry
-        )),
-      })),
-    };
-  }
+  return runPromise(Effect.gen(function* () {
+    for (let attempt = 1; ; attempt += 1) {
+      const snapshot = yield* portStep(() => readSnapshot(database, packageId));
+      if (snapshot === null) return null;
+      const locked = yield* readLockedWikiHeads(database, [...snapshot.unchanged.keys()]);
+      const moved = new Set([...snapshot.unchanged]
+        .filter(([entryId, headRevisionId]) => (locked.get(entryId) ?? null) !== headRevisionId)
+        .map(([entryId]) => entryId));
+      if (moved.size === 0) return snapshot.targets;
+      if (attempt < CONFIRMATION_ATTEMPTS) continue;
+      return {
+        ...snapshot.targets,
+        releases: snapshot.targets.releases.map((release) => ({
+          ...release,
+          entries: release.entries.map((entry) => (
+            moved.has(entry.entryId) ? { ...entry, refusal: null } : entry
+          )),
+        })),
+      };
+    }
+  }));
 }
 
 function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Snapshot | null> {
-  return database.transaction(async (transaction) => {
-    const [found] = await transaction
+  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
+    const [found] = yield* portStep(() => transaction
       .select({ packageRecordId: workshopPackages.packageRecordId, deletedAt: workshopPackages.deletedAt })
       .from(workshopPackages)
-      .where(eq(workshopPackages.packageId, packageId));
+      .where(eq(workshopPackages.packageId, packageId)));
     if (found === undefined) return null;
 
-    const available = await transaction
+    const available = yield* portStep(() => transaction
       .select({
         releaseId: workshopPackageReleases.releaseId,
         version: workshopPackageReleases.version,
@@ -150,14 +155,14 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
       .where(and(
         eq(workshopPackageReleases.packageRecordId, found.packageRecordId),
         isNull(workshopPackageReleases.yankedAt),
-      ));
+      )));
     const latest = highestRelease(available);
     const withdrawn = found.deletedAt !== null;
     if (latest === null) return { targets: { packageId, withdrawn, releases: [] }, unchanged: new Map() };
 
     // Every Wiki-capable entry of the package's available releases, each with its head.
     const headSource = alias(workshopPackageReleases, 'wiki_head_source');
-    const rows = await transaction
+    const rows = yield* portStep(() => transaction
       .select({
         releaseId: workshopPackageReleaseEntries.releaseId,
         entryId: workshopPackageReleaseEntries.entryId,
@@ -183,14 +188,14 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
         inArray(workshopPackageReleaseEntries.releaseId, available.map(({ releaseId }) => releaseId)),
         inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
       ))
-      .orderBy(asc(workshopPackageReleaseEntries.ordinal));
+      .orderBy(asc(workshopPackageReleaseEntries.ordinal)));
 
     const inLatest = new Set(rows.filter(({ releaseId }) => releaseId === latest.releaseId).map(({ entryId }) => entryId));
     // Only an entry with a document can fall back: the fallback follows a listed Agent revision.
     const omitted = [...new Set(rows
       .filter(({ entryId, visibility }) => visibility !== null && !inLatest.has(entryId))
       .map(({ entryId }) => entryId))];
-    const yankedAgentSources = await readWikiYankedAgentSources(transaction, omitted);
+    const yankedAgentSources = yield* readWikiYankedAgentSources(transaction, omitted);
     const versions = new Map(available.map((release) => [release.releaseId, release]));
     /** The release a fallback entry is written from: the highest available one that holds it. */
     const fallbackSource = new Map<string, string>();
@@ -239,47 +244,51 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
       .sort((left, right) => semver.rcompare(left.version, right.version));
     const releases = [plan(latest, false), ...fallbacks.map((release) => plan(release, true))];
     return { targets: { packageId, withdrawn, releases }, unchanged };
-  }, SNAPSHOT);
+  }), SNAPSHOT));
 }
 
 /** Which of these revisions exist: the operations of a run that already committed. */
-export async function readCommittedWikiRevisionIds(
+export function readCommittedWikiRevisionIds(
   database: WorkshopDatabase,
   revisionIds: readonly string[],
 ): Promise<string[]> {
-  if (revisionIds.length === 0) return [];
-  const rows = await database
-    .select({ revisionId: wikiEntryRevisions.revisionId })
-    .from(wikiEntryRevisions)
-    .where(inArray(wikiEntryRevisions.revisionId, [...revisionIds]));
-  return rows.map(({ revisionId }) => revisionId);
+  return runPromise(Effect.gen(function* () {
+    if (revisionIds.length === 0) return [];
+    const rows = yield* portStep(() => database
+      .select({ revisionId: wikiEntryRevisions.revisionId })
+      .from(wikiEntryRevisions)
+      .where(inArray(wikiEntryRevisions.revisionId, [...revisionIds])));
+    return rows.map(({ revisionId }) => revisionId);
+  }));
 }
 
 /** The package a Registry request changed; null for a request that names none. */
-export async function readWikiPackageOfRegistryRequest(
+export function readWikiPackageOfRegistryRequest(
   database: WorkshopDatabase,
   requestId: string,
 ): Promise<string | null> {
-  const [row] = await database
-    .select({ packageId: workshopPackages.packageId })
-    .from(workshopRegistryPublicationRequests)
-    .innerJoin(
-      workshopPackages,
-      eq(workshopPackages.packageRecordId, workshopRegistryPublicationRequests.packageRecordId),
-    )
-    .where(eq(workshopRegistryPublicationRequests.requestId, requestId));
-  return row?.packageId ?? null;
+  return runPromise(Effect.gen(function* () {
+    const [row] = yield* portStep(() => database
+      .select({ packageId: workshopPackages.packageId })
+      .from(workshopRegistryPublicationRequests)
+      .innerJoin(
+        workshopPackages,
+        eq(workshopPackages.packageRecordId, workshopRegistryPublicationRequests.packageRecordId),
+      )
+      .where(eq(workshopRegistryPublicationRequests.requestId, requestId)));
+    return row?.packageId ?? null;
+  }));
 }
 
 /** The package whose release a publication committed; null while it has committed none. */
-export async function readWikiPackageOfReleasePublication(
+export const readWikiPackageOfReleasePublication = Effect.fn('wiki-authoring.read-wiki-package-of-release-publication')(function* (
   database: WorkshopDatabase,
   releasePublicationId: string,
-): Promise<string | null> {
-  const [row] = await database
+): Effect.fn.Return<string | null, unknown> {
+  const [row] = yield* portStep(() => database
     .select({ packageId: workshopPackages.packageId })
     .from(workshopPackageReleases)
     .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId))
-    .where(eq(workshopPackageReleases.releasePublicationId, releasePublicationId));
+    .where(eq(workshopPackageReleases.releasePublicationId, releasePublicationId)));
   return row?.packageId ?? null;
-}
+});

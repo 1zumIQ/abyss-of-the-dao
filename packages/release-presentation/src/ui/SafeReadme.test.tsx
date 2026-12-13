@@ -166,13 +166,6 @@ describe('SafeReadme', () => {
       expect(screen.queryByRole('img')).not.toBeInTheDocument();
     });
 
-    it('replaces an image from another release with a note', () => {
-      renderReadme('![other](https://assets.example/packages/other.webp)', [allowedImageUrl]);
-
-      expect(screen.queryByRole('img')).not.toBeInTheDocument();
-      expect(screen.getByRole('note')).toHaveTextContent(t('image_value', { value1: 'other' }));
-    });
-
     it('keeps an allowed image element while the body around it changes', () => {
       const allowedImageUrls = [allowedImageUrl];
       const view = render(

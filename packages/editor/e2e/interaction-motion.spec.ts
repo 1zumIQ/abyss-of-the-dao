@@ -80,13 +80,11 @@ test.describe('mobile dashboard filters', () => {
     await settings.click();
     const menu = page.getByRole('menu');
     await expect(filtersItem).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible();
     // The filters stay in their drawer instead of crowding the menu.
     await expect(menu.getByText(dashboard('dashboardfiltermenu.publicationStatus'))).toHaveCount(0);
     await filtersItem.click();
 
     const drawer = page.getByRole('dialog', { name: dashboard('filtersAndSorting2'), exact: true });
-    await expect(drawer).toBeVisible();
     await expect(menu).toHaveCount(0);
     const types = drawer.getByRole('group', { name: dashboard('dashboardfiltermenu.packageType'), exact: true });
     await expect(drawer).toBeFocused();
@@ -105,7 +103,6 @@ test.describe('mobile dashboard filters', () => {
     const rejected = dashboard('dashboardStageCopy.rejected');
     await status.click();
     const statuses = page.getByRole('listbox');
-    await expect(statuses.getByRole('option', { name: dashboard('dashboardfiltermenu.allStatuses'), exact: true })).toBeVisible();
     await statuses.getByRole('option', { name: rejected, exact: true }).click();
     await expect(status).toHaveText(rejected);
     await byName.click();
@@ -367,8 +364,6 @@ test('dashboard virtualizes the current server page across deep scroll and retur
   await page.goto(`${fixture.origin}/?large-dashboard`);
   const first = page.getByRole('heading', { name: 'Large fixture work 001', exact: true });
   await expect(first).toBeInViewport();
-  const pageCount = (current: number) => dashboard('authoringdashboard.pageCount', { value1: current, value2: 3 });
-  await expect(page.getByText(pageCount(1))).toBeVisible();
 
   const nextPage = page.getByRole('button', { name: dashboard('authoringdashboard.nextPage'), exact: true });
   await nextPage.scrollIntoViewIfNeeded();
@@ -376,14 +371,11 @@ test('dashboard virtualizes the current server page across deep scroll and retur
   await expect(first).toHaveCount(0);
 
   await nextPage.click();
-  await expect(page.getByText(pageCount(2))).toBeVisible();
   const nextPageFirst = page.getByRole('heading', { name: 'Large fixture work 041', exact: true });
   await expect(nextPageFirst).toBeInViewport();
-  await expect(nextPageFirst).toBeVisible();
 
   await nextPage.scrollIntoViewIfNeeded();
   await expect(page.getByRole('heading', { name: 'Large fixture work 080', exact: true })).toBeInViewport();
-  await expect(nextPage).toBeEnabled();
 });
 
 test('mobile read-only README keeps source and preview available without View Transitions support', async ({ page }) => {

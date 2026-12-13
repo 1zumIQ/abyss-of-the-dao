@@ -26,6 +26,9 @@ import {
   workshopPackageReleaseEntries,
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
 import { wikiGenerationOperationId } from '../generation-operation-id';
 import { settleWikiGenerationEntries } from './generation-runs';
@@ -162,7 +165,7 @@ type NewRevision = Readonly<{
   visibilityReason?: string | null;
 }>;
 type Unselected = Exclude<WikiRevisionOutcome | WikiImageRefreshOutcome, { status: 'selected' }>;
-type BuildRevision = (head: HeadRow | null, transaction: Transaction) => Promise<NewRevision>;
+type BuildRevision = (head: HeadRow | null, transaction: Transaction) => Effect.Effect<NewRevision, unknown>;
 
 /** Rolls the transaction back and carries the outcome to the caller. */
 class Unselectable extends Error {
@@ -231,71 +234,72 @@ function encodeDocument(document: unknown): unknown {
  * one entry are serial: the replay check, the base check and the head update
  * see the same head.
  */
-async function selectRevision<Outcome extends WikiRevisionOutcome | WikiImageRefreshOutcome = WikiRevisionOutcome>(
+function selectRevision<Outcome extends WikiRevisionOutcome | WikiImageRefreshOutcome = WikiRevisionOutcome>(
   database: WorkshopDatabase,
   operation: Selection,
-  builder: BuildRevision | { prepare(transaction: Transaction): Promise<BuildRevision> },
-): Promise<Outcome> {
-  try {
-    return await database.transaction(async (transaction) => {
-      const [identity] = await transaction
-        .select({ entryId: workshopPackageEntryIdentities.entryId })
-        .from(workshopPackageEntryIdentities)
-        .where(eq(workshopPackageEntryIdentities.entryId, operation.entryId));
-      if (identity === undefined) throw new Unselectable({ status: 'not_found' });
+  builder: BuildRevision | { prepare(transaction: Transaction): Effect.Effect<BuildRevision, unknown> },
+): Effect.Effect<Outcome, unknown> {
+  return inTransaction(database, (transaction) => Effect.gen(function* () {
+    const [identity] = yield* portStep(() => transaction
+      .select({ entryId: workshopPackageEntryIdentities.entryId })
+      .from(workshopPackageEntryIdentities)
+      .where(eq(workshopPackageEntryIdentities.entryId, operation.entryId)));
+    if (identity === undefined) return yield* Effect.fail(new Unselectable({ status: 'not_found' }));
 
-      await transaction.insert(wikiEntries).values({ entryId: operation.entryId }).onConflictDoNothing();
-      const [entry] = await transaction
-        .select({ headRevisionId: wikiEntries.headRevisionId })
-        .from(wikiEntries)
-        .where(eq(wikiEntries.entryId, operation.entryId))
-        .for('update');
-      if (entry === undefined) throw new Error('A Wiki entry row disappeared inside its transaction');
+    yield* portStep(() => transaction.insert(wikiEntries).values({ entryId: operation.entryId }).onConflictDoNothing());
+    const [entry] = yield* portStep(() => transaction
+      .select({ headRevisionId: wikiEntries.headRevisionId })
+      .from(wikiEntries)
+      .where(eq(wikiEntries.entryId, operation.entryId))
+      .for('update'));
+    if (entry === undefined) return yield* Effect.fail(new Error('A Wiki entry row disappeared inside its transaction'));
 
-      const build = typeof builder === 'function' ? builder : await builder.prepare(transaction);
-      const [committed] = await transaction
-        .select(wikiEntryRevisionColumns)
-        .from(wikiEntryRevisions)
-        .where(eq(wikiEntryRevisions.revisionId, operation.operationId));
-      if (committed !== undefined) {
-        if (committed.entryId !== operation.entryId) reject('operation_reused');
-        return { status: 'selected', revision: committed } as Outcome;
-      }
-      if (operation.base !== ANY_HEAD && entry.headRevisionId !== operation.base) {
-        throw new Unselectable({ status: 'conflict', headRevisionId: entry.headRevisionId });
-      }
+    const build = typeof builder === 'function' ? builder : (yield* builder.prepare(transaction));
+    const [committed] = yield* portStep(() => transaction
+      .select(wikiEntryRevisionColumns)
+      .from(wikiEntryRevisions)
+      .where(eq(wikiEntryRevisions.revisionId, operation.operationId)));
+    if (committed !== undefined) {
+      if (committed.entryId !== operation.entryId) reject('operation_reused');
+      return { status: 'selected', revision: committed } as Outcome;
+    }
+    if (operation.base !== ANY_HEAD && entry.headRevisionId !== operation.base) {
+      return yield* Effect.fail(new Unselectable({ status: 'conflict', headRevisionId: entry.headRevisionId }));
+    }
 
-      const [head] = entry.headRevisionId === null ? [] : await transaction
-        .select({
-          ...wikiEntryRevisionColumns,
-          document: wikiEntryRevisions.document,
-          sourceMaterialHash: wikiEntryRevisions.sourceMaterialHash,
-        })
-        .from(wikiEntryRevisions)
-        .where(eq(wikiEntryRevisions.revisionId, entry.headRevisionId));
-      const next = await build(head ?? null, transaction);
-      const [revision] = await transaction
-        .insert(wikiEntryRevisions)
-        .values({
-          ...next,
-          revisionId: operation.operationId,
-          entryId: operation.entryId,
-          parentRevisionId: entry.headRevisionId,
-          actorProfileId: operation.actorProfileId,
-        })
-        .returning(wikiEntryRevisionColumns);
-      if (revision === undefined) throw new Error('A Wiki revision insert returned no row');
-      await transaction
-        .update(wikiEntries)
-        .set({ headRevisionId: revision.revisionId, updatedAt: sql`now()` })
-        .where(eq(wikiEntries.entryId, operation.entryId));
-      return { status: 'selected', revision } as Outcome;
-    });
-  } catch (error) {
+    const { headRevisionId } = entry;
+    const [head] = headRevisionId === null ? [] : (yield* portStep(() => transaction
+      .select({
+        ...wikiEntryRevisionColumns,
+        document: wikiEntryRevisions.document,
+        sourceMaterialHash: wikiEntryRevisions.sourceMaterialHash,
+      })
+      .from(wikiEntryRevisions)
+      .where(eq(wikiEntryRevisions.revisionId, headRevisionId))));
+    const next = yield* build(head ?? null, transaction);
+    const [revision] = yield* portStep(() => transaction
+      .insert(wikiEntryRevisions)
+      .values({
+        ...next,
+        revisionId: operation.operationId,
+        entryId: operation.entryId,
+        parentRevisionId: entry.headRevisionId,
+        actorProfileId: operation.actorProfileId,
+      })
+      .returning(wikiEntryRevisionColumns));
+    if (revision === undefined) return yield* Effect.fail(new Error('A Wiki revision insert returned no row'));
+    yield* portStep(() => transaction
+      .update(wikiEntries)
+      .set({ headRevisionId: revision.revisionId, updatedAt: sql`now()` })
+      .where(eq(wikiEntries.entryId, operation.entryId)));
+    return { status: 'selected', revision } as Outcome;
+  })).pipe(
+    // `reject` throws an outcome from plain code; any other defect stays one.
+    Effect.catchDefect((defect) => defect instanceof Unselectable ? Effect.fail(defect) : Effect.die(defect)),
     // Each operation throws only the outcomes of its own union.
-    if (error instanceof Unselectable) return error.outcome as Outcome;
-    throw error;
-  }
+    Effect.catchIf((error) => error instanceof Unselectable, (error) => Effect.succeed(error.outcome as Outcome)),
+    Effect.withSpan('wiki-authoring.select-revision'),
+  );
 }
 
 function humanContent(actorProfileId: string) {
@@ -308,12 +312,12 @@ function humanContent(actorProfileId: string) {
 }
 
 /** The version of an available release and the document kind of its entry; rejects anything else. */
-async function initialSource(
+const initialSource = Effect.fn('wiki-authoring.initial-source')(function* (
   transaction: Transaction,
   entryId: string,
   releaseId: string,
-): Promise<Readonly<{ kind: WikiEntryKind; version: string }>> {
-  const [entry] = await transaction
+): Effect.fn.Return<Readonly<{ kind: WikiEntryKind; version: string }>, unknown> {
+  const [entry] = yield* portStep(() => transaction
     .select({
       kind: workshopPackageReleaseEntries.kind,
       version: workshopPackageReleases.version,
@@ -327,11 +331,11 @@ async function initialSource(
       eq(workshopPackageReleaseEntries.releaseId, releaseId),
       eq(workshopPackageReleaseEntries.entryId, entryId),
       isNull(workshopPackageReleases.yankedAt),
-    ));
+    )));
   const kind = entry === undefined ? null : workshopEntryWikiKind(entry.kind);
   if (entry === undefined || kind === null) return reject('source_unusable');
   return { kind, version: entry.version };
-}
+});
 
 /**
  * Saves a human revision. With a head it keeps the head's identity, images,
@@ -346,7 +350,7 @@ export function saveWikiEntryRevision(
   }>,
 ): Promise<WikiRevisionOutcome> {
   const { content, initial } = input;
-  return selectRevision(database, input, async (head, transaction) => {
+  return runPromise(selectRevision(database, input, (head, transaction) => Effect.gen(function* () {
     if (head !== null) {
       const current = decodeDocument(head.revisionId, head.document);
       if (current.kind !== content.kind) reject('kind_mismatch');
@@ -363,7 +367,7 @@ export function saveWikiEntryRevision(
       };
     }
     if (initial === undefined) reject('source_required');
-    const source = await initialSource(transaction, input.entryId, initial.releaseId);
+    const source = yield* initialSource(transaction, input.entryId, initial.releaseId);
     if (source.kind !== content.kind) reject('kind_mismatch');
     return {
       ...humanContent(input.actorProfileId),
@@ -381,7 +385,7 @@ export function saveWikiEntryRevision(
         }],
       }),
     };
-  });
+  })));
 }
 
 /**
@@ -392,8 +396,8 @@ export function restoreWikiEntryRevision(
   database: WorkshopDatabase,
   input: WikiRevisionOperation & Readonly<{ revisionId: string }>,
 ): Promise<WikiRevisionOutcome> {
-  return selectRevision(database, input, async (head, transaction) => {
-    const [restored] = await transaction
+  return runPromise(selectRevision(database, input, (head, transaction) => Effect.gen(function* () {
+    const [restored] = yield* portStep(() => transaction
       .select({
         sourceReleaseId: wikiEntryRevisions.sourceReleaseId,
         document: wikiEntryRevisions.document,
@@ -402,15 +406,15 @@ export function restoreWikiEntryRevision(
       .where(and(
         eq(wikiEntryRevisions.revisionId, input.revisionId),
         eq(wikiEntryRevisions.entryId, input.entryId),
-      ));
-    if (head === null || restored === undefined) throw new Unselectable({ status: 'not_found' });
+      )));
+    if (head === null || restored === undefined) return yield* Effect.fail(new Unselectable({ status: 'not_found' }));
     return {
       ...humanContent(input.actorProfileId),
       sourceReleaseId: restored.sourceReleaseId,
       visibility: head.visibility,
       document: restored.document,
     };
-  });
+  })));
 }
 
 /**
@@ -426,10 +430,10 @@ export function setWikiEntryVisibility(
     reason?: string;
   }>,
 ): Promise<WikiRevisionOutcome> {
-  return selectRevision(database, input, (head) => {
+  return runPromise(selectRevision(database, input, (head) => Effect.sync(() => {
     if (head === null) throw new Unselectable({ status: 'not_found' });
     if (head.visibility === input.visibility) reject('visibility_unchanged');
-    return Promise.resolve({
+    return {
       sourceReleaseId: head.sourceReleaseId,
       document: head.document,
       contentAuthor: head.contentAuthor,
@@ -439,8 +443,8 @@ export function setWikiEntryVisibility(
       sourceMaterialHash: head.sourceMaterialHash,
       visibility: input.visibility,
       visibilityReason: input.visibility === 'hidden' ? input.reason ?? null : null,
-    });
-  });
+    } satisfies NewRevision;
+  })));
 }
 
 type GeneratedWikiDocumentInput = Readonly<{
@@ -477,18 +481,18 @@ function generatedDocument(input: GeneratedWikiDocumentInput, version: string): 
 }
 
 /** Persist a checked result with its run. An editor may select it later. */
-export async function recordGeneratedWikiProposal(
+export function recordGeneratedWikiProposal(
   database: WorkshopDatabase,
   input: WikiGeneratedProposalInput,
 ): Promise<boolean> {
-  try {
-    const proposal = generatedDocument(input, input.version);
-    await settleWikiGenerationEntries(database, input.runId, [{ entryId: input.entryId, status: 'proposed', proposal }]);
+  return runPromise(Effect.gen(function* () {
+    const proposal = yield* Effect.try({ try: () => generatedDocument(input, input.version), catch: (error) => error });
+    yield* portStep(() => settleWikiGenerationEntries(database, input.runId, [{ entryId: input.entryId, status: 'proposed', proposal }]));
     return true;
-  } catch (error) {
-    if (error instanceof Unselectable) return false;
-    throw error;
-  }
+  }).pipe(
+    // A document the codec refuses is not proposed; the caller records the entry as invalid.
+    Effect.catchIf((error) => error instanceof Unselectable, () => Effect.succeed(false)),
+  ));
 }
 
 /** Apply the immutable proposal once, and only against the head the editor reviewed. */
@@ -497,48 +501,50 @@ export function acceptGeneratedWikiSummary(
   input: Omit<WikiRevisionOperation, 'operationId'> & { runId: string },
 ): Promise<WikiRevisionOutcome> {
   const operationId = wikiGenerationOperationId(input.runId, input.entryId);
-  return selectRevision(database, { ...input, operationId }, {
-    async prepare(transaction) {
-      // A removed proposal stays unavailable even if its published revision still exists.
-      const [candidate] = await transaction.select({
-        proposal: wikiGenerationRunEntries.proposal,
-        releaseId: wikiGenerationRuns.releaseId,
-      })
-        .from(wikiGenerationRunEntries)
-        .innerJoin(wikiGenerationRuns, eq(wikiGenerationRuns.runId, wikiGenerationRunEntries.runId))
-        .where(and(
-          eq(wikiGenerationRunEntries.runId, input.runId),
-          eq(wikiGenerationRunEntries.entryId, input.entryId),
-          eq(wikiGenerationRunEntries.outcome, 'proposed'),
-          eq(wikiGenerationRunEntries.acceptedRevisionPruned, false),
-        ))
-        .for('share', { of: wikiGenerationRuns });
-      if (candidate === undefined) throw new Unselectable({ status: 'not_found' });
+  return runPromise(selectRevision(database, { ...input, operationId }, {
+    prepare(transaction) {
+      return Effect.gen(function* () {
+        // A removed proposal stays unavailable even if its published revision still exists.
+        const [candidate] = yield* portStep(() => transaction.select({
+          proposal: wikiGenerationRunEntries.proposal,
+          releaseId: wikiGenerationRuns.releaseId,
+        })
+          .from(wikiGenerationRunEntries)
+          .innerJoin(wikiGenerationRuns, eq(wikiGenerationRuns.runId, wikiGenerationRunEntries.runId))
+          .where(and(
+            eq(wikiGenerationRunEntries.runId, input.runId),
+            eq(wikiGenerationRunEntries.entryId, input.entryId),
+            eq(wikiGenerationRunEntries.outcome, 'proposed'),
+            eq(wikiGenerationRunEntries.acceptedRevisionPruned, false),
+          ))
+          .for('share', { of: wikiGenerationRuns }));
+        if (candidate === undefined) return yield* Effect.fail(new Unselectable({ status: 'not_found' }));
 
-      return async (head) => {
-        const proposal = decodeDocument(operationId, candidate.proposal);
-        const source = await initialSource(transaction, input.entryId, candidate.releaseId);
-        const current = head === null ? null : decodeDocument(head.revisionId, head.document);
-        if (source.kind !== proposal.kind || current !== null && current.kind !== proposal.kind) reject('kind_mismatch');
-        return {
-          ...humanContent(input.actorProfileId),
-          sourceReleaseId: head?.sourceReleaseId ?? candidate.releaseId,
-          visibility: head?.visibility ?? 'listed',
-          document: current === null ? candidate.proposal : encodeDocument({ ...current, summary: proposal.summary }),
-        };
-      };
+        return (head: HeadRow | null) => Effect.gen(function* () {
+          const proposal = decodeDocument(operationId, candidate.proposal);
+          const source = yield* initialSource(transaction, input.entryId, candidate.releaseId);
+          const current = head === null ? null : decodeDocument(head.revisionId, head.document);
+          if (source.kind !== proposal.kind || current !== null && current.kind !== proposal.kind) reject('kind_mismatch');
+          return {
+            ...humanContent(input.actorProfileId),
+            sourceReleaseId: head?.sourceReleaseId ?? candidate.releaseId,
+            visibility: head?.visibility ?? 'listed',
+            document: current === null ? candidate.proposal : encodeDocument({ ...current, summary: proposal.summary }),
+          };
+        });
+      });
     },
-  });
+  }));
 }
 
 /** Whether `releaseId` and `otherReleaseId` hold the entry with the same content. */
-async function sameContent(
+const sameContent = Effect.fn('wiki-authoring.same-content')(function* (
   transaction: Transaction,
   entryId: string,
   releaseId: string,
   otherReleaseId: string,
-): Promise<boolean> {
-  const [row] = await transaction
+): Effect.fn.Return<boolean, unknown> {
+  const [row] = yield* portStep(() => transaction
     .select({
       equal: wikiEntryContentEquals(
         sql`${entryId}::uuid`,
@@ -547,9 +553,9 @@ async function sameContent(
       ),
     })
     .from(workshopPackageEntryIdentities)
-    .where(eq(workshopPackageEntryIdentities.entryId, entryId));
+    .where(eq(workshopPackageEntryIdentities.entryId, entryId)));
   return row?.equal === true;
-}
+});
 
 /**
  * Admits a generated result for an entry under the automatic rule, inside the
@@ -559,14 +565,14 @@ async function sameContent(
  * must still be the one generation writes from, or hold the same content.
  * Returns the release's version.
  */
-async function admitGeneratedResult(
+const admitGeneratedResult = Effect.fn('wiki-authoring.admit-generated-result')(function* (
   transaction: Transaction,
   input: Readonly<{ runId: string; entryId: string; releaseId: string; rewrite?: boolean }>,
   head: HeadRow | null,
   kind: WikiEntryKind,
-): Promise<string> {
+): Effect.fn.Return<string, unknown> {
   // A delayed or replayed lane can only create a revision for an unsettled result.
-  const [pending] = await transaction.select({ runId: wikiGenerationRuns.runId })
+  const [pending] = yield* portStep(() => transaction.select({ runId: wikiGenerationRuns.runId })
     .from(wikiGenerationRuns)
     .innerJoin(wikiGenerationRunEntries, eq(wikiGenerationRunEntries.runId, wikiGenerationRuns.runId))
     .where(and(
@@ -575,36 +581,36 @@ async function admitGeneratedResult(
       eq(wikiGenerationRunEntries.entryId, input.entryId),
       eq(wikiGenerationRunEntries.outcome, 'pending'),
     ))
-    .for('share', { of: wikiGenerationRuns });
-  if (pending === undefined) throw new Unselectable({ status: 'not_found' });
-  const source = await initialSource(transaction, input.entryId, input.releaseId);
+    .for('share', { of: wikiGenerationRuns }));
+  if (pending === undefined) return yield* Effect.fail(new Unselectable({ status: 'not_found' }));
+  const source = yield* initialSource(transaction, input.entryId, input.releaseId);
   if (source.kind !== kind) reject('kind_mismatch');
   if (head !== null) {
-    const [headSource] = await transaction
+    const [headSource] = yield* portStep(() => transaction
       .select({ version: workshopPackageReleases.version, yankedAt: workshopPackageReleases.yankedAt })
       .from(workshopPackageReleases)
-      .where(eq(workshopPackageReleases.releaseId, head.sourceReleaseId));
-    if (headSource === undefined) throw new Error(`Wiki revision ${head.revisionId} names a missing release`);
+      .where(eq(workshopPackageReleases.releaseId, head.sourceReleaseId)));
+    if (headSource === undefined) return yield* Effect.fail(new Error(`Wiki revision ${head.revisionId} names a missing release`));
     const refusal = automaticWikiSelectionRefusal({
       visibility: head.visibility,
       contentAuthor: head.contentAuthor,
       sourceVersion: headSource.version,
       sourceAvailable: headSource.yankedAt === null,
-      sourceContentEqual: await sameContent(transaction, input.entryId, head.sourceReleaseId, input.releaseId),
+      sourceContentEqual: (yield* sameContent(transaction, input.entryId, head.sourceReleaseId, input.releaseId)),
     }, source.version);
     // A historical rewrite still replaces a same-release head, and an unchanged older one as before.
     const rewritten = input.rewrite === true && (refusal === 'unchanged_source'
       || refusal === 'newer_source' && head.sourceReleaseId === input.releaseId);
-    if (refusal !== null && !rewritten) throw new Unselectable({ status: 'superseded', reason: refusal });
+    if (refusal !== null && !rewritten) return yield* Effect.fail(new Unselectable({ status: 'superseded', reason: refusal }));
   }
   // Read after the head lock: see readWikiGenerationTargets for the race with a release publication.
-  const target = await readWikiEntryGenerationSource(transaction, input.entryId);
+  const target = yield* readWikiEntryGenerationSource(transaction, input.entryId);
   if (target !== null && target.releaseId !== input.releaseId
-    && !await sameContent(transaction, input.entryId, input.releaseId, target.releaseId)) {
-    throw new Unselectable({ status: 'superseded', reason: 'changed_source' });
+    && !(yield* sameContent(transaction, input.entryId, input.releaseId, target.releaseId))) {
+    return yield* Effect.fail(new Unselectable({ status: 'superseded', reason: 'changed_source' }));
   }
   return source.version;
-}
+});
 
 /**
  * Selects a generated document under the automatic rule: the source release
@@ -624,8 +630,8 @@ export function selectGeneratedWikiEntryRevision(
 ): Promise<WikiGeneratedRevisionOutcome> {
   const { content } = input;
   const operationId = wikiGenerationOperationId(input.runId, input.entryId);
-  return selectRevision<WikiGeneratedRevisionOutcome>(database, { ...input, operationId, base: ANY_HEAD }, async (head, transaction) => {
-    const version = await admitGeneratedResult(transaction, input, head, content.kind);
+  return runPromise(selectRevision<WikiGeneratedRevisionOutcome>(database, { ...input, operationId, base: ANY_HEAD }, (head, transaction) => Effect.gen(function* () {
+    const version = yield* admitGeneratedResult(transaction, input, head, content.kind);
     return {
       contentAuthor: 'agent',
       contentAuthorProfileId: null,
@@ -636,7 +642,7 @@ export function selectGeneratedWikiEntryRevision(
       visibility: 'listed',
       document: generatedDocument(input, version),
     };
-  });
+  })));
 }
 
 export type WikiImageRefreshInput = Readonly<{
@@ -669,16 +675,16 @@ export function refreshGeneratedWikiEntryImages(
   input: WikiImageRefreshInput,
 ): Promise<WikiImageRefreshOutcome> {
   const operationId = wikiGenerationOperationId(input.runId, input.entryId);
-  return selectRevision<WikiImageRefreshOutcome>(
+  return runPromise(selectRevision<WikiImageRefreshOutcome>(
     database,
     { ...input, operationId, base: ANY_HEAD, actorProfileId: null },
-    async (head, transaction) => {
+    (head, transaction) => Effect.gen(function* () {
       if (head === null || head.contentAuthor !== 'agent' || head.contentModel === null
         || head.contentWritingRuleRevision === null || head.sourceMaterialHash !== input.sourceMaterialHash) {
-        throw new Unselectable({ status: 'unwritten' });
+        return yield* Effect.fail(new Unselectable({ status: 'unwritten' }));
       }
       const current = decodeDocument(head.revisionId, head.document);
-      const version = await admitGeneratedResult(transaction, input, head, current.kind);
+      const version = yield* admitGeneratedResult(transaction, input, head, current.kind);
       const own = (source: (typeof current.sources)[number]) => source.kind === 'workshop' && source.entryId === input.entryId;
       return {
         contentAuthor: 'agent',
@@ -697,6 +703,6 @@ export function refreshGeneratedWikiEntryImages(
           ],
         }),
       };
-    },
-  );
+    }),
+  ));
 }

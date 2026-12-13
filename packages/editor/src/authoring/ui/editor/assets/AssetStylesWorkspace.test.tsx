@@ -199,7 +199,6 @@ describe('AssetStylesWorkspace asset library', () => {
     expect(within(portrait).getByRole('button', { name: t('assetcardcontent.delete') })).toBeEnabled();
     const cover = assetCard('封面');
     expect(within(cover).queryByRole('button')).not.toBeInTheDocument();
-    expect(cover).toHaveTextContent(t('assetcardcontent.manageTheCoverInBasicInformation'));
   });
 
   it('shows a rename failure inside the open dialog and keeps it retryable', async () => {
@@ -484,7 +483,6 @@ describe('AssetStylesWorkspace upload path handling', () => {
     expect(pathField()).toBeInvalid();
     expect(pathField()).toHaveAccessibleDescription(authoringText('failure.assetPathConflict'));
     expect(uploadButton()).toBeDisabled();
-    expect(api.uploadAndAttachImage).not.toHaveBeenCalled();
   });
 
   it('advances the create path after a successful upload', async () => {

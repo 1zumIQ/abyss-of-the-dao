@@ -20,6 +20,9 @@ import {
 import {
   requestWorkshopData,
 } from '@daoyuan/workshop-client/data';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 import {
   workshopPublisherDetailResponseSchemaV1,
   workshopPublisherListResponseSchemaV1,
@@ -98,44 +101,53 @@ function worksPath(
   return withSearch(pathname, search);
 }
 
-export async function getAdministrationPublishers(
-  query: ListWorkshopPublishersQueryV1,
-): Promise<WorkshopPublisherListReadModelV1> {
-  return (await requestWorkshopData(
-    publisherListPath(query),
-    workshopPublisherListResponseSchemaV1,
-  )).data;
+/** Waits for one Workshop data envelope and returns its data. */
+function envelopeData<Value>(
+  request: Promise<{ readonly data: Value }>,
+): Promise<Value> {
+  return runPromise(Effect.map(awaitPort(request), (response) => response.data));
 }
 
-export async function getAdministrationPublisherDetail(
+export function getAdministrationPublishers(
+  query: ListWorkshopPublishersQueryV1,
+): Promise<WorkshopPublisherListReadModelV1> {
+  return envelopeData(requestWorkshopData(
+    publisherListPath(query),
+    workshopPublisherListResponseSchemaV1,
+  ));
+}
+
+export function getAdministrationPublisherDetail(
   publisherId: string,
   queries: PublisherAdministrationDetailQueries,
 ): Promise<PublisherAdministrationDetailData> {
   const base = `/workshop/api/admin/publishers/${encodeURIComponent(publisherId)}`;
-  const [publisher, punishments, works, roleHistory] = await Promise.all([
-    requestWorkshopData(base, workshopPublisherDetailResponseSchemaV1),
-    requestWorkshopData(
-      historyPath(`${base}/punishments`, queries.punishments),
-      workshopPublisherPunishmentHistoryResponseSchemaV1,
-    ),
-    requestWorkshopData(
-      worksPath(`${base}/works`, queries.works),
-      workshopPublisherWorksResponseSchemaV1,
-    ),
-    requestWorkshopData(
-      historyPath(
-        `/workshop/api/admin/roles/${encodeURIComponent(publisherId)}`,
-        queries.roles,
-      ),
-      workshopPublisherRoleHistoryResponseSchemaV1,
-    ),
-  ]);
-  return {
-    publisher: publisher.data,
-    punishments: punishments.data,
-    roleHistory: roleHistory.data,
-    works: works.data,
-  };
+  return runPromise(Effect.gen(function* () {
+    const [publisher, punishments, works, roleHistory] = yield* Effect.all([
+      awaitPort(requestWorkshopData(base, workshopPublisherDetailResponseSchemaV1)),
+      awaitPort(requestWorkshopData(
+        historyPath(`${base}/punishments`, queries.punishments),
+        workshopPublisherPunishmentHistoryResponseSchemaV1,
+      )),
+      awaitPort(requestWorkshopData(
+        worksPath(`${base}/works`, queries.works),
+        workshopPublisherWorksResponseSchemaV1,
+      )),
+      awaitPort(requestWorkshopData(
+        historyPath(
+          `/workshop/api/admin/roles/${encodeURIComponent(publisherId)}`,
+          queries.roles,
+        ),
+        workshopPublisherRoleHistoryResponseSchemaV1,
+      )),
+    ], { concurrency: 'unbounded' });
+    return {
+      publisher: publisher.data,
+      punishments: punishments.data,
+      roleHistory: roleHistory.data,
+      works: works.data,
+    };
+  }));
 }
 
 function packageGovernancePath(
@@ -153,14 +165,13 @@ function packageGovernancePath(
   return withSearch('/workshop/api/admin/packages', search);
 }
 
-export async function getAdministrationPackages(
+export function getAdministrationPackages(
   query: ListWorkshopPackageGovernanceQueryV1,
 ): Promise<WorkshopPackageGovernanceReadModelV1> {
-  const response = await requestWorkshopData(
+  return envelopeData(requestWorkshopData(
     packageGovernancePath(query),
     workshopPackageGovernanceResponseCodec.decodedSchema,
-  );
-  return response.data;
+  ));
 }
 
 function packageReleasePath(
@@ -181,25 +192,25 @@ function packageReleasePath(
   );
 }
 
-export async function getAdministrationPackageReleases(
+export function getAdministrationPackageReleases(
   packageRecordId: string,
   query: ListWorkshopPackageReleaseGovernanceQueryV1,
 ): Promise<WorkshopPackageReleaseGovernanceReadModelV1> {
-  return (await requestWorkshopData(
+  return envelopeData(requestWorkshopData(
     packageReleasePath(packageRecordId, query),
     workshopPackageReleaseGovernanceResponseCodec.decodedSchema,
-  )).data;
+  ));
 }
 
-export async function getAdministrationCardManifest(
+export function getAdministrationCardManifest(
   coreVersion?: string,
 ): Promise<CardManifestAdministrationViewV1> {
   const search = new URLSearchParams();
   if (coreVersion) search.set('coreVersion', coreVersion);
-  return (await requestWorkshopData(
+  return envelopeData(requestWorkshopData(
     withSearch('/workshop/api/admin/card-manifests', search),
     cardManifestAdministrationResponseCodec.decodedSchema,
-  )).data;
+  ));
 }
 
 function uploadCleanupPath(query: ListWorkshopUploadCleanupQueryV1): string {
@@ -248,46 +259,46 @@ function scriptReviewReportCleanupPath(
   return withSearch('/workshop/api/admin/script-review-report-cleanups', search);
 }
 
-export async function getAdministrationUploadCleanup(
+export function getAdministrationUploadCleanup(
   query: ListWorkshopUploadCleanupQueryV1,
 ): Promise<WorkshopUploadCleanupReadModelV1> {
-  return (await requestWorkshopData(
+  return envelopeData(requestWorkshopData(
     uploadCleanupPath(query),
     workshopUploadCleanupListResponseCodec.decodedSchema,
-  )).data;
+  ));
 }
 
-export async function getAdministrationPrivateObjectCleanup(
+export function getAdministrationPrivateObjectCleanup(
   query: ListWorkshopPrivateObjectCleanupQueryV1,
 ): Promise<WorkshopPrivateObjectCleanupReadModelV2> {
-  return (await requestWorkshopData(
+  return envelopeData(requestWorkshopData(
     privateObjectCleanupPath(query),
     workshopPrivateObjectCleanupListResponseCodec.decodedSchema,
-  )).data;
+  ));
 }
 
-export async function getAdministrationPublicationCleanup(
+export function getAdministrationPublicationCleanup(
   query: ListWorkshopPublicationCleanupQueryV1,
 ): Promise<WorkshopPublicationCleanupReadModelV2> {
-  return (await requestWorkshopData(
+  return envelopeData(requestWorkshopData(
     publicationCleanupPath(query),
     workshopPublicationCleanupListResponseCodec.decodedSchema,
-  )).data;
+  ));
 }
 
-export async function getAdministrationScriptReviewReportCleanup(
+export function getAdministrationScriptReviewReportCleanup(
   query: ListWorkshopScriptReviewReportCleanupQueryV1,
 ): Promise<WorkshopScriptReviewReportCleanupReadModelV2> {
-  return (await requestWorkshopData(
+  return envelopeData(requestWorkshopData(
     scriptReviewReportCleanupPath(query),
     workshopScriptReviewReportCleanupListResponseCodec.decodedSchema,
-  )).data;
+  ));
 }
 
 /** The management rail's destinations and queue counts for the signed-in viewer. */
-export async function getAdministrationNavigation(): Promise<WorkshopAdministrationNavigationViewV1> {
-  return (await requestWorkshopData(
+export function getAdministrationNavigation(): Promise<WorkshopAdministrationNavigationViewV1> {
+  return envelopeData(requestWorkshopData(
     '/workshop/api/admin/navigation',
     workshopAdministrationNavigationResponseCodec.decodedSchema,
-  )).data;
+  ));
 }

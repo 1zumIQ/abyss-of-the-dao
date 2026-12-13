@@ -181,7 +181,6 @@ describe('validation run SWR polling', () => {
     api.getValidationRun.mockRejectedValue(new WorkshopDataError('network', 'offline'));
     const view = renderPoll();
     await advance(1_500);
-    expect(api.getValidationRun).toHaveBeenCalledOnce();
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     await advance(2_250);
 

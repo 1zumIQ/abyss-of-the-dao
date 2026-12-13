@@ -8,6 +8,9 @@ import { useState } from 'react';
 import { z } from 'zod';
 
 import { WorkshopMutationError, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { useAdministrationMutation } from './administration-mutation';
 import { canonicalizeAdministrationReason } from './commands';
@@ -65,51 +68,53 @@ export function useModerationReasonAction({
     if (next) setNotice(null);
   }
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (disabled) return;
-    const rawReason = new FormData(event.currentTarget).get('reason');
-    if (typeof rawReason !== 'string') {
-      setError({ text: selectMessage(messages, 'packagemoderationaction.enterAReasonForThisAction'), reasonInvalid: true });
-      return;
-    }
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    return runPromise(Effect.gen(function* () {
+      event.preventDefault();
+      if (disabled) return;
+      const rawReason = new FormData(event.currentTarget).get('reason');
+      if (typeof rawReason !== 'string') {
+        setError({ text: selectMessage(messages, 'packagemoderationaction.enterAReasonForThisAction'), reasonInvalid: true });
+        return;
+      }
 
-    let reason: string;
-    try {
-      reason = canonicalizeAdministrationReason(rawReason);
-    } catch {
-      setError({ text: copy.failed, reasonInvalid: true });
-      return;
-    }
+      let reason: string;
+      try {
+        reason = canonicalizeAdministrationReason(rawReason);
+      } catch {
+        setError({ text: copy.failed, reasonInvalid: true });
+        return;
+      }
 
-    setError(null);
-    setNotice(null);
-    const { intent, send } = request(reason);
-    const outcome = await mutation.run(intent, send);
-    switch (outcome.status) {
-      case 'committed':
-        setOpen(false);
-        setNotice(await outcome.reloaded
-          ? { text: copy.committed, tone: 'success' }
-          : { text: copy.reloadFailed, tone: 'error' });
-        return;
-      case 'reconciling':
-        setOpen(false);
-        setError(null);
-        setNotice({ text: copy.failed, error: outcome.error, tone: 'error',
-          details: workshopMutationFailureDetails(outcome.error, failureOperation) });
-        return;
-      case 'failed':
-        setError({
-          text: copy.failed,
-          failure: outcome.error,
-          // The reason is this command's only input: a local command validation
-          // failure or a content rejection concerns it.
-          reasonInvalid: outcome.error instanceof z.ZodError || (outcome.error instanceof WorkshopMutationError && !outcome.error.outcomeUnknown
-            && (outcome.error.status === 413 || outcome.error.status === 415 || outcome.error.status === 422)),
-        });
-        return;
-    }
+      setError(null);
+      setNotice(null);
+      const { intent, send } = request(reason);
+      const outcome = yield* awaitPort(mutation.run(intent, send));
+      switch (outcome.status) {
+        case 'committed':
+          setOpen(false);
+          setNotice((yield* awaitPort(outcome.reloaded))
+            ? { text: copy.committed, tone: 'success' }
+            : { text: copy.reloadFailed, tone: 'error' });
+          return;
+        case 'reconciling':
+          setOpen(false);
+          setError(null);
+          setNotice({ text: copy.failed, error: outcome.error, tone: 'error',
+            details: workshopMutationFailureDetails(outcome.error, failureOperation) });
+          return;
+        case 'failed':
+          setError({
+            text: copy.failed,
+            failure: outcome.error,
+            // The reason is this command's only input: a local command validation
+            // failure or a content rejection concerns it.
+            reasonInvalid: outcome.error instanceof z.ZodError || (outcome.error instanceof WorkshopMutationError && !outcome.error.outcomeUnknown
+              && (outcome.error.status === 413 || outcome.error.status === 415 || outcome.error.status === 422)),
+          });
+          return;
+      }
+    }));
   }
 
   return {
