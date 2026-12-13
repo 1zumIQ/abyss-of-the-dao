@@ -1821,7 +1821,7 @@ describe('Workshop authoring private read models', () => {
       ...createValidationFixtureDraft(),
       entries: {},
       ordering: emptyOrdering,
-      readme: '"'.repeat(2 * 1024 * 1024),
+      readme: '\u0001'.repeat(2 * 1024 * 1024),
     }).envelope);
 
     await expect(inTransaction(

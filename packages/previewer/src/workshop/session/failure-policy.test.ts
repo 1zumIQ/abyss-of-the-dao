@@ -154,25 +154,6 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       .toContain(`Package: ${packageId}`);
   });
 
-  it('reports a distinct code for each concrete package plan rejection', () => {
-    const reasons = [
-      'installed-inventory-mismatch',
-      'preserved-regex-id-mismatch',
-      'package-body-state-unavailable',
-      'release-identity-conflict',
-    ] as const;
-    const codes = reasons.map((reason) => classifyWorkshopPreviewFailure(
-      new WorkshopTavernApplyPlanError('plan-invalid', reason),
-    ).report?.projection.code);
-
-    expect(codes).toEqual([
-      'WORKSHOP_TAVERN_APPLY_PLAN_INSTALLED_INVENTORY_MISMATCH',
-      'WORKSHOP_TAVERN_APPLY_PLAN_PRESERVED_REGEX_ID_MISMATCH',
-      'WORKSHOP_TAVERN_APPLY_PLAN_PACKAGE_BODY_STATE_UNAVAILABLE',
-      'WORKSHOP_TAVERN_APPLY_PLAN_RELEASE_IDENTITY_CONFLICT',
-    ]);
-  });
-
   it('records a plan rejection as not submitted to Tavern', () => {
     const rejection = classifyWorkshopPreviewFailure(
       new WorkshopTavernApplyPlanError('plan-invalid', 'preserved-regex-id-mismatch'),

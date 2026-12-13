@@ -4483,6 +4483,9 @@ importers:
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)
@@ -5205,12 +5208,18 @@ importers:
 
   tooling/cli:
     dependencies:
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../../packages/effect-kit
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../../packages/monitoring
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       sentry:
         specifier: 'catalog:'
         version: 4.8.0

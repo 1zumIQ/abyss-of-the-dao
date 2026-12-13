@@ -568,9 +568,10 @@ section.cc-panel__editor { display: flex; flex-direction: column; gap: .5rem; }
   .cc-root .cc-icon-button--sm { inline-size: var(--cc-icon-sm); block-size: var(--cc-icon-sm); }
   .cc-root .cc-icon-button--xs { inline-size: 1.75rem; block-size: 1.75rem; }
   .cc-header { gap: .125rem; padding-inline: .875rem .25rem; }
-  .cc-root .cc-brand { font-size: 1rem; }
+  /* Let long titles wrap before Undo can crowd the adjacent preset button. */
+  .cc-root .cc-brand { flex-shrink: 1; min-inline-size: 0; font-size: 1rem; white-space: normal; text-wrap: balance; }
   .cc-header__label, .cc-header__rule, .cc-status__text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .cc-status { gap: 0; block-size: auto; padding: 0; border-color: transparent; }
+  .cc-status { flex-shrink: 0; gap: 0; block-size: auto; padding: 0; border-color: transparent; }
   .cc-status > .cc-icon, .cc-status__dot { margin-inline: .375rem .125rem; }
   .cc-status > .cc-icon { font-size: 1rem; }
   .cc-root .cc-status .cc-icon-button--xs { inline-size: var(--navigation-control-size-mobile); block-size: var(--navigation-control-size-mobile); font-size: 1.125rem; }

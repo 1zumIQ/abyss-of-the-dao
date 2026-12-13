@@ -3,8 +3,11 @@ import { copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/p
 import { dirname, join, relative } from 'node:path';
 
 import { parse } from 'dotenv';
+import * as Effect from 'effect/Effect';
 import { getPath } from 'sentry';
 import { z } from 'zod';
+
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 export const SENTRY_SOURCE_MAPS_ENV = 'DAOYUAN_SENTRY_SOURCE_MAPS';
 const sourceRevisionSchema = z.string().regex(/^[0-9a-f]{40}$/u);
@@ -45,51 +48,62 @@ export function readSentrySourceRevision(monorepoRoot: string): string | null {
 }
 
 /** Retain source identity with private build artifacts, rather than consulting HEAD during publication. */
-export async function writeSentryBuildMetadata(projectRoot: string, commit: string | null, browserEnabled: boolean): Promise<void> {
-  const metadata = {
-    browserRelease: (await readFile(join(projectRoot, 'dist/server/BUILD_ID'), 'utf8')).trim(),
-    browserEnabled,
-    commit,
-  };
-  const directory = join(projectRoot, '.sentry-sourcemaps');
-  await mkdir(directory, { recursive: true });
-  await writeFile(join(directory, 'release.json'), `${JSON.stringify(metadata)}\n`);
+export const writeSentryBuildMetadata: (projectRoot: string, commit: string | null, browserEnabled: boolean) => Promise<void> = promiseFunction(
+  Effect.fn('cli.sentry.write-build-metadata')(function* (projectRoot: string, commit: string | null, browserEnabled: boolean) {
+    const metadata = {
+      browserRelease: (yield* readBuildId(projectRoot)),
+      browserEnabled,
+      commit,
+    };
+    const directory = join(projectRoot, '.sentry-sourcemaps');
+    yield* portStep(() => mkdir(directory, { recursive: true }));
+    yield* portStep(() => writeFile(join(directory, 'release.json'), `${JSON.stringify(metadata)}\n`));
+  }),
+);
+
+function readBuildId(projectRoot: string): Effect.Effect<string, unknown> {
+  return portStep(() => readFile(join(projectRoot, 'dist/server/BUILD_ID'), 'utf8')).pipe(Effect.map((text) => text.trim()));
 }
 
-export async function readSentryBuildMetadata(projectRoot: string): Promise<z.infer<typeof buildMetadataSchema>> {
-  const metadata = buildMetadataSchema.parse(JSON.parse(
-    await readFile(join(projectRoot, '.sentry-sourcemaps/release.json'), 'utf8'),
-  ) as unknown);
-  if (metadata.browserRelease !== (await readFile(join(projectRoot, 'dist/server/BUILD_ID'), 'utf8')).trim()) {
-    throw new Error('Sentry release metadata belongs to another build');
-  }
-  return metadata;
-}
+export const readSentryBuildMetadata: (projectRoot: string) => Promise<z.infer<typeof buildMetadataSchema>> = promiseFunction(
+  Effect.fn('cli.sentry.read-build-metadata')(function* (projectRoot: string) {
+    const text = yield* portStep(() => readFile(join(projectRoot, '.sentry-sourcemaps/release.json'), 'utf8'));
+    const metadata = yield* Effect.try({
+      try: () => buildMetadataSchema.parse(JSON.parse(text) as unknown),
+      catch: (cause) => cause,
+    });
+    if (metadata.browserRelease !== (yield* readBuildId(projectRoot))) {
+      return yield* Effect.fail(new Error('Sentry release metadata belongs to another build'));
+    }
+    return metadata;
+  }),
+);
 
 /** Build credentials never enter the application environment or public artifacts. */
-export async function readSentryUploadConfiguration(
+export const readSentryUploadConfiguration: (
+  monorepoRoot: string,
+  target: 'preview' | 'production',
+  environment?: Readonly<Record<string, string | undefined>>,
+) => Promise<SentryUploadConfiguration> = promiseFunction(Effect.fn('cli.sentry.read-upload-configuration')(function* (
   monorepoRoot: string,
   target: 'preview' | 'production',
   environment: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<SentryUploadConfiguration> {
-  let authToken = environment.SENTRY_AUTH_TOKEN;
-  if (authToken === undefined) {
-    try {
-      authToken = parse(await readFile(join(monorepoRoot, '.env.sentry-build-plugin'), 'utf8'))
-        .SENTRY_AUTH_TOKEN;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-  }
+) {
+  const authToken = environment.SENTRY_AUTH_TOKEN ?? (yield* portStep(() => readFile(join(monorepoRoot, '.env.sentry-build-plugin'), 'utf8')).pipe(
+    Effect.map((text): string | undefined => parse(text).SENTRY_AUTH_TOKEN),
+    // Without the local plugin file the token is simply unset; the check below then names it.
+    Effect.catchIf((error) => (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT', () => Effect.succeed(undefined)),
+  ));
   if (!authToken?.trim()) {
-    throw new Error('SENTRY_AUTH_TOKEN is required before building or publishing Sentry source maps');
+    return yield* Effect.fail(new Error('SENTRY_AUTH_TOKEN is required before building or publishing Sentry source maps'));
   }
-  return {
+  const configuration: SentryUploadConfiguration = {
     org: 'mayuworld',
     project: target === 'preview' ? 'daoyuan-workshop-preview' : 'daoyuan-workshop',
     authToken,
   };
-}
+  return configuration;
+}));
 
 /** The end of a failed command's captured output kept in its error. */
 const CAPTURED_OUTPUT_CHARS = 4_000;
@@ -106,11 +120,11 @@ const CAPTURED_OUTPUT_CHARS = 4_000;
  * `'inherit'` streams the CLI's output to this process; `'capture'` keeps it,
  * and a failure's error ends with what the command printed.
  */
-async function runSentryCli(
+const runSentryCli = Effect.fn('cli.sentry.run-cli')(function* (
   args: readonly string[],
   configuration: SentryUploadConfiguration | null,
   output: 'inherit' | 'capture',
-): Promise<void> {
+) {
   const override = process.env.SENTRY_BINARY_PATH;
   const [command, commandArgs] = override === undefined || override === ''
     ? [process.execPath, [getPath(), ...args]]
@@ -126,7 +140,7 @@ async function runSentryCli(
     SENTRY_CLI_NO_TELEMETRY: '1',
     SENTRY_CLI_NO_UPDATE_CHECK: '1',
   };
-  await new Promise<void>((resolve, reject) => {
+  yield* Effect.callback<void, unknown>((resume) => {
     const child = spawn(command, commandArgs, {
       env: environment,
       stdio: output === 'inherit' ? ['ignore', 'inherit', 'inherit'] : ['ignore', 'pipe', 'pipe'],
@@ -137,91 +151,109 @@ async function runSentryCli(
     };
     child.stdout?.on('data', keep);
     child.stderr?.on('data', keep);
-    child.once('error', reject);
+    child.once('error', (error) => {
+      resume(Effect.fail(error));
+    });
     child.once('close', (code, signal) => {
       if (code === 0) {
-        resolve();
+        resume(Effect.void);
         return;
       }
       const status = signal ?? `exit ${code}`;
-      reject(new Error(`sentry ${args.slice(0, 2).join(' ')} failed (${status})${printed.trim() === '' ? '' : `: ${printed.trim()}`}`));
+      resume(Effect.fail(new Error(`sentry ${args.slice(0, 2).join(' ')} failed (${status})${printed.trim() === '' ? '' : `: ${printed.trim()}`}`)));
+    });
+    // An interrupted publication stops the CLI instead of leaving it running.
+    return Effect.sync(() => {
+      child.kill();
     });
   });
-}
+});
 
 const javascriptFile = /\.(?:c|m)?js$/u;
 
 /** Collect artifacts privately, inject Debug IDs, then copy the shipping files. */
-export async function prepareSentrySourceMaps(
+export const prepareSentrySourceMaps: (
+  outputDirectory: string,
+  artifactDirectory: string,
+  options?: Readonly<{ retainSourceMaps?: boolean }>,
+) => Promise<void> = promiseFunction(Effect.fn('cli.sentry.prepare-source-maps')(function* (
   outputDirectory: string,
   artifactDirectory: string,
   options: Readonly<{ retainSourceMaps?: boolean }> = {},
-): Promise<void> {
-  const entries = await readdir(outputDirectory, { recursive: true, withFileTypes: true });
+) {
+  const entries = yield* portStep(() => readdir(outputDirectory, { recursive: true, withFileTypes: true }));
   for (const entry of entries) {
     if (!entry.isFile()) continue;
     const source = join(entry.parentPath, entry.name);
     const relativePath = relative(outputDirectory, source);
     if (!javascriptFile.test(entry.name) && !entry.name.endsWith('.map')) continue;
     const destination = join(artifactDirectory, relativePath);
-    await mkdir(dirname(destination), { recursive: true });
-    if (entry.name.endsWith('.map') && options.retainSourceMaps !== true) await rename(source, destination);
-    else await copyFile(source, destination);
+    yield* portStep(() => mkdir(dirname(destination), { recursive: true }));
+    if (entry.name.endsWith('.map') && options.retainSourceMaps !== true) yield* portStep(() => rename(source, destination));
+    else yield* portStep(() => copyFile(source, destination));
   }
-  const artifacts = (await readdir(artifactDirectory, { recursive: true, withFileTypes: true }))
+  const artifacts = (yield* portStep(() => readdir(artifactDirectory, { recursive: true, withFileTypes: true })))
     .filter(entry => entry.isFile());
   if (!artifacts.some(file => file.name.endsWith('.map'))) {
-    throw new Error('Sentry source maps are missing from the selected build');
+    return yield* Effect.fail(new Error('Sentry source maps are missing from the selected build'));
   }
-  await runSentryCli(['sourcemap', 'inject', artifactDirectory], null, 'capture');
+  yield* runSentryCli(['sourcemap', 'inject', artifactDirectory], null, 'capture');
   for (const file of artifacts) {
     if (!javascriptFile.test(file.name) && !(options.retainSourceMaps && file.name.endsWith('.map'))) continue;
     const source = join(file.parentPath, file.name);
     const destination = join(outputDirectory, relative(artifactDirectory, source));
-    await mkdir(dirname(destination), { recursive: true });
-    await copyFile(source, destination);
+    yield* portStep(() => mkdir(dirname(destination), { recursive: true }));
+    yield* portStep(() => copyFile(source, destination));
   }
-}
+}));
 
 /** How long an upload waits for Sentry to process the artifacts; `@sentry/cli` 3 waited without a limit. */
 const SOURCE_MAP_PROCESSING_SECONDS = 600;
 
 /** Upload is an explicit release operation; errors stop publication. */
-export async function uploadSentrySourceMaps(
-  artifactDirectory: string,
-  configuration: SentryUploadConfiguration,
-): Promise<void> {
-  await runSentryCli([
+export const uploadSentrySourceMaps: (artifactDirectory: string, configuration: SentryUploadConfiguration) => Promise<void> = promiseFunction(
+  (artifactDirectory: string, configuration: SentryUploadConfiguration) => runSentryCli([
     'sourcemap', 'upload', artifactDirectory, `--wait=${SOURCE_MAP_PROCESSING_SECONDS}`,
-  ], configuration, 'inherit');
-}
+  ], configuration, 'inherit'),
+);
+
+type SentryReleaseOptions = Readonly<{ commit: string | null; deployedAt?: Date; keepExistingCommits?: boolean }>;
 
 /** Associate a published version with its commits and deployment environment. */
-export async function recordSentryRelease(
+export const recordSentryRelease: (
   configuration: SentryUploadConfiguration,
   version: string,
   environment: 'preview' | 'production',
   // Reconciliation names the actual source and original deployment time, independently of this checkout.
-  options: Readonly<{ commit: string | null; deployedAt?: Date; keepExistingCommits?: boolean }>,
-): Promise<void> {
+  options: SentryReleaseOptions,
+) => Promise<void> = promiseFunction(Effect.fn('cli.sentry.record-release')(function* (
+  configuration: SentryUploadConfiguration,
+  version: string,
+  environment: 'preview' | 'production',
+  options: SentryReleaseOptions,
+) {
   const { commit } = options;
   const deployedAt = options.deployedAt?.toISOString();
   const release = `${configuration.org}/${version}`;
   const run = (args: readonly string[]) => runSentryCli(args, configuration, 'inherit');
-  const keepCommits = options.keepExistingCommits === true && await runSentryCli(
+  const keepCommits = options.keepExistingCommits === true && (yield* runSentryCli(
     ['release', 'view', release, '--json'],
     configuration,
     'capture',
-  ).then(() => true, () => false);
-  await run(['release', 'create', release, '--project', configuration.project]);
+  ).pipe(
+    Effect.as(true),
+    // A release Sentry cannot show has no commits to keep, so they are set as for a new release.
+    Effect.orElseSucceed(() => false),
+  ));
+  yield* run(['release', 'create', release, '--project', configuration.project]);
   if (commit === null) {
     console.warn(`Release ${version} was published from a dirty worktree; exact source commit association was omitted`);
   } else if (!keepCommits) {
-    await run(['release', 'set-commits', release, '--commit', `1zumIQ/abyss-of-the-dao@${commit}`]);
+    yield* run(['release', 'set-commits', release, '--commit', `1zumIQ/abyss-of-the-dao@${commit}`]);
   }
-  await run(['release', 'finalize', release, ...(deployedAt === undefined ? [] : ['--released', deployedAt])]);
-  await run(['release', 'deploy', release, environment, ...(deployedAt === undefined ? [] : ['--finished', deployedAt])]);
-}
+  yield* run(['release', 'finalize', release, ...(deployedAt === undefined ? [] : ['--released', deployedAt])]);
+  yield* run(['release', 'deploy', release, environment, ...(deployedAt === undefined ? [] : ['--finished', deployedAt])]);
+}));
 
 /** Wrangler's deployed version is the SDK's existing CF_VERSION_METADATA release. */
 export function parseCloudflareDeployedVersion(output: string): string {

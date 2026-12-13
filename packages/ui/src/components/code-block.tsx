@@ -3,7 +3,11 @@
 import * as React from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
 
+import * as Effect from "effect/Effect"
+
+import { portStep } from "@daoyuan/effect-kit/ports"
 import { useTimerSlot } from "@daoyuan/effect-kit/react"
+import { fork } from "@daoyuan/effect-kit/run"
 
 import { useTranslations } from "@daoyuan/i18n/react"
 import { Button } from "@daoyuan/ui/button"
@@ -102,13 +106,11 @@ function CodeBlockCopyButton({
         className={cn(className)}
         onClick={(event) => {
           onClick?.(event)
-          navigator.clipboard
-            .writeText(value)
-            .then(
-              () => setCopied(true),
-              // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A refused clipboard write leaves the button in its copy state, which is the feedback; the browser's refusal is not a failure to report.
-              () => {},
-            )
+          fork(portStep(() => navigator.clipboard.writeText(value)).pipe(
+            Effect.map(() => setCopied(true)),
+            // A refused clipboard write leaves the button in its copy state, which is the feedback; the browser's refusal is not a failure to report.
+            Effect.ignore,
+          ))
         }}
         {...props}
       >

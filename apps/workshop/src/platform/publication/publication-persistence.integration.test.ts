@@ -683,10 +683,12 @@ describe('Workshop publication composition', () => {
     });
   });
 
-  it('cleans a failed 100-image first publication through its package-deletion handoff', async () => {
+  it('cleans a failed first publication at the image limit through its package-deletion handoff', async () => {
     const record = withMaximumAssetInventory(
       await captureZeroImageSealRecord(),
     );
+    const objectCount = record.objects.length;
+    const imageCount = objectCount - 1;
     await seedMaximumInventoryAssetIdentities();
     await expect(inTransaction((transaction) => (
       createDrizzleWorkshopPublicationPersistence(registryPublicationHandoff).sealBuild(transaction, record)
@@ -718,7 +720,7 @@ describe('Workshop publication composition', () => {
         count(*) filter (where kind = 'artifact')::int artifacts
       from workshop_blob_cleanup_items where cleanup_batch_id = $1
     `, [cleanupBatchId])).resolves.toMatchObject({
-      rows: [{ items: 101, assets: 100, artifacts: 1 }],
+      rows: [{ items: objectCount, assets: imageCount, artifacts: 1 }],
     });
 
     const cleanup = createDrizzleWorkshopPublicationCleanupPersistence();
@@ -760,10 +762,10 @@ describe('Workshop publication composition', () => {
       if (claim.kind !== 'cleanup') throw new Error(`Unexpected cleanup claim ${claim.kind}`);
       readPerDelivery.push(completeCleanupItemRowsRead(statements));
       expect(claim.items.map(({ ordinal }) => ordinal)).toEqual(
-        Array.from({ length: Math.min(4, 101 - deletedCount) }, (_, index) => deletedCount + index),
+        Array.from({ length: Math.min(4, objectCount - deletedCount) }, (_, index) => deletedCount + index),
       );
       for (const item of claim.items) {
-        expect(item.object.kind).toBe(item.ordinal === 100 ? 'artifact' : 'asset');
+        expect(item.object.kind).toBe(item.ordinal === imageCount ? 'artifact' : 'asset');
         await inTransaction((transaction) => cleanup.recordItemDeleted(transaction, {
           cleanupBatchId,
           cleanupItemId: item.cleanupItemId,
@@ -785,13 +787,13 @@ describe('Workshop publication composition', () => {
       }
     }
 
-    expect(readPerDelivery).toHaveLength(26);
+    expect(readPerDelivery).toHaveLength(Math.ceil(objectCount / 4));
     expect(readPerDelivery.every((rows) => rows <= 4)).toBe(true);
-    expect(readPerDelivery.reduce((total, rows) => total + rows, 0)).toBe(101);
+    expect(readPerDelivery.reduce((total, rows) => total + rows, 0)).toBe(objectCount);
     await expect(readCounters()).resolves.toEqual({
       status: 'succeeded',
-      deleted_item_count: 101,
-      deleted_items: 101,
+      deleted_item_count: objectCount,
+      deleted_items: objectCount,
     });
   });
 

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain/shared';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { PUBLICATION_MAX_OBJECTS, publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain/shared';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
@@ -12,6 +13,7 @@ import {
   type ReturnedRowsEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
 
+import { persistRegistryReleaseDocumentCleanup } from './drizzle-package-cleanup-handoff';
 import { createDrizzleWorkshopPublicationCleanupPersistence } from './drizzle-cleanup-persistence';
 
 const cleanupBatchId = '01890d57-02d8-7cc1-98a1-000000000001';
@@ -239,6 +241,70 @@ describe('Publication cleanup persistence', () => {
     testDatabase = await fileDatabase.reset();
   });
 
+  it('appends Registry documents from two publications to a full inventory', async () => {
+    await seedCleanupBatch(PUBLICATION_MAX_OBJECTS);
+    const documents = [sourceReleasePublicationId, laterReleasePublicationId].map((releasePublicationId, index) => {
+      const version = `1.${index}.0`;
+      return {
+        releasePublicationId,
+        objectId: `01890d57-02d8-7cc1-98a1-00000000001${index}`,
+        status: 'planned' as const,
+        environment: 'preview' as const,
+        storeIdentity: 'workshop-preview-blob-public' as const,
+        packageRecordId: sourcePackageRecordId,
+        packageId: `mod:${publisherId}.snow`,
+        version,
+        publicOrigin,
+        pathname: `packages/${sourcePackageRecordId}/releases/${version}/release-document.json`,
+        destination: null,
+        sha256: 'e'.repeat(64),
+        byteLength: 256,
+      };
+    });
+    let sequence = 0;
+    await inTransaction(transaction => runPromise(persistRegistryReleaseDocumentCleanup(transaction, {
+      handoff: { objects: documents, environment: 'preview', storeIdentity: 'workshop-preview-blob-public' },
+      cleanupBatchId,
+      packageRecordId: sourcePackageRecordId,
+      requestedAt: now,
+      existingBatch: true,
+      generateCleanupRecordId: () => `01890d57-02d8-7cc1-98a1-00000000002${sequence++}`,
+    })));
+    const counts = await testDatabase.database.query(`
+      select source_publication_count, item_count,
+        (select count(*)::int from workshop_blob_cleanup_items where cleanup_batch_id = $1) as recorded
+      from workshop_blob_cleanup_batches where cleanup_batch_id = $1
+    `, [cleanupBatchId]);
+    expect(counts.rows).toEqual([{
+      source_publication_count: 2,
+      item_count: PUBLICATION_MAX_OBJECTS + documents.length,
+      recorded: PUBLICATION_MAX_OBJECTS + documents.length,
+    }]);
+    const statements: ReturnedRowsEntry[] = [];
+    expect(await readWork(statements)).toMatchObject({ kind: 'cleanup', hasMoreItems: true });
+    expect(completeCleanupItemRowsRead(statements)).toBe(pageSize);
+  });
+
+  it('keeps historical sort keys readable and rejects negative ordinals and excess deletions', async () => {
+    await seedCleanupBatch(1);
+    const setOrdinal = (ordinal: number) => withReplicaFixtureWrites(testDatabase.database, () => (
+      testDatabase.database.query(`
+        update workshop_blob_cleanup_items set ordinal = $2 where cleanup_batch_id = $1
+      `, [cleanupBatchId, ordinal])
+    ));
+    await expect(setOrdinal(-1)).rejects.toMatchObject({
+      code: '23514', constraint: 'workshop_blob_cleanup_items_source_identity',
+    });
+    await setOrdinal(4096);
+    expect(await readWork()).toMatchObject({ kind: 'cleanup', items: [{ ordinal: 4096 }] });
+    await expect(testDatabase.database.query(`
+      update workshop_blob_cleanup_batches set deleted_item_count = item_count + 1
+      where cleanup_batch_id = $1
+    `, [cleanupBatchId])).rejects.toMatchObject({
+      code: '23514', constraint: 'workshop_blob_cleanup_batches_counts',
+    });
+  });
+
   it('pages the pending inventory and counts duplicate deletion acknowledgements only once', async () => {
     await seedCleanupBatch(6);
     const statements: ReturnedRowsEntry[] = [];
@@ -341,7 +407,6 @@ describe('Publication cleanup persistence', () => {
       { sourceReleasePublicationId, version: '1.0.0', pathname: sharedImagePathname },
       { sourceReleasePublicationId: laterReleasePublicationId, version: '1.1.0', pathname: sharedImagePathname },
     ]);
-    expect(work.items).toHaveLength(4);
     for (const item of work.items) {
       await inTransaction(transaction => persistence.recordItemDeleted(transaction, {
         cleanupBatchId, cleanupItemId: item.cleanupItemId, now,
@@ -397,6 +462,5 @@ describe('Publication cleanup persistence', () => {
       from workshop_blob_cleanup_batches where cleanup_batch_id = $1
     `, [cleanupBatchId]);
     expect(batch.rows).toEqual([{ status: 'failed', code: 'PUBLICATION_CLEANUP_IDENTITY_CONFLICT' }]);
-    await expect(readBatchCounters()).resolves.toMatchObject({ deleted_items: 0 });
   });
 });

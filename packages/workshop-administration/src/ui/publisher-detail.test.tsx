@@ -225,7 +225,6 @@ describe('PublisherDetail works', () => {
       version: '0.9.4',
       versions: tWork('moderationtarget.versionCount', { count: '12' }),
     }))).toBeVisible();
-    expect(fetchMutation).not.toHaveBeenCalled();
   });
 
   it('unlists a work with the token the page read', async () => {

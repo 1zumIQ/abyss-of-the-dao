@@ -121,8 +121,22 @@ for (const layout of layouts) {
     const last = numbered(group, LARGE_SET);
     await expect(last).not.toBeInViewport();
 
+    // Check paging at the start, then focus a control one switch length from
+    // the end so the final pages still require the real step buttons.
+    const first = numbered(group, 1);
+    const later = group.getByRole('button', { name: t('showLaterNumbers'), exact: true });
+    await press(layout.input, later);
+    await expect(first).not.toBeInViewport();
+    const box = await readBox(group);
+    const size = await readBox(first);
+    const pageSize = Math.ceil(Math.max(box.width / size.width, box.height / size.height));
+    const nearEnd = numbered(group, LARGE_SET - pageSize);
+    await nearEnd.focus();
+    await expectShownInSwitch(nearEnd, group);
+    await expect(last).not.toBeInViewport();
     await stepUntilShown(layout.input, group, last);
     await expectShownInSwitch(last, group);
+    expect(await last.evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true);
     await pressAtPoint(page, layout.input, last);
 
     await expect(last).toHaveAttribute('aria-pressed', 'true');
@@ -199,10 +213,13 @@ test('a mouse wheel over a horizontal rail scrolls it to the last control', asyn
   const group = await openPortraitSet(page, layouts[1].viewport, LARGE_SET);
   const last = numbered(group, LARGE_SET);
   const box = await readBox(numbered(group, 1));
+  const distance = (await readBox(last)).x - box.x;
+  await expect(last).not.toBeInViewport();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 
+  // Chromium scales the wheel delta with the emulated device's pixel ratio.
   await expect(async () => {
-    await page.mouse.wheel(0, 2_000);
+    await page.mouse.wheel(0, distance);
     await expect(last).toBeInViewport({ ratio: 1, timeout: 500 });
   }).toPass({ intervals: [0], timeout: 10_000 });
   await expectShownInSwitch(last, group);

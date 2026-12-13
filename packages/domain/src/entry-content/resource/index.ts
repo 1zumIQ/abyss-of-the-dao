@@ -48,7 +48,7 @@ export function isWorkshopEntryResourceKind(kind: string): kind is WorkshopEntry
  * `{ type, content }` entry, the writer gate for script capacity. The Editor's
  * `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` is this value.
  */
-export const WORKSHOP_ENTRY_SOURCE_MAX_BYTES = 3 * 1024 * 1024;
+export const WORKSHOP_ENTRY_SOURCE_MAX_BYTES = 6 * 1024 * 1024;
 
 /**
  * The exact canonical bytes a resource adds to its entry: the
@@ -64,7 +64,7 @@ export const WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES = Math.max(
  * the authoring entry budget plus the tag, so an entry is within the
  * authoring budget exactly when its resource is within this bound, and moving
  * content to a resource admits exactly the entries authoring admitted before.
- * The database freezes the same literal (3,145,747) in its object CHECKs.
+ * The database freezes the same literal (6,291,475) in its object CHECKs.
  */
 export const WORKSHOP_ENTRY_CONTENT_MAX_BYTES = WORKSHOP_ENTRY_SOURCE_MAX_BYTES + WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES;
 export const WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE = 'application/json' as const;
