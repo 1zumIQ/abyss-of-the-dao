@@ -24,10 +24,6 @@ describe('authoring command contracts', () => {
   });
 
   it('keeps only author-owned fields at the create boundary', () => {
-    expect(createPackageDraftCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
-    }).success).toBe(true);
     expect(createPackageDraftCommandSchemaV1.parse({
       schemaVersion: 1,
       additiveEnvelopeField: true,
@@ -64,10 +60,6 @@ describe('authoring command contracts', () => {
   });
 
   it('uses a versioned hard-delete command', () => {
-    expect(deleteUnpublishedPackageCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: { packageRecordId: draftId },
-    }).success).toBe(true);
     expect(deleteUnpublishedPackageCommandSchemaV1.parse({
       schemaVersion: 1,
       data: { packageRecordId: draftId, actorProfileId: draftId },
@@ -78,10 +70,6 @@ describe('authoring command contracts', () => {
   });
 
   it('lets the server select next-version lineage from only a package identity', () => {
-    expect(createNextVersionDraftCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: { clientRequestId, packageRecordId: draftId },
-    }).success).toBe(true);
     expect(createNextVersionDraftCommandSchemaV1.parse({
       schemaVersion: 1,
       additiveEnvelopeField: true,

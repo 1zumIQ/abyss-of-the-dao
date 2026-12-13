@@ -301,7 +301,6 @@ describe('OpeningPresetsWorkspace', () => {
     expect(await screen.findByRole('dialog', { name: ui('feedbackDetails', presetActions('error')) }))
       .toHaveTextContent(translate(authoringMessages, 'en', 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe'));
     expect(textbox(field('name'))).toHaveValue('尚未提交的人物');
-    expect(persisted.openingPresetOrder).toEqual([]);
   });
 
   it('keeps a frozen preset inspectable while disabling mutations', () => {

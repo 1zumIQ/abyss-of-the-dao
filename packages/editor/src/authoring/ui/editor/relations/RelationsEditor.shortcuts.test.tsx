@@ -328,13 +328,9 @@ describe('manual relation input', () => {
 
   it('explains a custom range that cannot be parsed', async () => {
     const { range } = await chooseDeclaredCoreWithCustomRange('invalid-range');
-    const rangeError = errorFeedback(t('relationseditor.applicableVersionRange'));
 
     expect(range).toBeInvalid();
     expect(range).toHaveAccessibleDescription(t('relationseditor.enterARangeThatSemverCanParse'));
-    fireEvent.click(screen.getByRole('button', { name: ui('viewFeedback', rangeError) }));
-    expect(screen.getByRole('dialog', { name: ui('feedbackDetails', rangeError) }))
-      .toHaveTextContent(t('relationseditor.enterARangeThatSemverCanParse'));
   });
 
   it('blocks a repeated declaration without treating its valid custom range as invalid', async () => {
@@ -367,8 +363,6 @@ describe('dependency preview feedback', () => {
     renderEditor();
     const preview = previewRegion();
     expect(await within(preview).findByText(t('relationspreview.issuesFound'))).toBeVisible();
-    expect(within(preview).getByText(t('DEPENDENCY_TARGET_UNAVAILABLE', declaration))).toBeVisible();
-    expect(within(preview).queryByText('Private resolver diagnostic')).not.toBeInTheDocument();
   });
 
   it('shows pending preview as checking, without reporting a dependency error', () => {

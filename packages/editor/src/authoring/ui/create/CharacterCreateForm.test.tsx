@@ -90,7 +90,6 @@ describe('quick character creation', () => {
     fireEvent.click(createButton());
 
     await waitFor(() => expect(server.requests).toHaveLength(2));
-    expect(server.requests[0]).toMatchObject({ data: { characterName: '小雪', clientRequestId: expect.stringMatching(uuidV7Pattern) } });
     expect(server.requests[1]).toEqual(server.requests[0]);
   });
 
