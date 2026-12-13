@@ -1,0 +1,10 @@
+{
+  "daoyuan-effect/no-promise-plumbing": {
+    "src/build/build-data.ts": 1,
+    "src/term-summaries/generate.ts": 1
+  },
+  "daoyuan-effect/no-try-await": {
+    "src/dataset-reader/reader.ts": 1,
+    "src/images/sync-r2-images.ts": 2
+  }
+}

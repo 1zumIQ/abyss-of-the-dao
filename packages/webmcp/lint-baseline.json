@@ -1,0 +1,5 @@
+{
+  "daoyuan-effect/no-try-await": {
+    "src/index.ts": 1
+  }
+}

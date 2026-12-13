@@ -1,0 +1,11 @@
+{
+  "daoyuan-effect/no-promise-plumbing": {
+    "src/dymod-archive/reader.ts": 1,
+    "src/transport/support.ts": 1
+  },
+  "daoyuan-effect/no-try-await": {
+    "src/dymod-archive/reader.ts": 3,
+    "src/transport/support.ts": 2,
+    "src/transport/verifier.ts": 2
+  }
+}
