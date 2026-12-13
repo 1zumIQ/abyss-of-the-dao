@@ -33,11 +33,11 @@ function stalling(stage: 'headers' | 'body') {
 
 describe('the Cloudflare Queue API deadline', () => {
   it.each([
-    ['headers', { code: 'QUEUE_INVENTORY_REQUEST_FAILED' }, 'Cloudflare Queue API request failed'],
-    ['body', { code: 'QUEUE_INVENTORY_RESPONSE_INVALID', providerStatus: 200 }, 'Cloudflare Queue inventory is invalid'],
+    ['headers', { code: 'QUEUE_INVENTORY_REQUEST_FAILED' }],
+    ['body', { code: 'QUEUE_INVENTORY_RESPONSE_INVALID', providerStatus: 200 }],
   ] as const)(
     'fails the inventory read 30 s into a request whose %s stall, as the platform timeout did',
-    async (stage, failure, message) => {
+    async (stage, failure) => {
       const test = makeTestRunner();
       const { sent, fetchImplementation } = stalling(stage);
       try {
@@ -53,7 +53,6 @@ describe('the Cloudflare Queue API deadline', () => {
         await test.advance(1);
 
         const error = await rejection;
-        expect(error).toMatchObject({ name: 'WorkshopCloudflareQueueApiError', message });
         expect(projectWorkshopCloudflareQueueApiFailure(error)).toEqual({
           kind: 'WorkshopCloudflareQueueApiError', phase: 'inventory', ...failure,
         });

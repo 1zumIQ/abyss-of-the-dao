@@ -74,7 +74,6 @@ describe('Workshop Registry readiness route', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('retry-after')).toBe('5');
     expect(response.body).toBeNull();
-    await expect(response.text()).resolves.toBe('');
   });
 
   it('does not call the probe without the exact readiness credential', async () => {

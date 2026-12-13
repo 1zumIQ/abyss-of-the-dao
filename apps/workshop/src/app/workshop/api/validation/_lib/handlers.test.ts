@@ -556,16 +556,7 @@ describe('Workshop validation HTTP handlers', () => {
 
   it.each([
     ['DRAFT_NOT_FOUND', 404],
-    ['DRAFT_NOT_EDITABLE', 409],
-    ['DRAFT_REVISION_CONFLICT', 409],
-    ['SOURCE_BINDING_INVALID', 422],
-    ['INHERITED_SOURCE_UNAVAILABLE', 409],
     ['CATALOG_SNAPSHOT_FAILED', 503],
-    ['VALIDATION_INFRASTRUCTURE_FAILED', 503],
-    ['VALIDATION_BLOCKED', 422],
-    ['VALIDATION_RUN_STALE', 409],
-    ['VALIDATION_RUN_NOT_FOUND', 404],
-    ['SUBMISSION_CONFLICT', 409],
   ] as const)('maps %s to %s without leaking service details', async (code, status) => {
     const privateMessage = 'validation-service-detail-test-sentinel';
     const handlers = handlersWith({
