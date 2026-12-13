@@ -1,5 +1,6 @@
 name: Check
-run-name: ${{ inputs.candidate_pr && format('Check PR #{0} on current dev-cf', inputs.candidate_pr) || 'Check' }}
+run-name: >-
+  ${{ inputs.candidate_pr && format('Check PR #{0} on current dev-cf', inputs.candidate_pr) || 'Check' }}
 
 on:
   pull_request:
@@ -99,6 +100,7 @@ jobs:
           CANDIDATE_HEAD: ${{ inputs.candidate_head }}
         run: |
           [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$GITHUB_REF" = refs/heads/dev-cf ]]
+          [[ "$CANDIDATE_BASE" = "$GITHUB_SHA" ]]
           [[ "$CANDIDATE_PR" =~ ^[1-9][0-9]*$ && "$CANDIDATE_BASE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE_HEAD" =~ ^[0-9a-f]{40}$ ]]
       # The planner reads both parents of the proposed merge. The exceptional
       # dispatch fetches history from the trusted base, not the stale merge ref.
@@ -207,7 +209,7 @@ jobs:
           pr: ${{ inputs.candidate_pr }}
           base: ${{ inputs.candidate_base }}
           head: ${{ inputs.candidate_head }}
-          expected: ${{ needs.plan.outputs.fresh-revision }}
+          expected: ${{ needs.plan.outputs.fresh-revision || 'missing' }}
       - uses: ./.github/actions/check-setup
       - uses: ./.github/actions/solver-toolchain
         if: matrix.solver
@@ -259,7 +261,7 @@ jobs:
     steps:
       - name: Require every selected job
         env:
-          EXPECTED_REVISION: ${{ needs.plan.outputs.fresh-revision || github.sha }}
+          EXPECTED_REVISION: ${{ inputs.candidate_pr && (needs.plan.outputs.fresh-revision || 'missing') || github.sha }}
         run: |
           test "${{ needs.plan.result }}" = success
           test "${{ needs.plan.outputs.revision }}" = "$EXPECTED_REVISION"
