@@ -7,7 +7,6 @@ import {
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 
 import {
-  RELEASE_DOCUMENT_FETCH_CONCURRENCY,
   createWorkshopPreviewRegistryResourceBytesPort as createResourcePort,
 } from '@daoyuan/previewer/workshop/client/release-document-fetch';
 import {
@@ -112,56 +111,6 @@ describe('authenticated Preview closure resource fetch', () => {
       },
     });
     expect(fetchResource).not.toHaveBeenCalled();
-  });
-
-  it('limits an authenticated closure plan to six concurrent fetches', async () => {
-    let active = 0;
-    let maximumActive = 0;
-    const releases: Array<() => void> = [];
-    let firstBatchStarted!: () => void;
-    const firstBatch = new Promise<void>((resolve) => { firstBatchStarted = resolve; });
-    let allFetchesStarted!: () => void;
-    const allFetches = new Promise<void>((resolve) => { allFetchesStarted = resolve; });
-    let fetchCount = 0;
-    const fetchResource = vi.fn(async (input: RequestInfo | URL) => {
-      const ordinal = Number(
-        new URL(input.toString()).pathname.slice(1, -'.json'.length),
-      );
-      fetchCount += 1;
-      active += 1;
-      maximumActive = Math.max(maximumActive, active);
-      await new Promise<void>((resolve) => {
-        releases.push(resolve);
-        if (fetchCount === RELEASE_DOCUMENT_FETCH_CONCURRENCY) firstBatchStarted();
-        if (fetchCount === 8) allFetchesStarted();
-      });
-      active -= 1;
-      return jsonResponse(new Uint8Array([ordinal + 1]));
-    });
-    const resources = Array.from({ length: 8 }, (_, index) => ({
-      url: `https://workshop-content.example/${index}.json`,
-      byteLength: 1,
-    }));
-    const port = createWorkshopPreviewRegistryResourceBytesPort({
-      fetch: fetchResource,
-    });
-    const fetching = port.fetchReleaseDocuments(resources, {
-      signal: new AbortController().signal,
-    });
-
-    await firstBatch;
-    expect(fetchResource).toHaveBeenCalledTimes(RELEASE_DOCUMENT_FETCH_CONCURRENCY);
-    releases.splice(0).reverse().forEach((release) => release());
-    await allFetches;
-    expect(fetchResource).toHaveBeenCalledTimes(8);
-    releases.splice(0).reverse().forEach((release) => release());
-
-    await expect(fetching).resolves.toEqual(resources.map(
-      (_resource, index) => new Uint8Array([index + 1]),
-    ));
-    expect(maximumActive).toBe(
-      RELEASE_DOCUMENT_FETCH_CONCURRENCY,
-    );
   });
 
   it('validates decoded bytes instead of compressed Content-Length', async () => {

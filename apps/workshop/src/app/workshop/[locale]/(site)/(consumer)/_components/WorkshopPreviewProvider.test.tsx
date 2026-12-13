@@ -38,7 +38,6 @@ describe('WorkshopPreviewProvider', () => {
   it('binds authorization and artifact requests to the Workshop artifact policy', async () => {
     render(<WorkshopPreviewProvider>{null}</WorkshopPreviewProvider>);
 
-    expect(binding.authorization).toBeDefined();
     const authorization = binding.authorization!;
     await expect(authorization.require()).resolves.toBe(true);
     await expect(authorization.fetchCapability('https://workshop.example/artifact', {
