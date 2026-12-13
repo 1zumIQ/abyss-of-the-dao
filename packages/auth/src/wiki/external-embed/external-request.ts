@@ -6,22 +6,23 @@ import {
   type ExternalAuthAttemptCreateRequest,
   type ExternalAuthAttemptResultRequest,
 } from '@daoyuan/auth/contracts';
-import { readJsonRequestBody } from '@daoyuan/http/request-body';
+import { jsonRequestBody } from '@daoyuan/http/request-body';
+import * as Effect from 'effect/Effect';
 
 const MAX_EXTERNAL_AUTH_BODY_BYTES = 4_096;
 
-export async function parseExternalAuthAttemptCreateRequest(
+export const parseExternalAuthAttemptCreateRequest = Effect.fn('auth.parse-external-auth-attempt-create-request')(function* (
   request: Request,
-): Promise<ExternalAuthAttemptCreateRequest | null> {
+): Effect.fn.Return<ExternalAuthAttemptCreateRequest | null> {
   return decodeExternalAuthAttemptCreateRequest(
-    await readJsonRequestBody(request, MAX_EXTERNAL_AUTH_BODY_BYTES),
+    yield* jsonRequestBody(request, MAX_EXTERNAL_AUTH_BODY_BYTES),
   );
-}
+});
 
-export async function parseExternalAuthAttemptResultRequest(
+export const parseExternalAuthAttemptResultRequest = Effect.fn('auth.parse-external-auth-attempt-result-request')(function* (
   request: Request,
-): Promise<ExternalAuthAttemptResultRequest | null> {
+): Effect.fn.Return<ExternalAuthAttemptResultRequest | null> {
   return decodeExternalAuthAttemptResultRequest(
-    await readJsonRequestBody(request, MAX_EXTERNAL_AUTH_BODY_BYTES),
+    yield* jsonRequestBody(request, MAX_EXTERNAL_AUTH_BODY_BYTES),
   );
-}
+});

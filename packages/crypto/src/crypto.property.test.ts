@@ -9,6 +9,7 @@ import {
   signEd25519,
 } from '@daoyuan/crypto/ed25519-keys';
 import { hasBearerSecret, readBearerCredential, secretsEqual } from '@daoyuan/crypto/secret';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 describe('Ed25519 signature integrity & constant-time secret comparison', () => {
   it('guarantees secretsEqual matches exact string equality across arbitrary Unicode, length shifts, and NUL bytes', () => {
@@ -51,16 +52,16 @@ describe('Ed25519 signature integrity & constant-time secret comparison', () => 
   });
 
   it('proves Ed25519 sign/verify round-trip, strict public-key validity, and single-bit tamper rejection', async () => {
-    const keyPair = await generateEd25519KeyPair();
-    expect(await deriveEd25519PublicKey(keyPair.privateKey)).toEqual(keyPair.publicKey);
-    expect(await isStrictEd25519PublicKey(keyPair.publicKey)).toBe(true);
+    const keyPair = await runPromise(generateEd25519KeyPair());
+    expect(await runPromise(deriveEd25519PublicKey(keyPair.privateKey))).toEqual(keyPair.publicKey);
+    expect(await runPromise(isStrictEd25519PublicKey(keyPair.publicKey))).toBe(true);
 
     await fc.assert(
       fc.asyncProperty(
         fc.uint8Array({ minLength: 1, maxLength: 256 }),
         fc.integer({ min: 0, max: 511 }),
         async (message, bitIndex) => {
-          const signature = await signEd25519(keyPair.privateKey, message);
+          const signature = await runPromise(signEd25519(keyPair.privateKey, message));
           expect(
             await verifyEd25519Signature({
               publicKeyBytes: keyPair.publicKey,

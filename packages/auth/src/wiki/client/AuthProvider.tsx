@@ -1,6 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { useLocale } from '@daoyuan/i18n/react';
 import {
   createBrowserAuthFacade,
@@ -110,7 +113,7 @@ const AuthContext = createContext<AuthContextValue>({
   dismissPrompt: () => undefined,
   expireSession: () => undefined,
   fetchConsumer: (_consumerPolicyId, input, init) => globalThis.fetch(input, init),
-  logout: async () => false,
+  logout: () => Promise.resolve(false),
   openSettings: () => undefined,
   // Isolated render helpers can omit the root provider. Their business
   // capability remains the write authority in that fallback.
@@ -178,47 +181,47 @@ export function AuthProvider({
     });
   }, []);
 
-  const requestConsumerPrompt = useCallback(async (
+  const requestConsumerPrompt = useCallback((
     consumerPolicyId: ConsumerPolicyId,
     reason: AuthPromptState['reason'],
-  ): Promise<boolean> => {
-    const generation = ++promptRequestGeneration.current;
-    const outcome = await facade.requireConsumer(consumerPolicyId);
-    if (generation !== promptRequestGeneration.current) return false;
-    if (outcome.kind === 'authorized') {
-      promptConsumerPolicyId.current = undefined;
-      setPrompt((current) => ({
-        ...current,
-        open: false,
-        errorKey: undefined,
-      }));
-      return true;
-    }
-    if (outcome.kind === 'superseded') {
-      const latest = facade.getSnapshot();
-      const authorized = Boolean(
-        latest.session
-        || latest.consumerAuthorizations.some(
-          (authorization) => authorization.consumerPolicyId === consumerPolicyId,
-        ),
-      );
-      if (authorized) {
+  ): Promise<boolean> => runPromise(Effect.gen(function* () {
+      const generation = ++promptRequestGeneration.current;
+      const outcome = yield* portStep(() => facade.requireConsumer(consumerPolicyId));
+      if (generation !== promptRequestGeneration.current) return false;
+      if (outcome.kind === 'authorized') {
         promptConsumerPolicyId.current = undefined;
         setPrompt((current) => ({
           ...current,
           open: false,
           errorKey: undefined,
-          }));
+        }));
+        return true;
       }
-      return authorized;
-    }
-    promptConsumerPolicyId.current = consumerPolicyId;
-    showPrompt(
-      reason,
-      outcome.kind === 'failure' ? outcome.presentation.messageKey : undefined,
-    );
-    return false;
-  }, [facade, showPrompt]);
+      if (outcome.kind === 'superseded') {
+        const latest = facade.getSnapshot();
+        const authorized = Boolean(
+          latest.session
+          || latest.consumerAuthorizations.some(
+            (authorization) => authorization.consumerPolicyId === consumerPolicyId,
+          ),
+        );
+        if (authorized) {
+          promptConsumerPolicyId.current = undefined;
+          setPrompt((current) => ({
+            ...current,
+            open: false,
+            errorKey: undefined,
+            }));
+        }
+        return authorized;
+      }
+      promptConsumerPolicyId.current = consumerPolicyId;
+      showPrompt(
+        reason,
+        outcome.kind === 'failure' ? outcome.presentation.messageKey : undefined,
+      );
+      return false;
+    }), { runner }), [facade, runner, showPrompt]);
 
   useEffect(() => {
     const handleLoginResult = (result: BrowserAuthLoginResult) => {
@@ -297,13 +300,15 @@ export function AuthProvider({
     if (!settingsOpen || !shouldReadSettings()) return;
     let active = true;
     const generation = facade.getSnapshot().flow.generation;
-    void facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID).then((result) => {
-      if (active && facade.getSnapshot().flow.generation === generation && result.kind === 'failure') {
-        setSettingsError((current) => current ?? result.presentation.messageKey);
-      }
-    });
+    void runPromise(portStep(() => facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID)).pipe(
+      Effect.tap((result) => Effect.sync(() => {
+        if (active && facade.getSnapshot().flow.generation === generation && result.kind === 'failure') {
+          setSettingsError((current) => current ?? result.presentation.messageKey);
+        }
+      })),
+    ), { runner });
     return () => { active = false; };
-  }, [facade, settingsOpen]);
+  }, [facade, runner, settingsOpen]);
 
   const dismissPrompt = useCallback(() => {
     promptRequestGeneration.current += 1;
@@ -316,21 +321,21 @@ export function AuthProvider({
     }));
   }, [facade]);
 
-  const requireSession = useCallback(async (): Promise<boolean> => {
-    const generation = ++promptRequestGeneration.current;
-    promptConsumerPolicyId.current = undefined;
-    if (facade.getSnapshot().session) return true;
-    const outcome = await facade.requireSession();
-    if (generation !== promptRequestGeneration.current) return false;
-    if (outcome.kind === 'authenticated') return true;
-    showPrompt(
-      'required',
-      outcome.kind === 'failure' ? outcome.presentation.messageKey : undefined,
-    );
-    return false;
-  }, [facade, showPrompt]);
+  const requireSession = useCallback((): Promise<boolean> => runPromise(Effect.gen(function* () {
+      const generation = ++promptRequestGeneration.current;
+      promptConsumerPolicyId.current = undefined;
+      if (facade.getSnapshot().session) return true;
+      const outcome = yield* portStep(() => facade.requireSession());
+      if (generation !== promptRequestGeneration.current) return false;
+      if (outcome.kind === 'authenticated') return true;
+      showPrompt(
+        'required',
+        outcome.kind === 'failure' ? outcome.presentation.messageKey : undefined,
+      );
+      return false;
+    }), { runner }), [facade, runner, showPrompt]);
 
-  const requireConsumer = useCallback(async (
+  const requireConsumer = useCallback((
     consumerPolicyId: ConsumerPolicyId,
   ): Promise<boolean> => {
     const current = facade.getSnapshot();
@@ -339,7 +344,7 @@ export function AuthProvider({
       || current.consumerAuthorizations.some(
         (authorization) => authorization.consumerPolicyId === consumerPolicyId,
       )
-    ) return true;
+    ) return Promise.resolve(true);
     return requestConsumerPrompt(consumerPolicyId, 'required');
   }, [facade, requestConsumerPrompt]);
 
@@ -385,19 +390,19 @@ export function AuthProvider({
     facade.startLogin(intent, consumerPolicyId ? { consumerPolicyId } : undefined);
   }, [facade]);
 
-  const logout = useCallback(async (): Promise<boolean> => {
-    promptRequestGeneration.current += 1;
-    setSettingsError(undefined);
-    setLogoutPending(true);
-    const result = await facade.logout();
-    setLogoutPending(false);
-    setLogoutFailed(result.kind === 'failure');
-    if (result.kind === 'failure') {
-      setSettingsError(result.presentation.messageKey);
-      return false;
-    }
-    return true;
-  }, [facade]);
+  const logout = useCallback((): Promise<boolean> => runPromise(Effect.gen(function* () {
+      promptRequestGeneration.current += 1;
+      setSettingsError(undefined);
+      setLogoutPending(true);
+      const result = yield* portStep(() => facade.logout());
+      setLogoutPending(false);
+      setLogoutFailed(result.kind === 'failure');
+      if (result.kind === 'failure') {
+        setSettingsError(result.presentation.messageKey);
+        return false;
+      }
+      return true;
+    }), { runner }), [facade, runner]);
 
   const context = useMemo<AuthContextValue>(() => ({
     status,
