@@ -221,6 +221,9 @@ Effects.
 `packages/notifications` follows in one step: its Worker entry, administration
 handlers and browser clients keep their Promise signatures for the Notification
 Worker, the Workshop App and the Wiki, and run Effects inside.
+`packages/applause` follows in one step: its Redis repository, ranking
+snapshots and cache, HTTP handlers and client store keep their Promise ports for
+the Wiki, while the CDN widget stays Effect-free.
 
 ### Baselines
 
