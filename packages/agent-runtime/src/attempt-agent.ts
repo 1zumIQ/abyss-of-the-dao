@@ -278,9 +278,15 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     await this.ctx.storage.put(this.storageKey('settings'), settings);
   }
 
-  /** The settings the attempt fixed, or `undefined` before it fixed any. */
-  protected readTurnSettings(): Promise<AgentSettings | undefined> {
-    return this.ctx.storage.get<AgentSettings>(this.storageKey('settings'));
+  /** The synchronous KV API reads the same snapshot as storage.put, including after an object reset. */
+  protected readTurnSettings(): AgentSettings | undefined {
+    return this.ctx.storage.kv.get<AgentSettings>(this.storageKey('settings'));
+  }
+
+  private preparedSettings(): AgentSettings {
+    const settings = this.readTurnSettings();
+    if (settings === undefined) throw new Error(`The ${this.delivery.model.agent} has no prepared ${this.task.work}`);
+    return settings;
   }
 
   protected storageKey(name: string): string {
@@ -340,9 +346,16 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     await this.schedule(RELEASE_DESTROY_DELAY_SECONDS, 'destroy', undefined, { idempotent: true });
   }
 
+  /**
+   * Think asks for the model ID synchronously before each step, even when
+   * beforeTurn supplies the concrete model with the task's own credentials.
+   */
+  override getModel(): string {
+    return this.preparedSettings().model;
+  }
+
   override async beforeTurn(turn: TurnContext): Promise<TurnConfig> {
-    const settings = await this.readTurnSettings();
-    if (settings === undefined) throw new Error(`The ${this.delivery.model.agent} has no prepared ${this.task.work}`);
+    const settings = this.preparedSettings();
     // Touch the checkout for every submission, including corrections and conversation restarts.
     const checkout = await this.sandbox().runCommand({ command: 'true' });
     if (checkout.kind === 'stopped') await this.restoreStoppedCheckout?.(settings);

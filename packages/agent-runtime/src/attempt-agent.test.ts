@@ -171,11 +171,25 @@ it('runs a command in the attempt sandbox and returns its result as data', async
   expect(sandbox.runCommand).toHaveBeenCalledExactlyOnceWith(command);
 });
 
+it('selects the prepared model before the turn, even after the object restarts', async () => {
+  const first = attemptAgent();
+  await first.agent.prepare({ ...settings, model: 'openai/reviewer' });
+  const reset = attemptAgent();
+  for (const [key, value] of first.stored) reset.stored.set(key, value);
+
+  expect(reset.agent.getModel()).toBe('openai/reviewer');
+});
+
+it('refuses model selection and turn setup without a prepared task', async () => {
+  const { agent } = attemptAgent();
+  expect(() => agent.getModel()).toThrow(Error);
+  await expect(agent.beforeTurn({ tools: {} } as never)).rejects.toBeInstanceOf(Error);
+});
+
 it('runs a turn with the fixed settings, the published instructions and only the offered tools', async () => {
   const { agent, sandbox } = attemptAgent();
   const model = { modelId: 'openai/gpt-5.5' };
   mocks.model.mockResolvedValue({ model, providerOptions: {} });
-  await expect(agent.beforeTurn({ tools: {} } as never)).rejects.toThrow('The Test Agent has no prepared task');
 
   await agent.prepare();
   const tools = Object.fromEntries(['read', 'write', 'run_command', 'run_skill_script'].map((name) => [name, {}]));
