@@ -1,4 +1,3 @@
-import { mkdir } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import {
   bounds,
@@ -12,22 +11,14 @@ import { uiMessages } from '@daoyuan/ui/messages';
 import { startStableFeedbackFixture } from './fixtures/stable-feedback/server';
 
 let server: Awaited<ReturnType<typeof startStableFeedbackFixture>>;
-const evidence = '/tmp/daoyuan-ui-stable-feedback';
 test.beforeAll(async () => {
   test.setTimeout(90_000);
-  await mkdir(evidence, { recursive: true });
   server = await startStableFeedbackFixture();
 });
 test.afterAll(async () => { await server?.close(); });
 
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
-
-/** Saves the settled page as evidence for a side-by-side check. */
-async function screenshot(page: Page, kind: string, width: number) {
-  await settleAnimations(page);
-  await page.screenshot({ path: `${evidence}/after-${kind}-${width}.png`, scale: 'css' });
-}
 
 /** The layout viewport, without a scrollbar. */
 async function viewport(page: Page) {
@@ -84,12 +75,11 @@ for (const width of [1440, 390]) {
       await expect(firstParagraph).toBeInViewport();
       await expectContainedHorizontally(firstParagraph, await viewport(page));
       await expect(lastParagraph).not.toBeInViewport();
-      await screenshot(page, 'help-long-scroll', width);
       await firstParagraph.hover();
       await page.mouse.wheel(0, 30_000);
       await expect(lastParagraph).toBeInViewport();
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
-      await screenshot(page, 'help-long-scroll-end', width);
+      await settleAnimations(page);
       await expectSameBounds(help, originalButton);
       await expectNoPageOverflow(page);
       await page.keyboard.press('Escape');
