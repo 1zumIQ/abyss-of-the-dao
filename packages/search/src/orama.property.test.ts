@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -12,6 +13,7 @@ import type { SearchOptions } from '@daoyuan/search/provider';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import type { SearchHit } from '@daoyuan/search/ranking';
 import { matchCatalogSearchDocumentsSubstring } from '@daoyuan/search/substring';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const tiers = {
   titleExact: 0,
@@ -28,16 +30,16 @@ async function searchDocuments(
   query: string,
   { fused, options }: Readonly<{ fused: boolean; options?: SearchOptions }>,
 ): Promise<Hits> {
-  const snapshot: unknown = JSON.parse(await buildOramaSnapshot(documents));
-  const index = await restoreOramaSnapshot({
+  const snapshot: unknown = JSON.parse(await runPromise(buildOramaSnapshot(documents)));
+  const index = await runPromise(restoreOramaSnapshot({
     snapshot,
     documentCount: documents.length,
     validateDocuments() {},
-  });
+  }));
   const provider = createOramaSearchProvider({
     provider: 'orama',
     documentCount: documents.length,
-    loadIndex: () => Promise.resolve(index),
+    loadIndex: () => Effect.succeed(index),
     tiers,
     ...(fused ? { matchDocuments: matchCatalogSearchDocumentsSubstring } : {}),
   });
