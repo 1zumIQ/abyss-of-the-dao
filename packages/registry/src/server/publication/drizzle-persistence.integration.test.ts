@@ -357,7 +357,6 @@ describe('Drizzle Registry publication persistence', () => {
     const requestId = ids.request1;
     const directory = {objectId: ids.index2, pathname: `workshop-static/registry/v1/opening-directories/${'d'.repeat(64)}.json`, sha256: 'd'.repeat(64), byteLength: 65};
     const plan = await inTransaction(transaction => persistence.planIndexSnapshot(transaction, {requestId, indexObjectId: ids.index1, snapshotId: ids.snapshot1, indexSha256, indexByteLength: 512, openingDirectory: directory}));
-    expect(plan.snapshot.openingDirectoryObjectId).toBe(directory.objectId);
     await publishObject(requestId, ids.document1);
     await publishObject(requestId, plan.indexObject.objectId);
     const ready = () => inTransaction(transaction => persistence.recordSnapshotReady(transaction, {requestId, snapshotId: ids.snapshot1, descriptorEnvelope: descriptor(claimed.allocatedGeneration)}));

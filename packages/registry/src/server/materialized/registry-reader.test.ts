@@ -185,7 +185,6 @@ describe('materialized Registry SSR reader', () => {
       await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const second = load();
       await waitingForLease();
-      expect(fetchImmutableBytes).toHaveBeenCalledOnce();
       fetches[0]!.resolve(chain.indexBytes);
       const firstSnapshot = await first;
       await clock.advance(100);

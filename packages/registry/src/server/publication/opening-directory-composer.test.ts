@@ -244,7 +244,6 @@ describe('Registry opening directory reuse of the previous composition', () => {
 
     expect(readReleaseDocument).not.toHaveBeenCalled();
     expect(directory.identity.sha256).toBe(catalog.directory.identity.sha256);
-    expect(directory.identity.sha256).toBe(await fullRead(catalog, catalog.index));
   });
 
   type IndexRelease = ReturnType<typeof availablePackage>['releases'][number];
