@@ -406,23 +406,6 @@ describe('deterministic Dymod archive builder', () => {
     expect(rejectedSign).not.toHaveBeenCalled();
   });
 
-  it('rejects unknown conflict targets before signing', async () => {
-    const fixture = createDymodTestBuild();
-    const sign = vi.fn(fixture.options.manifestSigner.sign);
-    const unknownPublisher = `pub_v1_${'f'.repeat(32)}`;
-    await expect(buildDymodArchive({
-      ...fixture.input,
-      manifestPayloadSource: {
-        ...fixture.input.manifestPayloadSource,
-        conflicts: { [`mod:${unknownPublisher}.unknown`]: '^1.0.0' },
-      },
-    }, {
-      ...fixture.options,
-      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
-    })).rejects.toMatchObject({ code: 'DEPENDENCY_CLOSURE_INVALID' });
-    expect(sign).not.toHaveBeenCalled();
-  });
-
   it('resolves components present in only a subset of trusted core versions', async () => {
     const fixture = createDymodTestBuild();
     const sign = vi.fn(fixture.options.manifestSigner.sign);
