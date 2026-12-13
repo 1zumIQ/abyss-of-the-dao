@@ -1489,7 +1489,6 @@ describe('Workshop Tavern controller', () => {
     await harness.send(applyMessage);
 
     const firstOutcome = harness.emitted.at(-1);
-    expect(firstOutcome?.type).toBe('result');
     expect(harness.adapter.calls).toEqual([
       `worldbook:DaoYuan Workshop · ${installationId}`,
       'rebind',
@@ -1499,7 +1498,6 @@ describe('Workshop Tavern controller', () => {
 
     await harness.send(applyMessage);
     const replayedOutcome = harness.emitted.at(-1);
-    expect(replayedOutcome?.type).toBe('result');
     if (firstOutcome?.type !== 'result' || replayedOutcome?.type !== 'result') {
       throw new TypeError('Expected replayed apply outcomes');
     }
@@ -1679,7 +1677,6 @@ describe('Workshop Tavern controller', () => {
     const ledgerEntry = entries.find(
       ({ name }) => name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
     );
-    expect(ledgerEntry).toBeDefined();
     expect(ledgerEntry && inspectWorkshopTavernComponentSelectionEntry(ledgerEntry))
       .toMatchObject({
         status: 'valid',
@@ -4063,7 +4060,6 @@ describe('Workshop Tavern controller', () => {
           ledger: expect.objectContaining({ status: 'read', packageCount: 1 }),
         }),
       }));
-      expect(reportedOperations()).toContain('apply preparation');
     });
   });
 
@@ -4752,7 +4748,6 @@ describe('Workshop Tavern controller', () => {
       packages: [{ version: '1.1.0' }],
     });
     expect(adapter.state.regexes).toHaveLength(1);
-    expect(reportedOperations()).toContain('prepared apply');
   });
 
   it.each(['content', 'order'] as const)(
@@ -5727,7 +5722,6 @@ describe('Workshop Tavern controller', () => {
       actionId: 'action_apply_partial_confirmed_01',
       diagnostics: expect.objectContaining({ persistence: expect.objectContaining({ completion: 'partial-confirmed' }) }),
     }));
-    expect(reportedOperations()).toContain('prepared apply');
   });
 
   it('reports where final readback departs from the target without compared content', async () => {

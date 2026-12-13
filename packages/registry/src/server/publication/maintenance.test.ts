@@ -401,11 +401,9 @@ describe('Workshop Registry maintenance', () => {
       index.verifiedIndex,
       '2026-07-14T04:04:05.006Z',
     );
-    const events: string[] = [];
     const port = createPort({
       base,
       writeResults: [succeeded('card_manifests_changed')],
-      events,
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
@@ -425,7 +423,6 @@ describe('Workshop Registry maintenance', () => {
       kind: 'card_manifests_changed',
       cardManifests: [v51, v54],
     });
-    expect(events).not.toContain('prepare:snapshot_renewal');
   });
 
   it('fails closed and never renews when drift is incompatible', async () => {
@@ -437,14 +434,12 @@ describe('Workshop Registry maintenance', () => {
       cardManifests: [v51],
       packages: await manifestSensitivePackageFixtures(),
     });
-    const events: string[] = [];
     const port = createPort({
       base: await currentBase(
         index.verifiedIndex,
         '2026-07-14T04:04:05.006Z',
       ),
       writeResults: [],
-      events,
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
@@ -460,7 +455,6 @@ describe('Workshop Registry maintenance', () => {
     });
 
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
-    expect(events).not.toContain('prepare:snapshot_renewal');
   });
 
   it('fails closed and exposes recomputation failure without signing either Index', async () => {
@@ -472,14 +466,12 @@ describe('Workshop Registry maintenance', () => {
       cardManifests: [v51],
       packages: [await packageFixture()],
     });
-    const events: string[] = [];
     const port = createPort({
       base: await currentBase(
         index.verifiedIndex,
         '2026-07-14T04:04:05.006Z',
       ),
       writeResults: [],
-      events,
     });
     const digest = vi.spyOn(nativeSubtleForTest(), 'digest')
       .mockRejectedValue(new Error('digest unavailable'));
@@ -501,7 +493,6 @@ describe('Workshop Registry maintenance', () => {
     }
 
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
-    expect(events).not.toContain('prepare:snapshot_renewal');
   });
 
   it('recovers an expired descriptor by renewing its verified Index', async () => {

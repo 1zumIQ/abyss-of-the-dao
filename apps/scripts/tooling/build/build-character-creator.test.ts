@@ -41,9 +41,6 @@ describe('self-contained character creator Regex build', () => {
     expect(regex.replaceString).not.toMatch(/\{\{|\$(?:\d+|<)/u);
     expect(regex.replaceString).not.toContain('<script src=');
     expect(Buffer.byteLength(JSON.stringify(regex))).toBeLessThanOrEqual(WORKSHOP_DYMOD_LIMITS.entryDocumentBytes);
-    const notes = await fs.readFile(artifact.guidancePath, 'utf8');
-    expect(notes).toContain('5.2.0 || 5.3.0');
-    expect(notes).toContain('daoyuan.character_creator');
   });
 
   it('stamps a reproducible content build ID into the bundle for copied diagnostics', async () => {

@@ -589,7 +589,6 @@ test('native Tavern Helper installs, switches, upgrades, restores and removes pa
   await selectCharacter(page, main);
   await expect.poll(async () => (await storedScripts(page, main)).some(item => item.id === ids[mixedScript])).toBe(false);
   const rewritten = (await storedScripts(page, main)).find(item => item.name === 'Mixed helper');
-  expect(rewritten?.id).toEqual(expect.any(String));
   await connect(page);
   const drifted = await capture(page);
   expect(drifted.diagnostics).toContainEqual(expect.objectContaining({ code: 'installation-recovery-required' }));

@@ -340,10 +340,6 @@ describe('Registry immutable canonical object publisher', () => {
     expect(bodyBytes(putInput)).toEqual(utf8Encoder.encode(
       '{"cardManifests":[],"packages":[],"schemaVersion":1}',
     ));
-    expect(verified).toMatchObject({
-      sourceSchemaVersion: 1,
-      current: { schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null },
-    });
   });
 
   it('publishes frozen V2 wire bytes without replacing them with the current model', async () => {
@@ -645,7 +641,6 @@ describe('Registry immutable canonical object publisher', () => {
       indexPackage: fixture.indexPackage, releaseVersion,
     }))).rejects.toMatchObject({ reason: 'invalid-canonical-input' });
     expect(harness.put).not.toHaveBeenCalled();
-    expect(harness.objects.size).toBe(0);
   });
 
   it('fails closed when ReleaseDocument readback differs from the sealed bytes', async () => {

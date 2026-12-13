@@ -1,12 +1,14 @@
 import 'server-only';
 
 import { tool } from 'ai';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
 import type { AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { AGENT_ANALYSIS_ROOTS, AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import { agentWorkspaceRelativePath } from '@daoyuan/agent-runtime/workspace';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
 import { scriptReviewWorkflowInputCodec, scriptReviewWorkflowRunId } from '@daoyuan/script-review/domain/attempt';
 import {
@@ -88,27 +90,27 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
   protected abstract override readonly delivery: ScriptReviewAgentDelivery<Env>;
 
   /** Starts the attempt's analysis Workflow under the run ID its attempt ID fixes. */
-  async startAnalysis(): Promise<void> {
+  startAnalysis(): Promise<void> {
     const attemptId = this.name;
-    await this.startAttemptWorkflow({
+    return this.runAgentEffect(Effect.asVoid(portStep(() => this.startAttemptWorkflow({
       workflowBinding: this.delivery.workflowBinding,
       agentBinding: this.delivery.agentBinding,
       workflowRunId: scriptReviewWorkflowRunId(attemptId),
       params: scriptReviewWorkflowInputCodec.encode({ attemptId }),
       metadata: { attemptId },
-    });
+    }))));
   }
 
-  async clearDerivedViews(): Promise<void> {
-    await this.workspace.fs.rm(SCRIPT_REVIEW_DERIVED_VIEW_ROOT, { recursive: true, force: true });
+  clearDerivedViews(): Promise<void> {
+    return this.runAgentEffect(portStep(() => this.workspace.fs.rm(SCRIPT_REVIEW_DERIVED_VIEW_ROOT, { recursive: true, force: true })));
   }
 
-  async writeDerivedView(view: ScriptReviewDerivedView, code: string): Promise<void> {
-    await this.writeWorkspaceFile(scriptReviewDerivedViewPath(view), code);
+  writeDerivedView(view: ScriptReviewDerivedView, code: string): Promise<void> {
+    return this.runAgentEffect(portStep(() => this.writeWorkspaceFile(scriptReviewDerivedViewPath(view), code)));
   }
 
-  async readDerivedView(view: ScriptReviewDerivedView): Promise<string | null> {
-    return this.readWorkspaceFile(scriptReviewDerivedViewPath(view));
+  readDerivedView(view: ScriptReviewDerivedView): Promise<string | null> {
+    return this.runAgentEffect(portStep(() => this.readWorkspaceFile(scriptReviewDerivedViewPath(view))));
   }
 
   /**
@@ -119,35 +121,41 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
    * no turn has run before a replay. `false` when this environment runs no
    * containers.
    */
-  async prepareReview(input: ScriptReviewAgentPreparation): Promise<boolean> {
-    await this.replaceMaterials(
+  prepareReview(input: ScriptReviewAgentPreparation): Promise<boolean> {
+    return this.runAgentEffect(this.prepareReviewWorkspace(input));
+  }
+
+  private readonly prepareReviewWorkspace = Effect.fn('script-review.prepare-workspace')({ self: this }, function* (
+    input: ScriptReviewAgentPreparation,
+  ) {
+    yield* portStep(() => this.replaceMaterials(
       SCRIPT_REVIEW_MATERIALS_ROOT,
       SCRIPT_REVIEW_MATERIAL_ROOTS,
       input.files,
       (path) => `Refusing the Script Review material path ${JSON.stringify(path)}`,
-    );
-    const manifest = await this.seedTrustedFiles(input.settings.sdkRevision);
-    await this.storeTurnSettings(input.settings);
+    ));
+    const manifest = yield* portStep(() => this.seedTrustedFiles(input.settings.sdkRevision));
+    yield* this.storeTurnSettings(input.settings);
     // The attempt's one conversation, corrections and restart included, draws on this budget.
     this.openConversationBudget(input.settings);
-    await this.ctx.storage.put(this.storageKey(ANSWER_CONTEXT_KEY), input.answerContext);
+    yield* portStep(() => this.ctx.storage.put(this.storageKey(ANSWER_CONTEXT_KEY), input.answerContext));
     this.ctx.storage.kv.put(this.storageKey(CLASSIFIES_KEY), input.classifies);
     // The sandbox holds a copy of the materials and of every listed derived view.
-    return this.prepareSandbox(manifest, async (write) => {
+    return yield* this.prepareSandbox(manifest, (write) => Effect.gen({ self: this }, function* () {
       for (const { path, content } of input.files) {
-        await write(`${SCRIPT_REVIEW_MATERIALS_ROOT}/${path}`, content);
+        yield* write(`${SCRIPT_REVIEW_MATERIALS_ROOT}/${path}`, content);
       }
       for (const view of input.answerContext.derivedViews) {
-        const code = await this.readDerivedView(view);
-        if (code === null) throw new Error(`The review workspace is missing ${scriptReviewDerivedViewPath(view)}`);
-        await write(scriptReviewDerivedViewPath(view), code);
+        const code = yield* portStep(() => this.readDerivedView(view));
+        if (code === null) return yield* Effect.fail(new Error(`The review workspace is missing ${scriptReviewDerivedViewPath(view)}`));
+        yield* write(scriptReviewDerivedViewPath(view), code);
       }
-    });
-  }
+    }));
+  });
 
   /** Releases the attempt's Agent, its workspace and its sandbox once its analysis is settled. */
-  async releaseReview(): Promise<void> {
-    await this.releaseAttempt();
+  releaseReview(): Promise<void> {
+    return this.runAgentEffect(this.releaseAttempt());
   }
 
   /** The tools a review turn adds to the SDK's file tools. */
@@ -172,31 +180,38 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
           + `returning triage probabilities for the ${SCRIPT_REVIEW_RISK_QUESTIONS.length} risk questions. Calls are limited per attempt; a range over the request `
           + 'budget is refused without using one.',
         inputSchema: scriptReviewClassifierToolInputSchema,
-        execute: (input, { abortSignal }) => classifyScriptReviewAgentExcerpt(input, {
+        execute: (input, { abortSignal }) => this.runAgentEffect(classifyScriptReviewAgentExcerpt(input, {
           attemptId: this.name,
           signal: abortSignal,
           classifier: this.delivery.classifier(this.env),
-          readView: async (entryId, view) => this.readView(await this.answerContext(), entryId, view),
+          readView: (entryId, view) => this.runAgentEffect(Effect.gen({ self: this }, function* () {
+            const context = yield* portStep(() => this.answerContext());
+            return yield* portStep(() => this.readView(context, entryId, view));
+          })),
           readInput: (entryId) => this.readWorkspaceFile(`${SCRIPT_REVIEW_MATERIALS_ROOT}/${scriptReviewClassifierInputPath(agentWorkspaceRelativePath(entryId))}`),
           takeCall: (limit) => this.takeClassifierCall(limit),
-        }),
+        })),
       }),
     };
   }
 
-  private async answerContext(): Promise<ScriptReviewAgentAnswerContext> {
-    const context = await this.ctx.storage.get<ScriptReviewAgentAnswerContext>(this.storageKey(ANSWER_CONTEXT_KEY));
-    if (context === undefined) throw new Error('The Script Review Agent has no prepared review');
-    return context;
+  private answerContext(): Promise<ScriptReviewAgentAnswerContext> {
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
+      const context = yield* portStep(() => this.ctx.storage.get<ScriptReviewAgentAnswerContext>(this.storageKey(ANSWER_CONTEXT_KEY)));
+      if (context === undefined) return yield* Effect.fail(new Error('The Script Review Agent has no prepared review'));
+      return context;
+    }));
   }
 
-  private async checkAnswer(answer: unknown) {
-    const context = await this.answerContext();
-    return checkScriptReviewAgentAnswer(answer, context, (entryId, view) => this.readView(context, entryId, view));
+  private checkAnswer(answer: unknown) {
+    return this.runAgentEffect(Effect.gen({ self: this }, function* () {
+      const context = yield* portStep(() => this.answerContext());
+      return yield* checkScriptReviewAgentAnswer(answer, context, (entryId, view) => this.readView(context, entryId, view));
+    }));
   }
 
   /** The immutable text of a listed view of a script, or `null` when it has none. */
-  private async readView(
+  private readView(
     context: ScriptReviewAgentAnswerContext,
     entryId: string,
     view: Parameters<ScriptReviewAgentViewReader>[1],
@@ -205,7 +220,7 @@ export abstract class ScriptReviewAgent<Env extends Cloudflare.Env & AgentModelE
       const known = context.derivedViews.find((candidate) => (
         candidate.entryId === entryId && candidate.derivedViewId === view.derivedViewId
       ));
-      return known === undefined ? null : this.readDerivedView(known);
+      return known === undefined ? Promise.resolve(null) : this.readDerivedView(known);
     }
     return this.readWorkspaceFile(`${SCRIPT_REVIEW_MATERIALS_ROOT}/scripts/${agentWorkspaceRelativePath(entryId)}/source.txt`);
   }
