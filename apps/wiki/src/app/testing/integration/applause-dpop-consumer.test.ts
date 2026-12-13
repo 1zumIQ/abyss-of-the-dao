@@ -29,6 +29,7 @@ import {
   createWikiApplauseHandlers as createApplauseHandlers,
 } from '@/platform/applause';
 import type { ApplauseFailureLog } from '@daoyuan/applause/server/http';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const NOW = new Date('2026-07-23T08:00:00.000Z');
 const CONFIG = {
@@ -71,14 +72,14 @@ async function credential() {
   });
   const publicJwk = await exportJWK(publicKey);
   const jkt = await calculateJwkThumbprint(publicJwk, 'sha256');
-  const minted = await mintDpopConsumerAccessToken(
+  const minted = await runPromise(mintDpopConsumerAccessToken(
     WIKI_APPLAUSE_CONSUMER_POLICY,
     SUBJECT,
     jkt,
     DAOYUAN_WIKI_LEGAL_VERSION,
     CONFIG,
     NOW,
-  );
+  ));
   return { accessToken: minted.accessToken, privateKey, publicJwk, jkt };
 }
 

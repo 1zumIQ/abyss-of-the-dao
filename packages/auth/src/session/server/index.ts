@@ -17,6 +17,9 @@ import {
 import { parseCookie } from 'cookie';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export const AUTH_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const AUTH_SESSION_SCHEMA_VERSION = 3 as const;
@@ -82,12 +85,12 @@ function issuerFor(config: AuthSessionRuntimeConfig): string {
   return `daoyuan:${config.environment}`;
 }
 
-export async function createDiscordSessionToken(
+const sessionToken = Effect.fn('auth.session.create-token')(function* (
   identityInput: DiscordIdentity,
   config: AuthSessionRuntimeConfig,
   legalVersionInput: DaoyuanWikiLegalVersion,
-  now = new Date(),
-): Promise<{ token: string; session: DiscordSession }> {
+  now: Date,
+): Effect.fn.Return<{ token: string; session: DiscordSession }, unknown> {
   const identity = z.object({
     id: discordSubjectSchema,
     username: discordUsernameSchema,
@@ -114,22 +117,32 @@ export async function createDiscordSessionToken(
     issuedAt,
     expiresAt,
   };
-  const token = await new EncryptJWT(claims)
+  const token = yield* portStep(() => new EncryptJWT(claims)
     .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-session+jwe' })
     .setIssuer(issuerFor(config))
     .setAudience(AUTH_SESSION_AUDIENCE)
     .setIssuedAt(issuedAt)
     .setExpirationTime(expiresAt)
-    .encrypt(new Uint8Array(config.sessionSecret));
+    .encrypt(new Uint8Array(config.sessionSecret)));
   return { token, session };
+});
+
+export function createDiscordSessionToken(
+  identityInput: DiscordIdentity,
+  config: AuthSessionRuntimeConfig,
+  legalVersionInput: DaoyuanWikiLegalVersion,
+  now: Date = new Date(),
+): Promise<{ token: string; session: DiscordSession }> {
+  return runPromise(sessionToken(identityInput, config, legalVersionInput, now));
 }
 
-export async function decryptDiscordSessionToken(
+/** A token that is expired, tampered, malformed or sealed with another secret fails, never dies. */
+const sessionFromToken = Effect.fn('auth.session.decrypt-token')(function* (
   token: string,
   config: AuthSessionRuntimeConfig,
-  now = new Date(),
-): Promise<DiscordSession> {
-  const { payload, protectedHeader } = await jwtDecrypt(
+  now: Date,
+): Effect.fn.Return<DiscordSession, unknown> {
+  const { payload, protectedHeader } = yield* portStep(() => jwtDecrypt(
     token,
     new Uint8Array(config.sessionSecret),
     {
@@ -140,21 +153,34 @@ export async function decryptDiscordSessionToken(
       keyManagementAlgorithms: ['dir'],
       contentEncryptionAlgorithms: ['A256GCM'],
     },
-  );
-  if (protectedHeader.typ !== 'daoyuan-session+jwe') throw new Error('Invalid session');
-  const timing = jwtTimingSchema.parse(payload);
-  const claims = discordSessionClaimsCodec.decode(payload).data;
-  return {
-    version: AUTH_SESSION_SCHEMA_VERSION,
-    id: claims.discordUserId,
-    username: claims.username,
-    displayName: claims.displayName,
-    avatarHash: claims.avatarHash,
-    legalVersion: claims.legalVersion,
-    sessionKey: claims.sessionKey,
-    issuedAt: timing.iat,
-    expiresAt: timing.exp,
-  };
+  ));
+  if (protectedHeader.typ !== 'daoyuan-session+jwe') return yield* Effect.fail(new Error('Invalid session'));
+  return yield* Effect.try({
+    try: (): DiscordSession => {
+      const timing = jwtTimingSchema.parse(payload);
+      const claims = discordSessionClaimsCodec.decode(payload).data;
+      return {
+        version: AUTH_SESSION_SCHEMA_VERSION,
+        id: claims.discordUserId,
+        username: claims.username,
+        displayName: claims.displayName,
+        avatarHash: claims.avatarHash,
+        legalVersion: claims.legalVersion,
+        sessionKey: claims.sessionKey,
+        issuedAt: timing.iat,
+        expiresAt: timing.exp,
+      };
+    },
+    catch: (cause) => cause,
+  });
+});
+
+export function decryptDiscordSessionToken(
+  token: string,
+  config: AuthSessionRuntimeConfig,
+  now: Date = new Date(),
+): Promise<DiscordSession> {
+  return runPromise(sessionFromToken(token, config, now));
 }
 
 function readCookie(header: string | null, name: string): string | null {
@@ -163,12 +189,12 @@ function readCookie(header: string | null, name: string): string | null {
   return value || null;
 }
 
-export async function inspectRequestSession(
+const requestSessionInspection = Effect.fn('auth.session.inspect-request')(function* (
   request: Request,
   config: AuthSessionRuntimeConfig,
-  now = new Date(),
-  sources: readonly AuthSessionSource[] = AUTH_SESSION_PRIMARY_ONLY,
-): Promise<RequestSessionInspection> {
+  now: Date,
+  sources: readonly AuthSessionSource[],
+): Effect.fn.Return<RequestSessionInspection> {
   const cookieHeader = request.headers.get('cookie');
   let foundSessionCookie = false;
   for (const source of sources) {
@@ -176,30 +202,42 @@ export async function inspectRequestSession(
     const token = readCookie(cookieHeader, cookieName);
     if (!token) continue;
     foundSessionCookie = true;
-    try {
-      const session = await decryptDiscordSessionToken(token, config, now);
+    const session = yield* sessionFromToken(token, config, now).pipe(
+      // An expired, tampered or rotated-secret cookie is an expected per-request outcome that the
+      // result reports as session-invalid; the error would carry nothing but token detail. Each
+      // allowed source is authenticated on its own, so a corrupt primary only permits fallback
+      // when the caller explicitly enabled embed sources.
+      Effect.orElseSucceed(() => null),
+    );
+    if (session !== null) {
       return {
         authenticated: true,
         requestSession: { source, token, session },
       };
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- An expired, tampered or rotated-secret cookie is an expected per-request outcome that the result reports as session-invalid; the error would carry nothing but token detail.
-    } catch {
-      // Each allowed source is independently authenticated; a corrupt primary
-      // only permits fallback when the caller explicitly enabled embed sources.
     }
   }
   return {
     authenticated: false,
     reason: foundSessionCookie ? 'session-invalid' : 'cookie-missing',
   };
-}
+});
 
-export async function readRequestSession(
+export function inspectRequestSession(
   request: Request,
   config: AuthSessionRuntimeConfig,
-  now = new Date(),
+  now: Date = new Date(),
+  sources: readonly AuthSessionSource[] = AUTH_SESSION_PRIMARY_ONLY,
+): Promise<RequestSessionInspection> {
+  return runPromise(requestSessionInspection(request, config, now, sources));
+}
+
+export function readRequestSession(
+  request: Request,
+  config: AuthSessionRuntimeConfig,
+  now: Date = new Date(),
   sources: readonly AuthSessionSource[] = AUTH_SESSION_PRIMARY_ONLY,
 ): Promise<RequestSession | null> {
-  const inspection = await inspectRequestSession(request, config, now, sources);
-  return inspection.authenticated ? inspection.requestSession : null;
+  return runPromise(requestSessionInspection(request, config, now, sources).pipe(
+    Effect.map((inspection) => (inspection.authenticated ? inspection.requestSession : null)),
+  ));
 }

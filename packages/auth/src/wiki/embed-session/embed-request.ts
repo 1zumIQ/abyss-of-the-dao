@@ -1,12 +1,13 @@
 import 'server-only';
 
-import { readJsonRequestBody } from '@daoyuan/http/request-body';
+import { jsonRequestBody } from '@daoyuan/http/request-body';
 import { decodeEmbedBootstrapRequest } from '@daoyuan/auth/contracts';
+import * as Effect from 'effect/Effect';
 
 const MAX_EMBED_BOOTSTRAP_BODY_BYTES = 1024;
 
 /** Returns the one-time grant, or null for any unacceptable request. */
-export async function parseEmbedBootstrapRequest(request: Request): Promise<string | null> {
-  const value = await readJsonRequestBody(request, MAX_EMBED_BOOTSTRAP_BODY_BYTES);
+export const parseEmbedBootstrapRequest = Effect.fn('auth.parse-embed-bootstrap-request')(function* (request: Request): Effect.fn.Return<string | null> {
+  const value = yield* jsonRequestBody(request, MAX_EMBED_BOOTSTRAP_BODY_BYTES);
   return decodeEmbedBootstrapRequest(value)?.grant ?? null;
-}
+});

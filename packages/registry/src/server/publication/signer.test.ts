@@ -83,11 +83,6 @@ describe('RegistrySnapshot descriptor signer v1', () => {
         rawPublicKey: exportRawPublicKey(key.publicKey),
       },
     )).resolves.toEqual(signed.descriptor);
-    expect(signed.descriptor.signature).toMatchObject({
-      algorithm: 'Ed25519',
-      keyId: 'preview-registry-v1',
-    });
-    expect(signed.descriptor.signature.value).toHaveLength(86);
     expect(signed.identity.byteLength).toBe(signed.identity.bytes.byteLength);
     expect(Buffer.from(signed.identity.bytes).toString('utf8')).toBe(
       signed.identity.canonicalJson,

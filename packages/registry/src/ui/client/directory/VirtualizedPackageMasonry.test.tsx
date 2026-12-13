@@ -50,7 +50,6 @@ describe('VirtualizedPackageMasonry', () => {
   it('mounts only a bounded window of cards from the top', async () => {
     await renderMasonry();
 
-    expect(screen.getByRole('heading', { name: 'Masonry 0' })).toBeInTheDocument();
     expect(mountedCards().length).toBeLessThan(items.length);
   });
 

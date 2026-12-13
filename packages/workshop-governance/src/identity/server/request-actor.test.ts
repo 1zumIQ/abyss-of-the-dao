@@ -48,6 +48,7 @@ import {
   hasWorkshopSession,
   readWorkshopSessionKey,
 } from './read-only-identity';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 vi.mock('@daoyuan/auth/session/server', { spy: true });
 
@@ -331,13 +332,13 @@ describe('Workshop request identity composition', () => {
     const embedRequest = cookieRequest(`${sessionConfig.embedCookieName}=${token}`);
     const dpopRequest = await createRequest({ path: '/workshop/api/registry/opening-directory' });
     // A real, currently valid reader credential must still never become an actor.
-    await expect(authenticateDpopConsumerRequest(dpopRequest, {
+    await expect(runPromise(authenticateDpopConsumerRequest(dpopRequest, {
       policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       tokenConfig: sessionConfig,
       publicOrigin: ENVIRONMENT.DAOYUAN_AUTH_ORIGIN,
       clock: { now: () => NOW },
       replay: new MemoryReplayPort(),
-    })).resolves.toMatchObject({ kind: 'authenticated' });
+    }))).resolves.toMatchObject({ kind: 'authenticated' });
     await expect(identity.readActor(dpopRequest, env)).resolves.toBeNull();
 
     await expect(identity.withMutationActor(

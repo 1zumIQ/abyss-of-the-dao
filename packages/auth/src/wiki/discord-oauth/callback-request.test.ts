@@ -3,6 +3,7 @@ import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import { readOAuthCallbackContext } from './callback-request';
 import { createOAuthState, oauthStateCookieName } from './oauth-state';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const CONFIG: DiscordOAuthRuntimeConfig = {
   environment: 'development',
@@ -19,13 +20,13 @@ const CONFIG: DiscordOAuthRuntimeConfig = {
 
 describe('OAuth callback context', () => {
   it('restores a server-validated state while tolerating extension parameters', async () => {
-    const oauth = await createOAuthState({
+    const oauth = await runPromise(createOAuthState({
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       surface: 'settings',
       mode: 'popup',
       returnTo: '/v52',
       verifier: 'v'.repeat(48),
-    }, CONFIG);
+    }, CONFIG));
     const url = new URL(CONFIG.callbackUrl);
     url.searchParams.set('code', 'discord-code');
     url.searchParams.set('state', oauth.value.state);
@@ -35,7 +36,7 @@ describe('OAuth callback context', () => {
       headers: { Cookie: `${cookieName}=${oauth.token}` },
     });
 
-    const context = await readOAuthCallbackContext(request, CONFIG);
+    const context = await runPromise(readOAuthCallbackContext(request, CONFIG));
 
     expect(context).toMatchObject({
       cookieName,
@@ -54,6 +55,6 @@ describe('OAuth callback context', () => {
       `${CONFIG.callbackUrl}?code=discord-code&state=state_12345678901234567890123456789012`,
     );
 
-    await expect(readOAuthCallbackContext(request, CONFIG)).resolves.toBeNull();
+    await expect(runPromise(readOAuthCallbackContext(request, CONFIG))).resolves.toBeNull();
   });
 });

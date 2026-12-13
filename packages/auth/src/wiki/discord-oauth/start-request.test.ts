@@ -7,6 +7,7 @@ import {
   parseDiscordOAuthAttemptStartRequest,
   parseDiscordOAuthStartRequest,
 } from './start-request';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const ORIGIN = 'https://daoyuan.example';
 const REQUEST_ID = 'r'.repeat(32);
@@ -45,19 +46,19 @@ function formBody(body: unknown): string {
 
 describe('Discord OAuth start request', () => {
   it('accepts a single native form field carrying the existing request envelope', async () => {
-    await expect(parseDiscordOAuthStartRequest(formRequest(formBody(FORM_REQUEST), {
+    await expect(runPromise(parseDiscordOAuthStartRequest(formRequest(formBody(FORM_REQUEST), {
       'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-    }), ORIGIN)).resolves.toEqual(FORM_REQUEST.data);
+    }), ORIGIN))).resolves.toEqual(FORM_REQUEST.data);
   });
 
   it('requires a request ID for form popups while preserving JSON popup compatibility', async () => {
     const unbound = { ...FORM_REQUEST, data: { ...FORM_REQUEST.data, requestId: undefined } };
-    await expect(parseDiscordOAuthStartRequest(formRequest(formBody(unbound)), ORIGIN))
+    await expect(runPromise(parseDiscordOAuthStartRequest(formRequest(formBody(unbound)), ORIGIN)))
       .resolves.toBeNull();
-    await expect(parseDiscordOAuthStartRequest(jsonRequest(unbound), ORIGIN))
+    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(unbound), ORIGIN)))
       .resolves.toMatchObject({ mode: 'popup', surface: 'settings' });
     const redirect = { ...unbound, data: { ...unbound.data, mode: 'redirect' } };
-    await expect(parseDiscordOAuthStartRequest(formRequest(formBody(redirect)), ORIGIN))
+    await expect(runPromise(parseDiscordOAuthStartRequest(formRequest(formBody(redirect)), ORIGIN)))
       .resolves.toMatchObject({ mode: 'redirect', surface: 'settings' });
   });
 
@@ -75,7 +76,7 @@ describe('Discord OAuth start request', () => {
     ['oversized encoded bytes', `${'&'.repeat(12_296)}${formBody(FORM_REQUEST)}`],
     ['oversized decoded bytes', new URLSearchParams({ request: JSON.stringify(FORM_REQUEST).padEnd(4_097) }).toString()],
   ])('rejects native forms with %s', async (_reason, body) => {
-    await expect(parseDiscordOAuthStartRequest(formRequest(body), ORIGIN)).resolves.toBeNull();
+    await expect(runPromise(parseDiscordOAuthStartRequest(formRequest(body), ORIGIN))).resolves.toBeNull();
   });
 
   it.each<Record<string, string>>([
@@ -83,7 +84,7 @@ describe('Discord OAuth start request', () => {
     { 'Content-Length': '13000' },
     { 'Content-Type': 'application/x-www-form-urlencoded;charset=iso-8859-1' },
   ])('rejects unsupported or oversized form representations: %j', async (headers) => {
-    await expect(parseDiscordOAuthStartRequest(formRequest(formBody(FORM_REQUEST), headers), ORIGIN))
+    await expect(runPromise(parseDiscordOAuthStartRequest(formRequest(formBody(FORM_REQUEST), headers), ORIGIN)))
       .resolves.toBeNull();
   });
 
@@ -102,9 +103,9 @@ describe('Discord OAuth start request', () => {
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
 
-    await expect(parseDiscordOAuthStartRequest(jsonRequest(popup), ORIGIN))
+    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(popup), ORIGIN)))
       .resolves.toEqual(popup.data);
-    await expect(parseDiscordOAuthStartRequest(jsonRequest(redirect), ORIGIN))
+    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(redirect), ORIGIN)))
       .resolves.toEqual(redirect.data);
   });
 
@@ -115,22 +116,22 @@ describe('Discord OAuth start request', () => {
       returnTo: '/v52',
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
-    await expect(parseDiscordOAuthStartRequest(jsonRequest(current.data), ORIGIN))
+    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(current.data), ORIGIN)))
       .resolves.toBeNull();
-    await expect(parseDiscordOAuthStartRequest(jsonRequest({
+    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest({
       ...current,
       data: { ...current.data, legalVersion: '2026-01-01' },
-    }), ORIGIN)).resolves.toBeNull();
-    await expect(parseDiscordOAuthStartRequest(jsonRequest({
+    }), ORIGIN))).resolves.toBeNull();
+    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest({
       ...current,
       data: { ...current.data, extra: true },
-    }), ORIGIN)).resolves.toBeNull();
-    await expect(parseDiscordOAuthStartRequest(jsonRequest(current, {
+    }), ORIGIN))).resolves.toBeNull();
+    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(current, {
       'Content-Encoding': 'gzip',
-    }), ORIGIN)).resolves.toBeNull();
-    await expect(parseDiscordOAuthStartRequest(jsonRequest(current, {
+    }), ORIGIN))).resolves.toBeNull();
+    await expect(runPromise(parseDiscordOAuthStartRequest(jsonRequest(current, {
       'Content-Length': '5000',
-    }), ORIGIN)).resolves.toBeNull();
+    }), ORIGIN))).resolves.toBeNull();
   });
 
   it('accepts only one-time external and DPoP attempt GETs', () => {

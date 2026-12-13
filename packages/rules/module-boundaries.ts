@@ -85,6 +85,8 @@ export default {
     ],
     'rules.tavern-projection.kinds': ['domain.tavern'],
     'rules.transport': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'content.workshop-identity',
       'crypto.ed25519',
       'crypto.errors',
@@ -101,6 +103,8 @@ export default {
       'schema.canonical-json',
     ],
     'rules.dymod-archive': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'content.workshop-identity',
       'domain.dymod',
       'domain.dymod.archive',
