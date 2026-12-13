@@ -12,6 +12,8 @@ import * as Effect from 'effect/Effect';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   getDraftResolutionPreview,
@@ -28,8 +30,8 @@ export function useDraftResolutionPreviewProjection(
     revision === null
       ? null
       : authoringDataKeys.draftResolutionPreview(draftId, revision),
-    async () => {
-      const preview = await getDraftResolutionPreview(draftId);
+    () => runPromise(Effect.gen(function* () {
+      const preview = yield* awaitPort(getDraftResolutionPreview(draftId));
       if (preview.revision !== revision) {
         throw new WorkshopDataError(
           'decode',
@@ -38,7 +40,7 @@ export function useDraftResolutionPreviewProjection(
         );
       }
       return preview;
-    },
+    })),
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,

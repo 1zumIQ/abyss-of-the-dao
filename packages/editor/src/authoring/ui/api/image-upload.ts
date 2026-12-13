@@ -1,6 +1,10 @@
 'use client';
+import * as Effect from 'effect/Effect';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   FAILURE_ID_HEADER,
   LEGACY_WORKSHOP_FAILURE_ID_HEADER,
@@ -30,7 +34,7 @@ import {
 } from './request';
 import { DraftMutationRequestError } from '../state/draft-mutation-coordinator';
 import { recordImageUploadFailureStep } from './image-upload-step';
-import { sendWithin } from './request-deadline';
+import { requestWithin } from './request-deadline';
 
 const UPLOAD_CANCELLATION_DEADLINE = '1500 millis';
 
@@ -42,8 +46,8 @@ const imageUploadErrorSchema = z.object({
   }),
 });
 
-async function cancelImageUploadBestEffort(uploadIntentId: string): Promise<void> {
-  await sendWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
+function cancelImageUploadBestEffort(uploadIntentId: string): Effect.Effect<void, unknown> {
+  return requestWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(uploadIntentId)}/cancel`,
     cancelledImageUploadSchemaV1,
     {
@@ -58,29 +62,26 @@ async function cancelImageUploadBestEffort(uploadIntentId: string): Promise<void
 }
 
 /** Early browser feedback; the Worker inspects the uploaded bytes authoritatively. */
-async function validateSourceImageBeforeUpload(file: File): Promise<void> {
-  if (file.size <= 0) throw new WorkshopAuthoringValidationError('IMAGE_EMPTY');
+const validateSourceImageBeforeUpload = Effect.fn('editor.authoring.validate-source-image-before-upload')(function* (file: File) {
+  if (file.size <= 0) return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_EMPTY'));
   if (file.size > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-    throw new WorkshopAuthoringValidationError('IMAGE_TOO_LARGE');
+    return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_TOO_LARGE'));
   }
   if (!workshopSourceImageMediaTypeSchema.safeParse(file.type).success) {
-    throw new WorkshopAuthoringValidationError('IMAGE_TYPE_UNSUPPORTED');
+    return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_TYPE_UNSUPPORTED'));
   }
-  let bitmap: ImageBitmap;
-  try {
-    bitmap = await createImageBitmap(file);
-  } catch (error) {
-    throw new WorkshopAuthoringValidationError('IMAGE_DIMENSIONS_UNREADABLE', undefined, { cause: error });
-  }
+  const bitmap = yield* portStep(() => createImageBitmap(file)).pipe(Effect.mapError((error) => (
+    new WorkshopAuthoringValidationError('IMAGE_DIMENSIONS_UNREADABLE', undefined, { cause: error })
+  )));
   const { width, height } = bitmap;
   bitmap.close();
   if (width > WORKSHOP_SOURCE_IMAGE_MAX_EDGE || height > WORKSHOP_SOURCE_IMAGE_MAX_EDGE) {
-    throw new WorkshopAuthoringValidationError('IMAGE_EDGE_TOO_LARGE');
+    return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_EDGE_TOO_LARGE'));
   }
   if (width * height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
-    throw new WorkshopAuthoringValidationError('IMAGE_PIXEL_COUNT_TOO_LARGE');
+    return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_PIXEL_COUNT_TOO_LARGE'));
   }
-}
+});
 
 function normalizeImageUpload(
   pathname: string,
@@ -88,10 +89,10 @@ function normalizeImageUpload(
   deadlineAt: string,
   onProgress: ((percentage: number) => void) | undefined,
   now: () => number,
-): Promise<NormalizedImageUploadV1> {
+): Effect.Effect<NormalizedImageUploadV1, unknown> {
   const remainingMs = new Date(deadlineAt).getTime() - now();
   if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
-    return Promise.reject(new WorkshopAuthoringApiError(
+    return Effect.fail(new WorkshopAuthoringApiError(
       410,
       'UPLOAD_INTENT_EXPIRED',
       'The image upload intent has expired',
@@ -101,7 +102,10 @@ function normalizeImageUpload(
       'not-sent',
     ));
   }
-  return new Promise((resolve, reject) => {
+  // Interrupting the upload aborts the request.
+  return Effect.callback<NormalizedImageUploadV1, unknown>((resume) => {
+    const resolve = (value: NormalizedImageUploadV1) => { resume(Effect.succeed(value)); };
+    const reject = (error: unknown) => { resume(Effect.fail(error)); };
     const request = new XMLHttpRequest();
     request.open('POST', pathname);
     request.withCredentials = true;
@@ -149,10 +153,11 @@ function normalizeImageUpload(
       reject(mutationFailureError(request.status, code, message, failureId));
     });
     request.send(file);
+    return Effect.sync(() => { request.abort(); });
   });
 }
 
-export async function uploadAndAttachImage(input: Readonly<{
+type ImageUploadInput = Readonly<{
   file: File;
   draftId: string;
   expectedRevision: number;
@@ -162,13 +167,21 @@ export async function uploadAndAttachImage(input: Readonly<{
   onProgress?: (percentage: number) => void;
   /** The wall clock in milliseconds that the upload deadline is measured against. */
   now?: () => number;
-}>): Promise<Readonly<{
+}>;
+
+type ImageUploadResult = Readonly<{
   normalized: NormalizedImageUploadV1['data'];
   attached: AttachedNormalizedImageV1['data'];
-}>> {
-  await validateSourceImageBeforeUpload(input.file);
+}>;
+
+export function uploadAndAttachImage(input: ImageUploadInput): Promise<ImageUploadResult> {
+  return runPromise(uploadAndAttach(input));
+}
+
+const uploadAndAttach = Effect.fn('editor.authoring.upload-and-attach-image')(function* (input: ImageUploadInput) {
+  yield* validateSourceImageBeforeUpload(input.file);
   const clientRequestId = uuidV7();
-  const begun = await recordImageUploadFailureStep('begin_image_upload', () => requestEnvelope(
+  const begun = yield* recordImageUploadFailureStep('begin_image_upload', portStep(() => requestEnvelope(
     '/workshop/api/assets/upload-intents',
     begunImageUploadSchemaV1,
     jsonRequest('POST', {
@@ -180,16 +193,16 @@ export async function uploadAndAttachImage(input: Readonly<{
         declaredMediaType: input.file.type,
       },
     }),
-  ));
-  try {
-    const normalized = await recordImageUploadFailureStep('normalize_image_upload', () => normalizeImageUpload(
+  )));
+  return yield* Effect.gen(function* () {
+    const normalized = yield* recordImageUploadFailureStep('normalize_image_upload', Effect.suspend(() => normalizeImageUpload(
       `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
       input.file,
       begun.data.uploadDeadlineAt,
       input.onProgress,
       input.now ?? Date.now,
-    ));
-    const attached = await recordImageUploadFailureStep('attach_image_upload', () => requestEnvelope(
+    )));
+    const attached = yield* recordImageUploadFailureStep('attach_image_upload', portStep(() => requestEnvelope(
       `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
       attachedNormalizedImageSchemaV1,
       jsonRequest('POST', {
@@ -200,12 +213,12 @@ export async function uploadAndAttachImage(input: Readonly<{
           operation: input.operation,
         },
       }),
-    ));
-    return { normalized: normalized.data, attached: attached.data };
-  } catch (error) {
-    // Cancelling frees the reservation early.
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed cancellation leaves the intent to expire on the server, and the caller reports the upload failure rethrown below
-    await cancelImageUploadBestEffort(begun.data.uploadIntentId).catch(() => undefined);
-    throw error;
-  }
-}
+    )));
+    const result: ImageUploadResult = { normalized: normalized.data, attached: attached.data };
+    return result;
+  }).pipe(
+    // Cancelling frees the reservation early; a failed cancellation leaves the
+    // intent to expire on the server, and the caller reports the upload failure.
+    Effect.tapError(() => cancelImageUploadBestEffort(begun.data.uploadIntentId).pipe(Effect.ignore)),
+  );
+});

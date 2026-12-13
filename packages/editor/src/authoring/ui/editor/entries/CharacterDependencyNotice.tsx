@@ -13,11 +13,15 @@ import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { Notice } from '@daoyuan/ui/notice';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { getRelationsSection } from '../../api/relations';
 import { draftEditorPath } from '../../routes';
 import { useDraftCoordinatorSelector, useDraftSectionSnapshot } from '../../state';
 import { authoringDataKeys } from '../../data-keys';
+import { retryRead } from '../data/retry-read';
 
 type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
 
@@ -28,13 +32,13 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const read = useSWR(
     local ? null : authoringDataKeys.draftRelations(draftId, revision),
-    async () => {
-      const relations = await getRelationsSection(draftId);
+    () => runPromise(Effect.gen(function* () {
+      const relations = yield* awaitPort(getRelationsSection(draftId));
       if (relations.revision !== revision) {
         throw new WorkshopDataError('decode', translate(messages, 'en', "characterdependencynotice.theDraftVersionForDependencySettingsHasChanged"), 200);
       }
       return relations;
-    },
+    })),
   );
   const relations = local?.value
     ?? (!read.error && !read.isValidating && read.data?.revision === revision ? read.data : undefined);
@@ -45,8 +49,7 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
         action={(
           <RefreshActionButton
             label={translateCopy("characterdependencynotice.reloadDependencies")}
-            // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry lands in the read's SWR error state, which this view shows, and its request transport reports it
-            onClick={() => read.mutate().catch(() => undefined)}
+            onClick={() => { retryRead(() => read.mutate()); }}
             pending={read.isValidating}
             pendingLabel={translateCopy("characterdependencynotice.loading")}
             presentation="label"

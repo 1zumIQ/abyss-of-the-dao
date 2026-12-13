@@ -34,6 +34,9 @@ import {
 import type {
   TextCodeEditorHandle,
 } from '@daoyuan/ui/text-code-editor';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
@@ -76,10 +79,10 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const adapter = useMemo(() => ({
-    load: async () => {
-      const loaded = await getReadmeSection(initial.draftId);
+    load: () => runPromise(Effect.gen(function* () {
+      const loaded = yield* awaitPort(getReadmeSection(initial.draftId));
       return { revision: loaded.revision, value: loaded.readme ?? '' };
-    },
+    })),
     save: (value: string, expectedRevision: number) => (
       saveReadmeSection(initial.draftId, expectedRevision, value.length === 0 ? null : value)
     ),

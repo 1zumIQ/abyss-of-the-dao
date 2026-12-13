@@ -27,6 +27,9 @@ import { getValidationFindings } from '../api/validation-findings';
 import { presentWorkshopAuthoringFailure } from '../api/request';
 import { workshopAuthoringFailureDetails } from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useDraftCommittedValidationRun, useDraftCoordinatorSelector } from '../state';
 import {
   authoringValidationFromRun,
@@ -234,12 +237,12 @@ export function AuthoringIssuesProvider({
         previous?.nextOffset ?? 0,
       );
     },
-    async (key) => {
+    (key) => runPromise(Effect.gen(function* () {
       const offset = key[5];
       if (typeof offset !== 'number') {
         throw new WorkshopDataError('decode', translate(messages, 'en', "authoringissuesprovider.invalidValidationPaginationCursor"));
       }
-      const page = await getValidationFindings(editor.draft.draftId, offset);
+      const page = yield* awaitPort(getValidationFindings(editor.draft.draftId, offset));
       if (page.validationRunId !== validationRunId) {
         throw new WorkshopDataError(
           'decode',
@@ -248,7 +251,7 @@ export function AuthoringIssuesProvider({
         );
       }
       return page;
-    },
+    })),
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
@@ -302,10 +305,10 @@ export function AuthoringIssuesProvider({
     validationCurrent, locale,
   ]);
 
-  const loadMoreFindings = useCallback(async () => {
+  const loadMoreFindings = useCallback(() => runPromise(Effect.gen(function* () {
     if (nextOffset === null || loadingMore) return;
-    await setFindingsPageCount((current) => current + 1);
-  }, [loadingMore, nextOffset, setFindingsPageCount]);
+    yield* awaitPort(setFindingsPageCount((current) => current + 1));
+  })), [loadingMore, nextOffset, setFindingsPageCount]);
 
   const contextValue = useMemo<AuthoringIssuesContextValue>(() => ({
     issues,

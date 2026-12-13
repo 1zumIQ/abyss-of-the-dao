@@ -9,6 +9,9 @@ import {
   type WorkshopAuthorSubmitDraftOutcomeTransportV1,
   type WorkshopAuthorValidationRunTransportV1,
 } from '@daoyuan/validation/domain';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   draftPath,
@@ -27,43 +30,49 @@ export function getDraftDiff(
   );
 }
 
-export async function startValidation(
+export function startValidation(
   draftId: string,
   expectedRevision: number,
 ): Promise<WorkshopAuthorValidationRunTransportV1> {
-  const response = await requestEnvelope(
-    draftPath(draftId, '/validation-runs'),
-    workshopAuthorValidationRunTransportResponseSchemaV1,
-    jsonRequest('POST', {
-      schemaVersion: 1,
-      data: { draftId, expectedRevision },
-    }),
-  );
-  return response.data;
+  return runPromise(Effect.gen(function* () {
+    const response = yield* awaitPort(requestEnvelope(
+      draftPath(draftId, '/validation-runs'),
+      workshopAuthorValidationRunTransportResponseSchemaV1,
+      jsonRequest('POST', {
+        schemaVersion: 1,
+        data: { draftId, expectedRevision },
+      }),
+    ));
+    return response.data;
+  }));
 }
 
-export async function getValidationRun(
+export function getValidationRun(
   validationRunId: string,
 ): Promise<WorkshopAuthorValidationRunTransportV1> {
-  const response = await requestEnvelope(
-    `/workshop/api/validation-runs/${encoded(validationRunId)}`,
-    workshopAuthorValidationRunTransportResponseSchemaV1,
-  );
-  return response.data;
+  return runPromise(Effect.gen(function* () {
+    const response = yield* awaitPort(requestEnvelope(
+      `/workshop/api/validation-runs/${encoded(validationRunId)}`,
+      workshopAuthorValidationRunTransportResponseSchemaV1,
+    ));
+    return response.data;
+  }));
 }
 
-export async function submitDraft(
+export function submitDraft(
   draftId: string,
   expectedRevision: number,
 ): Promise<WorkshopAuthorSubmitDraftOutcomeTransportV1> {
-  const response = await requestEnvelope(
-    draftPath(draftId, '/submissions'),
-    workshopAuthorSubmitDraftTransportResponseSchemaV1,
-    jsonRequest('POST', {
-      schemaVersion: 1,
-      data: { draftId, expectedRevision },
-    }),
-    [422, 503],
-  );
-  return response.data;
+  return runPromise(Effect.gen(function* () {
+    const response = yield* awaitPort(requestEnvelope(
+      draftPath(draftId, '/submissions'),
+      workshopAuthorSubmitDraftTransportResponseSchemaV1,
+      jsonRequest('POST', {
+        schemaVersion: 1,
+        data: { draftId, expectedRevision },
+      }),
+      [422, 503],
+    ));
+    return response.data;
+  }));
 }

@@ -15,6 +15,9 @@ import {
   registryTargetsResponseEnvelopeSchemaV1,
   type RegistryTargetV1,
 } from '@daoyuan/registry/domain/contracts';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {
@@ -57,14 +60,16 @@ export function saveRelationsSection(
   );
 }
 
-export async function searchRegistryTargets(
+export function searchRegistryTargets(
   query: string,
 ): Promise<readonly RegistryTargetV1[]> {
-  const search = new URLSearchParams({ query: query.normalize('NFC').trim() });
-  const response = await requestEnvelope(
-    `${registryTargetsApiPath()}?${search.toString()}`,
-    registryTargetsResponseEnvelopeSchemaV1,
-    { cache: 'default', credentials: 'omit' },
-  );
-  return response.data.targets;
+  return runPromise(Effect.gen(function* () {
+    const search = new URLSearchParams({ query: query.normalize('NFC').trim() });
+    const response = yield* awaitPort(requestEnvelope(
+      `${registryTargetsApiPath()}?${search.toString()}`,
+      registryTargetsResponseEnvelopeSchemaV1,
+      { cache: 'default', credentials: 'omit' },
+    ));
+    return response.data.targets;
+  }));
 }

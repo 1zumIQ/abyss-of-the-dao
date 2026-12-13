@@ -6,6 +6,9 @@ import {
 import type { WebMcpTool } from '@daoyuan/webmcp/registration';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   deleteAsset,
@@ -92,12 +95,12 @@ const defaultWorkshopDraftToolApi: WorkshopDraftToolApi = {
   deleteCover,
   startValidation,
   submitDraft,
-  searchWikiKnowledge: async (input, signal) => (
-    await searchWikiAgentKnowledge(input, { origin: window.location.origin }, signal)
-  ).data,
-  readWikiKnowledge: async (input, signal) => (
-    await readWikiAgentKnowledge(input, { origin: window.location.origin }, signal)
-  ).data,
+  searchWikiKnowledge: (input, signal) => runPromise(
+    awaitPort(searchWikiAgentKnowledge(input, { origin: window.location.origin }, signal)).pipe(Effect.map(({ data }) => data)),
+  ),
+  readWikiKnowledge: (input, signal) => runPromise(
+    awaitPort(readWikiAgentKnowledge(input, { origin: window.location.origin }, signal)).pipe(Effect.map(({ data }) => data)),
+  ),
 };
 
 export interface CreateWorkshopDraftToolsOptions {

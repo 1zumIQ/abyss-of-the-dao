@@ -1,3 +1,6 @@
+import * as Effect from 'effect/Effect';
+
+import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import { authoringRequestFailureRecorded } from '../failures';
@@ -15,11 +18,15 @@ function isAbort(error: unknown): boolean {
  * author without an answer, so it is reported once under the command's
  * operation; the button already returned to its idle state.
  */
-export function settleDraftCommand(command: Promise<unknown>, operation: DraftStructuralOperation): void {
-  void command.catch((error: unknown) => {
+export function settleDraftCommand(
+  command: Effect.Effect<unknown, unknown>,
+  operation: DraftStructuralOperation,
+  runner?: EffectRunner,
+): void {
+  fork(command.pipe(Effect.catch((error: unknown) => Effect.sync(() => {
     if (saveFailureShown(error) || authoringRequestFailureRecorded(error) || isAbort(error)) return;
     reportWorkshopClientFailure(error, { subsystem: 'authoring', operation });
-  });
+  }))), { runner });
 }
 
 /**
