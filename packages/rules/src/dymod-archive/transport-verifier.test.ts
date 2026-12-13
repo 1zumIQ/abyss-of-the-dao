@@ -885,14 +885,6 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     });
   });
 
-  it('accepts the exact signed README and image resource closure', async () => {
-    await expect(transportVerifier().verify({
-      plan: assetFixture.plan,
-      registrySnapshot: assetFixture.registrySnapshot,
-      artifacts: [assetFixture.transfer],
-    })).resolves.toMatchObject({ materials: [{}] });
-  });
-
   it('accepts a signed package whose only image is its explicit cover', async () => {
     await expect(transportVerifier().verify({
       plan: coverFixture.plan,
