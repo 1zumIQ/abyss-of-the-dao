@@ -1,9 +1,0 @@
-{
-  "daoyuan-effect/no-promise-plumbing": {
-    "src/agent-knowledge/ui/WikiAgentKnowledgeWebMcp.tsx": 1
-  },
-  "daoyuan-effect/no-try-await": {
-    "src/agent-knowledge/client.ts": 1,
-    "src/agent-knowledge/server/http.ts": 1
-  }
-}
