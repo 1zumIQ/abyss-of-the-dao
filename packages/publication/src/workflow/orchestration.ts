@@ -16,6 +16,10 @@ import {
   type PublicationWorkflowResultEnvelope,
   type PublicationWorkflowStepOutcome,
 } from '@daoyuan/publication/domain';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import type { PublicationWorkflowOperationName } from './operations';
 import { PublicationWorkflowTerminalError } from './terminal-error';
 
@@ -51,101 +55,101 @@ function decodeDurableWorkflowBoundary<Data>(
   return decoded.data.data;
 }
 
-async function stopAfterRecordedFailure(
+const stopAfterRecordedFailure = Effect.fn('publication.stop-after-recorded-failure')(function* (
   input: PublicationWorkflowInputDataV1,
   phase: PublicationWorkflowOperationPhase,
   failed: Extract<PublicationWorkflowStepOutcome<unknown>, { status: 'failed' }>,
   steps: PublicationWorkflowSteps,
-): Promise<never> {
-  await steps.run('record publication failure', 'record_failure', publicationWorkflowFailureStepInputCodec.encode({
+): Effect.fn.Return<never, unknown> {
+  yield* awaitPort(steps.run('record publication failure', 'record_failure', publicationWorkflowFailureStepInputCodec.encode({
     ...input,
     phase,
     failure: failed.failure,
-  }));
-  throw new PublicationWorkflowTerminalError(phase, failed.failure);
-}
+  })));
+  return yield* Effect.fail(new PublicationWorkflowTerminalError(phase, failed.failure));
+});
 
-export async function runReleasePublicationWorkflow(
+export function runReleasePublicationWorkflow(
   stepInput: ReturnType<typeof publicationWorkflowInputCodec.decode>,
   steps: PublicationWorkflowSteps,
 ): Promise<PublicationWorkflowResultEnvelope> {
-  const { data: input } = stepInput;
-  const claim = decodeDurableWorkflowBoundary(
-    publicationWorkflowClaimStepOutputCodec,
-    await steps.run('register publication attempt', 'register_attempt', stepInput),
-    steps,
-  );
-  if (claim.status === 'failed') {
-    return stopAfterRecordedFailure(input, 'register_attempt', claim, steps);
-  }
-  if (claim.value.status === 'terminal') {
-    return publicationWorkflowResultCodec.encode({
-      status: 'terminal',
-      publicationStatus: claim.value.publicationStatus,
-    });
-  }
-  const artifact = decodeDurableWorkflowBoundary(
-    publicationWorkflowArtifactStepOutputCodec,
-    await steps.run('build publication artifact', 'build_artifact', stepInput),
-    steps,
-  );
-  if (artifact.status === 'failed') {
-    return stopAfterRecordedFailure(input, 'build_artifact', artifact, steps);
-  }
-
-  const assetWork = decodeDurableWorkflowBoundary(
-    publicationWorkflowAssetWorkStepOutputCodec,
-    await steps.run('list publication assets', 'list_assets', stepInput),
-    steps,
-  );
-  if (assetWork.status === 'failed') {
-    return stopAfterRecordedFailure(input, 'publish_assets', assetWork, steps);
-  }
-  if (assetWork.value.objectIds.length > artifact.value.assetObjectCount) {
-    return steps.fatal('Publication Workflow asset work exceeds its sealed plan');
-  }
-  for (
-    let offset = 0;
-    offset < assetWork.value.objectIds.length;
-    offset += PUBLICATION_ASSET_WORK_CONCURRENCY
-  ) {
-    const objectIds = assetWork.value.objectIds.slice(
-      offset,
-      offset + PUBLICATION_ASSET_WORK_CONCURRENCY,
+  return runPromise(Effect.gen(function* () {
+    const { data: input } = stepInput;
+    const claim = decodeDurableWorkflowBoundary(
+      publicationWorkflowClaimStepOutputCodec,
+      (yield* awaitPort(steps.run('register publication attempt', 'register_attempt', stepInput))),
+      steps,
     );
-    const assets = await Promise.allSettled(objectIds.map(async (objectId) => (
-      decodeDurableWorkflowBoundary(
-        publicationWorkflowAssetStepOutputCodec,
-        await steps.run(
+    if (claim.status === 'failed') {
+      return yield* stopAfterRecordedFailure(input, 'register_attempt', claim, steps);
+    }
+    if (claim.value.status === 'terminal') {
+      return publicationWorkflowResultCodec.encode({
+        status: 'terminal',
+        publicationStatus: claim.value.publicationStatus,
+      });
+    }
+    const artifact = decodeDurableWorkflowBoundary(
+      publicationWorkflowArtifactStepOutputCodec,
+      (yield* awaitPort(steps.run('build publication artifact', 'build_artifact', stepInput))),
+      steps,
+    );
+    if (artifact.status === 'failed') {
+      return yield* stopAfterRecordedFailure(input, 'build_artifact', artifact, steps);
+    }
+
+    const assetWork = decodeDurableWorkflowBoundary(
+      publicationWorkflowAssetWorkStepOutputCodec,
+      (yield* awaitPort(steps.run('list publication assets', 'list_assets', stepInput))),
+      steps,
+    );
+    if (assetWork.status === 'failed') {
+      return yield* stopAfterRecordedFailure(input, 'publish_assets', assetWork, steps);
+    }
+    if (assetWork.value.objectIds.length > artifact.value.assetObjectCount) {
+      return steps.fatal('Publication Workflow asset work exceeds its sealed plan');
+    }
+    for (
+      let offset = 0;
+      offset < assetWork.value.objectIds.length;
+      offset += PUBLICATION_ASSET_WORK_CONCURRENCY
+    ) {
+      const objectIds = assetWork.value.objectIds.slice(
+        offset,
+        offset + PUBLICATION_ASSET_WORK_CONCURRENCY,
+      );
+      // Every asset step of the batch settles before the first failure (in batch order) is raised.
+      const assets = yield* Effect.forEach(objectIds, (objectId) => Effect.exit(Effect.gen(function* () {
+        const published = yield* awaitPort(steps.run(
           `publish asset ${objectId}`,
           'publish_asset',
           publicationWorkflowAssetWorkStepInputCodec.encode({
             ...input,
             objectId,
           }),
-        ),
-        steps,
-      )
-    )));
-    for (const asset of assets) {
-      if (asset.status === 'rejected') throw asset.reason;
-      if (asset.value.status === 'failed') {
-        return stopAfterRecordedFailure(input, 'publish_assets', asset.value, steps);
+        ));
+        return decodeDurableWorkflowBoundary(publicationWorkflowAssetStepOutputCodec, published, steps);
+      })), { concurrency: 'unbounded' });
+      for (const asset of assets) {
+        if (Exit.isFailure(asset)) return yield* Effect.failCause(asset.cause);
+        if (asset.value.status === 'failed') {
+          return yield* stopAfterRecordedFailure(input, 'publish_assets', asset.value, steps);
+        }
       }
     }
-  }
 
-  const prepared = decodeDurableWorkflowBoundary(
-    publicationWorkflowPrepareRegistryStepOutputCodec,
-    await steps.run('prepare registry publication', 'prepare_registry', stepInput),
-    steps,
-  );
-  if (prepared.status === 'failed') {
-    return stopAfterRecordedFailure(input, 'prepare_registry_publication', prepared, steps);
-  }
-  await steps.handoffToRegistryQueue('send publication to Registry Queue', prepared.value.registryRequestId);
-  return publicationWorkflowResultCodec.encode({
-    status: 'handed_off',
-    registryRequestId: prepared.value.registryRequestId,
-  });
+    const prepared = decodeDurableWorkflowBoundary(
+      publicationWorkflowPrepareRegistryStepOutputCodec,
+      (yield* awaitPort(steps.run('prepare registry publication', 'prepare_registry', stepInput))),
+      steps,
+    );
+    if (prepared.status === 'failed') {
+      return yield* stopAfterRecordedFailure(input, 'prepare_registry_publication', prepared, steps);
+    }
+    yield* awaitPort(steps.handoffToRegistryQueue('send publication to Registry Queue', prepared.value.registryRequestId));
+    return publicationWorkflowResultCodec.encode({
+      status: 'handed_off',
+      registryRequestId: prepared.value.registryRequestId,
+    });
+  }));
 }

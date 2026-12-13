@@ -1,6 +1,8 @@
 import 'server-only';
 
 import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+import { inTransaction, onDatabase, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
   listOperations,
@@ -41,43 +43,36 @@ function readFailure(code: string, phase?: 'decode_status', cause?: unknown): Er
 
 /** Administration reads of publication state over the platform's database. */
 export function createPublicationAdministrationReads(execute: WorkshopDatabaseExecutor) {
-  async function readPublicationStatus(
+  const readPublicationStatus = Effect.fn('publication.read-publication-status')(function* (
     releasePublicationId: string,
     { environment = process.env }: PublicationReadOptions = {},
-  ): Promise<PublicationStatusRead> {
-    const result = await execute(
-      (database) => database.transaction(
-        (transaction: WorkshopDatabaseTransaction) => (
-          readStatus(transaction, releasePublicationId)
-        ),
-        { isolationLevel: 'repeatable read', accessMode: 'read only' },
-      ),
-      environment,
-    ).catch((cause: unknown) => {
-      throw publicationError('PUBLICATION_INFRASTRUCTURE_FAILED', {
-        classification: 'infrastructure',
-        retryable: true,
-      }, { cause, phase: 'read_status' });
-    });
-    if (!result.ok) throw readFailure(result.code, 'decode_status', result.cause);
+  ): Effect.fn.Return<PublicationStatusRead, unknown> {
+    const result = yield* onDatabase(execute, (database) => inTransaction(
+      database,
+      (transaction: WorkshopDatabaseTransaction) => readStatus(transaction, releasePublicationId),
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    ), environment).pipe(Effect.mapError((cause) => publicationError('PUBLICATION_INFRASTRUCTURE_FAILED', {
+      classification: 'infrastructure',
+      retryable: true,
+    }, { cause, phase: 'read_status' })));
+    if (!result.ok) return yield* Effect.fail(readFailure(result.code, 'decode_status', result.cause));
     return result.value;
-  }
+  });
 
-  async function listPublicationOperations(
+  const listPublicationOperations = Effect.fn('publication.list-publication-operations')(function* (
     query: PublicationOperationsReadQuery,
     { environment = process.env }: PublicationReadOptions = {},
-  ): Promise<PublicationOperationsRead> {
-    const result = await execute(
-      (database) => database.transaction(
-        (transaction: WorkshopDatabaseTransaction) => (
-          listOperations(transaction, query)
-        ),
-      ),
-      environment,
-    );
-    if (!result.ok) throw readFailure(result.code, undefined, result.cause);
+  ): Effect.fn.Return<PublicationOperationsRead, unknown> {
+    const result = yield* onDatabase(execute, (database) => inTransaction(
+      database,
+      (transaction: WorkshopDatabaseTransaction) => listOperations(transaction, query),
+    ), environment);
+    if (!result.ok) return yield* Effect.fail(readFailure(result.code, undefined, result.cause));
     return result.value;
-  }
+  });
 
-  return Object.freeze({ readPublicationStatus, listPublicationOperations });
+  return Object.freeze({
+    readPublicationStatus: promiseFunction(readPublicationStatus),
+    listPublicationOperations: promiseFunction(listPublicationOperations),
+  });
 }

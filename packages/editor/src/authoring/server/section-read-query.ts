@@ -213,10 +213,10 @@ const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function
   if (row.workItemReleaseId) releaseIds.add(row.workItemReleaseId);
   // A rejected version's private images leave once its revision publishes them unchanged.
   const revisionReleaseId = row.workflowStatus === 'rejected' && row.submissionId
-    ? (yield* awaitPort(readRevisionReleaseId(transaction, {
+    ? (yield* readRevisionReleaseId(transaction, {
         packageRecordId: row.packageRecordId,
         submissionId: row.submissionId,
-      })))
+      }))
     : null;
   if (revisionReleaseId) releaseIds.add(revisionReleaseId);
   assets.forEach(([, asset]) => {

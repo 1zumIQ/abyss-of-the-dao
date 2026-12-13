@@ -1,3 +1,4 @@
+import type * as Effect from 'effect/Effect';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
@@ -50,6 +51,7 @@ import type {
   WorkshopPublicationPersistence,
 } from './persistence';
 import { createWorkshopPublicationStepService } from './service';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const fixture = createPublicationArtifactTestFixture;
 const coverOnlyFixture = createCoverOnlyPublicationArtifactTestFixture;
@@ -151,7 +153,7 @@ function sealedBuildFixture(
     }>;
     assets: readonly unknown[];
   }>,
-  built: Awaited<ReturnType<typeof buildPublicationArtifact>>,
+  built: Effect.Success<ReturnType<typeof buildPublicationArtifact>>,
 ) {
   const envelope = publicationBuildCodec.encode({
     buildId: '019b1022-8a8e-7a86-96e8-3d458ac37222',
@@ -223,7 +225,7 @@ function writeFreeStepService(
 
 describe('publication artifact builder', () => {
   it.each([1, 2] as const)('uses original source envelope v%i for unsealed historical plans', async (version) => {
-    const built = await buildPublicationArtifact(legacyFixture(version));
+    const built = await runPromise(buildPublicationArtifact(legacyFixture(version)));
     expect(built.manifest.schemaVersion).toBe(version);
   });
 
@@ -234,12 +236,12 @@ describe('publication artifact builder', () => {
     ['a historical profile v3 build with images', () => coverOnlyFixture('profile-v3')],
   ] as const)('replays %s to its recorded bytes without a signer', async (_name, create) => {
     const input = create();
-    const original = await buildPublicationArtifact(input);
-    const replay = await buildPublicationArtifact({
+    const original = await runPromise(buildPublicationArtifact(input));
+    const replay = await runPromise(buildPublicationArtifact({
       ...input,
       sealedBuild: sealedBuildFixture(input, original),
       get manifestSigner(): never { throw new Error('Sealed replay must not resolve a private key'); },
-    });
+    }));
     expect(replay.artifactBytes).toEqual(original.artifactBytes);
     expect(replay.manifest).toEqual(original.manifest);
     expect(replay.manifestSha256).toBe(original.manifestSha256);
@@ -247,19 +249,19 @@ describe('publication artifact builder', () => {
 
   it('lets an already sealed v2 manifest override historical v1 source selection', async () => {
     const input = legacyFixture(1);
-    const builtV2 = await buildPublicationArtifact(legacyFixture(2));
+    const builtV2 = await runPromise(buildPublicationArtifact(legacyFixture(2)));
     expect(builtV2.manifest.schemaVersion).toBe(2);
-    const replay = await buildPublicationArtifact({ ...input, sealedBuild: sealedBuildFixture(input, builtV2) });
+    const replay = await runPromise(buildPublicationArtifact({ ...input, sealedBuild: sealedBuildFixture(input, builtV2) }));
     expect(replay.artifactBytes).toEqual(builtV2.artifactBytes);
   });
 
   it('compiles entry-content 1 identically under every profile that emits Manifest v2', async () => {
     const input = legacyFixture(1);
-    const current = await buildPublicationArtifact(fixture());
+    const current = await runPromise(buildPublicationArtifact(fixture()));
     // Profile v4 emits Manifest v2 for an image-free entry-content 1 release, as profile v1 did.
     expect(input.buildPlan.data.buildProfile.contentCompiler.schemaVersion).toBe(1);
     expect(current.manifest.schemaVersion).toBe(2);
-    const replayed = await buildPublicationArtifact({ ...input, sealedBuild: sealedBuildFixture(input, current) });
+    const replayed = await runPromise(buildPublicationArtifact({ ...input, sealedBuild: sealedBuildFixture(input, current) }));
     expect(replayed.manifest).toEqual(current.manifest);
     expect(replayed.artifactSha256).toBe(current.artifactSha256);
   });
@@ -271,7 +273,7 @@ describe('publication artifact builder', () => {
   ] as const)('writes the lowest manifest version of later profile %s over a v1 source envelope', async (_name, buildProfile, manifestVersion) => {
     const input = legacyFixture(1);
     const buildPlan = verifiedBuildPlan({ ...input.buildPlan.data, buildProfile });
-    const built = await buildPublicationArtifact({ ...input, buildPlan });
+    const built = await runPromise(buildPublicationArtifact({ ...input, buildPlan }));
     expect(built.manifest.schemaVersion).toBe(manifestVersion);
     expect(buildPlan.envelope.schemaVersion).toBe(4);
   });
@@ -281,7 +283,7 @@ describe('publication artifact builder', () => {
     expect(input.buildPlan.data.buildProfile.contentCompiler.schemaVersion).toBe(4);
     const sharedPathname = `packages/${dymodTestPackageRecordId}/assets/${coverSha256}.webp`;
     expect(input.assets.map(({ pathname }) => pathname)).toEqual([sharedPathname]);
-    const built = await buildPublicationArtifact(input);
+    const built = await runPromise(buildPublicationArtifact(input));
     expect(built.manifest.schemaVersion).toBe(4);
     expect(built.manifest.payload.blobs.map(({ url }) => url)).toEqual([
       `${input.buildPlan.data.publicOrigin}/packages/${dymodTestPackageRecordId}/assets/${coverSha256}.webp`,
@@ -294,7 +296,7 @@ describe('publication artifact builder', () => {
   ] as const)('down-levels an image-free profile v4 release with %s to the Manifest it needs', async (_name, create, manifestVersion) => {
     const input = create();
     expect(input.buildPlan.data.buildProfile.contentCompiler.schemaVersion).toBe(4);
-    const built = await buildPublicationArtifact(input);
+    const built = await runPromise(buildPublicationArtifact(input));
     expect(built.manifest.schemaVersion).toBe(manifestVersion);
     expect(built.manifest.payload.blobs).toEqual([]);
   });
@@ -305,12 +307,12 @@ describe('publication artifact builder', () => {
       input.buildPlan.data.sourceLineage.version
     }/assets/${coverSha256}.webp`;
     expect(input.assets.map(({ pathname }) => pathname)).toEqual([releasePathname]);
-    const built = await buildPublicationArtifact(input);
+    const built = await runPromise(buildPublicationArtifact(input));
     expect(built.manifest.schemaVersion).toBeLessThanOrEqual(3);
     expect(built.manifest.payload.blobs.map(({ url }) => url)).toEqual([
       `${input.buildPlan.data.publicOrigin}/${releasePathname}`,
     ]);
-    const scripted = await buildPublicationArtifact(createScriptPublicationArtifactTestFixture('profile-v3'));
+    const scripted = await runPromise(buildPublicationArtifact(createScriptPublicationArtifactTestFixture('profile-v3')));
     expect(scripted.manifest.schemaVersion).toBe(3);
   });
 
@@ -321,7 +323,7 @@ describe('publication artifact builder', () => {
     const input = coverOnlyFixture(profile);
     const asset = input.assets[0];
     if (!asset) throw new Error('Expected planned asset fixture');
-    await expect(buildPublicationArtifact({
+    await expect(runPromise(buildPublicationArtifact({
       ...input,
       assets: [{
         ...asset,
@@ -332,25 +334,25 @@ describe('publication artifact builder', () => {
           coverSha256,
         ),
       }],
-    })).rejects.toBeInstanceOf(PublicationArtifactInputError);
+    }))).rejects.toBeInstanceOf(PublicationArtifactInputError);
   });
 
   it('rejects sealed artifact identity drift before accessing a signer', async () => {
     const input = legacyFixture(1);
-    const original = await buildPublicationArtifact(input);
+    const original = await runPromise(buildPublicationArtifact(input));
     const sealed = sealedBuildFixture(input, original);
     const envelope = { ...sealed.envelope, data: { ...sealed.data, artifact: { ...sealed.data.artifact, sha256: 'f'.repeat(64) } } };
-    await expect(buildPublicationArtifact({
+    await expect(runPromise(buildPublicationArtifact({
       ...input,
       sealedBuild: { data: envelope.data, envelope, hash: hash(envelope) },
       get manifestSigner(): never { throw new Error('Unexpected signer'); },
-    })).rejects.toBeInstanceOf(PublicationArtifactInputError);
+    }))).rejects.toBeInstanceOf(PublicationArtifactInputError);
   });
 
   it('deterministically compiles, signs, and hostile-reader verifies an artifact', async () => {
     const input = fixture();
-    const first = await buildPublicationArtifact(input);
-    const second = await buildPublicationArtifact(input);
+    const first = await runPromise(buildPublicationArtifact(input));
+    const second = await runPromise(buildPublicationArtifact(input));
 
     expect(first.artifactSha256).toBe(second.artifactSha256);
     expect(first.artifactBytes).toEqual(second.artifactBytes);
@@ -383,7 +385,7 @@ describe('publication artifact builder', () => {
     const contentEnvelope = submissionContentCodec.encode(contentData);
     const contentHash = hash(contentEnvelope);
 
-    const built = await buildPublicationArtifact({
+    const built = await runPromise(buildPublicationArtifact({
       ...input,
       buildPlan: verifiedBuildPlan({
         ...input.buildPlan.data,
@@ -395,7 +397,7 @@ describe('publication artifact builder', () => {
         hash: contentHash,
         payloadBytes: payloadBytes(contentEnvelope),
       },
-    });
+    }));
 
     const artifactText = Buffer.from(built.artifactBytes).toString('utf8');
     expect(artifactText.split(`.webp)\\n`).length - 1).toBe(references);
@@ -403,7 +405,7 @@ describe('publication artifact builder', () => {
   });
 
   it('builds from planned cover metadata and pathname without provider evidence', async () => {
-    const built = await buildPublicationArtifact(coverOnlyFixture());
+    const built = await runPromise(buildPublicationArtifact(coverOnlyFixture()));
 
     expect(built.manifest.payload.assets[coverAssetId]).toMatchObject({
       path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
@@ -416,7 +418,7 @@ describe('publication artifact builder', () => {
     const asset = input.assets[0];
     if (!asset) throw new Error('Expected planned asset fixture');
 
-    await expect(buildPublicationArtifact({
+    await expect(runPromise(buildPublicationArtifact({
       ...input,
       assets: [{
         ...asset,
@@ -425,7 +427,7 @@ describe('publication artifact builder', () => {
           blurDataURL: 'data:image/webp;base64,AAAB',
         },
       }],
-    })).rejects.toBeInstanceOf(PublicationArtifactInputError);
+    }))).rejects.toBeInstanceOf(PublicationArtifactInputError);
   });
 
   it('rejects source-budget content when canonical URL expansion exceeds compiled limits', async () => {
@@ -433,7 +435,7 @@ describe('publication artifact builder', () => {
     expect(new TextEncoder().encode(input.submissionContent.data.readme ?? '').byteLength)
       .toBeLessThan(DYMOD_MAX_README_BYTES);
 
-    await expect(buildPublicationArtifact(input)).rejects.toEqual(expect.objectContaining({
+    await expect(runPromise(buildPublicationArtifact(input))).rejects.toEqual(expect.objectContaining({
       name: 'DymodContentCompilerError',
       code: 'CONTENT_LIMIT_EXCEEDED',
     }));
@@ -505,7 +507,7 @@ describe('publication artifact builder', () => {
       },
     };
 
-    await expect(buildPublicationArtifact({
+    await expect(runPromise(buildPublicationArtifact({
       ...input,
       buildPlan: {
         data: buildPlanData,
@@ -518,14 +520,14 @@ describe('publication artifact builder', () => {
         hash: hash(contentEnvelope),
         payloadBytes: payloadBytes(contentEnvelope),
       },
-    })).resolves.toEqual(expect.objectContaining({
+    }))).resolves.toEqual(expect.objectContaining({
       artifactSha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
     }));
   });
 
   it('fails before build when frozen content identity drifts', async () => {
     const input = fixture();
-    await expect(buildPublicationArtifact({
+    await expect(runPromise(buildPublicationArtifact({
       ...input,
       buildPlan: verifiedBuildPlan({
         ...input.buildPlan.data,
@@ -534,7 +536,7 @@ describe('publication artifact builder', () => {
           contentHash: 'f'.repeat(64),
         },
       }),
-    })).rejects.toBeInstanceOf(PublicationArtifactInputError);
+    }))).rejects.toBeInstanceOf(PublicationArtifactInputError);
   });
 
   it('fails before build when the caller substitutes a catalog for the frozen approval', async () => {
@@ -549,13 +551,13 @@ describe('publication artifact builder', () => {
       }, ...remainingManifests],
     });
 
-    await expect(buildPublicationArtifact({
+    await expect(runPromise(buildPublicationArtifact({
       ...input,
       trustedCatalog: driftedCatalog,
       verificationContext: {
         ...input.verificationContext,
         trustedCatalog: driftedCatalog,
       },
-    })).rejects.toBeInstanceOf(PublicationArtifactInputError);
+    }))).rejects.toBeInstanceOf(PublicationArtifactInputError);
   });
 });

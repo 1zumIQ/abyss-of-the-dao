@@ -46,6 +46,8 @@ import type {
   RegisterManualPublicationRetryResult,
 } from '../persistence';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   decodePersistedPublicationFailure,
 } from '../canonical';
@@ -67,10 +69,10 @@ import {
 
 const STATUS_ATTEMPT_LIMIT = 100;
 
-export async function listOperations(
+export const listOperations = Effect.fn('publication.list-operations')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: PublicationOperationsReadQuery,
-): Promise<PublicationPersistenceResult<PublicationOperationsRead>> {
+): Effect.fn.Return<PublicationPersistenceResult<PublicationOperationsRead>, unknown> {
   const requestedTypes = input.query.packageType === 'all'
     ? input.allowedPackageTypes
     : input.allowedPackageTypes.filter((type) => type === input.query.packageType);
@@ -110,7 +112,7 @@ export async function listOperations(
         ),
       );
 
-  const rows = await transaction.select({
+  const rows = yield* awaitPort(transaction.select({
     releasePublicationId: workshopReleasePublications.releasePublicationId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
@@ -148,7 +150,7 @@ export async function listOperations(
   )).orderBy(
     desc(operationUpdatedAt),
     desc(workshopReleasePublications.releasePublicationId),
-  ).limit(input.query.limit + 1);
+  ).limit(input.query.limit + 1));
 
   try {
     const items = rows.slice(0, input.query.limit).map((row) => {
@@ -203,7 +205,7 @@ export async function listOperations(
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-}
+});
 
 /** The status projection reads the aggregate's state and identity, never its frozen plan. */
 const publicationStatusColumns = {
@@ -214,35 +216,31 @@ const publicationStatusColumns = {
   createdAt: workshopReleasePublicationLineage.createdAt,
 };
 
-export async function readStatus(
+export const readStatus = Effect.fn('publication.read-status')(function* (
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
-): Promise<PublicationPersistenceResult<PublicationStatusRead>> {
-  const [publication] = await transaction.select(publicationStatusColumns).from(
+): Effect.fn.Return<PublicationPersistenceResult<PublicationStatusRead>, unknown> {
+  const [publication] = yield* awaitPort(transaction.select(publicationStatusColumns).from(
     workshopReleasePublicationLineage,
   ).where(eq(
     workshopReleasePublicationLineage.releasePublicationId,
     releasePublicationId,
-  ));
+  )));
   if (!publication) return failure('not_found');
 
   // Database failures must reach the caller as infrastructure failures, rather
   // than being misclassified as corrupt persisted data by the decoder below.
-  const [[attemptTotal], attemptRows, [release], [activity]] = await Promise.all([
-    transaction.select({ value: count() }).from(workshopPublicationAttempts).where(eq(
+  const [[attemptTotal], attemptRows, [release], [activity]] = yield* Effect.all([awaitPort(transaction.select({ value: count() }).from(workshopPublicationAttempts).where(eq(
       workshopPublicationAttempts.releasePublicationId,
       releasePublicationId,
-    )),
-    transaction.select().from(workshopPublicationAttempts).where(eq(
+    ))), awaitPort(transaction.select().from(workshopPublicationAttempts).where(eq(
       workshopPublicationAttempts.releasePublicationId,
       releasePublicationId,
     )).orderBy(desc(workshopPublicationAttempts.createdAt), desc(
       workshopPublicationAttempts.attemptId,
-    )).limit(STATUS_ATTEMPT_LIMIT),
-    transaction.select({ releaseId: workshopPackageReleases.releaseId }).from(
+    )).limit(STATUS_ATTEMPT_LIMIT)), awaitPort(transaction.select({ releaseId: workshopPackageReleases.releaseId }).from(
       workshopPackageReleases,
-    ).where(eq(workshopPackageReleases.releasePublicationId, releasePublicationId)),
-    transaction.select({
+    ).where(eq(workshopPackageReleases.releasePublicationId, releasePublicationId))), awaitPort(transaction.select({
       activityUpdatedAt: sql<string>`to_char(
         greatest(
           ${workshopReleasePublications.updatedAt},
@@ -259,8 +257,7 @@ export async function readStatus(
     }).from(workshopReleasePublications).where(eq(
       workshopReleasePublications.releasePublicationId,
       releasePublicationId,
-    )),
-  ]);
+    )))], { concurrency: 'unbounded' });
   try {
     const latestAttemptRow = attemptRows.at(0);
     if (!latestAttemptRow) {
@@ -299,7 +296,7 @@ export async function readStatus(
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-}
+});
 
 /**
  * A reviewer's recovery from a terminal (non-retryable) failure. It names the
@@ -321,33 +318,33 @@ type TerminalRecovery = Omit<RegisterTerminalPublicationRecoveryRecord, keyof Pu
  * non-retryable failure and is audited. Either keeps the failed attempt, the
  * frozen plan and the approval; the new attempt re-runs every verification.
  */
-async function registerFollowUpAttempt(
+const registerFollowUpAttempt = Effect.fn('publication.register-follow-up-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   record: PublicationFence,
   recovery: TerminalRecovery | null,
-): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>> {
+): Effect.fn.Return<PublicationPersistenceResult<RegisterManualPublicationRetryResult>, unknown> {
   let auditPackageRecordId: string | null = null;
   if (recovery !== null) {
     // The audit row references the package. Finalization and deletion lock the
     // package before the publication, so take that reference first.
-    const [address] = await transaction.select({
+    const [address] = yield* awaitPort(transaction.select({
       packageRecordId: workshopReleasePublications.packageRecordId,
     }).from(workshopReleasePublications).where(eq(
       workshopReleasePublications.releasePublicationId,
       record.releasePublicationId,
-    ));
+    )));
     if (!address) return failure('not_found');
-    const [lockedPackage] = await transaction.select({
+    const [lockedPackage] = yield* awaitPort(transaction.select({
       packageRecordId: workshopPackages.packageRecordId,
     }).from(workshopPackages).where(eq(
       workshopPackages.packageRecordId,
       address.packageRecordId,
-    )).for('key share');
+    )).for('key share'));
     if (!lockedPackage) return failure('not_found');
     auditPackageRecordId = lockedPackage.packageRecordId;
   }
-  const publication = await lockPublication(transaction, record.releasePublicationId);
+  const publication = yield* lockPublication(transaction, record.releasePublicationId);
   if (!publication) return failure('not_found');
   requirePublicationReviewAccess(actor, publication.packageId);
   if (auditPackageRecordId !== null && publication.packageRecordId !== auditPackageRecordId) {
@@ -359,12 +356,12 @@ async function registerFollowUpAttempt(
     return failure('data_integrity', cause);
   }
 
-  const [existing] = await transaction.select().from(
+  const [existing] = yield* awaitPort(transaction.select().from(
     workshopPublicationAttempts,
   ).where(eq(
     workshopPublicationAttempts.attemptId,
     record.attemptId,
-  )).for('update');
+  )).for('update'));
   if (existing) {
     if (
       existing.releasePublicationId !== record.releasePublicationId
@@ -374,10 +371,10 @@ async function registerFollowUpAttempt(
     return success({ changed: false });
   }
   if (!['pending', 'failed'].includes(publication.status)) return failure('state_conflict');
-  const [latest] = await transaction.select().from(workshopPublicationAttempts).where(
+  const [latest] = yield* awaitPort(transaction.select().from(workshopPublicationAttempts).where(
     eq(workshopPublicationAttempts.releasePublicationId, record.releasePublicationId),
   ).orderBy(desc(workshopPublicationAttempts.createdAt), desc(workshopPublicationAttempts.attemptId))
-    .limit(1).for('update');
+    .limit(1).for('update'));
   if (latest?.status !== 'failed') return failure('state_conflict');
   let retryable: boolean | undefined;
   try {
@@ -390,7 +387,7 @@ async function registerFollowUpAttempt(
     : retryable === false && latest.attemptId === recovery.terminalAttemptId;
   if (!admitted) return failure('state_conflict');
 
-  const [inserted] = await transaction.insert(workshopPublicationAttempts).values({
+  const [inserted] = yield* awaitPort(transaction.insert(workshopPublicationAttempts).values({
     attemptId: record.attemptId,
     releasePublicationId: record.releasePublicationId,
     reason: 'manual_retry',
@@ -398,10 +395,10 @@ async function registerFollowUpAttempt(
     status: 'pending',
     createdAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
-  }).returning({ attemptId: workshopPublicationAttempts.attemptId });
+  }).returning({ attemptId: workshopPublicationAttempts.attemptId }));
   if (!inserted) return failure('infrastructure');
   if (recovery !== null && auditPackageRecordId !== null) {
-    await transaction.insert(workshopPackageAuditEvents).values({
+    yield* awaitPort(transaction.insert(workshopPackageAuditEvents).values({
       eventId: recovery.auditEventId,
       packageRecordId: auditPackageRecordId,
       eventType: PUBLICATION_TERMINAL_RECOVERY_AUDIT_EVENT,
@@ -415,16 +412,16 @@ async function registerFollowUpAttempt(
         },
       },
       occurredAt: sql`statement_timestamp()`,
-    });
+    }));
   }
   return success({ changed: true });
-}
+});
 
 export function registerManualRetry(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   record: PublicationFence,
-): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>> {
+): Effect.Effect<PublicationPersistenceResult<RegisterManualPublicationRetryResult>, unknown> {
   return registerFollowUpAttempt(transaction, actor, record, null);
 }
 
@@ -432,18 +429,18 @@ export function registerTerminalRecovery(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   record: RegisterTerminalPublicationRecoveryRecord,
-): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>> {
+): Effect.Effect<PublicationPersistenceResult<RegisterManualPublicationRetryResult>, unknown> {
   const { terminalAttemptId, auditEventId, ...fence } = record;
   return registerFollowUpAttempt(transaction, actor, fence, { terminalAttemptId, auditEventId });
 }
 
-export async function claimAttempt(
+export const claimAttempt = Effect.fn('publication.claim-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: PublicationFence,
-): Promise<PublicationPersistenceResult<ClaimPublicationAttemptResult>> {
-  const publication = await lockPublication(transaction, record.releasePublicationId);
+): Effect.fn.Return<PublicationPersistenceResult<ClaimPublicationAttemptResult>, unknown> {
+  const publication = yield* lockPublication(transaction, record.releasePublicationId);
   if (!publication) return failure('not_found');
-  const attempt = await lockAttempt(transaction, record.releasePublicationId, record.attemptId);
+  const attempt = yield* lockAttempt(transaction, record.releasePublicationId, record.attemptId);
   if (!attempt) return failure('not_found');
   if (publication.status === 'succeeded') {
     return success({
@@ -470,16 +467,16 @@ export async function claimAttempt(
     return failure('data_integrity', cause);
   }
 
-  const [claimedAttempt] = await transaction.update(workshopPublicationAttempts).set({
+  const [claimedAttempt] = yield* awaitPort(transaction.update(workshopPublicationAttempts).set({
     status: 'running',
     startedAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
     eq(workshopPublicationAttempts.attemptId, record.attemptId),
     eq(workshopPublicationAttempts.status, 'pending'),
-  )).returning();
+  )).returning());
   if (!claimedAttempt) return failure('fence_lost');
-  const [claimedPublication] = await transaction.update(workshopReleasePublications).set({
+  const [claimedPublication] = yield* awaitPort(transaction.update(workshopReleasePublications).set({
     status: 'running',
     activeAttemptId: record.attemptId,
     updatedAt: sql`statement_timestamp()`,
@@ -487,19 +484,19 @@ export async function claimAttempt(
     eq(workshopReleasePublications.releasePublicationId, record.releasePublicationId),
     inArray(workshopReleasePublications.status, ['pending', 'failed']),
     isNull(workshopReleasePublications.activeAttemptId),
-  )).returning();
+  )).returning());
   if (!claimedPublication) throw new Error('Workshop publication claim lost its locked publication');
   return success({ status: 'acquired' });
-}
+});
 
-export async function readRegistryHandoffFence(
+export const readRegistryHandoffFence = Effect.fn('publication.read-registry-handoff-fence')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: PublicationFence,
-): Promise<PublicationPersistenceResult<PublicationFence>> {
+): Effect.fn.Return<PublicationPersistenceResult<PublicationFence>, unknown> {
   const parsed = publicationWorkflowInputDataSchemaV1.safeParse(input);
   if (!parsed.success) return failure('data_integrity');
   const { releasePublicationId, attemptId } = parsed.data;
-  const [row] = await transaction.select({
+  const [row] = yield* awaitPort(transaction.select({
     attemptId: workshopPublicationAttempts.attemptId,
   }).from(workshopPublicationAttempts).innerJoin(
     workshopReleasePublications,
@@ -518,27 +515,27 @@ export async function readRegistryHandoffFence(
         eq(workshopReleasePublications.status, 'succeeded'),
       ),
     ),
-  ));
+  )));
   return row ? success(parsed.data) : failure('fence_lost');
-}
+});
 
-export async function assertCurrentAttempt(
+export const assertCurrentAttempt = Effect.fn('publication.assert-current-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-): Promise<PublicationPersistenceResult<void>> {
-  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
+): Effect.fn.Return<PublicationPersistenceResult<void>, unknown> {
+  const publication = yield* lockPublicationState(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
   return exactFence(publication, fence) ? success(undefined) : failure('fence_lost');
-}
+});
 
-export async function recordFailure(
+export const recordFailure = Effect.fn('publication.record-failure')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: RecordPublicationFailureRecord,
   registryHandoff: PublicationRegistryHandoff,
 ) {
-  const publication = await lockPublicationState(transaction, record.releasePublicationId);
+  const publication = yield* lockPublicationState(transaction, record.releasePublicationId);
   if (!publication) return failure('not_found');
-  const attempt = await lockAttempt(
+  const attempt = yield* lockAttempt(
     transaction,
     record.releasePublicationId,
     record.attemptId,
@@ -556,22 +553,22 @@ export async function recordFailure(
   ) return failure('fence_lost');
   // Under the publication lock Registry's preparation also takes: once
   // Registry accepted the release, its Queue owns the attempt's settlement.
-  if (await registryHandoff.readRequestId(transaction, record.releasePublicationId)) {
+  if ((yield* awaitPort(registryHandoff.readRequestId(transaction, record.releasePublicationId)))) {
     return failure('state_conflict');
   }
-  return settleLockedAttemptFailure(transaction, { ...attempt, status: attempt.status }, record.failure);
-}
+  return yield* settleLockedAttemptFailure(transaction, { ...attempt, status: attempt.status }, record.failure);
+});
 
 /** The publication and exact attempt must already be locked, in that order. */
-export async function settleLockedAttemptFailure(
+export const settleLockedAttemptFailure = Effect.fn('publication.settle-locked-attempt-failure')(function* (
   transaction: WorkshopDatabaseTransaction,
   attempt: AttemptRow & { status: 'pending' | 'running' },
   cause: RecordPublicationFailureRecord['failure'],
-): Promise<PublicationPersistenceResult<Readonly<{ changed: true }>>> {
+): Effect.fn.Return<PublicationPersistenceResult<Readonly<{ changed: true }>>, unknown> {
   const envelope = publicationFailureCodec.encode(cause);
   const failureHash = canonicalJsonSha256(envelope);
   if (attempt.status === 'running') {
-    const [released] = await transaction.update(workshopReleasePublications).set({
+    const [released] = yield* awaitPort(transaction.update(workshopReleasePublications).set({
       status: 'failed',
       activeAttemptId: null,
       updatedAt: sql`statement_timestamp()`,
@@ -579,10 +576,10 @@ export async function settleLockedAttemptFailure(
       eq(workshopReleasePublications.releasePublicationId, attempt.releasePublicationId),
       eq(workshopReleasePublications.status, 'running'),
       eq(workshopReleasePublications.activeAttemptId, attempt.attemptId),
-    )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
+    )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId }));
     if (!released) return failure('fence_lost');
   }
-  const [failed] = await transaction.update(workshopPublicationAttempts).set({
+  const [failed] = yield* awaitPort(transaction.update(workshopPublicationAttempts).set({
     status: 'failed',
     failureEnvelope: envelope,
     failureHash,
@@ -591,7 +588,7 @@ export async function settleLockedAttemptFailure(
   }).where(and(
     eq(workshopPublicationAttempts.attemptId, attempt.attemptId),
     eq(workshopPublicationAttempts.status, attempt.status),
-  )).returning({ attemptId: workshopPublicationAttempts.attemptId });
+  )).returning({ attemptId: workshopPublicationAttempts.attemptId }));
   if (!failed) throw new Error('Workshop publication failure lost its locked attempt');
   return success({ changed: true });
-}
+});

@@ -14,6 +14,8 @@ import {
   type WorkshopBlobStorePort,
 } from '@daoyuan/blob/workshop';
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * The identity a ledger, plan or cleanup item already decoded, or the digest
@@ -98,32 +100,31 @@ function sha256(bytes: Uint8Array): string {
 }
 
 /** Verifies an immutable object's exact bytes without retaining its body. */
-export async function verifyPublicationObjectStream(
+export const verifyPublicationObjectStream = Effect.fn('publication.verify-publication-object-stream')(function* (
   stream: ReadableStream<Uint8Array>,
   identity: Readonly<{ sha256: string; byteLength: number }>,
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   const reader = stream.getReader();
   const hash = createHash('sha256');
   let length = 0;
-  try {
+  yield* Effect.gen(function* () {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = yield* awaitPort(reader.read());
       if (done) break;
       length += value.byteLength;
-      if (length > identity.byteLength) throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+      if (length > identity.byteLength) return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'));
       hash.update(value);
     }
     if (length !== identity.byteLength || hash.digest('hex') !== identity.sha256) {
-      throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+      return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'));
     }
-  } catch (error) {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The read's own failure is the outcome; a cancel that also fails has nothing to add.
-    await reader.cancel().catch(() => undefined);
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
-}
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    // The read's own failure is the outcome; a cancel that also fails has nothing to add.
+    Effect.tapError(() => Effect.ignore(portStep(() => reader.cancel()))),
+    Effect.ensuring(Effect.sync(() => reader.releaseLock())),
+  );
+});
 
 function hasCompletePublicIdentity(
   identity: PublicationBlobIdentity,
@@ -158,46 +159,46 @@ function metadataMatches(
     );
 }
 
-async function readAndVerify(
+const readAndVerify = Effect.fn('publication.read-and-verify')(function* (
   store: WorkshopBlobStorePort,
   identity: PublicationBlobIdentity,
   signal?: AbortSignal,
-): Promise<VerifiedPublicationBlob> {
-  const object = await store.get(identity.pathname, {
+): Effect.fn.Return<VerifiedPublicationBlob, unknown> {
+  const object = yield* awaitPort(store.get(identity.pathname, {
     signal,
     bodyTimeoutMs: 45_000,
-  });
+  }));
   if (object === null) {
     throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
   }
   if (!metadataMatches(object.metadata, identity)) {
-    await object.stream.cancel();
+    yield* awaitPort(object.stream.cancel());
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  const bytes = await readWorkshopBlobWithinLimit(object, identity.byteLength);
+  const bytes = yield* awaitPort(readWorkshopBlobWithinLimit(object, identity.byteLength));
   if (bytes.byteLength !== identity.byteLength || sha256(bytes) !== identity.sha256) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
   return Object.freeze({ bytes, metadata: object.metadata });
-}
+});
 
 /** Reads a frozen private/inherited source and verifies its complete identity. */
-export async function readVerifiedPublicationSource(
+export const readVerifiedPublicationSource = Effect.fn('publication.read-verified-publication-source')(function* (
   store: WorkshopBlobStorePort,
   identity: PublicationBlobIdentity,
   signal?: AbortSignal,
-): Promise<VerifiedPublicationBlob> {
-  const head = await store.head(identity.pathname, { signal });
+): Effect.fn.Return<VerifiedPublicationBlob, unknown> {
+  const head = yield* awaitPort(store.head(identity.pathname, { signal }));
   if (head === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
   if (!metadataMatches(head, identity)) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  const verified = await readAndVerify(store, identity, signal);
+  const verified = yield* readAndVerify(store, identity, signal);
   if (verified.metadata.etag !== head.etag) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
   return verified;
-}
+});
 
 type PutImmutablePublicationObjectInput = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
@@ -219,9 +220,9 @@ function bodyBytes(body: WorkshopBlobBody): Uint8Array {
  * readback. A lost PUT response is accepted only when the exact object exists.
  * The body is shared with the store and must not change until this settles.
  */
-export async function putImmutablePublicationObject(
+export const putImmutablePublicationObject = Effect.fn('publication.put-immutable-publication-object')(function* (
   input: PutImmutablePublicationObjectInput,
-): Promise<VerifiedPublicationPublicBlob> {
+): Effect.fn.Return<VerifiedPublicationPublicBlob, unknown> {
   const bytes = bodyBytes(input.body);
   if (
     bytes.byteLength !== input.identity.byteLength
@@ -230,11 +231,11 @@ export async function putImmutablePublicationObject(
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
 
-  let existing = await input.store.head(input.identity.pathname, { signal: input.signal });
+  let existing = yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }));
   let writeFailure: unknown;
   if (existing === null) {
-    try {
-      const written = await input.store.put({
+    yield* Effect.gen(function* () {
+      const written = yield* portStep(() => input.store.put({
         pathname: input.identity.pathname,
         body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
         contentType: input.identity.contentType,
@@ -242,18 +243,21 @@ export async function putImmutablePublicationObject(
         maximumSizeInBytes: input.identity.byteLength,
         waitForCompletion: true,
         signal: input.signal,
-      });
+      }));
       if (
         written.pathname !== input.identity.pathname
         || written.contentType !== input.identity.contentType
         || !publicUrlMatches(written.url, written.downloadUrl, input.identity)
       ) {
-        throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+        return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'));
       }
-    } catch (error) {
-      writeFailure = error;
-    }
-    existing = await input.store.head(input.identity.pathname, { signal: input.signal });
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => {
+        writeFailure = error;
+      })),
+    );
+    existing = yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }));
     if (existing === null && writeFailure !== undefined) {
       throw new Error('Publication Blob write failed before the object became visible', {
         cause: writeFailure,
@@ -267,19 +271,19 @@ export async function putImmutablePublicationObject(
     });
   }
 
-  const readback = await input.store.get(input.identity.pathname, {
+  const readback = yield* awaitPort(input.store.get(input.identity.pathname, {
     signal: input.signal,
     bodyTimeoutMs: 45_000,
-  });
+  }));
   if (readback === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
   if (
     !metadataMatches(readback.metadata, input.identity)
     || readback.metadata.etag !== existing.etag
   ) {
-    await readback.stream.cancel();
+    yield* awaitPort(readback.stream.cancel());
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  await verifyPublicationObjectStream(readback.stream, input.identity);
+  yield* verifyPublicationObjectStream(readback.stream, input.identity);
   return Object.freeze({
     bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     metadata: readback.metadata,
@@ -292,7 +296,7 @@ export async function putImmutablePublicationObject(
       byteLength: input.identity.byteLength,
     }),
   });
-}
+});
 
 type PutImmutablePrivatePublicationObjectInput = Readonly<{
   store: WorkshopBlobStorePort<'private'>;
@@ -310,9 +314,9 @@ type PutImmutablePrivatePublicationObjectInput = Readonly<{
  * or presigned read capability is created by publication. The body is shared
  * with the store without a copy and must not change until this settles.
  */
-export async function putImmutablePrivatePublicationObject(
+export const putImmutablePrivatePublicationObject = Effect.fn('publication.put-immutable-private-publication-object')(function* (
   input: PutImmutablePrivatePublicationObjectInput,
-): Promise<VerifiedPublicationPrivateBlob> {
+): Effect.fn.Return<VerifiedPublicationPrivateBlob, unknown> {
   const bytes = bodyBytes(input.body);
   if (
     bytes.byteLength !== input.identity.byteLength
@@ -321,11 +325,11 @@ export async function putImmutablePrivatePublicationObject(
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
 
-  let existing = await input.store.head(input.identity.pathname, { signal: input.signal });
+  let existing = yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }));
   let writeFailure: unknown;
   if (existing === null) {
-    try {
-      const written = await input.store.put({
+    yield* Effect.gen(function* () {
+      const written = yield* portStep(() => input.store.put({
         pathname: input.identity.pathname,
         // Artifacts can reach the archive budget, so the write shares these bytes;
         // the body contract below makes changing them while pending a caller error.
@@ -335,18 +339,21 @@ export async function putImmutablePrivatePublicationObject(
         maximumSizeInBytes: input.identity.byteLength,
         waitForCompletion: true,
         signal: input.signal,
-      });
+      }));
       if (
         written.pathname !== input.identity.pathname
         || written.contentType !== input.identity.contentType
         || !isCanonicalWorkshopPrivateObjectUrl(written.url, input.identity.pathname)
       ) {
-        throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+        return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'));
       }
-    } catch (error) {
-      writeFailure = error;
-    }
-    existing = await input.store.head(input.identity.pathname, { signal: input.signal });
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => {
+        writeFailure = error;
+      })),
+    );
+    existing = yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }));
     if (existing === null && writeFailure !== undefined) {
       throw new Error('Private publication Blob write failed before the object became visible', {
         cause: writeFailure,
@@ -363,7 +370,7 @@ export async function putImmutablePrivatePublicationObject(
     });
   }
 
-  const verified = await input.store.get(input.identity.pathname, { signal: input.signal, bodyTimeoutMs: 45_000 });
+  const verified = yield* awaitPort(input.store.get(input.identity.pathname, { signal: input.signal, bodyTimeoutMs: 45_000 }));
   if (verified === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
   if (
     !metadataMatches(verified.metadata, input.identity)
@@ -373,10 +380,10 @@ export async function putImmutablePrivatePublicationObject(
       input.identity.pathname,
     )
   ) {
-    await verified.stream.cancel();
+    yield* awaitPort(verified.stream.cancel());
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  await verifyPublicationObjectStream(verified.stream, input.identity);
+  yield* verifyPublicationObjectStream(verified.stream, input.identity);
   return Object.freeze({
     metadata: verified.metadata,
     destination: Object.freeze({
@@ -387,40 +394,35 @@ export async function putImmutablePrivatePublicationObject(
       byteLength: input.identity.byteLength,
     }),
   });
-}
+});
 
 type DeleteVerifiedPublicationObjectResult = Readonly<{
   changed: boolean;
 }>;
 
 /** Conditionally deletes only bytes that still match the cleanup ledger. */
-export async function deleteVerifiedPublicationObject(input: Readonly<{
+export const deleteVerifiedPublicationObject = Effect.fn('publication.delete-verified-publication-object')(function* (input: Readonly<{
   store: WorkshopBlobStorePort;
   identity: PublicationBlobIdentity;
   signal?: AbortSignal;
-}>): Promise<DeleteVerifiedPublicationObjectResult> {
-  const head = await input.store.head(input.identity.pathname, { signal: input.signal });
+}>): Effect.fn.Return<DeleteVerifiedPublicationObjectResult, unknown> {
+  const head = yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }));
   if (head === null) return Object.freeze({ changed: false });
   if (!metadataMatches(head, input.identity)) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  const verified = await readAndVerify(input.store, {
+  const verified = yield* readAndVerify(input.store, {
     ...input.identity,
     etag: head.etag,
   }, input.signal);
-  try {
-    await input.store.delete(input.identity.pathname, {
-      signal: input.signal,
-      ifMatch: verified.metadata.etag,
-    });
-  } catch (error) {
-    if (error instanceof WorkshopBlobPreconditionFailedError) {
-      throw new PublicationObjectStorageError('OBJECT_DELETE_RACE', { cause: error });
-    }
-    throw error;
-  }
-  if (await input.store.head(input.identity.pathname, { signal: input.signal }) !== null) {
+  yield* portStep(() => input.store.delete(input.identity.pathname, {
+    signal: input.signal,
+    ifMatch: verified.metadata.etag,
+  })).pipe(Effect.mapError((error) => error instanceof WorkshopBlobPreconditionFailedError
+    ? new PublicationObjectStorageError('OBJECT_DELETE_RACE', { cause: error })
+    : error));
+  if ((yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }))) !== null) {
     throw new PublicationObjectStorageError('OBJECT_DELETE_UNCONFIRMED');
   }
   return Object.freeze({ changed: true });
-}
+});

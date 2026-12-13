@@ -8,6 +8,7 @@ import { buildPublicationArtifact } from './artifact-builder';
 import {
   createCoverOnlyPublicationArtifactTestFixture,
 } from '@daoyuan/publication/testing/artifact-fixtures';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const compatibilityDate = '2026-07-29';
 let miniflare: Miniflare;
@@ -39,10 +40,11 @@ beforeAll(async () => {
       contents: [
         "import { buildPublicationArtifact } from './artifact-builder';",
         "import { createCoverOnlyPublicationArtifactTestFixture } from '@daoyuan/publication/testing/artifact-fixtures';",
+        "import { runPromise } from '@daoyuan/effect-kit/run';",
         'const worker = {',
         '  async fetch() {',
         '    const fixture = createCoverOnlyPublicationArtifactTestFixture();',
-        '    const built = await buildPublicationArtifact(fixture);',
+        '    const built = await runPromise(buildPublicationArtifact(fixture));',
         '    return Response.json({',
         '      artifactByteLength: built.artifactByteLength,',
         '      artifactSha256: built.artifactSha256,',
@@ -88,7 +90,7 @@ afterAll(async () => {
 describe('publication artifact runtime portability', () => {
   it('builds the same cover artifact in Node and workerd', async () => {
     const fixture = createCoverOnlyPublicationArtifactTestFixture();
-    const nodeArtifact = await buildPublicationArtifact(fixture);
+    const nodeArtifact = await runPromise(buildPublicationArtifact(fixture));
     const response = await miniflare.dispatchFetch('http://workshop.test/');
 
     expect(response.status).toBe(200);

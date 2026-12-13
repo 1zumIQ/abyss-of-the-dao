@@ -1,6 +1,5 @@
 import 'server-only';
 
-import pMapImport from 'p-map';
 import { z } from 'zod';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -26,8 +25,11 @@ import {
   workshopPublicDownloadUrl,
 } from '@daoyuan/domain/assets/object-url';
 
-import { runWorkshopAssetWorkWithDeadlineSignal } from '@daoyuan/assets/server/deadline';
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 
 import { classifyPublicationFailure } from './errors';
 import {
@@ -35,10 +37,6 @@ import {
   PublicationObjectStorageError,
   readVerifiedPublicationSource,
 } from './object-storage';
-
-type PMap = typeof pMapImport;
-const pMapModule = pMapImport as PMap | Readonly<{ default: PMap }>;
-const pMap = typeof pMapModule === 'function' ? pMapModule : pMapModule.default;
 
 const workflowStatusSchema = z.enum([
   'pending',
@@ -200,21 +198,20 @@ function remainingTimeMs(
   return Math.max(0, budget.deadlineAt - now().getTime());
 }
 
-async function raceWithSignal<Result>(
+/**
+ * Settles with the first of `operation` and the abort of `signal`. The
+ * operation takes no signal, so an abort leaves it running unobserved.
+ */
+function raceWithSignal<Result>(
   operation: () => Promise<Result>,
   signal: AbortSignal,
-): Promise<Result> {
-  signal.throwIfAborted();
-  let abort!: () => void;
-  const aborted = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(new PublicationCleanupDeadlineError({ cause: signal.reason }));
+): Effect.Effect<Result, unknown> {
+  if (signal.aborted) return Effect.fail(signal.reason);
+  return Effect.raceFirst(portStep(operation), Effect.callback<never, PublicationCleanupDeadlineError>((resume) => {
+    const abort = () => resume(Effect.fail(new PublicationCleanupDeadlineError({ cause: signal.reason })));
     signal.addEventListener('abort', abort, { once: true });
-  });
-  try {
-    return await Promise.race([operation(), aborted]);
-  } finally {
-    signal.removeEventListener('abort', abort);
-  }
+    return Effect.sync(() => signal.removeEventListener('abort', abort));
+  }));
 }
 
 function contentIdentity(item: BlobCleanupItemDataV1): Readonly<{
@@ -284,41 +281,47 @@ export function createWorkshopPublicationCleanupService<Transaction>(
   const now = options.now ?? (() => new Date());
   const runner = options.runner ?? liveRunner;
 
-  /** Bounds one item's or one poll's storage and workflow calls; its settlement always completes. */
-  function withinItemDeadline<Result>(
+  /**
+   * Bounds one item's or one poll's storage and workflow calls: the deadline
+   * aborts their signal and does not interrupt `work`, so its settlement
+   * always completes.
+   */
+  function withinItemDeadline<Result, Failure>(
     operation: string,
-    work: (signal: AbortSignal) => Promise<Result>,
-  ): Promise<Result> {
-    return runWorkshopAssetWorkWithDeadlineSignal(work, {
-      operation,
-      durationMs: CLEANUP_ITEM_TIMEOUT_MS,
-      expired: () => new PublicationCleanupItemTimedOut(operation, CLEANUP_ITEM_TIMEOUT_MS),
-    }, { runner });
+    work: (signal: AbortSignal) => Effect.Effect<Result, Failure>,
+  ): Effect.Effect<Result, Failure> {
+    return Effect.gen(function* () {
+      const deadline = new AbortController();
+      yield* Effect.forkScoped(Effect.sleep(Duration.millis(CLEANUP_ITEM_TIMEOUT_MS)).pipe(
+        Effect.andThen(Effect.sync(() => deadline.abort(
+          new PublicationCleanupItemTimedOut(operation, CLEANUP_ITEM_TIMEOUT_MS),
+        ))),
+      ));
+      return yield* work(deadline.signal);
+    }).pipe(Effect.scoped, Effect.withSpan(`publication.${operation}`));
   }
 
-  async function settle<Result>(
+  function settle<Result>(
     operation: (transaction: Transaction) => Promise<Result>,
-  ): Promise<Result> {
-    try {
-      return await options.runTransaction(operation);
-    } catch (error) {
-      throw new PublicationCleanupSettlementError(error);
-    }
+  ): Effect.Effect<Result, PublicationCleanupSettlementError> {
+    return portStep(() => options.runTransaction(operation)).pipe(
+      Effect.mapError((error) => new PublicationCleanupSettlementError(error)),
+    );
   }
 
-  async function processItem(
+  const processItem = Effect.fn('publication.process-item')(function* (
     cleanupBatchId: string,
     item: BlobCleanupItemDataV1,
-  ): Promise<CleanupItemFailure | null> {
-    return withinItemDeadline('publication_cleanup_item', signal => processItemWithin(cleanupBatchId, item, signal));
-  }
+  ): Effect.fn.Return<CleanupItemFailure | null, unknown> {
+    return yield* withinItemDeadline('publication_cleanup_item', signal => processItemWithin(cleanupBatchId, item, signal));
+  });
 
-  async function processItemWithin(
+  const processItemWithin = Effect.fn('publication.process-item-within')(function* (
     cleanupBatchId: string,
     item: BlobCleanupItemDataV1,
     signal: AbortSignal,
-  ): Promise<CleanupItemFailure | null> {
-    try {
+  ): Effect.fn.Return<CleanupItemFailure | null, unknown> {
+    return yield* Effect.gen(function* () {
       // The repository's cleanup item decoder has checked the exact owner and pathname.
       const pathname = asServerOwnedPathname(item.pathname);
       const identity = contentIdentity(item);
@@ -327,20 +330,20 @@ export function createWorkshopPublicationCleanupService<Transaction>(
         : options.blobPlatform.privateStore;
       let destination = item.destination;
       if (destination === null) {
-        const metadata = await store.head(pathname, { signal });
+        const metadata = yield* portStep<WorkshopBlobMetadata | null>(() => store.head(pathname, { signal }));
         if (metadata === null) {
-          await settle(transaction => options.persistence.recordItemDeleted(transaction, {
+          yield* settle(transaction => options.persistence.recordItemDeleted(transaction, {
             cleanupBatchId, cleanupItemId: item.cleanupItemId, now: now(),
           }));
           return null;
         }
         const recovered = recoveredDestination(item, metadata);
         const source = { pathname, ...identity, etag: recovered.etag };
-        await readVerifiedPublicationSource(store, recovered.store === 'public'
+        yield* readVerifiedPublicationSource(store, recovered.store === 'public'
           ? { ...source, url: recovered.url, downloadUrl: recovered.downloadUrl }
           : source, signal);
         signal.throwIfAborted();
-        const frozen = await settle(transaction => options.persistence.freezeItemDestination(
+        const frozen = yield* settle(transaction => options.persistence.freezeItemDestination(
           transaction, { cleanupBatchId, cleanupItemId: item.cleanupItemId, destination: recovered, now: now() },
         ));
         if (!frozen) return null; // Another delivery settled the item or batch.
@@ -350,79 +353,85 @@ export function createWorkshopPublicationCleanupService<Transaction>(
         // Derived objects go first: a failure here leaves the image and its
         // item in place, so the retry still knows what to remove.
         for (const derived of buildReleaseImageDerivedBlobPathnames(pathname)) {
-          await store.delete(derived, { signal });
+          yield* portStep(() => store.delete(derived, { signal }));
         }
       }
       const stored = { pathname, ...identity, etag: destination.etag };
-      await deleteVerifiedPublicationObject({
+      yield* deleteVerifiedPublicationObject({
         store,
         identity: destination.store === 'public'
           ? { ...stored, url: destination.url, downloadUrl: destination.downloadUrl }
           : stored,
         signal,
       });
-      await settle(transaction => options.persistence.recordItemDeleted(transaction, {
+      yield* settle(transaction => options.persistence.recordItemDeleted(transaction, {
         cleanupBatchId, cleanupItemId: item.cleanupItemId, now: now(),
       }));
       return null;
-    } catch (error) {
-      if (error instanceof PublicationCleanupSettlementError) throw error;
-      // A concurrent delivery can remove the object between HEAD and GET.
-      // Re-read on Queue retry; a persistent identity mismatch still fails closed.
-      if (error instanceof PublicationObjectStorageError && error.code === 'OBJECT_NOT_FOUND') {
-        throw error;
-      }
-      return {
-        cleanupItemId: item.cleanupItemId,
-        cause: error,
-        ...classifyPublicationFailure('cleanup', error),
-      };
-    }
-  }
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error): Effect.Effect<CleanupItemFailure, unknown> => {
+        if (error instanceof PublicationCleanupSettlementError) return Effect.fail(error);
+        // A concurrent delivery can remove the object between HEAD and GET.
+        // Re-read on Queue retry; a persistent identity mismatch still fails closed.
+        if (error instanceof PublicationObjectStorageError && error.code === 'OBJECT_NOT_FOUND') {
+          return Effect.fail(error);
+        }
+        return Effect.succeed({
+          cleanupItemId: item.cleanupItemId,
+          cause: error,
+          ...classifyPublicationFailure('cleanup', error),
+        });
+      }),
+    );
+  });
 
-  async function processWaiting(
+  const processWaiting = Effect.fn('publication.process-waiting')(function* (
     cleanupBatchId: string,
     workflowRunIds: readonly string[],
-  ): Promise<WorkshopPublicationCleanupExecutionResult> {
-    const polled = await withinItemDeadline('publication_cleanup_workflow_poll', signal => (
-      pMap(workflowRunIds, async (workflowRunId) => {
-        const status = workflowStatusSchema.parse(await raceWithSignal(
-          () => options.workflow.readStatus(workflowRunId),
-          signal,
-        ));
-        return TERMINAL_WORKFLOW_STATUSES.has(status) ? workflowRunId : null;
-      }, { concurrency: CLEANUP_ITEM_CONCURRENCY })
+  ): Effect.fn.Return<WorkshopPublicationCleanupExecutionResult, unknown> {
+    const polled = yield* withinItemDeadline('publication_cleanup_workflow_poll', signal => Effect.forEach(
+      workflowRunIds,
+      (workflowRunId) => raceWithSignal(() => options.workflow.readStatus(workflowRunId), signal).pipe(
+        Effect.map((status) => TERMINAL_WORKFLOW_STATUSES.has(workflowStatusSchema.parse(status)) ? workflowRunId : null),
+      ),
+      { concurrency: CLEANUP_ITEM_CONCURRENCY },
     ));
     const terminalIds = polled.filter(id => id !== null);
     if (terminalIds.length > 0) {
-      await settle(transaction => options.persistence.forgetTerminalWorkflowRuns(transaction, {
+      yield* settle(transaction => options.persistence.forgetTerminalWorkflowRuns(transaction, {
         cleanupBatchId, workflowRunIds: terminalIds, now: now(),
       }));
     }
     return { status: terminalIds.length < workflowRunIds.length ? 'workflow_wait' : 'continue' };
-  }
+  });
 
-  async function processCleanup(
+  const processCleanup = Effect.fn('publication.process-cleanup')(function* (
     cleanupBatchId: string,
     work: Extract<PublicationCleanupWork, { kind: 'cleanup' }>,
     budget: PublicationCleanupExecutionBudget,
-  ): Promise<WorkshopPublicationCleanupExecutionResult> {
+  ): Effect.fn.Return<WorkshopPublicationCleanupExecutionResult, unknown> {
     // Items naming one object take a wave each, so a delivery runs only the
     // waves its Blob budget covers and leaves the rest to the next one.
     const waves = cleanupWaves(work.items);
     for (const wave of waves.slice(0, CLEANUP_WAVES_PER_DELIVERY)) {
       if (remainingTimeMs(budget, now) < CLEANUP_ITEM_TIMEOUT_MS + CLEANUP_SETTLE_RESERVE_MS) {
-        throw new PublicationCleanupDeadlineError();
+        return yield* Effect.fail(new PublicationCleanupDeadlineError());
       }
-      const results = await Promise.allSettled(wave.map(item => processItem(cleanupBatchId, item)));
+      // Every item of the wave settles before the first failure (in item order) is raised.
+      const results = yield* Effect.forEach(
+        wave,
+        item => Effect.exit(processItem(cleanupBatchId, item)),
+        { concurrency: 'unbounded' },
+      );
       const failures: CleanupItemFailure[] = [];
       for (const result of results) {
-        if (result.status === 'rejected') throw result.reason;
+        if (Exit.isFailure(result)) return yield* Effect.failCause(result.cause);
         if (result.value !== null) failures.push(result.value);
       }
       failures.sort((a, b) => Number(a.failure.retryable) - Number(b.failure.retryable));
       for (const failed of failures) {
-        const recorded = await settle(transaction => options.persistence.recordBatchFailure(transaction, {
+        const recorded = yield* settle(transaction => options.persistence.recordBatchFailure(transaction, {
           cleanupBatchId, cleanupItemId: failed.cleanupItemId, failure: failed.failure, now: now(),
         }));
         if (!recorded) continue; // A newer settlement already handled this result.
@@ -447,37 +456,39 @@ export function createWorkshopPublicationCleanupService<Transaction>(
     }
 
     if (work.hasMoreItems || waves.length > CLEANUP_WAVES_PER_DELIVERY) return { status: 'continue' };
-    const status = await settle(transaction => options.persistence.completeBatch(transaction, {
+    const status = yield* settle(transaction => options.persistence.completeBatch(transaction, {
       cleanupBatchId, now: now(),
     }));
     return { status };
-  }
+  });
 
   return Object.freeze({
-    async runCleanupById(cleanupBatchId, budget) {
-      if (
-        !Number.isSafeInteger(budget.deadlineAt)
-        || budget.deadlineAt <= 0
-      ) {
-        throw new RangeError('Publication cleanup deadline must be a positive epoch time');
-      }
-      if (
-        remainingTimeMs(budget, now)
-          < CLEANUP_BATCH_BLOB_BUDGET_MS + CLEANUP_SETTLE_RESERVE_MS
-      ) {
-        throw new PublicationCleanupDeadlineError();
-      }
-      const work = await settle(transaction => options.persistence.readBatch(transaction, {
-        cleanupBatchId,
-        environment: options.blobPlatform.environment,
-        maxItems: CLEANUP_ITEMS_PER_DELIVERY,
-        maxWorkflowRuns: CLEANUP_WORKFLOW_RUNS_PER_DELIVERY,
-        now: now(),
-      }));
-      if (work.kind === 'completed' || work.kind === 'terminal') return { status: work.kind };
-      return work.kind === 'waiting'
-        ? processWaiting(cleanupBatchId, work.workflowRunIds)
-        : processCleanup(cleanupBatchId, work, budget);
+    runCleanupById(cleanupBatchId, budget) {
+      return runPromise(Effect.gen(function* () {
+        if (
+          !Number.isSafeInteger(budget.deadlineAt)
+          || budget.deadlineAt <= 0
+        ) {
+          return yield* Effect.fail(new RangeError('Publication cleanup deadline must be a positive epoch time'));
+        }
+        if (
+          remainingTimeMs(budget, now)
+            < CLEANUP_BATCH_BLOB_BUDGET_MS + CLEANUP_SETTLE_RESERVE_MS
+        ) {
+          return yield* Effect.fail(new PublicationCleanupDeadlineError());
+        }
+        const work = yield* settle(transaction => options.persistence.readBatch(transaction, {
+          cleanupBatchId,
+          environment: options.blobPlatform.environment,
+          maxItems: CLEANUP_ITEMS_PER_DELIVERY,
+          maxWorkflowRuns: CLEANUP_WORKFLOW_RUNS_PER_DELIVERY,
+          now: now(),
+        }));
+        if (work.kind === 'completed' || work.kind === 'terminal') return { status: work.kind };
+        return yield* work.kind === 'waiting'
+          ? processWaiting(cleanupBatchId, work.workflowRunIds)
+          : processCleanup(cleanupBatchId, work, budget);
+      }), { runner });
     },
   });
 }
