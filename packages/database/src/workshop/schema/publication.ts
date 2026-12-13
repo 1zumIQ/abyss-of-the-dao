@@ -107,7 +107,7 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
     sql`(${table.objectPlanCount} is null) = (${table.objectPlanHash} is null)
       and (${table.objectPlanCount} is null) = (${table.objectPlanSealedAt} is null)
       and (${table.objectPlanCount} is null
-        or ${table.objectPlanCount} between 1 and 101)
+        or ${table.objectPlanCount} > 0)
       and (${table.objectPlanSealedAt} is null
         or ${table.objectPlanSealedAt} >= ${table.createdAt})
       and (${table.status} <> 'succeeded'
@@ -273,7 +273,7 @@ export const workshopReleasePublicationObjects = pgTable(
   (table) => [
     check(
       'workshop_release_publication_objects_inventory',
-      sql`${table.ordinal} between 0 and 100`,
+      sql`${table.ordinal} >= 0`,
     ),
     check(
       'workshop_release_publication_objects_store',
@@ -889,7 +889,7 @@ export const workshopBlobCleanupBatches = pgTable('workshop_blob_cleanup_batches
   check(
     'workshop_blob_cleanup_batches_counts',
     sql`${table.sourcePublicationCount} > 0
-      and ${table.itemCount} between 0 and 102
+      and ${table.itemCount} >= 0
       and ${table.deletedItemCount} between 0 and ${table.itemCount}`,
   ),
   check(
@@ -977,7 +977,7 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
   ),
   check(
     'workshop_blob_cleanup_items_source_identity',
-    sql`(${table.ordinal} between 0 and 101
+    sql`(${table.ordinal} >= 0
       and ${jsSafePositiveIntegerCheck(table.byteLength)}
       and (${table.kind} = 'asset'
         and ${table.assetId} is not null

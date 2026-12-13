@@ -5,7 +5,7 @@ export const WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS = Object.freeze({
   utf8Bytes: 16 * 1024 * 1024,
   jsonDepth: 32,
   jsonNodes: 200_000,
-  stringUtf8Bytes: 4 * 1024 * 1024,
+  stringUtf8Bytes: 6 * 1024 * 1024,
 });
 
 /**

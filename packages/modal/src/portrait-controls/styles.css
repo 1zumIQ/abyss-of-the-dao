@@ -370,6 +370,12 @@
   }
 }
 
+/* Keep a uniform pitch for the thumb and drag calculations when labels reach four digits. */
+.c-modal-portrait-controls
+  .c-modal-portrait-switch--scrollable:has(.c-modal-portrait-switch__button:nth-of-type(1000)) {
+  --portrait-switch-button-size: max(2.25rem, var(--portrait-control-size) - 0.5rem);
+}
+
 .c-modal-portrait-preview {
   --modal-portrait-preview-item-width: clamp(4rem, 12.5vw, 5.125rem);
   --modal-portrait-preview-fade-direction: to right;
