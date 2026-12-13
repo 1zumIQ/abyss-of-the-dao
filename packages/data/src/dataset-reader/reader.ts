@@ -1,5 +1,7 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
 import {
   wikiCatalogCodec,
   wikiCurrentPointerCodec,
@@ -23,6 +25,8 @@ import {
   type WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
 import type { WikiDatasetId, WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
  * Reads published Wiki Datasets: `wiki:current` names a catalog, the catalog
@@ -250,33 +254,41 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   /**
    * A settled value from the isolate's memo, else one load per request whose
    * value is kept once it settles. A load that finds no value keeps nothing.
+   * The request shares the load among its callers, so it runs as its own
+   * Promise rather than in the fiber of the caller that started it.
    */
-  async function remember<Value extends object>(
+  function remember<Value extends object>(
     cache: ReturnType<typeof createBoundedCache<Value>>,
     key: string,
     reach: Reach,
-    load: () => Promise<Value | null>,
-  ): Promise<Value | null> {
-    return cache.get(key) ?? shareInRequest(`${reach}:${key}`, async () => {
-      const value = await load();
-      if (value !== null) cache.set(key, value);
-      return value;
+    load: () => Effect.Effect<Value | null, unknown>,
+  ): Effect.Effect<Value | null, unknown> {
+    return Effect.suspend(() => {
+      const cached = cache.get(key);
+      if (cached !== undefined) return Effect.succeed(cached);
+      return portStep(() => shareInRequest(`${reach}:${key}`, () => runPromise(load().pipe(
+        Effect.map((value) => {
+          if (value !== null) cache.set(key, value);
+          return value;
+        }),
+      ))));
     });
   }
 
-  async function readOptional(key: string, load: () => Promise<string | null>): Promise<string | null> {
-    try {
-      return await load();
-    } catch (error) {
-      if (error instanceof WikiDatasetUnavailableError) throw error;
-      throw new WikiDatasetUnavailableError(`Cannot read ${key}`, { key, cause: error });
-    }
+  function readOptional(key: string, load: () => Promise<string | null>): Effect.Effect<string | null, WikiDatasetUnavailableError> {
+    return portStep(load).pipe(Effect.mapError((error) => (
+      error instanceof WikiDatasetUnavailableError
+        ? error
+        : new WikiDatasetUnavailableError(`Cannot read ${key}`, { key, cause: error })
+    )));
   }
 
-  async function read(key: string, load: () => Promise<string | null>): Promise<string> {
-    const text = await readOptional(key, load);
-    if (text === null) throw new WikiDatasetUnavailableError(`Missing published value ${key}`, { key });
-    return text;
+  function read(key: string, load: () => Promise<string | null>): Effect.Effect<string, WikiDatasetUnavailableError> {
+    return readOptional(key, load).pipe(Effect.flatMap((text) => (
+      text === null
+        ? Effect.fail(new WikiDatasetUnavailableError(`Missing published value ${key}`, { key }))
+        : Effect.succeed(text)
+    )));
   }
 
   const readImmutable = (key: string) => read(key, () => store.getReferenced(key));
@@ -288,33 +300,35 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     ? readImmutable(key)
     : readOptional(key, () => store.getRequested(key));
 
-  function decode<Data>(codec: EnvelopeCodec<Data>, key: string, text: string): Data {
+  function decode<Data>(codec: EnvelopeCodec<Data>, key: string, text: string): Effect.Effect<Data, WikiDatasetUnavailableError> {
     const decoded = codec.safeDecodeJson(text);
     if (!decoded.success) {
-      throw new WikiDatasetUnavailableError(`Undecodable published value ${key}`, { key, cause: decoded.error });
+      return Effect.fail(new WikiDatasetUnavailableError(`Undecodable published value ${key}`, { key, cause: decoded.error }));
     }
-    return decoded.data.data;
+    return Effect.succeed(decoded.data.data);
   }
 
   /** A resource Envelope a catalog names, decoded once per revision; null when the catalog names none. */
-  async function catalogResource<Data extends object>(
+  function catalogResource<Data extends object>(
     cache: ReturnType<typeof createBoundedCache<Data>>,
     codec: EnvelopeCodec<Data>,
     revision: WikiResourceRevision | undefined,
-  ): Promise<Data | null> {
-    if (revision === undefined) return null;
+  ): Effect.Effect<Data | null, unknown> {
+    if (revision === undefined) return Effect.succeed(null);
     const key = wikiDatasetKeys.resource(revision);
-    return remember(cache, key, 'referenced', async () => decode(codec, key, await readImmutable(key)));
+    return remember(cache, key, 'referenced', () => readImmutable(key).pipe(
+      Effect.flatMap((text) => decode(codec, key, text)),
+    ));
   }
 
   /** Reads the search artifacts these references name, by scope and kind. */
   function searchArtifacts(references: readonly WikiDatasetSearchReference[]) {
     const byScopeAndKind = new Map(references.map((reference) => [`${reference.scope}:${reference.kind}`, reference]));
-    return async (scope: string, kind: WikiDatasetSearchReference['kind']): Promise<string | null> => {
+    return (scope: string, kind: WikiDatasetSearchReference['kind']): Promise<string | null> => {
       const reference = byScopeAndKind.get(`${scope}:${kind}`);
       return reference === undefined
-        ? null
-        : readImmutable(wikiDatasetKeys.search(reference.resource, reference.scope));
+        ? Promise.resolve(null)
+        : runPromise(readImmutable(wikiDatasetKeys.search(reference.resource, reference.scope)));
     };
   }
 
@@ -322,7 +336,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
     if (search === undefined) return null;
     return Object.freeze({
       manifestRevision: search.manifest,
-      manifest: () => readImmutable(wikiDatasetKeys.resource(search.manifest)),
+      manifest: () => runPromise(readImmutable(wikiDatasetKeys.resource(search.manifest))),
     });
   }
 
@@ -338,26 +352,28 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
       return resource === undefined ? null : wikiDatasetKeys.resource(resource);
     }
 
-    async function readDocument<Kind extends WikiEntryKind>(
+    function readDocument<Kind extends WikiEntryKind>(
       id: string,
       kind: Kind,
       revision: WikiResourceRevision,
-    ): Promise<Extract<WikiEntryDocument, { kind: Kind }>> {
+    ): Effect.Effect<Extract<WikiEntryDocument, { kind: Kind }>, unknown> {
       const key = wikiDatasetKeys.entry(revision);
-      // A referenced document always exists, so the memo never returns null.
-      const document = (await remember(
-        documents,
-        key,
-        'referenced',
-        async () => decode(wikiEntryDocumentCodec, key, await readImmutable(key)),
-      ))!;
-      if (document.id !== id || document.kind !== kind) {
-        throw new WikiDatasetUnavailableError(
-          `${key} is not the ${kind} entry ${id} that ${manifestKey} references`,
-          { key },
-        );
-      }
-      return document as Extract<WikiEntryDocument, { kind: Kind }>;
+      return Effect.gen(function* () {
+        // A referenced document always exists, so the memo never returns null.
+        const document = (yield* remember(
+          documents,
+          key,
+          'referenced',
+          () => readImmutable(key).pipe(Effect.flatMap((text) => decode(wikiEntryDocumentCodec, key, text))),
+        ))!;
+        if (document.id !== id || document.kind !== kind) {
+          return yield* Effect.fail(new WikiDatasetUnavailableError(
+            `${key} is not the ${kind} entry ${id} that ${manifestKey} references`,
+            { key },
+          ));
+        }
+        return document as Extract<WikiEntryDocument, { kind: Kind }>;
+      });
     }
 
     return Object.freeze({
@@ -365,134 +381,142 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
       manifestRevision: revision,
       presentation: manifest.presentation,
       entries: manifest.entries,
-      async entry<Kind extends WikiEntryKind>(
+      entry<Kind extends WikiEntryKind>(
         id: string,
         kind: Kind,
       ): Promise<Extract<WikiEntryDocument, { kind: Kind }> | null> {
         const summary = entries.get(`${kind}:${id}`);
-        return summary === undefined ? null : readDocument(id, kind, summary.document);
+        return summary === undefined ? Promise.resolve(null) : runPromise(readDocument(id, kind, summary.document));
       },
-      async entryEdition<Kind extends WikiEntryKind>(
+      entryEdition<Kind extends WikiEntryKind>(
         id: string,
         kind: Kind,
         version: string,
       ): Promise<Extract<WikiEntryDocument, { kind: Kind }> | null> {
-        const edition = entries.get(`${kind}:${id}`)?.editions?.find(({ source }) => source.version === version);
-        if (edition === undefined) return null;
-        const document = await readDocument(id, kind, edition.document);
-        const [source] = document.sources;
-        if (source?.kind !== 'workshop' || source.version !== version) {
-          const key = wikiDatasetKeys.entry(edition.document);
-          throw new WikiDatasetUnavailableError(
-            `${key} is not the edition of release ${version} that ${manifestKey} references`,
-            { key },
-          );
-        }
-        return document;
-      },
-      async resource(name: string): Promise<string | null> {
-        const key = resourceKey(name);
-        return key === null ? null : readImmutable(key);
-      },
-      async decodedResource<T>(name: string, decodeText: (text: string) => T): Promise<T | null> {
-        const key = resourceKey(name);
-        if (key === null) return null;
-        // Keyed by name too: a name identifies the format its bytes are decoded from.
-        const decodeResource = async () => {
-          const text = await readImmutable(key);
-          try {
-            return { decode: decodeText, value: decodeText(text) };
-          } catch (error) {
-            throw new WikiDatasetUnavailableError(`Unusable ${name} resource ${key}`, { key, cause: error });
+        return runPromise(Effect.gen(function* () {
+          const edition = entries.get(`${kind}:${id}`)?.editions?.find(({ source }) => source.version === version);
+          if (edition === undefined) return null;
+          const document = yield* readDocument(id, kind, edition.document);
+          const [source] = document.sources;
+          if (source?.kind !== 'workshop' || source.version !== version) {
+            const key = wikiDatasetKeys.entry(edition.document);
+            return yield* Effect.fail(new WikiDatasetUnavailableError(
+              `${key} is not the edition of release ${version} that ${manifestKey} references`,
+              { key },
+            ));
           }
-        };
-        const cached = (await remember(resources, `${name}:${key}`, 'referenced', decodeResource))!;
-        return (cached.decode === decodeText ? cached : await decodeResource()).value as T;
+          return document;
+        }));
+      },
+      resource(name: string): Promise<string | null> {
+        const key = resourceKey(name);
+        return key === null ? Promise.resolve(null) : runPromise(readImmutable(key));
+      },
+      decodedResource<T>(name: string, decodeText: (text: string) => T): Promise<T | null> {
+        const key = resourceKey(name);
+        if (key === null) return Promise.resolve(null);
+        // Keyed by name too: a name identifies the format its bytes are decoded from.
+        const decodeResource = () => readImmutable(key).pipe(Effect.flatMap((text) => Effect.try({
+          try: () => ({ decode: decodeText, value: decodeText(text) }),
+          catch: (error) => new WikiDatasetUnavailableError(`Unusable ${name} resource ${key}`, { key, cause: error }),
+        })));
+        return runPromise(Effect.gen(function* () {
+          const cached = (yield* remember(resources, `${name}:${key}`, 'referenced', decodeResource))!;
+          return (cached.decode === decodeText ? cached : yield* decodeResource()).value as T;
+        }));
       },
       search: searchArtifacts(manifest.search),
     });
   }
 
-  function loadManifest(revision: WikiResourceRevision, reach: 'referenced'): Promise<PinnedWikiDataset>;
-  function loadManifest(revision: WikiResourceRevision, reach: Reach): Promise<PinnedWikiDataset | null>;
-  function loadManifest(revision: WikiResourceRevision, reach: Reach): Promise<PinnedWikiDataset | null> {
+  function loadManifest(revision: WikiResourceRevision, reach: 'referenced'): Effect.Effect<PinnedWikiDataset, unknown>;
+  function loadManifest(revision: WikiResourceRevision, reach: Reach): Effect.Effect<PinnedWikiDataset | null, unknown>;
+  function loadManifest(revision: WikiResourceRevision, reach: Reach): Effect.Effect<PinnedWikiDataset | null, unknown> {
     const key = wikiDatasetKeys.dataset(revision);
-    return remember(datasets, key, reach, async () => {
-      const text = await readReached(key, reach);
-      return text === null ? null : pinDataset(revision, decode(wikiDatasetManifestCodec, key, text));
-    });
+    return remember(datasets, key, reach, () => readReached(key, reach).pipe(Effect.flatMap((text) => (
+      text === null
+        ? Effect.succeed(null)
+        : Effect.map(decode(wikiDatasetManifestCodec, key, text), (manifest) => pinDataset(revision, manifest))
+    ))));
   }
 
-  async function loadDataset(listed: WikiCatalogDataset): Promise<PinnedWikiDataset> {
-    const dataset = await loadManifest(listed.manifest, 'referenced');
-    if (dataset.datasetId !== listed.datasetId) {
-      const key = wikiDatasetKeys.dataset(listed.manifest);
-      throw new WikiDatasetUnavailableError(`${key} does not describe ${listed.datasetId}`, { key });
-    }
-    return dataset;
-  }
-
-  function loadCatalog(revision: WikiResourceRevision, reach: 'referenced'): Promise<PinnedWikiCatalog>;
-  function loadCatalog(revision: WikiResourceRevision, reach: Reach): Promise<PinnedWikiCatalog | null>;
-  function loadCatalog(revision: WikiResourceRevision, reach: Reach): Promise<PinnedWikiCatalog | null> {
-    const key = wikiDatasetKeys.catalog(revision);
-    return remember(catalogs, key, reach, async () => {
-      const text = await readReached(key, reach);
-      if (text === null) return null;
-      const catalog = decode(wikiCatalogCodec, key, text);
-      const listed = new Map(catalog.datasets.map((dataset) => [dataset.datasetId, dataset]));
-      async function dataset(datasetId: string): Promise<PinnedWikiDataset | null> {
-        const found = listed.get(datasetId);
-        return found === undefined ? null : loadDataset(found);
+  function loadDataset(listed: WikiCatalogDataset): Effect.Effect<PinnedWikiDataset, unknown> {
+    return loadManifest(listed.manifest, 'referenced').pipe(Effect.flatMap((dataset) => {
+      if (dataset.datasetId !== listed.datasetId) {
+        const key = wikiDatasetKeys.dataset(listed.manifest);
+        return Effect.fail(new WikiDatasetUnavailableError(`${key} does not describe ${listed.datasetId}`, { key }));
       }
-      return Object.freeze({
-        revision,
-        fingerprint: catalog.fingerprint,
-        datasets: catalog.datasets,
-        dataset,
-        async workshopEntryDataset(entryId: string): Promise<PinnedWikiDataset | null> {
-          const index = await catalogResource(entryIndexes, wikiWorkshopEntryIndexCodec, catalog.workshopEntries);
+      return Effect.succeed(dataset);
+    }));
+  }
+
+  function pinCatalog(revision: WikiResourceRevision, catalog: WikiCatalog): PinnedWikiCatalog {
+    const listed = new Map(catalog.datasets.map((dataset) => [dataset.datasetId, dataset]));
+    function dataset(datasetId: string): Effect.Effect<PinnedWikiDataset | null, unknown> {
+      const found = listed.get(datasetId);
+      return found === undefined ? Effect.succeed(null) : loadDataset(found);
+    }
+    return Object.freeze({
+      revision,
+      fingerprint: catalog.fingerprint,
+      datasets: catalog.datasets,
+      dataset: (datasetId: string) => runPromise(dataset(datasetId)),
+      workshopEntryDataset(entryId: string): Promise<PinnedWikiDataset | null> {
+        return runPromise(Effect.gen(function* () {
+          const index = yield* catalogResource(entryIndexes, wikiWorkshopEntryIndexCodec, catalog.workshopEntries);
           const datasetId = index !== null && Object.hasOwn(index.datasets, entryId)
             ? index.datasets[entryId]
             : undefined;
-          return datasetId === undefined ? null : dataset(datasetId);
-        },
-        workshopCharacters: () => catalogResource(
-          characterIndexes,
-          wikiWorkshopCharacterIndexCodec,
-          catalog.workshopCharacters,
-        ),
-        workshopLore: () => catalogResource(loreIndexes, wikiWorkshopLoreIndexCodec, catalog.workshopLore),
-        workshopCitations: () => catalogResource(
-          citationIndexes,
-          wikiWorkshopCitationIndexCodec,
-          catalog.workshopCitations,
-        ),
-        workshopSearch: pinWorkshopSearch(catalog.workshopSearch),
-      });
+          return datasetId === undefined ? null : yield* dataset(datasetId);
+        }));
+      },
+      workshopCharacters: () => runPromise(catalogResource(
+        characterIndexes,
+        wikiWorkshopCharacterIndexCodec,
+        catalog.workshopCharacters,
+      )),
+      workshopLore: () => runPromise(catalogResource(loreIndexes, wikiWorkshopLoreIndexCodec, catalog.workshopLore)),
+      workshopCitations: () => runPromise(catalogResource(
+        citationIndexes,
+        wikiWorkshopCitationIndexCodec,
+        catalog.workshopCitations,
+      )),
+      workshopSearch: pinWorkshopSearch(catalog.workshopSearch),
     });
   }
 
-  async function resolveCatalog(): Promise<PinnedWikiCatalog> {
-    const key = wikiDatasetKeys.current;
-    const pointer = decode(wikiCurrentPointerCodec, key, await read(key, () => store.getPointer()));
-    return loadCatalog(pointer.catalog, 'referenced');
+  function loadCatalog(revision: WikiResourceRevision, reach: 'referenced'): Effect.Effect<PinnedWikiCatalog, unknown>;
+  function loadCatalog(revision: WikiResourceRevision, reach: Reach): Effect.Effect<PinnedWikiCatalog | null, unknown>;
+  function loadCatalog(revision: WikiResourceRevision, reach: Reach): Effect.Effect<PinnedWikiCatalog | null, unknown> {
+    const key = wikiDatasetKeys.catalog(revision);
+    return remember(catalogs, key, reach, () => readReached(key, reach).pipe(Effect.flatMap((text) => (
+      text === null
+        ? Effect.succeed(null)
+        : Effect.map(decode(wikiCatalogCodec, key, text), (catalog) => pinCatalog(revision, catalog))
+    ))));
   }
 
-  const catalog = () => shareInRequest(wikiDatasetKeys.current, resolveCatalog);
+  const resolveCatalog = Effect.fn('data.resolve-wiki-catalog')(function* () {
+    const key = wikiDatasetKeys.current;
+    const pointer = yield* decode(wikiCurrentPointerCodec, key, yield* read(key, () => store.getPointer()));
+    return yield* loadCatalog(pointer.catalog, 'referenced');
+  });
+
+  const catalog = () => shareInRequest(wikiDatasetKeys.current, () => runPromise(resolveCatalog()));
   return Object.freeze({
     catalog,
-    async dataset(datasetId: string): Promise<PinnedWikiDataset | null> {
-      return (await catalog()).dataset(datasetId);
-    },
-    catalogAt: (revision: WikiResourceRevision) => loadCatalog(revision, 'requested'),
-    datasetAt: (revision: WikiResourceRevision) => loadManifest(revision, 'requested'),
+    dataset: (datasetId: string) => runPromise(Effect.gen(function* () {
+      const pinned = yield* portStep(catalog);
+      return yield* portStep(() => pinned.dataset(datasetId));
+    })),
+    catalogAt: (revision: WikiResourceRevision) => runPromise(loadCatalog(revision, 'requested')),
+    datasetAt: (revision: WikiResourceRevision) => runPromise(loadManifest(revision, 'requested')),
     resourceAt(revision: WikiResourceRevision) {
       const key = wikiDatasetKeys.resource(revision);
-      return shareInRequest(`requested:${key}`, () => readReached(key, 'requested'));
+      return shareInRequest(`requested:${key}`, () => runPromise(readReached(key, 'requested')));
     },
     searchArtifactAt: (revision: WikiResourceRevision, scope: string) => (
-      readImmutable(wikiDatasetKeys.search(revision, scope))
+      runPromise(readImmutable(wikiDatasetKeys.search(revision, scope)))
     ),
   });
 }

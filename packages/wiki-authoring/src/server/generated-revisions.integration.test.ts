@@ -29,6 +29,7 @@ import { readWikiPublicationSelections } from '@daoyuan/wiki-authoring/server/pu
 import { pruneWikiHistory } from '@daoyuan/wiki-authoring/server/history';
 
 import { generateWikiFixture, wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type WikiTestDatabase = WorkshopPGliteTestDatabase;
 
@@ -531,9 +532,9 @@ describe('readWikiGenerationTargets', () => {
       'select release_publication_id as id from workshop_package_releases where release_id = $1',
       [r3],
     )).rows as { id: string }[];
-    expect(await testDatabase.execute((database) => readWikiPackageOfReleasePublication(database, row!.id)))
+    expect(await testDatabase.execute((database) => runPromise(readWikiPackageOfReleasePublication(database, row!.id))))
       .toBe(PACKAGE_ID);
-    expect(await testDatabase.execute((database) => readWikiPackageOfReleasePublication(database, randomUUID())))
+    expect(await testDatabase.execute((database) => runPromise(readWikiPackageOfReleasePublication(database, randomUUID()))))
       .toBeNull();
   });
 });

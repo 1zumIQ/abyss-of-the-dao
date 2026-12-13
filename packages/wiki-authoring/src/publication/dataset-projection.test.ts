@@ -5,6 +5,7 @@ import { wikiDatasetKeys } from '@daoyuan/content/wiki-dataset';
 
 import { readWorkshopDatasetProjection, wikiWorkshopDatasetProjectionCodec } from './dataset-projection';
 import { createMemoryWikiDatasetStore } from './testing/memory-store';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const entryId = '0198c0de-0000-7000-8000-000000000001';
 const releaseId = '0198c0de-0000-7000-8000-0000000000aa';
@@ -63,7 +64,7 @@ describe('readWorkshopDatasetProjection', () => {
     const store = createMemoryWikiDatasetStore();
     await store.put(wikiDatasetKeys.resource(revision), projectionV1, metadata);
 
-    expect(await readWorkshopDatasetProjection(store, revision))
+    expect(await runPromise(readWorkshopDatasetProjection(store, revision)))
       .toEqual(wikiWorkshopDatasetProjectionCodec.decodeJson(projectionV1).data);
   });
 
@@ -74,6 +75,6 @@ describe('readWorkshopDatasetProjection', () => {
     const store = createMemoryWikiDatasetStore();
     if (stored !== null) await store.put(wikiDatasetKeys.resource(revision), stored, metadata);
 
-    expect(await readWorkshopDatasetProjection(store, revision)).toBeNull();
+    expect(await runPromise(readWorkshopDatasetProjection(store, revision))).toBeNull();
   });
 });

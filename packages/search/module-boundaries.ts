@@ -3,15 +3,15 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   packageEntries: { runtimeKind: 'browser-safe', grouping: 'file' },
   allowedEdges: {
-    'search.provider': ['search.ranking'],
+    'search.provider': ['effect-kit.ports', 'effect-kit.run', 'search.ranking'],
     'search.query-pinyin': ['search.query'],
-    'search.orama': ['search.provider', 'search.query', 'search.query-pinyin', 'search.ranking'],
-    'search.substring': ['search.provider', 'search.ranking', 'search.query'],
+    'search.orama': ['effect-kit.ports', 'search.provider', 'search.query', 'search.query-pinyin', 'search.ranking'],
+    'search.substring': ['effect-kit.ports', 'search.provider', 'search.ranking', 'search.query'],
     'search.contracts': ['search.provider', 'search.ranking', 'search.query'],
-    'search.resource': ['crypto.sha256', 'search.contracts'],
-    'search.build': ['search.contracts', 'search.resource', 'search.orama'],
+    'search.resource': ['crypto.sha256', 'effect-kit.ports', 'search.contracts'],
+    'search.build': ['effect-kit.ports', 'search.contracts', 'search.resource', 'search.orama'],
     'search.document': ['search.contracts', 'search.query'],
-    'search.artifacts-provider': ['search.contracts', 'search.ranking', 'search.resource', 'search.substring', 'search.provider', 'search.orama'],
+    'search.artifacts-provider': ['effect-kit.ports', 'effect-kit.run', 'search.contracts', 'search.ranking', 'search.resource', 'search.substring', 'search.provider', 'search.orama'],
   },
   entryFamilies: {
     'schema-entry-family': [

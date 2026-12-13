@@ -1,3 +1,5 @@
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 import {
   create,
   insertMultiple,
@@ -12,10 +14,11 @@ import { index as oramaIndex } from '@orama/orama/components';
 import { stopwords as mandarinStopwords } from '@orama/stopwords/mandarin';
 import { createTokenizer as createMandarinTokenizer } from '@orama/tokenizers/mandarin';
 
+import { portStep } from '@daoyuan/effect-kit/ports';
 import {
+  runSearch,
   searchUnavailableReason,
-  throwIfSearchAborted,
-  waitForSearchResource,
+  sharedSearchLoad,
   type SearchOutcome,
   type SearchProvider,
   type SearchOptions,
@@ -113,13 +116,13 @@ function toNativeDocument<TKey extends string>(
   return { id: key, ...fields };
 }
 
-export async function buildOramaSnapshot<TKey extends string>(
-  documents: readonly OramaSearchDocument<TKey>[],
-): Promise<string> {
+export const buildOramaSnapshot = Effect.fn('search.build-orama-snapshot')(function* (
+  documents: readonly OramaSearchDocument<string>[],
+) {
   const database = createSearchDatabase();
-  await insertMultiple(database, documents.map(toNativeDocument));
+  yield* portStep(() => insertMultiple(database, documents.map(toNativeDocument)));
   return JSON.stringify(save(database));
-}
+});
 
 export type RestoredOramaSearchIndex<TKey extends string> = Readonly<{
   database: AnyOrama;
@@ -131,7 +134,7 @@ export type RestoredOramaSearchIndex<TKey extends string> = Readonly<{
  * restore reproduces its admitted documents. Enumeration checks count and hit
  * identity; documents are not decoded again.
  */
-export async function restoreOramaSnapshot({
+export const restoreOramaSnapshot = Effect.fn('search.restore-orama-snapshot')(function* ({
   snapshot,
   documentCount,
   validateDocuments,
@@ -139,24 +142,25 @@ export async function restoreOramaSnapshot({
   snapshot: unknown;
   documentCount: number;
   validateDocuments(documents: readonly OramaSearchDocument<string>[]): void;
-}>): Promise<RestoredOramaSearchIndex<string>> {
+}>): Effect.fn.Return<RestoredOramaSearchIndex<string>, unknown> {
   const database = createSearchDatabase();
-  load(database, snapshot as RawData);
-  const result = await search<AnyOrama, NativeOramaSearchDocument>(database, {
+  yield* Effect.try({ try: () => load(database, snapshot as RawData), catch: (cause) => cause });
+  const result = yield* portStep(() => search<AnyOrama, NativeOramaSearchDocument>(database, {
     term: '',
     limit: documentCount,
-  });
+  }));
   if (result.count !== documentCount || result.hits.length !== documentCount) {
-    throw new TypeError('Orama snapshot document count mismatch');
+    return yield* Effect.fail(new TypeError('Orama snapshot document count mismatch'));
   }
 
   const keys = new Set<string>();
-  const documents = result.hits.map((hit) => {
+  const documents: OramaSearchDocument<string>[] = [];
+  for (const hit of result.hits) {
     if (hit.id !== hit.document.id || keys.has(hit.id)) {
-      throw new TypeError('Orama snapshot document identity mismatch');
+      return yield* Effect.fail(new TypeError('Orama snapshot document identity mismatch'));
     }
     keys.add(hit.id);
-    return {
+    documents.push({
       key: hit.id,
       title: hit.document.title,
       aliases: hit.document.aliases,
@@ -164,14 +168,14 @@ export async function restoreOramaSnapshot({
       content: hit.document.content,
       pinyin: hit.document.pinyin,
       pinyinInitials: hit.document.pinyinInitials,
-    };
-  });
-  validateDocuments(documents);
+    });
+  }
+  yield* Effect.try({ try: () => validateDocuments(documents), catch: (cause) => cause });
   return Object.freeze({
     database,
     documents: Object.freeze(documents),
   });
-}
+});
 
 /** Each restored index's titles normalized as queries are, once per document list rather than per query. */
 const normalizedTitlesOfDocuments = new WeakMap<readonly OramaSearchDocument<string>[], readonly string[]>();
@@ -204,7 +208,7 @@ export function createOramaSearchProvider<
 }: Readonly<{
   provider: TProvider;
   documentCount: number;
-  loadIndex(): Promise<RestoredOramaSearchIndex<TKey>>;
+  loadIndex(): Effect.Effect<RestoredOramaSearchIndex<TKey>, unknown>;
   tiers: OramaCatalogMatchTiers;
   matchDocuments?(
     documents: readonly OramaSearchDocument<TKey>[],
@@ -212,30 +216,23 @@ export function createOramaSearchProvider<
     options?: SearchOptions,
   ): readonly Pick<SearchHit<TKey, TProvider>, 'key' | 'matchTier'>[];
 }>): SearchProvider<TKey, TProvider> {
-  let loadPromise: Promise<RestoredOramaSearchIndex<TKey>> | null = null;
-  // A failed load is forgotten, so the next preload or search loads the index again.
-  const ensureLoaded = () => {
-    loadPromise ??= loadIndex().catch((error: unknown) => {
-      loadPromise = null;
-      throw error;
-    });
-    return loadPromise;
-  };
+  const ensureLoaded = sharedSearchLoad(loadIndex);
   type Candidate = SearchHit<TKey, TProvider>;
 
   return Object.freeze({
     preload(): void {
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A preload only warms the index; a failed load is forgotten, so the search that needs it loads again and returns its failure as an outcome.
-      void ensureLoaded().catch(() => undefined);
+      // A preload only warms the index; a failed load is forgotten, so the
+      // search that needs it loads again and returns its failure as an outcome.
+      ensureLoaded();
     },
 
-    async search(
+    search(
       query: string,
       signal: AbortSignal,
       options?: SearchOptions,
     ): Promise<SearchOutcome<TKey, TProvider>> {
-      try {
-        const index = await waitForSearchResource(ensureLoaded(), signal);
+      return runSearch(Effect.gen(function* (): Effect.fn.Return<SearchOutcome<TKey, TProvider>, unknown> {
+        const index = yield* Fiber.join(ensureLoaded());
         const raw = normalizeSearchQuery(query);
         const pinyin = derivePinyinQuery(query);
         const queries: OramaTierQuery[] = [
@@ -291,8 +288,7 @@ export function createOramaSearchProvider<
         });
 
         for (const tierQuery of queries) {
-          throwIfSearchAborted(signal);
-          const result = await search<AnyOrama, NativeOramaSearchDocument>(
+          const result = yield* portStep(() => search<AnyOrama, NativeOramaSearchDocument>(
             index.database,
             {
               term: tierQuery.term,
@@ -302,8 +298,7 @@ export function createOramaSearchProvider<
               threshold: 0,
               ...(tierQuery.boost ? { boost: tierQuery.boost } : {}),
             },
-          );
-          throwIfSearchAborted(signal);
+          ));
           for (const hit of result.hits) {
             const key = hit.id as TKey;
             keepBestHit({
@@ -317,23 +312,28 @@ export function createOramaSearchProvider<
 
         // Reuse the owning domain's complete matches on the verified documents.
         // Engine scores only rank engine matches; legacy fixed scores are not BM25.
-        for (const match of matchDocuments?.(index.documents, raw, options) ?? []) {
+        const matches = yield* Effect.try({
+          try: () => matchDocuments?.(index.documents, raw, options) ?? [],
+          catch: (cause) => cause,
+        });
+        for (const match of matches) {
           const existing = bestByKey.get(match.key);
           if (!existing || match.matchTier < existing.matchTier) {
             bestByKey.set(match.key, { ...match, score: 0, provider });
           }
         }
-        throwIfSearchAborted(signal);
 
         return {
           status: 'success',
           provider,
           hits: [...bestByKey.values()],
         };
-      } catch (error) {
-        if (signal.aborted) throw signal.reason ?? error;
-        return { status: 'unavailable', reason: searchUnavailableReason(error) };
-      }
+      }).pipe(
+        Effect.catch((error) => Effect.succeed<SearchOutcome<TKey, TProvider>>({
+          status: 'unavailable',
+          reason: searchUnavailableReason(error),
+        })),
+      ), signal);
     },
   });
 }

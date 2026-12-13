@@ -9,6 +9,8 @@ import { DAOYUAN_CORE_COMPONENT_ID } from '@daoyuan/domain/card-manifest';
 import { isWorkshopEntityEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * The frozen source of a generation run: the character and Worldbook entries
@@ -161,11 +163,11 @@ export function wikiSourceMaterials(source: WikiGenerationSource): readonly Agen
 /** The workspace files the source tools read, by their path under the source root. */
 export type WikiSourceReader = (path: string) => Promise<string | null>;
 
-async function readSourceIndex(read: WikiSourceReader): Promise<readonly WikiSourceIndexEntry[]> {
-  const parsed = z.array(sourceIndexEntrySchema).safeParse(JSON.parse(await read(ENTRY_INDEX_FILE) ?? 'null'));
-  if (!parsed.success) throw new Error('The Wiki generation source is not prepared');
+const readSourceIndex = Effect.fn('wiki-authoring.read-source-index')(function* (read: WikiSourceReader): Effect.fn.Return<readonly WikiSourceIndexEntry[], unknown> {
+  const parsed = z.array(sourceIndexEntrySchema).safeParse(JSON.parse((yield* portStep(() => read(ENTRY_INDEX_FILE))) ?? 'null'));
+  if (!parsed.success) return yield* Effect.fail(new Error('The Wiki generation source is not prepared'));
   return parsed.data;
-}
+});
 
 const READ_MAX_LINES = 400;
 const READ_MAX_CHARACTERS = 32_000;
@@ -197,12 +199,12 @@ export type WikiSourceReadResult =
  * long is cut at a line and says where it stopped, so the Agent continues from
  * the next line.
  */
-export async function readWikiSourceEntry(
+export const readWikiSourceEntry = Effect.fn('wiki-authoring.read-wiki-source-entry')(function* (
   input: z.infer<typeof wikiSourceReadInputSchema>,
   read: WikiSourceReader,
-): Promise<WikiSourceReadResult> {
-  const entry = (await readSourceIndex(read)).find(({ entryId }) => entryId === input.entryId);
-  const text = entry === undefined ? null : await read(entryPath(entry.entryId));
+): Effect.fn.Return<WikiSourceReadResult, unknown> {
+  const entry = (yield* readSourceIndex(read)).find(({ entryId }) => entryId === input.entryId);
+  const text = entry === undefined ? null : (yield* portStep(() => read(entryPath(entry.entryId))));
   if (entry === undefined || text === null) {
     return { found: false, message: `No character or Worldbook entry ${JSON.stringify(input.entryId)} in this release` };
   }
@@ -229,7 +231,7 @@ export async function readWikiSourceEntry(
     endLine: startLine + taken.length - 1,
     text: taken.join('\n'),
   };
-}
+});
 
 const SEARCH_DEFAULT_RESULTS = 10;
 const SEARCH_MAX_RESULTS = 30;
@@ -267,15 +269,15 @@ function folded(text: string): string {
  * aids with short excerpts: the Agent reads an entry before using it as
  * evidence.
  */
-export async function searchWikiSourceEntries(
+export const searchWikiSourceEntries = Effect.fn('wiki-authoring.search-wiki-source-entries')(function* (
   input: z.infer<typeof wikiSourceSearchInputSchema>,
   read: WikiSourceReader,
-): Promise<WikiSourceSearchResult> {
+): Effect.fn.Return<WikiSourceSearchResult, unknown> {
   const terms = [...new Set(folded(input.query).split(/\s+/u).filter(Boolean))];
   if (terms.length === 0) return { results: [], more: 0 };
   const matches: (WikiSourceSearchResult['results'][number] & Readonly<{ rank: number }>)[] = [];
-  for (const entry of await readSourceIndex(read)) {
-    const lines = linesOf(await read(entryPath(entry.entryId)) ?? '');
+  for (const entry of (yield* readSourceIndex(read))) {
+    const lines = linesOf((yield* portStep(() => read(entryPath(entry.entryId)))) ?? '');
     const name = folded(entry.name);
     const keys = folded(entry.keys.join('\n'));
     const text = folded(lines.join('\n'));
@@ -308,4 +310,4 @@ export async function searchWikiSourceEntries(
     results: matches.slice(0, limit).map(({ rank: _rank, ...result }) => result),
     more: Math.max(0, matches.length - limit),
   };
-}
+});

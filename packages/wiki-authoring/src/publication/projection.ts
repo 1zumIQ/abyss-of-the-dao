@@ -29,6 +29,8 @@ import type { WorkshopSearch } from '@daoyuan/content/workshop-search-build';
 import { CATALOG_SEARCH_FORMAT } from '@daoyuan/search/contracts';
 import { canonicalJsonIdentity, canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 import { compareUtf16CodeUnits as compareText } from '@daoyuan/schema/text';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { wikiWorkshopDatasetProjectionCodec, type WikiProjectedEntry } from './dataset-projection';
 
@@ -332,16 +334,16 @@ const DOCUMENT_BATCH_SIZE = 64;
  * returns the Dataset's manifest and its stored projection, which a later run
  * reuses while the Dataset's selections stay the same.
  */
-export async function projectWorkshopDataset(
+export const projectWorkshopDataset = Effect.fn('wiki-authoring.project-workshop-dataset')(function* (
   dataset: WikiPlannedWorkshopDataset<WikiSelectedEntryMetadata>,
   readEntries: (selections: readonly WikiSelectedEntryMetadata[]) => Promise<readonly WikiSelectedEntry[]>,
-  writeDocuments: (documents: readonly WikiResource[]) => Promise<void>,
+  writeDocuments: (documents: readonly WikiResource[]) => Effect.Effect<void, unknown>,
 ) {
   const entries: WikiProjectedEntry[] = [];
   const editions: CitationDocument[] = [];
   const summaries: WikiDatasetEntrySummary[] = [];
   for (let start = 0; start < dataset.entries.length; start += DOCUMENT_BATCH_SIZE) {
-    const batch = await readEntries(dataset.entries.slice(start, start + DOCUMENT_BATCH_SIZE));
+    const batch = yield* portStep(() => readEntries(dataset.entries.slice(start, start + DOCUMENT_BATCH_SIZE)));
     const documents: WikiResource[] = [];
     for (const selection of batch) {
       const entry = projectEntry(selection);
@@ -350,7 +352,7 @@ export async function projectWorkshopDataset(
       editions.push(...entry.editions);
       summaries.push(entry.summary);
     }
-    await writeDocuments(documents);
+    yield* writeDocuments(documents);
   }
   const { datasetId, packageId, title } = dataset;
   const presentation = { kind: 'workshop', packageId, title } as const;
@@ -363,7 +365,7 @@ export async function projectWorkshopDataset(
     selection: dataset.selection, manifest: manifest.revision, entries, editions,
   }));
   return { manifest, projection, index: { datasetId, presentation, entries, editions } };
-}
+});
 
 /** The Dataset of every planned Workshop entry, or null when no Workshop Dataset is planned. */
 export function projectWorkshopEntryIndex(
