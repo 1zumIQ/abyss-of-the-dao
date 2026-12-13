@@ -25,6 +25,7 @@ import {
   workshopRegistrySnapshots,
 } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
 
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
 import { readReleasePackageProjection } from './drizzle-persistence-metadata';
@@ -64,23 +65,24 @@ import {
   type RegistryPublicationPersistence,
   type RegistryPublicationRequestRead,
 } from './persistence';
+import { awaitPort } from '../effect-ports';
 
-export async function requireRunningRequest(
+export const requireRunningRequest = Effect.fn('registry.publication.persistence.require-running-request')(function* (
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
-): Promise<RequestRow> {
-  const row = await readRequestRow(transaction, parseInput(requestIdSchema, requestId), true);
+): Effect.fn.Return<RequestRow, unknown> {
+  const row = yield* readRequestRow(transaction, parseInput(requestIdSchema, requestId), true);
   if (row === null || row.status !== 'running') {
     throw persistenceError('state_conflict', 'Registry request is not running');
   }
   return row;
-}
+});
 
-export async function readReleaseDocumentObject(
+export const readReleaseDocumentObject = Effect.fn('registry.publication.persistence.read-release-document-object')(function* (
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
-): Promise<RegistryPublicationObjectRead> {
-  const request = decodeRequestRow(await requireRunningRequest(transaction, requestId));
+): Effect.fn.Return<RegistryPublicationObjectRead, unknown> {
+  const request = decodeRequestRow((yield* requireRunningRequest(transaction, requestId)));
   if (
     request.kind !== 'release_published'
     || request.source.kind !== 'release_published'
@@ -92,7 +94,7 @@ export async function readReleaseDocumentObject(
       'Registry request does not own a ReleaseDocument object',
     );
   }
-  const rows = await transaction.select().from(workshopRegistryObjects).where(and(
+  const rows = yield* awaitPort(transaction.select().from(workshopRegistryObjects).where(and(
     eq(workshopRegistryObjects.environment, request.environment),
     eq(workshopRegistryObjects.trustDomain, request.trustDomain),
     eq(workshopRegistryObjects.kind, 'release_document'),
@@ -101,7 +103,7 @@ export async function readReleaseDocumentObject(
       request.releasePublicationId,
     ),
     eq(workshopRegistryObjects.plannedReleaseId, request.plannedReleaseId),
-  )).limit(2).for('update');
+  )).limit(2).for('update'));
   if (rows.length === 0) {
     throw persistenceError(
       'data_integrity',
@@ -117,14 +119,14 @@ export async function readReleaseDocumentObject(
   const object = decodeObjectRow(rows[0]!);
   assertExactReleaseDocument(object, request.source, request.environment);
   return object;
-}
+});
 
-async function lockRequestSourcePackages(
+const lockRequestSourcePackages = Effect.fn('registry.publication.persistence.lock-request-source-packages')(function* (
   transaction: WorkshopDatabaseTransaction,
   source: RegistrySnapshotPublicationSourceReadData,
   packageRecordId: string | null,
   relatedPackageRecordsInput: Readonly<Record<string, string>> | undefined,
-): Promise<boolean> {
+): Effect.fn.Return<boolean, unknown> {
   const relatedPackageRecords = relatedPackageRecordsInput ?? {};
   const relatedEntries = Object.entries(relatedPackageRecords)
     .sort(([left], [right]) => compareBinaryText(left, right));
@@ -152,14 +154,14 @@ async function lockRequestSourcePackages(
   ])].sort(compareBinaryText);
   if (packageRecordIds.length === 0) return true;
 
-  const rows = await transaction.select({
+  const rows = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     deletedAt: workshopPackages.deletedAt,
   }).from(workshopPackages).where(inArray(
     workshopPackages.packageRecordId,
     packageRecordIds,
-  )).orderBy(asc(workshopPackages.packageRecordId)).for('update');
+  )).orderBy(asc(workshopPackages.packageRecordId)).for('update'));
   const byRecordId = new Map(rows.map((row) => [row.packageRecordId, row]));
   return !(
     rows.length !== packageRecordIds.length
@@ -174,15 +176,15 @@ async function lockRequestSourcePackages(
       deletedAt !== null
     )))
   );
-}
+});
 
-async function readExactPreparedRequest(
+const readExactPreparedRequest = Effect.fn('registry.publication.persistence.read-exact-prepared-request')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: z.output<typeof prepareInputSchema>,
   normalized: ReturnType<typeof normalizeSource>,
   lineage: ReturnType<typeof sourceLineage>,
-): Promise<PrepareRegistryPublicationRequestResult | null> {
-  const requestRow = await readRequestByIdempotencyKeyRow(
+): Effect.fn.Return<PrepareRegistryPublicationRequestResult | null, unknown> {
+  const requestRow = yield* readRequestByIdempotencyKeyRow(
     transaction,
     input.environment,
     input.idempotencyKey,
@@ -200,13 +202,13 @@ async function readExactPreparedRequest(
 
   let releaseDocumentObject: RegistryPublicationObjectRead | null = null;
   if (normalized.source.kind === 'release_published') {
-    const [objectRow] = await transaction.select().from(workshopRegistryObjects)
+    const [objectRow] = yield* awaitPort(transaction.select().from(workshopRegistryObjects)
       .where(and(
         eq(workshopRegistryObjects.environment, input.environment),
         eq(workshopRegistryObjects.plannedReleaseId, normalized.source.plannedReleaseId),
         eq(workshopRegistryObjects.kind, 'release_document'),
       ))
-      .limit(1);
+      .limit(1));
     if (objectRow === undefined) {
       throw persistenceError(
         'object_conflict',
@@ -225,16 +227,16 @@ async function readExactPreparedRequest(
     request,
     releaseDocumentObject,
   });
-}
+});
 
-export async function lockNonterminalReleaseRequest(
+export const lockNonterminalReleaseRequest = Effect.fn('registry.publication.persistence.lock-nonterminal-release-request')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: LockNonterminalRegistryReleaseRequestInput,
-): Promise<LockNonterminalRegistryReleaseRequestResult> {
+): Effect.fn.Return<LockNonterminalRegistryReleaseRequestResult, unknown> {
   const input = parseInput(nonterminalReleaseReadInputSchema, inputValue);
   ensureExactEnvironment(input.environment, input.trustDomain);
 
-  const rows = await transaction.select()
+  const rows = yield* awaitPort(transaction.select()
     .from(workshopRegistryPublicationRequests)
     .where(and(
       eq(workshopRegistryPublicationRequests.environment, input.environment),
@@ -247,7 +249,7 @@ export async function lockNonterminalReleaseRequest(
       inArray(workshopRegistryPublicationRequests.status, ['pending', 'running']),
     ))
     .limit(2)
-    .for('update');
+    .for('update'));
   if (rows.length === 0) return Object.freeze({ status: 'none' });
   if (rows.length > 1) {
     return Object.freeze({
@@ -259,13 +261,13 @@ export async function lockNonterminalReleaseRequest(
     status: 'found',
     request: asNonterminalReleaseRequest(decodeRequestRow(rows[0]!)),
   });
-}
+});
 
-export async function prepareRequest(
+export const prepareRequest = Effect.fn('registry.publication.persistence.prepare-request')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: PrepareRegistryPublicationRequestInput,
   publication: RegistryPublicationPersistence<WorkshopDatabaseTransaction>,
-): Promise<PrepareRegistryPublicationRequestResult> {
+): Effect.fn.Return<PrepareRegistryPublicationRequestResult, unknown> {
   const input = parseInput(prepareInputSchema, inputValue);
   ensureExactEnvironment(input.environment, input.trustDomain);
   const normalized = normalizeSource(input.sourceEnvelope);
@@ -287,7 +289,7 @@ export async function prepareRequest(
     );
   }
 
-  const replay = await readExactPreparedRequest(
+  const replay = yield* readExactPreparedRequest(
     transaction,
     input,
     normalized,
@@ -301,7 +303,7 @@ export async function prepareRequest(
   );
   if (normalized.source.kind === 'release_published') {
     const source = normalized.source;
-    const current = await readReleasePackageProjection(
+    const current = yield* readReleasePackageProjection(
       transaction,
       {
         packageRecordId: source.package.packageRecordId,
@@ -360,10 +362,10 @@ export async function prepareRequest(
     }
   }
   if (normalized.source.kind === 'publisher_profile_changed') {
-    const current = await authority.readCurrentPublisherProfileTarget(
+    const current = yield* awaitPort(authority.readCurrentPublisherProfileTarget(
       transaction,
       normalized.source.publisherId,
-    );
+    ));
     if (
       current === null
       || current.sourceChangedAt !== input.sourceChangedAt
@@ -379,10 +381,10 @@ export async function prepareRequest(
     normalized.source.kind === 'package_withdrawn'
     || normalized.source.kind === 'package_restored'
   ) {
-    const current = await authority.readCurrentPackageAvailabilityTarget(
+    const current = yield* awaitPort(authority.readCurrentPackageAvailabilityTarget(
       transaction,
       normalized.source.packageRecordId,
-    );
+    ));
     if (
       current.sourceChangedAt !== input.sourceChangedAt
       || !canonicalEqual(current.source, normalized.source)
@@ -403,13 +405,13 @@ export async function prepareRequest(
         'Registry release availability source requires its package record',
       );
     }
-    const current = await authority.readCurrentReleaseAvailabilityTarget(
+    const current = yield* awaitPort(authority.readCurrentReleaseAvailabilityTarget(
       transaction,
       {
         packageRecordId: input.packageRecordId,
         releaseId: normalized.source.releaseId,
       },
-    );
+    ));
     if (
       current.sourceChangedAt !== input.sourceChangedAt
       || !canonicalEqual(current.source, normalized.source)
@@ -421,14 +423,14 @@ export async function prepareRequest(
     }
   }
 
-  const packageFactsMatch = await lockRequestSourcePackages(
+  const packageFactsMatch = yield* lockRequestSourcePackages(
     transaction,
     normalized.source,
     lineage.packageRecordId,
     input.relatedPackageRecords,
   );
 
-  const lockedReplay = await readExactPreparedRequest(
+  const lockedReplay = yield* readExactPreparedRequest(
     transaction,
     input,
     normalized,
@@ -443,7 +445,7 @@ export async function prepareRequest(
   }
 
   if (input.expectedHeadDescriptorHash !== undefined) {
-    const maintenanceHeadRow = await readHeadRow(
+    const maintenanceHeadRow = yield* readHeadRow(
       transaction,
       input.environment,
       true,
@@ -465,7 +467,7 @@ export async function prepareRequest(
       normalized.source.kind === 'snapshot_renewal'
       && maintenanceHead !== undefined
     ) {
-      const [maintenanceSnapshot] = await transaction.select({
+      const [maintenanceSnapshot] = yield* awaitPort(transaction.select({
         indexSha256: workshopRegistryObjects.canonicalSha256,
         indexByteLength: workshopRegistryObjects.canonicalByteLength,
         status: workshopRegistrySnapshots.status,
@@ -474,7 +476,7 @@ export async function prepareRequest(
         eq(workshopRegistryObjects.environment, workshopRegistrySnapshots.environment),
       )).where(
         eq(workshopRegistrySnapshots.snapshotId, maintenanceHead.snapshotId),
-      ).limit(1).for('share', { of: workshopRegistrySnapshots });
+      ).limit(1).for('share', { of: workshopRegistrySnapshots }));
       if (
         maintenanceSnapshot?.status !== 'published'
         || maintenanceSnapshot.indexSha256 !== normalized.source.indexIdentity.sha256
@@ -493,17 +495,17 @@ export async function prepareRequest(
     normalized.source.kind === 'release_yanked'
     || normalized.source.kind === 'release_restored'
   ) {
-    const [lockedRelease] = await transaction.select({
+    const [lockedRelease] = yield* awaitPort(transaction.select({
       releaseId: workshopPackageReleases.releaseId,
     }).from(workshopPackageReleases).where(and(
       eq(workshopPackageReleases.releaseId, normalized.source.releaseId),
       eq(workshopPackageReleases.packageRecordId, lineage.packageRecordId!),
-    )).limit(1).for('share');
+    )).limit(1).for('share'));
     const [release] = lockedRelease
-      ? await transaction.select().from(workshopPackageReleaseLineage).where(eq(
+      ? (yield* awaitPort(transaction.select().from(workshopPackageReleaseLineage).where(eq(
           workshopPackageReleaseLineage.releaseId,
           lockedRelease.releaseId,
-        ))
+        ))))
       : [];
     if (
       release === undefined
@@ -529,7 +531,7 @@ export async function prepareRequest(
     normalized.source.kind === 'package_withdrawn'
     || normalized.source.kind === 'package_restored'
   ) {
-    const [pkg] = await transaction.select({
+    const [pkg] = yield* awaitPort(transaction.select({
       packageId: workshopPackages.packageId,
       deletedAt: workshopPackages.deletedAt,
       availabilityRevision: workshopPackages.availabilityRevision,
@@ -537,7 +539,7 @@ export async function prepareRequest(
     }).from(workshopPackages).where(eq(
       workshopPackages.packageRecordId,
       normalized.source.packageRecordId,
-    )).limit(1).for('share');
+    )).limit(1).for('share'));
     const withdrawn = normalized.source.kind === 'package_withdrawn';
     if (
       pkg === undefined
@@ -557,7 +559,7 @@ export async function prepareRequest(
     }
   }
 
-  const insertedRequests = await transaction.insert(workshopRegistryPublicationRequests)
+  const insertedRequests = yield* awaitPort(transaction.insert(workshopRegistryPublicationRequests)
     .values({
       requestId: input.requestId,
       environment: input.environment,
@@ -574,15 +576,15 @@ export async function prepareRequest(
       sourceHash: normalized.hash,
     })
     .onConflictDoNothing()
-    .returning({ requestId: workshopRegistryPublicationRequests.requestId });
+    .returning({ requestId: workshopRegistryPublicationRequests.requestId }));
 
-  const [requestRow] = await transaction.select()
+  const [requestRow] = yield* awaitPort(transaction.select()
     .from(workshopRegistryPublicationRequests)
     .where(and(
       eq(workshopRegistryPublicationRequests.environment, input.environment),
       eq(workshopRegistryPublicationRequests.idempotencyKey, input.idempotencyKey),
     ))
-    .limit(1);
+    .limit(1));
   if (requestRow === undefined) {
     throw persistenceError(
       'state_conflict',
@@ -603,7 +605,7 @@ export async function prepareRequest(
   let objectChanged = false;
   if (normalized.source.kind === 'release_published') {
     const locator = normalized.source.release.releaseDocument;
-    const insertedObjects = await transaction.insert(workshopRegistryObjects).values({
+    const insertedObjects = yield* awaitPort(transaction.insert(workshopRegistryObjects).values({
       objectId: input.releaseDocumentObjectId!,
       environment: input.environment,
       trustDomain: input.trustDomain,
@@ -618,16 +620,16 @@ export async function prepareRequest(
       representationByteLength: locator.byteLength,
       mediaType: 'application/json',
       contentEncoding: null,
-    }).onConflictDoNothing().returning({ objectId: workshopRegistryObjects.objectId });
+    }).onConflictDoNothing().returning({ objectId: workshopRegistryObjects.objectId }));
     objectChanged = insertedObjects.length === 1;
 
-    const [objectRow] = await transaction.select().from(workshopRegistryObjects)
+    const [objectRow] = yield* awaitPort(transaction.select().from(workshopRegistryObjects)
       .where(and(
         eq(workshopRegistryObjects.environment, input.environment),
         eq(workshopRegistryObjects.plannedReleaseId, normalized.source.plannedReleaseId),
         eq(workshopRegistryObjects.kind, 'release_document'),
       ))
-      .limit(1);
+      .limit(1));
     if (objectRow === undefined) {
       throw persistenceError(
         'object_conflict',
@@ -647,18 +649,18 @@ export async function prepareRequest(
     request,
     releaseDocumentObject,
   });
-}
+});
 
-export async function startRequest(
+export const startRequest = Effect.fn('registry.publication.persistence.start-request')(function* (
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
-): Promise<RegistryPublicationRequestRead | null> {
-  const row = await readRequestRow(transaction, parseInput(requestIdSchema, requestId), true);
+): Effect.fn.Return<RegistryPublicationRequestRead | null, unknown> {
+  const row = yield* readRequestRow(transaction, parseInput(requestIdSchema, requestId), true);
   if (row === null || row.status === 'failed' || row.status === 'succeeded') return null;
   if (row.status === 'running') {
-    const snapshot = await readSnapshotByRequestRow(transaction, requestId, true);
+    const snapshot = yield* readSnapshotByRequestRow(transaction, requestId, true);
     if (snapshot?.status === 'ready') return decodeRequestRow(row);
-    const headRow = await readHeadRow(transaction, row.environment);
+    const headRow = yield* readHeadRow(transaction, row.environment);
     const head = headRow === null ? null : decodeHeadRow(headRow);
     const obsoletePlan = snapshot?.status === 'building' && (
       snapshot.previousSnapshotId !== (head?.snapshotId ?? null)
@@ -668,24 +670,24 @@ export async function startRequest(
     if (obsoletePlan) {
       // Unsigned building plans cannot have reached R2 current. The next
       // generation will compose against the new head using the same request.
-      await transaction.delete(workshopRegistrySnapshots)
-        .where(eq(workshopRegistrySnapshots.snapshotId, snapshot.snapshotId));
+      yield* awaitPort(transaction.delete(workshopRegistrySnapshots)
+        .where(eq(workshopRegistrySnapshots.snapshotId, snapshot.snapshotId)));
     } else if (snapshot !== null || head === null
       || (row.allocatedGeneration !== null && row.allocatedGeneration > BigInt(head.generation))) {
       return decodeRequestRow(row);
     }
   }
 
-  const [started] = await transaction.update(workshopRegistryPublicationRequests)
+  const [started] = yield* awaitPort(transaction.update(workshopRegistryPublicationRequests)
     .set({
       status: 'running',
       allocatedGeneration: sql`nextval('workshop_registry_generation_seq')`,
       updatedAt: nextUpdatedAt,
     })
     .where(eq(workshopRegistryPublicationRequests.requestId, requestId))
-    .returning();
+    .returning());
   if (started === undefined) {
     throw persistenceError('state_conflict', 'Registry request could not be started');
   }
   return decodeRequestRow(started);
-}
+});

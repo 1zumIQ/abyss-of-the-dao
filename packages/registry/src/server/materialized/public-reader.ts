@@ -41,13 +41,17 @@ import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
 import { WORKSHOP_ENTRY_ORDERING_KEYS } from '@daoyuan/domain/entry-content/facts';
 
-import { createMaterializedRegistryQuery } from './query';
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
+import { createMaterializedRegistryQuery, type MaterializedRegistryQuery } from './query';
 import {
-  loadVerifiedMaterializedReleaseDocument,
+  readVerifiedMaterializedReleaseDocument,
   type MaterializedReleaseDocumentByteFetcher,
   type VerifiedMaterializedReleaseDocumentV1,
 } from './release-document';
-import type { MaterializedRegistryReader } from './registry-reader';
+import type { MaterializedRegistryReader, MaterializedRegistrySnapshot } from './registry-reader';
 
 type PackageInput = Readonly<{ packageId: string }>;
 type ReleaseInput = Readonly<{ packageId: string; version: string }>;
@@ -262,93 +266,74 @@ function projectRelations(
 export function createMaterializedRegistryPublicReader(
   options: MaterializedRegistryPublicReaderOptions,
 ): MaterializedRegistryPublicReader {
-  const readVerifiedRelease = async (input: ReleaseInput) => {
-    const snapshot = await options.loadSnapshot();
-    const verified = await loadVerifiedMaterializedReleaseDocument(
-      snapshot,
-      input.packageId,
-      input.version,
-      options.fetchReleaseDocumentBytes,
-    );
+  const currentSnapshot = Effect.tryPromise({ try: () => options.loadSnapshot(), catch: (cause) => cause });
+  const currentQuery = Effect.map(currentSnapshot, createMaterializedRegistryQuery);
+  const releaseDocument = (snapshot: MaterializedRegistrySnapshot, packageId: string, version: string) => (
+    readVerifiedMaterializedReleaseDocument(snapshot, packageId, version, options.fetchReleaseDocumentBytes)
+  );
+
+  const verifiedRelease = Effect.fn('registry.materialized.public-release')(function* (input: ReleaseInput) {
+    const snapshot = yield* currentSnapshot;
+    const verified = yield* releaseDocument(snapshot, input.packageId, input.version);
     return Object.freeze({ snapshot, verified });
-  };
+  });
 
-  return Object.freeze({
-    async listPackages(query) {
-      const snapshot = await options.loadSnapshot();
-      return createMaterializedRegistryQuery(snapshot).listPackages(query);
-    },
-
-    async getLatestPackage(input) {
-      const snapshot = await options.loadSnapshot();
-      const query = createMaterializedRegistryQuery(snapshot);
-      const detail = query.getPackage(input.packageId);
-      if (detail.latestRelease === null) {
-        return publicPackageDetailSchema.parse({
-          packageId: detail.packageId,
-          type: detail.type,
-          publisher: detail.publisher,
-          latestRelease: null,
-        });
-      }
-      const verified = await loadVerifiedMaterializedReleaseDocument(
-        snapshot,
-        detail.packageId,
-        detail.latestRelease.version,
-        options.fetchReleaseDocumentBytes,
-      );
+  const latestPackage = Effect.fn('registry.materialized.public-latest-package')(function* (input: PackageInput) {
+    const snapshot = yield* currentSnapshot;
+    const detail = createMaterializedRegistryQuery(snapshot).getPackage(input.packageId);
+    if (detail.latestRelease === null) {
       return publicPackageDetailSchema.parse({
         packageId: detail.packageId,
         type: detail.type,
         publisher: detail.publisher,
-        latestRelease: projectOverview(verified),
+        latestRelease: null,
       });
-    },
+    }
+    const verified = yield* releaseDocument(snapshot, detail.packageId, detail.latestRelease.version);
+    return publicPackageDetailSchema.parse({
+      packageId: detail.packageId,
+      type: detail.type,
+      publisher: detail.publisher,
+      latestRelease: projectOverview(verified),
+    });
+  });
 
-    async getReleaseHistory(input) {
-      const snapshot = await options.loadSnapshot();
-      return createMaterializedRegistryQuery(snapshot).getReleaseHistory(input.packageId);
-    },
+  // A projection or query that throws rejects the read, as its async body once did.
+  const run = <A>(read: Effect.Effect<A, unknown>): Promise<A> => (
+    runServerEffect(read.pipe(Effect.catchDefect(Effect.fail)))
+  );
+  // The Index query's directory reads are Promise ports shared with the Workshop app.
+  const fromQueryPort = <A>(read: (current: MaterializedRegistryQuery) => Promise<A>): Promise<A> => run(
+    Effect.flatMap(currentQuery, (current) => Effect.tryPromise({ try: () => read(current), catch: (cause) => cause })),
+  );
+  const fromRelease = <A>(
+    input: ReleaseInput,
+    project: (release: Effect.Success<ReturnType<typeof verifiedRelease>>) => A,
+  ): Promise<A> => run(Effect.map(verifiedRelease(input), project));
 
-    async getExactRelease(input) {
-      return projectOverview((await readVerifiedRelease(input)).verified);
-    },
-
-    async getReleaseReadme(input) {
-      const { snapshot, verified } = await readVerifiedRelease(input);
-      return projectReadme(verified, snapshot.descriptor.contentBaseUrl);
-    },
-
-    async getReleaseReadmeSource(input) {
-      return projectReadmeSource((await readVerifiedRelease(input)).verified);
-    },
-
-    async getReleaseEntries(input) {
-      return projectEntries((await readVerifiedRelease(input)).verified);
-    },
-
-    async getReleaseAssets(input) {
-      const { snapshot, verified } = await readVerifiedRelease(input);
-      return projectAssets(verified, snapshot.descriptor.contentBaseUrl);
-    },
-
-    async getReleaseRelations(input) {
-      return projectRelations((await readVerifiedRelease(input)).verified);
-    },
-
-    async getPublisher(input) {
-      const snapshot = await options.loadSnapshot();
-      return createMaterializedRegistryQuery(snapshot).getPublisher(input.publisherId);
-    },
-
-    async listPublisherPackages(publisherId, query) {
-      const snapshot = await options.loadSnapshot();
-      return createMaterializedRegistryQuery(snapshot).listPublisherPackages(publisherId, query);
-    },
-
-    async listTargets(query) {
-      const snapshot = await options.loadSnapshot();
-      return createMaterializedRegistryQuery(snapshot).listTargets(query);
-    },
+  return Object.freeze({
+    listPackages: (query) => fromQueryPort((current) => current.listPackages(query)),
+    getLatestPackage: (input) => run(latestPackage(input)),
+    getReleaseHistory: (input) => run(Effect.map(
+      currentQuery,
+      (current) => current.getReleaseHistory(input.packageId),
+    )),
+    getExactRelease: (input) => fromRelease(input, ({ verified }) => projectOverview(verified)),
+    getReleaseReadme: (input) => fromRelease(
+      input,
+      ({ snapshot, verified }) => projectReadme(verified, snapshot.descriptor.contentBaseUrl),
+    ),
+    getReleaseReadmeSource: (input) => fromRelease(input, ({ verified }) => projectReadmeSource(verified)),
+    getReleaseEntries: (input) => fromRelease(input, ({ verified }) => projectEntries(verified)),
+    getReleaseAssets: (input) => fromRelease(
+      input,
+      ({ snapshot, verified }) => projectAssets(verified, snapshot.descriptor.contentBaseUrl),
+    ),
+    getReleaseRelations: (input) => fromRelease(input, ({ verified }) => projectRelations(verified)),
+    getPublisher: (input) => run(Effect.map(currentQuery, (current) => current.getPublisher(input.publisherId))),
+    listPublisherPackages: (publisherId, query) => fromQueryPort(
+      (current) => current.listPublisherPackages(publisherId, query),
+    ),
+    listTargets: (query) => fromQueryPort((current) => current.listTargets(query)),
   });
 }

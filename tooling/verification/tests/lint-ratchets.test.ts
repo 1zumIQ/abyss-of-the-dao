@@ -182,6 +182,10 @@ tester.run('no-promise-plumbing', native(effectRules['no-promise-plumbing']), {
     { code: "const label = z.string().catch('');", options: noBaseline },
     { code: 'const sent = sentFilterSchema.catch(DEFAULT_SENT).parse(value);', options: noBaseline },
     { code: 'const hash = selectionSchemaV1.shape.hash.catch(UNKNOWN_HASH);', options: noBaseline },
+    // A code-splitting loader needs a Promise: picking one export of a named module is not control flow.
+    { code: "const Page = dynamic(() => import('./Page').then((module) => module.Page));", options: noBaseline },
+    { code: "const Page = dynamic(() => (\n  import('./Page').then((module) => (\n    module.Page\n  ))\n));", options: noBaseline },
+    { code: "const Page = React.lazy(() => import('./Page').then((module) => ({ default: module.Page })));", options: noBaseline },
     { code: 'const user = userSchema.optional().catch(fallback);', options: noBaseline },
   ],
   invalid: [
@@ -192,6 +196,14 @@ tester.run('no-promise-plumbing', native(effectRules['no-promise-plumbing']), {
     { code: 'void drain.then(slot.release).catch(slot.close);', options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'then' } }, { messageId: 'chain', data: { name: 'catch' } }] },
     { code: 'await write().finally(() => { owned = null; });', options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'finally' } }] },
     { code: 'const loaded = import(url)?.then((module) => module.default);', options: noBaseline, errors: [{ messageId: 'chain' }] },
+    // Outside a loader, or with a rejection handler, a dynamic import is ordinary async control.
+    { code: "const loaded = import('./Page').then((module) => module.Page);", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    { code: "const Page = dynamic(() => import('./Page').then((module) => module.Page, fallback));", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    { code: "const Page = dynamic(() => import('./Page').catch(() => Missing));", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    // A handler that does more than pick an export is ordinary async work.
+    { code: "const Page = dynamic(() => import('./Page').then((module) => initialize(module)));", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    { code: "const Page = dynamic(() => import('./Page').then(initialize));", options: noBaseline, errors: [{ messageId: 'chain' }] },
+    { code: "const Page = React.lazy(() => import('./Page').then((module) => ({ default: module.Page, extra: setup() })));", options: noBaseline, errors: [{ messageId: 'chain' }] },
     // An async parse returns a Promise: its `.catch` is a rejection handler.
     { code: 'const user = userSchema.parseAsync(input).catch(report);', options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'catch' } }] },
     { code: "const label = z.string().safeParseAsync(input).then(read);", options: noBaseline, errors: [{ messageId: 'chain', data: { name: 'then' } }] },

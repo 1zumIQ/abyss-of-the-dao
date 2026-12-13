@@ -53,6 +53,7 @@ import { publicationBuildCodec } from '@daoyuan/publication/domain';
 import { putImmutablePrivatePublicationObject } from '@daoyuan/publication/server/object-storage';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const publicKey = createPublicKey({ format: 'jwk', key: { kty: 'OKP', crv: 'Ed25519', x: dymodTestPublicKeyValue } });
 const keys = { trustDomain: 'preview', keyIds: [dymodTestSigningKeyId], getPublicKey: id => id === dymodTestSigningKeyId ? publicKey : undefined };
@@ -133,12 +134,12 @@ export default { async fetch(request, env) {
     checkpoint({ read, release });
     return Response.json({ releaseId: release.releaseId, entries: release.entries.length });
   }
-  const projection = await projector.projectReleasePublication(fence);
+  const projection = await runPromise(projector.projectReleasePublication(fence));
   const source = projection.source;
-  const published = await publishReleaseDocumentObjectV1({ store: context.blobPlatform.publicStore,
+  const published = await runPromise(publishReleaseDocumentObjectV1({ store: context.blobPlatform.publicStore,
     pathname: source.release.releaseDocument.pathname, verifiedDocument: projection.verifiedDocument,
-    indexPackage: source.targetPackage, releaseVersion: source.release.version });
-  const checked = await context.runTransaction(tx => projector.recheckReleasePublication(tx, fence, projection.finalization));
+    indexPackage: source.targetPackage, releaseVersion: source.release.version }));
+  const checked = await context.runTransaction(tx => runPromise(projector.recheckReleasePublication(tx, fence, projection.finalization)));
   checkpoint({ read, projection, checked });
   return Response.json({ documentBytes: published.identity.byteLength, hash: published.identity.sha256 });
 } };

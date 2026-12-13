@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import * as Effect from 'effect/Effect';
+import { useState } from 'react';
+
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
   MAX_PACKAGE_LIST_PAGE_SIZE,
@@ -11,6 +14,8 @@ import {
 import { consumerDirectoryPageCodec } from '@daoyuan/registry/domain/public-index-query';
 
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+
+import { portCall } from './effect-port';
 
 export type PackageCoverState =
   | Readonly<{ status: 'pending' }>
@@ -31,11 +36,10 @@ export function usePackageCover(packageId: string): PackageCoverState {
   const { consumerRegistry, status } = useWorkshopConsumerRegistry();
   const [result, setResult] = useState<CoverResult | null>(null);
 
-  useEffect(() => {
+  useScopedEffect(() => {
     // A session that drops out of ready and returns (retry, freshness refresh) keeps the answer it already has.
     if (status !== 'ready' || result?.packageId === packageId) return undefined;
-    let cancelled = false;
-    void consumerRegistry.query({
+    return portCall(() => consumerRegistry.query({
       kind: 'directory',
       query: packageListQueryCodec.encode({
         query: packageId.slice(0, MAX_REGISTRY_SEARCH_QUERY_CHARS),
@@ -44,24 +48,17 @@ export function usePackageCover(packageId: string): PackageCoverState {
         cursor: null,
         limit: MAX_PACKAGE_LIST_PAGE_SIZE,
       }),
-    }).then(
-      (page) => {
-        if (cancelled) return;
+    })).pipe(
+      Effect.map((page) => {
         const items = page.kind === 'directory'
           ? consumerDirectoryPageCodec.decode(page.projection).data.items
           : [];
-        setResult({
-          packageId,
-          thumbnail: items.find((item) => item.packageId === packageId)?.thumbnail ?? null,
-        });
-      },
-      () => {
-        if (!cancelled) setResult({ packageId, thumbnail: null });
-      },
+        return items.find((item) => item.packageId === packageId)?.thumbnail ?? null;
+      }),
+      // A cover the Registry cannot answer falls back to the placeholder.
+      Effect.orElseSucceed(() => null),
+      Effect.flatMap((thumbnail) => Effect.sync(() => setResult({ packageId, thumbnail }))),
     );
-    return () => {
-      cancelled = true;
-    };
   }, [consumerRegistry, packageId, result, status]);
 
   if (result?.packageId === packageId) return { status: 'ready', thumbnail: result.thumbnail };

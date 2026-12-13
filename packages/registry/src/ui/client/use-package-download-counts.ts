@@ -1,11 +1,15 @@
 'use client';
 
+import * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import { useMemo, useSyncExternalStore } from 'react';
 import useSWR from 'swr';
 
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
-import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopConsumerRegistryClient } from '@daoyuan/registry/client';
 import {
@@ -21,6 +25,8 @@ import {
 
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
+import { portCall } from './effect-port';
+
 const COUNT_FRESHNESS_MS = 15_000;
 // A null value means a successful read omitted the package: the current Registry
 // no longer lists it, so this page's pinned generation has no count to rank.
@@ -29,11 +35,17 @@ const emptyCounts: ReadonlyMap<string, Count | null> = new Map();
 
 let nextCacheId = 0;
 
+/**
+ * A batch read is shared by every revalidation that needs its packages, which
+ * receive its failure; the failure is also published as a null count.
+ */
+function failureReachesRevalidations(): void {}
+
 class DownloadCountCache {
   readonly id = nextCacheId++;
   // A missing entry has not been read; null means the last read failed.
   #counts = emptyCounts;
-  readonly #flights = new Map<string, Promise<void>>();
+  readonly #flights = new Map<string, Fiber.Fiber<void, unknown>>();
   readonly #listeners = new Set<() => void>();
 
   readonly subscribe = (listener: () => void) => {
@@ -44,46 +56,58 @@ class DownloadCountCache {
   readonly getSnapshot = () => this.#counts;
 
   /** `now` is the wall clock a count's freshness is measured on. */
-  async revalidate(packageIds: readonly string[], now: () => number) {
-    const pending = new Set<Promise<void>>();
-    const missing: string[] = [];
-    const checkedAt = now();
-    for (const id of packageIds) {
-      const flight = this.#flights.get(id);
-      if (flight) pending.add(flight);
-      else if ((this.#counts.get(id)?.expiresAt ?? 0) <= checkedAt) missing.push(id);
-    }
-    for (let offset = 0; offset < missing.length; offset += PackageDownloadCountsMaxItems) {
-      const batch = missing.slice(offset, offset + PackageDownloadCountsMaxItems);
-      const flight = this.#loadBatch(batch, now).finally(() => {
-        for (const id of batch) this.#flights.delete(id);
-      });
-      for (const id of batch) this.#flights.set(id, flight);
-      pending.add(flight);
-    }
-    const results = await Promise.allSettled(pending);
-    // Keep successful batches. Let SWR apply its existing bounded retry policy
-    // to transport failures, including a retryable error after another batch's 4xx.
-    const failures = results.filter((result) => result.status === 'rejected');
-    const failure = failures.find(({ reason }) => isRetryableWorkshopDataError(reason)) ?? failures[0];
-    if (failure) throw failure.reason;
-    return null;
+  revalidate(packageIds: readonly string[], now: () => number, runner: EffectRunner): Promise<null> {
+    return runPromise(this.#revalidate(packageIds, now, runner), { runner });
   }
 
-  async #loadBatch(packageIds: readonly string[], now: () => number) {
-    try {
-      const { data: { items, asOf } } = await requestWorkshopData(
-        registryPackageDownloadCountsApiUrl(packageIds),
-        packageDownloadCountsEnvelopeSchemaV1,
-        { cache: 'default', credentials: 'omit' },
-      );
-      const values = new Map(items.map(({ packageId, downloadCount }) => [packageId, downloadCount]));
-      const expiresAt = Math.min(Date.parse(asOf), now()) + COUNT_FRESHNESS_MS;
-      this.#publish(packageIds, (id) => ({ value: values.get(id) ?? null, expiresAt }));
-    } catch (error) {
-      this.#publish(packageIds, () => null);
-      throw error;
-    }
+  #revalidate(packageIds: readonly string[], now: () => number, runner: EffectRunner): Effect.Effect<null, unknown> {
+    return Effect.suspend(() => {
+      const pending = new Set<Fiber.Fiber<void, unknown>>();
+      const missing: string[] = [];
+      const checkedAt = now();
+      for (const id of packageIds) {
+        const flight = this.#flights.get(id);
+        if (flight) pending.add(flight);
+        else if ((this.#counts.get(id)?.expiresAt ?? 0) <= checkedAt) missing.push(id);
+      }
+      for (let offset = 0; offset < missing.length; offset += PackageDownloadCountsMaxItems) {
+        const batch = missing.slice(offset, offset + PackageDownloadCountsMaxItems);
+        const flight = fork(this.#loadBatch(batch, now), {
+          runner,
+          onFailure: failureReachesRevalidations,
+        });
+        for (const id of batch) this.#flights.set(id, flight);
+        flight.addObserver(() => {
+          for (const id of batch) {
+            if (this.#flights.get(id) === flight) this.#flights.delete(id);
+          }
+        });
+        pending.add(flight);
+      }
+      return Fiber.awaitAll(pending).pipe(Effect.flatMap((exits) => {
+        // Keep successful batches. Let SWR apply its existing bounded retry policy
+        // to transport failures, including a retryable error after another batch's 4xx.
+        const failures = exits.filter(Exit.isFailure).map((exit) => Cause.squash(exit.cause));
+        const failure = failures.find((reason) => isRetryableWorkshopDataError(reason)) ?? failures[0];
+        return failures.length > 0 ? Effect.fail(failure) : Effect.succeed(null);
+      }));
+    });
+  }
+
+  #loadBatch(packageIds: readonly string[], now: () => number): Effect.Effect<void, unknown> {
+    return portCall(() => requestWorkshopData(
+      registryPackageDownloadCountsApiUrl(packageIds),
+      packageDownloadCountsEnvelopeSchemaV1,
+      { cache: 'default', credentials: 'omit' },
+    )).pipe(
+      Effect.flatMap(({ data: { items, asOf } }) => Effect.sync(() => {
+        const values = new Map(items.map(({ packageId, downloadCount }) => [packageId, downloadCount]));
+        const expiresAt = Math.min(Date.parse(asOf), now()) + COUNT_FRESHNESS_MS;
+        this.#publish(packageIds, (id) => ({ value: values.get(id) ?? null, expiresAt }));
+      })),
+      Effect.catchDefect(Effect.fail),
+      Effect.tapError(() => Effect.sync(() => this.#publish(packageIds, () => null))),
+    );
   }
 
   #publish(packageIds: readonly string[], readCount: (id: string) => Count | null) {
@@ -150,7 +174,7 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
   // live in the generation's per-ID cache, shared across all selections.
   const { mutate } = useSWR(
     cache && ids.length > 0 ? ['workshop-registry-download-counts', cache.id, ids] : null,
-    () => cache?.revalidate(ids, now),
+    () => cache?.revalidate(ids, now, runner),
     { ...retryConfiguration, dedupingInterval: 0 },
   );
   const { counts, failed, unlisted } = useMemo(() => {
@@ -172,8 +196,14 @@ export function usePackageDownloadCounts(packageIds: readonly string[]): Readonl
     counts,
     failed: failed || (cache === null && registry.status === 'failed'),
     unlisted,
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry is shown through `failed`: SWR keeps the read's error and the session its failure state
-    retry: () => { void (cache ? mutate() : registry.retry()).catch(() => undefined); },
+    retry: () => {
+      fork(
+        // A failed retry is shown through `failed`: SWR keeps the read's error
+        // and the session its failure state.
+        Effect.ignore(portCall(() => (cache ? mutate() : registry.retry()))),
+        { runner },
+      );
+    },
   };
 }
 

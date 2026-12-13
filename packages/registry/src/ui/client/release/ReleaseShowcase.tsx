@@ -101,7 +101,7 @@ export function ReleaseShowcase({
   useEffect(() => {
     if (requestedRef.current) return;
     requestedRef.current = true;
-    void controller.load();
+    controller.load();
   });
 
   return (
@@ -143,7 +143,7 @@ export function ReleaseShowcase({
           {assetSlots.length > 0 ? (
             <AssetsSection
               images={assetSlots}
-              onEnsure={() => void controller.ensureAssetItems()}
+              onEnsure={() => controller.ensureAssetItems()}
               regionId={regionId}
             />
           ) : null}

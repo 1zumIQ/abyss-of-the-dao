@@ -21,6 +21,9 @@ import {
   type RegistryPublicationPersistence,
 } from './persistence';
 import type { WorkshopPublicationTransactionRunner } from '@daoyuan/publication/server/persistence';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '../effect-ports';
 
 export interface WorkshopRegistryConsumerCacheInvalidationService {
   resolveConsumerCacheInvalidation(
@@ -154,57 +157,66 @@ type InvalidationServiceOptions<Transaction> = Readonly<{
   runTransaction: WorkshopPublicationTransactionRunner<Transaction>;
 }>;
 
+type ConsumerCacheInvalidation = Awaited<ReturnType<
+  WorkshopRegistryConsumerCacheInvalidationService['resolveConsumerCacheInvalidation']
+>>;
+
 export function createRegistryConsumerCacheInvalidationService<Transaction>(
   options: InvalidationServiceOptions<Transaction>,
 ): WorkshopRegistryConsumerCacheInvalidationService {
   const { registryPersistence } = options;
+  // One transaction owns one database client; its reads run in order.
+  const resolve = Effect.fn('registry.publication.resolve-consumer-cache-scope')(function* (
+    transaction: Transaction,
+    target: Readonly<{ requestIds: readonly string[] }>,
+  ): Effect.fn.Return<ConsumerCacheInvalidation, unknown> {
+    const requestIds = [...new Set(target.requestIds)];
+    const requests = yield* awaitPort(registryPersistence.readConsumerCacheRequests(transaction, requestIds));
+    if (
+      requests.length !== requestIds.length
+      || requests.some(request => (
+        request.status !== 'succeeded'
+        || request.environment !== options.environment
+        || request.trustDomain !== options.trustDomain
+      ))
+    ) return { kind: 'all' };
+    const packageRecordIds: string[] = [];
+    const publisherIds: string[] = [];
+    for (const request of requests) {
+      if (request.kind === 'publisher_profile_changed') publisherIds.push(request.publisherId);
+      if (!('packageRecordId' in request)) continue;
+      packageRecordIds.push(request.packageRecordId);
+      const publisherId = packagePublisherId(request.packageId);
+      if (request.kind === 'release_published' && publisherId !== null) publisherIds.push(publisherId);
+    }
+    const packages = packageRecordIds.length === 0 && publisherIds.length === 0
+      ? []
+      : yield* awaitPort(registryPersistence.readConsumerCachePackages(transaction, {
+        environment: options.environment,
+        packageRecordIds: [...new Set(packageRecordIds)],
+        publisherIds: [...new Set(publisherIds)],
+      }));
+    return planInvalidation(requests, packages);
+  });
+
   return {
-    async resolveConsumerCacheInvalidation(target) {
-      try {
-        // One transaction owns one database client; its reads run in order.
-        return await options.runTransaction(async (transaction) => {
-          const requestIds = [...new Set(target.requestIds)];
-          const requests = await registryPersistence.readConsumerCacheRequests(transaction, requestIds);
-          if (
-            requests.length !== requestIds.length
-            || requests.some(request => (
-              request.status !== 'succeeded'
-              || request.environment !== options.environment
-              || request.trustDomain !== options.trustDomain
-            ))
-          ) return { kind: 'all' };
-          const packageRecordIds: string[] = [];
-          const publisherIds: string[] = [];
-          for (const request of requests) {
-            if (request.kind === 'publisher_profile_changed') publisherIds.push(request.publisherId);
-            if (!('packageRecordId' in request)) continue;
-            packageRecordIds.push(request.packageRecordId);
-            const publisherId = packagePublisherId(request.packageId);
-            if (request.kind === 'release_published' && publisherId !== null) publisherIds.push(publisherId);
-          }
-          const packages = packageRecordIds.length === 0 && publisherIds.length === 0
-            ? []
-            : await registryPersistence.readConsumerCachePackages(transaction, {
-              environment: options.environment,
-              packageRecordIds: [...new Set(packageRecordIds)],
-              publisherIds: [...new Set(publisherIds)],
-            });
-          return planInvalidation(requests, packages);
-        });
-      } catch (error) {
-        if (!(error instanceof RegistryPublicationPersistenceError) || error.code !== 'data_integrity') {
-          throw error;
-        }
+    resolveConsumerCacheInvalidation: (target) => runPromise(portStep(
+      () => options.runTransaction((transaction) => runPromise(resolve(transaction, target))),
+    ).pipe(
+      Effect.catchIf(
+        (error) => error instanceof RegistryPublicationPersistenceError && error.code === 'data_integrity',
         // Stored scope facts that fail validation leave the scope unknown.
-        reportWorkshopFailure(error, {
-          level: 'warning',
-          boundary: 'maintenance',
-          subsystem: 'registry',
-          operation: 'resolve_consumer_cache_scope',
-          retryable: false,
-        });
-        return { kind: 'all' };
-      }
-    },
+        (error) => Effect.sync((): ConsumerCacheInvalidation => {
+          reportWorkshopFailure(error, {
+            level: 'warning',
+            boundary: 'maintenance',
+            subsystem: 'registry',
+            operation: 'resolve_consumer_cache_scope',
+            retryable: false,
+          });
+          return { kind: 'all' };
+        }),
+      ),
+    )),
   };
 }

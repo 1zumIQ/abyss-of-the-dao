@@ -16,6 +16,7 @@ import {
   workshopRegistrySnapshots,
 } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
 
 import {
   assertExactIndexObject,
@@ -62,26 +63,27 @@ import {
   type RegistryPublicationSnapshotRead,
   registryPublicationFailureCodec,
 } from './persistence';
+import { awaitPort } from '../effect-ports';
 
-export async function planIndexSnapshot(
+export const planIndexSnapshot = Effect.fn('registry.publication.persistence.plan-index-snapshot')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: PlanRegistryIndexSnapshotInput,
-): Promise<PlanRegistryIndexSnapshotResult> {
+): Effect.fn.Return<PlanRegistryIndexSnapshotResult, unknown> {
   const input = parseInput(planInputSchema, inputValue);
-  const request = decodeRequestRow(await requireRunningRequest(transaction, input.requestId));
+  const request = decodeRequestRow((yield* requireRunningRequest(transaction, input.requestId)));
 
   const openingDirectory = input.openingDirectory;
   let openingDirectoryObject: RegistryPublicationObjectRead | null = null;
   if (openingDirectory !== null) {
-    await transaction.insert(workshopRegistryObjects).values({
+    yield* awaitPort(transaction.insert(workshopRegistryObjects).values({
       objectId: openingDirectory.objectId, environment: request.environment, trustDomain: request.trustDomain,
       storeIdentity: storeIdentity(request.environment), kind: 'opening_directory', releasePublicationId: null, plannedReleaseId: null,
       pathname: openingDirectory.pathname, canonicalSha256: openingDirectory.sha256, canonicalByteLength: openingDirectory.byteLength,
       representationSha256: openingDirectory.sha256, representationByteLength: openingDirectory.byteLength, mediaType: 'application/json', contentEncoding: null,
-    }).onConflictDoNothing();
-    const [directoryRow] = await transaction.select().from(workshopRegistryObjects).where(and(
+    }).onConflictDoNothing());
+    const [directoryRow] = yield* awaitPort(transaction.select().from(workshopRegistryObjects).where(and(
       eq(workshopRegistryObjects.environment, request.environment), eq(workshopRegistryObjects.kind, 'opening_directory'), eq(workshopRegistryObjects.canonicalSha256, openingDirectory.sha256),
-    )).limit(1).for('update');
+    )).limit(1).for('update'));
     if (!directoryRow || directoryRow.pathname !== openingDirectory.pathname || directoryRow.canonicalByteLength !== openingDirectory.byteLength
       || directoryRow.representationSha256 !== openingDirectory.sha256 || directoryRow.representationByteLength !== openingDirectory.byteLength
       || directoryRow.contentEncoding !== null || directoryRow.releasePublicationId !== null || directoryRow.plannedReleaseId !== null) {
@@ -90,14 +92,14 @@ export async function planIndexSnapshot(
     openingDirectoryObject = decodeObjectRow(directoryRow);
   }
 
-  const existingSnapshotRow = await readSnapshotByRequestRow(
+  const existingSnapshotRow = yield* readSnapshotByRequestRow(
     transaction,
     request.requestId,
     true,
   );
   if (existingSnapshotRow !== null) {
     const snapshot = decodeSnapshotRow(existingSnapshotRow);
-    const objectRow = await readObjectRow(transaction, snapshot.indexObjectId, true);
+    const objectRow = yield* readObjectRow(transaction, snapshot.indexObjectId, true);
     if (objectRow === null) {
       throw persistenceError('data_integrity', 'Registry snapshot Index object is missing');
     }
@@ -122,7 +124,7 @@ export async function planIndexSnapshot(
         'Registry request already owns a different snapshot plan',
       );
     }
-    const headRow = await readHeadRow(transaction, request.environment, true);
+    const headRow = yield* readHeadRow(transaction, request.environment, true);
     return Object.freeze({
       changed: false,
       request,
@@ -136,11 +138,11 @@ export async function planIndexSnapshot(
   if (request.allocatedGeneration === null) {
     throw persistenceError('data_integrity', 'Running Registry request has no generation');
   }
-  const headRow = await readHeadRow(transaction, request.environment, true);
+  const headRow = yield* readHeadRow(transaction, request.environment, true);
   const head = headRow === null ? null : decodeHeadRow(headRow);
   const pathname = registryIndexPathnameV1(input.indexSha256);
 
-  const insertedObjects = await transaction.insert(workshopRegistryObjects).values({
+  const insertedObjects = yield* awaitPort(transaction.insert(workshopRegistryObjects).values({
     objectId: input.indexObjectId,
     environment: request.environment,
     trustDomain: request.trustDomain,
@@ -155,16 +157,16 @@ export async function planIndexSnapshot(
     representationByteLength: input.indexByteLength,
     mediaType: 'application/json',
     contentEncoding: null,
-  }).onConflictDoNothing().returning({ objectId: workshopRegistryObjects.objectId });
+  }).onConflictDoNothing().returning({ objectId: workshopRegistryObjects.objectId }));
 
-  const [indexObjectRow] = await transaction.select().from(workshopRegistryObjects)
+  const [indexObjectRow] = yield* awaitPort(transaction.select().from(workshopRegistryObjects)
     .where(and(
       eq(workshopRegistryObjects.environment, request.environment),
       eq(workshopRegistryObjects.kind, 'index'),
       eq(workshopRegistryObjects.canonicalSha256, input.indexSha256),
     ))
     .limit(1)
-    .for('update');
+    .for('update'));
   if (indexObjectRow === undefined) {
     throw persistenceError('object_conflict', 'Registry Index candidate conflicts');
   }
@@ -176,7 +178,7 @@ export async function planIndexSnapshot(
     byteLength: input.indexByteLength,
   });
 
-  const insertedSnapshots = await transaction.insert(workshopRegistrySnapshots).values({
+  const insertedSnapshots = yield* awaitPort(transaction.insert(workshopRegistrySnapshots).values({
     snapshotId: input.snapshotId,
     requestId: request.requestId,
     previousSnapshotId: head?.snapshotId ?? null,
@@ -188,9 +190,9 @@ export async function planIndexSnapshot(
     openingDirectoryObjectId: openingDirectoryObject?.objectId ?? null,
     expectedCurrentEtag: head?.currentEtag ?? null,
     expectedHeadRevision: head?.revision ?? null,
-  }).onConflictDoNothing().returning({ snapshotId: workshopRegistrySnapshots.snapshotId });
+  }).onConflictDoNothing().returning({ snapshotId: workshopRegistrySnapshots.snapshotId }));
 
-  const snapshotRow = await readSnapshotByRequestRow(
+  const snapshotRow = yield* readSnapshotByRequestRow(
     transaction,
     request.requestId,
     true,
@@ -219,15 +221,15 @@ export async function planIndexSnapshot(
     openingDirectoryObject,
     snapshot,
   });
-}
+});
 
-async function requireRequestObject(
+const requireRequestObject = Effect.fn('registry.publication.persistence.require-request-object')(function* (
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
   objectId: string,
-): Promise<ObjectRow> {
-  const requestRow = await requireRunningRequest(transaction, requestId);
-  const objectRow = await readObjectRow(transaction, objectId, true);
+): Effect.fn.Return<ObjectRow, unknown> {
+  const requestRow = yield* requireRunningRequest(transaction, requestId);
+  const objectRow = yield* readObjectRow(transaction, objectId, true);
   if (objectRow === null) {
     throw persistenceError('not_found', 'Registry publication object was not found');
   }
@@ -240,20 +242,20 @@ async function requireRequestObject(
       throw persistenceError('state_conflict', 'Registry object does not belong to the request');
     }
   } else {
-    const snapshot = await readSnapshotByRequestRow(transaction, requestRow.requestId, true);
+    const snapshot = yield* readSnapshotByRequestRow(transaction, requestRow.requestId, true);
     if ((objectRow.kind === 'opening_directory' ? snapshot?.openingDirectoryObjectId : snapshot?.indexObjectId) !== objectRow.objectId) {
       throw persistenceError('state_conflict', 'Registry object does not belong to the request');
     }
   }
   return objectRow;
-}
+});
 
-export async function recordObjectWritten(
+export const recordObjectWritten = Effect.fn('registry.publication.persistence.record-object-written')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: RecordRegistryObjectWrittenInput,
-): Promise<RegistryPublicationObjectRead> {
+): Effect.fn.Return<RegistryPublicationObjectRead, unknown> {
   const input = parseInput(writtenInputSchema, inputValue);
-  const objectRow = await requireRequestObject(
+  const objectRow = yield* requireRequestObject(
     transaction,
     input.requestId,
     input.objectId,
@@ -267,7 +269,7 @@ export async function recordObjectWritten(
     );
   }
 
-  const [written] = await transaction.update(workshopRegistryObjects).set({
+  const [written] = yield* awaitPort(transaction.update(workshopRegistryObjects).set({
     status: 'written',
     url: input.url,
     etag: input.etag,
@@ -276,19 +278,19 @@ export async function recordObjectWritten(
   }).where(and(
     eq(workshopRegistryObjects.objectId, input.objectId),
     eq(workshopRegistryObjects.status, 'planned'),
-  )).returning();
+  )).returning());
   if (written === undefined) {
     throw persistenceError('object_conflict', 'Registry object write lost its state');
   }
   return decodeObjectRow(written);
-}
+});
 
-export async function recordObjectVerified(
+export const recordObjectVerified = Effect.fn('registry.publication.persistence.record-object-verified')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: RecordRegistryObjectVerifiedInput,
-): Promise<RegistryPublicationObjectRead> {
+): Effect.fn.Return<RegistryPublicationObjectRead, unknown> {
   const input = parseInput(verifiedInputSchema, inputValue);
-  const objectRow = await requireRequestObject(
+  const objectRow = yield* requireRequestObject(
     transaction,
     input.requestId,
     input.objectId,
@@ -302,19 +304,19 @@ export async function recordObjectVerified(
     );
   }
 
-  const [verified] = await transaction.update(workshopRegistryObjects).set({
+  const [verified] = yield* awaitPort(transaction.update(workshopRegistryObjects).set({
     status: 'verified',
     verifiedAt: sql`statement_timestamp()`,
     updatedAt: nextObjectUpdatedAt,
   }).where(and(
     eq(workshopRegistryObjects.objectId, input.objectId),
     eq(workshopRegistryObjects.status, 'written'),
-  )).returning();
+  )).returning());
   if (verified === undefined) {
     throw persistenceError('object_conflict', 'Registry object verification lost its state');
   }
   return decodeObjectRow(verified);
-}
+});
 
 function normalizeDescriptor(input: unknown): Readonly<{
   descriptor: ReturnType<typeof decodeRegistrySnapshotDescriptorWire>;
@@ -339,13 +341,13 @@ function normalizeDescriptor(input: unknown): Readonly<{
   }
 }
 
-export async function recordSnapshotReady(
+export const recordSnapshotReady = Effect.fn('registry.publication.persistence.record-snapshot-ready')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: RecordRegistrySnapshotReadyInput,
-): Promise<RegistryPublicationSnapshotRead> {
+): Effect.fn.Return<RegistryPublicationSnapshotRead, unknown> {
   const input = parseInput(snapshotReadyInputSchema, inputValue);
-  const requestRow = await requireRunningRequest(transaction, input.requestId);
-  const snapshotRow = await readSnapshotRow(transaction, input.snapshotId, true);
+  const requestRow = yield* requireRunningRequest(transaction, input.requestId);
+  const snapshotRow = yield* readSnapshotRow(transaction, input.snapshotId, true);
   if (snapshotRow === null || snapshotRow.requestId !== requestRow.requestId) {
     throw persistenceError('not_found', 'Registry request snapshot was not found');
   }
@@ -362,7 +364,7 @@ export async function recordSnapshotReady(
       'Registry descriptor does not match its frozen snapshot plan',
     );
   }
-  const indexObjectRow = await readObjectRow(
+  const indexObjectRow = yield* readObjectRow(
     transaction,
     snapshotRow.indexObjectId,
     true,
@@ -374,7 +376,7 @@ export async function recordSnapshotReady(
     );
   }
   if (snapshotRow.openingDirectoryObjectId !== null) {
-    const directory = await readObjectRow(transaction, snapshotRow.openingDirectoryObjectId, true);
+    const directory = yield* readObjectRow(transaction, snapshotRow.openingDirectoryObjectId, true);
     if (directory?.status !== 'verified' || directory.kind !== 'opening_directory' || directory.environment !== snapshotRow.environment) {
       throw persistenceError('state_conflict', 'Registry snapshot requires a verified opening directory');
     }
@@ -386,14 +388,14 @@ export async function recordSnapshotReady(
         'Registry release request has no planned release identity',
       );
     }
-    const [document] = await transaction.select().from(workshopRegistryObjects)
+    const [document] = yield* awaitPort(transaction.select().from(workshopRegistryObjects)
       .where(and(
         eq(workshopRegistryObjects.environment, requestRow.environment),
         eq(workshopRegistryObjects.kind, 'release_document'),
         eq(workshopRegistryObjects.plannedReleaseId, requestRow.plannedReleaseId),
       ))
       .limit(1)
-      .for('share');
+      .for('share'));
     if (document?.status !== 'verified') {
       throw persistenceError(
         'state_conflict',
@@ -418,7 +420,7 @@ export async function recordSnapshotReady(
     );
   }
 
-  const [ready] = await transaction.update(workshopRegistrySnapshots).set({
+  const [ready] = yield* awaitPort(transaction.update(workshopRegistrySnapshots).set({
     status: 'ready',
     descriptorEnvelope: descriptor.descriptor,
     descriptorHash: descriptor.hash,
@@ -427,20 +429,20 @@ export async function recordSnapshotReady(
   }).where(and(
     eq(workshopRegistrySnapshots.snapshotId, input.snapshotId),
     eq(workshopRegistrySnapshots.status, 'building'),
-  )).returning();
+  )).returning());
   if (ready === undefined) {
     throw persistenceError('state_conflict', 'Registry snapshot seal lost its state');
   }
   return decodeSnapshotRow({ ...snapshotRow, ...ready });
-}
+});
 
-export async function recordPreCasFailure(
+export const recordPreCasFailure = Effect.fn('registry.publication.persistence.record-pre-cas-failure')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: RecordRegistryPreCasFailureInput,
-): Promise<Readonly<{ changed: boolean }>> {
+): Effect.fn.Return<Readonly<{ changed: boolean }>, unknown> {
   const input = parseInput(failureInputSchema, inputValue);
   const failure = normalizeFailure(input.failureEnvelope);
-  const requestRow = await readRequestRow(transaction, input.requestId, true);
+  const requestRow = yield* readRequestRow(transaction, input.requestId, true);
   if (requestRow === null) {
     throw persistenceError('not_found', 'Registry publication request was not found');
   }
@@ -457,8 +459,8 @@ export async function recordPreCasFailure(
       'Registry request already failed with a different reason',
     );
   }
-  const request = await requireRunningRequest(transaction, input.requestId);
-  const snapshotRow = await readSnapshotByRequestRow(transaction, request.requestId, true);
+  const request = yield* requireRunningRequest(transaction, input.requestId);
+  const snapshotRow = yield* readSnapshotByRequestRow(transaction, request.requestId, true);
   if (
     snapshotRow?.status === 'ready'
     || snapshotRow?.status === 'published'
@@ -469,7 +471,7 @@ export async function recordPreCasFailure(
     );
   }
   if (snapshotRow !== null && snapshotRow.status !== 'failed') {
-    await transaction.update(workshopRegistrySnapshots).set({
+    yield* awaitPort(transaction.update(workshopRegistrySnapshots).set({
       status: 'failed',
       failedAt: sql`statement_timestamp()`,
       failureEnvelope: failure.envelope,
@@ -478,10 +480,10 @@ export async function recordPreCasFailure(
     }).where(and(
       eq(workshopRegistrySnapshots.snapshotId, snapshotRow.snapshotId),
       eq(workshopRegistrySnapshots.status, snapshotRow.status),
-    ));
+    )));
   }
 
-  const [failed] = await transaction.update(workshopRegistryPublicationRequests).set({
+  const [failed] = yield* awaitPort(transaction.update(workshopRegistryPublicationRequests).set({
     status: 'failed',
     failureEnvelope: failure.envelope,
     failureHash: failure.hash,
@@ -490,20 +492,20 @@ export async function recordPreCasFailure(
   }).where(and(
     eq(workshopRegistryPublicationRequests.requestId, request.requestId),
     eq(workshopRegistryPublicationRequests.status, 'running'),
-  )).returning({ requestId: workshopRegistryPublicationRequests.requestId });
+  )).returning({ requestId: workshopRegistryPublicationRequests.requestId }));
   if (failed === undefined) {
     throw persistenceError('state_conflict', 'Registry request could not be failed');
   }
   return Object.freeze({ changed: true });
-}
+});
 
 /** The caller has verified that the private current pointer did not move. */
-export async function completeWithoutPublishing(
+export const completeWithoutPublishing = Effect.fn('registry.publication.persistence.complete-without-publishing')(function* (
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
-): Promise<boolean> {
-  const request = await requireRunningRequest(transaction, requestId);
-  const snapshot = await readSnapshotByRequestRow(transaction, requestId, true);
+): Effect.fn.Return<boolean, unknown> {
+  const request = yield* requireRunningRequest(transaction, requestId);
+  const snapshot = yield* readSnapshotByRequestRow(transaction, requestId, true);
   if (request.kind === 'release_published' || snapshot?.status === 'published') {
     throw persistenceError('state_conflict', 'Registry request cannot be superseded');
   }
@@ -513,29 +515,29 @@ export async function completeWithoutPublishing(
       phase: 'compose',
       retryable: false,
     }));
-    await transaction.update(workshopRegistrySnapshots).set({
+    yield* awaitPort(transaction.update(workshopRegistrySnapshots).set({
       status: 'failed',
       failedAt: sql`statement_timestamp()`,
       failureEnvelope: failure.envelope,
       failureHash: failure.hash,
       updatedAt: nextSnapshotUpdatedAt,
-    }).where(eq(workshopRegistrySnapshots.snapshotId, snapshot.snapshotId));
+    }).where(eq(workshopRegistrySnapshots.snapshotId, snapshot.snapshotId)));
   }
-  const [completed] = await transaction.update(workshopRegistryPublicationRequests).set({
+  const [completed] = yield* awaitPort(transaction.update(workshopRegistryPublicationRequests).set({
     status: 'succeeded',
     completedAt: sql`statement_timestamp()`,
     updatedAt: nextUpdatedAt,
   }).where(eq(workshopRegistryPublicationRequests.requestId, requestId))
-    .returning({ requestId: workshopRegistryPublicationRequests.requestId });
+    .returning({ requestId: workshopRegistryPublicationRequests.requestId }));
   return completed !== undefined;
-}
+});
 
-export async function readPostCasReconciliationState(
+export const readPostCasReconciliationState = Effect.fn('registry.publication.persistence.read-post-cas-reconciliation-state')(function* (
   transaction: WorkshopDatabaseTransaction,
   requestIdInput: string,
-): Promise<RegistryPostCasReconciliationState> {
+): Effect.fn.Return<RegistryPostCasReconciliationState, unknown> {
   const requestId = parseInput(requestIdSchema, requestIdInput);
-  const row = await readRequestRow(transaction, requestId, true);
+  const row = yield* readRequestRow(transaction, requestId, true);
   if (row === null) {
     throw persistenceError('not_found', 'Registry publication request was not found');
   }
@@ -553,7 +555,7 @@ export async function readPostCasReconciliationState(
     );
   }
 
-  const snapshotRow = await readSnapshotByRequestRow(
+  const snapshotRow = yield* readSnapshotByRequestRow(
     transaction,
     initial.requestId,
     true,
@@ -575,7 +577,7 @@ export async function readPostCasReconciliationState(
     );
   }
 
-  const headRow = await readHeadRow(transaction, initial.environment, true);
+  const headRow = yield* readHeadRow(transaction, initial.environment, true);
   const head = headRow === null ? null : decodeHeadRow(headRow);
   if (state === 'ready_for_finalize') {
     if (
@@ -596,11 +598,11 @@ export async function readPostCasReconciliationState(
 
   const previousRow = snapshot.previousSnapshotId === null
     ? null
-    : await readSnapshotRow(transaction, snapshot.previousSnapshotId, true);
+    : (yield* readSnapshotRow(transaction, snapshot.previousSnapshotId, true));
   if (snapshot.previousSnapshotId !== null && previousRow === null) {
     throw persistenceError('data_integrity', 'Registry previous snapshot is missing');
   }
-  const indexObjectRow = await readObjectRow(
+  const indexObjectRow = yield* readObjectRow(
     transaction,
     snapshot.indexObjectId,
     true,
@@ -618,7 +620,7 @@ export async function readPostCasReconciliationState(
 
   let releaseDocumentObject: RegistryPublicationObjectRead | null = null;
   if (snapshot.openingDirectoryObjectId !== null) {
-    const directory = await readObjectRow(transaction, snapshot.openingDirectoryObjectId, true);
+    const directory = yield* readObjectRow(transaction, snapshot.openingDirectoryObjectId, true);
     if (directory?.status !== 'verified' || directory.kind !== 'opening_directory' || directory.environment !== snapshot.environment) {
       throw persistenceError('data_integrity', 'Registry snapshot opening directory is not verified');
     }
@@ -635,14 +637,14 @@ export async function readPostCasReconciliationState(
         'Registry release request has invalid frozen lineage',
       );
     }
-    const [documentRow] = await transaction.select().from(workshopRegistryObjects)
+    const [documentRow] = yield* awaitPort(transaction.select().from(workshopRegistryObjects)
       .where(and(
         eq(workshopRegistryObjects.environment, initial.environment),
         eq(workshopRegistryObjects.kind, 'release_document'),
         eq(workshopRegistryObjects.plannedReleaseId, initial.plannedReleaseId),
       ))
       .limit(1)
-      .for('update');
+      .for('update'));
     if (documentRow === undefined || documentRow.status !== 'verified') {
       throw persistenceError(
         'data_integrity',
@@ -668,19 +670,19 @@ export async function readPostCasReconciliationState(
     indexObject,
     releaseDocumentObject,
   });
-}
+});
 
 /**
  * `lockedState` is this transaction's readPostCasReconciliationState of the
  * same request. Every write below stays CAS-guarded on the rows it read.
  */
-export async function finalizePostCas(
+export const finalizePostCas = Effect.fn('registry.publication.persistence.finalize-post-cas')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: FinalizeRegistryPostCasInput,
   lockedState?: RegistryPostCasReconciliationState,
-): Promise<FinalizeRegistryPostCasResult> {
+): Effect.fn.Return<FinalizeRegistryPostCasResult, unknown> {
   const input = parseInput(finalizePostCasInputSchema, inputValue);
-  const state = lockedState ?? await readPostCasReconciliationState(transaction, input.requestId);
+  const state = lockedState ?? (yield* readPostCasReconciliationState(transaction, input.requestId));
   if (state.request.requestId !== input.requestId) {
     throw persistenceError(
       'data_integrity',
@@ -734,7 +736,7 @@ export async function finalizePostCas(
     }
   }
 
-  const [current] = await transaction.update(workshopRegistrySnapshots).set({
+  const [current] = yield* awaitPort(transaction.update(workshopRegistrySnapshots).set({
     status: 'published',
     publishedPointerEtag: input.currentEtag,
     publishedAt: sql`statement_timestamp()`,
@@ -742,7 +744,7 @@ export async function finalizePostCas(
   }).where(and(
     eq(workshopRegistrySnapshots.snapshotId, snapshot.snapshotId),
     eq(workshopRegistrySnapshots.status, 'ready'),
-  )).returning();
+  )).returning());
   if (current === undefined) {
     throw persistenceError('state_conflict', 'Registry current snapshot transition was lost');
   }
@@ -756,16 +758,16 @@ export async function finalizePostCas(
   }
 
   if (state.head === null) {
-    const [head] = await transaction.insert(workshopRegistryHeads).values({
+    const [head] = yield* awaitPort(transaction.insert(workshopRegistryHeads).values({
       trustDomain: currentSnapshot.trustDomain,
       snapshotId: currentSnapshot.snapshotId,
       revision: 0,
-    }).returning({ snapshotId: workshopRegistryHeads.snapshotId });
+    }).returning({ snapshotId: workshopRegistryHeads.snapshotId }));
     if (head === undefined) {
       throw persistenceError('state_conflict', 'Registry bootstrap head was not created');
     }
   } else {
-    const [head] = await transaction.update(workshopRegistryHeads).set({
+    const [head] = yield* awaitPort(transaction.update(workshopRegistryHeads).set({
       snapshotId: currentSnapshot.snapshotId,
       revision: sql`${workshopRegistryHeads.revision} + 1`,
       updatedAt: nextHeadUpdatedAt,
@@ -773,23 +775,23 @@ export async function finalizePostCas(
       eq(workshopRegistryHeads.trustDomain, state.head.trustDomain),
       eq(workshopRegistryHeads.snapshotId, state.head.snapshotId),
       eq(workshopRegistryHeads.revision, state.head.revision),
-    )).returning({ snapshotId: workshopRegistryHeads.snapshotId });
+    )).returning({ snapshotId: workshopRegistryHeads.snapshotId }));
     if (head === undefined) {
       throw persistenceError('state_conflict', 'Registry head CAS transition was lost');
     }
   }
 
-  const [completed] = await transaction.update(workshopRegistryPublicationRequests).set({
+  const [completed] = yield* awaitPort(transaction.update(workshopRegistryPublicationRequests).set({
     status: 'succeeded',
     completedAt: sql`statement_timestamp()`,
     updatedAt: nextUpdatedAt,
   }).where(and(
     eq(workshopRegistryPublicationRequests.requestId, state.request.requestId),
     eq(workshopRegistryPublicationRequests.status, 'running'),
-  )).returning({ requestId: workshopRegistryPublicationRequests.requestId });
+  )).returning({ requestId: workshopRegistryPublicationRequests.requestId }));
   if (completed === undefined) {
     throw persistenceError('state_conflict', 'Registry request could not be completed');
   }
 
   return Object.freeze({ changed: true, generation: currentSnapshot.generation });
-}
+});

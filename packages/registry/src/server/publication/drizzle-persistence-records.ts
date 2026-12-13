@@ -33,6 +33,8 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { findPostgresError } from '@daoyuan/database/workshop/server';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   RegistryPublicationPersistenceError,
@@ -45,6 +47,7 @@ import {
   type RegistryPublicationRequestRead,
   type RegistryPublicationSnapshotRead,
 } from './persistence';
+import { awaitPort } from '../effect-ports';
 
 export type RequestRow = typeof workshopRegistryPublicationRequests.$inferSelect;
 export type ObjectRow = typeof workshopRegistryObjects.$inferSelect;
@@ -187,38 +190,42 @@ export function parseInput<Schema extends z.ZodType>(
   return result.data;
 }
 
-export async function protect<Value>(operation: () => Promise<Value>): Promise<Value> {
-  try {
-    return await operation();
-  } catch (error) {
-    if (error instanceof RegistryPublicationPersistenceError) throw error;
-    if (findPostgresError(error, { code: '23505' })) {
-      throw persistenceError(
-        'state_conflict',
-        'Registry publication persistence identity conflicts with stored state',
-        error,
-      );
-    }
-    if (findPostgresError(error, { code: '23503' })) {
-      throw persistenceError(
-        'state_conflict',
-        'Registry publication persistence lineage is unavailable',
-        error,
-      );
-    }
-    if (findPostgresError(error, { code: '23514' })) {
-      throw persistenceError(
-        'state_conflict',
-        'Registry publication persistence transition was rejected',
-        error,
-      );
-    }
-    throw persistenceError(
-      'infrastructure',
-      'Registry publication persistence operation failed',
+function persistenceFailure(error: unknown): RegistryPublicationPersistenceError {
+  if (error instanceof RegistryPublicationPersistenceError) return error;
+  if (findPostgresError(error, { code: '23505' })) {
+    return persistenceError(
+      'state_conflict',
+      'Registry publication persistence identity conflicts with stored state',
       error,
     );
   }
+  if (findPostgresError(error, { code: '23503' })) {
+    return persistenceError(
+      'state_conflict',
+      'Registry publication persistence lineage is unavailable',
+      error,
+    );
+  }
+  if (findPostgresError(error, { code: '23514' })) {
+    return persistenceError(
+      'state_conflict',
+      'Registry publication persistence transition was rejected',
+      error,
+    );
+  }
+  return persistenceError(
+    'infrastructure',
+    'Registry publication persistence operation failed',
+    error,
+  );
+}
+
+/**
+ * Runs one persistence operation for its Promise port. A thrown or failed
+ * error becomes a typed persistence error; one already typed passes through.
+ */
+export function protect<Value>(operation: Effect.Effect<Value, unknown>): Promise<Value> {
+  return runPromise(operation.pipe(Effect.catchDefect(Effect.fail), Effect.mapError(persistenceFailure)));
 }
 
 function canonicalHash(value: unknown): string {
@@ -647,31 +654,31 @@ export function canonicalEqual(left: unknown, right: unknown): boolean {
   }
 }
 
-export async function readRequestRow(
+export const readRequestRow = Effect.fn('registry.publication.persistence.read-request-row')(function* (
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
   lock = false,
-): Promise<RequestRow | null> {
+): Effect.fn.Return<RequestRow | null, unknown> {
   const query = transaction.select().from(workshopRegistryPublicationRequests)
     .where(eq(workshopRegistryPublicationRequests.requestId, requestId))
     .limit(1);
-  const rows = lock ? await query.for('update') : await query;
+  const rows = lock ? (yield* awaitPort(query.for('update'))) : (yield* awaitPort(query));
   return rows[0] ?? null;
-}
+});
 
-export async function readRequestByIdempotencyKeyRow(
+export const readRequestByIdempotencyKeyRow = Effect.fn('registry.publication.persistence.read-request-by-idempotency-key-row')(function* (
   transaction: WorkshopDatabaseTransaction,
   environment: RegistryPublicationEnvironment,
   idempotencyKey: string,
-): Promise<RequestRow | null> {
-  const rows = await transaction.select().from(workshopRegistryPublicationRequests)
+): Effect.fn.Return<RequestRow | null, unknown> {
+  const rows = yield* awaitPort(transaction.select().from(workshopRegistryPublicationRequests)
     .where(and(
       eq(workshopRegistryPublicationRequests.environment, environment),
       eq(workshopRegistryPublicationRequests.idempotencyKey, idempotencyKey),
     ))
-    .limit(1);
+    .limit(1));
   return rows[0] ?? null;
-}
+});
 
 export function selectSnapshotRows(transaction: WorkshopDatabaseTransaction) {
   return transaction.select({
@@ -685,64 +692,64 @@ export function selectSnapshotRows(transaction: WorkshopDatabaseTransaction) {
   ));
 }
 
-export async function readSnapshotByRequestRow(
+export const readSnapshotByRequestRow = Effect.fn('registry.publication.persistence.read-snapshot-by-request-row')(function* (
   transaction: WorkshopDatabaseTransaction,
   requestId: string,
   lock = false,
-): Promise<SnapshotRow | null> {
+): Effect.fn.Return<SnapshotRow | null, unknown> {
   const query = selectSnapshotRows(transaction)
     .where(eq(workshopRegistrySnapshots.requestId, requestId))
     .limit(1);
-  const rows = lock ? await query.for('update', { of: workshopRegistrySnapshots }) : await query;
+  const rows = lock ? (yield* awaitPort(query.for('update', { of: workshopRegistrySnapshots }))) : (yield* awaitPort(query));
   return rows[0] ?? null;
-}
+});
 
-export async function readSnapshotRow(
+export const readSnapshotRow = Effect.fn('registry.publication.persistence.read-snapshot-row')(function* (
   transaction: WorkshopDatabaseTransaction,
   snapshotId: string,
   lock = false,
-): Promise<SnapshotRow | null> {
+): Effect.fn.Return<SnapshotRow | null, unknown> {
   const query = selectSnapshotRows(transaction)
     .where(eq(workshopRegistrySnapshots.snapshotId, snapshotId))
     .limit(1);
-  const rows = lock ? await query.for('update', { of: workshopRegistrySnapshots }) : await query;
+  const rows = lock ? (yield* awaitPort(query.for('update', { of: workshopRegistrySnapshots }))) : (yield* awaitPort(query));
   return rows[0] ?? null;
-}
+});
 
-export async function readObjectRow(
+export const readObjectRow = Effect.fn('registry.publication.persistence.read-object-row')(function* (
   transaction: WorkshopDatabaseTransaction,
   objectId: string,
   lock = false,
-): Promise<ObjectRow | null> {
+): Effect.fn.Return<ObjectRow | null, unknown> {
   const query = transaction.select().from(workshopRegistryObjects)
     .where(eq(workshopRegistryObjects.objectId, objectId))
     .limit(1);
-  const rows = lock ? await query.for('update') : await query;
+  const rows = lock ? (yield* awaitPort(query.for('update'))) : (yield* awaitPort(query));
   return rows[0] ?? null;
-}
+});
 
-export async function readHeadRow(
+export const readHeadRow = Effect.fn('registry.publication.persistence.read-head-row')(function* (
   transaction: WorkshopDatabaseTransaction,
   environment: RegistryPublicationEnvironment,
   lock = false,
-): Promise<HeadRow | null> {
+): Effect.fn.Return<HeadRow | null, unknown> {
   if (lock) {
-    const [locked] = await transaction.select({
+    const [locked] = yield* awaitPort(transaction.select({
       trustDomain: workshopRegistryHeads.trustDomain,
     }).from(workshopRegistryHeads).where(eq(
       workshopRegistryHeads.trustDomain,
       environment,
-    )).limit(1).for('update');
+    )).limit(1).for('update'));
     if (!locked) return null;
   }
-  const [row] = await transaction.select().from(
+  const [row] = yield* awaitPort(transaction.select().from(
     workshopRegistryHeadProjection,
   ).where(eq(
     workshopRegistryHeadProjection.trustDomain,
     environment,
-  )).limit(1);
+  )).limit(1));
   return row ?? null;
-}
+});
 
 export function asNonterminalReleaseRequest(
   request: RegistryPublicationRequestRead,

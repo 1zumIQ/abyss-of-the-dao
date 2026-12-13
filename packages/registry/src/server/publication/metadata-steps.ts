@@ -3,6 +3,8 @@ import 'server-only';
 import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain/snapshot-publication';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 import {
@@ -33,6 +35,7 @@ import {
   exactCanonical,
   type VerifiedRegistryReader,
 } from './verified-current';
+import { awaitPort } from '../effect-ports';
 
 function nextMaintenanceRetryIncarnation(
   request: RegistryPublicationRequestRead,
@@ -81,8 +84,8 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
     switchPointerAndFinalize,
   } = writer;
 
-  async function readMaintenanceBase(): Promise<RegistryMaintenanceBaseV1> {
-    const current = await readVerifiedCurrentOrEmpty();
+  const readMaintenanceBase = Effect.fn('registry.publication.read-maintenance-base')(function* (): Effect.fn.Return<RegistryMaintenanceBaseV1, unknown> {
+    const current = yield* readVerifiedCurrentOrEmpty();
     if (current.kind === 'empty') return current;
     return Object.freeze({
       kind: 'current',
@@ -90,11 +93,11 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
       descriptorHash: current.pointer.descriptorHash,
       verifiedIndex: current.verifiedIndex,
     });
-  }
+  });
 
-  async function prepareMaintenanceRequest(
+  const prepareMaintenanceRequest = Effect.fn('registry.publication.prepare-maintenance-request')(function* (
     input: RegistryMaintenancePreparationInputV1,
-  ): Promise<RegistryMaintenancePreparedRequestV1> {
+  ): Effect.fn.Return<RegistryMaintenancePreparedRequestV1, unknown> {
     const sourceEnvelope = registrySnapshotPublicationSourceCodec.decode(
       input.sourceEnvelope,
     );
@@ -107,7 +110,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
         'Registry maintenance cannot prepare a release-owned request',
       );
     }
-    return runTransaction(async (transaction) => {
+    return yield* awaitPort(runTransaction((transaction) => runPromise(Effect.gen(function* () {
       let retryIncarnation = 'initial';
       const visitedRequestIds = new Set<string>();
       for (;;) {
@@ -120,10 +123,10 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
             'Registry maintenance request identity is invalid',
           );
         }
-        const existing = await registryPersistence.readRequestByIdempotencyKey(
+        const existing = yield* awaitPort(registryPersistence.readRequestByIdempotencyKey(
           transaction,
           { environment: blobPlatform.environment, idempotencyKey },
-        );
+        ));
         if (existing !== null && (
           existing.trustDomain !== signingKeys.trustDomain
           || existing.kind !== decodedSource.kind
@@ -138,7 +141,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
           );
         }
 
-        const request = existing ?? (await registryPersistence.prepareRequest(transaction, {
+        const request = existing ?? (yield* awaitPort(registryPersistence.prepareRequest(transaction, {
           requestId: generateId(),
           environment: blobPlatform.environment,
           trustDomain: signingKeys.trustDomain,
@@ -146,7 +149,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
           sourceChangedAt: input.sourceChangedAt,
           sourceEnvelope,
           expectedHeadDescriptorHash: input.expectedHeadDescriptorHash,
-        })).request;
+        }))).request;
         if (request.status !== 'failed') {
           return Object.freeze({
             requestId: request.requestId,
@@ -156,12 +159,12 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
         }
         retryIncarnation = nextMaintenanceRetryIncarnation(request, visitedRequestIds);
       }
-    });
-  }
+    }))));
+  });
 
-  async function publishMetadataRequest(
+  const publishMetadataRequest = Effect.fn('registry.publication.publish-metadata-request')(function* (
     request: RegistryPublicationRequestRead,
-  ): Promise<RegistryQueueWriteResult> {
+  ): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
     const { requestId, kind, source } = request;
     if (kind === 'release_published') {
       throw serviceError('REGISTRY_METADATA_REQUEST_INVALID', 'source_integrity', false,
@@ -174,61 +177,64 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
       return manifestTarget ??= createRegistryCardManifestSetV1(source.cardManifests);
     }
 
-    async function isSuperseded(): Promise<boolean> {
+    const isSuperseded = Effect.fn('registry.publication.is-superseded')(function* (): Effect.fn.Return<boolean, unknown> {
       if (source.kind === 'snapshot_renewal') {
-        return runTransaction(async transaction => {
-          const head = await registryPersistence.readHead(transaction, request.environment);
+        return yield* awaitPort(runTransaction(transaction => runPromise(Effect.gen(function* () {
+          const head = yield* awaitPort(registryPersistence.readHead(transaction, request.environment));
           if (head?.indexSha256 !== source.indexIdentity.sha256) return true;
-          const snapshot = await registryPersistence.readSnapshot(transaction, head.snapshotId);
+          const snapshot = yield* awaitPort(registryPersistence.readSnapshot(transaction, head.snapshotId));
           if (snapshot?.descriptor === null || snapshot?.descriptor === undefined) {
             throw serviceError('REGISTRY_HEAD_INVALID', 'source_integrity', false, 'Registry head descriptor is missing');
           }
           return snapshot.descriptor.createdAt !== request.sourceChangedAt;
-        });
+        }))));
       }
       const target = readManifestTarget();
       if (target !== undefined) {
-        return createRegistryCardManifestSetV1(await loadCardManifests()).hash !== target.hash;
+        return createRegistryCardManifestSetV1((yield* awaitPort(loadCardManifests()))).hash !== target.hash;
       }
-      return runTransaction(transaction => registryPersistence.isSuperseded(transaction, request));
-    }
+      return yield* awaitPort(runTransaction(transaction => registryPersistence.isSuperseded(transaction, request)));
+    });
 
-    async function completeWithoutPublishing(): Promise<RegistryQueueWriteResult> {
-      await runTransaction(transaction => registryPersistence.completeWithoutPublishing(transaction, requestId));
+    const completeWithoutPublishing = Effect.fn('registry.publication.complete-without-publishing')(function* (): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
+      yield* awaitPort(runTransaction(transaction => registryPersistence.completeWithoutPublishing(transaction, requestId)));
       return { status: 'unchanged' };
-    }
+    });
 
     const switchAndFinalize = () => switchPointerAndFinalize<RegistryQueueWriteResult>(
       requestId,
-      async (snapshotId, currentEtag, recovery) => {
-        const finalized = await runTransaction(transaction => registryPersistence.finalizePostCas(transaction, {
+      (snapshotId, currentEtag, recovery) => runPromise(Effect.gen(function* () {
+        const finalized = yield* awaitPort(runTransaction(transaction => registryPersistence.finalizePostCas(transaction, {
           requestId, snapshotId, currentEtag,
-        }));
+        })));
         return {
           status: 'succeeded', requestId, kind, recovery,
           generation: finalized.generation,
         };
-      },
-      async () => await isSuperseded() ? completeWithoutPublishing() : undefined,
+      })),
+      () => runPromise(Effect.gen(function* () {
+        return (yield* isSuperseded()) ? yield* completeWithoutPublishing() : undefined;
+      })),
     );
 
-    const existingSnapshot = await runTransaction(transaction => (
+    const existingSnapshot = yield* awaitPort(runTransaction(transaction => (
       registryPersistence.readSnapshotByRequest(transaction, requestId)
-    ));
+    )));
     // Always inspect R2 first. A now-superseded snapshot can already be public
     // after a CAS whose DB finalization was interrupted.
-    if (existingSnapshot?.status === 'ready') return switchAndFinalize();
-    if (await isSuperseded()) {
-      if (existingSnapshot !== null) await verifyDurableHeadPointer();
-      return completeWithoutPublishing();
+    if (existingSnapshot?.status === 'ready') return yield* switchAndFinalize();
+    if ((yield* isSuperseded())) {
+      if (existingSnapshot !== null) yield* verifyDurableHeadPointer();
+      return yield* completeWithoutPublishing();
     }
 
     let phase: RegistryExecutionPhase = 'compose';
-    try {
-      const compositionBase = await loadCompositionBase();
+    // Composes and seals the snapshot; a result here ends the request before the pointer switch.
+    const compose = Effect.gen(function* (): Effect.fn.Return<RegistryQueueWriteResult | undefined, unknown> {
+      const compositionBase = yield* loadCompositionBase();
       const target = readManifestTarget();
       if (target !== undefined) {
-        await revalidateQueuedCardManifestDrift({
+        yield* revalidateQueuedCardManifestDrift({
           idempotencyKey: request.idempotencyKey,
           target,
           headDescriptorHash: compositionBase.expectedPointer?.descriptorHash ?? null,
@@ -240,38 +246,44 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
       if (source.kind === 'publisher_profile_changed' && compositionBase.base.kind === 'bootstrap') {
         // The first release reads the latest profile when it builds the public
         // package. There is no existing publisher projection to update yet.
-        return await completeWithoutPublishing();
+        return yield* completeWithoutPublishing();
       }
       const sourceEnvelope = source.kind === 'package_restored' || source.kind === 'package_withdrawn'
-        ? await runTransaction(transaction => registryPersistence.readCurrentPackageSource(transaction, request))
+        ? (yield* awaitPort(runTransaction(transaction => registryPersistence.readCurrentPackageSource(transaction, request))))
         : request.sourceEnvelope;
-      if (sourceEnvelope === null) return await completeWithoutPublishing();
-      const composition = await composeRegistryIndexPublicationV1({
+      if (sourceEnvelope === null) return yield* completeWithoutPublishing();
+      const composition = yield* awaitPort(composeRegistryIndexPublicationV1({
         base: compositionBase.base,
         sourceEnvelope,
         expectedReleaseExecutionIdentity: null,
-        resolveOpeningDirectory: (index, previous) => projectOpeningDirectory(index, previous, undefined),
+        resolveOpeningDirectory: (index, previous) => runPromise(projectOpeningDirectory(index, previous, undefined)),
         frozenIndexIdentity: existingSnapshot?.status === 'building'
           ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
           : undefined,
-      });
-      await planAndSealRegistrySnapshot({
+      }));
+      yield* planAndSealRegistrySnapshot({
         requestId,
         compositionBase,
         composition,
         onPhase: next => { phase = next; },
       });
-    } catch (cause) {
-      const { failure } = classifyRegistryPublicationFailure(publicationBusiness, cause);
-      if (failure.retryable) throw cause;
-      const failureEnvelope = registryFailureEnvelope(failure, phase);
-      await runTransaction(transaction => registryPersistence.recordPreCasFailure(transaction, {
-        requestId, failureEnvelope,
-      }));
-      return { status: 'failed', requestId, kind, cause, failure: failureEnvelope.data };
-    }
-    return switchAndFinalize();
-  }
+      return undefined;
+    });
+    const settled = yield* compose.pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((cause) => Effect.gen(function* (): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
+        const { failure } = classifyRegistryPublicationFailure(publicationBusiness, cause);
+        if (failure.retryable) return yield* Effect.fail(cause);
+        const failureEnvelope = registryFailureEnvelope(failure, phase);
+        yield* awaitPort(runTransaction(transaction => registryPersistence.recordPreCasFailure(transaction, {
+          requestId, failureEnvelope,
+        })));
+        return { status: 'failed', requestId, kind, cause, failure: failureEnvelope.data };
+      })),
+    );
+    if (settled !== undefined) return settled;
+    return yield* switchAndFinalize();
+  });
 
   return Object.freeze({
     readMaintenanceBase,

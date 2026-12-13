@@ -7,6 +7,12 @@ import { z } from 'zod';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { sha256Schema, packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import type { RedisStore } from '@daoyuan/redis/server';
+import * as Effect from 'effect/Effect';
+
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
+import { portStep } from './effect-ports';
 
 const redisIntegerSchema = z.union([
   z.number(),
@@ -154,43 +160,46 @@ export function createRedisArtifactDownloadCounts(options: Readonly<{
   const namespace = `workshop:artifact-download:v1:${options.environment}`;
   const countsKey = `${namespace}:counts`;
 
-  return Object.freeze({
-    async record(input: ArtifactDownloadCountInput) {
-      const identifier = requireIdentifier(input.identifier);
-      const packageId = packageIdSchemaV1.parse(input.packageId);
-      const version = packageVersionSchema.parse(input.version);
-      const artifactSha256 = sha256Schema.parse(input.artifactSha256);
-      const issuanceDay = beijingDayBucket(input.now);
 
-      async function recordDay(day: number) {
-        const eventIdentity = createHash('sha256').update(
-          [identifier, packageId, version, artifactSha256, String(day)].join('\0'), 'utf8',
-        ).digest('hex');
-        const response = await countScript.execute(
-          [`${namespace}:dedupe:${day}:${eventIdentity}`, countsKey],
-          [String(day), packageId],
-        );
-        return countResultSchemaV2.parse(decodeScriptJson(response)).data;
+  const record = Effect.fn('registry.artifact-counts.record')(function* (input: ArtifactDownloadCountInput) {
+    const identifier = requireIdentifier(input.identifier);
+    const packageId = packageIdSchemaV1.parse(input.packageId);
+    const version = packageVersionSchema.parse(input.version);
+    const artifactSha256 = sha256Schema.parse(input.artifactSha256);
+    const issuanceDay = beijingDayBucket(input.now);
+
+    const recordDay = (day: number) => Effect.suspend(() => {
+      const eventIdentity = createHash('sha256').update(
+        [identifier, packageId, version, artifactSha256, String(day)].join('\0'), 'utf8',
+      ).digest('hex');
+      return portStep(() => countScript.execute(
+        [`${namespace}:dedupe:${day}:${eventIdentity}`, countsKey],
+        [String(day), packageId],
+      ));
+    }).pipe(Effect.map((response) => countResultSchemaV2.parse(decodeScriptJson(response)).data));
+
+    const recordCount = Effect.gen(function* () {
+      let result = yield* recordDay(issuanceDay);
+      if (result.kind === 'day-mismatch' && result.day !== issuanceDay) {
+        result = yield* recordDay(result.day);
       }
+      if (result.kind !== 'success') {
+        const reason = result.kind === 'failure' ? result.reason : result.kind;
+        return yield* Effect.fail(Object.assign(new Error(`Artifact download count rejected: ${reason}`), { reason }));
+      }
+    });
+    yield* Effect.tryPromise({
+      try: (signal) => options.redis.runOperation(() => runPromise(recordCount, { signal })),
+      catch: (cause) => cause,
+    });
+  }, Effect.catchDefect(Effect.fail));
 
-      await options.redis.runOperation(async () => {
-        let result = await recordDay(issuanceDay);
-        if (result.kind === 'day-mismatch' && result.day !== issuanceDay) {
-          result = await recordDay(result.day);
-        }
-        if (result.kind !== 'success') {
-          const reason = result.kind === 'failure' ? result.reason : result.kind;
-          throw Object.assign(new Error(`Artifact download count rejected: ${reason}`), { reason });
-        }
-      });
-    },
-    async readSnapshot() {
-      let response: unknown;
-      try {
-        response = await snapshotScript.execute([countsKey], []);
-      } catch (error) {
+  const readSnapshot = Effect.fn('registry.artifact-counts.read-snapshot')(function* () {
+    const response = yield* Effect.tryPromise({
+      try: () => snapshotScript.execute([countsKey], []),
+      catch: (error) => {
         if (error instanceof Error && error.name === 'TimeoutError') {
-          throw Object.assign(new Error('Artifact Redis operation timed out', { cause: error }), {
+          return Object.assign(new Error('Artifact Redis operation timed out', { cause: error }), {
             code: 'WORKSHOP_ARTIFACT_REDIS_TIMEOUT' as const,
           });
         } else if (error instanceof Error && error.name === 'UpstashJSONParseError') {
@@ -198,42 +207,47 @@ export function createRedisArtifactDownloadCounts(options: Readonly<{
         } else if (error instanceof Error && error.name === 'UpstashError') {
           Object.assign(error, { code: 'WORKSHOP_ARTIFACT_REDIS_PROVIDER_FAILED' as const });
         }
-        throw error;
+        return error;
+      },
+    });
+    let json: unknown;
+    try {
+      json = decodeScriptJson(response);
+    } catch (error) {
+      if (error instanceof TypeError || error instanceof SyntaxError) {
+        Object.assign(error, { code: 'WORKSHOP_ARTIFACT_REDIS_RESPONSE_INVALID' as const });
       }
-      let json: unknown;
-      try {
-        json = decodeScriptJson(response);
-      } catch (error) {
-        if (error instanceof TypeError || error instanceof SyntaxError) {
-          Object.assign(error, { code: 'WORKSHOP_ARTIFACT_REDIS_RESPONSE_INVALID' as const });
-        }
-        throw error;
-      }
-      const decoded = countSnapshotResultSchemaV1.parse(json);
-      if (decoded.data.kind === 'failure') {
-        throw Object.assign(new Error('Artifact download count authority is unavailable'), {
-          code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_REJECTED' as const,
-        });
-      }
-      const counts = new Map<string, number>();
-      for (const [packageId, count] of decoded.data.counts) {
-        if (counts.has(packageId)) {
-          throw Object.assign(new TypeError('Artifact count snapshot contains duplicate packages'), {
-            code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID' as const,
-          });
-        }
-        counts.set(packageId, count);
-      }
-      const asOf = new Date(decoded.data.redisNowMs);
-      if (!Number.isFinite(asOf.getTime())) {
-        throw Object.assign(new RangeError('Invalid time value'), {
+      throw error;
+    }
+    const decoded = countSnapshotResultSchemaV1.parse(json);
+    if (decoded.data.kind === 'failure') {
+      throw Object.assign(new Error('Artifact download count authority is unavailable'), {
+        code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_REJECTED' as const,
+      });
+    }
+    const counts = new Map<string, number>();
+    for (const [packageId, count] of decoded.data.counts) {
+      if (counts.has(packageId)) {
+        throw Object.assign(new TypeError('Artifact count snapshot contains duplicate packages'), {
           code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID' as const,
         });
       }
-      return Object.freeze({
-        asOf: asOf.toISOString(),
-        counts,
+      counts.set(packageId, count);
+    }
+    const asOf = new Date(decoded.data.redisNowMs);
+    if (!Number.isFinite(asOf.getTime())) {
+      throw Object.assign(new RangeError('Invalid time value'), {
+        code: 'WORKSHOP_ARTIFACT_REDIS_SNAPSHOT_INVALID' as const,
       });
-    },
+    }
+    return Object.freeze({
+      asOf: asOf.toISOString(),
+      counts,
+    });
+  }, Effect.catchDefect(Effect.fail));
+
+  return Object.freeze({
+    record: (input: ArtifactDownloadCountInput) => runServerEffect(record(input)),
+    readSnapshot: () => runServerEffect(readSnapshot()),
   });
 }

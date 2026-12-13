@@ -1,10 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import * as Effect from 'effect/Effect';
+import { useState } from 'react';
+
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { packageListQueryCodec, publisherPackageListQueryCodec } from '@daoyuan/registry/domain/contracts';
 import type { WorkshopConsumerRegistryClient, WorkshopConsumerRegistryQueryV1 } from '@daoyuan/registry/client';
 import { consumerDirectoryPageCodec, consumerPublisherPageCodec, type ConsumerDirectoryPageV1 } from '@daoyuan/registry/domain/public-index-query';
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+
+import { portCall } from '../effect-port';
 
 /**
  * Remember successful collection reads by snapshot source, starting cursor, and query scope in a registry-
@@ -56,42 +61,48 @@ export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null
   const scope = JSON.stringify(query);
   const cacheKey = `${String(registrySnapshotSource)}:${firstPage?.nextCursor ?? ''}:${scope}`;
 
-  useEffect(() => {
+  // A newer scope, snapshot or retry interrupts the cursor walk, so only the current one settles.
+  useScopedEffect(() => {
     // Leaving a ready snapshot session on expiry or retry invalidates completed collection reads.
     if (status !== 'ready') {
       completedCollections.get(consumerRegistry)?.clear();
-      return;
+      return undefined;
     }
-    if (!firstPage?.nextCursor || completedCollections.get(consumerRegistry)?.has(cacheKey)) return;
-    let cancelled = false;
-    const read = async () => {
-      let cursor: string | null = firstPage.nextCursor;
+    if (!firstPage?.nextCursor || completedCollections.get(consumerRegistry)?.has(cacheKey)) return undefined;
+    const first = firstPage;
+    const walk = Effect.gen(function* (): Effect.fn.Return<ConsumerDirectoryPageV1['items'], unknown> {
+      let cursor: string | null = first.nextCursor;
       const seen = new Set<string>();
-      const items = new Map(firstPage.items.map((item) => [item.packageId, item]));
+      const items = new Map(first.items.map((item) => [item.packageId, item]));
       while (cursor) {
-        if (seen.has(cursor)) throw new Error('Directory cursor did not advance');
+        if (seen.has(cursor)) return yield* Effect.fail(new Error('Directory cursor did not advance'));
         seen.add(cursor);
-        const page = await consumerRegistry.query(query.kind === 'directory'
-          ? { ...query, query: packageListQueryCodec.encode({ ...query.query.data, cursor }) }
-          : { ...query, query: publisherPackageListQueryCodec.encode({ ...query.query.data, cursor }) });
-        if (cancelled) return;
-        if (page.kind !== query.kind) throw new Error('Directory continuation unavailable');
+        const pageCursor: string = cursor;
+        const page = yield* portCall(() => consumerRegistry.query(query.kind === 'directory'
+          ? { ...query, query: packageListQueryCodec.encode({ ...query.query.data, cursor: pageCursor }) }
+          : { ...query, query: publisherPackageListQueryCodec.encode({ ...query.query.data, cursor: pageCursor }) }));
+        if (page.kind !== query.kind) return yield* Effect.fail(new Error('Directory continuation unavailable'));
         const next = page.kind === 'directory' ? consumerDirectoryPageCodec.decode(page.projection).data
           : page.kind === 'publisher' ? consumerPublisherPageCodec.decode(page.projection).data.packages : null;
-        if (next === null) throw new Error('Directory continuation unavailable');
+        if (next === null) return yield* Effect.fail(new Error('Directory continuation unavailable'));
         for (const item of next.items) items.set(item.packageId, item);
         cursor = next.nextCursor;
       }
-      if (!cancelled) {
-        const collected = [...items.values()];
-        rememberCompletedCollection(consumerRegistry, cacheKey, collected);
-        setResult({ firstPage, scope, items: collected, failed: false });
-      }
-    };
-    void read().catch(() => {
-      if (!cancelled) setResult({ firstPage, scope, items: firstPage.items, failed: true });
+      return [...items.values()];
     });
-    return () => { cancelled = true; };
+    return walk.pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.matchEffect({
+        onSuccess: (collected) => Effect.sync(() => {
+          rememberCompletedCollection(consumerRegistry, cacheKey, collected);
+          setResult({ firstPage: first, scope, items: collected, failed: false });
+        }),
+        // A walk that cannot finish keeps the first page readable and offers a retry.
+        onFailure: () => Effect.sync(() => {
+          setResult({ firstPage: first, scope, items: first.items, failed: true });
+        }),
+      }),
+    );
   }, [attempt, cacheKey, consumerRegistry, firstPage, query, scope, status]);
 
   const current = result?.firstPage === firstPage && result.scope === scope ? result : null;

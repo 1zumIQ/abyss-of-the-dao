@@ -3,6 +3,7 @@ import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
 } from '@daoyuan/schema/versioned-envelope';
+import * as Effect from 'effect/Effect';
 import semver from 'semver';
 import { z } from 'zod';
 import {
@@ -64,6 +65,8 @@ import {
   encodePackageListCursor,
   encodeRegistryTargetsCursor,
 } from './cursor';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { WorkshopRegistryError } from './errors';
 
 import {
@@ -1304,7 +1307,25 @@ export function createPublicIndexQuery(
     publisherId: string | null;
   }>;
 
-  const selectDirectoryPage = async (input: DirectoryListInput) => {
+  const searchDirectory = (query: string) => Effect.tryPromise({
+    try: (signal) => directorySearchProvider.search(query, signal),
+    catch: (cause) => cause,
+  }).pipe(Effect.flatMap((outcome) => (
+    outcome.status === 'success'
+      ? Effect.succeed(new Set(
+        [...outcome.hits]
+          .sort(compareSearchRank)
+          .map((hit) => hit.key),
+      ))
+      : Effect.fail(new WorkshopRegistryError(
+        'REGISTRY_UNAVAILABLE',
+        'public Registry search is unavailable',
+      ))
+  )));
+
+  const selectDirectoryPage = Effect.fn('registry.public-index.select-directory-page')(function* (
+    input: DirectoryListInput,
+  ) {
     const cursorScope = {
       query: input.query,
       type: input.type,
@@ -1313,25 +1334,10 @@ export function createPublicIndexQuery(
     };
     const after = input.cursor === null
       ? null
-      : await decodePackageListCursor(input.cursor, cursorScope);
+      : yield* decodePackageListCursor(input.cursor, cursorScope);
     const searchKeys = input.query === null
       ? null
-      : await directorySearchProvider.search(
-        input.query,
-        new AbortController().signal,
-      ).then((outcome) => {
-        if (outcome.status !== 'success') {
-          throw new WorkshopRegistryError(
-            'REGISTRY_UNAVAILABLE',
-            'public Registry search is unavailable',
-          );
-        }
-        return new Set(
-          [...outcome.hits]
-            .sort(compareSearchRank)
-            .map((hit) => hit.key),
-        );
-      });
+      : yield* searchDirectory(input.query);
     const selected: DirectoryCandidate[] = [];
     for (const candidate of getDirectoryCandidates()) {
       if (
@@ -1348,25 +1354,22 @@ export function createPublicIndexQuery(
     const page = selected.slice(0, input.limit);
     const last = page.at(-1);
     const nextCursor = selected.length > input.limit && last
-      ? await encodePackageListCursor({
+      ? yield* encodePackageListCursor({
           latestPublishedAt: last.latestRelease.publishedAt,
           packageId: last.package.packageId,
         }, cursorScope)
       : null;
     return Object.freeze({ page, nextCursor });
-  };
+  });
 
-  const list = async (
-    input: DirectoryListInput,
-  ): Promise<PackageListResponseDataV1> => {
-    const { page, nextCursor } = await selectDirectoryPage(input);
-    return packageListResponseDataSchemaV1.parse({
+  const list = (input: DirectoryListInput): Effect.Effect<PackageListResponseDataV1, unknown> => (
+    selectDirectoryPage(input).pipe(Effect.map(({ page, nextCursor }) => packageListResponseDataSchemaV1.parse({
       items: page.map((candidate) => projectListItem(
         candidate.package, candidate.latestRelease, authenticatedContentBaseUrl,
       )),
       nextCursor,
-    });
-  };
+    })))
+  );
 
   const directoryItems = new WeakMap<DirectoryCandidate, ConsumerDirectoryItemV1>();
   const directoryItem = (candidate: DirectoryCandidate): ConsumerDirectoryItemV1 => {
@@ -1381,27 +1384,76 @@ export function createPublicIndexQuery(
       recentAvailableVersions: [...item.recentAvailableVersions],
     };
   };
-  const consumerList = async (
-    input: DirectoryListInput,
-  ): Promise<ConsumerDirectoryPageV1> => {
-    const { page, nextCursor } = await selectDirectoryPage({
+  const consumerList = (input: DirectoryListInput): Effect.Effect<ConsumerDirectoryPageV1, unknown> => (
+    selectDirectoryPage({
       ...input,
       limit: Math.min(input.limit, CONSUMER_DIRECTORY_MAX_PAGE_SIZE),
+    }).pipe(Effect.map(({ page, nextCursor }) => ({ items: page.map(directoryItem), nextCursor })))
+  );
+
+  const listTargets = Effect.fn('registry.public-index.list-targets')(function* (query: RegistryTargetsQueryV1) {
+    const input = registryTargetsQueryCodec.decode(query).data;
+    const cursorScope = { query: input.query };
+    const after = input.cursor === null
+      ? null
+      : yield* decodeRegistryTargetsCursor(input.cursor, cursorScope);
+    const selected: { candidate: MaterializedTargetCandidate; path: KnownCoreDependencyPath }[] = [];
+    for (const candidate of getTargetState().candidates) {
+      if (
+        (after !== null && compareBinaryText(candidate.targetId, after.targetId) <= 0)
+        || !targetCandidateMatchesQuery(candidate, input.query)
+      ) continue;
+      const path = getKnownCoreDependencyPath(candidate.targetId);
+      if (path === null) continue;
+      selected.push({ candidate, path });
+      if (selected.length > input.limit) break;
+    }
+    const page = selected.slice(0, input.limit);
+    const targets = page.map(({ candidate, path }) => {
+      if (candidate.kind === 'component') {
+        return {
+          ...candidate,
+          knownCoreDependencyPath: path,
+        };
+      }
+      return {
+        kind: candidate.kind,
+        targetId: candidate.targetId,
+        type: candidate.workshopPackage.type,
+        latestRelease: {
+          version: candidate.latestRelease.version,
+          displayName: candidate.latestRelease.displayName,
+          summary: candidate.latestRelease.summary,
+          tags: candidate.latestRelease.tags,
+          publishedAt: candidate.latestRelease.publishedAt,
+        },
+        publisher: publicPublisher(candidate.workshopPackage.publisher),
+        availableVersions: candidate.availableVersions,
+        availableVersionsTruncated: candidate.availableVersionsTruncated,
+        knownCoreDependencyPath: path,
+      };
     });
-    return { items: page.map(directoryItem), nextCursor };
-  };
+    const last = page.at(-1)?.candidate;
+    const nextCursor = selected.length > input.limit && last
+      ? yield* encodeRegistryTargetsCursor(
+          { targetId: last.targetId },
+          cursorScope,
+        )
+      : null;
+    return registryTargetsResponseDataSchemaV1.parse({ targets, nextCursor });
+  });
 
   const query: PublicIndexQuery = Object.freeze({
-    async listPackages(query) {
+    listPackages: (query) => runPromise(Effect.suspend(() => {
       const input = packageListQueryCodec.decode(query).data;
       return list({ ...input, publisherId: null });
-    },
+    })),
 
     getPublisher(rawPublisherId) {
       return requirePublisher(rawPublisherId);
     },
 
-    async listPublisherPackages(rawPublisherId, query) {
+    listPublisherPackages: (rawPublisherId, query) => runPromise(Effect.suspend(() => {
       const publisher = requirePublisher(rawPublisherId);
       const input = publisherPackageListQueryCodec.decode(query).data;
       return list({
@@ -1410,7 +1462,7 @@ export function createPublicIndexQuery(
         tag: null,
         publisherId: publisher.publisherId,
       });
-    },
+    })),
 
     getPackage(rawPackageId) {
       return packageDetail(requirePackage(rawPackageId));
@@ -1429,22 +1481,21 @@ export function createPublicIndexQuery(
       return exactRelease(pkg, release);
     },
 
-    async getConsumerDirectoryPage(query) {
+    getConsumerDirectoryPage: (query) => runPromise(Effect.suspend(() => {
       const input = packageListQueryCodec.decode(query).data;
       return consumerList({ ...input, publisherId: null });
-    },
+    })),
 
-    async getConsumerPublisherPage(rawPublisherId, query) {
+    getConsumerPublisherPage: (rawPublisherId, query) => runPromise(Effect.suspend(() => {
       const publisher = requirePublisher(rawPublisherId);
       const input = publisherPackageListQueryCodec.decode(query).data;
-      const packages = await consumerList({
+      return consumerList({
         ...input,
         type: 'mod',
         tag: null,
         publisherId: publisher.publisherId,
-      });
-      return { publisher, packages };
-    },
+      }).pipe(Effect.map((packages) => ({ publisher, packages })));
+    })),
 
     getConsumerPackagePage(rawPackageId) {
       const workshopPackage = requirePackage(rawPackageId);
@@ -1460,57 +1511,7 @@ export function createPublicIndexQuery(
       };
     },
 
-    async listTargets(query) {
-      const input = registryTargetsQueryCodec.decode(query).data;
-      const cursorScope = { query: input.query };
-      const after = input.cursor === null
-        ? null
-        : await decodeRegistryTargetsCursor(input.cursor, cursorScope);
-      const selected: { candidate: MaterializedTargetCandidate; path: KnownCoreDependencyPath }[] = [];
-      for (const candidate of getTargetState().candidates) {
-        if (
-          (after !== null && compareBinaryText(candidate.targetId, after.targetId) <= 0)
-          || !targetCandidateMatchesQuery(candidate, input.query)
-        ) continue;
-        const path = getKnownCoreDependencyPath(candidate.targetId);
-        if (path === null) continue;
-        selected.push({ candidate, path });
-        if (selected.length > input.limit) break;
-      }
-      const page = selected.slice(0, input.limit);
-      const targets = page.map(({ candidate, path }) => {
-        if (candidate.kind === 'component') {
-          return {
-            ...candidate,
-            knownCoreDependencyPath: path,
-          };
-        }
-        return {
-          kind: candidate.kind,
-          targetId: candidate.targetId,
-          type: candidate.workshopPackage.type,
-          latestRelease: {
-            version: candidate.latestRelease.version,
-            displayName: candidate.latestRelease.displayName,
-            summary: candidate.latestRelease.summary,
-            tags: candidate.latestRelease.tags,
-            publishedAt: candidate.latestRelease.publishedAt,
-          },
-          publisher: publicPublisher(candidate.workshopPackage.publisher),
-          availableVersions: candidate.availableVersions,
-          availableVersionsTruncated: candidate.availableVersionsTruncated,
-          knownCoreDependencyPath: path,
-        };
-      });
-      const last = page.at(-1)?.candidate;
-      const nextCursor = selected.length > input.limit && last
-        ? await encodeRegistryTargetsCursor(
-            { targetId: last.targetId },
-            cursorScope,
-          )
-        : null;
-      return registryTargetsResponseDataSchemaV1.parse({ targets, nextCursor });
-    },
+    listTargets: (query) => runPromise(listTargets(query)),
   });
   queriesByIndex.set(index, { origin: authenticatedContentBaseUrl, query, lookups });
   return query;

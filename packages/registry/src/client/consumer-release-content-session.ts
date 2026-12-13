@@ -25,10 +25,13 @@ import {
   projectConsumerReleaseStylePage,
   type ConsumerReleaseContentV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 
-import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { timerSleep } from '@daoyuan/effect-kit/timers';
+import { nextEvent } from '@daoyuan/effect-kit/dom';
+import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   resolveSessionNow,
   resolveSessionRunner,
@@ -44,7 +47,7 @@ import {
   type WorkshopConsumerReleaseContentViewV1,
 } from './consumer-contracts';
 import {
-  fetchAuthenticatedReleaseDocumentBytes,
+  readReleaseDocumentBytes,
   type WorkshopConsumerReleaseDocumentFetch,
 } from './authenticated-release-document-fetch';
 import type { WorkshopRegistrySnapshotHandle } from './snapshot-client';
@@ -98,12 +101,21 @@ type CachedReleaseDocument = Readonly<{
   byteLength: number;
 }>;
 
-type InFlightReleaseDocument = Readonly<{
-  controller: AbortController;
-  byteLength: number;
-  consumers: Set<symbol>;
-  promise: Promise<CachedReleaseDocument>;
-}>;
+/**
+ * One release document read shared by every consumer that asked for it. The
+ * last consumer to leave abandons it, which interrupts the read.
+ */
+type InFlightReleaseDocument = {
+  readonly consumers: Set<symbol>;
+  readonly fiber: Fiber.Fiber<CachedReleaseDocument, unknown>;
+  abandoned: boolean;
+};
+
+/** What a request for a release document does next. */
+type DocumentPlan =
+  | Readonly<{ kind: 'cached'; document: CachedReleaseDocument }>
+  | Readonly<{ kind: 'join'; pending: InFlightReleaseDocument }>
+  | Readonly<{ kind: 'after-abandoned'; pending: InFlightReleaseDocument }>;
 
 export type WorkshopConsumerReleaseContentSessionPort =
   WorkshopConsumerReleaseContentClient & Readonly<{
@@ -118,6 +130,19 @@ export type WorkshopConsumerReleaseContentSessionOptions = ConsumerSessionTimeOp
 
 function releaseContentKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
+}
+
+/**
+ * A shared read is joined by its consumers, so its failure reaches them; a
+ * failure that needs a report was reported where it was classified.
+ */
+function failureReachesConsumers(): void {}
+
+/** The failure a consumer of a settled shared read receives. */
+function consumerFailure(cause: Cause.Cause<unknown>): Error {
+  if (Cause.hasInterruptsOnly(cause)) return new WorkshopConsumerReleaseContentCancelledError();
+  const error = Cause.squash(cause);
+  return error instanceof Error ? error : new WorkshopConsumerReleaseContentError('INTERNAL');
 }
 
 function freezeTree<Output>(value: Output): Output {
@@ -152,19 +177,62 @@ implements WorkshopConsumerReleaseContentSessionPort {
     this.#fetch = options.fetch;
   }
 
-  readonly open = async (
+  readonly open = (
     packageId: string,
     version: string,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
-  ): Promise<ConsumerReleaseContentV1> => {
-    return (await this.#loadDocument(packageId, version, options)).overview;
-  };
+  ): Promise<ConsumerReleaseContentV1> => this.#run(
+    this.#loadDocument(packageId, version, options).pipe(
+      Effect.map((document) => document.overview),
+    ),
+  );
 
-  readonly #loadDocument = async (
+  readonly matchesEntries = (
+    packageId: string,
+    version: string,
+    query: string,
+    signal: AbortSignal,
+  ): Promise<boolean> => this.#run(
+    this.#loadDocument(packageId, version, { signal }).pipe(
+      Effect.flatMap((loaded) => Effect.try({
+        try: () => {
+          this.#assertActive();
+          if (signal.aborted) throw new WorkshopConsumerReleaseContentCancelledError();
+          return releaseDocumentMatchesEntryQuery(loaded.document, query);
+        },
+        catch: (cause) => cause,
+      })),
+    ),
+  );
+
+  #run<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
+    return runPromise(effect, { runner: this.#runner });
+  }
+
+  #loadDocument(
     packageId: string,
     version: string,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
-  ): Promise<CachedReleaseDocument> => {
+  ): Effect.Effect<CachedReleaseDocument, unknown> {
+    return Effect.try({
+      try: () => this.#planDocument(packageId, version, options),
+      catch: (cause) => cause,
+    }).pipe(Effect.flatMap((plan) => {
+      if (plan.kind === 'cached') return Effect.succeed(plan.document);
+      if (plan.kind === 'join') return this.#awaitInFlight(plan.pending, options.signal);
+      // Wait only for the abandoned read to release its slot; its consumers
+      // received its outcome.
+      return Fiber.await(plan.pending.fiber).pipe(
+        Effect.andThen(Effect.suspend(() => this.#loadDocument(packageId, version, options))),
+      );
+    }));
+  }
+
+  #planDocument(
+    packageId: string,
+    version: string,
+    options: WorkshopConsumerReleaseContentRequestOptions,
+  ): DocumentPlan {
     this.#assertActive();
     if (options.signal?.aborted) {
       throw new WorkshopConsumerReleaseContentCancelledError();
@@ -173,19 +241,15 @@ implements WorkshopConsumerReleaseContentSessionPort {
     const cached = this.#cache.get(key);
     if (cached) {
       this.#touch(key, cached);
-      return cached;
+      return { kind: 'cached', document: cached };
     }
     this.#assertFresh();
 
     const existing = this.#inFlight.get(key);
     if (existing) {
-      if (!existing.controller.signal.aborted) {
-        return this.#awaitInFlight(existing, options.signal);
-      }
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- this waits only for the aborted request to release its slot; its consumers received its failure
-      await existing.promise.catch(() => undefined);
-      this.#assertActive();
-      return this.#loadDocument(packageId, version, options);
+      return existing.abandoned
+        ? { kind: 'after-abandoned', pending: existing }
+        : { kind: 'join', pending: existing };
     }
 
     const workshopPackage = this.#handle.index.packages.find((candidate) => (
@@ -227,144 +291,155 @@ implements WorkshopConsumerReleaseContentSessionPort {
       throw new WorkshopConsumerReleaseContentError('INTERNAL');
     }
 
-    const controller = new AbortController();
     const epoch = this.#epoch;
+    const byteLength = release.releaseDocument.byteLength;
     let pendingBytesReserved = true;
-    this.#pendingBytes += release.releaseDocument.byteLength;
+    this.#pendingBytes += byteLength;
+    const releasePendingBytes = (): void => {
+      if (!pendingBytesReserved) return;
+      pendingBytesReserved = false;
+      this.#pendingBytes = Math.max(0, this.#pendingBytes - byteLength);
+    };
     const expiresBeforeDeadline = (
       millisecondsUntilExpiry
       <= RELEASE_DOCUMENT_DEADLINE_MS
     );
-    // The request's deadline, on the session's clock: the earlier of the
-    // document deadline and the snapshot's signed expiry.
-    const deadline = fork(timerSleep(Math.min(
-      RELEASE_DOCUMENT_DEADLINE_MS,
-      millisecondsUntilExpiry,
-    )).pipe(Effect.andThen(Effect.sync(() => controller.abort(
-      expiresBeforeDeadline
-        ? new WorkshopConsumerReleaseDocumentSnapshotExpiryError()
-        : new WorkshopConsumerReleaseDocumentDeadlineError(),
-    )))), { runner: this.#runner });
     let stage: 'fetch' | 'verify' | 'project' = 'fetch';
-    const promise = (async (): Promise<CachedReleaseDocument> => {
-      this.#assertCurrent(epoch, controller.signal, true);
-      const bytes = await fetchAuthenticatedReleaseDocumentBytes({
-        url,
-        byteLength: release.releaseDocument.byteLength,
-      }, {
-        fetch: this.#fetch,
-        signal: controller.signal,
-      });
-      this.#assertCurrent(epoch, controller.signal, true);
-      stage = 'verify';
-      const verified = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
-        workshopPackage,
-        version,
-        bytes,
-      );
-      this.#assertCurrent(epoch, controller.signal, true);
-      stage = 'project';
-      const overview = freezeTree(projectConsumerReleaseContent(
-        this.#handle.descriptor.contentBaseUrl,
-        release,
-        verified.wire,
-      ));
-      const entry = Object.freeze({
-        workshopPackage,
-        version: release.version,
-        document: verified.wire,
-        overview,
-        byteLength: verified.identity.byteLength,
-      });
-      this.#assertCurrent(epoch, controller.signal, true);
-      this.#pendingBytes = Math.max(
-        0,
-        this.#pendingBytes - release.releaseDocument.byteLength,
-      );
-      pendingBytesReserved = false;
-      this.#cacheDocument(key, entry);
-      return entry;
-    })().catch((error: unknown) => {
-      if (controller.signal.aborted) {
-        if (
-          controller.signal.reason
-          instanceof WorkshopConsumerReleaseDocumentSnapshotExpiryError
-        ) {
-          throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED', { cause: error });
-        }
-        if (!(controller.signal.reason instanceof WorkshopConsumerReleaseDocumentDeadlineError)) {
-          throw new WorkshopConsumerReleaseContentCancelledError({ cause: error });
-        }
-      }
-      if (error instanceof WorkshopConsumerReleaseContentError) throw error;
-      if (error instanceof RegistryClientProfileLimitExceededError) {
-        throw new WorkshopConsumerReleaseContentError(
-          'CLIENT_PROFILE_LIMIT_EXCEEDED',
-          { cause: error },
-        );
-      }
-      const failure = new WorkshopConsumerReleaseContentError(
-        'RELEASE_DOCUMENT_INVALID',
-        { cause: controller.signal.aborted ? controller.signal.reason : error },
-        {
-          stage,
-          packageId,
-          version,
-          documentBytes: release.releaseDocument.byteLength,
-          entryCount: registryReleaseRuntimeEntryCount(release.counts),
-          worldbookEntryCount: release.counts.worldbookEntries,
-          characterEntryCount: release.counts.characterEntries,
-          regexEntryCount: release.counts.regexEntries,
-          openingPresetCount: release.counts.openingPresets,
-          styleCount: release.counts.styles,
-          assetCount: release.counts.assets,
-          cachedDocumentCount: this.#cache.size,
-          cachedBytes: this.#cachedBytes,
-          pendingDocumentCount: this.#inFlight.size,
-          pendingBytes: this.#pendingBytes,
-          ...(controller.signal.reason instanceof WorkshopConsumerReleaseDocumentDeadlineError
-            ? { deadlineMs: RELEASE_DOCUMENT_DEADLINE_MS } : {}),
+    const current = Effect.try({
+      try: () => this.#assertCurrent(epoch, true),
+      catch: (cause) => cause,
+    });
+    const read = current.pipe(
+      Effect.andThen(readReleaseDocumentBytes({ url, byteLength }, { fetch: this.#fetch })),
+      Effect.tap(() => current),
+      Effect.flatMap((bytes) => {
+        stage = 'verify';
+        return Effect.tryPromise({
+          try: () => verifyReleaseDocumentBytesAgainstIndexReleaseV1(
+            workshopPackage,
+            version,
+            bytes,
+          ),
+          catch: (cause) => cause,
+        });
+      }),
+      Effect.tap(() => current),
+      Effect.flatMap((verified) => Effect.try({
+        try: () => {
+          stage = 'project';
+          const overview = freezeTree(projectConsumerReleaseContent(
+            this.#handle.descriptor.contentBaseUrl,
+            release,
+            verified.wire,
+          ));
+          const entry = Object.freeze({
+            workshopPackage,
+            version: release.version,
+            document: verified.wire,
+            overview,
+            byteLength: verified.identity.byteLength,
+          });
+          this.#assertCurrent(epoch, true);
+          releasePendingBytes();
+          this.#cacheDocument(key, entry);
+          return entry;
         },
-      );
-      reportWorkshopClientFailure(failure, {
-        subsystem: 'registry', operation: 'load_release_document',
-      });
-      throw failure;
-    }).finally(() => {
-      deadline.interruptUnsafe();
-      if (this.#inFlight.get(key)?.promise === promise) {
-        this.#inFlight.delete(key);
-      }
-      if (pendingBytesReserved) {
-        this.#pendingBytes = Math.max(
-          0,
-          this.#pendingBytes - release.releaseDocument.byteLength,
-        );
-      }
-    });
-    const pending = Object.freeze({
-      controller,
-      byteLength: release.releaseDocument.byteLength,
+        catch: (cause) => cause,
+      })),
+    );
+    const document = read.pipe(
+      // The request's deadline, on the session's clock: the earlier of the
+      // document deadline and the snapshot's signed expiry.
+      Effect.timeoutOrElse({
+        duration: Math.min(RELEASE_DOCUMENT_DEADLINE_MS, millisecondsUntilExpiry),
+        orElse: () => Effect.fail(expiresBeforeDeadline
+          ? new WorkshopConsumerReleaseDocumentSnapshotExpiryError()
+          : new WorkshopConsumerReleaseDocumentDeadlineError()),
+      }),
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.fail(this.#documentFailure(error, {
+        stage, packageId, version, release,
+      }))),
+      Effect.ensuring(Effect.sync(releasePendingBytes)),
+    );
+    const fiber = fork(document, { runner: this.#runner, onFailure: failureReachesConsumers });
+    const pending: InFlightReleaseDocument = {
       consumers: new Set<symbol>(),
-      promise,
-    });
+      fiber,
+      abandoned: false,
+    };
     this.#inFlight.set(key, pending);
-    return this.#awaitInFlight(pending, options.signal);
-  };
+    fiber.addObserver(() => {
+      if (this.#inFlight.get(key) === pending) this.#inFlight.delete(key);
+    });
+    return { kind: 'join', pending };
+  }
 
-  readonly matchesEntries = async (packageId: string, version: string, query: string, signal: AbortSignal): Promise<boolean> => {
-    const loaded = await this.#loadDocument(packageId, version, { signal });
-    this.#assertActive();
-    if (signal.aborted) throw new WorkshopConsumerReleaseContentCancelledError();
-    return releaseDocumentMatchesEntryQuery(loaded.document, query);
-  };
+  #documentFailure(
+    error: unknown,
+    context: Readonly<{
+      stage: 'fetch' | 'verify' | 'project';
+      packageId: string;
+      version: string;
+      release: RegistryAvailablePackageV6['releases'][number];
+    }>,
+  ): unknown {
+    if (error instanceof WorkshopConsumerReleaseDocumentSnapshotExpiryError) {
+      return new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED', { cause: error });
+    }
+    if (error instanceof WorkshopConsumerReleaseContentError) return error;
+    if (error instanceof RegistryClientProfileLimitExceededError) {
+      return new WorkshopConsumerReleaseContentError(
+        'CLIENT_PROFILE_LIMIT_EXCEEDED',
+        { cause: error },
+      );
+    }
+    const { stage, packageId, version, release } = context;
+    const failure = new WorkshopConsumerReleaseContentError(
+      'RELEASE_DOCUMENT_INVALID',
+      { cause: error },
+      {
+        stage,
+        packageId,
+        version,
+        documentBytes: release.releaseDocument.byteLength,
+        entryCount: registryReleaseRuntimeEntryCount(release.counts),
+        worldbookEntryCount: release.counts.worldbookEntries,
+        characterEntryCount: release.counts.characterEntries,
+        regexEntryCount: release.counts.regexEntries,
+        openingPresetCount: release.counts.openingPresets,
+        styleCount: release.counts.styles,
+        assetCount: release.counts.assets,
+        cachedDocumentCount: this.#cache.size,
+        cachedBytes: this.#cachedBytes,
+        pendingDocumentCount: this.#inFlight.size,
+        pendingBytes: this.#pendingBytes,
+        ...(error instanceof WorkshopConsumerReleaseDocumentDeadlineError
+          ? { deadlineMs: RELEASE_DOCUMENT_DEADLINE_MS } : {}),
+      },
+    );
+    reportWorkshopClientFailure(failure, {
+      subsystem: 'registry', operation: 'load_release_document',
+    });
+    return failure;
+  }
 
-  readonly query = async (
+  readonly query = (
     packageId: string,
     version: string,
     viewInput: WorkshopConsumerReleaseContentViewV1,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
-  ): Promise<WorkshopConsumerReleaseContentViewResultV1> => {
+  ): Promise<WorkshopConsumerReleaseContentViewResultV1> => this.#run(Effect.try({
+    try: () => this.#queryNow(packageId, version, viewInput, options),
+    catch: (cause) => cause,
+  }));
+
+  #queryNow(
+    packageId: string,
+    version: string,
+    viewInput: WorkshopConsumerReleaseContentViewV1,
+    options: WorkshopConsumerReleaseContentRequestOptions,
+  ): WorkshopConsumerReleaseContentViewResultV1 {
     this.#assertActive();
     if (options.signal?.aborted) {
       throw new WorkshopConsumerReleaseContentCancelledError();
@@ -471,13 +546,13 @@ implements WorkshopConsumerReleaseContentSessionPort {
       });
       throw failure;
     }
-  };
+  }
 
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#epoch += 1;
-    for (const pending of this.#inFlight.values()) pending.controller.abort();
+    for (const pending of this.#inFlight.values()) this.#abandon(pending);
     this.#inFlight.clear();
     this.#cache.clear();
     this.#cachedBytes = 0;
@@ -497,73 +572,51 @@ implements WorkshopConsumerReleaseContentSessionPort {
 
   #assertCurrent(
     epoch: number,
-    signal: AbortSignal,
     requireFresh: boolean,
   ): void {
-    if (signal.aborted) {
-      throw new WorkshopConsumerReleaseContentCancelledError();
-    }
     if (this.#disposed || this.#epoch !== epoch) {
       throw new WorkshopConsumerReleaseContentError('INTERNAL');
     }
     if (requireFresh) this.#assertFresh();
   }
 
+  /**
+   * Waits for a shared read until it settles or this consumer's `signal`
+   * aborts; the last consumer to leave abandons the read.
+   */
   #awaitInFlight(
     pending: InFlightReleaseDocument,
     signal?: AbortSignal,
-  ): Promise<CachedReleaseDocument> {
-    if (signal?.aborted) {
-      if (
-        pending.consumers.size === 0
-        && !pending.controller.signal.aborted
-      ) {
-        pending.controller.abort();
-      }
-      return Promise.reject(
-        new WorkshopConsumerReleaseContentCancelledError(),
-      );
-    }
-    const consumer = Symbol('release-document-consumer');
-    pending.consumers.add(consumer);
-    return new Promise<CachedReleaseDocument>((resolve, reject) => {
-      let settled = false;
-      const finish = (
-        operation: () => void,
-        abortWhenUnused: boolean,
-      ): void => {
-        if (settled) return;
-        settled = true;
-        signal?.removeEventListener('abort', abort);
-        pending.consumers.delete(consumer);
-        if (
-          abortWhenUnused
-          && pending.consumers.size === 0
-          && !pending.controller.signal.aborted
-        ) {
-          pending.controller.abort();
-        }
-        operation();
-      };
-      const abort = (): void => finish(
-        () => reject(new WorkshopConsumerReleaseContentCancelledError()),
-        true,
-      );
-      signal?.addEventListener('abort', abort, { once: true });
+  ): Effect.Effect<CachedReleaseDocument, unknown> {
+    return Effect.suspend(() => {
       if (signal?.aborted) {
-        abort();
-        return;
+        if (pending.consumers.size === 0) this.#abandon(pending);
+        return Effect.fail(new WorkshopConsumerReleaseContentCancelledError());
       }
-      pending.promise.then(
-        (value) => finish(() => resolve(value), false),
-        (error: unknown) => finish(
-          () => reject(error instanceof Error
-            ? error
-            : new WorkshopConsumerReleaseContentError('INTERNAL')),
-          false,
-        ),
+      const consumer = Symbol('release-document-consumer');
+      pending.consumers.add(consumer);
+      const settled = Fiber.await(pending.fiber).pipe(
+        Effect.flatMap((exit) => (Exit.isSuccess(exit)
+          ? Effect.succeed(exit.value)
+          : Effect.fail(consumerFailure(exit.cause)))),
+        Effect.ensuring(Effect.sync(() => { pending.consumers.delete(consumer); })),
       );
+      if (signal === undefined) return settled;
+      const cancelled = nextEvent(signal, 'abort').pipe(
+        Effect.andThen(Effect.sync(() => {
+          pending.consumers.delete(consumer);
+          if (pending.consumers.size === 0) this.#abandon(pending);
+        })),
+        Effect.andThen(Effect.fail(new WorkshopConsumerReleaseContentCancelledError())),
+      );
+      return Effect.raceFirst(settled, cancelled);
     });
+  }
+
+  #abandon(pending: InFlightReleaseDocument): void {
+    if (pending.abandoned) return;
+    pending.abandoned = true;
+    pending.fiber.interruptUnsafe();
   }
 
   #touch(key: string, cached: CachedReleaseDocument): void {

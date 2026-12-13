@@ -13,6 +13,7 @@ import {
   workshopRegistryPublicationRequests,
 } from '@daoyuan/database/workshop/schema';
 import { REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS } from '@daoyuan/registry/domain/consumer-cache-invalidation';
+import * as Effect from 'effect/Effect';
 
 import {
   environmentSchema,
@@ -26,6 +27,7 @@ import type {
   RegistryConsumerCacheRequestRead,
   RegistryPublicationEnvironment,
 } from './persistence';
+import { awaitPort } from '../effect-ports';
 
 const requestIdsInputSchema = z.array(requestIdSchema)
   .min(1)
@@ -69,13 +71,13 @@ function decodeFact<Schema extends z.ZodType>(schema: Schema, value: unknown): z
  * yank and restore, its release row. `{data,publisherId}` is the same path in
  * every stored source version; the rest of the source is never selected.
  */
-export async function readConsumerCacheRequests(
+export const readConsumerCacheRequests = Effect.fn('registry.publication.persistence.read-consumer-cache-requests')(function* (
   transaction: WorkshopDatabaseTransaction,
   requestIdsInput: readonly string[],
-): Promise<readonly RegistryConsumerCacheRequestRead[]> {
+): Effect.fn.Return<readonly RegistryConsumerCacheRequestRead[], unknown> {
   const requestIds = [...new Set(parseInput(requestIdsInputSchema, requestIdsInput))];
   const request = workshopRegistryPublicationRequests;
-  const rows = await transaction.select({
+  const rows = yield* awaitPort(transaction.select({
     requestId: request.requestId,
     environment: request.environment,
     trustDomain: request.trustDomain,
@@ -93,7 +95,7 @@ export async function readConsumerCacheRequests(
       eq(workshopPackageReleases.packageRecordId, request.packageRecordId),
       eq(workshopPackageReleases.releaseId, request.releaseId),
     ))
-    .where(inArray(request.requestId, requestIds));
+    .where(inArray(request.requestId, requestIds)));
 
   return rows.map((row): RegistryConsumerCacheRequestRead => {
     const { kind, ...base } = decodeFact(requestRowSchema, row);
@@ -124,7 +126,7 @@ export async function readConsumerCacheRequests(
         });
     }
   });
-}
+});
 
 /**
  * Projects the named package records and every first-published MOD package of
@@ -132,20 +134,20 @@ export async function readConsumerCacheRequests(
  * environment. Withdrawn packages and yanked releases stay included: their
  * pages exist and still show them.
  */
-export async function readConsumerCachePackages(
+export const readConsumerCachePackages = Effect.fn('registry.publication.persistence.read-consumer-cache-packages')(function* (
   transaction: WorkshopDatabaseTransaction,
   inputValue: Readonly<{
     environment: RegistryPublicationEnvironment;
     packageRecordIds: readonly string[];
     publisherIds: readonly string[];
   }>,
-): Promise<readonly RegistryConsumerCachePackageRead[]> {
+): Effect.fn.Return<readonly RegistryConsumerCachePackageRead[], unknown> {
   const input = parseInput(packagesInputSchema, inputValue);
   const packageRecordIds = [...new Set(input.packageRecordIds)];
   const publisherIds = [...new Set(input.publisherIds)];
   if (packageRecordIds.length === 0 && publisherIds.length === 0) return [];
 
-  const rows = await transaction.select({
+  const rows = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
@@ -166,7 +168,7 @@ export async function readConsumerCachePackages(
           isNotNull(workshopPackages.firstPublishedAt),
         ),
     ))
-    .orderBy(asc(workshopPackages.packageId), asc(workshopPackageReleases.version));
+    .orderBy(asc(workshopPackages.packageId), asc(workshopPackageReleases.version)));
 
   const packages = new Map<string, { packageRecordId: string; packageId: string; versions: string[] }>();
   for (const row of rows) {
@@ -185,4 +187,4 @@ export async function readConsumerCachePackages(
     ...pkg,
     versions: Object.freeze(versions),
   }));
-}
+});

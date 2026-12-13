@@ -484,6 +484,54 @@ function isSchemaChain(node) {
   return current.type === 'Identifier' && (current.name === 'z' || /Schema(?:V\d+)?$/.test(current.name));
 }
 
+/** Framework code-splitting entries that take a Promise-returning loader. */
+const lazyLoaders = new Set(['dynamic', 'lazy']);
+
+/**
+ * A fulfillment handler that only selects an export: `(module) => module.Page`,
+ * or React.lazy's `(module) => ({ default: module.Page })`.
+ */
+function isExportPicker(handler) {
+  if (handler?.type !== 'ArrowFunctionExpression' || handler.async) return false;
+  if (handler.params.length !== 1 || handler.params[0].type !== 'Identifier') return false;
+  const moduleName = handler.params[0].name;
+  const unwrap = (node) => (node.type === 'ParenthesizedExpression' ? unwrap(node.expression) : node);
+  const picksExport = (node) => {
+    const value = unwrap(node);
+    return value.type === 'MemberExpression' && value.object.type === 'Identifier'
+      && value.object.name === moduleName && propertyName(value) !== null;
+  };
+  const body = unwrap(handler.body);
+  if (picksExport(body)) return true;
+  if (body.type !== 'ObjectExpression' || body.properties.length !== 1) return false;
+  const [property] = body.properties;
+  return property.type === 'Property' && !property.computed && patternKey(property) === 'default'
+    && picksExport(property.value);
+}
+
+/**
+ * A code-splitting loader picking one export of a statically named module,
+ * `dynamic(() => import('./Page').then((module) => module.Page))`: React and
+ * Next.js call the loader and need its Promise, so no Effect can stand there.
+ * Any other work in the handler is ordinary Promise plumbing.
+ */
+function isLazyExportPick(node, object) {
+  if (object.type !== 'ImportExpression' || object.source?.type !== 'Literal') return false;
+  if (node.arguments.length !== 1 || !isExportPicker(node.arguments[0])) return false;
+  let current = node;
+  while (current.parent?.type === 'ParenthesizedExpression' || current.parent?.type === 'ChainExpression') {
+    current = current.parent;
+  }
+  const loader = current.parent;
+  if (loader?.type !== 'ArrowFunctionExpression' || loader.body !== current) return false;
+  const entry = loader.parent;
+  if (entry?.type !== 'CallExpression' || entry.arguments[0] !== loader) return false;
+  const callee = entry.callee;
+  const name = callee.type === 'Identifier' ? callee.name
+    : callee.type === 'MemberExpression' ? propertyName(callee) : null;
+  return name !== null && lazyLoaders.has(name);
+}
+
 /**
  * The hand-built control flow Effect replaces: a Promise constructed around a
  * callback or a timer, a race standing in for a timeout or a cancellation,
@@ -527,6 +575,7 @@ const noPromisePlumbing = ratchetRule({
         if (object.type === 'Identifier' && namespaces.has(object.name)) return;
         // A value where a Promise takes a handler is a schema fallback (`z.string().catch('')`).
         if (name === 'catch' && (isHandlerless(node) || isSchemaChain(object))) return;
+        if (name === 'then' && isLazyExportPick(node, object)) return;
         report({ node: callee.property, messageId: 'chain', data: { name } });
       },
     };
