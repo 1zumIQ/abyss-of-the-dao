@@ -323,6 +323,17 @@ retirement return Effects that the operator CLI yields, over the Promise
 bucket and deployment ports its Cloudflare client implements; the data
 provisions and the Workers Builds artifact checks keep the Promise signatures
 the CLI kernel and the Apps' build tooling call.
+The small packages and Apps that remained finish together: `packages/sharing`,
+`packages/domain`, `packages/cloudflare-waf`, `packages/blob`,
+`packages/content`, `packages/modal`, `packages/i18n`, `packages/webmcp`,
+`packages/cache`, `packages/wiki-observability`, `packages/character-creator`
+(its test fixtures stay out, as test support does), `apps/scripts` and
+`apps/check-ip`. Their exports keep the Promise signatures their callers await
+(share links and landings, Dymod archive writes, Blob reads, WAF sync, WebMCP
+registration, the runtime cache), with Effects inside; cover motions are
+Effects their components fork, and the locale address settles on the caller's
+runner clock instead of a `TimerPort`. The Scripts App's applause widget entry
+bundles no Effect, so its one rejection handler stays under a directive.
 
 ### Baselines
 
