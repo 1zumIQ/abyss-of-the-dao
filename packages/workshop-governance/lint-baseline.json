@@ -1,0 +1,10 @@
+{
+  "daoyuan-effect/no-promise-plumbing": {
+    "src/identity/server/read-only-identity.ts": 2
+  },
+  "daoyuan-effect/no-try-await": {
+    "src/access/server/policy.ts": 2,
+    "src/identity/server/drizzle-profile-persistence.ts": 4,
+    "src/identity/server/operator-profile.ts": 1
+  }
+}

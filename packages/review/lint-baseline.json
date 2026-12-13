@@ -1,0 +1,8 @@
+{
+  "daoyuan-effect/no-promise-plumbing": {
+    "src/ui/data/review-presence.tsx": 1
+  },
+  "daoyuan-effect/no-try-await": {
+    "src/server/submission-entry-source.ts": 1
+  }
+}

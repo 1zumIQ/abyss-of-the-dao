@@ -1,0 +1,6 @@
+{
+  "daoyuan-effect/no-try-await": {
+    "src/card-versions.ts": 2,
+    "src/catalog-images.ts": 1
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "daoyuan-effect/no-try-await": {
+    "src/workshop/cleanup-outbox/publisher.ts": 1,
+    "src/workshop/cleanup-outbox/reconciliation.ts": 1,
+    "src/workshop/server/executor.ts": 1,
+    "src/workshop/server/transaction.ts": 2
+  }
+}
