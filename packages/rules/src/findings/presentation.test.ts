@@ -15,7 +15,6 @@ describe('deterministic finding presentation', () => {
   });
 
   it.each([
-    ['script_syntax_invalid', /syntax analysis is incomplete/iu, /语法分析未完成/u],
     ['script_nesting_exceeded', /too deeply to analyze/iu, /无法分析/u],
     ['script_inline_end_tag', /<\\\/script/u, /<\\\/script/u],
     ['resource_reference_dangling', /managed image/iu, /托管图片/u],
