@@ -8,7 +8,11 @@ import {
   writeErrorReportingPreference,
 } from '@daoyuan/monitoring/error-reporting-preference';
 import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
+import * as Effect from 'effect/Effect';
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
 
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 
@@ -94,12 +98,12 @@ export function DiagnosticsUploadSwitch({ upload }: Readonly<{ upload: Diagnosti
   const { enabled, activation } = preference;
   useEffect(() => {
     if (!enabled) return;
-    let active = true;
-    void Promise.resolve()
-      .then(upload)
-      .catch((): DiagnosticsUploadOutcome => 'failed')
-      .then((status) => { if (active) setOutcome({ upload, activation, status }); });
-    return () => { active = false; };
+    const sending = fork(portStep(() => upload()).pipe(
+      // An upload that could not send shows as failed; the switch lets the user retry by enabling it again.
+      Effect.orElseSucceed((): DiagnosticsUploadOutcome => 'failed'),
+      Effect.map((status) => { setOutcome({ upload, activation, status }); }),
+    ));
+    return () => { sending.interruptUnsafe(); };
   }, [activation, enabled, upload]);
 
   const status = !enabled

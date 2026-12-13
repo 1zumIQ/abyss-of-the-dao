@@ -16,7 +16,8 @@ import {
 } from 'swr';
 
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
-import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork, liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { timerSleep } from '@daoyuan/effect-kit/timers';
 
 import {
@@ -211,17 +212,17 @@ const WorkshopDataScopeContext = createContext<string | undefined>(undefined);
 export function useWorkshopDataReload(): (keys: readonly Arguments[]) => Promise<void> {
   const { cache, mutate } = useSWRConfig();
   const scopeKey = useContext(WorkshopDataScopeContext);
-  return useCallback(async (keys) => {
+  return useCallback((keys) => runPromise(Effect.gen(function* () {
     const cacheKeys = keys.map((key) => unstable_serialize(
       scopeKey === undefined ? key : scopeResolvedWorkshopDataKey(scopeKey, key),
     ));
     const before = cacheKeys.map((cacheKey) => cache.get(cacheKey));
-    await Promise.all(keys.map((key) => mutate(key)));
-    cacheKeys.forEach((cacheKey, index) => {
+    yield* portStep(() => Promise.all(keys.map((key) => mutate(key))));
+    for (const [index, cacheKey] of cacheKeys.entries()) {
       const cached = cache.get(cacheKey);
-      if (cached !== before[index] && cached?.error !== undefined) throw cached.error;
-    });
-  }, [cache, mutate, scopeKey]);
+      if (cached !== before[index] && cached?.error !== undefined) return yield* Effect.fail(cached.error as unknown);
+    }
+  })), [cache, mutate, scopeKey]);
 }
 
 function WorkshopScopedDataConfiguration({
