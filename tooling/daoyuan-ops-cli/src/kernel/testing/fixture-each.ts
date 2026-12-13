@@ -1,6 +1,8 @@
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
 import { defineOperation, defineOperationContract, eachWorker } from '../operation';
+import { step } from '../step';
 
 /** Runs once per fixture Worker; `--fail` names the Worker whose run fails. */
 export const fixtureEachContract = defineOperationContract({
@@ -17,9 +19,7 @@ export const fixtureEachContract = defineOperationContract({
   timeoutMs: 10_000,
 });
 
-export default defineOperation(fixtureEachContract, async (input, context) => {
-  await context.steps.run('touch', async () => {
-    if (input.fail === context.subject.name) throw new Error(`${context.subject.name} broke`);
-  });
+export default defineOperation(fixtureEachContract, Effect.fn('ops-cli.test.fixture-each')(function* (input, context) {
+  yield* step(context, 'touch', input.fail === context.subject.name ? Effect.fail(new Error(`${context.subject.name} broke`)) : Effect.void);
   return { status: 'passed', data: { worker: context.subject.worker.workers[input.target], workspace: context.workspaceRoot } };
-});
+}));

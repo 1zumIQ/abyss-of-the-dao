@@ -7,11 +7,11 @@ import * as Schedule from 'effect/Schedule';
 
 import { blocked, failed } from '@daoyuan/cli/operation';
 import { z } from 'zod';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { writeJsonAtomically } from '../../kernel/run-directory';
-import { runWait, WaitTimedOut, type Waiting } from '../../kernel/waiting';
+import { WaitTimedOut } from '../../kernel/waiting';
 
-type EffectRunner = Waiting['runner'];
 
 /**
  * An acceptance record, `.daoyuan/acceptance/<id>/record.json`: the explicit
@@ -107,21 +107,17 @@ export function acceptanceDirectory(repositoryRoot: string, environment: Environ
   return join(acceptanceRoot(repositoryRoot, environment), acceptanceIdSchema.parse(id));
 }
 
-export async function readAcceptance(repositoryRoot: string, environment: Environment, id: string): Promise<AcceptanceRecord> {
+export const readAcceptance = Effect.fn('ops-cli.acceptance.read-acceptance')(function* (repositoryRoot: string, environment: Environment, id: string): Effect.fn.Return<AcceptanceRecord, unknown> {
   const path = join(acceptanceDirectory(repositoryRoot, environment, id), 'record.json');
-  let text: string;
-  try {
-    text = await readFile(path, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw blocked(`No acceptance record ${id}; start it with daoyuan acceptance start`, { missing: ['--acceptance'] });
-    }
-    throw error;
-  }
-  const parsed = acceptanceRecordSchema.safeParse(JSON.parse(text) as unknown);
-  if (!parsed.success) throw failed(`Acceptance record ${id} is malformed: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
+  const text = yield* portStep(() => readFile(path, 'utf8')).pipe(Effect.mapError((error) => (
+    (error as NodeJS.ErrnoException).code === 'ENOENT'
+      ? blocked(`No acceptance record ${id}; start it with daoyuan acceptance start`, { missing: ['--acceptance'] })
+      : error
+  )));
+  const parsed = acceptanceRecordSchema.safeParse(yield* Effect.try({ try: () => JSON.parse(text) as unknown, catch: (cause) => cause }));
+  if (!parsed.success) return yield* Effect.fail(failed(`Acceptance record ${id} is malformed: ${parsed.error.issues[0]?.message ?? 'invalid'}`));
   return parsed.data;
-}
+});
 
 const LOCK_STALE_MS = 60_000;
 const LOCK_WAIT_MS = 15_000;
@@ -133,47 +129,41 @@ const LOCK_RETRY_MS = 50;
  * and is removed first. A lock whose age cannot be read is treated as held;
  * `onUnreadable` keeps the reason for the timeout's cause.
  */
-async function tryTakeLock(lock: string, onUnreadable: (error: unknown) => void): Promise<boolean> {
-  let handle;
-  try {
-    handle = await open(lock, 'wx', 0o600);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-  }
+const tryTakeLock = Effect.fn('ops-cli.acceptance.try-take-lock')(function* (lock: string, onUnreadable: (error: unknown) => void): Effect.fn.Return<boolean, unknown> {
+  const handle = yield* portStep(() => open(lock, 'wx', 0o600)).pipe(
+    // Another command holds the lock: the caller reads its age next.
+    Effect.catchIf((error) => (error as NodeJS.ErrnoException).code === 'EEXIST', () => Effect.succeed(undefined)),
+  );
   if (handle) {
-    try {
-      await handle.writeFile(`${process.pid} ${randomBytes(4).toString('hex')}\n`);
-      await handle.close();
-    } catch (error) {
-      // A lock this command cannot finish writing must not block the next one.
-      await rm(lock, { force: true });
-      throw error;
-    }
+    yield* Effect.gen(function* () {
+      yield* portStep(() => handle.writeFile(`${process.pid} ${randomBytes(4).toString('hex')}\n`));
+      yield* portStep(() => handle.close());
+    }).pipe(
+      // A lock this command cannot finish writing must not block the next one; the write's own failure stays the one reported.
+      Effect.onError(() => portStep(() => rm(lock, { force: true })).pipe(Effect.ignore)),
+    );
     return true;
   }
-  const held = await stat(lock).then((stats) => stats, (error: unknown) => {
+  const held = yield* portStep(() => stat(lock)).pipe(Effect.catch((error) => Effect.sync(() => {
     onUnreadable(error);
     return undefined;
-  });
+  })));
   if (held && Date.now() - held.mtimeMs > LOCK_STALE_MS) {
-    await rm(lock, { force: true });
-    return tryTakeLock(lock, onUnreadable);
+    yield* portStep(() => rm(lock, { force: true }));
+    return yield* tryTakeLock(lock, onUnreadable);
   }
   return false;
-}
+});
 
 /**
  * One writer at a time per record, so concurrent commands never lose each
  * other's attempts. The lock is a resource: it is taken without interruption
  * (waiting up to `LOCK_WAIT_MS`) and released whatever ends the action.
  */
-async function withLock<T>(directory: string, action: () => Promise<T>, runner: EffectRunner): Promise<T> {
+function withLock<T>(directory: string, action: Effect.Effect<T, unknown>): Effect.Effect<T, unknown> {
   const lock = join(directory, 'record.lock');
   let unreadable: unknown;
-  const take = Effect.tryPromise({
-    try: () => tryTakeLock(lock, (error) => { unreadable = error; }),
-    catch: (cause) => cause,
-  }).pipe(
+  const take = Effect.suspend(() => tryTakeLock(lock, (error) => { unreadable = error; })).pipe(
     Effect.repeat(Schedule.spaced(LOCK_RETRY_MS).pipe(
       Schedule.setInputType<boolean>(),
       Schedule.while(({ input, elapsed }) => !input && elapsed < LOCK_WAIT_MS),
@@ -192,11 +182,11 @@ async function withLock<T>(directory: string, action: () => Promise<T>, runner: 
       }));
     }),
   );
-  return runWait(Effect.acquireUseRelease(
+  return Effect.acquireUseRelease(
     take,
-    () => Effect.tryPromise({ try: action, catch: (cause) => cause }),
+    () => action,
     () => Effect.promise(() => rm(lock, { force: true })),
-  ).pipe(Effect.withSpan('ops-cli.acceptance.with-lock')), { runner });
+  ).pipe(Effect.withSpan('ops-cli.acceptance.with-lock'));
 }
 
 /**
@@ -205,28 +195,26 @@ async function withLock<T>(directory: string, action: () => Promise<T>, runner: 
  * The write is not bound to the operation's signal: after a deadline it is how
  * the outcome still gets recorded during the grace period.
  */
-export async function updateAcceptance(
+export const updateAcceptance = Effect.fn('ops-cli.acceptance.update-acceptance')(function* (
   repositoryRoot: string,
   environment: Environment,
   id: string,
   change: (record: AcceptanceRecord | null) => AcceptanceRecord,
-  options: Readonly<{ now?: () => Date; runner?: EffectRunner }> = {},
-): Promise<AcceptanceRecord> {
+  options: Readonly<{ now?: () => Date }> = {},
+): Effect.fn.Return<AcceptanceRecord, unknown> {
   const now = options.now ?? (() => new Date());
   const directory = acceptanceDirectory(repositoryRoot, environment, id);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  return withLock(directory, async () => {
-    let current: AcceptanceRecord | null = null;
-    try {
-      current = await readAcceptance(repositoryRoot, environment, id);
-    } catch (error) {
-      if ((error as { status?: string }).status !== 'blocked') throw error;
-    }
+  yield* portStep(() => mkdir(directory, { recursive: true, mode: 0o700 }));
+  return yield* withLock(directory, Effect.gen(function* () {
+    const current = yield* readAcceptance(repositoryRoot, environment, id).pipe(
+      // A missing record is where `create` starts; `change` receives null for it.
+      Effect.catchIf((error) => (error as { status?: string }).status === 'blocked', () => Effect.succeed(null)),
+    );
     const next = acceptanceRecordSchema.parse({ ...change(current), updatedAt: now().toISOString() });
-    await writeJsonAtomically(join(directory, 'record.json'), next);
+    yield* writeJsonAtomically(join(directory, 'record.json'), next);
     return next;
-  }, options.runner);
-}
+  }));
+});
 
 /** Adds one attempt to a check, creating the check when it was not planned. */
 export function withAttempt(record: AcceptanceRecord, name: string, attempt: CheckAttempt, extra: Partial<CheckRecord> = {}): AcceptanceRecord {

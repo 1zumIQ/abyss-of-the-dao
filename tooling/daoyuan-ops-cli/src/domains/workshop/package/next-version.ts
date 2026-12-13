@@ -1,9 +1,12 @@
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../../kernel/operation';
 import { readDraftEditor } from '../client';
 import { operatorClient } from '../stages';
 import { workshopPackageNextVersionContract } from '../package-contract';
+import { step } from '../../../kernel/step';
 
 const nextVersionCreatedSchema = z.object({
   schemaVersion: z.literal(1),
@@ -18,8 +21,8 @@ const nextVersionCreatedSchema = z.object({
   }),
 });
 
-export default defineOperation(workshopPackageNextVersionContract, async (input, context) => {
-  const client = await operatorClient(input.target, context);
+export default defineOperation(workshopPackageNextVersionContract, Effect.fn('ops-cli.workshop.package.next-version')(function* (input, context) {
+  const client = yield* operatorClient(input.target, context);
   const report = {
     target: input.target,
     packageRecordId: input.packageRecordId,
@@ -30,16 +33,18 @@ export default defineOperation(workshopPackageNextVersionContract, async (input,
     return { status: 'passed', data: { ...report, applied: false } };
   }
 
-  const created = await context.steps.run('create-next-version', async () => (
-    await client.json({
+  const created = yield* step(context, 'create-next-version', Effect.gen(function* () {
+  return (
+    yield* awaitPort(client.json({
       method: 'POST',
       path: `/workshop/api/authoring/packages/${encodeURIComponent(input.packageRecordId)}/next-version`,
       body: { schemaVersion: 1, data: { clientRequestId: input.clientRequestId } },
       schema: nextVersionCreatedSchema,
       statuses: [200, 201],
-    })
-  ).data.data);
-  const editor = await context.steps.run('read-created-draft', () => readDraftEditor(client, created.draftId));
+    }))
+  ).data.data;
+}));
+  const editor = yield* step(context, 'read-created-draft', readDraftEditor(client, created.draftId));
   return {
     status: 'passed',
     data: {
@@ -53,4 +58,4 @@ export default defineOperation(workshopPackageNextVersionContract, async (input,
       editorUrl: client.url(`/workshop/drafts/${created.draftId}`),
     },
   };
-});
+}));

@@ -2,8 +2,12 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import * as Effect from 'effect/Effect';
+
 import type { AppDeclaration, Lazy } from '@daoyuan/app-manifest/declaration';
 import { appDeclarationSchema } from '@daoyuan/app-manifest/declaration';
+import { portStep } from '@daoyuan/effect-kit/ports';
+
 import type { OperationContract } from './operation';
 
 /**
@@ -34,21 +38,23 @@ export function declarationPaths(repositoryRoot: string): readonly string[] {
     .sort());
 }
 
-export async function importDeclaration(repositoryRoot: string, workspace: string): Promise<AppDeclaration> {
-  const module = await import(pathToFileURL(join(repositoryRoot, workspace, DECLARATION_FILE)).href) as { default?: unknown };
+export const importDeclaration = Effect.fn('ops-cli.import-declaration')(function* (repositoryRoot: string, workspace: string) {
+  const module = (yield* portStep(() => import(pathToFileURL(join(repositoryRoot, workspace, DECLARATION_FILE)).href))) as { default?: unknown };
   const parsed = appDeclarationSchema.safeParse(module.default);
   if (!parsed.success) {
-    throw new Error(`${workspace}/${DECLARATION_FILE} is invalid: ${parsed.error.issues.map((issue) => issue.path.join('.')).join(', ')}`);
+    return yield* Effect.fail(new Error(
+      `${workspace}/${DECLARATION_FILE} is invalid: ${parsed.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
+    ));
   }
   return module.default as AppDeclaration;
-}
+});
 
-export async function loadDeclarations(repositoryRoot: string): Promise<readonly LoadedDeclaration[]> {
-  return Promise.all(declarationPaths(repositoryRoot).map(async (workspace) => ({
-    workspace,
-    declaration: await importDeclaration(repositoryRoot, workspace),
-  })));
-}
+export const loadDeclarations = Effect.fn('ops-cli.load-declarations')(function* (repositoryRoot: string) {
+  const workspaces = declarationPaths(repositoryRoot);
+  return yield* Effect.forEach(workspaces, (workspace) => importDeclaration(repositoryRoot, workspace).pipe(
+    Effect.map((declaration): LoadedDeclaration => ({ workspace, declaration })),
+  ), { concurrency: 'unbounded' });
+});
 
 /** How the worker finds its subject again inside the declaring workspace. */
 export type SubjectReference =

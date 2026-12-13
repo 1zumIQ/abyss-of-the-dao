@@ -4,7 +4,10 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { Transform, type TransformCallback } from 'node:stream';
 
+import * as Effect from 'effect/Effect';
+
 import { redactCliText } from '@daoyuan/cli/failure';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * `.daoyuan/runs/<id>/` holds everything a run produced beyond its envelope:
@@ -26,37 +29,32 @@ export const OUTCOME_FILE = 'outcome.json';
  * Writes JSON through a fresh temporary name and a rename, so a reader sees
  * either the previous complete record or the new one, never a partial file.
  */
-export async function writeJsonAtomically(path: string, value: unknown): Promise<void> {
+export const writeJsonAtomically = Effect.fn('ops-cli.write-json-atomically')(function* (path: string, value: unknown) {
   const temporary = `${path}.${randomBytes(6).toString('hex')}.tmp`;
-  try {
-    await writeFile(temporary, redactCliText(`${JSON.stringify(value, null, 2)}\n`), { mode: 0o600, flag: 'wx' });
-    await rename(temporary, path);
-  } catch (error) {
-    await rm(temporary, { force: true });
-    throw error;
-  }
-}
+  yield* Effect.gen(function* () {
+    yield* portStep(() => writeFile(temporary, redactCliText(`${JSON.stringify(value, null, 2)}\n`), { mode: 0o600, flag: 'wx' }));
+    yield* portStep(() => rename(temporary, path));
+    // A temporary file that cannot be removed must not hide the write's own failure.
+  }).pipe(Effect.onError(() => portStep(() => rm(temporary, { force: true })).pipe(Effect.ignore)));
+});
 
 /** A run's `run.json` and `outcome.json`; `null` when the run directory does not exist. */
-export async function readRunRecords(
+export const readRunRecords = Effect.fn('ops-cli.read-run-records')(function* (
   repositoryRoot: string,
   environment: Readonly<Record<string, string | undefined>>,
   runId: string,
-): Promise<Readonly<{ path: string; run: unknown; outcome: unknown }> | null> {
-  if (!/^[\w.-]+$/u.test(runId)) throw new Error(`Invalid run id ${runId}`);
+) {
+  if (!/^[\w.-]+$/u.test(runId)) return yield* Effect.fail(new Error(`Invalid run id ${runId}`));
   const path = join(runsRoot(repositoryRoot, environment), runId);
-  const read = async (name: string) => {
-    try {
-      return JSON.parse(await readFile(join(path, name), 'utf8')) as unknown;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      throw error;
-    }
-  };
-  const run = await read('run.json');
+  const read = (name: string) => portStep(() => readFile(join(path, name), 'utf8')).pipe(
+    Effect.flatMap((text) => Effect.try({ try: () => JSON.parse(text) as unknown, catch: (cause) => cause })),
+    // A run that never wrote this record reads as null; the caller reports it as missing.
+    Effect.catchIf((error) => (error as NodeJS.ErrnoException).code === 'ENOENT', () => Effect.succeed(null)),
+  );
+  const run = yield* read('run.json');
   if (run === null) return null;
-  return { path, run, outcome: await read(OUTCOME_FILE) };
-}
+  return { path, run, outcome: yield* read(OUTCOME_FILE) } as Readonly<{ path: string; run: unknown; outcome: unknown }>;
+});
 
 /** Where run directories live: `DAOYUAN_RUNS_DIR`, else `.daoyuan/runs`. */
 function runsRoot(repositoryRoot: string, environment: Readonly<Record<string, string | undefined>>): string {
@@ -68,7 +66,7 @@ function createRunId(path: readonly string[], now: Date): string {
   return `${stamp}-${path.join('-')}-${randomBytes(3).toString('hex')}`;
 }
 
-export async function createRunDirectory(
+export const createRunDirectory = Effect.fn('ops-cli.create-run-directory')(function* (
   options: Readonly<{
     repositoryRoot: string;
     environment: Readonly<Record<string, string | undefined>>;
@@ -76,19 +74,20 @@ export async function createRunDirectory(
     now: Date;
     metadata: Readonly<Record<string, unknown>>;
   }>,
-): Promise<RunDirectory> {
+) {
   const id = createRunId(options.path, options.now);
   const path = join(runsRoot(options.repositoryRoot, options.environment), id);
-  await mkdir(path, { recursive: true, mode: 0o700 });
-  await writeFile(join(path, 'run.json'), redactCliText(`${JSON.stringify({ id, ...options.metadata }, null, 2)}\n`));
+  yield* portStep(() => mkdir(path, { recursive: true, mode: 0o700 }));
+  yield* portStep(() => writeFile(join(path, 'run.json'), redactCliText(`${JSON.stringify({ id, ...options.metadata }, null, 2)}\n`)));
   const logFile = join(path, 'output.log');
-  return {
+  const directory: RunDirectory = {
     id,
     path,
     logPath: relative(options.repositoryRoot, logFile),
     log: createWriteStream(logFile, { flags: 'a', mode: 0o600 }),
   };
-}
+  return directory;
+});
 
 /** Splits a byte stream into lines, redacts each and prefixes its source. */
 export function redactingLines(prefix: string): Transform {

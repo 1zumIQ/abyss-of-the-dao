@@ -3,20 +3,23 @@ import { contentDigest } from '../artifact';
 import { creatorDraftGetContract } from '../contract';
 import { describeDraft, operatorClient } from '../../workshop/stages';
 import { readDraftEditor, readDraftEntries, readDraftEntry } from '../../workshop/client';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { step } from '../../../kernel/step';
 
-export default defineOperation(creatorDraftGetContract, async (input, context) => {
-  const client = await operatorClient(input.target, context);
-  const editor = await context.steps.run('read-draft', () => readDraftEditor(client, input.draft));
+export default defineOperation(creatorDraftGetContract, Effect.fn('ops-cli.creator.draft.get')(function* (input, context) {
+  const client = yield* operatorClient(input.target, context);
+  const editor = yield* step(context, 'read-draft', readDraftEditor(client, input.draft));
   // `--entry-id` takes the platform id (`entry_<UUIDv7>`), not the Regex `id`
   // inside the artifact; the list maps each Regex `localId` to its `entryId`.
-  const regexEntries = (await context.steps.run('read-entries', () => readDraftEntries(client, input.draft)))
+  const regexEntries = (yield* step(context, 'read-entries', readDraftEntries(client, input.draft)))
     .filter((summary) => summary.type === 'regex')
     .map(({ entryId, localId, label }) => ({ entryId, localId, label }));
   const entryId = input.entryId;
   const entry = entryId === undefined
     ? null
-    : await context.steps.run('read-entry', () => readDraftEntry(client, input.draft, entryId));
-  const artifactPath = entry === null ? undefined : await context.artifacts.writeJson('entry.json', entry);
+    : (yield* step(context, 'read-entry', readDraftEntry(client, input.draft, entryId)));
+  const artifactPath = entry === null ? undefined : (yield* awaitPort(context.artifacts.writeJson('entry.json', entry)));
   return {
     status: 'passed',
     ...(artifactPath === undefined ? {} : { artifactPath }),
@@ -29,4 +32,4 @@ export default defineOperation(creatorDraftGetContract, async (input, context) =
         : { entryId: entry.entryId, revision: entry.revision, type: entry.entry.type, contentDigest: contentDigest(entry.entry.content) },
     },
   };
-});
+}));

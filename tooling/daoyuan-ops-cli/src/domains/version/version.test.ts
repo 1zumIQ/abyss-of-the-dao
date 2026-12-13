@@ -3,12 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CardVersionsProvision, CatalogVersionsProvision, CardExtraction, VersionArtifact } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import type { StepEnvelope, StepFlags } from './steps';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const runner = vi.hoisted(() => ({ run: undefined as unknown as (path: readonly string[], flags: StepFlags) => Promise<StepEnvelope> }));
-vi.mock('./steps', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./steps')>(),
-  cliStepRunner: () => (path: readonly string[], flags: StepFlags) => runner.run(path, flags),
-}));
+vi.mock('./steps', async (importOriginal) => {
+  const { portStep } = await import('@daoyuan/effect-kit/ports');
+  return {
+    ...await importOriginal<typeof import('./steps')>(),
+    cliStepRunner: () => (path: readonly string[], flags: StepFlags) => portStep(() => runner.run(path, flags)),
+  };
+});
 
 const { default: bump } = await import('./bump');
 const { default: extract } = await import('./extract');
@@ -55,7 +59,7 @@ describe('version step commands', () => {
     const { context } = await createTestCapabilityContext({ provision: catalog({
       inspectCard: async () => ({ ...inspection, problems: ['Decoded chara and ccv3 payloads differ'] }),
     }) });
-    await expect(inspect.run({ card: 'card.png' }, context)).resolves.toMatchObject({ status: 'failed' });
+    await expect(runPromise(inspect.run({ card: 'card.png' }, context))).resolves.toMatchObject({ status: 'failed' });
   });
 
   it('fails extraction instead of overwriting a differing exact source', async () => {
@@ -67,7 +71,7 @@ describe('version step commands', () => {
       }),
     });
     const { context } = await createTestCapabilityContext({ provision });
-    await expect(extract.run({ card: 'card.png', version: '5.5.0', apply: true }, context)).resolves.toMatchObject({
+    await expect(runPromise(extract.run({ card: 'card.png', version: '5.5.0', apply: true }, context))).resolves.toMatchObject({
       status: 'failed',
       reason: expect.stringContaining('never overwritten'),
     });
@@ -77,11 +81,11 @@ describe('version step commands', () => {
     const stale: VersionArtifact[] = [{ path: 'm/5.4.2.ts', label: 'manifest:5.4.2', coreVersion: '5.4.2', state: 'stale' }];
     const writeArtifacts = vi.fn(async () => undefined);
     const { context } = await createTestCapabilityContext({ provision: cards({ planArtifacts: async () => stale, writeArtifacts }) });
-    await expect(generate.run({ apply: true }, context)).resolves.toMatchObject({ status: 'failed', data: { historical: ['5.4.2'] } });
+    await expect(runPromise(generate.run({ apply: true }, context))).resolves.toMatchObject({ status: 'failed', data: { historical: ['5.4.2'] } });
     expect(writeArtifacts).not.toHaveBeenCalled();
 
     const current = await createTestCapabilityContext({ provision: cards() });
-    await expect(generate.run({ apply: true }, current.context)).resolves.toMatchObject({ status: 'passed', data: { applied: false } });
+    await expect(runPromise(generate.run({ apply: true }, current.context))).resolves.toMatchObject({ status: 'passed', data: { applied: false } });
     expect(current.steps.map(({ name, status }) => [name, status])).toEqual([['plan-artifacts', 'passed'], ['write-artifacts', 'skipped']]);
   });
 
@@ -94,10 +98,10 @@ describe('version step commands', () => {
       }),
     });
     const { context } = await createTestCapabilityContext({ provision });
-    await expect(compatibility.run({ from: '5.5.0', to: '5.5.1' }, context)).resolves.toMatchObject({
+    await expect(runPromise(compatibility.run({ from: '5.5.0', to: '5.5.1' }, context))).resolves.toMatchObject({
       status: 'passed', data: { reviewPending: true, reviewAccepted: false },
     });
-    await expect(compatibility.run({ from: '5.5.0', to: '5.5.1', reviewed: digest }, context)).resolves.toMatchObject({
+    await expect(runPromise(compatibility.run({ from: '5.5.0', to: '5.5.1', reviewed: digest }, context))).resolves.toMatchObject({
       data: { reviewPending: false, reviewAccepted: true },
     });
   });
@@ -149,7 +153,7 @@ describe('version bump', () => {
   it('plans through registration without applying anything after it', async () => {
     const calls = steps({ 'version extract': { data: { source: { state: 'created' } } } });
     const { context, steps: records } = await createTestCapabilityContext({});
-    const result = await bump.run(bumpInput, context);
+    const result = await runPromise(bump.run(bumpInput, context));
     expect(result.status).toBe('passed');
     expect(calls.map(({ path }) => path)).toEqual([
       'version inspect', 'version extract', 'version diff', 'version compatibility check', 'version register',
@@ -166,7 +170,7 @@ describe('version bump', () => {
   it('runs every step in dependency order and reports a rerun with unchanged inputs as reused', async () => {
     const calls = steps();
     const { context } = await createTestCapabilityContext({});
-    const result = await bump.run({ ...bumpInput, apply: true }, context);
+    const result = await runPromise(bump.run({ ...bumpInput, apply: true }, context));
     expect(result.status).toBe('passed');
     expect(calls.map(({ path }) => path)).toEqual([
       'version inspect', 'version extract', 'version diff', 'version compatibility check', 'version register',
@@ -191,7 +195,7 @@ describe('version bump', () => {
       },
     });
     const { context } = await createTestCapabilityContext({});
-    const result = await bump.run({ ...bumpInput, apply: true }, context);
+    const result = await runPromise(bump.run({ ...bumpInput, apply: true }, context));
     expect(result.status).toBe('manual_required');
     expect(calls.map(({ path }) => path)).not.toContain('version register');
     expect(result.data).toMatchObject({ next: expect.stringContaining(`--reviewed ${digest}`) });
@@ -200,7 +204,7 @@ describe('version bump', () => {
   it('stops for a commit of the inputs before summaries and the final build', async () => {
     const calls = steps({ 'version build': { data: { ready: false, uncommitted: ['packages/data/data/cards/5.5.1/source.json'] } } });
     const { context } = await createTestCapabilityContext({});
-    const result = await bump.run({ ...bumpInput, apply: true }, context);
+    const result = await runPromise(bump.run({ ...bumpInput, apply: true }, context));
     expect(result.status).toBe('manual_required');
     expect(calls.at(-1)!.path).toBe('version build');
     expect(result.data).toMatchObject({ pending: [{ step: 'build-inputs', items: ['packages/data/data/cards/5.5.1/source.json'] }] });
@@ -209,7 +213,7 @@ describe('version bump', () => {
   it('reports a failed step with its granular command and the completed steps', async () => {
     steps({ 'version generate': { status: 'failed', failedStep: 'plan-artifacts', reason: 'stale' } });
     const { context, debug, steps: records } = await createTestCapabilityContext({});
-    const result = await bump.run({ ...bumpInput, apply: true }, context);
+    const result = await runPromise(bump.run({ ...bumpInput, apply: true }, context));
     expect(result).toMatchObject({ status: 'failed', reason: 'generate: plan-artifacts: stale' });
     expect((result.data as { steps: unknown[] }).steps).toHaveLength(6);
     expect(records.at(-1)).toMatchObject({ name: 'generate', status: 'failed' });

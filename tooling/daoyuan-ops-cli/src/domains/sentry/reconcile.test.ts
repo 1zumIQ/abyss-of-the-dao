@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import reconcile from './reconcile';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const input = {
   target: 'preview' as const,
@@ -41,7 +42,7 @@ const sentryInvocations = async () => (await readFile(invocations, 'utf8')).spli
 describe('sentry.reconcile', () => {
   it('blocks without a Sentry credential', async () => {
     const { context } = await createTestCapabilityContext({}, { repositoryRoot: '/nonexistent' });
-    await expect(reconcile.run(input, context)).rejects.toMatchObject({ status: 'blocked', missing: ['SENTRY_AUTH_TOKEN'] });
+    await expect(runPromise(reconcile.run(input, context))).rejects.toMatchObject({ status: 'blocked', missing: ['SENTRY_AUTH_TOKEN'] });
     expect(await sentryInvocations()).toEqual([]);
   });
 
@@ -51,7 +52,7 @@ describe('sentry.reconcile', () => {
       environment: { SENTRY_AUTH_TOKEN: 'sentry-test-token' },
     });
 
-    const planned = await reconcile.run(input, context);
+    const planned = await runPromise(reconcile.run(input, context));
 
     expect(planned).toMatchObject({ status: 'passed', data: { applied: false, project: 'daoyuan-workshop-preview' } });
     expect(JSON.stringify(planned)).not.toContain('sentry-test-token');
@@ -64,7 +65,7 @@ describe('sentry.reconcile', () => {
       environment: { SENTRY_AUTH_TOKEN: 'sentry-test-token' },
     });
 
-    const applied = await reconcile.run({ ...input, apply: true }, context);
+    const applied = await runPromise(reconcile.run({ ...input, apply: true }, context));
 
     expect(applied).toMatchObject({ status: 'passed', data: { applied: true, version: input.version } });
     expect(JSON.stringify(applied)).not.toContain('sentry-test-token');
