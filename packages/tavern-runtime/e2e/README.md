@@ -147,17 +147,22 @@ record the page's requests and check that the Regex, script and Worldbook
 writes come in that order, that a durable card read follows them, and that
 exactly one chat load comes after it. On a card SillyTavern has never asked
 about, the install's refresh opens the embedded-Regex prompt while storage
-already holds the Regex and the script; allowing it is kept and every shown
-reply is rewritten, and the removal's refresh shows them as before. On a card
+already holds the Regex and the script. Allowing it is kept and every shown
+reply is rewritten after one more chat load, SillyTavern's own consent reload,
+as when it opens such a card itself; nothing is written. The removal's refresh
+shows the replies as before. On a card
 with two scoped Regexes, the native Regex panel lists the installed third after
 the refresh, so reordering the first two through the panel's sortable handler
 stores all three in the new order.
 
-A slower case (over a minute) holds a script switch's character write past the
-60-second write deadline. Once it lands, the next capture reports
+A slower case (over a minute) accepts Helper's consent for a card with a
+character script, so Helper runs the installed one, then holds a script
+switch's character write past the 60-second write deadline. Once it lands, the
+next capture reports
 `script-activation-unconfirmed` while Helper still runs the disabled script,
 and the same target applied again has Helper stop it without a second script
-write; the following capture no longer reports it
+write; the following capture no longer reports it, and a native character save
+keeps the switch
 ([#1102](https://github.com/1zumIQ/abyss-of-the-dao/issues/1102)).
 
 ## Native binding writes
