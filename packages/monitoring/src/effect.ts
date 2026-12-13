@@ -7,22 +7,29 @@ import * as Exit from 'effect/Exit';
 import { dual } from 'effect/Function';
 import * as Tracer from 'effect/Tracer';
 
-import { causeReport } from '@daoyuan/effect-kit/failure';
+import { causeReport, type CauseReport } from '@daoyuan/effect-kit/failure';
 import { recordFailureSpans } from '@daoyuan/effect-kit/failure-spans';
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { recordFailurePhase, recordFailureRun } from '@daoyuan/monitoring/failure-phase';
 import { startActiveTracedOperation } from '@daoyuan/monitoring/tracing';
-
-function interruption(signal: AbortSignal | undefined): unknown {
-  if (signal?.aborted === true) return signal.reason;
-  return new DOMException('The operation was interrupted.', 'AbortError');
-}
 
 export type ServerEffectOptions = Readonly<{
   /** Aborting interrupts the run; its finalizers complete before the Promise rejects. */
   signal?: AbortSignal;
   runner?: EffectRunner;
 }>;
+
+/** Keeps each failure's spans and kind, and the primary failure's related failures, for the reporters. */
+function recordServerFailures({ primary, others }: CauseReport): void {
+  if (primary === undefined) return;
+  const related = others.filter((failure) => failure.error !== primary.error);
+  recordFailureSpans(primary.error, primary.spans);
+  recordFailureRun(primary.error, primary.kind, related.map((failure) => failure.error));
+  for (const failure of related) {
+    recordFailureSpans(failure.error, failure.spans);
+    recordFailureRun(failure.error, failure.kind);
+  }
+}
 
 /**
  * Runs server Effect code for a caller that awaits a Promise, such as a route
@@ -32,23 +39,11 @@ export type ServerEffectOptions = Readonly<{
  * `AbortError`; it also keeps the run's other failures and the failure's kind
  * with the error, where the reporters read them.
  */
-export async function runServerEffect<A, E>(
+export function runServerEffect<A, E>(
   effect: Effect.Effect<A, E>,
   options: ServerEffectOptions = {},
 ): Promise<A> {
-  const { signal, runner = liveRunner } = options;
-  const exit = await runner.runPromiseExit(effect, signal === undefined ? undefined : { signal });
-  if (Exit.isSuccess(exit)) return exit.value;
-  const { primary, others } = causeReport(exit.cause);
-  if (primary === undefined) throw interruption(signal);
-  const related = others.filter((failure) => failure.error !== primary.error);
-  recordFailureSpans(primary.error, primary.spans);
-  recordFailureRun(primary.error, primary.kind, related.map((failure) => failure.error));
-  for (const failure of related) {
-    recordFailureSpans(failure.error, failure.spans);
-    recordFailureRun(failure.error, failure.kind);
-  }
-  throw primary.error;
+  return runPromise(effect, { ...options, recordFailures: recordServerFailures });
 }
 
 function recordPhase(cause: Cause.Cause<unknown>, phase: string, durationMs: number): void {
