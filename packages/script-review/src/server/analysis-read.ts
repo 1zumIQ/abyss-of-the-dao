@@ -8,6 +8,8 @@ import type {
 import { scriptReviewAttemptSettled } from '@daoyuan/script-review/domain/attempt';
 import type { ScriptReviewDecisionRecord } from '@daoyuan/script-review/domain/decision-evidence';
 import { scriptReviewFailedToolStages } from '@daoyuan/script-review/domain/report-view';
+import * as Effect from 'effect/Effect';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import type {
   ScriptReviewAttempt,
@@ -68,31 +70,31 @@ export function createScriptReviewAnalysisReader<Transaction>(options: Readonly<
   /** Observes a recorded report that could not be read or verified; the view shows it unavailable. */
   onReportUnavailable?: (error: unknown, attempt: Pick<ScriptReviewAttempt, 'attemptId' | 'submissionId'>) => void;
 }>): ScriptReviewAnalysisReader<Transaction> {
-  async function readFacts(
+  const readFacts = Effect.fn('script-review.read-facts')(function* (
     actor: WorkshopActor,
     transaction: Transaction,
     { submissionId, snapshotHash }: ScriptReviewAnalysisSubmission,
-  ): Promise<ScriptReviewAnalysisFacts> {
-    const listed = await options.attempts.listSubmissionAttempts(transaction, submissionId);
-    const recorded = await options.evidence.readSubmissionDecisionEvidence(transaction, submissionId);
+  ): Effect.fn.Return<ScriptReviewAnalysisFacts, unknown> {
+    const listed = yield* portStep(() => options.attempts.listSubmissionAttempts(transaction, submissionId));
+    const recorded = yield* portStep(() => options.evidence.readSubmissionDecisionEvidence(transaction, submissionId));
     const decisionRecord = recorded.ok ? recorded.value : null;
     if (!listed.ok || !recorded.ok) return { kind: 'unavailable', submissionId, decisionRecord };
     const latest = listed.value.at(-1) ?? null;
     if (latest === null) {
-      const scripts = await options.attempts.readSubmissionScriptEntryIds(
+      const scripts = yield* portStep(() => options.attempts.readSubmissionScriptEntryIds(
         transaction,
         { submissionId, expectedSnapshotHash: snapshotHash },
-      );
+      ));
       if (!scripts.ok) return { kind: 'unavailable', submissionId, decisionRecord };
       if (scripts.value.length === 0) return { kind: 'not_applicable' };
     }
     let scriptNames: Readonly<Record<string, string>> = {};
     if (latest !== null && latest.report !== null) {
       // Names only label the report; without them it identifies scripts by entry ID.
-      const names = await options.attempts.readSubmissionScriptNames(
+      const names = yield* portStep(() => options.attempts.readSubmissionScriptNames(
         transaction,
         { submissionId, expectedSnapshotHash: snapshotHash },
-      );
+      ));
       if (names.ok) scriptNames = names.value;
     }
     return {
@@ -103,23 +105,25 @@ export function createScriptReviewAnalysisReader<Transaction>(options: Readonly<
       decisionRecord,
       canManage: hasWorkshopCapability(actor, 'manage_script_review'),
     };
-  }
+  });
 
-  async function readReport(attempt: ScriptReviewAttempt, reports: ScriptReviewReportReader) {
+  const readReport = Effect.fn('script-review.read-report')(function* (attempt: ScriptReviewAttempt, reports: ScriptReviewReportReader) {
     const { report } = attempt;
     if (report === null || !scriptReviewAttemptSettled(attempt.status)) return { kind: 'none' } as const;
-    try {
-      return { kind: 'present', report: await readScriptReviewReport(reports, { ...attempt, report }) } as const;
-    } catch (error) {
-      options.onReportUnavailable?.(error, { attemptId: attempt.attemptId, submissionId: attempt.submissionId });
-      return { kind: 'unavailable' } as const;
-    }
-  }
+    return yield* readScriptReviewReport(reports, { ...attempt, report }).pipe(
+      Effect.map((read) => ({ kind: 'present', report: read }) as const),
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => {
+        options.onReportUnavailable?.(error, { attemptId: attempt.attemptId, submissionId: attempt.submissionId });
+        return { kind: 'unavailable' } as const;
+      })),
+    );
+  });
 
-  async function present(
+  const present = Effect.fn('script-review.present')(function* (
     facts: ScriptReviewAnalysisFacts,
     reports: ScriptReviewReportReader,
-  ): Promise<ScriptReviewAnalysisView> {
+  ): Effect.fn.Return<ScriptReviewAnalysisView, unknown> {
     if (facts.kind === 'not_applicable') return { state: 'not_applicable' };
     const { submissionId, decisionRecord } = facts;
     if (facts.kind === 'unavailable') {
@@ -141,7 +145,7 @@ export function createScriptReviewAnalysisReader<Transaction>(options: Readonly<
         retry: null,
       };
     }
-    const report = await readReport(latest, reports);
+    const report = yield* readReport(latest, reports);
     return {
       state: 'available',
       viewToken: mintScriptReviewViewToken(submissionId, {
@@ -168,7 +172,7 @@ export function createScriptReviewAnalysisReader<Transaction>(options: Readonly<
           }
         : null,
     } satisfies ScriptReviewAvailableAnalysisView;
-  }
+  });
 
-  return Object.freeze({ readFacts, present });
+  return Object.freeze({ readFacts: promiseFunction(readFacts), present: promiseFunction(present) });
 }

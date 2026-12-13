@@ -1,6 +1,10 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
 import { useId, useRef, useState } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type { ScriptReviewAvailableAnalysisView } from '@daoyuan/script-review/domain/analysis-view';
@@ -65,23 +69,25 @@ export function RetryControls({
   const locked = pending || state.status === 'committed';
   const bypassedStages = SCRIPT_REVIEW_TOOL_STAGES.filter((stage) => selected.has(stage));
 
-  async function submit(stages: readonly ScriptReviewToolStage[]): Promise<void> {
-    const outcome = await command.submit('retry', () => sendWorkshopMutation({
-      report: { subsystem: 'script_review', operation: 'retry_script_review' },
-      pathname: scriptReviewRetryApiPath(submissionId),
-      body: scriptReviewRetryCommandSchemaV1.parse({
-        schemaVersion: 1,
-        data: {
-          clientRequestId: requestId.clientRequestId,
-          afterAttemptId: retry.afterAttemptId,
-          bypassedStages: stages,
-        },
-      }),
-      responseSchema: scriptReviewRetryResponseSchemaV1,
-      operationLabel: 'Script analysis retry',
+  function submit(stages: readonly ScriptReviewToolStage[]): Promise<void> {
+    return runPromise(Effect.gen(function* () {
+      const outcome = yield* portStep(() => command.submit('retry', () => sendWorkshopMutation({
+        report: { subsystem: 'script_review', operation: 'retry_script_review' },
+        pathname: scriptReviewRetryApiPath(submissionId),
+        body: scriptReviewRetryCommandSchemaV1.parse({
+          schemaVersion: 1,
+          data: {
+            clientRequestId: requestId.clientRequestId,
+            afterAttemptId: retry.afterAttemptId,
+            bypassedStages: stages,
+          },
+        }),
+        responseSchema: scriptReviewRetryResponseSchemaV1,
+        operationLabel: 'Script analysis retry',
+      })));
+      requestId.settle(outcome);
+      if (outcome.status === 'failed' && isRetryConflict(outcome.error)) yield* portStep(() => refreshWorkshopProjection(reload));
     }));
-    requestId.settle(outcome);
-    if (outcome.status === 'failed' && isRetryConflict(outcome.error)) await refreshWorkshopProjection(reload);
   }
 
   function toggle(stage: ScriptReviewToolStage, checked: boolean): void {

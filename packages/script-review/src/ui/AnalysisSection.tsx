@@ -1,6 +1,10 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
 import { useState } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type { ScriptReviewAvailableAnalysisView } from '@daoyuan/script-review/domain/analysis-view';
@@ -20,14 +24,10 @@ function ReloadAction({ reload }: Readonly<{ reload: () => Promise<unknown> }>) 
   return (
     <RefreshActionButton
       label={t('section.reload')}
-      onClick={async () => {
+      onClick={() => runPromise(Effect.gen(function* () {
         setReloading(true);
-        try {
-          await reload();
-        } finally {
-          setReloading(false);
-        }
-      }}
+        yield* portStep(() => reload()).pipe(Effect.ensuring(Effect.sync(() => { setReloading(false); })));
+      }))}
       pending={reloading}
       pendingLabel={t('section.reloading')}
       presentation="label"
