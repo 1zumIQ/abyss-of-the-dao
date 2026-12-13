@@ -4,6 +4,7 @@ import { createTestCapabilityContext } from '../../kernel/testing/capability-con
 import approve from './submission/approve';
 import list from './submission/list';
 import reject from './submission/reject';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const id = '01890d57-02d8-7cc1-98a1-000000000002';
 const nextId = '01890d57-02d8-7cc1-98a1-000000000003';
@@ -64,10 +65,10 @@ describe('generic Workshop review commands', () => {
     const mutations = remote();
     const { context } = await createTestCapabilityContext({}, { environment });
     const input = { target: 'preview' as const, submissionId: id, mutationToken: token, analysisViewToken, apply: false };
-    const planned = await approve.run(input, context);
+    const planned = await runPromise(approve.run(input, context));
     expect(planned.data).toMatchObject({ applied: false, releasePublicationId: null });
     expect(mutations).toHaveLength(0);
-    const applied = await approve.run({ ...input, apply: true }, context);
+    const applied = await runPromise(approve.run({ ...input, apply: true }, context));
     expect(mutations).toEqual([{
       schemaVersion: 1, data: { mutationToken: token, action: 'approve', note: null, analysisViewToken },
     }]);
@@ -77,7 +78,7 @@ describe('generic Workshop review commands', () => {
   it('refuses a changed mutation token before sending a decision', async () => {
     const mutations = remote({ token: 'new-review-token' });
     const { context } = await createTestCapabilityContext({}, { environment });
-    await expect(approve.run({ target: 'preview', submissionId: id, mutationToken: token, apply: true }, context))
+    await expect(runPromise(approve.run({ target: 'preview', submissionId: id, mutationToken: token, apply: true }, context)))
       .rejects.toThrow('submission changed since review');
     expect(mutations).toHaveLength(0);
   });
@@ -85,7 +86,7 @@ describe('generic Workshop review commands', () => {
   it('sends the rejection reason and reviewed analysis view in the route contract body', async () => {
     const mutations = remote();
     const { context } = await createTestCapabilityContext({}, { environment });
-    const result = await reject.run({ target: 'preview', submissionId: id, mutationToken: token, analysisViewToken, reason: 'Needs changes', apply: true }, context);
+    const result = await runPromise(reject.run({ target: 'preview', submissionId: id, mutationToken: token, analysisViewToken, reason: 'Needs changes', apply: true }, context));
     expect(mutations).toEqual([{
       schemaVersion: 1, data: { mutationToken: token, action: 'reject', reason: 'Needs changes', feedback: [], analysisViewToken },
     }]);
@@ -103,8 +104,8 @@ describe('generic Workshop review commands', () => {
     const input = { target: 'preview' as const, submissionId: id, mutationToken: token, apply: true };
     const review = replayStatus === 200 ? 'Original review' : 'Different review';
     const result = action === 'approve'
-      ? approve.run({ ...input, note: review }, context)
-      : reject.run({ ...input, reason: review }, context);
+      ? runPromise(approve.run({ ...input, note: review }, context))
+      : runPromise(reject.run({ ...input, reason: review }, context));
     if (replayStatus === 409) await expect(result).rejects.toThrow('SUBMISSION_ALREADY_DECIDED');
     else expect((await result).data).toMatchObject({ changed: false, decision: { outcome: decision.outcome } });
     expect(mutations).toEqual([{
@@ -116,7 +117,7 @@ describe('generic Workshop review commands', () => {
     remote({ omitReadbackDecision: true });
     const { context } = await createTestCapabilityContext({}, { environment });
     const input = { target: 'preview' as const, submissionId: id, mutationToken: token, apply: true };
-    await expect(action === 'approve' ? approve.run(input, context) : reject.run({ ...input, reason: 'Needs changes' }, context))
+    await expect(action === 'approve' ? runPromise(approve.run(input, context)) : runPromise(reject.run({ ...input, reason: 'Needs changes' }, context)))
       .rejects.toThrow('not confirmed by readback');
   });
 
@@ -147,7 +148,7 @@ describe('generic Workshop review commands', () => {
       });
     });
     const { context } = await createTestCapabilityContext({}, { environment });
-    const result = await list.run({ target: 'preview', packageType: 'all', limit: '1', all: true }, context);
+    const result = await runPromise(list.run({ target: 'preview', packageType: 'all', limit: '1', all: true }, context));
     expect(cursors).toEqual([null, encodedCursor]);
     expect(result.data).toEqual({
       target: 'preview', packageType: 'all', pages: 2, count: 2, complete: true, nextCursor: null,

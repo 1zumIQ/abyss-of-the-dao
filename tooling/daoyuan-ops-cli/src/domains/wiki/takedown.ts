@@ -3,6 +3,9 @@ import { provisionContext } from '../../kernel/provision-context';
 import { createWikiCloudflareClient } from './cloudflare';
 import { wikiTakedownContract } from './contract';
 import { publishedCatalogListsEntry, readPublishedCatalog } from './datasets';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { step } from '../../kernel/step';
 
 /**
  * Takes one Workshop entry's retained bytes out of the Dataset namespace
@@ -17,14 +20,14 @@ import { publishedCatalogListsEntry, readPublishedCatalog } from './datasets';
  * itself decides, inside the sole-writer Workflow; its result is the
  * instance's output and its `wiki.publication_run` log line.
  */
-export default defineOperation(wikiTakedownContract, async ({ target, package: packageId, entry: entryId, apply }, context) => {
+export default defineOperation(wikiTakedownContract, Effect.fn('ops-cli.wiki.takedown')(function* ({ target, package: packageId, entry: entryId, apply }, context) {
   const wiki = context.subject.provision;
   const provision = provisionContext(context);
-  const destination = await context.steps.run('resolve-destination', () => wiki.destination(target, provision));
-  const credentials = await context.steps.run('resolve-credentials', () => wiki.credentials(target, provision));
+  const destination = yield* step(context, 'resolve-destination', portStep(() => wiki.destination(target, provision)));
+  const credentials = yield* step(context, 'resolve-credentials', portStep(() => wiki.credentials(target, provision)));
   const client = createWikiCloudflareClient({ credentials, namespaceId: destination.namespaceId, signal: context.signal });
-  const published = await context.steps.run('read-published-catalog', () => readPublishedCatalog(client));
-  const listed = await context.steps.run('read-entry-index', () => publishedCatalogListsEntry(client, published, entryId));
+  const published = yield* step(context, 'read-published-catalog', readPublishedCatalog(client));
+  const listed = yield* step(context, 'read-entry-index', publishedCatalogListsEntry(client, published, entryId));
   const data = {
     target,
     namespaceId: destination.namespaceId,
@@ -36,8 +39,8 @@ export default defineOperation(wikiTakedownContract, async ({ target, package: p
   };
   if (!apply) return { status: 'passed', data: { ...data, applied: false } };
 
-  const instanceId = await context.steps.run('start-takedown', () => (
+  const instanceId = yield* step(context, 'start-takedown', Effect.suspend(() => (
     client.startWorkflow(destination.workflowName, wiki.workflowParams({ task: 'takedown', entry: { packageId, entryId } }))
-  ));
+  )));
   return { status: 'passed', data: { ...data, applied: true, takedown: { state: 'started', instanceId } } };
-});
+}));

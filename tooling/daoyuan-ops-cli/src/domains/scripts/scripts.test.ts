@@ -4,6 +4,7 @@ import type { ScriptsProvision } from '@daoyuan/app-manifest/provisions';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import { scriptsPublishContract, scriptsSyncRulesContract } from './contract';
 import release from './release';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 describe('scripts.publish', () => {
   const parse = (input: object) => scriptsPublishContract.input.safeParse({ allowDirty: false, apply: false, ...input });
@@ -36,7 +37,7 @@ describe('scripts.release', () => {
       },
     } as unknown as ScriptsProvision;
     const { context, steps } = await createTestCapabilityContext({ provision });
-    await expect(release.run({ channel: 'preview', apply: false }, context)).rejects.toMatchObject({
+    await expect(runPromise(release.run({ channel: 'preview', apply: false }, context))).rejects.toMatchObject({
       status: 'failed',
       missing: ['app-origin'],
     });

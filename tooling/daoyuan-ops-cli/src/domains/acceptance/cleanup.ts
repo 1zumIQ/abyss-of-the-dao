@@ -5,12 +5,15 @@ import { createOperatorClient, resolveOperatorCredential, type OperatorClient } 
 import { operatorCredentialPath } from '@daoyuan/cli/credentials';
 import { failed, type OperationContext } from '@daoyuan/cli/operation';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../kernel/operation';
 import { acceptanceCleanupContract } from './contract';
 import { runDaoyuan, renderDaoyuan } from './invoke';
 import { resourceState } from './render';
 import { readAcceptance, resourceKey, updateAcceptance, type ResourceRecord } from './store';
+import { step } from '../../kernel/step';
 
 /**
  * Cleanup of exactly the resources the acceptance record owns. Ownership
@@ -73,68 +76,72 @@ function planItem(resource: ResourceRecord): PlanItem {
 
 type Cleaned = Readonly<{ status: 'cleaned' | 'gone'; detail: string; runId?: string }>;
 
-async function cleanFixture(resource: ResourceRecord, context: OperationContext): Promise<Cleaned> {
+const cleanFixture = Effect.fn('ops-cli.acceptance.clean-fixture')(function* (resource: ResourceRecord, context: OperationContext): Effect.fn.Return<Cleaned, unknown> {
   const fixture = resource.locator.fixture!;
-  const status = await runDaoyuan(context, ['tavern', 'fixture', 'status', '--fixture', fixture]);
+  const status = yield* runDaoyuan(context, ['tavern', 'fixture', 'status', '--fixture', fixture]);
   if (status.status === 'blocked') return { status: 'gone', detail: `No fixture manifest at ${fixture}`, ...(status.runId ? { runId: status.runId } : {}) };
   const instance = (status.data as { fixture?: { instanceId?: string } } | undefined)?.fixture?.instanceId;
-  if (instance && instance !== resource.id) throw failed(`${fixture} is fixture instance ${instance}, not the recorded ${resource.id}; nothing was stopped`);
-  const cleaned = await runDaoyuan(context, ['tavern', 'fixture', 'clean', '--fixture', fixture, '--apply']);
-  if (cleaned.status !== 'passed') throw failed(`tavern fixture clean ${cleaned.status}: ${cleaned.reason ?? ''} (run ${cleaned.runId})`);
-  const after = await runDaoyuan(context, ['tavern', 'fixture', 'status', '--fixture', fixture]);
-  if (after.status !== 'blocked') throw failed(`Fixture ${resource.id} still exists after cleaning (run ${after.runId})`);
+  if (instance && instance !== resource.id) return yield* Effect.fail(failed(`${fixture} is fixture instance ${instance}, not the recorded ${resource.id}; nothing was stopped`));
+  const cleaned = yield* runDaoyuan(context, ['tavern', 'fixture', 'clean', '--fixture', fixture, '--apply']);
+  if (cleaned.status !== 'passed') return yield* Effect.fail(failed(`tavern fixture clean ${cleaned.status}: ${cleaned.reason ?? ''} (run ${cleaned.runId})`));
+  const after = yield* runDaoyuan(context, ['tavern', 'fixture', 'status', '--fixture', fixture]);
+  if (after.status !== 'blocked') return yield* Effect.fail(failed(`Fixture ${resource.id} still exists after cleaning (run ${after.runId})`));
   return { status: 'cleaned', detail: `Removed fixture ${resource.id}`, ...(cleaned.runId ? { runId: cleaned.runId } : {}) };
-}
+});
 
-async function packageExists(client: OperatorClient, path: string): Promise<'absent' | 'unpublished' | 'published'> {
-  const response = await client.json({ path, schema: editorSchema.or(z.unknown()), statuses: [200, 404] });
+const packageExists = Effect.fn('ops-cli.acceptance.package-exists')(function* (client: OperatorClient, path: string): Effect.fn.Return<'absent' | 'unpublished' | 'published', unknown> {
+  const response = yield* awaitPort(client.json({ path, schema: editorSchema.or(z.unknown()), statuses: [200, 404] }));
   if (response.status === 404) return 'absent';
   const editor = editorSchema.safeParse(response.data);
   return editor.success && editor.data.data.publication ? 'published' : 'unpublished';
-}
+});
 
-async function cleanPackage(resource: ResourceRecord, clients: Map<string, OperatorClient>, context: OperationContext): Promise<Cleaned> {
+const cleanPackage = Effect.fn('ops-cli.acceptance.clean-package')(function* (resource: ResourceRecord, clients: Map<string, OperatorClient>, context: OperationContext): Effect.fn.Return<Cleaned, unknown> {
   const target = resource.target as 'preview' | 'production';
   let client = clients.get(target);
   if (!client) {
-    client = createOperatorClient(target, await resolveOperatorCredential(target, context.environment), context.signal);
+    client = createOperatorClient(target, (yield* awaitPort(resolveOperatorCredential(target, context.environment))), context.signal);
     clients.set(target, client);
   }
   const { readBack } = packageOperations(resource);
-  const before = await packageExists(client, readBack!);
+  const before = yield* packageExists(client, readBack!);
   if (before === 'absent') return { status: 'gone', detail: 'The draft no longer exists; no write was needed' };
   if (before === 'published') {
-    throw failed(`Package ${resource.id} has a publication; published history is withdrawn through moderation, not deleted. Record it as audit or retained`);
+    return yield* Effect.fail(failed(`Package ${resource.id} has a publication; published history is withdrawn through moderation, not deleted. Record it as audit or retained`));
   }
-  await client.json({
+  yield* awaitPort(client.json({
     method: 'DELETE',
     path: `/workshop/api/authoring/packages/${encodeURIComponent(resource.id)}`,
     body: { schemaVersion: 1, data: {} },
     schema: deletedSchema,
-  });
-  if (await packageExists(client, readBack!) !== 'absent') throw failed(`Package ${resource.id} is still readable after deletion`);
+  }));
+  if ((yield* packageExists(client, readBack!)) !== 'absent') return yield* Effect.fail(failed(`Package ${resource.id} is still readable after deletion`));
   return { status: 'cleaned', detail: 'Deleted the unpublished package and read back its absence' };
-}
+});
 
-async function cleanAuthFile(resource: ResourceRecord, context: OperationContext): Promise<Cleaned> {
+const cleanAuthFile = Effect.fn('ops-cli.acceptance.clean-auth-file')(function* (resource: ResourceRecord, context: OperationContext): Effect.fn.Return<Cleaned, unknown> {
   const path = resolve(resource.locator.path!);
-  if (path === operatorCredentialPath(context.environment)) throw failed('The shared operator credential file is never owned by an acceptance; use daoyuan auth logout');
-  if (!relative(context.repositoryRoot, path).startsWith('..')) throw failed(`${path} is inside the repository; only task-created temporary files are removed`);
-  const info = await lstat(path).catch((error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? null : Promise.reject(error)));
+  if (path === operatorCredentialPath(context.environment)) return yield* Effect.fail(failed('The shared operator credential file is never owned by an acceptance; use daoyuan auth logout'));
+  if (!relative(context.repositoryRoot, path).startsWith('..')) return yield* Effect.fail(failed(`${path} is inside the repository; only task-created temporary files are removed`));
+  const info = yield* portStep(() => lstat(path)).pipe(
+    // A file that is already gone is the outcome the cleanup wants.
+    Effect.catchIf((error) => (error as NodeJS.ErrnoException).code === 'ENOENT', () => Effect.succeed(null)),
+  );
   if (!info) return { status: 'gone', detail: 'The file no longer exists' };
-  if (!info.isFile()) throw failed(`${path} is not a regular file`);
-  await rm(path);
-  if (await lstat(path).then(() => true, () => false)) throw failed(`${path} still exists after removal`);
+  if (!info.isFile()) return yield* Effect.fail(failed(`${path} is not a regular file`));
+  yield* portStep(() => rm(path));
+  const remains = yield* portStep(() => lstat(path)).pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)));
+  if (remains) return yield* Effect.fail(failed(`${path} still exists after removal`));
   return { status: 'cleaned', detail: `Removed ${path}` };
-}
+});
 
-export default defineOperation(acceptanceCleanupContract, async (input, context) => {
-  const record = await context.steps.run('read-record', () => readAcceptance(context.repositoryRoot, context.environment, input.acceptance));
+export default defineOperation(acceptanceCleanupContract, Effect.fn('ops-cli.acceptance.cleanup')(function* (input, context) {
+  const record = yield* step(context, 'read-record', readAcceptance(context.repositoryRoot, context.environment, input.acceptance));
   const selected = input.resource
     ? record.resources.filter((resource) => input.resource!.includes(resourceKey(resource)))
     : record.resources;
   const unknown = (input.resource ?? []).filter((key) => !record.resources.some((resource) => resourceKey(resource) === key));
-  if (unknown.length) throw failed(`Not recorded in acceptance ${input.acceptance}: ${unknown.join(', ')}`);
+  if (unknown.length) return yield* Effect.fail(failed(`Not recorded in acceptance ${input.acceptance}: ${unknown.join(', ')}`));
   const plan = selected.map(planItem);
   const pending = plan.filter((item) => item.action === 'clean');
   if (!input.apply) {
@@ -145,25 +152,26 @@ export default defineOperation(acceptanceCleanupContract, async (input, context)
   const outcomes: Record<string, Readonly<{ status: string; detail: string }>> = {};
   for (const item of pending) {
     const resource = selected.find((candidate) => resourceKey(candidate) === item.resource)!;
-    let cleanup: NonNullable<ResourceRecord['cleanup']>;
-    try {
-      const result = await context.steps.run(`clean:${item.resource}`, () => {
-        if (resource.kind === 'tavern-fixture') return cleanFixture(resource, context);
-        if (resource.kind === 'workshop-package') return cleanPackage(resource, clients, context);
-        return cleanAuthFile(resource, context);
-      });
-      cleanup = { status: result.status, at: new Date().toISOString(), detail: result.detail, ...(result.runId ? { runId: result.runId } : {}) };
-    } catch (error) {
-      cleanup = { status: 'failed', at: new Date().toISOString(), detail: (error as Error).message };
-    }
+    const cleanup: NonNullable<ResourceRecord['cleanup']> = yield* step(context, `clean:${item.resource}`, Effect.suspend(() => {
+      if (resource.kind === 'tavern-fixture') return cleanFixture(resource, context);
+      if (resource.kind === 'workshop-package') return cleanPackage(resource, clients, context);
+      return cleanAuthFile(resource, context);
+    })).pipe(
+      Effect.map((result): NonNullable<ResourceRecord['cleanup']> => (
+        { status: result.status, at: new Date().toISOString(), detail: result.detail, ...(result.runId ? { runId: result.runId } : {}) }
+      )),
+      Effect.catch((error) => Effect.succeed<NonNullable<ResourceRecord['cleanup']>>(
+        { status: 'failed', at: new Date().toISOString(), detail: (error as Error).message },
+      )),
+    );
     outcomes[item.resource] = { status: cleanup.status, detail: cleanup.detail ?? '' };
     // Persist each outcome before the next write, so an interruption keeps completed work.
-    await updateAcceptance(context.repositoryRoot, context.environment, input.acceptance, (current) => ({
+    yield* updateAcceptance(context.repositoryRoot, context.environment, input.acceptance, (current) => ({
       ...current!,
       resources: current!.resources.map((candidate) => (resourceKey(candidate) === item.resource ? { ...candidate, cleanup } : candidate)),
-    }), context);
+    }));
   }
-  const after = await readAcceptance(context.repositoryRoot, context.environment, input.acceptance);
+  const after = yield* readAcceptance(context.repositoryRoot, context.environment, input.acceptance);
   const remaining = (input.resource ? after.resources.filter((resource) => input.resource!.includes(resourceKey(resource))) : after.resources)
     .map(planItem).filter((item) => item.action === 'clean' || item.action === 'unsupported');
   const failures = Object.entries(outcomes).filter(([, outcome]) => outcome.status === 'failed');
@@ -172,4 +180,4 @@ export default defineOperation(acceptanceCleanupContract, async (input, context)
     ...(failures.length ? { reason: failures.map(([key, outcome]) => `${key}: ${outcome.detail}`).join('; ') } : {}),
     data: { acceptance: record.id, applied: true, outcomes, remaining, kept: plan.filter((item) => item.action === 'keep' || item.action === 'exclude') },
   };
-});
+}));
