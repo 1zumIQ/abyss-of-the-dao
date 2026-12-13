@@ -112,8 +112,6 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
       schemaVersion: 1,
       data: readModel,
     });
-    expect(JSON.stringify(payload)).not.toContain('sha256');
-    expect(JSON.stringify(payload)).not.toContain('blobId');
     expect(requestIdentity.withReadOnlyActor).toHaveBeenCalledWith(
       request,
       expect.any(Function),

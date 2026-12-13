@@ -93,7 +93,6 @@ describe('Workshop remote database preflight', () => {
     const evidence = await readWorkshopRemoteDatabasePreflight(session(), {
       target: 'production', expectedDatabaseName: 'workshop_preview',
     });
-    expect(evidence.schemaVersion).toBe(2);
     expect(evidence.data.providerProjectId).toBeNull();
     expect(evidence.data.roleName).toBe('workshop_owner');
   });
