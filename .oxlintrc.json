@@ -304,15 +304,19 @@
         "packages/effect-kit/**",
         "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
         "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.bench.ts",
         "**/__fixtures__/**",
+        "**/__tests__/**",
         "apps/*/src/**/testing/**",
         "packages/*/src/**/testing/**",
-        "tooling/*/src/**/testing/**"
+        "tooling/*/src/**/testing/**",
+        "packages/character-creator/src/**/fixtures/**"
       ],
       "rules": {
-        "daoyuan-effect/no-timer-seam": "error",
-        "daoyuan-effect/no-promise-plumbing": "error",
-        "daoyuan-effect/no-try-await": "error"
+        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
+        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
+        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
+        "daoyuan-effect/no-async-outside-effect": "error"
       }
     }
   ],
