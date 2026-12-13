@@ -249,6 +249,10 @@ callback (invocations, failure phases, trace spans, entry points, the
 readiness probe) keep their Promise signatures and run the callback as a port
 step. The browser failure channel and Sentry delivery wait on the runner's
 clock, and the consented Sentry loader stays Effect-free.
+`packages/database` follows in one step: the database executor, the
+transaction runner and the cleanup Outbox schedule, publish and reconcile on
+Effect behind the Promise signatures the Workshop App and the finished
+packages call.
 
 ### Baselines
 
