@@ -1,8 +1,0 @@
-{
-  "daoyuan-effect/no-promise-plumbing": {
-    "src/lore/index.tsx": 1,
-    "src/portrait-controls/index.tsx": 1,
-    "src/vertical-cover/cover-motion.ts": 1,
-    "src/vertical-cover/index.ts": 1
-  }
-}

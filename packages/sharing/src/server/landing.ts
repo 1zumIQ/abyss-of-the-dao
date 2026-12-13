@@ -1,5 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import type { Locale } from '@daoyuan/i18n/core';
@@ -13,7 +17,7 @@ import {
   type ShareLandingPayload,
 } from '@daoyuan/sharing/domain';
 import type { ShareReader } from './share-repository';
-import { resolveStoredShare } from './stored-share';
+import { storedShare } from './stored-share';
 
 export const SHARE_LANDING_EXPIRED_TOAST = "This share link has expired";
 
@@ -104,7 +108,7 @@ export function createShareLandingResolver({ store, catalog, site }: ShareLandin
       isFragmentShare ? `${character.name} character lore excerpt` : character.name,
     );
   }
-  async function buildReadyResult({
+  function buildReadyResult({
     source,
     character,
     version,
@@ -116,12 +120,12 @@ export function createShareLandingResolver({ store, catalog, site }: ShareLandin
     version: VersionKey;
     shareLanding: ShareLandingPayload;
     shareId?: string;
-  }): Promise<ReadyShareLanding> {
-    return {
+  }): Effect.Effect<ReadyShareLanding, unknown> {
+    return portStep(() => catalog.getCharacterTermSummary(version, character)).pipe(Effect.map((description) => ({
       kind: 'ready',
       source,
       title: titleForShare(character, shareLanding),
-      description: await catalog.getCharacterTermSummary(version, character),
+      description,
       ogImagePath: source === 'short' && shareId
         ? buildShortShareOgImagePath(shareId)
         : buildDirectShareOgImagePath(character.name, version, shareLanding),
@@ -129,7 +133,7 @@ export function createShareLandingResolver({ store, catalog, site }: ShareLandin
       character,
       shareLanding,
       ...(shareId ? { shareId } : {}),
-    };
+    })));
   }
   function buildExpiredShareLanding(): ExpiredShareLanding {
     const params = new URLSearchParams();
@@ -142,61 +146,65 @@ export function createShareLandingResolver({ store, catalog, site }: ShareLandin
       ogImagePath: `/api/og?${params.toString()}`,
     };
   }
-  async function resolveShortShareLanding(
+  function resolveShortShareLanding(
     shareIdValue: unknown,
   ): Promise<ShareLandingResult> {
-    const shareId = normalizeShareId(shareIdValue);
-    if (!shareId) return { kind: 'invalid', reason: 'share-id-required' };
+    return runPromise(Effect.gen(function* (): Effect.fn.Return<ShareLandingResult, unknown> {
+      const shareId = normalizeShareId(shareIdValue);
+      if (!shareId) return { kind: 'invalid', reason: 'share-id-required' };
 
-    const storedPayload = await store.get(shareId);
-    if (!storedPayload) return buildExpiredShareLanding();
+      const storedPayload = yield* portStep(() => store.get(shareId));
+      if (!storedPayload) return buildExpiredShareLanding();
 
-    const resolved = await resolveStoredShare(storedPayload, (version, name) => (
-      catalog.findDatasetCharacterByName(version, name)
-    ));
-    if (resolved.kind !== 'ready') return { kind: 'invalid', reason: resolved.kind };
+      const resolved = yield* storedShare(storedPayload, (version, name) => (
+        catalog.findDatasetCharacterByName(version, name)
+      ));
+      if (resolved.kind !== 'ready') return { kind: 'invalid', reason: resolved.kind };
 
-    return buildReadyResult({
-      source: 'short',
-      character: resolved.character,
-      version: resolved.payload.version,
-      shareLanding: resolved.payload,
-      shareId,
-    });
+      return yield* buildReadyResult({
+        source: 'short',
+        character: resolved.character,
+        version: resolved.payload.version,
+        shareLanding: resolved.payload,
+        shareId,
+      });
+    }));
   }
-  async function resolveDirectShareLanding(searchParams: URLSearchParams): Promise<ShareLandingResult> {
-    const directVersionParam = searchParams.get('version');
-    if (!directVersionParam) return { kind: 'invalid', reason: 'version-required' };
+  function resolveDirectShareLanding(searchParams: URLSearchParams): Promise<ShareLandingResult> {
+    return runPromise(Effect.gen(function* (): Effect.fn.Return<ShareLandingResult, unknown> {
+      const directVersionParam = searchParams.get('version');
+      if (!directVersionParam) return { kind: 'invalid', reason: 'version-required' };
 
-    const version = normalizeVersionKey(directVersionParam);
-    if (!version) return { kind: 'invalid', reason: 'invalid-version' };
+      const version = normalizeVersionKey(directVersionParam);
+      if (!version) return { kind: 'invalid', reason: 'invalid-version' };
 
-    const name = searchParams.get('name')?.trim() ?? '';
-    if (!name) return { kind: 'invalid', reason: 'name-required' };
+      const name = searchParams.get('name')?.trim() ?? '';
+      if (!name) return { kind: 'invalid', reason: 'name-required' };
 
-    const message = normalizeShareMessage(searchParams.get('message'));
-    const fragment = normalizeShareFragment(searchParams.get('fragment'));
-    const rev = fragment ? 2 : normalizeShareRev(searchParams.get('rev'));
-    const portrait = searchParams.get('portrait');
-    const character = await catalog.findDatasetCharacterByName(version, name);
-    if (!character) return { kind: 'invalid', reason: 'character-not-found' };
+      const message = normalizeShareMessage(searchParams.get('message'));
+      const fragment = normalizeShareFragment(searchParams.get('fragment'));
+      const rev = fragment ? 2 : normalizeShareRev(searchParams.get('rev'));
+      const portrait = searchParams.get('portrait');
+      const character = yield* portStep(() => catalog.findDatasetCharacterByName(version, name));
+      if (!character) return { kind: 'invalid', reason: 'character-not-found' };
 
-    const shareLanding = normalizeShareLandingPayload({
-      name: character.name,
-      version,
-      ...(rev ? { rev } : {}),
-      ...(portrait ? { portrait } : {}),
-      ...(message ? { message } : {}),
-      ...(fragment ? { fragment } : {}),
-    });
-    if (!shareLanding) return { kind: 'invalid', reason: 'invalid-payload' };
+      const shareLanding = normalizeShareLandingPayload({
+        name: character.name,
+        version,
+        ...(rev ? { rev } : {}),
+        ...(portrait ? { portrait } : {}),
+        ...(message ? { message } : {}),
+        ...(fragment ? { fragment } : {}),
+      });
+      if (!shareLanding) return { kind: 'invalid', reason: 'invalid-payload' };
 
-    return buildReadyResult({
-      source: 'direct',
-      character,
-      version,
-      shareLanding,
-    });
+      return yield* buildReadyResult({
+        source: 'direct',
+        character,
+        version,
+        shareLanding,
+      });
+    }));
   }
 
   return Object.freeze({ resolveShortShareLanding, resolveDirectShareLanding });

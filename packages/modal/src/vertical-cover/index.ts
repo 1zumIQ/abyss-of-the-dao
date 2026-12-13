@@ -8,8 +8,10 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import * as Effect from 'effect/Effect';
 
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
+import { fork } from '@daoyuan/effect-kit/run';
 import { syncModalSummaryHeight } from '@daoyuan/modal/layout';
 import { isModalMediaTouchGestureClaimed } from '@daoyuan/modal/media';
 import { animateCoverMotion, captureCoverLayout, ignoreCancelledMotion, type CoverLayout } from './cover-motion';
@@ -482,11 +484,11 @@ export function useModalVerticalCover({
     }
     const animation = animateCoverMotion(dialog, previous, COVER_TRANSITION_MS);
     coverAnimationRef.current = animation;
-    void animation.finished.then(() => {
+    fork(ignoreCancelledMotion(animation.finished.pipe(Effect.andThen(Effect.sync(() => {
       if (coverAnimationRef.current !== animation) return;
       coverAnimationRef.current = null;
       updatePhase(mode);
-    }, ignoreCancelledMotion);
+    })))));
   }, [isCollapsed, isCoverViewport, phase, snapToCompactAnchor, snapToExpandedAnchor, updatePhase, writeSummaryAnchor]);
 
   const isCollapsing = phase === 'collapsing';

@@ -83,6 +83,8 @@ export default {
       'schema.versioned-envelope',
       'schema.canonical-json',
       'schema.text',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'domain.assets': ['domain.mod-content', 'domain.dymod', 'domain.entry-content.resource', 'domain.normalized-image'],
     'domain.content-diff': ['domain.entry-content', 'domain.mod-content', 'domain.dymod'],
@@ -155,6 +157,8 @@ export default {
       'schema.canonical-json',
       'schema.text',
       'schema.versioned-envelope',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'domain.submission.kinds': ['domain.entry-content'],
     'domain.card-manifest': [
@@ -193,7 +197,7 @@ export default {
       'schema.canonical-json',
       'schema.versioned-envelope',
     ],
-    'domain.dymod.archive': ['domain.dymod'],
+    'domain.dymod.archive': ['domain.dymod', 'effect-kit.ports', 'effect-kit.run'],
     'domain.dymod.compiler': [
       'domain.assets',
       'domain.dymod',

@@ -17,8 +17,10 @@
   "dependencies": {
     "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "aws4fetch": "catalog:",
+    "effect": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },

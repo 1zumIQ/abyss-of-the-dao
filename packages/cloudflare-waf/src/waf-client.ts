@@ -3,7 +3,11 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   assertCloudflareWafResponse,
@@ -29,20 +33,25 @@ const wranglerTokenSchema = z.object({
   value: z.string().min(1).optional(),
 });
 
-export async function readWranglerAuthToken(
+export function readWranglerAuthToken(
   packageFilter: string,
 ): Promise<string> {
-  const { stdout } = await execFileAsync(
-    'pnpm',
-    ['--filter', packageFilter, 'exec', 'wrangler', 'auth', 'token', '--json'],
-    { cwd: repoRoot },
-  );
-  const parsed = wranglerTokenSchema.parse(JSON.parse(stdout) as unknown);
-  const token = parsed.token ?? parsed.value;
-  if (!token) {
-    throw new Error('Unable to read Wrangler auth token');
-  }
-  return token;
+  return runPromise(Effect.gen(function* () {
+    const { stdout } = yield* portStep(() => execFileAsync(
+      'pnpm',
+      ['--filter', packageFilter, 'exec', 'wrangler', 'auth', 'token', '--json'],
+      { cwd: repoRoot },
+    ));
+    const parsed = yield* Effect.try({
+      try: () => wranglerTokenSchema.parse(JSON.parse(stdout) as unknown),
+      catch: (error) => error,
+    });
+    const token = parsed.token ?? parsed.value;
+    if (!token) {
+      return yield* Effect.fail(new Error('Unable to read Wrangler auth token'));
+    }
+    return token;
+  }));
 }
 
 export type CloudflareWafClientOptions = Readonly<{
@@ -75,72 +84,65 @@ export function createCloudflareWafClient(
   );
 
   return {
-    async readPhase(phase) {
-      const response = await cloudflareWafRequest(
-        token,
-        entrypointPath(phase),
-        { method: 'GET' },
-      );
-      if (response.status === 404) return null;
-      return decodeCloudflareWafRulesetResponse(response.body);
-    },
-    async createPhase(phase, rules) {
-      const response = await cloudflareWafRequest(token, entrypointPath(phase), {
-        method: 'PUT',
-        body: JSON.stringify({ rules: rules.map(cloudflareWafRuleInput) }),
-      });
-      assertCloudflareWafResponse(response.body);
-    },
-    async addRule(rulesetId, rule) {
-      const response = await cloudflareWafRequest(
-        token,
-        `/zones/${zoneId}/rulesets/${rulesetId}/rules`,
-        {
-          method: 'POST',
-          body: JSON.stringify(cloudflareWafRuleInput(rule)),
-        },
-      );
-      assertCloudflareWafResponse(response.body);
-    },
-    async updateRule(rulesetId, ruleId, rule) {
-      const response = await cloudflareWafRequest(
-        token,
-        `/zones/${zoneId}/rulesets/${rulesetId}/rules/${ruleId}`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify(cloudflareWafRuleInput(rule)),
-        },
-      );
-      assertCloudflareWafResponse(response.body);
-    },
+    readPhase: (phase) => run(cloudflareWafRequest(
+      token,
+      entrypointPath(phase),
+      { method: 'GET' },
+    ).pipe(Effect.map((response) => (
+      response.status === 404 ? null : decodeCloudflareWafRulesetResponse(response.body)
+    )))),
+    createPhase: (phase, rules) => run(cloudflareWafRequest(token, entrypointPath(phase), {
+      method: 'PUT',
+      body: JSON.stringify({ rules: rules.map(cloudflareWafRuleInput) }),
+    }).pipe(Effect.map((response) => assertCloudflareWafResponse(response.body)))),
+    addRule: (rulesetId, rule) => run(cloudflareWafRequest(
+      token,
+      `/zones/${zoneId}/rulesets/${rulesetId}/rules`,
+      {
+        method: 'POST',
+        body: JSON.stringify(cloudflareWafRuleInput(rule)),
+      },
+    ).pipe(Effect.map((response) => assertCloudflareWafResponse(response.body)))),
+    updateRule: (rulesetId, ruleId, rule) => run(cloudflareWafRequest(
+      token,
+      `/zones/${zoneId}/rulesets/${rulesetId}/rules/${ruleId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(cloudflareWafRuleInput(rule)),
+      },
+    ).pipe(Effect.map((response) => assertCloudflareWafResponse(response.body)))),
   };
 }
 
-async function cloudflareWafRequest(
+/** Runs one request for a Promise method of the client; a throwing decoder rejects it as raised. */
+function run<A>(effect: Effect.Effect<A, unknown>): Promise<A> {
+  return runPromise(effect.pipe(Effect.catchDefect(Effect.fail)));
+}
+
+const cloudflareWafRequest = Effect.fn('cloudflare-waf.request')(function* (
   token: Promise<string>,
   pathname: string,
   init: RequestInit,
-): Promise<{ status: number; body: CloudflareWafResponse }> {
-  const response = await fetch(`${CLOUDFLARE_API_ORIGIN}${pathname}`, {
+): Effect.fn.Return<{ status: number; body: CloudflareWafResponse }, unknown> {
+  const authorization = yield* awaitPort(token);
+  const response = yield* portStep(() => fetch(`${CLOUDFLARE_API_ORIGIN}${pathname}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${await token}`,
+      Authorization: `Bearer ${authorization}`,
       'Content-Type': 'application/json',
     },
-  });
-  const source = await response.text();
-  let body: CloudflareWafResponse;
-  try {
-    body = decodeCloudflareWafResponse(JSON.parse(source) as unknown);
-  } catch (error) {
-    throw new Error(
+  }));
+  const source = yield* portStep(() => response.text());
+  const body = yield* Effect.try({
+    try: () => decodeCloudflareWafResponse(JSON.parse(source) as unknown),
+    catch: (error) => new Error(
       `Cloudflare WAF returned unreadable JSON (${response.status})`,
       { cause: error },
-    );
-  }
+    ),
+  });
   if (!response.ok && response.status !== 404) {
     assertCloudflareWafResponse(body);
-    throw new Error(`Cloudflare WAF request failed (${response.status})`);
+    return yield* Effect.fail(new Error(`Cloudflare WAF request failed (${response.status})`));
   }
   return { status: response.status, body };
-}
+});

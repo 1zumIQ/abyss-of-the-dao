@@ -1,5 +1,6 @@
 'use client';
 
+import { fork } from '@daoyuan/effect-kit/run';
 import { useTranslations } from '@daoyuan/i18n/react';
 import {
   useCallback,
@@ -94,7 +95,7 @@ export function ModalLoreLayout({
     previousCover.current = null;
     if (!before || !dialog) return;
     const motion = animateCoverMotion(dialog, before, READING_MOTION_MS);
-    void motion.finished.catch(ignoreCancelledMotion);
+    fork(ignoreCancelledMotion(motion.finished));
     return motion.cancel;
   }, [reading, resetKey]);
   const bodyHidden = hasArtwork && !reading;

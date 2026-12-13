@@ -66,7 +66,7 @@ export default {
       'search.document',
       'search.resource',
     ],
-    'content.wiki-dataset.visibility': ['content.wiki-dataset'],
+    'content.wiki-dataset.visibility': ['content.wiki-dataset', 'effect-kit.ports', 'effect-kit.run'],
     'content.wiki-dataset': [
       'content.character.domain',
       'content.images',

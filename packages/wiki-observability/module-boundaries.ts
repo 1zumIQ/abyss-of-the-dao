@@ -17,6 +17,8 @@ export default {
       'monitoring.failure-reference',
       'monitoring.failure-report',
       'ui.route-error',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'wiki-observability.sentry': ['monitoring.failure-reference', 'monitoring.sentry'],
     'wiki-observability.server': [

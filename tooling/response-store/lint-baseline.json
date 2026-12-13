@@ -1,9 +1,0 @@
-{
-  "daoyuan-effect/no-promise-plumbing": {
-    "src/cloudflare.ts": 1
-  },
-  "daoyuan-effect/no-try-await": {
-    "src/cloudflare.ts": 1,
-    "src/retention.ts": 2
-  }
-}
