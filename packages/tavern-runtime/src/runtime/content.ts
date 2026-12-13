@@ -23,7 +23,8 @@ import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
-import { thrownAsFailure } from '../shared/host-effect';
+import { reportDefect } from '@daoyuan/effect-kit/defect';
+
 
 const RUNTIME_CACHE_LIMIT = 128;
 const utf8Encoder = new TextEncoder();
@@ -458,7 +459,12 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     };
   };
 
-  /** A selection for a valid seed of a known core, or `null`; any failure is `null` too. */
+  /**
+   * A selection for a valid seed of a known core, or `null`. Its only failure
+   * is a digest the platform refuses, which is `null` too. A throw in the
+   * snapshot or the ranking is a bug: it is reported, and the public answer
+   * stays `null`.
+   */
   const select = <Value>(
     seed: RuntimeCharacterSeed,
     choose: (current: NonNullable<ReturnType<typeof snapshot>>) => Effect.Effect<Value | null, unknown>,
@@ -466,7 +472,14 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     if (!validSeed(seed)) return Effect.succeed(null);
     const current = snapshot(seed);
     return current ? choose(current) : Effect.succeed(null);
-  }).pipe(thrownAsFailure, Effect.orElseSucceed(() => null));
+  }).pipe(
+    // A refused digest leaves this seed without a selection; the next call retries it.
+    Effect.orElseSucceed(() => null),
+    Effect.catchDefect((defect) => Effect.sync(() => {
+      reportDefect(defect);
+      return null;
+    })),
+  );
 
   const characters: WorkshopCharacterSelection = Object.freeze({
     rand: (seed: RuntimeCharacterSeed) => select(seed, (current) => cacheResult(
