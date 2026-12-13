@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createSillyTavernWorkshopAdapter } from '../adapters';
+import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
 import { createApplyWriter } from '../controller/apply-writer';
 import { createObservedTimers, type ObservedTimers } from '../host-operations/__fixtures__/observed-timers';
 import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS } from '../host-operations/errors';
@@ -12,7 +12,10 @@ import { createWorkshopTavernOwnerBridge } from './owner-bridge';
  * #1084: a character script write after a confirmed Regex save reached the
  * 60 s write deadline with an unknown outcome. These cases stall one step of
  * the script write at a time on an isolated host, and read only the timing
- * and state that a report or the next inspection has.
+ * and state that a report or the next inspection has. #1102: once the write
+ * settles, the inspection the controller asks for after an unknown script
+ * outcome compares Helper's collection with the stored one, and the apply
+ * that follows has Helper load the stored collection without writing it.
  */
 
 let clock: ObservedTimers;
@@ -98,14 +101,24 @@ function scriptHost() {
     host.server.read().data.extensions.tavern_helper as { scripts: { enabled: boolean }[] }
   ).scripts[0]!.enabled;
 
-  return { host, adapter, holdRequest, holdCardReload, startWrite, durableEnabled };
+  /** The inspection after an unknown script outcome, then the apply's unchanged script write. */
+  async function recoverActivation() {
+    const capture = (await adapter.captureCharacterScripts({ compareActive: true }))!;
+    const writer = createApplyWriter(() => true, clock.port);
+    const failure = await writer.write('character-scripts', (assertCanSubmit) => adapter.mutateCharacterScripts({
+      target: capture.target, expectedRawTrees: capture.rawTrees, removals: [], updates: [],
+    }, assertCanSubmit)).then(() => null, (error: unknown) => error);
+    return { capture, writer, failure };
+  }
+
+  return { host, adapter, holdRequest, holdCardReload, startWrite, durableEnabled, recoverActivation };
 }
 
 /**
  * A call that outlives the write deadline stops at the writer's guard before
  * Helper activation. Persistence holds the target while Helper still runs the
- * original collection, and the next capture reads persistence: nothing on the
- * page shows that the running scripts differ from the stored ones.
+ * original collection, and a capture that reads only persistence cannot show
+ * that the running scripts differ from the stored ones.
  */
 async function expectLateActivationRefused(
   stall: ReturnType<typeof scriptHost>,
@@ -128,6 +141,26 @@ async function expectLateActivationRefused(
   await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
     rawTrees: [{ id: scriptId, enabled: false }],
   });
+}
+
+/**
+ * SillyTavern loaded the stored card, so only Helper differs. The inspection
+ * names it, and the unchanged script write has Helper load the stored
+ * collection without a second submission; Helper then matches.
+ */
+async function expectActivationRecovered(stall: ReturnType<typeof scriptHost>) {
+  const { host, adapter, recoverActivation, durableEnabled } = stall;
+  const { capture, writer, failure } = await recoverActivation();
+  expect(capture).toMatchObject({ rawTrees: [{ enabled: false }], synchronized: true, activeMatchesStored: false });
+
+  expect(failure).toBeNull();
+  expect(writer.state.writes).toMatchObject([{ target: 'character-scripts', outcome: 'confirmed' }]);
+  expect(host.merges).toHaveLength(1);
+  expect(host.helper.runningScripts()).toEqual([]);
+  await host.helper.settle();
+  expect(durableEnabled()).toBe(false);
+  await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+    .toMatchObject({ activeMatchesStored: true });
 }
 
 describe('character script write stalls (#1084)', () => {
@@ -153,7 +186,7 @@ describe('character script write stalls (#1084)', () => {
   });
 
   it('names a stalled durable readback before the write deadline, with the target already stored', async () => {
-    const { host, adapter, holdRequest, startWrite, durableEnabled } = scriptHost();
+    const { host, adapter, holdRequest, startWrite, durableEnabled, recoverActivation } = scriptHost();
     const readback = holdRequest('/api/characters/get', 3);
     const { writer, failure } = await startWrite();
     await readback.reached;
@@ -177,6 +210,14 @@ describe('character script write stalls (#1084)', () => {
     await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
       rawTrees: [{ id: scriptId, enabled: false }],
     });
+    // SillyTavern's card still holds the earlier collection, which an unsaved
+    // edit would look like too: recovery refuses before Helper changes.
+    const recovery = await recoverActivation();
+    expect(recovery.capture).toMatchObject({ synchronized: false, activeMatchesStored: false });
+    expect(recovery.failure).toBeInstanceOf(WorkshopTavernMutationConflictError);
+    expect(recovery.failure).toMatchObject({ conflict: 'cache-diverged' });
+    expect(host.merges).toHaveLength(1);
+    expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
   });
 
   it.each([
@@ -213,6 +254,7 @@ describe('character script write stalls (#1084)', () => {
     held.release();
     await writer.state.pendingWrite;
     await expectLateActivationRefused(stall, writer, ownerWrite());
+    await expectActivationRecovered(stall);
   });
 
   it('lets the write deadline expire during a durable readback that started late', async () => {
@@ -248,6 +290,7 @@ describe('character script write stalls (#1084)', () => {
     readback.release();
     await writer.state.pendingWrite;
     await expectLateActivationRefused(stall, writer, ownerWrite());
+    await expectActivationRecovered(stall);
   });
 
   it('keeps the original collection when a submission outstanding at the deadline later fails', async () => {
@@ -269,5 +312,8 @@ describe('character script write stalls (#1084)', () => {
     await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
       rawTrees: [{ id: scriptId, enabled: true }],
     });
+    // Nothing was stored, so Helper still runs what persistence holds.
+    await expect(adapter.captureCharacterScripts({ compareActive: true })).resolves
+      .toMatchObject({ activeMatchesStored: true });
   });
 });

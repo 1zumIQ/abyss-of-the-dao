@@ -389,6 +389,10 @@ function applyCharacterScriptMutation(
  * SillyTavern's character persistence first, read back, loaded into
  * SillyTavern's character memory, and only then handed to Helper, which is
  * when Helper starts, restarts or stops script iframes for it.
+ *
+ * A target persistence already holds is not written again: Helper only loads
+ * it. That completes an earlier write whose activation never ran, after the
+ * same identity and unsaved-edit checks as any write.
  */
 async function mutateWorkshopCharacterScripts(
   write: HostOperationScope,
@@ -456,6 +460,12 @@ async function mutateWorkshopCharacterScripts(
       throw new WorkshopTavernHostError('target-scripts-not-writable',
         'Tavern Helper cannot activate the target without rejecting a stored script item');
     }
+    if (sameHostValue(target, stored)) {
+      // Still the task of the identity and unsaved-edit checks above.
+      onSubmissionStarted();
+      activateCharacterScripts(frame, target, targetReport);
+      return;
+    }
     // The form is reconciled after the write; without one, nothing is written.
     findCharacterEditor(frame.window);
     await frame.mergeCharacterAttributes(
@@ -486,22 +496,30 @@ async function mutateWorkshopCharacterScripts(
       );
     }
     // The check above and this activation run in one task, so the store
-    // that receives the collection belongs to the confirmed character. It
-    // completes the stored write rather than submitting another, so it runs
-    // even past the write's deadline: Helper must run what persistence holds.
-    frame.replaceCharacterScriptTrees(cloneHostValue(frame.window, target));
-    const active: unknown = frame.readScriptTrees('character');
-    if (
-      !Array.isArray(active)
-      || !sameHostValue(inspectTavernHelperScriptTreesV1(active)!.trees, targetReport.trees)
-    ) {
-      throw new WorkshopTavernHostError(
-        'character-scripts-unsynchronized',
-        'Tavern Helper did not load the confirmed character scripts',
-      );
-    }
+    // that receives the collection belongs to the confirmed character.
+    assertCanSubmit?.();
+    activateCharacterScripts(frame, target, targetReport);
     reconcileCharacterEditor(frame, loaded.character);
   });
+}
+
+/** Hands the confirmed collection to Helper and confirms that Helper loaded it. */
+function activateCharacterScripts(
+  frame: TavernFrame,
+  target: unknown[],
+  targetReport: NonNullable<ReturnType<typeof inspectTavernHelperScriptTreesV1>>,
+): void {
+  frame.replaceCharacterScriptTrees(cloneHostValue(frame.window, target));
+  const active: unknown = frame.readScriptTrees('character');
+  if (
+    !Array.isArray(active)
+    || !sameHostValue(inspectTavernHelperScriptTreesV1(active)!.trees, targetReport.trees)
+  ) {
+    throw new WorkshopTavernHostError(
+      'character-scripts-unsynchronized',
+      'Tavern Helper did not load the confirmed character scripts',
+    );
+  }
 }
 
 function characterEditorSynchronizationError(hostPhase: string): WorkshopTavernHostError {

@@ -140,6 +140,13 @@ nothing reloads the chat from storage: once the save lands, the next chat save
 stores that message beside a later one
 ([#1091](https://github.com/1zumIQ/abyss-of-the-dao/issues/1091)).
 
+A slower case (over a minute) holds a script switch's character write past the
+60-second write deadline. Once it lands, the next capture reports
+`script-activation-unconfirmed` while Helper still runs the disabled script,
+and the same target applied again has Helper stop it without a second script
+write; the following capture no longer reports it
+([#1102](https://github.com/1zumIQ/abyss-of-the-dao/issues/1102)).
+
 ## Native binding writes
 
 `native-write-order.spec.ts` drives the production owner bridge against stock
