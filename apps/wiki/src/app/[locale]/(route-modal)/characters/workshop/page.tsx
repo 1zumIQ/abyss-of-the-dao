@@ -7,6 +7,9 @@ import {
 } from '@/app/composition/workshop-list-route';
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { wikiWorkshopDatasets } from '@/platform/catalog';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 // The gallery of every public Workshop character, under the Modal surface so
 // a card opens its entry in the intercepted route Modal. Its filters and
@@ -27,12 +30,14 @@ export function generateMetadata({ params }: { params: Promise<WorkshopListRoute
  * fail the response status. The gallery reads the same index again from the
  * reader's memo.
  */
-export default async function WorkshopCharacterGalleryPage() {
-  await wikiWorkshopDatasets.requireIndex('character');
+export default function WorkshopCharacterGalleryPage() {
+  return runPromise(Effect.gen(function* () {
+    yield* portStep(() => wikiWorkshopDatasets.requireIndex('character'));
 
-  return (
-    <Suspense fallback={<GalleryLoadingState />}>
-      <WorkshopGallery />
-    </Suspense>
-  );
+    return (
+      <Suspense fallback={<GalleryLoadingState />}>
+        <WorkshopGallery />
+      </Suspense>
+    );
+  }));
 }

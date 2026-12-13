@@ -22,6 +22,9 @@ import { RankingsBoardChrome } from '@/features/rankings/RankingsBoardChrome';
 import { RankingsBoardLoading } from '@/features/rankings/RankingsBoardLoading';
 import { RankingsBoardShell } from '@/features/rankings/RankingsBoardShell';
 import { RankingsBoardUnavailable } from '@/features/rankings/RankingsBoardUnavailable';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export function rankingsPeriodMetadata(
   kind: ApplauseBoardPeriodKind,
@@ -78,19 +81,21 @@ export function RankingsRouteFrame({
 }
 
 /** One period's board body, or its unavailable state. */
-export async function RankingsPeriodBoard({ kind, periodId }: { kind: ApplauseBoardPeriodKind; periodId: string }) {
-  const board = await tryResolveWikiRankingsBoard(kind, periodId);
-  const presentation = board ? await tryResolveWikiBoardPresentation(board) : undefined;
+export function RankingsPeriodBoard({ kind, periodId }: { kind: ApplauseBoardPeriodKind; periodId: string }) {
+  return runPromise(Effect.gen(function* () {
+    const board = yield* portStep(() => tryResolveWikiRankingsBoard(kind, periodId));
+    const presentation = board ? (yield* portStep(() => tryResolveWikiBoardPresentation(board))) : undefined;
 
-  if (!presentation) {
-    return (
-      <RankingsBoardUnavailable
-        titleId={`rankings-${kind}-unavailable`}
-        title={<LocalizedMessage message={selectMessage(messages, `${kind}RankingsPeriod`)} params={{ p0: periodId }} />}
-      />
-    );
-  }
-  return <RankingsBoard entries={presentation.entries} />;
+    if (!presentation) {
+      return (
+        <RankingsBoardUnavailable
+          titleId={`rankings-${kind}-unavailable`}
+          title={<LocalizedMessage message={selectMessage(messages, `${kind}RankingsPeriod`)} params={{ p0: periodId }} />}
+        />
+      );
+    }
+    return <RankingsBoard entries={presentation.entries} />;
+  }));
 }
 
 /**

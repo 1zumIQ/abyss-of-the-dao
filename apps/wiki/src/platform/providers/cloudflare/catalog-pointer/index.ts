@@ -1,7 +1,11 @@
 import 'server-only';
 
 import { DurableObject } from 'cloudflare:workers';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   wikiCatalogPointerAdvanceCodec,
@@ -100,32 +104,33 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
   ) {
     super(ctx, env);
     this.#now = now;
-    void ctx.blockConcurrencyWhile(async () => {
-      this.#state = await this.#load();
+    void ctx.blockConcurrencyWhile(() => runPromise(Effect.gen({ self: this }, function* () {
+      this.#state = yield* this.#load();
       // Reads do not need the alarm, so a failed restore must not reset the
       // object: the next advance that moves nothing tries again. A restore here
       // is not reported. An object started to deliver its alarm may find none
       // set, and that alarm replaces the restored one when it ends.
-      try {
-        await this.#restoreAlarm();
-      } catch (error) {
-        logWikiServerFailure({
+      yield* this.#restoreAlarm().pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => logWikiServerFailure({
           event: 'wiki_catalog_pointer_alarm_restore_failure',
           operation: 'restore_wiki_catalog_pointer_alarm',
-        }, error);
-      }
-    });
+        }, error))),
+      );
+    })));
   }
 
-  async #load(): Promise<PointerState> {
-    const stored: unknown = await this.ctx.storage.get(STATE_KEY);
-    if (stored === undefined) return this.#adopt(null);
-    const decoded = pointerStateCodec.safeDecode(stored);
-    if (decoded.success) return decoded.data.data;
-    // The copy trails the pointer by at most a failed write, and a full
-    // refresh covers whatever the lost state had pending.
-    logWikiServerFailure({ event: 'wiki_catalog_pointer_state_unreadable', operation: 'load_wiki_catalog_pointer' });
-    return this.#adopt(ALL);
+  #load(): Effect.Effect<PointerState, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const stored: unknown = yield* portStep(() => this.ctx.storage.get(STATE_KEY));
+      if (stored === undefined) return yield* this.#adopt(null);
+      const decoded = pointerStateCodec.safeDecode(stored);
+      if (decoded.success) return decoded.data.data;
+      // The copy trails the pointer by at most a failed write, and a full
+      // refresh covers whatever the lost state had pending.
+      logWikiServerFailure({ event: 'wiki_catalog_pointer_state_unreadable', operation: 'load_wiki_catalog_pointer' });
+      return yield* this.#adopt(ALL);
+    });
   }
 
   /**
@@ -135,24 +140,28 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
    * here; first creation still seeds a local namespace's object, and a
    * rebuilt one, from the copy.
    */
-  async #adopt(pending: WikiPageRefreshTarget | null): Promise<PointerState> {
-    const json = await this.env.WIKI_DATASETS?.get(wikiDatasetKeys.current, 'text') ?? null;
-    const pointer = json === null ? null : wikiCurrentPointerCodec.safeDecodeJson(json);
-    const state: PointerState = {
-      catalog: pointer?.success ? pointer.data.data.catalog : null,
-      pending,
-      generation: 0,
-      settling: null,
-      failures: 0,
-    };
-    await this.#save(state);
-    if (pending !== null) await this.#schedule();
-    return state;
+  #adopt(pending: WikiPageRefreshTarget | null): Effect.Effect<PointerState, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const json = (yield* portStep(() => this.env.WIKI_DATASETS?.get(wikiDatasetKeys.current, 'text'))) ?? null;
+      const pointer = json === null ? null : wikiCurrentPointerCodec.safeDecodeJson(json);
+      const state: PointerState = {
+        catalog: pointer?.success ? pointer.data.data.catalog : null,
+        pending,
+        generation: 0,
+        settling: null,
+        failures: 0,
+      };
+      yield* this.#save(state);
+      if (pending !== null) yield* this.#schedule();
+      return state;
+    });
   }
 
-  async #save(state: PointerState): Promise<void> {
-    this.#state = state;
-    await this.ctx.storage.put(STATE_KEY, pointerStateCodec.encode(state));
+  #save(state: PointerState): Effect.Effect<void, unknown> {
+    return portStep(() => {
+      this.#state = state;
+      return this.ctx.storage.put(STATE_KEY, pointerStateCodec.encode(state));
+    });
   }
 
   /** `wikiCurrentPointerCodec` JSON, or null while nothing is published. */
@@ -162,64 +171,66 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
   }
 
   /** Takes `wikiCatalogPointerAdvanceCodec` JSON; answers `wikiCatalogPointerAdvanceResultCodec` JSON. */
-  async advance(request: string): Promise<string> {
-    const decoded = wikiCatalogPointerAdvanceCodec.safeDecodeJson(request);
-    if (!decoded.success) throw new TypeError('The catalog pointer advance is invalid');
-    const { from, to } = decoded.data.data;
-    const state = this.#state;
-    const answer = (outcome: WikiCatalogPointerAdvanceResult['outcome']) => (
-      wikiCatalogPointerAdvanceResultCodec.encodeJson({ outcome, catalog: this.#state.catalog })
-    );
-    // A retried advance whose answer was lost finds its own target, and a run
-    // with nothing new to publish advances to the catalog it read. Neither moves
-    // the pointer, nor does a stale advance, but each restores an alarm an
-    // earlier write lost. A failed restore rejects, so the run retries.
-    if (state.catalog === to || state.catalog !== from) {
-      const outcome = state.catalog === to ? 'current' : 'conflict';
-      if (await this.#restoreAlarm()) {
-        const { pending, settling } = this.#state;
-        logWikiServerWarning({
-          event: 'wiki_catalog_pointer_alarm_restored',
-          operation: 'restore_wiki_catalog_pointer_alarm',
-          stage: pending === null ? 'settle' : 'refresh',
-          scope: (pending ?? settling?.target ?? ALL).kind,
-        });
+  advance(request: string): Promise<string> {
+    return runPromise(Effect.gen({ self: this }, function* () {
+      const decoded = wikiCatalogPointerAdvanceCodec.safeDecodeJson(request);
+      if (!decoded.success) return yield* Effect.fail(new TypeError('The catalog pointer advance is invalid'));
+      const { from, to } = decoded.data.data;
+      const state = this.#state;
+      const answer = (outcome: WikiCatalogPointerAdvanceResult['outcome']) => (
+        wikiCatalogPointerAdvanceResultCodec.encodeJson({ outcome, catalog: this.#state.catalog })
+      );
+      // A retried advance whose answer was lost finds its own target, and a run
+      // with nothing new to publish advances to the catalog it read. Neither moves
+      // the pointer, nor does a stale advance, but each restores an alarm an
+      // earlier write lost. A failed restore rejects, so the run retries.
+      if (state.catalog === to || state.catalog !== from) {
+        const outcome = state.catalog === to ? 'current' : 'conflict';
+        if (yield* this.#restoreAlarm()) {
+          const { pending, settling } = this.#state;
+          logWikiServerWarning({
+            event: 'wiki_catalog_pointer_alarm_restored',
+            operation: 'restore_wiki_catalog_pointer_alarm',
+            stage: pending === null ? 'settle' : 'refresh',
+            scope: (pending ?? settling?.target ?? ALL).kind,
+          });
+        }
+        return answer(outcome);
       }
-      return answer(outcome);
-    }
-    await this.#save({
-      ...state,
-      catalog: to,
-      // The first publication has no earlier catalog to compare with.
-      pending: mergeTargets(
-        state.pending,
-        from === null ? ALL : { kind: 'transitions', transitions: [{ previous: from, current: to }] },
-      ),
-      generation: state.generation + 1,
-    });
-    await this.#schedule();
-    return answer('advanced');
+      yield* this.#save({
+        ...state,
+        catalog: to,
+        // The first publication has no earlier catalog to compare with.
+        pending: mergeTargets(
+          state.pending,
+          from === null ? ALL : { kind: 'transitions', transitions: [{ previous: from, current: to }] },
+        ),
+        generation: state.generation + 1,
+      });
+      yield* this.#schedule();
+      return answer('advanced');
+    }));
   }
 
-  async alarm(): Promise<void> {
-    this.#alarmRunning = true;
-    try {
-      // The alarm purges published pages, the pointer's longest-running work.
-      // The Worker exports this object observed: the alarm is an announced invocation.
-      await this.#runAlarm();
-    } finally {
+  alarm(): Promise<void> {
+    // The alarm purges published pages, the pointer's longest-running work.
+    // The Worker exports this object observed: the alarm is an announced invocation.
+    return runPromise(Effect.suspend(() => {
+      this.#alarmRunning = true;
+      return this.#runAlarm();
+    }).pipe(Effect.ensuring(Effect.sync(() => {
       this.#alarmRunning = false;
-    }
+    }))));
   }
 
   /** Purges pending work, or repeats a settled purge once due, then sets the next alarm. */
-  async #runAlarm(): Promise<void> {
+  #runAlarm(): Effect.Effect<void, unknown> {
     const { pending, settling, generation } = this.#state;
-    try {
+    const purge = Effect.gen({ self: this }, function* () {
       if (pending !== null) {
-        await this.#purge(pending);
+        yield* this.#purge(pending);
         const state = this.#state;
-        await this.#save({
+        yield* this.#save({
           ...state,
           // An advance during the purge left newer transitions, which the next alarm purges.
           pending: state.generation === generation ? null : state.pending,
@@ -227,10 +238,12 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
           failures: 0,
         });
       } else if (settling !== null && this.#now() >= settling.at) {
-        await this.#purge(settling.target);
-        await this.#save({ ...this.#state, settling: null, failures: 0 });
+        yield* this.#purge(settling.target);
+        yield* this.#save({ ...this.#state, settling: null, failures: 0 });
       }
-    } catch (error) {
+      return true;
+    });
+    const retry = (error: unknown) => Effect.gen({ self: this }, function* () {
       const failures = this.#state.failures + 1;
       logWikiServerFailure({
         event: 'wiki_page_refresh_failure',
@@ -239,23 +252,28 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
         scope: (pending ?? settling?.target ?? ALL).kind,
         attempt: failures,
       }, error);
-      await this.#save({ ...this.#state, failures });
-      await this.ctx.storage.setAlarm(this.#now() + retryDelay(failures));
-      return;
-    }
-    await this.#schedule();
+      yield* this.#save({ ...this.#state, failures });
+      yield* portStep(() => this.ctx.storage.setAlarm(this.#now() + retryDelay(failures)));
+      return false;
+    });
+    return Effect.gen({ self: this }, function* () {
+      const purged = yield* purge.pipe(Effect.catchDefect(Effect.fail), Effect.catch(retry));
+      if (purged) yield* this.#schedule();
+    });
   }
 
-  async #purge(target: WikiPageRefreshTarget): Promise<void> {
+  #purge(target: WikiPageRefreshTarget): Effect.Effect<void, unknown> {
     const { WikiPageRefresh } = this.ctx.exports as unknown as PageRefreshExports;
-    await WikiPageRefresh.refresh(JSON.stringify(target));
+    return portStep(() => WikiPageRefresh.refresh(JSON.stringify(target)));
   }
 
-  async #schedule(): Promise<void> {
-    const { pending, settling } = this.#state;
-    if (pending !== null) await this.ctx.storage.setAlarm(this.#now());
-    else if (settling !== null) await this.ctx.storage.setAlarm(settling.at);
-    else await this.ctx.storage.deleteAlarm();
+  #schedule(): Effect.Effect<void, unknown> {
+    return portStep(() => {
+      const { pending, settling } = this.#state;
+      if (pending !== null) return this.ctx.storage.setAlarm(this.#now());
+      if (settling !== null) return this.ctx.storage.setAlarm(settling.at);
+      return this.ctx.storage.deleteAlarm();
+    });
   }
 
   /**
@@ -265,12 +283,14 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
    * waiting out its backoff is not brought forward, and a running alarm sets
    * the next one itself when it ends. Answers whether it set one.
    */
-  async #restoreAlarm(): Promise<boolean> {
-    const { pending, settling } = this.#state;
-    if ((pending === null && settling === null) || this.#alarmRunning) return false;
-    if (await this.ctx.storage.getAlarm() !== null) return false;
-    await this.#schedule();
-    return true;
+  #restoreAlarm(): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { pending, settling } = this.#state;
+      if ((pending === null && settling === null) || this.#alarmRunning) return false;
+      if ((yield* portStep(() => this.ctx.storage.getAlarm())) !== null) return false;
+      yield* this.#schedule();
+      return true;
+    });
   }
 }
 

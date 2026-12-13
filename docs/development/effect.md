@@ -40,6 +40,11 @@ and awaiting Promises.
 - **Edge:** the owner runs its core through `@daoyuan/effect-kit/run`:
   `runPromise` where a caller awaits, `fork` for background work. Nothing else
   calls `Effect.run*`.
+- **Next.js entries:** a page, layout, `generateMetadata` or route handler is a
+  plain function that returns `runPromise(...)`; React and Next.js await it,
+  and `notFound()` or `redirect()` thrown inside still reaches the framework
+  as raised. A `'use server'` action must stay an `async` function, so its
+  body only returns `runServerEffect(...)`.
 - **Not Effect:** pure functions, Zod decoding, React rendering, SWR reads,
   SQL and animation frames. A synchronous function that needs the time takes
   `now` as an argument.

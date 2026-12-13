@@ -28,6 +28,9 @@ import {
   toModalAssetReference,
 } from '@/features/modal/assets/projection';
 import { createWikiCatalogProjectionResponse } from '@/shared/catalog/projection-resource';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * Modal assets of the published Datasets. A page resolves its route against
@@ -63,57 +66,59 @@ function catalogModal(catalog: PinnedWikiCatalog) {
 }
 
 /** A character route of the request's pinned catalog, with pinned asset references. */
-export async function resolvePublishedModalCharacterAsset(
+export function resolvePublishedModalCharacterAsset(
   { reader, assetOrigin }: PublishedModalAssetContext,
   version: VersionKey,
   rawName: string,
 ): Promise<ModalCharacterAssetRouteResolution | null> {
-  const name = decodeCharacterRouteName(rawName).trim();
-  if (!name) return null;
-  const catalog = await reader.catalog();
-  const { source, indexes: loadingIndexes } = catalogModal(catalog);
-  const indexes = await loadingIndexes;
-  const index = indexes.get(version);
-  // The version route already required a published version; this catalog is the same pin.
-  if (index === undefined) throw new WikiDatasetNotListedError(builtinWikiDatasetId(version));
-  const aliases = createVersionAliases(index.characters);
-  const entry = index.characters.find((character) => character.name === name)
-    ?? (Object.hasOwn(aliases, name)
-      ? index.characters.find((character) => character.name === aliases[name])
-      : undefined);
+  return runPromise(Effect.gen(function* () {
+    const name = decodeCharacterRouteName(rawName).trim();
+    if (!name) return null;
+    const catalog = yield* portStep(() => reader.catalog());
+    const { source, indexes: loadingIndexes } = catalogModal(catalog);
+    const indexes = yield* portStep(() => loadingIndexes);
+    const index = indexes.get(version);
+    // The version route already required a published version; this catalog is the same pin.
+    if (index === undefined) return yield* Effect.fail(new WikiDatasetNotListedError(builtinWikiDatasetId(version)));
+    const aliases = createVersionAliases(index.characters);
+    const entry = index.characters.find((character) => character.name === name)
+      ?? (Object.hasOwn(aliases, name)
+        ? index.characters.find((character) => character.name === aliases[name])
+        : undefined);
 
-  if (entry) {
-    const dataset = await catalog.dataset(builtinWikiDatasetId(version));
-    if (dataset === null) throw new WikiDatasetNotListedError(builtinWikiDatasetId(version));
-    const [character, links] = await Promise.all([
-      projectModalCharacterAsset(source, indexes, version, entry.id, entry.name, assetOrigin),
-      projectModalLinksAsset(createPinnedCatalogSource(dataset), version),
-    ]);
-    return {
-      kind: 'found',
+    if (entry) {
+      const dataset = yield* portStep(() => catalog.dataset(builtinWikiDatasetId(version)));
+      if (dataset === null) return yield* Effect.fail(new WikiDatasetNotListedError(builtinWikiDatasetId(version)));
+      const [character, links] = yield* Effect.all([
+        portStep(() => projectModalCharacterAsset(source, indexes, version, entry.id, entry.name, assetOrigin)),
+        portStep(() => projectModalLinksAsset(createPinnedCatalogSource(dataset), version)),
+      ], { concurrency: 'unbounded' });
+      return {
+        kind: 'found',
+        version,
+        canonicalName: entry.name,
+        matchedBy: entry.name === name ? 'name' : 'alias',
+        characterAsset: toModalAssetReference(
+          publishedModalCharacterAssetPath(catalog.revision, version, entry.id, character.revision),
+          character,
+        ),
+        linksAsset: toModalAssetReference(
+          publishedModalLinksAssetPath(dataset.manifestRevision, version, links.revision),
+          links,
+        ),
+      };
+    }
+
+    const availability = resolveModalCharacterAvailability(indexes, name);
+    return availability ? {
+      kind: 'missing-in-version',
       version,
-      canonicalName: entry.name,
-      matchedBy: entry.name === name ? 'name' : 'alias',
-      characterAsset: toModalAssetReference(
-        publishedModalCharacterAssetPath(catalog.revision, version, entry.id, character.revision),
-        character,
-      ),
-      linksAsset: toModalAssetReference(
-        publishedModalLinksAssetPath(dataset.manifestRevision, version, links.revision),
-        links,
-      ),
-    };
-  }
-
-  const availability = resolveModalCharacterAvailability(indexes, name);
-  return availability ? {
-    kind: 'missing-in-version',
-    version,
-    canonicalName: availability.canonicalName,
-    matchedBy: availability.canonicalName === name ? 'name' : 'alias',
-    versionsWithCharacter: availability.versions,
-    aliases: availability.aliases,
-  } : null;
+      canonicalName: availability.canonicalName,
+      matchedBy: availability.canonicalName === name ? 'name' : 'alias',
+      versionsWithCharacter: availability.versions,
+      aliases: availability.aliases,
+    } : null;
+  }));
 }
 
 const CHARACTER_ASSET = /^(0|[1-9][0-9]{0,8})\.([a-f0-9]{64})\.json$/u;
@@ -128,49 +133,53 @@ function parsePin(value: unknown): string | null {
  * `/api/v1/catalog/modal/characters/<catalogRevision>/<version>/<id>.<digest>.json`:
  * the character asset rebuilt from that catalog alone.
  */
-export async function getPublishedModalCharacterAssetResponse(
+export function getPublishedModalCharacterAssetResponse(
   { reader, assetOrigin }: PublishedModalAssetContext,
   params: Readonly<{ catalog: string; version: string; asset: string }>,
 ): Promise<Response> {
-  const catalogRevision = parsePin(params.catalog);
-  const version = normalizeVersionKey(params.version);
-  const asset = CHARACTER_ASSET.exec(params.asset);
-  if (catalogRevision === null || !version || !asset) return unavailable(404);
-  const characterId = Number(asset[1]);
+  return runPromise(Effect.gen(function* () {
+    const catalogRevision = parsePin(params.catalog);
+    const version = normalizeVersionKey(params.version);
+    const asset = CHARACTER_ASSET.exec(params.asset);
+    if (catalogRevision === null || !version || !asset) return unavailable(404);
+    const characterId = Number(asset[1]);
 
-  const catalog = await reader.catalogAt(catalogRevision);
-  if (catalog === null) return unavailable(410);
-  if (!catalog.datasets.some(({ datasetId }) => datasetId === builtinWikiDatasetId(version))) {
-    return unavailable(404);
-  }
-  const { source, indexes: loadingIndexes } = catalogModal(catalog);
-  const indexes = await loadingIndexes;
-  const entry = requireModalVersionIndex(indexes, version).characters.find(({ id }) => id === characterId);
-  if (!entry) return unavailable(404);
+    const catalog = yield* portStep(() => reader.catalogAt(catalogRevision));
+    if (catalog === null) return unavailable(410);
+    if (!catalog.datasets.some(({ datasetId }) => datasetId === builtinWikiDatasetId(version))) {
+      return unavailable(404);
+    }
+    const { source, indexes: loadingIndexes } = catalogModal(catalog);
+    const indexes = yield* portStep(() => loadingIndexes);
+    const entry = requireModalVersionIndex(indexes, version).characters.find(({ id }) => id === characterId);
+    if (!entry) return unavailable(404);
 
-  const resource = await projectModalCharacterAsset(source, indexes, version, entry.id, entry.name, assetOrigin);
-  if (resource.revision !== `sha256:${asset[2]}`) return unavailable(404);
-  return createWikiCatalogProjectionResponse(resource, MODAL_ASSET_CACHE_HEADERS);
+    const resource = yield* portStep(() => projectModalCharacterAsset(source, indexes, version, entry.id, entry.name, assetOrigin));
+    if (resource.revision !== `sha256:${asset[2]}`) return unavailable(404);
+    return createWikiCatalogProjectionResponse(resource, MODAL_ASSET_CACHE_HEADERS);
+  }));
 }
 
 /**
  * `/api/v1/catalog/modal/links/<manifestRevision>/<version>.<digest>.json`:
  * the links asset rebuilt from that Dataset manifest alone.
  */
-export async function getPublishedModalLinksAssetResponse(
+export function getPublishedModalLinksAssetResponse(
   { reader }: Pick<PublishedModalAssetContext, 'reader'>,
   params: Readonly<{ manifest: string; asset: string }>,
 ): Promise<Response> {
-  const manifestRevision = parsePin(params.manifest);
-  const asset = LINKS_ASSET.exec(params.asset);
-  const version = asset ? normalizeVersionKey(asset[1]) : undefined;
-  if (manifestRevision === null || !asset || !version) return unavailable(404);
+  return runPromise(Effect.gen(function* () {
+    const manifestRevision = parsePin(params.manifest);
+    const asset = LINKS_ASSET.exec(params.asset);
+    const version = asset ? normalizeVersionKey(asset[1]) : undefined;
+    if (manifestRevision === null || !asset || !version) return unavailable(404);
 
-  const dataset = await reader.datasetAt(manifestRevision);
-  if (dataset === null) return unavailable(410);
-  if (dataset.datasetId !== builtinWikiDatasetId(version)) return unavailable(404);
+    const dataset = yield* portStep(() => reader.datasetAt(manifestRevision));
+    if (dataset === null) return unavailable(410);
+    if (dataset.datasetId !== builtinWikiDatasetId(version)) return unavailable(404);
 
-  const resource = await projectModalLinksAsset(createPinnedCatalogSource(dataset), version);
-  if (resource.revision !== `sha256:${asset[2]}`) return unavailable(404);
-  return createWikiCatalogProjectionResponse(resource, MODAL_ASSET_CACHE_HEADERS);
+    const resource = yield* portStep(() => projectModalLinksAsset(createPinnedCatalogSource(dataset), version));
+    if (resource.revision !== `sha256:${asset[2]}`) return unavailable(404);
+    return createWikiCatalogProjectionResponse(resource, MODAL_ASSET_CACHE_HEADERS);
+  }));
 }

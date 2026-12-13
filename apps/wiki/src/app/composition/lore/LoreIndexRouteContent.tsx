@@ -4,26 +4,31 @@ import { LoreIndexPage } from '@/features/lore/LoreDirectoryPages';
 import { builtinLoreSource } from '@/features/lore/lore-source';
 import { loadCatalogSearchSession, wikiCatalog } from '@/platform/catalog';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-export async function LoreIndexRouteContent({
+export function LoreIndexRouteContent({
   version,
 }: {
   version: VersionKey;
 }) {
-  const [data, searchSession] = await Promise.all([
-    wikiCatalog.getLoreIndexData(version),
-    loadCatalogSearchSession(version),
-  ]);
-  const source = builtinLoreSource(version);
+  return runPromise(Effect.gen(function* () {
+    const [data, searchSession] = yield* Effect.all([
+      portStep(() => wikiCatalog.getLoreIndexData(version)),
+      portStep(() => loadCatalogSearchSession(version)),
+    ], { concurrency: 'unbounded' });
+    const source = builtinLoreSource(version);
 
-  return (
-    <CatalogSearchSessionProvider session={searchSession}>
-      <LoreCatalogShell source={source} groups={data.groups}>
-        <LoreIndexPage
-          source={source}
-          groups={data.groups}
-        />
-      </LoreCatalogShell>
-    </CatalogSearchSessionProvider>
-  );
+    return (
+      <CatalogSearchSessionProvider session={searchSession}>
+        <LoreCatalogShell source={source} groups={data.groups}>
+          <LoreIndexPage
+            source={source}
+            groups={data.groups}
+          />
+        </LoreCatalogShell>
+      </CatalogSearchSessionProvider>
+    );
+  }));
 }

@@ -3,6 +3,10 @@ import 'server-only';
 import { zoneOfPathname } from '@daoyuan/content/zones';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Result from 'effect/Result';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const HOP_BY_HOP_HEADERS = [
   'connection',
@@ -83,13 +87,12 @@ function readScriptsZoneOrigin(): string | undefined {
   return origin.origin;
 }
 
-async function proxyScriptsZoneRequest(
+const proxyScriptsZoneRequest = Effect.fn('wiki.zone-proxy.scripts')(function* (
   request: NextRequest,
   origin: string,
-): Promise<Response> {
+) {
   const url = request.nextUrl;
-  let upstream: Response;
-  try {
+  const upstream = yield* portStep(() => {
     const headers = new Headers(request.headers);
     for (const name of HOP_BY_HOP_HEADERS) headers.delete(name);
     for (const name of PRIVATE_REQUEST_HEADERS) headers.delete(name);
@@ -98,19 +101,18 @@ async function proxyScriptsZoneRequest(
       headers,
       redirect: 'manual',
     });
-    upstream = await fetch(forwarded);
-  } catch {
-    return badGateway();
-  }
-  const headers = new Headers(upstream.headers);
+    return fetch(forwarded);
+  }).pipe(Effect.result);
+  if (Result.isFailure(upstream)) return badGateway();
+  const headers = new Headers(upstream.success.headers);
   for (const name of HOP_BY_HOP_HEADERS) headers.delete(name);
   headers.delete('set-cookie');
-  return new Response(upstream.body, {
-    status: upstream.status,
-    statusText: upstream.statusText,
+  return new Response(upstream.success.body, {
+    status: upstream.success.status,
+    statusText: upstream.success.statusText,
     headers,
   });
-}
+});
 
 export function handleWikiProviderZoneRequest(
   request: NextRequest,
@@ -125,5 +127,5 @@ export function handleWikiProviderZoneRequest(
   if (!isScriptsZoneMethod(request.method)) return zoneNotFound();
   const origin = readScriptsZoneOrigin();
   if (!origin) return zoneNotFound();
-  return proxyScriptsZoneRequest(request, origin);
+  return runPromise(proxyScriptsZoneRequest(request, origin));
 }
