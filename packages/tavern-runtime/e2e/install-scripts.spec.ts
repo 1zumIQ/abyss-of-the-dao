@@ -401,11 +401,18 @@ test('a Regex install and its removal each end with one chat refresh that re-ren
   expect(storedAtRefresh?.scripts).toHaveLength(1);
   await page.unroute('**/api/chats/get');
   await expect.poll(shownReplies).toEqual([...replies]);
-  // Allowing them keeps the choice and shows every reply rewritten.
+  // Allowing them keeps the choice and shows every reply rewritten. As when
+  // SillyTavern opens such a card itself, that takes its one consent reload
+  // (which its reload lock would skip during the refresh, so the owner runs
+  // it), and nothing is written.
+  const consented = observeSteps(page);
   await consent.locator('.popup-button-ok').click();
   await expect(consent).not.toBeVisible();
   await expect.poll(() => allowsCardRegexes(page, avatar)).toBe(true);
   await expect.poll(shownReplies).toEqual(replies.map(reply => reply.replace('[MIXED]', 'mixed-1.0.0')));
+  await page.waitForTimeout(1_000);
+  consented.stop();
+  expect(consented.steps.filter(step => step !== 'readback')).toEqual(['chat-load']);
 
   // Removal re-renders the same replies without the Regex.
   const removal = observeSteps(page);
@@ -636,7 +643,11 @@ const storedRegexes = async (page: Page, avatar: string) => z.array(object).pars
 test('a script switch stored after its write deadline is reported, then loaded into Helper by the next apply', async ({ page }) => {
   test.setTimeout(300_000);
   expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
-  const avatar = await importCard(page, `Late script switch ${Date.now()}`, { scripts: [], variables: {} });
+  // An existing character script makes Helper ask for consent on selection;
+  // without it Helper never runs the installed script.
+  const notes = nativeScript('5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d81', 'Player notes', { enabled: false, content: '' });
+  const name = `Late script switch ${Date.now()}`;
+  const avatar = await importCard(page, name, { scripts: [notes], variables: {} });
   await page.goto(fixture.url);
   await page.waitForFunction(avatar => {
     const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
@@ -650,7 +661,9 @@ test('a script switch stored after its write deadline is reported, then loaded i
     helper.replaceScriptTrees([...helper.getScriptTrees({ type: 'global' }).filter((tree: { name: string }) => (
       tree.name !== realm.name && tree.name !== 'Imported global')), realm], { type: 'global' });
   }, { avatar, realm: nativeScript(realmId, 'Workshop realm', { content: '' }) });
+  await expectHelperConsentPending(page, { avatar, name });
   await selectCharacter(page, avatar);
+  await answerHelperScriptConsent(page, { avatar, name }, 'confirm');
   await connect(page);
   const { worldbook, regex, mixedScript } = input.entryIds;
   const target = (scriptEnabled: boolean): ScriptInstallTarget => [{
@@ -663,6 +676,9 @@ test('a script switch stored after its write deadline is reported, then loaded i
   expectApplied(installed);
   const id = installed.snapshot!.scripts.find(item => item.managed?.entryId === mixedScript)!.script.id;
   await expect.poll(() => running(page)).toContain(id);
+  // The script's startup save lands before the switch.
+  await expect.poll(async () => (await storedScripts(page, avatar)).find(item => item.id === id)?.data)
+    .toMatchObject({ startup: { release: '1.0.0' } });
 
   // The switch's script write reaches the server only after its 60-second
   // deadline; the late write stores and loads the card, then the deadline
@@ -704,6 +720,14 @@ test('a script switch stored after its write deadline is reported, then loaded i
   await expect.poll(() => running(page)).not.toContain(id);
   expect((await capture(page)).diagnostics).not.toContainEqual({ code: 'script-activation-unconfirmed' });
   await page.unroute('**/api/characters/merge-attributes');
+  // A native character save posts the form's card JSON as the whole card; it keeps the switch.
+  await settled(page);
+  const formSaved = page.waitForResponse(response => (
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/characters/edit'
+  ));
+  await page.evaluate(() => { (Reflect.get(window, '$') as (selector: string) => { trigger(event: string): void })('#create_button').trigger('click'); });
+  expect((await formSaved).ok()).toBe(true);
+  expect((await storedScripts(page, avatar)).find(item => item.id === id)).toMatchObject({ enabled: false });
   await page.reload();
   expect((await storedScripts(page, avatar)).find(item => item.id === id)).toMatchObject({ enabled: false });
 });
