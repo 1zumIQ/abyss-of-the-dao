@@ -217,6 +217,13 @@ from their Effect operations until their callers move.
 Effect, and `step` from its kernel records an Effect as a step of the Promise
 recorder `@daoyuan/cli` declares. The provisions Apps lend the CLI stay Promise
 functions until their owners move.
+`packages/search`, `packages/data`, `packages/card-data` and
+`packages/wiki-authoring` follow, each in one step. Search providers, the
+dataset reader, the CardManifest loader and the Wiki operations the Workshop
+App calls keep their Promise signatures, built from Effect operations, until
+the Wiki and Workshop Apps move; the generated CardManifest loaders reach the
+default export through `defaultExportOf`, and a Workflow step runs its Effect
+body under the step's signal.
 
 ### Baselines
 
