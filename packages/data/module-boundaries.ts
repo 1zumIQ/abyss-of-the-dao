@@ -77,6 +77,7 @@ export default {
       'search.build',
       'search.contracts',
       'search.document',
+      'effect-kit.ports',
     ],
     // The catalog build, which `build:data` runs and summary maintenance stages.
     'data.catalog-build': [
@@ -94,6 +95,8 @@ export default {
       'data.image-manifest',
       'data.term-summaries',
       'search.substring',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     // Managed catalog images: the checked-in manifest, the R2 sync engine and cleanup.
     'data.image-manifest': [
@@ -113,10 +116,12 @@ export default {
       'data.image-normalizer-profile',
       'data.paths',
       'effect-kit.run',
+      'effect-kit.ports',
     ],
     // Cleanup bounds its R2 requests with the image tools' request deadline in `data.build`.
-    'data.image-cleanup': ['data.build', 'data.image-manifest', 'data.paths', 'effect-kit.run'],
+    'data.image-cleanup': ['data.build', 'data.image-manifest', 'data.paths', 'effect-kit.run', 'effect-kit.ports'],
     'data.image-index-snapshot': ['content.images'],
+    'data.image-normalizer': ['effect-kit.ports', 'effect-kit.run'],
     'data.versions.build': ['data.version-definitions', 'content.versioning'],
     'data.paths': ['content.versioning'],
     'data.server': [
@@ -125,6 +130,8 @@ export default {
       'generated.catalog',
       'data.artifacts',
       'data.term-summaries.contract',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'data.server-catalog': [
       'content.character.domain',
@@ -132,6 +139,8 @@ export default {
       'content.versioning',
       'data.artifacts',
       'data.term-summaries.contract',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     // Published Wiki Datasets; never the generated catalog, which this reader replaces.
     'data.dataset-reader': [
@@ -140,8 +149,10 @@ export default {
       'data.artifacts',
       'data.server-catalog',
       'data.term-summaries.contract',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
-    'data.search': ['content.versioning', 'content.search', 'search.artifacts-provider', 'search.resource', 'search.contracts'],
+    'data.search': ['content.versioning', 'content.search', 'search.artifacts-provider', 'search.resource', 'search.contracts', 'effect-kit.ports', 'effect-kit.run'],
     'generated.catalog': ['content.versioning'],
     'data.artifacts': ['content.versioning', 'content.character.domain', 'content.lore.domain'],
     'data.search-metadata': ['content.versioning'],
@@ -161,6 +172,8 @@ export default {
       'data.term-summaries.prompt',
       'content.versioning',
       'content.terms.index',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'data.term-summaries.contract': ['content.versioning', 'content.wiki-dataset', 'schema.versioned-envelope'],
     // Source inputs and their Git provenance, shared by the catalog build and Dataset production.
@@ -181,6 +194,8 @@ export default {
       'schema.canonical-json-identity',
       'schema.text',
       'search.resource',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
   },
   entryFamilies: {
@@ -208,6 +223,7 @@ export default {
         'packages/data/src/term-summaries/contracts.ts',
         'packages/content/src',
         'packages/schema/src',
+        'packages/effect-kit/src',
       ],
     },
   ],

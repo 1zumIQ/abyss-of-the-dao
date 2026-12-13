@@ -15,6 +15,7 @@ import {
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
 import { selectedEntry, selectionReaders } from './testing/selections';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const packageId = 'dlc:daoyuan.pack';
 const kept = selectedEntry(2, { body: 'kept body', summary: 'kept summary' });
@@ -97,12 +98,12 @@ describe('takeDownWikiEntry', () => {
               : store.delete(key),
           };
           for (let run = 0; run < faultyRuns; run += 1) {
-            await takeDownWikiEntry({ store: unavailable, pointer: store.pointer, entry, maxDeletes }).catch(() => undefined);
+            await runPromise(takeDownWikiEntry({ store: unavailable, pointer: store.pointer, entry, maxDeletes })).catch(() => undefined);
           }
           // Once the store recovers, re-runs finish what the failed runs left.
           let remaining = Number.POSITIVE_INFINITY;
           for (let run = 0; run < 100 && remaining > 0; run += 1) {
-            ({ remaining } = await takeDownWikiEntry({ store, pointer: store.pointer, entry, maxDeletes }));
+            ({ remaining } = await runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry, maxDeletes })));
           }
 
           expect(remaining).toBe(0);

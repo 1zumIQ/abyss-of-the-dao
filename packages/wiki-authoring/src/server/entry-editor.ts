@@ -15,6 +15,9 @@ import {
   workshopPackages,
   workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
 import { wikiEntryRevisionColumns, type WikiEntryRevision } from './entry-revisions';
 import {
@@ -94,8 +97,8 @@ export function readWikiEntryEditorState(
   database: WorkshopDatabase,
   entryId: string,
 ): Promise<WikiEntryEditorState | null> {
-  return database.transaction(async (transaction) => {
-    const [entry] = await transaction
+  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
+    const [entry] = yield* portStep(() => transaction
       .select({
         packageRecordId: workshopPackages.packageRecordId,
         packageId: workshopPackages.packageId,
@@ -106,10 +109,10 @@ export function readWikiEntryEditorState(
         workshopPackages,
         eq(workshopPackages.packageRecordId, workshopPackageEntryIdentities.packageRecordId),
       )
-      .where(eq(workshopPackageEntryIdentities.entryId, entryId));
+      .where(eq(workshopPackageEntryIdentities.entryId, entryId)));
     if (entry === undefined) return null;
 
-    const releases = await transaction
+    const releases = yield* portStep(() => transaction
       .select({
         releaseId: workshopPackageReleases.releaseId,
         version: workshopPackageReleases.version,
@@ -118,20 +121,20 @@ export function readWikiEntryEditorState(
         yankedAt: workshopPackageReleases.yankedAt,
       })
       .from(workshopPackageReleases)
-      .where(eq(workshopPackageReleases.packageRecordId, entry.packageRecordId));
-    const contained = new Map((await transaction
+      .where(eq(workshopPackageReleases.packageRecordId, entry.packageRecordId)));
+    const contained = new Map((yield* portStep(() => transaction
       .select({
         releaseId: workshopPackageReleaseEntries.releaseId,
         kind: workshopPackageReleaseEntries.kind,
       })
       .from(workshopPackageReleaseEntries)
-      .where(eq(workshopPackageReleaseEntries.entryId, entryId)))
+      .where(eq(workshopPackageReleaseEntries.entryId, entryId))))
       .map(({ releaseId, kind }) => [releaseId, workshopEntryWikiKind(kind)]));
-    const [head] = await transaction
+    const [head] = yield* portStep(() => transaction
       .select({ ...wikiEntryRevisionColumns, document: wikiEntryRevisions.document })
       .from(wikiEntries)
       .innerJoin(wikiEntryRevisions, eq(wikiEntryRevisions.revisionId, wikiEntries.headRevisionId))
-      .where(eq(wikiEntries.entryId, entryId));
+      .where(eq(wikiEntries.entryId, entryId)));
 
     const release = ({ releaseId, version, displayName }: (typeof releases)[number]) => (
       { releaseId, version, displayName }
@@ -146,13 +149,13 @@ export function readWikiEntryEditorState(
       ? undefined
       : releases.find(({ releaseId }) => releaseId === head.sourceReleaseId);
     if (head !== undefined && source === undefined) {
-      throw new Error(`Wiki revision ${head.revisionId} names a release outside its package`);
+      return yield* Effect.fail(new Error(`Wiki revision ${head.revisionId} names a release outside its package`));
     }
     const latestContainsEntry = latest !== null && contained.has(latest.releaseId);
     const packageWithdrawn = entry.deletedAt !== null;
     const yankedAgentSources = latestContainsEntry
       ? []
-      : (await readWikiYankedAgentSources(transaction, [entryId])).get(entryId) ?? [];
+      : (yield* readWikiYankedAgentSources(transaction, [entryId])).get(entryId) ?? [];
     return {
       entryId,
       packageRecordId: entry.packageRecordId,
@@ -175,7 +178,7 @@ export function readWikiEntryEditorState(
         member: wikiEntryMember(latest, latestContainsEntry, yankedAgentSources),
       }),
     };
-  }, SNAPSHOT);
+  }), SNAPSHOT));
 }
 
 /** An entry's revisions, newest first, without their documents. */
@@ -207,19 +210,21 @@ export function readWikiEntryHistory(
 }
 
 /** One revision of an entry with its document, as history shows it. */
-export async function readWikiEntryRevision(
+export function readWikiEntryRevision(
   database: WorkshopDatabase,
   entryId: string,
   revisionId: string,
 ): Promise<(WikiEntryRevision & Readonly<{ document: unknown }>) | null> {
-  const [revision] = await database
-    .select({ ...wikiEntryRevisionColumns, document: wikiEntryRevisions.document })
-    .from(wikiEntryRevisions)
-    .where(and(
-      eq(wikiEntryRevisions.revisionId, revisionId),
-      eq(wikiEntryRevisions.entryId, entryId),
-    ));
-  return revision ?? null;
+  return runPromise(Effect.gen(function* () {
+    const [revision] = yield* portStep(() => database
+      .select({ ...wikiEntryRevisionColumns, document: wikiEntryRevisions.document })
+      .from(wikiEntryRevisions)
+      .where(and(
+        eq(wikiEntryRevisions.revisionId, revisionId),
+        eq(wikiEntryRevisions.entryId, entryId),
+      )));
+    return revision ?? null;
+  }));
 }
 
 /**
@@ -230,19 +235,19 @@ export function readWikiPackageEntries(
   database: WorkshopDatabase,
   packageRecordId: string,
 ): Promise<WikiPackageEntries | null> {
-  return database.transaction(async (transaction) => {
-    const [found] = await transaction
+  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
+    const [found] = yield* portStep(() => transaction
       .select({
         packageRecordId: workshopPackages.packageRecordId,
         packageId: workshopPackages.packageId,
         deletedAt: workshopPackages.deletedAt,
       })
       .from(workshopPackages)
-      .where(eq(workshopPackages.packageRecordId, packageRecordId));
+      .where(eq(workshopPackages.packageRecordId, packageRecordId)));
     if (found === undefined) return null;
     const { packageId } = found;
 
-    const release = highestRelease(await transaction
+    const release = highestRelease((yield* portStep(() => transaction
       .select({
         releaseId: workshopPackageReleases.releaseId,
         version: workshopPackageReleases.version,
@@ -252,11 +257,11 @@ export function readWikiPackageEntries(
       .where(and(
         eq(workshopPackageReleases.packageRecordId, found.packageRecordId),
         isNull(workshopPackageReleases.yankedAt),
-      )));
+      )))));
     const withdrawn = found.deletedAt !== null;
     if (release === null) return { packageId, withdrawn, release, entries: [] };
 
-    const rows = await transaction
+    const rows = yield* portStep(() => transaction
       .select({
         entryId: workshopPackageReleaseEntries.entryId,
         kind: workshopPackageReleaseEntries.kind,
@@ -278,7 +283,7 @@ export function readWikiPackageEntries(
         eq(workshopPackageReleaseEntries.releaseId, release.releaseId),
         inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
       ))
-      .orderBy(asc(workshopPackageReleaseEntries.ordinal));
+      .orderBy(asc(workshopPackageReleaseEntries.ordinal)));
     return {
       packageId,
       withdrawn,
@@ -303,5 +308,5 @@ export function readWikiPackageEntries(
         };
       }),
     };
-  }, SNAPSHOT);
+  }), SNAPSHOT));
 }

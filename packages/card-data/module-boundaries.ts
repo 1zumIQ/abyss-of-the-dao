@@ -16,7 +16,7 @@ export default {
     { id: 'card-data.manifests.build', sourceRoot: 'packages/card-data/src/manifests/build', runtimeKind: 'build' },
   ],
   allowedEdges: {
-    'card-data.manifests': ['rules.card-manifest-integrity', 'domain.card-manifest', 'content.versioning'],
+    'card-data.manifests': ['rules.card-manifest-integrity', 'domain.card-manifest', 'content.versioning', 'effect-kit.ports', 'effect-kit.run'],
     'card-data.manifests.build': [
       'domain.entry-content',
       'domain.dymod',
@@ -35,9 +35,20 @@ export default {
       'content.versioning',
       'domain.card-manifest',
     ],
-    'card-data.version-artifacts': ['card-data.manifests.build', 'card-data.opening-build', 'data.version-definitions'],
+    'card-data.version-artifacts': [
+      'card-data.manifests.build',
+      'card-data.opening-build',
+      'data.version-definitions',
+      'effect-kit.run',
+    ],
     'card-data.opening-contracts': ['content.versioning'],
-    'card-data.opening-build': ['data.source-json', 'card-data.opening-contracts', 'data.paths', 'content.versioning'],
+    'card-data.opening-build': [
+      'data.source-json',
+      'card-data.opening-contracts',
+      'data.paths',
+      'content.versioning',
+      'effect-kit.ports',
+    ],
   },
   entryFamilies: {
     'schema-entry-family': ['card-data.manifests', 'card-data.character-pools', 'card-data.manifests.build'],

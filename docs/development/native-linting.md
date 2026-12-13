@@ -225,6 +225,13 @@ transactions run through `withLent` instead of a callback that returns
 checks, cleanup operations and scheduled maintenance run on Effect behind the
 same Promise ports, and its pages' request clients and actions still hand
 Promises to SWR and React handlers.
+`packages/search`, `packages/data`, `packages/card-data` and
+`packages/wiki-authoring` follow, each in one step. Search providers, the
+dataset reader, the CardManifest loader and the Wiki operations the Workshop
+App calls keep their Promise signatures, built from Effect operations, until
+the Wiki and Workshop Apps move; the generated CardManifest loaders reach the
+default export through `defaultExportOf`, and a Workflow step runs its Effect
+body under the step's signal.
 `packages/assets` follows in one step: its operation factories, Drizzle
 persistence ports, release-image OG preparation and image normalizer keep the
 Promise shapes the Workshop App and Wiki authoring call, while the Editor,

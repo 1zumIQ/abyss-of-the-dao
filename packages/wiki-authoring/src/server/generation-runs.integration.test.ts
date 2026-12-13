@@ -37,6 +37,7 @@ import { readWikiGenerationTargets } from '@daoyuan/wiki-authoring/server/genera
 import { pruneWikiHistory } from '@daoyuan/wiki-authoring/server/history';
 
 import { wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type WikiTestDatabase = WorkshopPGliteTestDatabase;
 
@@ -361,10 +362,10 @@ describe('writing admission across runs', () => {
     const { began, startedAt } = await testDatabase.execute((database) => database.transaction(async (transaction) => {
       const [now] = (await transaction.execute(sql`select now() as began`)).rows as { began: string | Date }[];
       await transaction.execute(sql`select pg_sleep(0.05)`);
-      await recordWikiGenerationRunInTransaction(transaction, {
+      await runPromise(recordWikiGenerationRunInTransaction(transaction, {
         runId, releaseId, origin: { trigger: 'manual', actorProfileId: operator, retryOfRunId: null }, scope: 'release',
         rewrite: false, fallback: false, model: MODEL, sdkRevision: SDK_REVISION, lanes: [[entries[0]!]], skipped: [],
-      });
+      }));
       const [run] = await transaction.select({ startedAt: wikiGenerationRuns.startedAt }).from(wikiGenerationRuns)
         .where(eq(wikiGenerationRuns.runId, runId));
       return { began: new Date(now!.began), startedAt: run!.startedAt };

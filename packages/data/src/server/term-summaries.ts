@@ -1,6 +1,8 @@
 import 'server-only';
 
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   termSummaryFileCodec,
   type TermSummaryFile,
@@ -13,21 +15,21 @@ import { termSummaryLoaders } from '../../generated/catalog/manifest';
 const decodedFiles = new Map<ConcreteVersionKey, TermSummaryFile>();
 
 /** The generated term summary file of one version. */
-export async function loadGeneratedTermSummaryFile(version: ConcreteVersionKey): Promise<TermSummaryFile> {
+export const loadGeneratedTermSummaryFile = Effect.fn('data.load-generated-term-summary-file')(function* (version: ConcreteVersionKey): Effect.fn.Return<TermSummaryFile, unknown> {
   const cached = decodedFiles.get(version);
   if (cached) return cached;
 
-  const decoded = termSummaryFileCodec.safeDecode(await termSummaryLoaders[version]());
+  const decoded = termSummaryFileCodec.safeDecode((yield* awaitPort(termSummaryLoaders[version]())));
   if (!decoded.success) {
-    throw new Error(`Invalid term summary file for ${version}`, {
+    return yield* Effect.fail(new Error(`Invalid term summary file for ${version}`, {
       cause: decoded.error,
-    });
+    }));
   }
 
   const file = decoded.data.data;
   if (file.version !== version) {
-    throw new Error(`Invalid term summary version for ${version}`);
+    return yield* Effect.fail(new Error(`Invalid term summary version for ${version}`));
   }
   decodedFiles.set(version, file);
   return file;
-}
+});

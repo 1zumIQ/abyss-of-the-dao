@@ -18,6 +18,7 @@ import {
   type WikiDatasetReader,
 } from '@daoyuan/data/dataset-reader';
 import type { CatalogSearchAssets } from '@daoyuan/data/search';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   CATALOG_SEARCH_LIMITS,
   searchShardPrefixes,
@@ -95,7 +96,7 @@ const searchManifests = new WeakMap<object, VerifiedSearchManifest | null>();
  * one its own descriptor hashes to.
  */
 function verifySearchManifest(source: CatalogSearchSource, bytes: Uint8Array<ArrayBuffer>): Promise<VerifiedSearchManifest> {
-  return decodeCatalogSearchManifestResource(source, null, bytes, catalogSearchPolicyOf(source));
+  return runPromise(decodeCatalogSearchManifestResource(source, null, bytes, catalogSearchPolicyOf(source)));
 }
 
 type ManifestVerification =
@@ -123,7 +124,7 @@ async function verifyManifestBytes(
   if (revision !== null) {
     const sha256 = verification.verified
       ? verification.manifest.resource.sha256
-      : await hashSearchResourceBytes(bytes);
+      : await runPromise(hashSearchResourceBytes(bytes));
     if (sha256 !== `sha256:${revision}`) {
       const key = wikiDatasetKeys.resource(revision);
       throw new WikiDatasetUnavailableError(`${key} does not hold the bytes its revision names`, { key });
@@ -219,14 +220,14 @@ async function decodedSearchArtifact(
 ): Promise<CatalogSearchArtifactResource> {
   const artifact = await publishedArtifact(search, scope, kind, manifest);
   try {
-    return await decodeCatalogSearchArtifactResource(
+    return await runPromise(decodeCatalogSearchArtifactResource(
       search.source,
       scope,
       kind,
       artifact.bytes,
       artifact.manifest,
       catalogSearchPolicyOf(search.source),
-    );
+    ));
   } catch (error) {
     throw unusable(search, `Unusable ${scope}.${kind} search artifact`, error);
   }
@@ -255,7 +256,7 @@ async function servedSearchArtifact(
       `Catalog search resource exceeds its server budget of ${byteLimit} bytes`,
     ));
   }
-  const sha256 = await hashSearchResourceBytes(artifact.bytes);
+  const sha256 = await runPromise(hashSearchResourceBytes(artifact.bytes));
   if (sha256 !== descriptor.artifacts[kind].sha256) {
     throw unusable(search, `Unusable ${scope}.${kind} search artifact`, new TypeError(
       `Catalog search ${scope}.${kind} bytes do not hash to the manifest's SHA-256`,
