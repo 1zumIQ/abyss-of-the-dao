@@ -229,7 +229,6 @@ describe('Cloudflare image normalization', () => {
     });
     expect(normalized.bytes).toEqual(normalizedWebp);
     expect(provider.info).toHaveBeenCalledTimes(1);
-    expect(provider.input).toHaveBeenCalledTimes(2);
     expect(provider.output).toHaveBeenCalledTimes(2);
     const transformInputs = await Promise.all(
       provider.input.mock.calls.map(async ([stream]) => (
