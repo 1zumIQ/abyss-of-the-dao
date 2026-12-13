@@ -12,6 +12,7 @@ import {
   verifyDpopConsumerAccessToken,
 } from './access-token';
 import { WIKI_APPLAUSE_CONSUMER_POLICY } from './consumer-policy';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const NOW = new Date('2026-07-23T08:00:00.000Z');
 const CONFIG = {
@@ -23,7 +24,7 @@ const SUBJECT = 'b'.repeat(64);
 
 describe('DPoP consumer access token', () => {
   it('mints only server-registered claims with a fixed short TTL and jkt binding', async () => {
-    const minted = await mintDpopConsumerAccessToken(
+    const minted = await runPromise(mintDpopConsumerAccessToken(
       WIKI_APPLAUSE_CONSUMER_POLICY,
       SUBJECT,
       JKT,
@@ -31,7 +32,7 @@ describe('DPoP consumer access token', () => {
       CONFIG,
       NOW,
       () => Buffer.alloc(24, 6),
-    );
+    ));
     const claims = decodeJwt(minted.accessToken);
 
     expect(decodeProtectedHeader(minted.accessToken)).toEqual({
@@ -58,21 +59,21 @@ describe('DPoP consumer access token', () => {
   });
 
   it('verifies the exact policy audience/scope and rejects tampering or expiry', async () => {
-    const minted = await mintDpopConsumerAccessToken(
+    const minted = await runPromise(mintDpopConsumerAccessToken(
       WIKI_APPLAUSE_CONSUMER_POLICY,
       SUBJECT,
       JKT,
       DAOYUAN_WIKI_LEGAL_VERSION,
       CONFIG,
       NOW,
-    );
+    ));
 
-    await expect(verifyDpopConsumerAccessToken(
+    await expect(runPromise(verifyDpopConsumerAccessToken(
       minted.accessToken,
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
       NOW,
-    )).resolves.toMatchObject({
+    ))).resolves.toMatchObject({
       subject: SUBJECT,
       jkt: JKT,
       policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -81,17 +82,17 @@ describe('DPoP consumer access token', () => {
     const [header, payload, signature] = minted.accessToken.split('.');
     const tampered = `${header}.${payload}.`
       + `${signature?.startsWith('a') ? 'b' : 'a'}${signature?.slice(1)}`;
-    await expect(verifyDpopConsumerAccessToken(
+    await expect(runPromise(verifyDpopConsumerAccessToken(
       tampered,
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
       NOW,
-    )).resolves.toBeNull();
-    await expect(verifyDpopConsumerAccessToken(
+    ))).resolves.toBeNull();
+    await expect(runPromise(verifyDpopConsumerAccessToken(
       minted.accessToken,
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
       new Date(NOW.getTime() + 6 * 60 * 1_000),
-    )).resolves.toBeNull();
+    ))).resolves.toBeNull();
   });
 });

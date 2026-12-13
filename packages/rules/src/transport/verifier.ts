@@ -22,6 +22,9 @@ import {
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import {
   WorkshopDymodVerificationError,
   workshopDymodVerificationFailure,
@@ -83,15 +86,17 @@ export class WorkshopDymodCryptoError extends CryptoOperationError {
   }
 }
 
-async function requireRules<Input>(
+function requireRules<Input>(
   ruleset: Ruleset<Input, TransportFinding>,
   input: Input,
   stage: WorkshopDymodVerificationStage = 'artifacts',
-): Promise<void> {
-  const result = await runRuleset(ruleset, input, { stopOnError: true });
-  if (result.summary.gate === 'blocked') {
-    throw workshopDymodVerificationFailure(undefined, stage);
-  }
+): Effect.Effect<void, unknown> {
+  return Effect.flatMap(
+    portStep(() => runRuleset(ruleset, input, { stopOnError: true })),
+    (result) => (result.summary.gate === 'blocked'
+      ? Effect.fail(workshopDymodVerificationFailure(undefined, stage))
+      : Effect.void),
+  );
 }
 
 /**
@@ -99,31 +104,31 @@ async function requireRules<Input>(
  * recorded Registry identity, the manifest signature, the archive files and
  * the signed contents. It returns the decoded document for caller rules.
  */
-async function verifyReleaseBytes(
+const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   membership: RegistryReleaseMembership,
   transfer: WorkshopTavernArtifactTransferV1,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
-): Promise<Readonly<{
+): Effect.fn.Return<Readonly<{
   document: WorkshopReleaseDocument;
   material: WorkshopDymodVerifiedReleaseMaterial;
-}>> {
-  await requireRules(releaseBytesRuleset, { membership, transfer });
+}>, unknown> {
+  yield* requireRules(releaseBytesRuleset, { membership, transfer });
   const document = normalizeWorkshopReleaseDocument(decodeCanonicalJson(
     transfer.releaseDocumentBytes,
     workshopReleaseDocumentPersistedSchema,
   ));
-  await requireRules(releaseIdentityRuleset, { document, membership });
+  yield* requireRules(releaseIdentityRuleset, { document, membership });
 
   // Bounded ZIP decoding supplies untrusted bytes. No content interpretation
   // or signed material escapes this stage until its manifest signature passes.
-  const archive = await readArchive(transfer.artifactBytes);
-  await requireRules(manifestSignatureRuleset, {
+  const archive = yield* portStep(() => readArchive(transfer.artifactBytes));
+  yield* requireRules(manifestSignatureRuleset, {
     manifest: archive.manifest,
     registry,
   });
-  await requireRules(archiveFilesRuleset, { document, ...archive });
+  yield* requireRules(archiveFilesRuleset, { document, ...archive });
   const contents = decodeArchiveContents(archive.manifest, archive.files);
-  await requireRules(signedContentsRuleset, {
+  yield* requireRules(signedContentsRuleset, {
     document,
     manifest: archive.manifest,
     ...contents,
@@ -136,18 +141,18 @@ async function verifyReleaseBytes(
       entries: createVerifiedReleaseEntries(document),
     }),
   });
-}
+});
 
-async function verifyArtifact(
+const verifyArtifact = Effect.fn('rules.verify-artifact')(function* (
   selection: WorkshopTavernVerifiedPlanSelection,
   membership: RegistryReleaseMembership,
   transfer: WorkshopTavernArtifactTransferV1,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
-): Promise<WorkshopDymodVerifiedReleaseMaterial> {
-  const { document, material } = await verifyReleaseBytes(membership, transfer, registry);
-  await requireRules(planInventoryRuleset, { selection, document });
+): Effect.fn.Return<WorkshopDymodVerifiedReleaseMaterial, unknown> {
+  const { document, material } = yield* verifyReleaseBytes(membership, transfer, registry);
+  yield* requireRules(planInventoryRuleset, { selection, document });
   return material;
-}
+});
 
 function parsePublicKeyRegistry(input: unknown): WorkshopDymodPublicKeyRegistryEnvelopeV1 {
   requireCanonicalJson(input);
@@ -169,11 +174,11 @@ function verificationFailure(error: unknown, stage: WorkshopDymodVerificationSta
  * The caller vouches for `release`: it must come from the Registry, never
  * from the bytes being verified.
  */
-export async function verifyWorkshopDymodRelease(
+export function verifyWorkshopDymodRelease(
   publicKeyRegistryInput: unknown,
   rawInput: WorkshopTavernArtifactTransferV1,
 ): Promise<WorkshopDymodVerifiedReleaseMaterial> {
-  try {
+  return runPromise(Effect.gen(function* () {
     const registry = parsePublicKeyRegistry(publicKeyRegistryInput);
     const transfer = workshopTavernArtifactTransferSchemaV1.parse(rawInput);
     const membership: RegistryReleaseMembership = Object.freeze({
@@ -184,10 +189,11 @@ export async function verifyWorkshopDymodRelease(
         mediaType: 'application/json' as const,
       }),
     });
-    return (await verifyReleaseBytes(membership, transfer, registry)).material;
-  } catch (error) {
-    throw verificationFailure(error, 'artifacts');
-  }
+    return (yield* verifyReleaseBytes(membership, transfer, registry)).material;
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((error) => verificationFailure(error, 'artifacts')),
+  ));
 }
 
 /**
@@ -202,9 +208,9 @@ export function createWorkshopDymodTransportVerifier(
 ): WorkshopDymodTransportVerifier {
   const now = options.now ?? Date.now;
   return Object.freeze({
-    async verify(rawInput) {
+    verify(rawInput) {
       let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
-      try {
+      return runPromise(Effect.gen(function* () {
         const plan = workshopTavernApplyPlanSchemaV2.parse(rawInput.plan);
         const registrySnapshot =
           workshopTavernRegistrySnapshotTransferSchemaV1.parse(
@@ -216,7 +222,7 @@ export function createWorkshopDymodTransportVerifier(
           registrySnapshotDescriptorWireSchemaV1,
           stage,
         );
-        await requireRules(registryDescriptorRuleset, {
+        yield* requireRules(registryDescriptorRuleset, {
           descriptor,
           registry,
           plan,
@@ -224,10 +230,10 @@ export function createWorkshopDymodTransportVerifier(
           observedAtEpochMilliseconds: now(),
         }, stage);
         const index = decodeRegistryIndex(registrySnapshot.indexBytes);
-        await requireRules(registryIndexRuleset, index, stage);
+        yield* requireRules(registryIndexRuleset, index, stage);
         const packages = decodeRegistryPackages(index);
         const memberships = indexMemberships(packages);
-        await requireRules(registryMembershipRuleset, {
+        yield* requireRules(registryMembershipRuleset, {
           packages,
           memberships,
           evidence: plan.evidence,
@@ -244,7 +250,7 @@ export function createWorkshopDymodTransportVerifier(
           rawInput.artifacts,
         );
         const selections = createPlanSelections(plan);
-        await requireRules(transferSelectionRuleset, {
+        yield* requireRules(transferSelectionRuleset, {
           plan,
           selections,
           memberships: verifiedRegistry.memberships,
@@ -253,7 +259,7 @@ export function createWorkshopDymodTransportVerifier(
         const materials: WorkshopDymodVerifiedReleaseMaterial[] = [];
         for (const artifact of artifacts) {
           const key = releaseKey(artifact.release);
-          materials.push(await verifyArtifact(
+          materials.push(yield* verifyArtifact(
             selections.get(key)!,
             verifiedRegistry.memberships.get(key)!,
             artifact,
@@ -264,9 +270,10 @@ export function createWorkshopDymodTransportVerifier(
           registry: verifiedRegistry.authority,
           materials: Object.freeze(materials),
         });
-      } catch (error) {
-        throw verificationFailure(error, stage);
-      }
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.mapError((error) => verificationFailure(error, stage)),
+      ));
     },
   });
 }

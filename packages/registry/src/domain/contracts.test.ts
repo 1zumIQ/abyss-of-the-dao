@@ -29,6 +29,7 @@ import {
   publicExactReleaseDetailSchema,
   publicPackageListItemSchemaV1,
   publicReleaseAssetSchemaV1,
+  publicReleaseAssetsProjectionSchemaV1,
   publicReleaseHistorySchemaV1,
   publicReleaseRelationsProjectionSchemaV1,
   publisherPackageListQueryCodec,
@@ -304,6 +305,26 @@ describe('Workshop registry public contracts', () => {
       ...releaseAsset,
       label: 'a'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
     }).success).toBe(false);
+  });
+
+  it.each([[1_024, true], [1_025, false]] as const)('checks %i public images in release counts and asset lists', (count, accepted) => {
+    const assets = Array.from({ length: count }, (_, index) => {
+      const sha256 = index.toString(16).padStart(64, '0');
+      return {
+        ...releaseAsset,
+        assetId: `asset_01890d57-02d8-7cc1-98a1-${sha256.slice(-12)}`,
+        sha256,
+        blobId: `sha256:${sha256}`,
+        path: `assets/portrait_${index}.webp`,
+        url: `https://assets.example/packages/${sha256}.webp`,
+      };
+    });
+    expect(publicExactReleaseDetailSchema.safeParse({
+      ...exactReleaseDetail, contentCounts: { ...exactReleaseDetail.contentCounts, assets: count },
+    }).success).toBe(accepted);
+    expect(publicReleaseAssetsProjectionSchemaV1.safeParse({
+      packageId, version: latestRelease.version, assets,
+    }).success).toBe(accepted);
   });
 
   it('bounds public release images by the normalized image limits', () => {

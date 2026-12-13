@@ -7,7 +7,8 @@ import {
   isExternalAuthEmbedReturnTo,
   type DiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
-import { contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, readBoundedRequestBody } from '@daoyuan/http/request-body';
+import { boundedRequestBody, contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json } from '@daoyuan/http/request-body';
+import * as Effect from 'effect/Effect';
 import { normalizeAuthReturnTo } from './oauth-state';
 
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
@@ -63,10 +64,10 @@ function hasOnlySingleValues(
   return [...counts.values()].every((count) => count === 1);
 }
 
-export async function parseDiscordOAuthStartRequest(
+export const parseDiscordOAuthStartRequest = Effect.fn('auth.parse-discord-oauth-start-request')(function* (
   request: Request,
   authOrigin: string,
-): Promise<DiscordAuthStartRequest | null> {
+): Effect.fn.Return<DiscordAuthStartRequest | null> {
   const isForm = isDiscordOAuthStartFormRequest(request);
   const maxBytes = isForm ? MAX_DISCORD_AUTH_START_FORM_BYTES : MAX_DISCORD_AUTH_START_BODY_BYTES;
   if (
@@ -78,12 +79,10 @@ export async function parseDiscordOAuthStartRequest(
     || !supportedStartContentType(request.headers.get('content-type'))
   ) return null;
 
-  let body: Awaited<ReturnType<typeof readBoundedRequestBody>>;
-  try {
-    body = await readBoundedRequestBody(request, maxBytes);
-  } catch {
-    return null;
-  }
+  const body = yield* boundedRequestBody(request, maxBytes).pipe(
+    // A body that cannot be read is a malformed start request.
+    Effect.orElseSucceed(() => null),
+  );
   if (!body || body === 'too-large') return null;
 
   let value: unknown;
@@ -98,7 +97,7 @@ export async function parseDiscordOAuthStartRequest(
   if (isForm && parsed.mode === 'popup' && !parsed.requestId) return null;
   const returnTo = normalizeAuthReturnTo(parsed.returnTo, authOrigin);
   return returnTo ? { ...parsed, returnTo } : null;
-}
+});
 
 export function parseDiscordOAuthAttemptStartRequest(
   params: URLSearchParams,

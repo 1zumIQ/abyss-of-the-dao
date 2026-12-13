@@ -114,8 +114,8 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
   { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {},
 ): WorkshopPreviewRegistryResourceBytesPort {
   return Object.freeze({
-    async fetchReleaseDocuments(resources, { signal }) {
-      try {
+    fetchReleaseDocuments(resources, { signal }) {
+      return runPromise(Effect.gen(function* () {
         signal.throwIfAborted();
         if (resources.length > REGISTRY_PREVIEW_MAX_RELEASES) {
           throw new WorkshopPreviewReleaseDocumentReadError({
@@ -139,17 +139,18 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
             limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
           });
         }
-        return await runPromise(fetchReleaseDocumentPlan(authenticated, totalBytes, {
+        return yield* fetchReleaseDocumentPlan(authenticated, totalBytes, {
           reader,
           signal,
-        }), { runner });
-      } catch (error) {
-        if (signal.aborted) throw error;
-        if (error instanceof WorkshopPreviewReleaseDocumentReadError) {
-          throw error;
-        }
-        throw new WorkshopPreviewReleaseDocumentReadError(undefined, { cause: error });
-      }
+        });
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.mapError((error) => (
+          signal.aborted || error instanceof WorkshopPreviewReleaseDocumentReadError
+            ? error
+            : new WorkshopPreviewReleaseDocumentReadError(undefined, { cause: error })
+        )),
+      ), { runner });
     },
   });
 }

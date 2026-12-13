@@ -2,6 +2,12 @@ import 'server-only';
 
 import { tracing } from 'cloudflare:workers';
 
+import * as Deferred from 'effect/Deferred';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import {
   isFrameworkControlFlow,
   type ActiveOperationSpan,
@@ -34,15 +40,12 @@ export function traceOperation<Result>(
   operation: () => Promise<Result>,
   attributes?: OperationAttributes,
 ): Promise<Result> {
-  return tracing.enterSpan(name, async (span) => {
+  return tracing.enterSpan(name, (span) => runPromise(Effect.sync(() => {
     if (attributes !== undefined) span.setAttributes(attributes);
-    try {
-      return await operation();
-    } catch (error) {
-      recordFailure(span, error);
-      throw error;
-    }
-  });
+  }).pipe(
+    Effect.andThen(portStep(operation)),
+    Effect.tapError((error) => Effect.sync(() => recordFailure(span, error))),
+  )));
 }
 
 /**
@@ -66,9 +69,9 @@ export function startActiveOperationSpan(
       if (attributes !== undefined) span.setAttributes(attributes);
       // Captured inside the span: what runs in it starts its own spans as the span's children.
       const frame = captureContext();
-      return new Promise<void>((settle) => {
-        state.active = { span, settle, frame };
-      });
+      const ended = Deferred.makeUnsafe<void>();
+      state.active = { span, settle: () => { Deferred.doneUnsafe(ended, Effect.void); }, frame };
+      return runPromise(Deferred.await(ended));
     });
   } catch {
     // Without tracing (outside an invocation) the work runs untraced; a span opened before the failure ends now.
