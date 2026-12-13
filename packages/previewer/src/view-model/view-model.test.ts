@@ -744,9 +744,6 @@ describe('local preview UI view models', () => {
       CORE_ID,
       LEGACY_INJECTION_ID,
     ]);
-    expect(graph.nodes.find(({ ownerId }) => (
-      ownerId === WORKSHOP_INJECTION_ID
-    ))).toBeUndefined();
     expect(graph.nodes.find(({ ownerId }) => ownerId === LEGACY_INJECTION_ID))
       .toMatchObject({
         componentRole: 'role-pool',

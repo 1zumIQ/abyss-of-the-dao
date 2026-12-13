@@ -19,8 +19,10 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "dotenv": "catalog:",
+    "effect": "catalog:",
     "sentry": "catalog:",
     "zod": "catalog:"
   },
