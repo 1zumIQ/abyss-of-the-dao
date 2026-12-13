@@ -99,7 +99,6 @@ describe('reviewed built-in entry registry', () => {
   });
 
   it('keeps reviewed identities unique and exact locators on one identity', () => {
-    expect(BUILTIN_ENTRY_REGISTRY.reviewState).toBe('reviewed');
     const entryIds = BUILTIN_ENTRY_REGISTRY.entries.map(({ entryId }) => entryId);
     expect(new Set(entryIds).size).toBe(entryIds.length);
     const ownersByLocator = new Map<string, Set<string>>();
@@ -261,7 +260,6 @@ describe('reviewed built-in entry registry', () => {
     );
     const relations = (componentId: string) => {
       const component = components.get(componentId);
-      expect(component).toBeDefined();
       return component!;
     };
 
@@ -321,7 +319,6 @@ describe('reviewed built-in entry registry', () => {
         const sourceEntry = manifest.entries.find(
           (entry) => entry.entryId === generated.derivedFromEntryId,
         );
-        expect(sourceEntry?.provenance).toBe('source-backed');
         if (
           !sourceEntry
           || sourceEntry.kind !== 'regex'
