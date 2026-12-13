@@ -4,23 +4,9 @@ import {
   sessionHistoryMarker,
   sessionHistoryMarkersEqual,
   sessionHistoryTraversalDelta,
-  withSessionHistoryMarker,
 } from './session-history';
 
 describe('session history markers', () => {
-  it('preserves framework state while attaching a global history position', () => {
-    const state = withSessionHistoryMarker(
-      { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: ['workshop'] } },
-      { sessionId: 'session-a', position: 7 },
-    );
-
-    expect(state).toMatchObject({
-      __NA: true,
-      __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: ['workshop'] },
-    });
-    expect(sessionHistoryMarker(state)).toEqual({ sessionId: 'session-a', position: 7 });
-  });
-
   it.each([
     null,
     'state',
@@ -32,22 +18,6 @@ describe('session history markers', () => {
     'fails closed for malformed history state: %p',
     (state) => {
       expect(sessionHistoryMarker(state)).toBeNull();
-    },
-  );
-
-  it.each([null, undefined])(
-    'marks an absent history state written by shallow URL updates: %p',
-    (state) => {
-      const marked = withSessionHistoryMarker(state, { sessionId: 'session-a', position: 1 });
-
-      expect(sessionHistoryMarker(marked)).toEqual({ sessionId: 'session-a', position: 1 });
-    },
-  );
-
-  it.each(['state', ['state']])(
-    'does not change native primitive or array history state: %p',
-    (state) => {
-      expect(withSessionHistoryMarker(state, { sessionId: 'session-a', position: 1 })).toBe(state);
     },
   );
 

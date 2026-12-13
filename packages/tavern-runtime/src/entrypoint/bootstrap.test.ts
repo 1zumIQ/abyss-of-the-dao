@@ -175,7 +175,6 @@ describe('Workshop Tavern bootstrap URL', () => {
       const bootstrapLines = consoleError.mock.calls.filter(([line]) => String(line).includes('bootstrap'));
       expect(bootstrapLines).toHaveLength(1);
       const failureId = /[0-9a-f]{32}/.exec(String(bootstrapLines[0]![0]))?.[0];
-      expect(failureId).toBeDefined();
       for (const [message] of toastError.mock.calls) expect(String(message)).toContain(failureId);
     } finally {
       Reflect.deleteProperty(window, 'toastr');

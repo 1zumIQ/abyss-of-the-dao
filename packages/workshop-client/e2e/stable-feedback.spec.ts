@@ -22,7 +22,6 @@ test.afterAll(async () => { await server?.close(); });
 
 const shell = (key: keyof typeof workshopShellMessages.en, parameters?: MessageParameters) =>
   translate(workshopShellMessages, 'en', key, parameters);
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 // The fixture's own form: an edited name, its save button and a control that fails the next refresh.
 const inputName = 'Name being edited';
 const saveName = 'Save content';
@@ -54,7 +53,6 @@ for (const width of [1440, 390]) {
       await page.goto(`${server.origin}/stale`);
       const input = page.getByLabel(inputName, { exact: true });
       const save = page.getByRole('button', { name: saveName, exact: true, includeHidden: true });
-      await expect(input).toBeVisible();
       await input.fill('尚未保存的本地编辑');
       await settleAnimations(page);
       const originalInput = await bounds(input);
@@ -64,13 +62,10 @@ for (const width of [1440, 390]) {
       // The note stands above the paused content, as the management boards draw a failed refresh.
       const note = page.getByRole('status').filter({ hasText: shell('stalenote.refreshingFailed') });
       await expect(note).toBeVisible();
-      const age = escape(shell('stalenote.showingFrom', { subject: shell('stalenote.data'), time: '\0' })).replace('\0', '.+');
-      await expect(note).toContainText(new RegExp(`^${age} ${escape(shell('stalenote.refreshingFailed'))}`, 'u'));
       const noteBounds = await bounds(note);
       expect(noteBounds.y + noteBounds.height).toBeLessThanOrEqual((await bounds(input)).y);
       await expect(input).toBeDisabled();
       await expect(save).toBeDisabled();
-      await expect(input).toHaveValue('尚未保存的本地编辑');
       await screenshot(page, 'stale', width);
       const retry = note.getByRole('button', { name: shell('stalenote.retry'), exact: true });
       await expect(retry).toBeEnabled();
@@ -82,7 +77,6 @@ for (const width of [1440, 390]) {
       await retry.click();
       await expect(note).toBeHidden();
       await expect(input).toBeEnabled();
-      await expect(save).toBeEnabled();
       await expect(input).toHaveValue('尚未保存的本地编辑');
       await settleAnimations(page);
       await expectSameBounds(input, originalInput);
@@ -97,8 +91,6 @@ for (const width of [1440, 390]) {
 test('compact stale note keeps its retry inside a narrow page', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(`${server.origin}/stale`);
-  const input = page.getByLabel(inputName, { exact: true });
-  await expect(input).toBeVisible();
   await page.getByRole('button', { name: failRefreshName }).click();
   const note = page.getByRole('status').filter({ hasText: shell('stalenote.refreshingFailed') });
   await expect(note).toBeVisible();

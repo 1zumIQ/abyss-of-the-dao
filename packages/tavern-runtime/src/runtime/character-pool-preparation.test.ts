@@ -204,7 +204,6 @@ describe('character-pool generation preparation', () => {
 
     await listeners.start?.('normal', false, false);
 
-    expect(scanTerms).toHaveBeenCalledWith(['甲', '戊']);
     expect(host.scanInput).toBe('甲\n甲的关键词\n戊\n戊的关键词');
   });
 

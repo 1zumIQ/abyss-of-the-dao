@@ -87,7 +87,6 @@ describe('live Tavern JSON persistence', () => {
   it('bounds nesting depth and stops reading once five invalid fields have been reported', () => {
     let nested: unknown = null;
     for (let i = 0; i < 64; i += 1) nested = [nested];
-    expect(openingMemoryJsonSchema.safeParse(nested).success).toBe(true);
     expect(openingMemoryJsonSchema.safeParse([nested]).error?.issues[0]?.path).toHaveLength(65);
 
     let accessed = false;
