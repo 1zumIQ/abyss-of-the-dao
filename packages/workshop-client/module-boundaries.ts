@@ -26,6 +26,8 @@ export default {
   },
   allowedEdges: {
     'workshop-client.shell': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'i18n.core',
       'i18n.react',
       'shared-auth.browser',
@@ -58,7 +60,7 @@ export default {
     ],
     'workshop-client.access-gate': ['i18n.core', 'i18n.react', 'ui.button', 'ui.state-panel', 'workshop-client.shell'],
     'workshop-client.browser': ['embed.host'],
-    'workshop-client.data': ['effect-kit.react', 'effect-kit.run', 'effect-kit.timers', 'monitoring.failure-reference', 'monitoring.request-lifetime', 'workshop-observability.failure'],
+    'workshop-client.data': ['effect-kit.ports', 'effect-kit.react', 'effect-kit.run', 'effect-kit.timers', 'monitoring.failure-reference', 'monitoring.request-lifetime', 'workshop-observability.failure'],
     'workshop-client.server.browser-json': ['monitoring.failure-phase'],
   },
   srcTopLevelRoots: ['packages/workshop-client/src'],

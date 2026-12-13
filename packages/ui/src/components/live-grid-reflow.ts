@@ -1,6 +1,10 @@
 'use client';
 
-import { systemTimers, type TimerHandle, type TimerPort } from '@daoyuan/effect-kit/timer-port';
+import * as Effect from 'effect/Effect';
+
+import { createLifetime } from '@daoyuan/effect-kit/lifetime';
+import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { holdGridReflow } from '@daoyuan/ui/grid-reflow';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
@@ -24,18 +28,19 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 /** Shared resize cadence and scroll guard. Layout and visible-item ownership
  * stay with each grid; neither observer nor animation interrupts input. */
 export function observeGridResize(grid: HTMLElement, {
-  measure, mediaQuery, onStart, onEnd, timers = systemTimers,
+  measure, mediaQuery, onStart, onEnd, runner = liveRunner,
 }: {
   measure: (animate: boolean) => void;
   mediaQuery: string;
   onStart: () => void;
   onEnd: () => void;
-  /** The resize cadence's timers; tests pass virtual ones. */
-  timers?: TimerPort;
+  /** Runs the resize cadence's waits on its clock; tests pass a virtual one. */
+  runner?: EffectRunner;
 }): () => void {
   let lastWidth = grid.getBoundingClientRect().width;
-  let measureTimer: TimerHandle | undefined;
-  let settleTimer: TimerHandle | undefined;
+  const lifetime = createLifetime(runner);
+  const measureSlot = lifetime.slot();
+  const settleSlot = lifetime.slot();
   let release: (() => void) | undefined;
   const end = () => {
     if (!release) return;
@@ -65,14 +70,10 @@ export function observeGridResize(grid: HTMLElement, {
       release = holdGridReflow();
       onStart();
     }
-    if (measureTimer === undefined) {
-      measureTimer = timers.setTimeout(() => {
-        measureTimer = undefined;
-        measure(true);
-      }, GRID_REFLOW_INTERVAL);
+    if (!measureSlot.armed) {
+      measureSlot.arm(GRID_REFLOW_INTERVAL, () => measure(true));
     }
-    if (settleTimer !== undefined) timers.clearTimeout(settleTimer);
-    settleTimer = timers.setTimeout(end, GRID_REFLOW_INTERVAL + GRID_REFLOW_DURATION + 80);
+    settleSlot.arm(GRID_REFLOW_INTERVAL + GRID_REFLOW_DURATION + 80, end);
   };
   const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize);
   observer?.observe(grid);
@@ -81,20 +82,18 @@ export function observeGridResize(grid: HTMLElement, {
   return () => {
     observer?.disconnect();
     window.removeEventListener('resize', resize);
-    if (measureTimer !== undefined) timers.clearTimeout(measureTimer);
-    if (settleTimer !== undefined) timers.clearTimeout(settleTimer);
+    lifetime.close();
     release?.();
   };
 }
 
 /**
- * The rejection handler for an animation's `finished`: it rejects with an
- * `AbortError` when the animation is cancelled, which means a retarget or an
- * unmount took over. Anything else is a failure and propagates.
+ * An animation's `finished` rejects with an `AbortError` when the animation is
+ * cancelled, which means a retarget or an unmount took over. Anything else is
+ * a failure and propagates.
  */
-function ignoreCancelledAnimation(error: unknown): void {
-  if (error instanceof DOMException && error.name === 'AbortError') return;
-  throw error;
+function isCancelledAnimation(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError';
 }
 
 /** The baseline for the next reflow: a playing FLIP contributes its target frame
@@ -167,11 +166,15 @@ export function animateGridFrames(
       { transform: `translate(${transformX}px, ${transformY}px) scale(1)` },
     ], { duration: GRID_REFLOW_DURATION, easing: GRID_REFLOW_EASING, fill: 'both', ...timing });
     motions.set(element, { frame, animation });
-    void animation.finished.then(() => {
-      if (motions.get(element)?.animation !== animation) return;
-      motions.delete(element);
-      animation.cancel();
-    }, ignoreCancelledAnimation);
+    fork(awaitPort(animation.finished).pipe(
+      Effect.map(() => {
+        if (motions.get(element)?.animation !== animation) return;
+        motions.delete(element);
+        animation.cancel();
+      }),
+      // A cancelled animation was retargeted or unmounted; its successor owns the element.
+      Effect.catchIf(isCancelledAnimation, () => Effect.void),
+    ));
   }
   for (const [element, motion] of motions) {
     if (!element.isConnected) {

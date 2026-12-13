@@ -8,6 +8,9 @@ import {
 } from '@daoyuan/workshop-observability/browser-reporter';
 import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure/contract';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { readWorkshopFailureId, type WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
@@ -206,19 +209,22 @@ export function workshopDataFailureDetails(error: unknown): WorkshopFailureDetai
 }
 
 /** Keeps a committed command distinct from a later projection refresh. */
-export async function refreshWorkshopProjection(
+export function refreshWorkshopProjection(
   refresh?: () => void | Promise<unknown>,
 ): Promise<boolean> {
-  if (!refresh) return true;
-  try {
-    await refresh();
-    return true;
-  } catch {
-    return false;
-  }
+  return runPromise(refreshWorkshopProjectionEffect(refresh));
 }
 
-export async function sendWorkshopMutation<Result>(input: Readonly<{
+function refreshWorkshopProjectionEffect(refresh?: () => void | Promise<unknown>): Effect.Effect<boolean> {
+  if (!refresh) return Effect.succeed(true);
+  return portStep(refresh).pipe(
+    Effect.as(true),
+    // A failed refresh only marks the committed command's view stale; the refresh reports its own failure.
+    Effect.orElseSucceed(() => false),
+  );
+}
+
+export function sendWorkshopMutation<Result>(input: Readonly<{
   pathname: string;
   method?: 'DELETE' | 'POST' | 'PUT';
   body: unknown;
@@ -228,65 +234,61 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
   /** Names the action in its failure report instead of a shared transport label. */
   report: WorkshopMutationReport;
 }>): Promise<Result> {
-  try {
+  return runPromise(Effect.gen(function* () {
     const label = input.operationLabel ?? "Workshop action";
     const endpoint = new URL(input.pathname, window.location.origin);
     if (endpoint.origin !== window.location.origin) {
-      throw new WorkshopMutationError(`${label} can only be sent to the current site`, null, null, false, null, undefined, 'not-sent');
+      return yield* Effect.fail(new WorkshopMutationError(`${label} can only be sent to the current site`, null, null, false, null, undefined, 'not-sent'));
     }
 
-    let response: Response;
-    try {
-      response = await fetch(endpoint, {
-        method: input.method ?? 'POST',
-        mode: 'same-origin',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        referrer: window.location.href,
-        referrerPolicy: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json;charset=UTF-8',
-          ...(input.idempotencyKey === undefined ? {} : { 'Idempotency-Key': input.idempotencyKey }),
-        },
-        body: JSON.stringify(input.body),
-      });
+    const response = yield* portStep(() => fetch(endpoint, {
+      method: input.method ?? 'POST',
+      mode: 'same-origin',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      referrer: window.location.href,
+      referrerPolicy: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json;charset=UTF-8',
+        ...(input.idempotencyKey === undefined ? {} : { 'Idempotency-Key': input.idempotencyKey }),
+      },
+      body: JSON.stringify(input.body),
+    })).pipe(
       // Browsers attach the protected Origin header to this same-origin mutation;
       // application code cannot forge that header.
-    } catch (cause) {
-      throw new WorkshopMutationError(
+      Effect.mapError((cause) => new WorkshopMutationError(
         "The network connection failed and the outcome is unconfirmed. Retry with the same content.",
         null,
         null,
         true,
         undefined,
         { cause },
-      );
-    }
+      )),
+    );
 
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch (cause) {
-      const outcomeUnknown = response.ok || response.status >= 500;
-      throw new WorkshopMutationError(
-        outcomeUnknown
-          ? mutationOutcomeUnknownMessage
-          : "The server returned an unrecognized response. Reload the state.",
-        response.status,
-        null,
-        outcomeUnknown,
-        readWorkshopFailureId(response.headers),
-        { cause, requestId: readRayIdHeader(response.headers) },
-        'response',
-      );
-    }
+    const payload = yield* portStep(() => response.json() as Promise<unknown>).pipe(
+      Effect.mapError((cause) => {
+        const outcomeUnknown = response.ok || response.status >= 500;
+        return new WorkshopMutationError(
+          outcomeUnknown
+            ? mutationOutcomeUnknownMessage
+            : "The server returned an unrecognized response. Reload the state.",
+          response.status,
+          null,
+          outcomeUnknown,
+          readWorkshopFailureId(response.headers),
+          { cause, requestId: readRayIdHeader(response.headers) },
+          'response',
+        );
+      }),
+    );
 
     if (!response.ok) {
       const error = workshopMutationErrorSchema.safeParse(payload);
       const outcomeUnknown = error.success
         ? error.data.data.outcomeUnknown === true
         : response.status >= 500;
-      throw new WorkshopMutationError(
+      return yield* Effect.fail(new WorkshopMutationError(
         outcomeUnknown
           ? mutationOutcomeUnknownMessage
           : error.success
@@ -297,12 +299,12 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
         outcomeUnknown,
         readWorkshopFailureId(response.headers),
         { ...(error.success ? {} : { cause: error.error }), requestId: readRayIdHeader(response.headers) },
-      );
+      ));
     }
 
     const parsed = input.responseSchema.safeParse(payload);
     if (!parsed.success) {
-      throw new WorkshopMutationError(
+      return yield* Effect.fail(new WorkshopMutationError(
         "The server returned incomplete state. Reload the state.",
         response.status,
         null,
@@ -310,10 +312,10 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
         readWorkshopFailureId(response.headers),
         { cause: parsed.error, requestId: readRayIdHeader(response.headers) },
         'result',
-      );
+      ));
     }
     return parsed.data;
-  } catch (error) {
+  }).pipe(Effect.tapError((error) => Effect.sync(() => {
     if (error instanceof WorkshopMutationError) {
       const report: WorkshopClientFailureContext = {
         subsystem: input.report.subsystem,
@@ -327,6 +329,5 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
         reportWorkshopClientFailure(error, report, { logToConsole: false });
       }
     }
-    throw error;
-  }
+  }))));
 }
