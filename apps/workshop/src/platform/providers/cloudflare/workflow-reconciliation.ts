@@ -1,6 +1,11 @@
 import 'server-only';
 
 import { getAgentByName } from 'agents';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
@@ -36,44 +41,62 @@ type UnsettledWork = WorkshopWorkflowExecution & Readonly<{
 /** The owning capability's operations on one unsettled execution. */
 type ExecutionOperations<Work> = Readonly<{
   /** Settles work its capability decides before the Workflow status; true skips the status read. */
-  settleBeforeStatus?: (work: Work) => Promise<boolean>;
-  settleTerminal: (work: Work) => Promise<unknown>;
-  recoverUnknown: (work: Work) => Promise<void>;
+  settleBeforeStatus?: (work: Work) => Effect.Effect<boolean, unknown>;
+  settleTerminal: (work: Work) => Effect.Effect<unknown, unknown>;
+  recoverUnknown: (work: Work) => Effect.Effect<void, unknown>;
 }>;
+
+/** Fails with the budget's reason once the pass budget has ended. */
+function budgetLeft(budget: AbortSignal): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => (budget.aborted ? Effect.fail(budget.reason) : Effect.void));
+}
+
+function settleExecution<Work extends UnsettledWork>(
+  bindings: CloudflareEnv,
+  budget: AbortSignal,
+  work: Work,
+  instanceId: string,
+  { settleBeforeStatus, settleTerminal, recoverUnknown }: ExecutionOperations<Work>,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    yield* budgetLeft(budget);
+    if (settleBeforeStatus !== undefined && (yield* settleBeforeStatus(work))) return;
+    // A missing instance may return unknown or throw. Only its owner can
+    // decide when that permits redrive or settlement.
+    const status = yield* portStep(() => untilPassBudgetEnds(
+      budget,
+      () => readWorkshopWorkflowStatus(work.kind, instanceId, bindings),
+    )).pipe(Effect.catch((error) => (work.canRecoverUnknown ? Effect.succeed('unknown' as const) : Effect.fail(error))));
+    // Neither a settlement nor a start begins after the budget.
+    yield* budgetLeft(budget);
+    if (status === 'complete' || status === 'errored' || status === 'terminated') {
+      yield* settleTerminal(work);
+    } else if (status === 'unknown' && work.canRecoverUnknown) {
+      yield* recoverUnknown(work);
+    }
+  });
+}
 
 /**
  * Settles each listed execution in order. After the pass budget ends no step
- * starts and the status read stops waiting; the stopped step rejects with the
+ * starts and the status read stops waiting; the stopped step fails with the
  * budget's reason, and the next pass takes that item and the rest.
  */
-async function reconcileExecutions<Work extends UnsettledWork>(
+function reconcileExecutions<Work extends UnsettledWork>(
   bindings: CloudflareEnv,
   budget: AbortSignal,
   workItems: readonly Work[],
-  { settleBeforeStatus, settleTerminal, recoverUnknown }: ExecutionOperations<Work>,
-): Promise<void> {
-  for (const [index, work] of workItems.entries()) {
-    const instanceId = workshopWorkflowInstanceId(work);
-    try {
-      budget.throwIfAborted();
-      if (await settleBeforeStatus?.(work)) continue;
-      // A missing instance may return unknown or throw. Only its owner can
-      // decide when that permits redrive or settlement.
-      const status = await untilPassBudgetEnds(
-        budget,
-        () => readWorkshopWorkflowStatus(work.kind, instanceId, bindings),
-      ).catch((error: unknown) => {
-        if (!work.canRecoverUnknown) throw error;
-        return 'unknown';
-      });
-      // Neither a settlement nor a start begins after the budget.
-      budget.throwIfAborted();
-      if (status === 'complete' || status === 'errored' || status === 'terminated') {
-        await settleTerminal(work);
-      } else if (status === 'unknown' && work.canRecoverUnknown) {
-        await recoverUnknown(work);
-      }
-    } catch (error) {
+  operations: ExecutionOperations<Work>,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    for (const [index, work] of workItems.entries()) {
+      const instanceId = workshopWorkflowInstanceId(work);
+      const outcome = yield* Effect.result(settleExecution(bindings, budget, work, instanceId, operations).pipe(
+        // A thrown failure of one execution is reported like a raised one.
+        Effect.catchDefect(Effect.fail),
+      ));
+      if (Result.isSuccess(outcome)) continue;
+      const error = outcome.failure;
       if (budget.aborted && error === budget.reason) {
         reportPassBudgetEnded(work.kind, workItems.length - index);
         return;
@@ -86,24 +109,31 @@ async function reconcileExecutions<Work extends UnsettledWork>(
         retryable: true,
       });
     }
-  }
+  });
 }
 
 /**
  * Redrive committed starts and settle terminal instances with no business
  * result. Each family fails alone; none starts a step after `budget`.
  */
-export async function reconcileWorkshopWorkflows(
+export function reconcileWorkshopWorkflows(
   workerEnv: CloudflareEnv,
   budget: AbortSignal,
 ): Promise<void> {
+  return runPromise(reconcileWorkflows(workerEnv, budget));
+}
+
+const reconcileWorkflows = Effect.fn('workshop.workflow-reconciliation.pass')(function* (
+  workerEnv: CloudflareEnv,
+  budget: AbortSignal,
+) {
   const environment = workerEnv.DAOYUAN_ENVIRONMENT;
   if (environment !== 'preview' && environment !== 'production') {
-    throw new Error('Workshop Workflow reconciliation is disabled outside deployed environments');
+    return yield* Effect.fail(new Error('Workshop Workflow reconciliation is disabled outside deployed environments'));
   }
   const envConfig = { DAOYUAN_ENVIRONMENT: environment };
-  const runTransaction = <Result>(
-    operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+  const runTransaction = <Value>(
+    operation: (transaction: WorkshopDatabaseTransaction) => Promise<Value>,
   ) => withWorkshopDb((database) => database.transaction(operation), envConfig);
   const publication = createWorkshopPublicationReconciliationService(
     environment,
@@ -115,22 +145,22 @@ export async function reconcileWorkshopWorkflows(
     environment: envConfig,
   });
   const scriptReview = createScriptReviewExecutionRecovery({ runTransaction });
-  const releaseScriptReview = async (attemptId: string) => {
-    const agent = await getAgentByName(workerEnv.WORKSHOP_SCRIPT_REVIEW_AGENT, attemptId);
-    await agent.releaseReview();
-  };
-  const settleWikiLane = async (
+  const releaseScriptReview = (attemptId: string) => portStep(
+    () => getAgentByName(workerEnv.WORKSHOP_SCRIPT_REVIEW_AGENT, attemptId),
+  ).pipe(Effect.andThen((agent) => portStep(() => agent.releaseReview())));
+  const settleWikiLane = (
     work: WikiGenerationUnsettledLane, reason: 'interrupted' | 'not_started', inactiveSince?: Date,
-  ) => {
-    const settled = await withWorkshopDb((database) => failPendingWikiGenerationLane(database, {
+  ) => Effect.gen(function* () {
+    const settled = yield* portStep(() => withWorkshopDb((database) => failPendingWikiGenerationLane(database, {
       runId: work.runId, lane: work.lane, reason, inactiveSince,
-    }), envConfig);
-    if (settled) {
-      const agent = workerEnv.WORKSHOP_WIKI_SUMMARY_AGENT.getByName(wikiGenerationLaneAgentName(work));
-      const executionId = wikiGenerationLaneInstanceId(work);
-      // A lane whose Workflow ended without reporting its usage, as after termination, is reported once here,
-      // before its Agent's storage goes; the Agent answers only the first reporter.
-      const usage = await agent.claimUsageReport('reconciliation').catch((error: unknown) => {
+    }), envConfig));
+    if (!settled) return;
+    const agent = workerEnv.WORKSHOP_WIKI_SUMMARY_AGENT.getByName(wikiGenerationLaneAgentName(work));
+    const executionId = wikiGenerationLaneInstanceId(work);
+    // A lane whose Workflow ended without reporting its usage, as after termination, is reported once here,
+    // before its Agent's storage goes; the Agent answers only the first reporter.
+    const usage = yield* portStep(() => agent.claimUsageReport('reconciliation')).pipe(
+      Effect.catch((error) => Effect.sync(() => {
         reportWorkshopFailure(error, {
           level: 'warning',
           boundary: 'scheduled',
@@ -140,60 +170,60 @@ export async function reconcileWorkshopWorkflows(
           errorProjection: { kind: 'WikiGenerationLaneError', phase: 'model_usage' },
         });
         return null;
-      });
-      if (usage !== null) logWikiGenerationLaneReconciliation({ executionId, runId: work.runId, lane: work.lane, reason, usage });
-      await agent.releaseGeneration();
-    }
-  };
+      })),
+    );
+    if (usage !== null) logWikiGenerationLaneReconciliation({ executionId, runId: work.runId, lane: work.lane, reason, usage });
+    yield* portStep(() => agent.releaseGeneration());
+  });
   const reconcilers = [
-    ['publication', async () => {
-      await reconcileExecutions(
+    ['publication', Effect.gen(function* () {
+      const unsettled = yield* portStep(() => publication.listUnsettled());
+      yield* reconcileExecutions(
         workerEnv,
         budget,
-        (await publication.listUnsettled())
-          .map((work) => ({ ...work, kind: 'publication' as const, canRecoverUnknown: work.attemptStatus === 'pending' })),
+        unsettled.map((work) => ({ ...work, kind: 'publication' as const, canRecoverUnknown: work.attemptStatus === 'pending' })),
         {
-          settleTerminal: (work) => publication.settleTerminal(work),
-          recoverUnknown: (work) => startCommittedPublicationWorkflow(work, envConfig, workerEnv),
+          settleTerminal: (work) => portStep(() => publication.settleTerminal(work)),
+          recoverUnknown: (work) => portStep(() => startCommittedPublicationWorkflow(work, envConfig, workerEnv)),
         },
       );
-    }],
-    ['validation', async () => {
-      await reconcileExecutions(
+    })],
+    ['validation', Effect.gen(function* () {
+      const unsettled = yield* portStep(() => validation.listUnsettled());
+      yield* reconcileExecutions(
         workerEnv,
         budget,
-        (await validation.listUnsettled())
-          .map((work) => ({ ...work, kind: 'validation' as const, canRecoverUnknown: work.status === 'queued' })),
+        unsettled.map((work) => ({ ...work, kind: 'validation' as const, canRecoverUnknown: work.status === 'queued' })),
         {
-          settleBeforeStatus: (work) => validation.settleExpired(work),
-          settleTerminal: (work) => validation.settleTerminal(work, 'workflow_terminal'),
-          recoverUnknown: (work) => startWorkshopValidation(work.validationRunId, envConfig, workerEnv),
+          settleBeforeStatus: (work) => portStep(() => validation.settleExpired(work)),
+          settleTerminal: (work) => portStep(() => validation.settleTerminal(work, 'workflow_terminal')),
+          recoverUnknown: (work) => portStep(() => startWorkshopValidation(work.validationRunId, envConfig, workerEnv)),
         },
       );
-    }],
-    ['script_review', async () => {
-      await reconcileExecutions(
+    })],
+    ['script_review', Effect.gen(function* () {
+      const unsettled = yield* portStep(() => scriptReview.listUnsettledRuns());
+      yield* reconcileExecutions(
         workerEnv,
         budget,
-        (await scriptReview.listUnsettledRuns())
-          .map((work) => ({ ...work, kind: 'script_review' as const, canRecoverUnknown: work.status === 'pending' })),
+        unsettled.map((work) => ({ ...work, kind: 'script_review' as const, canRecoverUnknown: work.status === 'pending' })),
         {
-          settleBeforeStatus: async (work) => {
-            const expired = await scriptReview.settleExpired(work);
+          settleBeforeStatus: (work) => Effect.gen(function* () {
+            const expired = yield* portStep(() => scriptReview.settleExpired(work));
             if (expired === false) return false;
-            if (expired.settled) await releaseScriptReview(work.attemptId);
+            if (expired.settled) yield* releaseScriptReview(work.attemptId);
             return true;
-          },
-          settleTerminal: async (work) => {
-            if (await scriptReview.settleAbandonedRun(work)) await releaseScriptReview(work.attemptId);
-          },
-          recoverUnknown: (work) => startWorkshopScriptReview(work.attemptId, envConfig, workerEnv),
+          }),
+          settleTerminal: (work) => Effect.gen(function* () {
+            if (yield* portStep(() => scriptReview.settleAbandonedRun(work))) yield* releaseScriptReview(work.attemptId);
+          }),
+          recoverUnknown: (work) => portStep(() => startWorkshopScriptReview(work.attemptId, envConfig, workerEnv)),
         },
       );
-    }],
-    ['wiki_generation', async () => {
-      const lanes = await withWorkshopDb(readUnsettledWikiGenerationLanes, envConfig);
-      await reconcileExecutions(
+    })],
+    ['wiki_generation', Effect.gen(function* () {
+      const lanes = yield* portStep(() => withWorkshopDb(readUnsettledWikiGenerationLanes, envConfig));
+      yield* reconcileExecutions(
         workerEnv,
         budget,
         lanes.map((lane) => ({ ...lane, kind: 'wiki_generation' as const, canRecoverUnknown: lane.inactiveSince !== undefined })),
@@ -202,18 +232,18 @@ export async function reconcileWorkshopWorkflows(
           recoverUnknown: (lane) => settleWikiLane(lane, 'not_started', lane.inactiveSince),
         },
       );
-    }],
+    })],
   ] as const;
-  await Promise.all(reconcilers.map(async ([family, reconcile]) => {
-    try {
-      await reconcile();
-    } catch (error) {
+  yield* Effect.forEach(reconcilers, ([family, reconcile]) => reconcile.pipe(
+    // A family that throws while listing is reported like one that fails.
+    Effect.catchDefect(Effect.fail),
+    Effect.catch((error) => Effect.sync(() => {
       reportWorkshopFailure(error, {
         boundary: 'scheduled',
         subsystem: scheduledWorkflowSubsystem(family),
         operation: 'list_unsettled_workflow_executions',
         retryable: true,
       });
-    }
-  }));
-}
+    })),
+  ), { concurrency: 'unbounded', discard: true });
+});

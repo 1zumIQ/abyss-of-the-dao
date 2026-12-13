@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { env } from 'cloudflare:workers';
 
 import type { WorkshopCleanupOutboxTopic } from '@daoyuan/database/workshop/cleanup-outbox/messages';
@@ -37,11 +42,10 @@ function queueForTopic(topic: WorkshopCleanupOutboxTopic): Queue<unknown> {
   }
 }
 
-export async function sendWorkshopCleanupQueueMessage(
+export function sendWorkshopCleanupQueueMessage(
   topic: WorkshopCleanupOutboxTopic,
   payload: unknown,
   options: CleanupQueueSendOptions = {},
 ): Promise<void> {
-  const queue = queueForTopic(topic);
-  await queue.send(payload, options);
+  return runPromise(Effect.asVoid(portStep(() => queueForTopic(topic).send(payload, options))));
 }

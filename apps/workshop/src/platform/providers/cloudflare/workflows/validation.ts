@@ -6,7 +6,11 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
+import * as Effect from 'effect/Effect';
 import { markWorkflowStep } from '@daoyuan/monitoring/invocation';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { validationExecutionWorkflowInputCodec } from '@daoyuan/validation/domain';
 import {
@@ -53,25 +57,24 @@ function reportFailure(
   });
 }
 
-async function runStep(
+function runStep(
   step: WorkflowStep,
   name: string,
   validationRunId: string,
   identity: WorkflowFailureIdentity,
   operation: typeof executeValidationRunOperation,
 ) {
-  return step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, async (context) => {
+  return step.do(name, { retries: RETRIES }, markWorkflowStep({ operation: name, ...identity }, (context) => {
     const finalAttempt = context.attempt > RETRIES.limit;
-    try {
-      return await operation(validationRunId, identity.executionId, context.attempt, finalAttempt);
-    } catch (error) {
+    return runPromise(portStep(() => operation(validationRunId, identity.executionId, context.attempt, finalAttempt)).pipe(
       // The service reports a failure the step retries; this reports the one
       // the step will not retry.
-      if (error instanceof NonRetryableError || finalAttempt) {
-        reportFailure(error, identity, context.attempt);
-      }
-      throw error;
-    }
+      Effect.tapError((error) => Effect.sync(() => {
+        if (error instanceof NonRetryableError || finalAttempt) {
+          reportFailure(error, identity, context.attempt);
+        }
+      })),
+    ));
   }));
 }
 
@@ -79,51 +82,53 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
   CloudflareEnv,
   unknown
 > {
-  async run(
+  run(
     event: Readonly<WorkflowEvent<unknown>>,
     step: WorkflowStep,
   ) {
-    const decodedInput = validationExecutionWorkflowInputCodec.safeDecode(event.payload);
-    if (!decodedInput.success) {
-      const error = workflowRejection(
-        'ValidationWorkflowRejected',
-        'input_invalid',
-        'Validation Workflow durable boundary is invalid',
-        decodedInput.error,
-      );
-      reportFailure(error, { executionId: event.instanceId });
-      throw error;
-    }
-    const { validationRunId } = decodedInput.data.data;
-    const identity: WorkflowFailureIdentity = {
-      executionId: event.instanceId,
-      workItemId: validationRunId,
-    };
-    if (event.instanceId !== cloudflareWorkflowInstanceId('validation', validationRunId)) {
-      const error = workflowRejection(
-        'ValidationWorkflowRejected',
-        'instance_mismatch',
-        'Validation Workflow instance does not match its run',
-      );
-      reportFailure(error, identity);
-      throw error;
-    }
-    return runValidationWorkflow({
-      execute: () => runStep(
-        step,
-        'execute validation run',
-        validationRunId,
-        identity,
-        executeValidationRunOperation,
-      ),
-      settle: () => runStep(
-        step,
-        'settle validation run',
-        validationRunId,
-        identity,
-        settleValidationRunOperation,
-      ),
-    });
+    return runPromise(Effect.gen(function* () {
+      const decodedInput = validationExecutionWorkflowInputCodec.safeDecode(event.payload);
+      if (!decodedInput.success) {
+        const error = workflowRejection(
+          'ValidationWorkflowRejected',
+          'input_invalid',
+          'Validation Workflow durable boundary is invalid',
+          decodedInput.error,
+        );
+        reportFailure(error, { executionId: event.instanceId });
+        return yield* Effect.fail(error);
+      }
+      const { validationRunId } = decodedInput.data.data;
+      const identity: WorkflowFailureIdentity = {
+        executionId: event.instanceId,
+        workItemId: validationRunId,
+      };
+      if (event.instanceId !== cloudflareWorkflowInstanceId('validation', validationRunId)) {
+        const error = workflowRejection(
+          'ValidationWorkflowRejected',
+          'instance_mismatch',
+          'Validation Workflow instance does not match its run',
+        );
+        reportFailure(error, identity);
+        return yield* Effect.fail(error);
+      }
+      return yield* portStep(() => runValidationWorkflow({
+        execute: () => runStep(
+          step,
+          'execute validation run',
+          validationRunId,
+          identity,
+          executeValidationRunOperation,
+        ),
+        settle: () => runStep(
+          step,
+          'settle validation run',
+          validationRunId,
+          identity,
+          settleValidationRunOperation,
+        ),
+      }));
+    }));
   }
 }
 

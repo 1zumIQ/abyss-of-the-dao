@@ -2,7 +2,11 @@ import 'server-only';
 
 import { Buffer } from 'node:buffer';
 
+import * as Effect from 'effect/Effect';
 import { cache } from 'react';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { RegistryTrustDomain } from '@daoyuan/domain/registry/snapshot';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
@@ -117,9 +121,9 @@ export function getWorkshopMaterializedRegistryRuntime(): WorkshopMaterializedRe
 
 /** One request-owned, trust-verified generation for exact read-model leaves. */
 const loadWorkshopMaterializedRegistrySnapshot = cache(
-  async (): Promise<MaterializedRegistrySnapshot> => (
-    getWorkshopMaterializedRegistryRuntime().loadSnapshot()
-  ),
+  (): Promise<MaterializedRegistrySnapshot> => runPromise(portStep(
+    () => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
+  )),
 );
 
 type WorkshopMaterializedRegistryContext = Readonly<{
@@ -129,13 +133,12 @@ type WorkshopMaterializedRegistryContext = Readonly<{
 
 /** One request-owned generation shared by the composite public Registry pages. */
 export const loadWorkshopMaterializedRegistryContext = cache(
-  async (): Promise<WorkshopMaterializedRegistryContext> => {
-    const snapshot = await loadWorkshopMaterializedRegistrySnapshot();
-    return Object.freeze({
+  (): Promise<WorkshopMaterializedRegistryContext> => runPromise(
+    portStep(() => loadWorkshopMaterializedRegistrySnapshot()).pipe(Effect.map((snapshot) => Object.freeze({
       snapshot,
       query: createMaterializedRegistryQuery(snapshot),
-    });
-  },
+    }))),
+  ),
 );
 
 export const loadWorkshopModalEntry = (params: WorkshopModalEntryRouteParams) => (
@@ -151,30 +154,31 @@ export const loadWorkshopModalEntry = (params: WorkshopModalEntryRouteParams) =>
  * content origin its asset pathnames resolve against, or null when the current
  * Registry does not offer that release.
  */
-export async function loadWorkshopAvailableReleaseDocument(
+export function loadWorkshopAvailableReleaseDocument(
   identity: Readonly<{ packageId: string; version: string }>,
 ): Promise<Readonly<{ contentBaseUrl: string; document: ReleaseDocument }> | null> {
-  try {
-    const snapshot = await loadWorkshopMaterializedRegistrySnapshot();
+  return runPromise(Effect.gen(function* () {
+    const snapshot = yield* portStep(() => loadWorkshopMaterializedRegistrySnapshot());
     assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, Date.now());
     projectMaterializedArtifactAdmission(snapshot, identity);
-    const verified = await loadVerifiedMaterializedReleaseDocument(
+    const verified = yield* portStep(() => loadVerifiedMaterializedReleaseDocument(
       snapshot,
       identity.packageId,
       identity.version,
       getWorkshopMaterializedRegistryRuntime().fetchReleaseDocumentBytes,
-    );
+    ));
     return Object.freeze({
       contentBaseUrl: snapshot.descriptor.contentBaseUrl,
       document: verified.document,
     });
-  } catch (error) {
-    if (
-      error instanceof WorkshopRegistryError
-      && (error.code === 'PACKAGE_NOT_FOUND' || error.code === 'RELEASE_NOT_FOUND')
-    ) {
-      return null;
-    }
-    throw error;
-  }
+  }).pipe(
+    // The admission checks throw the Registry's refusal, a failure like a rejected read.
+    Effect.catchDefect(Effect.fail),
+    // A release the current Registry does not offer is null, not a failure.
+    Effect.catchIf(
+      (error) => error instanceof WorkshopRegistryError
+        && (error.code === 'PACKAGE_NOT_FOUND' || error.code === 'RELEASE_NOT_FOUND'),
+      () => Effect.succeed(null),
+    ),
+  ));
 }

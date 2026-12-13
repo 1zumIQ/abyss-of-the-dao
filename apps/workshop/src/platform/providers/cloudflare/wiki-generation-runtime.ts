@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { agentCredentialAvailable, type AgentModelEnv } from '@daoyuan/agent-runtime/model-access';
 import { agentSdkObjectKey, readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
@@ -35,13 +40,15 @@ import type { WorkshopWikiSummaryAgent } from './wiki-summary-agent';
  * The builtin reference index of a complete publication of a Wiki SDK commit
  * under this Worker's contract; `null` when no such publication is readable.
  */
-async function readWikiSdkReferenceIndex(
+function readWikiSdkReferenceIndex(
   bucket: R2Bucket,
   revision: string,
 ): Promise<WikiReferenceIndex | null> {
-  if (await readAgentSdkManifest(bucket, WORKSHOP_WIKI_SDK, revision) === null) return null;
-  const object = await bucket.get(agentSdkObjectKey(WORKSHOP_WIKI_SDK, revision, WIKI_SDK_REFERENCE_INDEX));
-  return object === null ? null : parseWikiReferenceIndex(await object.text());
+  return runPromise(Effect.gen(function* () {
+    if ((yield* portStep(() => readAgentSdkManifest(bucket, WORKSHOP_WIKI_SDK, revision))) === null) return null;
+    const object = yield* portStep(() => bucket.get(agentSdkObjectKey(WORKSHOP_WIKI_SDK, revision, WIKI_SDK_REFERENCE_INDEX)));
+    return object === null ? null : parseWikiReferenceIndex(yield* portStep(() => object.text()));
+  }));
 }
 
 /**
@@ -58,18 +65,20 @@ export function createWorkshopWikiGenerationLaneRuntime(
   return Object.freeze({
     readSettings: () => agent.readGenerationSettings(),
     credentialAvailable: (provider) => agentCredentialAvailable(env, WIKI_AGENT_MODEL_ACCESS, provider),
-    loadRelease: async (release) => (await loadWorkshopAvailableReleaseDocument(release))?.document ?? null,
+    loadRelease: (release) => runPromise(portStep(() => loadWorkshopAvailableReleaseDocument(release)).pipe(
+      Effect.map((loaded) => loaded?.document ?? null),
+    )),
     readReferenceIndex: (revision) => readWikiSdkReferenceIndex(env.WORKSHOP_PRIVATE_OBJECTS, revision),
-    async prepareImages(release, entryIds) {
-      const loaded = await loadWorkshopAvailableReleaseDocument(release);
+    prepareImages: (release, entryIds) => runPromise(Effect.gen(function* () {
+      const loaded = yield* portStep(() => loadWorkshopAvailableReleaseDocument(release));
       if (loaded === null) return null;
-      const preparation = await prepareWikiReleaseImages({
+      const preparation = yield* portStep(() => prepareWikiReleaseImages({
         contentBaseUrl: loaded.contentBaseUrl,
         document: loaded.document,
         publicStore: createWorkshopBlobPlatform().publicStore,
         derive: deriveReleaseImageOg,
         entryIds: new Set(entryIds.map((entryId) => `${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`)),
-      });
+      }));
       return {
         pending: preparation.pending,
         created: preparation.created,
@@ -78,7 +87,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
           [entryId.slice(WORKSHOP_RELEASE_ENTRY_ID_PREFIX.length), images]
         ))),
       };
-    },
+    })),
     admitWriting: (lane) => withWorkshopDb((database) => (
       admitWikiGenerationLaneWriting(database, lane, WIKI_GENERATION_MAX_WRITING_LANES)
     )),
@@ -92,9 +101,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
     select: (input) => withWorkshopDb((database) => selectGeneratedWikiEntryRevision(database, input)),
     readProposed: (runId, entryIds) => withWorkshopDb((database) => readProposedWikiGenerationEntries(database, runId, entryIds)),
     propose: (input) => withWorkshopDb((database) => recordGeneratedWikiProposal(database, input)),
-    async startPublication() {
-      await requestWikiPublication('generation', { executionId });
-    },
+    startPublication: () => runPromise(Effect.asVoid(portStep(() => requestWikiPublication('generation', { executionId })))),
     claimUsage: () => agent.claimUsageReport('lane'),
     settle: (runId, outcomes) => withWorkshopDb((database) => settleWikiGenerationEntries(database, runId, outcomes)),
     failPending: (input) => withWorkshopDb((database) => failPendingWikiGenerationLane(database, input)),

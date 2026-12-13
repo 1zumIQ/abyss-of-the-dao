@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { WorkshopImageError } from '@daoyuan/domain/assets';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   boundedBytes,
@@ -165,7 +166,7 @@ describe('bounded provider output reads', () => {
             },
           });
 
-          const read = boundedBytes(stream, maximumSize, 'main_output_validation');
+          const read = runPromise(boundedBytes(stream, maximumSize, 'main_output_validation'));
 
           if (whole.byteLength > maximumSize) {
             await expect(read).rejects.toMatchObject({

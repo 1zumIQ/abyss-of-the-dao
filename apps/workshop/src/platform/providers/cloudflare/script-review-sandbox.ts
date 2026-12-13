@@ -9,6 +9,9 @@ import {
 import type { ScriptReviewStageInput } from '@daoyuan/script-review/workflow/stages';
 import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -73,13 +76,15 @@ function runSandboxJob(
 
 /** The Sandbox class itself; tests construct it with a virtual clock. */
 export class WorkshopScriptReviewSandboxBase extends WorkshopAgentSandbox {
-  async run(job: ScriptReviewRunnerJob, timeoutMs: number): Promise<ScriptReviewSandboxResult> {
-    const container = this.ctx.container;
-    // Local development runs without Docker unless it opts into containers.
-    if (container === undefined) return { kind: 'unavailable' };
-    if (!container.running) startWorkshopSandboxContainer(container);
-    await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
-    return this.runEffect(runSandboxJob(container, job, timeoutMs));
+  run(job: ScriptReviewRunnerJob, timeoutMs: number): Promise<ScriptReviewSandboxResult> {
+    return this.runEffect(Effect.gen({ self: this }, function* () {
+      const container = this.ctx.container;
+      // Local development runs without Docker unless it opts into containers.
+      if (container === undefined) return { kind: 'unavailable' } as const;
+      if (!container.running) startWorkshopSandboxContainer(container);
+      yield* portStep(() => container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS));
+      return yield* runSandboxJob(container, job, timeoutMs);
+    }));
   }
 }
 
@@ -106,10 +111,8 @@ export function openWorkshopScriptReviewSandbox(
   const sandbox = namespace.getByName(`${input.attemptId}/${stage}`);
   return Object.freeze({
     run: (job: ScriptReviewRunnerJob, timeoutMs: number) => sandbox.run(job, timeoutMs),
-    async release() {
-      try {
-        await sandbox.release();
-      } catch (error) {
+    release() {
+      return runPromise(portStep(() => sandbox.release()).pipe(Effect.catch((error) => Effect.sync(() => {
         reportWorkshopFailure(error, {
           level: 'warning',
           boundary: 'workflow',
@@ -120,7 +123,7 @@ export function openWorkshopScriptReviewSandbox(
           workItemId: input.submissionId,
           errorProjection: { kind: 'ScriptReviewSandboxError', phase: stage },
         });
-      }
+      }))));
     },
   });
 }
