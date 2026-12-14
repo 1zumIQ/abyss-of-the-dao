@@ -129,6 +129,7 @@
     "packages/crypto/src/sha256.ts",
     "packages/domain/src/assets/contracts.ts",
     "packages/domain/src/assets/index.ts",
+    "packages/domain/src/assets/source-image-signature.ts",
     "packages/domain/src/assets/webp-profile.ts",
     "packages/domain/src/card-manifest/binary-text.ts",
     "packages/domain/src/card-manifest/character-pool-contract.ts",

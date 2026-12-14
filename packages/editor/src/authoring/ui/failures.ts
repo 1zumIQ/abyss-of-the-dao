@@ -103,7 +103,7 @@ export class WorkshopAuthoringValidationError extends Error {
 }
 
 export type WorkshopAuthoringValidationErrorCode =
-  | 'IMAGE_EMPTY' | 'IMAGE_TOO_LARGE' | 'IMAGE_TYPE_UNSUPPORTED'
+  | 'IMAGE_EMPTY' | 'IMAGE_TOO_LARGE' | 'IMAGE_CONTENT_UNSUPPORTED'
   | 'IMAGE_DIMENSIONS_UNREADABLE' | 'IMAGE_EDGE_TOO_LARGE'
   | 'IMAGE_PIXEL_COUNT_TOO_LARGE';
 
@@ -111,7 +111,7 @@ function presentImageValidationFailure(code: WorkshopAuthoringValidationErrorCod
   const keyByCode = {
     IMAGE_EMPTY: 'failure.imageEmpty',
     IMAGE_TOO_LARGE: 'failure.imageTooLarge',
-    IMAGE_TYPE_UNSUPPORTED: 'failure.imageTypeUnsupported',
+    IMAGE_CONTENT_UNSUPPORTED: 'failure.imageContentUnsupported',
     IMAGE_DIMENSIONS_UNREADABLE: 'failure.imageDimensionsUnreadable',
     IMAGE_EDGE_TOO_LARGE: 'failure.imageEdgeTooLarge',
     IMAGE_PIXEL_COUNT_TOO_LARGE: 'failure.imagePixelCountTooLarge',
@@ -243,8 +243,9 @@ export function presentWorkshopAuthoringFailure(
       return translate(messages, locale, 'failure.assetUnavailable');
     case 'NORMALIZATION_CAPACITY_EXCEEDED':
       return translate(messages, locale, 'failure.normalizationCapacity');
-    case 'SOURCE_MEDIA_TYPE_UNSUPPORTED':
     case 'SOURCE_MEDIA_TYPE_MISMATCH':
+      return translate(messages, locale, 'failure.imageTypeMismatch');
+    case 'SOURCE_MEDIA_TYPE_UNSUPPORTED':
     case 'SOURCE_ANIMATION_NOT_ALLOWED':
       return translate(messages, locale, 'failure.imageTypeUnsupported');
     case 'SOURCE_DIMENSIONS_INVALID':
