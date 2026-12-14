@@ -174,7 +174,7 @@ catalog:
   yaml: ^2.9.1
   uuid: ^14.0.3
   # Exact: patches/zod@4.4.3.patch must keep applying (see audit).
-  zod: 4.4.3
+  zod: 4.6.6
 
 overrides:
   # Vulnerable transitive releases that their dependents still pin: satori

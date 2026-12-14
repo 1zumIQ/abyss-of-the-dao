@@ -466,8 +466,8 @@ catalogs:
       specifier: ^2.9.1
       version: 2.9.1
     zod:
-      specifier: 4.4.3
-      version: 4.4.3
+      specifier: 4.6.6
+      version: 4.6.6
 
 overrides:
   fflate@>=0.7.0 <0.7.5: 0.7.5
@@ -604,7 +604,7 @@ importers:
         version: 4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)))
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
 
   apps/notification-worker:
     dependencies:
@@ -653,7 +653,7 @@ importers:
         version: 4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)))
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
 
   apps/scripts:
     dependencies:
@@ -707,7 +707,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/app-manifest':
         specifier: workspace:*
@@ -921,7 +921,7 @@ importers:
         version: 2.9.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
@@ -1033,10 +1033,10 @@ importers:
     dependencies:
       '@cloudflare/computer':
         specifier: 'catalog:'
-        version: 0.10.0(@cloudflare/workers-types@5.20261208.1)(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+        version: 0.10.0(@cloudflare/workers-types@5.20261208.1)(ai@7.1.4(zod@4.6.6))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6)
       '@cloudflare/think':
         specifier: 'catalog:'
-        version: 0.25.2(65539145f990e7ee08fc622d274b4ef6)
+        version: 0.25.2(@ai-sdk/provider@4.0.40)(@cloudflare/computer@0.10.0(@cloudflare/workers-types@5.20261208.1)(ai@7.1.4(zod@4.6.6))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6))(agents@0.36.0(@ai-sdk/provider@4.0.40)(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.6.6))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6))(ai@7.1.4(zod@4.6.6))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.6)
       '@daoyuan/agent-runtime':
         specifier: workspace:*
         version: link:../../packages/agent-runtime
@@ -1162,7 +1162,7 @@ importers:
         version: 1.5.1(patch_hash=23b30de87cff59e72a675d4e567853f65ddbef6c05d3bfb1d1abfff6a9707f77)(@cloudflare/vite-plugin@1.72.1(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(workerd@1.20261208.1)(wrangler@4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)))))(vinext@1.4.8(patch_hash=a259659d2066c0429af24d135e89950a7ae3ee9b94cef11c954a8a17f02d8e2b)(b9c26d8d2419d1d0973ba0b0bc23c4aa))
       agents:
         specifier: 'catalog:'
-        version: 0.36.0(@ai-sdk/provider@4.0.40)(@cloudflare/codemode@0.5.7(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(supports-color@10.2.2)(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+        version: 0.36.0(@ai-sdk/provider@4.0.40)(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.6.6))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6)
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@cloudflare/workers-types@5.20261208.1)(@electric-sql/pglite@0.5.17)(@neondatabase/serverless@1.2.2)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(@upstash/redis@1.41.1)(pg@8.23.1)
@@ -1213,7 +1213,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
@@ -1430,22 +1430,22 @@ importers:
     dependencies:
       '@ai-sdk/anthropic':
         specifier: 'catalog:'
-        version: 4.0.119(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+        version: 4.0.119(zod@4.6.6)
       '@ai-sdk/openai':
         specifier: 'catalog:'
-        version: 4.0.133(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+        version: 4.0.133(zod@4.6.6)
       '@cloudflare/think':
         specifier: 'catalog:'
-        version: 0.25.2(65539145f990e7ee08fc622d274b4ef6)
+        version: 0.25.2(@ai-sdk/provider@4.0.40)(@cloudflare/computer@0.10.0(@cloudflare/workers-types@5.20261208.1)(ai@7.1.4(zod@4.6.6))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6))(agents@0.36.0(@ai-sdk/provider@4.0.40)(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.6.6))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6))(ai@7.1.4(zod@4.6.6))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.6)
       '@daoyuan/effect-kit':
         specifier: workspace:*
         version: link:../effect-kit
       agents:
         specifier: 'catalog:'
-        version: 0.36.0(@ai-sdk/provider@4.0.40)(@cloudflare/codemode@0.5.7(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(supports-color@10.2.2)(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+        version: 0.36.0(@ai-sdk/provider@4.0.40)(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.6.6))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6)
       ai:
         specifier: 'catalog:'
-        version: 7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+        version: 7.1.4(zod@4.6.6)
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -1454,7 +1454,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -1536,7 +1536,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1630,7 +1630,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1706,7 +1706,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1782,7 +1782,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1868,7 +1868,7 @@ importers:
         version: 7.8.6
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1950,7 +1950,7 @@ importers:
         version: 3.5.47(typescript@5.9.3)
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -2005,7 +2005,7 @@ importers:
         version: 4.2.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -2115,7 +2115,7 @@ importers:
         version: 5.2.0
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -2246,7 +2246,7 @@ importers:
         version: 13.15.35
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -2310,7 +2310,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -2419,7 +2419,7 @@ importers:
         version: 5.2.0
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -2564,7 +2564,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/auth':
         specifier: workspace:*
@@ -2680,7 +2680,7 @@ importers:
         version: link:../schema
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -2763,7 +2763,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -2937,7 +2937,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -3019,7 +3019,7 @@ importers:
         version: 2.5.1(react@19.3.1)
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -3149,7 +3149,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/card-data':
         specifier: workspace:*
@@ -3279,7 +3279,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -3370,7 +3370,7 @@ importers:
         version: 2.9.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -3567,7 +3567,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -3806,7 +3806,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -3858,7 +3858,7 @@ importers:
     dependencies:
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -3919,7 +3919,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -3953,7 +3953,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -3981,7 +3981,7 @@ importers:
     dependencies:
       '@cloudflare/think':
         specifier: 'catalog:'
-        version: 0.25.2(65539145f990e7ee08fc622d274b4ef6)
+        version: 0.25.2(@ai-sdk/provider@4.0.40)(@cloudflare/computer@0.10.0(@cloudflare/workers-types@5.20261208.1)(ai@7.1.4(zod@4.6.6))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6))(agents@0.36.0(@ai-sdk/provider@4.0.40)(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.6.6))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6))(ai@7.1.4(zod@4.6.6))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.6)
       '@daoyuan/agent-runtime':
         specifier: workspace:*
         version: link:../agent-runtime
@@ -4026,7 +4026,7 @@ importers:
         version: link:../workshop-observability
       ai:
         specifier: 'catalog:'
-        version: 7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+        version: 7.1.4(zod@4.6.6)
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@cloudflare/workers-types@5.20261208.1)(@electric-sql/pglite@0.5.17)(@neondatabase/serverless@1.2.2)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(@upstash/redis@1.41.1)(pg@8.23.1)
@@ -4050,7 +4050,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -4135,7 +4135,7 @@ importers:
         version: 3.28.2
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -4199,7 +4199,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -4299,7 +4299,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -4457,7 +4457,7 @@ importers:
         version: link:../ui
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -4669,7 +4669,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -4709,7 +4709,7 @@ importers:
         version: 4.2.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -4761,7 +4761,7 @@ importers:
         version: link:../search
       ai:
         specifier: 'catalog:'
-        version: 7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+        version: 7.1.4(zod@4.6.6)
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@cloudflare/workers-types@5.20261208.1)(@electric-sql/pglite@0.5.17)(@neondatabase/serverless@1.2.2)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(@upstash/redis@1.41.1)(pg@8.23.1)
@@ -4776,7 +4776,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -4928,7 +4928,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/auth':
         specifier: workspace:*
@@ -5025,7 +5025,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -5122,7 +5122,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -5180,7 +5180,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -5217,7 +5217,7 @@ importers:
         version: link:../../packages/cloudflare-waf
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -5285,7 +5285,7 @@ importers:
         version: 4.8.0
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -5355,7 +5355,7 @@ importers:
         version: 14.0.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -5410,7 +5410,7 @@ importers:
         version: 7.8.6
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -5480,7 +5480,7 @@ importers:
         version: 3.3.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -5571,7 +5571,7 @@ importers:
         version: 5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
 
   tooling/workers-builds:
     dependencies:
@@ -5589,7 +5589,7 @@ importers:
         version: 5.9.3
       zod:
         specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -13409,9 +13409,6 @@ packages:
   zod@4.6.6:
     resolution: {integrity: sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==}
 
-  zod@4.6.7:
-    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
-
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
@@ -13419,32 +13416,32 @@ snapshots:
 
   '@adobe/css-tools@4.5.0': {}
 
-  '@ai-sdk/anthropic@4.0.119(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))':
+  '@ai-sdk/anthropic@4.0.119(zod@4.6.6)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.91(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.6)
+      zod: 4.6.6
 
-  '@ai-sdk/gateway@4.0.166(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))':
+  '@ai-sdk/gateway@4.0.166(zod@4.6.6)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.91(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.6)
       '@vercel/oidc': 3.2.0
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      zod: 4.6.6
 
-  '@ai-sdk/openai@4.0.133(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))':
+  '@ai-sdk/openai@4.0.133(zod@4.6.6)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.91(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.6)
+      zod: 4.6.6
 
-  '@ai-sdk/provider-utils@5.0.91(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))':
+  '@ai-sdk/provider-utils@5.0.91(zod@4.6.6)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
       '@standard-schema/spec': 1.1.0
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.1
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      zod: 4.6.6
 
   '@ai-sdk/provider@4.0.40':
     dependencies:
@@ -13679,36 +13676,36 @@ snapshots:
 
   '@chat-adapter/catalog@4.43.0': {}
 
-  '@cloudflare/codemode@0.5.7(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))':
+  '@cloudflare/codemode@0.5.7(ai@7.1.4(zod@4.6.6))(zod@4.6.6)':
     dependencies:
       '@types/json-schema': 7.0.15
       acorn: 8.17.0
     optionalDependencies:
-      ai: 7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      ai: 7.1.4(zod@4.6.6)
+      zod: 4.6.6
 
-  '@cloudflare/computer@0.10.0(@cloudflare/workers-types@5.20261208.1)(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))':
+  '@cloudflare/computer@0.10.0(@cloudflare/workers-types@5.20261208.1)(ai@7.1.4(zod@4.6.6))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6)':
     dependencies:
       capnweb: 0.12.0
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261208.1
-      ai: 7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      ai: 7.1.4(zod@4.6.6)
       vite: 8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      zod: 4.6.6
 
   '@cloudflare/kv-asset-handler@0.5.1': {}
 
-  '@cloudflare/think@0.25.2(65539145f990e7ee08fc622d274b4ef6)':
+  '@cloudflare/think@0.25.2(@ai-sdk/provider@4.0.40)(@cloudflare/computer@0.10.0(@cloudflare/workers-types@5.20261208.1)(ai@7.1.4(zod@4.6.6))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6))(agents@0.36.0(@ai-sdk/provider@4.0.40)(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.6.6))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6))(ai@7.1.4(zod@4.6.6))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.6)':
     dependencies:
-      '@ai-sdk/anthropic': 4.0.119(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      '@ai-sdk/openai': 4.0.133(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      '@cloudflare/codemode': 0.5.7(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      '@cloudflare/computer': 0.10.0(@cloudflare/workers-types@5.20261208.1)(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      agents: 0.36.0(@ai-sdk/provider@4.0.40)(@cloudflare/codemode@0.5.7(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(supports-color@10.2.2)(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      ai: 7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      chat: 4.43.0(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(supports-color@10.2.2)(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      workers-ai-provider: 4.0.1(@ai-sdk/anthropic@4.0.119(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@ai-sdk/openai@4.0.133(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@ai-sdk/provider@4.0.40)(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      '@ai-sdk/anthropic': 4.0.119(zod@4.6.6)
+      '@ai-sdk/openai': 4.0.133(zod@4.6.6)
+      '@cloudflare/codemode': 0.5.7(ai@7.1.4(zod@4.6.6))(zod@4.6.6)
+      '@cloudflare/computer': 0.10.0(@cloudflare/workers-types@5.20261208.1)(ai@7.1.4(zod@4.6.6))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6)
+      agents: 0.36.0(@ai-sdk/provider@4.0.40)(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.6.6))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6)
+      ai: 7.1.4(zod@4.6.6)
+      chat: 4.43.0(ai@7.1.4(zod@4.6.6))(supports-color@10.2.2)(zod@4.6.6)
+      workers-ai-provider: 4.0.1(@ai-sdk/anthropic@4.0.119(zod@4.6.6))(@ai-sdk/openai@4.0.133(zod@4.6.6))(@ai-sdk/provider@4.0.40)(ai@7.1.4(zod@4.6.6))
+      zod: 4.6.6
     optionalDependencies:
       react: 19.3.1
     transitivePeerDependencies:
@@ -16834,7 +16831,7 @@ snapshots:
   '@vercel/cli-config@0.5.0':
     dependencies:
       xdg-app-paths: 5.1.0
-      zod: 4.6.7
+      zod: 4.6.6
 
   '@vercel/cli-exec@1.0.0':
     dependencies:
@@ -17117,7 +17114,7 @@ snapshots:
     dependencies:
       humanize-ms: 1.2.1
 
-  agents@0.36.0(@ai-sdk/provider@4.0.40)(@cloudflare/codemode@0.5.7(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(chat@4.43.0(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(supports-color@10.2.2)(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)):
+  agents@0.36.0(@ai-sdk/provider@4.0.40)(@modelcontextprotocol/client@2.4.0)(ai@7.1.4(zod@4.6.6))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.6):
     dependencies:
       '@cfworker/json-schema': 4.1.1
       '@modelcontextprotocol/client': 2.4.0
@@ -17130,21 +17127,19 @@ snapshots:
       partysocket: 1.3.0(react@19.3.1)
       postal-mime: 2.7.6
       yaml: 2.9.1
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      zod: 4.6.6
     optionalDependencies:
       '@ai-sdk/provider': 4.0.40
-      '@cloudflare/codemode': 0.5.7(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      ai: 7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      chat: 4.43.0(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(supports-color@10.2.2)(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      ai: 7.1.4(zod@4.6.6)
       react: 19.3.1
       vite: 8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1)
 
-  ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)):
+  ai@7.1.4(zod@4.6.6):
     dependencies:
-      '@ai-sdk/gateway': 4.0.166(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      '@ai-sdk/gateway': 4.0.166(zod@4.6.6)
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.91(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.6)
+      zod: 4.6.6
 
   ajv-formats@2.1.1:
     dependencies:
@@ -17378,7 +17373,7 @@ snapshots:
 
   character-reference-invalid@2.0.1: {}
 
-  chat@4.43.0(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(supports-color@10.2.2)(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)):
+  chat@4.43.0(ai@7.1.4(zod@4.6.6))(supports-color@10.2.2)(zod@4.6.6):
     dependencies:
       '@chat-adapter/catalog': 4.43.0
       '@workflow/serde': 4.1.0-beta.2
@@ -17389,8 +17384,8 @@ snapshots:
       remend: 1.4.0
       unified: 11.0.5
     optionalDependencies:
-      ai: 7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      ai: 7.1.4(zod@4.6.6)
+      zod: 4.6.6
     transitivePeerDependencies:
       - supports-color
 
@@ -18195,7 +18190,7 @@ snapshots:
       package-manager-detector: 1.9.0
       parse-standard-args: 0.3.0
       tinyexec: 1.3.1
-      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      zod: 4.6.6
     transitivePeerDependencies:
       - '@clack/prompts'
 
@@ -20962,13 +20957,13 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20261208.1
       '@cloudflare/workerd-windows-64': 1.20261208.1
 
-  workers-ai-provider@4.0.1(@ai-sdk/anthropic@4.0.119(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@ai-sdk/openai@4.0.133(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)))(@ai-sdk/provider@4.0.40)(ai@7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))):
+  workers-ai-provider@4.0.1(@ai-sdk/anthropic@4.0.119(zod@4.6.6))(@ai-sdk/openai@4.0.133(zod@4.6.6))(@ai-sdk/provider@4.0.40)(ai@7.1.4(zod@4.6.6)):
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      ai: 7.1.4(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      ai: 7.1.4(zod@4.6.6)
     optionalDependencies:
-      '@ai-sdk/anthropic': 4.0.119(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
-      '@ai-sdk/openai': 4.0.133(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
+      '@ai-sdk/anthropic': 4.0.119(zod@4.6.6)
+      '@ai-sdk/openai': 4.0.133(zod@4.6.6)
 
   wrangler@4.173.1(@types/node@24.19.5)(encoding@0.1.13)(vitest@5.1.2(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@29.1.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.1))):
     dependencies:
@@ -21045,7 +21040,5 @@ snapshots:
   zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760): {}
 
   zod@4.6.6: {}
-
-  zod@4.6.7: {}
 
   zwitch@2.0.4: {}
