@@ -9,7 +9,11 @@ import { step } from '../../kernel/step';
 export default defineOperation(verifyImageCacheContract, Effect.fn('ops-cli.verify.image-cache')(function* (input, context) {
   const imageCache = context.subject.provision;
   const options = yield* step(context, 'validate-urls', Effect.try({
-    try: () => imageCache.options({ origin: input.origin, imageUrl: input.imageUrl }),
+    try: () => imageCache.options({
+      origin: input.origin,
+      imageUrl: input.imageUrl,
+      ...(input.warmSha256 === undefined ? {} : { warmSha256: input.warmSha256 }),
+    }),
     catch: (error) => failed(error instanceof Error ? error.message : 'Invalid image cache input'),
   }));
   const receipt = yield* step(context, 'probe-image-cache', portStep(() => imageCache.verify(options)));
