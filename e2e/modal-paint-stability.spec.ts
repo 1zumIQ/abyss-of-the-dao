@@ -776,6 +776,8 @@ test('initial route media handoff has no selection animation', async ({ page }) 
 test('route modal keeps the Gallery stable through RSC, static assets, and final handoff', async ({
   page,
 }, testInfo) => {
+  // Both gated responses and the paint samples run with 6x CPU throttling.
+  test.setTimeout(90_000);
   // Keep an unrelated rankings failure toast out of the measured backdrop.
   await serveEmptyWeeklyRankings(page);
   await configureGalleryDocument(page);
