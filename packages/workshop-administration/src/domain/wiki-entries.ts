@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import {
-  WIKI_ENTRY_TEXT_MAX_CODE_UNITS,
+  WIKI_ENTRY_TEXT_MAX_CODE_POINTS,
   wikiEntryContentSchema,
 } from '@daoyuan/content/wiki-dataset/entry-content';
 import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
@@ -25,11 +25,11 @@ export const WIKI_ENTRY_ADMIN_SCHEMA_VERSION = 1 as const;
 
 /**
  * The request size a revision command may have, derived from the text limits
- * so that every command the schema accepts fits: JSON spends at most six
- * bytes on a code unit (a `\uXXXX` escape), and the rest of the command (IDs,
+ * so every JSON.stringify command fits. A code point takes up to four UTF-8
+ * bytes or six for an escaped control or lone surrogate. The rest (IDs,
  * property names and punctuation) stays under 8 KiB.
  */
-export const WIKI_ENTRY_REVISION_COMMAND_MAX_BYTES = 6 * WIKI_ENTRY_TEXT_MAX_CODE_UNITS + 8 * 1_024;
+export const WIKI_ENTRY_REVISION_COMMAND_MAX_BYTES = 6 * WIKI_ENTRY_TEXT_MAX_CODE_POINTS + 8 * 1_024;
 
 /**
  * A UUID of Wiki authoring in the one form the database prints. An uppercase

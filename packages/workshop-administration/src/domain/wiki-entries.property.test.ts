@@ -11,20 +11,13 @@ import {
 
 const utf8 = new TextEncoder();
 
-/**
- * Code units by what JSON spends on them: 1 byte, 2 for an escaped quote, 3
- * for CJK, 2 per unit of an astral pair, 6 for an escaped lone surrogate, and
- * 6 for a control character (free text only).
- */
+// Include four-byte code points and six-byte JSON escapes.
 const LINE_UNITS = ['a', '"', '中', '😀', '\uD800'] as const;
 const FREE_TEXT_UNITS = [...LINE_UNITS, '\u0001'] as const;
 
-/** Exactly `length` code units of `unit`, after a distinguishing prefix. */
+// Prefixes are ASCII. Each repeated unit contributes one code point.
 function fill(prefix: string, unit: string, length: number): string {
-  const body = unit.repeat(Math.ceil(length / unit.length));
-  const text = `${prefix}${body}`.slice(0, length);
-  // Never end on half of a pair, which a later slice would turn into a lone surrogate of another cost.
-  return /[\uD800-\uDBFF]$/u.test(text) && unit.length === 2 ? `${text.slice(0, -1)}a` : text;
+  return prefix + unit.repeat(length - prefix.length);
 }
 
 /** A field's length: the limit itself most of the time, since the bound is about the largest commands. */

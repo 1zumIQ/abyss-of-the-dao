@@ -4,11 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { WIKI_CHARACTER_FACET_FIELDS } from './character-facets';
 import {
   WIKI_ENTRY_TEXT_LIMITS,
-  WIKI_ENTRY_TEXT_MAX_CODE_UNITS,
+  WIKI_ENTRY_TEXT_MAX_CODE_POINTS,
   wikiEntryContentSchema,
 } from './entry-content';
 
-/** `count` one-line values of `length` code units, distinct when `length` leaves room for an index. */
+/** `count` one-line values of `length` code points, distinct when `length` leaves room for an index. */
 function lines(count: number, length: number, tag: string): string[] {
   return Array.from({ length: count }, (_, index) => {
     const unique = `${tag}${index}`;
@@ -34,7 +34,7 @@ const contentArb = fc.record({
   extras: sizeArb(WIKI_ENTRY_TEXT_LIMITS.extras),
 }).map((size) => {
   const shared = {
-    title: lines(1, size.title, 't')[0]!,
+    title: '😀'.repeat(size.title),
     aliases: lines(size.aliases, size.name, 'a'),
     keywords: lines(size.keywords, size.name, 'k'),
     summary: 's'.repeat(size.summary),
@@ -59,7 +59,7 @@ function textLength(content: Record<string, unknown>): number {
   };
   // Facet names are fixed; only their values are text.
   const { kind: _kind, facets, ...rest } = content;
-  return [...values(rest), ...Object.values(facets ?? {}).flatMap(values)].reduce((sum, text) => sum + text.length, 0);
+  return [...values(rest), ...Object.values(facets ?? {}).flatMap(values)].reduce((sum, text) => sum + Array.from(text).length, 0);
 }
 
 describe('Wiki entry content limits', () => {
@@ -69,7 +69,7 @@ describe('Wiki entry content limits', () => {
       fc.property(contentArb, (content) => {
         if (!wikiEntryContentSchema.safeParse(content).success) return;
         admitted += 1;
-        expect(textLength(content)).toBeLessThanOrEqual(WIKI_ENTRY_TEXT_MAX_CODE_UNITS);
+        expect(textLength(content)).toBeLessThanOrEqual(WIKI_ENTRY_TEXT_MAX_CODE_POINTS);
       }),
       { numRuns: 150, seed: 20261238 },
     );
