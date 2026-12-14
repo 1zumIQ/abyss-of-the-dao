@@ -707,9 +707,9 @@ objects written by this patch for any version namespace it reuses.
   `CacheMetadata` sends, runs with empty props. The header keeps them reaching
   every copy. Only the facade's `fetch()` changes; `put`, `refresh`,
   `invalidate` and `purge` are RPC calls that never touch the edge cache key.
-- **Interaction:** A Worker without `cross_version_cache` (Workshop, Wiki
-  Production) already keys by version, so its key gains a redundant component
-  and refills once on the deployment that ships it, as every deployment does.
+- **Interaction:** A Worker without `cross_version_cache` (Workshop) already
+  keys by version, so its key gains a redundant component and refills once on
+  the deployment that ships it, as every deployment does.
   A04–A06 purge paths are unchanged.
 - **Regression evidence:** The [version key tests][version-key-tests] run the
   installed facade in workerd: a lookup that carried a forged key reaches the
