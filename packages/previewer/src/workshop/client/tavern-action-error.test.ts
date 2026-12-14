@@ -46,9 +46,9 @@ describe('Tavern action failure presentation', () => {
   });
 
   it.each([
-    { locale: 'en' as const, limit: '6291456 UTF-16 code units', present: ['Character Regex replacement'], absent: /MiB/u },
-    { locale: 'zh' as const, limit: '6291456 个 UTF-16 代码单元', present: ['读取角色失败'], absent: /failed|Diagnostic|MiB/u },
-  ])('reports an observed-text limit in UTF-16 code units without exposing content in $locale', ({ locale, limit, present, absent }) => {
+    { locale: 'en' as const, limit: '6291456 Unicode code points', present: ['Character Regex replacement'], absent: /MiB/u },
+    { locale: 'zh' as const, limit: '6291456 个 Unicode 码点', present: ['读取角色失败'], absent: /failed|Diagnostic|MiB/u },
+  ])('reports an observed-text limit in Unicode code points without exposing content in $locale', ({ locale, limit, present, absent }) => {
     const message = presentWorkshopTavernActionError('capture',
       new WorkshopTavernBridgeActionError('host-incompatible', false, {
         stage: 'content-projection',

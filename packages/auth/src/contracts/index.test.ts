@@ -85,15 +85,15 @@ describe('shared Auth contracts', () => {
     })).toThrow();
   });
 
-  it('preserves emoji ZWJ sequences and enforces the UTF-16 limit', () => {
+  it('preserves emoji ZWJ sequences and counts public name limits in Unicode code points', () => {
     const family = '\ud83d\udc69\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66';
     expect(deriveDiscordPublicDisplayName({
       username: 'fallback',
       displayName: ` ${family} `,
       avatarHash: null,
     })).toBe(family);
-    expect(discordPublicDisplayNameSchema.safeParse('\ud83d\ude00'.repeat(50)).success).toBe(true);
-    expect(discordPublicDisplayNameSchema.safeParse(`${'a'.repeat(99)}\ud83d\ude00`).success)
+    expect(discordPublicDisplayNameSchema.safeParse('😀'.repeat(100)).success).toBe(true);
+    expect(discordPublicDisplayNameSchema.safeParse('😀'.repeat(101)).success)
       .toBe(false);
   });
 });

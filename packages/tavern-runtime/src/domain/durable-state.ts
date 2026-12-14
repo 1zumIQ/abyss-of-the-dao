@@ -30,7 +30,7 @@ export const WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY =
   'daoyuanWorkshopComponentSelection' as const;
 
 /**
- * UTF-16 code units of the host identities the runtime reads, requests and
+ * Unicode code points of the host identities the runtime reads, requests and
  * records. They never leave it: maintenance and snapshots name characters and
  * Worldbooks by bounded display names.
  */

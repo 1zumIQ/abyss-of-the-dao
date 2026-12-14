@@ -1,6 +1,5 @@
 import {
   deriveDiscordPublicDisplayName,
-  discordPublicDisplayNameSchema,
   type AuthIdentitySnapshot,
 } from '@daoyuan/auth/contracts';
 import { PGlite } from '@electric-sql/pglite';
@@ -25,8 +24,7 @@ const trimmableWhitespace = [
   '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200a', '\u202f', '\u205f',
   '\u3000', '\ufeff',
 ].join('');
-const emojiLimit = '\ud83d\ude00'.repeat(50);
-const emojiOverLimit = '\ud83d\ude00'.repeat(51);
+const emojiLimit = '😀'.repeat(100);
 const familyEmoji =
   '\ud83d\udc69\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66';
 
@@ -117,6 +115,14 @@ const projectionFixtures: readonly ProjectionFixture[] = [
     },
   },
   {
+    label: 'username fallback when NFC expands the display name past the limit',
+    identitySnapshot: {
+      username: 'fallback',
+      displayName: '\u0344'.repeat(51),
+      avatarHash: null,
+    },
+  },
+  {
     label: 'emoji ZWJ preservation',
     identitySnapshot: {
       username: 'fallback',
@@ -125,7 +131,7 @@ const projectionFixtures: readonly ProjectionFixture[] = [
     },
   },
   {
-    label: 'the exact UTF-16 public-name limit',
+    label: 'the exact public-name code point limit',
     identitySnapshot: {
       username: 'fallback',
       displayName: emojiLimit,
@@ -179,41 +185,19 @@ async function readPublicProjection(): Promise<{
 
 describe('Workshop publisher public projection', () => {
   it.each(projectionFixtures)(
-    'keeps the SQL Unicode projector equivalent to the shared TypeScript projector for $label',
+    'binds the application projection to a Discord name for $label',
     async ({ identitySnapshot }) => {
       const { displayName, username } = identitySnapshot;
-      const result = await database.query<{
-        display_name_utf16_length: number;
-        public_display_name: string | null;
-      }>(`
-        select workshop_utf16_length($1)::int as display_name_utf16_length,
-          coalesce(
-            workshop_try_public_display_name($1),
-            workshop_try_public_display_name($2)
-          ) as public_display_name
-      `, [displayName, username]);
-
-      expect(result.rows).toEqual([{
-        display_name_utf16_length: displayName.length,
-        public_display_name: deriveDiscordPublicDisplayName(identitySnapshot),
-      }]);
+      const publicName = deriveDiscordPublicDisplayName(identitySnapshot);
+      await database.query(`
+        insert into workshop_publisher_profiles (
+          profile_id, discord_subject_key, publisher_id,
+          last_known_username, last_known_display_name, public_display_name
+        ) values ($1, $2, $3, $4, $5, $6)
+      `, [profileId, subjectKey, publisherId, username, displayName, publicName]);
+      expect((await readPublicProjection()).publicDisplayName).toBe(publicName);
     },
   );
-
-  it('rejects a public name one emoji past the UTF-16 limit in SQL and TypeScript', async () => {
-    const boundary = await database.query<{
-      accepted: string | null;
-      utf16_length: number;
-    }>(`
-      select workshop_utf16_length($1)::int as utf16_length,
-        workshop_try_public_display_name($1) as accepted
-    `, [emojiOverLimit]);
-    expect(boundary.rows).toEqual([{
-      accepted: null,
-      utf16_length: 102,
-    }]);
-    expect(discordPublicDisplayNameSchema.safeParse(emojiOverLimit).success).toBe(false);
-  });
 
   it('establishes a fresh epoch and fails closed when no safe name exists', async () => {
     await expect(database.query(`
@@ -256,6 +240,17 @@ describe('Workshop publisher public projection', () => {
       unsafeSnapshot.username,
       unsafeSnapshot.displayName,
     ])).rejects.toMatchObject(guardTriggerRejection);
+  });
+
+  it('rejects an unrelated public name even when one source is unusable', async () => {
+    await expect(database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name, public_display_name
+      ) values ($1, $2, $3, 'safe_user', ' ', 'Unrelated')
+    `, [profileId, subjectKey, publisherId])).rejects.toMatchObject(
+      checkViolation('workshop_publisher_profiles_public_projection_source'),
+    );
   });
 
   it('guards name, revision and timestamp as one atomic monotonic tuple', async () => {
@@ -355,7 +350,7 @@ describe('Workshop publisher public projection', () => {
         public_projection_changed_at = $2::timestamptz + interval '1 second',
         updated_at = $2::timestamptz + interval '1 second'
       where profile_id = $1
-    `, [profileId, changedAt])).rejects.toMatchObject(checkViolation('workshop_publisher_profiles_public_display_name'));
+    `, [profileId, changedAt])).rejects.toMatchObject(checkViolation('workshop_publisher_profiles_public_projection_source'));
     await expect(readPublicProjection()).resolves.toEqual(nextProjection);
   });
 
@@ -365,8 +360,6 @@ describe('Workshop publisher public projection', () => {
       create schema attacker;
       create function attacker.workshop_try_public_display_name(value text)
       returns text language sql immutable as 'select value';
-      create function attacker.workshop_utf16_length(value text)
-      returns integer language sql immutable as 'select 1';
       create temporary table workshop_package_releases (
         package_record_id uuid not null
       );
@@ -375,18 +368,12 @@ describe('Workshop publisher public projection', () => {
       set search_path = pg_temp, attacker, public;
     `);
 
-    const overlongName = 'x'.repeat(101);
-    const projected = await database.query<{ public_display_name: string | null }>(`
-      select public.workshop_try_public_display_name($1) as public_display_name
-    `, [overlongName]);
-    expect(projected.rows).toEqual([{ public_display_name: null }]);
-
     await database.query(`
       insert into public.workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
         last_known_username, last_known_display_name
       ) values ($1, $2, $3, 'Safe fallback', $4)
-    `, [profileId, subjectKey, publisherId, overlongName]);
+    `, [profileId, subjectKey, publisherId, 'Unsafe\u202eName']);
     await expect(readPublicProjection()).resolves.toMatchObject({
       publicDisplayName: 'Safe fallback',
       publicProjectionRevision: 0,

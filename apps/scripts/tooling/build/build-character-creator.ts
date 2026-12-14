@@ -72,7 +72,7 @@ export function createCharacterCreatorHtml(javascript: string, css: string, boot
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="robots" content="noindex,nofollow"><title>Reshape Your Fate${debug ? ' · Local demo' : ''}</title>
 <style>html,body{margin:0;padding:0;color:var(--foreground)}</style>
-${debug ? '<script src="./vue.runtime.global.prod.js"></script><script src="./zod.global.js"></script>' : ''}</head><body>
+${debug ? '<script src="./vue.runtime.global.prod.js"></script>' : ''}</head><body>
 <div id="daoyuan-character-creator" role="region" aria-label="Reshape Your Fate">Loading the opening creator…</div>
 <script>${createCharacterCreatorStartupScript(`
 function decode(value){return new TextDecoder().decode(Uint8Array.from(atob(value),function(c){return c.charCodeAt(0);}));}
@@ -159,23 +159,6 @@ function openingDataPlugin(): Plugin {
   };
 }
 
-/** The host exposes the zod module namespace as `z`; the shim reproduces that shape for local documents. */
-export async function buildZodGlobalShim(): Promise<string> {
-  const built = await build({
-    configFile: false, envDir: false, root: scriptsRoot, publicDir: false, logLevel: 'warn',
-    define: { 'process.env.NODE_ENV': '"production"' },
-    build: {
-      write: false, emptyOutDir: false, copyPublicDir: false, target: 'es2022', minify: true, sourcemap: false,
-      lib: { entry: path.join(scriptsRoot, 'tooling', 'build', 'zod-global-shim.ts'), name: 'DaoYuanZodShim', formats: ['iife'], fileName: 'zod-shim' },
-      rolldownOptions: { checks: BUILD_CHECKS },
-    },
-  });
-  const outputs = (Array.isArray(built) ? built : [built]).flatMap((result) => ('output' in result ? result.output : []));
-  const chunks = outputs.filter((output) => output.type === 'chunk');
-  if (chunks.length !== 1 || !chunks[0]?.isEntry) throw new Error('zod shim must produce one IIFE');
-  return chunks[0].code;
-}
-
 export async function buildCharacterCreator(options: BuildCharacterCreatorOptions): Promise<CharacterCreatorBuildResult> {
   const workshopOrigin = origin(options.workshopOrigin);
   const outputDirectory = path.resolve(options.outputDirectory ?? DEFAULT_CHARACTER_CREATOR_DIRECTORY);
@@ -199,7 +182,8 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
       write: false, emptyOutDir: false, copyPublicDir: false, target: 'es2022', minify: true,
       cssCodeSplit: false, sourcemap: false,
       lib: { entry: path.join(scriptsRoot, 'src/entrypoints/character-creator.ts'), name: CHARACTER_CREATOR_GLOBAL, formats: ['iife'], fileName: 'character-creator' },
-      rolldownOptions: { checks: BUILD_CHECKS, external: ['vue', 'zod'], output: { globals: { vue: 'Vue', zod: 'z' } } },
+      // Workshop and the creator must agree on string bounds regardless of Tavern Helper's Zod version.
+      rolldownOptions: { checks: BUILD_CHECKS, external: ['vue'], output: { globals: { vue: 'Vue' } } },
     },
   });
   const outputs = (Array.isArray(built) ? built : [built]).flatMap((result) => {
@@ -209,7 +193,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   const chunks = outputs.filter((output) => output.type === 'chunk');
   const assets = outputs.filter((output) => output.type === 'asset');
   if (chunks.length !== 1 || !chunks[0]?.isEntry || chunks[0].dynamicImports.length
-    || chunks[0].imports.some((dependency) => dependency !== 'vue' && dependency !== 'zod')
+    || chunks[0].imports.some((dependency) => dependency !== 'vue')
     || assets.some((asset) => !asset.fileName.endsWith('.css'))) throw new Error('Character creator must produce one self-contained IIFE and CSS only');
   const css = assets.map((asset) => typeof asset.source === 'string' ? asset.source : Buffer.from(asset.source).toString('utf8')).join('\n');
   if (!css.trim()) throw new Error('Character creator stylesheet was not emitted');
@@ -229,19 +213,16 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   const includeDebug = options.includeDebug !== false;
   const debugHtmlPath = includeDebug ? path.join(outputDirectory, 'debug.html') : null;
   const runtimePath = includeDebug ? path.join(outputDirectory, 'vue.runtime.global.prod.js') : null;
-  const zodPath = includeDebug ? path.join(outputDirectory, 'zod.global.js') : null;
   const debugHtml = includeDebug ? createCharacterCreatorHtml(javascript, css, debugBoot(workshopOrigin), true) : null;
   const vueRuntime = includeDebug ? await fs.readFile(require.resolve('vue/dist/vue.runtime.global.prod.js')) : null;
-  const zodShim = includeDebug ? await buildZodGlobalShim() : null;
   await fs.mkdir(outputDirectory, { recursive: true });
   await fs.writeFile(regexPath, `${JSON.stringify(regex, null, 2)}\n`);
   await fs.writeFile(path.join(outputDirectory, 'character-creator.iife.js'), javascript);
   await fs.writeFile(path.join(outputDirectory, 'character-creator.css'), css);
-  await fs.writeFile(guidancePath, `# Character creator local artifacts\n\nGenerated from current source. These artifacts are not published, signed, or assigned a Workshop MOD identity.\n\n- Regex file: character-creator.regex.json. Import it as ordinary Regex JSON in the Workshop author form.\n- Regex ID: ${CHARACTER_CREATOR_REGEX_ID}. It differs from the original creator and does not modify the source card or published CardManifest.\n- Suggested dependency: daoyuan.worldbook.core.mvu, exact range ${OPENING_CORE_VERSIONS.join(' || ')}.\n- Suggested conflict: daoyuan.character_creator. Use existing component replacement and installation preview.\n- Workshop read origin: ${workshopOrigin}.\n- Build ID: ${buildId}. The creator's copied diagnostics show it as \`build.id\`.\n- Host requirements: Tavern Helper provides Vue 3.5+, Zod v4 through the \`z\` global, and Tavern APIs in the message iframe.\n- HTML, CSS, and compiled IIFE are inline. Base64 preserves script end tags, Markdown fences, Tavern macros, and replacement groups. There is no runtime template compiler or remote creator code.\n- debug.html uses local Vue runtime, a Zod global shim, and explicit samples. It cannot write to Tavern or start a game.\n- English is the default interface language; the creator supports English and Chinese through its language selector. Game content, legacy storage identities, and MVU field names retain their original language.\n\nBuilds do not publish CDN assets or create MOD identities/signatures. Install and publish through the existing Workshop workflow.\n`);
-  if (debugHtmlPath && debugHtml && runtimePath && zodPath && vueRuntime && zodShim) {
+  await fs.writeFile(guidancePath, `# Character creator local artifacts\n\nGenerated from current source. These artifacts are not published, signed, or assigned a Workshop MOD identity.\n\n- Regex file: character-creator.regex.json. Import it as ordinary Regex JSON in the Workshop author form.\n- Regex ID: ${CHARACTER_CREATOR_REGEX_ID}. It differs from the original creator and does not modify the source card or published CardManifest.\n- Suggested dependency: daoyuan.worldbook.core.mvu, exact range ${OPENING_CORE_VERSIONS.join(' || ')}.\n- Suggested conflict: daoyuan.character_creator. Use existing component replacement and installation preview.\n- Workshop read origin: ${workshopOrigin}.\n- Build ID: ${buildId}. The creator's copied diagnostics show it as \`build.id\`.\n- Host requirements: Tavern Helper provides Vue 3.5+ and Tavern APIs in the message iframe. The creator bundles its own Zod.\n- HTML, CSS, and compiled IIFE are inline. Base64 preserves script end tags, Markdown fences, Tavern macros, and replacement groups. There is no runtime template compiler or remote creator code.\n- debug.html uses the local Vue runtime and explicit samples. It cannot write to Tavern or start a game.\n- English is the default interface language; the creator supports English and Chinese through its language selector. Game content, legacy storage identities, and MVU field names retain their original language.\n\nBuilds do not publish CDN assets or create MOD identities/signatures. Install and publish through the existing Workshop workflow.\n`);
+  if (debugHtmlPath && debugHtml && runtimePath && vueRuntime) {
     await fs.writeFile(debugHtmlPath, debugHtml);
     await fs.writeFile(runtimePath, vueRuntime);
-    await fs.writeFile(zodPath, zodShim);
   }
   return { buildId, regex, javascript, css, outputDirectory, regexPath, debugHtmlPath, runtimePath, guidancePath };
 }

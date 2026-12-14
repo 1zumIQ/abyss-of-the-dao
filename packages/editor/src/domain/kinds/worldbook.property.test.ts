@@ -16,7 +16,7 @@ const commentArb = fc.tuple(
   fc.constantFrom(0, IMAGE_NAME_MAX_LENGTH - 2, IMAGE_NAME_MAX_LENGTH - 1, IMAGE_NAME_MAX_LENGTH, IMAGE_NAME_MAX_LENGTH + 1),
   fc.constantFrom('名', 'a', '😀'),
   fc.array(pieceArb, { maxLength: 12 }),
-).map(([head, fill, filler, tail]) => [...head, filler.repeat(Math.ceil(fill / filler.length)), ...tail]
+).map(([head, fill, filler, tail]) => [...head, filler.repeat(fill), ...tail]
   .join('')
   .normalize('NFC'))
   .filter((comment) => workshopEntryTextSchema.safeParse(comment).success);
@@ -29,7 +29,7 @@ describe('Tavern Worldbook import display name', () => {
         const trimmed = comment.trim();
 
         expect(trimmed.startsWith(displayName)).toBe(true);
-        if (trimmed.length <= IMAGE_NAME_MAX_LENGTH) expect(displayName).toBe(trimmed);
+        expect(displayName).toBe(Array.from(trimmed).slice(0, IMAGE_NAME_MAX_LENGTH).join('').trimEnd());
         if (trimmed === '') expect(displayName).toBe('');
         else expect(workshopDymodEntityDisplayNameSchemaV1.safeParse(displayName).success).toBe(true);
       }),

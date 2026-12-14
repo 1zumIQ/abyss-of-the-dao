@@ -259,6 +259,11 @@ the files it loads (see [browser suite inputs](#browser-suite-inputs)).
 | Wiki cross-zone | Wiki, Scripts, signed Workshop fixture | 3 / 4 | Proxy, locale, embeds and sign-in |
 | Wiki fixtures | None | 2 / 2 | Standalone browser fixtures |
 
+The root Playwright config keeps commit metadata and disables automatic PR
+diff capture. Playwright's depth-one fetch of the PR base marks a full
+checkout as shallow before the Wiki server starts. The Wiki seed requires
+complete Git history to trace each card through renames to its source commit.
+
 Each Wiki-only job warms the routes it needs. Isolated CI shares one 180 s
 warmup budget across all routes. At the deadline the fixture closes the
 browser and runs the tests, which still enforce their own limits.

@@ -34,7 +34,7 @@ function textAround(limit: number) {
 }
 
 function admitsAsImageText(value: string, maxLength: number): boolean {
-  return value.length >= 1 && value.length <= maxLength && value.trim() === value;
+  return value !== '' && Array.from(value).length <= maxLength && value.trim() === value;
 }
 
 describe('image metadata text', () => {

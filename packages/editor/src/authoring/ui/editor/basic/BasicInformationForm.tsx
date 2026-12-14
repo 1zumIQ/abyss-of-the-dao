@@ -218,17 +218,19 @@ export function BasicInformationForm({
                   <HelpHint label={translateCopy("basicinformationform.workName")} size="compact">
                     {translateCopy("basicinformationform.shownInTheDirectoryAndWorkDetailsYouCan")}</HelpHint>
                 </div>
-                <span className="c-basic__count">{value.displayName.length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
+                <span className="c-basic__count">{Array.from(value.displayName).length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
               </div>
               <InputFeedback label={translateCopy("basicinformationform.workName")} message={displayNameError} descriptionId="draft-display-name-error">
                 <InputGroupInput
                   id="draft-display-name"
                   value={value.displayName}
                   disabled={!editable}
-                  maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
                   aria-describedby={displayNameError ? 'draft-display-name-error' : undefined}
                   aria-invalid={displayNameError !== null}
-                  onChange={(event) => change('displayName', event.currentTarget.value)}
+                  onChange={(event) => {
+                    const next = event.currentTarget.value;
+                    if (Array.from(next).length <= WORKSHOP_PACKAGE_TITLE_MAX_LENGTH) change('displayName', next);
+                  }}
                   onBlur={() => blur('displayName')}
                 />
               </InputFeedback>
@@ -242,7 +244,7 @@ export function BasicInformationForm({
                   {variant === 'full' ? translateCopy("basicinformationform.brieflyDescribeTheWorkForDirectoryCardsAddA") : translateCopy("basicinformationform.introduceThisCharacterInOneSentence")}
                 </HelpHint>
               </div>
-              <span className="c-basic__count">{value.summary.length} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
+              <span className="c-basic__count">{Array.from(value.summary).length} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
             </div>
             <InputFeedback label={translateCopy("basicinformationform.shortDescription")} message={summaryError} descriptionId="draft-summary-error">
               <InputGroupTextarea
@@ -250,10 +252,12 @@ export function BasicInformationForm({
                 className="c-basic__summary"
                 value={value.summary}
                 disabled={!editable}
-                maxLength={WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}
                 aria-describedby={summaryError ? 'draft-summary-error' : undefined}
                 aria-invalid={summaryError !== null}
-                onChange={(event) => change('summary', event.currentTarget.value)}
+                onChange={(event) => {
+                  const next = event.currentTarget.value;
+                  if (Array.from(next).length <= WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH) change('summary', next);
+                }}
                 onBlur={() => blur('summary')}
               />
             </InputFeedback>

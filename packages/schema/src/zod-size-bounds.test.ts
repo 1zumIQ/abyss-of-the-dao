@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-// Regression for patches/zod@4.4.3.patch (GHSA-mrhx-c7xc-m3w5): an oversized
+// Regression for GHSA-mrhx-c7xc-m3w5: an oversized
 // collection reports its upper bound before any element is parsed, so an
 // attacker cannot make validation allocate one issue per element.
 describe('zod collection size bounds', () => {
