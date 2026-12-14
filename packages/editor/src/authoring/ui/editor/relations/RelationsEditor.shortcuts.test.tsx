@@ -241,6 +241,21 @@ describe('common relation shortcuts', () => {
 });
 
 describe('manual relation input', () => {
+  it('waits for two code points and clears results when the query becomes too short', async () => {
+    renderEditor();
+    const { list, search } = await searchDependency('𠮷');
+    expect(api.searchRegistryTargets).not.toHaveBeenCalledWith('𠮷');
+    expect(searchStatus(list)).toBeNull();
+
+    fireEvent.change(search, { target: { value: '𠮷野' } });
+    await clock.advance(SEARCH_DEBOUNCE_MS);
+    expect(await within(list).findByRole('option', { name: /𠮷野/u })).toBeVisible();
+
+    fireEvent.change(search, { target: { value: '𠮷' } });
+    expect(search).toHaveAttribute('aria-expanded', 'false');
+    expect(searchStatus(list)).toBeNull();
+  });
+
   it('waits for the debounced search response before showing an empty result', async () => {
     api.searchRegistryTargets.mockImplementation(async (query: string) => (
       query === 'missing.target' ? [] : [component(query)]
