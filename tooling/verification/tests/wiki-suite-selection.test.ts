@@ -6,10 +6,18 @@ import { wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 // Playwright lists the Wiki specs itself, so this reads the E2E workspace and
 // the root Playwright configuration rather than Turbo's graph.
 describe('Wiki suite selection', () => {
+  it('reports a CLI failure even when no suite has produced a count', async () => {
+    await expect(wikiSuitesSelecting(['--invalid-playwright-option'])).rejects.toMatchObject({
+      cause: { code: 1 },
+    });
+  });
+
   it('sends a focused Wiki run only to the suites it selects tests in', async () => {
     // Playwright's own listing decides, so file, line, grep and project filters all count.
     expect(await wikiSuitesSelecting(['mobile-controls.spec.ts'])).toEqual(['fixtures']);
-    expect(await wikiSuitesSelecting(['locale-routing.spec.ts', 'gallery-query-state.spec.ts:3'])).toEqual(['pages', 'cross-zone']);
+    expect(await wikiSuitesSelecting([
+      'locale-routing.spec.ts', 'gallery-query-state.spec.ts:3', 'gallery-modal-routing.spec.ts', 'modal-layout-parity.spec.ts',
+    ])).toEqual(['pages', 'routing', 'layout', 'cross-zone']);
     expect(await wikiSuitesSelecting(['--grep', 'zz-no-test-has-this-title-zz'])).toEqual([]);
     expect(await wikiSuitesSelecting([])).toEqual(Object.keys(wikiSuites));
   }, 120_000);

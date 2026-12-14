@@ -44,7 +44,7 @@ async function importClosure(entries: readonly string[]): Promise<string[]> {
 describe('browser suite inputs', () => {
   // The Auth fixtures replace their Redis repositories while bundling, so the
   // next test reads those bundles instead of the static imports.
-  it.each(['runtime', 'composition', 'wikiFixtures', 'wikiPages', 'crossZone', 'cloudflarePreview'] as const)(
+  it.each(['runtime', 'composition', 'wikiFixtures', 'wikiPages', 'wikiRouting', 'wikiLayout', 'crossZone', 'cloudflarePreview'] as const)(
     'hashes every repository module the %s suite imports', async (suite) => {
       const tasks = browserSuiteTasks();
       const task = tasks.find(({ taskId }) => taskId === browserSuites[suite])!;
