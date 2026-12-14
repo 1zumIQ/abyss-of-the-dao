@@ -70,7 +70,7 @@ describe('Wiki suite selection', () => {
   });
 
   it('rejects an unknown suite instead of running nothing', () => {
-    expect(() => selectedWikiSuite('apps')).toThrow(/fixtures, pages, cross-zone/u);
+    expect(() => selectedWikiSuite('apps')).toThrow(/fixtures, pages, routing, layout, cross-zone/u);
     expect(() => selectedWikiSuite('toString')).toThrow(/DAOYUAN_E2E_SUITE/u);
   });
 
