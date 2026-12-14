@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { changedPathsSince, verificationCheckout } from '../change-surface/git.ts';
-import { planCache, verificationSummary, type TurboTask, type Verdict } from './cache.ts';
+import { planCache, previousResults, verificationSummary, type TurboTask, type Verdict } from './cache.ts';
 import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from './full.ts';
 import {
   checkPlanLimits,
@@ -37,16 +37,6 @@ const databaseTasks = ['db:check', 'db:verify-rebaseline', 'db:verify-current-li
 const root = process.cwd();
 const turbo = path.join(root, 'node_modules/.bin/turbo');
 const full = process.env.CHECK_FULL === 'true';
-
-function previousResults() {
-  const { PR_PREVIOUS_KEY, RUNNER_TEMP } = process.env;
-  if (process.env.GITHUB_EVENT_NAME !== 'pull_request' || !PR_PREVIOUS_KEY || !RUNNER_TEMP) return '';
-  try {
-    return readFileSync(path.join(RUNNER_TEMP, 'pr-checks'), 'utf8');
-  } catch {
-    return '';
-  }
-}
 
 function output(values: Readonly<Record<string, string | boolean>>): void {
   const lines = Object.entries(values).map(([name, value]) => `${name}=${value}\n`).join('');
@@ -97,14 +87,15 @@ function timings(tasks: readonly TurboTask[]): Record<string, number> {
 const needsSolver = (shard: Shard | undefined) => shard?.test.includes(solverTask) ?? false;
 
 const scheduledBecause: Readonly<Record<Verdict, string>> = {
-  pr: '', signed: '', local: '',
+  pr: '', recorded: '', signed: '', local: '',
   absent: 'no cache entry', forced: 'forced run', unverifiable: 'cannot verify',
   expired: 'entry expired', 'download-error': 'download failed', 'invalid-signature': 'invalid signature',
   budget: 'verification budget exhausted',
 };
 
-function origin({ cache }: TurboTask): string {
-  if (cache.source === 'PR') return `PR run ${process.env.PR_PREVIOUS_KEY?.split('-').slice(-2).join('/')}`;
+function origin({ cache, verdict }: TurboTask): string {
+  const run = cache.run?.split('-').slice(-2).join('/');
+  if (cache.source === 'PR') return `PR run ${run}${verdict === 'recorded' ? ', result only' : ''}`;
   const sha = cache.sha && /^[a-f0-9]{40}$/u.test(cache.sha) ? cache.sha.slice(0, 9) : 'unknown';
   return `${cache.source} (reported SHA ${sha})`;
 }
@@ -138,7 +129,10 @@ async function planFull(wasm: boolean, { cache, affected }: Selection) {
     return [job, await cache.verifyHits(requestedTasks(job.tasks, graph, affected), `Full ${job.name}`)] as const;
   })));
   const verified = new Map((await verifyShared).map((task) => [task.taskId, task]));
-  const wasmCached = verified.get(wasmTask)?.cache.status === 'HIT';
+  // The Git comparison restores the generated WASM, which a recorded
+  // result alone cannot provide.
+  const generated = verified.get(wasmTask);
+  const wasmCached = generated?.cache.status === 'HIT' && generated.verdict !== 'recorded';
   const selected = [];
   const summary = [];
   let eligible = 0;
@@ -175,7 +169,7 @@ async function plan(): Promise<number> {
     affected?.add(solverTask);
     affected?.add(wasmTask);
   }
-  const cache = planCache(process.env, previousResults());
+  const cache = planCache(process.env, previousResults(process.env));
   const selection = { cache, affected };
   const weights = JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>;
   // Overlap the independent remote lookups. Only one Full query runs

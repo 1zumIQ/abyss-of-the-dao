@@ -1,7 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { planCache, verificationSummary, type TurboTask } from '../ci-plan/cache.ts';
+import { planCache, previousResults, verificationSummary, type TurboTask } from '../ci-plan/cache.ts';
 import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from '../ci-plan/full.ts';
 import { wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 import {
@@ -78,7 +81,7 @@ describe('Check workflow plan', () => {
     // A cancelled aggregate saves no PR results, so each hit stands on its own bytes.
     it('schedules remote hits without a valid signature over the exact task and artifact, naming why', async () => {
       const check = async (response: Response, target = task, changes = {}) => {
-        const [result] = await planCache({ ...env, ...changes }, '', () => Promise.resolve(response)).verifyHits([target]);
+        const [result] = await planCache({ ...env, ...changes }, [], () => Promise.resolve(response)).verifyHits([target]);
         return [missedTasks('test', [result], {}).length, result.verdict];
       };
       expect(await check(new Response(artifact, { headers }))).toEqual([0, 'signed']);
@@ -100,7 +103,7 @@ describe('Check workflow plan', () => {
         init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
       });
       let request: typeof fetch = hang;
-      const cache = planCache(env, '', (url, init) => request(url, init), 50);
+      const cache = planCache(env, [], (url, init) => request(url, init), 50);
       const [stalled] = await cache.verifyHits([task], 'Fast test');
       expect(stalled.verdict).toBe('budget');
       expect(stalled.cache.status).toBe('MISS');
@@ -115,7 +118,7 @@ describe('Check workflow plan', () => {
     });
 
     it('reports verdicts per batch and the cache access without credentials or endpoints', async () => {
-      const cache = planCache(env, '', signed);
+      const cache = planCache(env, [], signed);
       await cache.verifyHits([task, { ...task, taskId: 'e2e#test:wiki-fixtures', cache: { status: 'MISS' } }], 'Full Wiki pages');
       const summary = verificationSummary(cache.reports(), env).join('\n');
       expect(summary).toContain('Cache access: shared read-only (`local:rw,remote:r`)');
@@ -129,28 +132,106 @@ describe('Check workflow plan', () => {
     });
   });
 
-  it('reuses only matching tasks from a successful plan on the same PR, attempt key and toolchain', async () => {
-    const env = {
+  describe('signed results of earlier runs of the same PR', () => {
+    const native = {
       GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/42/merge', DAOYUAN_CI_TOOLCHAIN: 'linux-x64',
       PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-120-1', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(32),
+    };
+    // A current-base candidate runs on dev-cf and names the PR it verified.
+    const candidate = {
+      ...native, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/dev-cf',
+      PR_RESULTS_REF: 'refs/pull/42/merge', PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-130-1',
     };
     const wiki: TurboTask = {
       ...dryRunTask('e2e#test:wiki-pages'), hash: '7e80fc666fd1a47e', resolvedTaskDefinition: { cache: true },
     };
-    const draft = planCache(env);
-    await draft.verifyHits([wiki]);
-    const ready = { ...env, PR_PREVIOUS_KEY: env.PR_RESULTS_KEY, PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-121-1' };
-    const hit = { ...wiki, cache: { status: 'HIT', source: 'REMOTE' } };
-    const next = async (changes = {}, saved = draft.candidate()) => {
-      const tasks = await planCache({ ...ready, ...changes }, saved).verifyHits([hit, { ...hit, hash: '7e80fc666fd1a47f' }]);
-      return tasks.filter(task => task.cache.status === 'HIT').map(task => task.hash);
+    const remote = { ...wiki, cache: { status: 'HIT', source: 'REMOTE' } };
+    const changed = { ...wiki, hash: '7e80fc666fd1a47f' };
+    const produce = async (env: NodeJS.ProcessEnv) => {
+      const run = planCache(env);
+      await run.verifyHits([wiki]);
+      return { key: env.PR_RESULTS_KEY!, tags: run.candidate() };
     };
-    expect(await next()).toEqual([wiki.hash]);
-    expect(await next({}, draft.candidate().slice(1))).toEqual([]);
-    for (const change of [
-      { GITHUB_REF: 'refs/pull/43/merge' }, { GITHUB_EVENT_NAME: 'push' }, { DAOYUAN_CI_TOOLCHAIN: 'linux-arm64' },
-      { PR_PREVIOUS_KEY: 'pr-checks-v2-Linux-X64-42-120-2' }, { TURBO_FORCE: 'true' },
-    ]) expect(await next(change)).toEqual([]);
+    const consume = async (env: NodeJS.ProcessEnv, previous: { key: string; tags: string }[], tasks = [wiki, changed]) => (
+      (await planCache(env, previous).verifyHits(tasks)).map((task) => [task.hash, task.verdict, task.cache.run]));
+
+    it('reuses only matching tasks from a successful plan on the same PR, attempt key and toolchain', async () => {
+      const draft = await produce(native);
+      const ready = { ...native, PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-121-1' };
+      const hits = async (changes = {}, previous = [draft]) => (await consume({ ...ready, ...changes }, previous,
+        [remote, { ...remote, hash: changed.hash }])).filter(([, verdict]) => verdict === 'pr').map(([hash]) => hash);
+      expect(await hits()).toEqual([wiki.hash]);
+      expect(await hits({}, [{ ...draft, tags: draft.tags.slice(1) }])).toEqual([]);
+      expect(await hits({}, [{ ...draft, key: 'pr-checks-v2-Linux-X64-42-120-2' }])).toEqual([]);
+      for (const change of [
+        { GITHUB_REF: 'refs/pull/43/merge' }, { GITHUB_EVENT_NAME: 'push' }, { DAOYUAN_CI_TOOLCHAIN: 'linux-arm64' },
+        { TURBO_FORCE: 'true' }, { TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'b'.repeat(32) },
+      ]) expect(await hits(change)).toEqual([]);
+      // The PR's own namespace no longer has the entry: run it again.
+      expect(await consume(ready, [draft], [wiki])).toEqual([[wiki.hash, 'absent', undefined]]);
+    });
+
+    it("lets a candidate reuse the PR's and an earlier candidate's results without their Turbo entries", async () => {
+      const draft = await produce(native);
+      expect(await consume(candidate, [draft])).toEqual([
+        [wiki.hash, 'recorded', draft.key], [changed.hash, 'absent', undefined],
+      ]);
+      const earlier = await produce({ ...candidate, PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-125-1' });
+      expect(await consume(candidate, [earlier])).toEqual([
+        [wiki.hash, 'recorded', earlier.key], [changed.hash, 'absent', undefined],
+      ]);
+      // A shared entry can still be restored, so the result counts as a full PR hit.
+      expect(await consume(candidate, [draft], [remote])).toEqual([[wiki.hash, 'pr', draft.key]]);
+      // The candidate records every checked task again under its own key.
+      const next = planCache(candidate, [draft]);
+      await next.verifyHits([wiki, changed]);
+      expect(next.candidate().split(' ')).toHaveLength(2);
+    });
+
+    it("never lets a candidate reuse another PR's, a tampered or a forced result", async () => {
+      const draft = await produce(native);
+      const other = await produce({ ...native, GITHUB_REF: 'refs/pull/43/merge', PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-43-120-1' });
+      const none = [[wiki.hash, 'absent', undefined], [changed.hash, 'absent', undefined]];
+      expect(await consume(candidate, [other])).toEqual(none);
+      expect(await consume(candidate, [{ ...other, key: draft.key }])).toEqual(none);
+      expect(await consume(candidate, [{ ...draft, tags: draft.tags.replace(/^./u, (c) => (c === '0' ? '1' : '0')) }]))
+        .toEqual(none);
+      for (const change of [
+        { PR_RESULTS_REF: 'refs/pull/43/merge' }, { PR_RESULTS_REF: 'refs/heads/dev-cf' }, { PR_RESULTS_REF: '' },
+        { DAOYUAN_CI_TOOLCHAIN: 'linux-arm64' }, { TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'b'.repeat(32) },
+      ]) expect(await consume({ ...candidate, ...change }, [draft])).toEqual(none);
+      expect((await consume({ ...candidate, TURBO_FORCE: 'true' }, [draft])).map(([, verdict]) => verdict))
+        .toEqual(['forced', 'forced']);
+    });
+
+    it('reads only result files of this PR, and nothing that is missing', () => {
+      const root = mkdtempSync(path.join(tmpdir(), 'pr-results-'));
+      try {
+        const save = (name: string, tags?: string) => {
+          mkdirSync(path.join(root, 'pr-results', name), { recursive: true });
+          if (tags !== undefined) writeFileSync(path.join(root, 'pr-results', name, 'pr-checks'), tags);
+        };
+        save('pr-checks-v2-Linux-X64-42-120-1', 'pr tags\n');
+        save('pr-checks-v2-Linux-X64-42-125-2', 'candidate tags\n');
+        save('pr-checks-v2-Linux-X64-43-126-1', 'other PR');
+        save('pr-checks-v2-Linux-X64-42-127-1');
+        save('pr-checks-v2-Linux-X64-42-128-1x', 'malformed key');
+        const results = { ...candidate, PR_PREVIOUS_RESULTS: path.join(root, 'pr-results') };
+        expect(previousResults(results)).toEqual([
+          { key: 'pr-checks-v2-Linux-X64-42-120-1', tags: 'pr tags\n' },
+          { key: 'pr-checks-v2-Linux-X64-42-125-2', tags: 'candidate tags\n' },
+        ]);
+        expect(previousResults({ ...results, PR_RESULTS_REF: '' })).toEqual([]);
+        expect(previousResults({ ...results, PR_PREVIOUS_RESULTS: path.join(root, 'missing') })).toEqual([]);
+        writeFileSync(path.join(root, 'pr-checks'), 'restored tags');
+        const restored = { ...native, RUNNER_TEMP: root, PR_PREVIOUS_KEY: 'pr-checks-v2-Linux-X64-42-119-1' };
+        expect(previousResults(restored)).toEqual([{ key: restored.PR_PREVIOUS_KEY, tags: 'restored tags' }]);
+        expect(previousResults({ ...restored, PR_PREVIOUS_KEY: 'pr-checks-v2-Linux-X64-43-119-1' })).toEqual([]);
+        expect(previousResults({ ...restored, PR_PREVIOUS_RESULTS: results.PR_PREVIOUS_RESULTS })).toHaveLength(1);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
   });
 
   it('requires both Auth flows and ignores misses outside the workload', () => {
