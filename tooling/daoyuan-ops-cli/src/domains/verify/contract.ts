@@ -35,6 +35,7 @@ export const verifyImageCacheContract = defineOperationContract({
   input: z.strictObject({
     origin: z.string().min(1).describe('HTTPS origin of the deployed Wiki'),
     imageUrl: z.string().min(1).describe('Existing canonical public image URL on that origin'),
+    warmSha256: z.string().optional().describe('SHA-256 another deployment cached for the image; the first GET must HIT with it'),
   }),
   mutating: false,
   runsIn: inProvision('imageCache'),
