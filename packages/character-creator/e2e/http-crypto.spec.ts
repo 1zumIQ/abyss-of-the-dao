@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
+import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { ccText } from '../src/i18n';
 import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import path from 'node:path';
@@ -11,10 +14,9 @@ let port: number;
 test.beforeAll(async () => {
   const artifactDirectory = process.env.CHARACTER_CREATOR_ARTIFACT_DIR;
   if (!artifactDirectory) throw new Error('Set CHARACTER_CREATOR_ARTIFACT_DIR to the existing character creator build directory, including debug runtime assets.');
-  const [rawRegex, runtime, zodShim] = await Promise.all([
+  const [rawRegex, runtime] = await Promise.all([
     readFile(path.join(artifactDirectory, 'character-creator.regex.json'), 'utf8'),
     readFile(path.join(artifactDirectory, 'vue.runtime.global.prod.js')),
-    readFile(path.join(artifactDirectory, 'zod.global.js')),
   ]);
   const regex = regexEntrySchemaV1.parse(JSON.parse(rawRegex));
   const fenceStart = '```html\n';
@@ -22,7 +24,7 @@ test.beforeAll(async () => {
   if (!regex.replaceString.startsWith(fenceStart) || !regex.replaceString.endsWith(fenceEnd)) {
     throw new Error('The compiled character creator Regex must contain one fenced HTML document.');
   }
-  // Only the host identity/event boundary is supplied. Vue, zod, the directory
+  // Only the host identity/event boundary is supplied. Vue, the bundled Zod, the directory
   // client, draft codecs, storage and production bootstrap all remain real.
   const identity = {
     characterId: 0,
@@ -37,15 +39,15 @@ test.beforeAll(async () => {
     window.SillyTavern = { getContext: () => context };
     window.getCurrentMessageId = () => 0;`;
   const html = regex.replaceString.slice(fenceStart.length, -fenceEnd.length)
-    .replace('<head>', '<head><script src="/vue.js"></script><script src="/zod.js"></script><script src="/host.js"></script>');
+    .replace('<head>', '<head><script src="/vue.js"></script><script src="/host.js"></script>');
   const creators = '<iframe title="First creator" src="/" width="1000" height="900"></iframe>'
     + '<iframe title="Second creator" src="/" width="1000" height="900"></iframe>';
   server = createServer((request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     const url = new URL(request.url!, 'http://localhost');
-    if (url.pathname === '/vue.js' || url.pathname === '/zod.js' || url.pathname === '/host.js') {
+    if (url.pathname === '/vue.js' || url.pathname === '/host.js') {
       response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-      response.end(url.pathname === '/vue.js' ? runtime : url.pathname === '/zod.js' ? zodShim : host);
+      response.end(url.pathname === '/vue.js' ? runtime : host);
     } else if (url.pathname === '/shared-host' || url.pathname === '/creator-container') {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
       const content = url.searchParams.get('layout') === 'nested'
@@ -109,6 +111,42 @@ for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
     expect(errors).toEqual([]);
   });
 }
+
+test('loads both presets when one package title fills the code point limit', async ({ page }) => {
+  // A host library must never decide which Workshop packages the creator can read.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'z', { get() { throw new Error('Unexpected host Zod access'); } });
+  });
+  const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac0';
+  const directory = buildOpeningDirectory(['First', 'Second'].map((name, index) => ({
+    packageId: `mod:pub_v1_${'a'.repeat(32)}.opening_${index}`,
+    version: '1.0.0',
+    displayName: index === 0 ? 'Plain' : '书'.repeat(119) + '𠮷',
+    openingPresetOrder: [entryId],
+    openingPresets: {
+      [entryId]: { displayName: name, scope: 'complete', values: { mode: 'simple', protagonist: { name } } },
+    },
+  })));
+  await page.route('**/policy/region-availability.json', route => route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }));
+  await page.route('**/workshop/embed/opening-presets', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: `<script>
+      addEventListener('message', ({ data: message, origin }) => {
+        if (message?.data?.type !== 'load') return;
+        const { requestId, nonce } = message.data;
+        parent.postMessage({ schemaVersion: 1, data: {
+          type: 'result', requestId, nonce, directoryBytes: ${JSON.stringify(canonicalizeJson(directory))}
+        } }, origin);
+      });
+      parent.postMessage({ schemaVersion: 1, data: { type: 'ready' } }, '*');
+    </script>`,
+  }));
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.getByRole('button', { name: ccText('Workshop presets'), exact: true }).click();
+  for (const name of ['First', 'Second']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  }
+});
 
 for (const layout of ['sibling', 'nested']) {
   test(`production creators recover after shared-owner storage changes in ${layout} frames`, async ({ page }) => {

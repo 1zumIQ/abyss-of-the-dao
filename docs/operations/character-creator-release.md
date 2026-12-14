@@ -13,9 +13,9 @@ this runbook retains the current build/release commands and compatibility eviden
 
 ## Host and release requirements
 
-- Tavern Helper supplies Zod v4 through the `z` global and Vue 3.5+ in the message
-  iframe. The creator checks these host dependencies at startup; verify them
-  before release.
+- Tavern Helper supplies Vue 3.5+ and Tavern APIs in the message iframe.
+  The creator bundles the workspace Zod so directory and draft limits stay
+  independent of the host's Zod. Card MVU validation still runs in the host.
 - Use `https://daoyuan.mayuworld.com` for Production and
   the private `DAOYUAN_PREVIEW_ORIGIN` for Preview. Current routing belongs to
   [project structure](../architecture/project-structure.md). Historical Workshop

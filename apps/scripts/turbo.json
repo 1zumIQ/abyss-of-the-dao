@@ -103,7 +103,6 @@
         "src/**",
         "!src/**/*.test.*",
         "tooling/build/build-character-creator.ts",
-        "tooling/build/zod-global-shim.ts",
         "e2e/character-creator/run-artifact-acceptance.ts",
         "e2e/streaming/static-server.ts",
         "$TURBO_ROOT$/packages/character-creator/package.json",

@@ -21,7 +21,7 @@ function renderStartupMessage(
   return messages.en[code];
 }
 
-/** Run before the bundled creator accesses the host's external Vue and Zod globals. */
+/** Run before the bundled creator accesses the host's Vue runtime. */
 export function createCharacterCreatorStartupScript(loadImplementation: string): string {
   return `(function(){
 var renderMessage=${renderStartupMessage.toString()};
@@ -30,9 +30,6 @@ var root=document.getElementById('daoyuan-character-creator');
 var runtime=globalThis.Vue;
 if(!runtime||typeof runtime.createApp!=='function'||typeof runtime.shallowRef!=='function'||!/^3\\.(?:[5-9]|[1-9]\\d)(?:\\.|$)/.test(runtime.version||'')){
 root.textContent=renderMessage(window,messages,'vueMissing');return;}
-var zod=globalThis.z;
-if(!zod||typeof zod.object!=='function'||typeof zod.uuidv4!=='function'){
-root.textContent=renderMessage(window,messages,'zodMissing');return;}
 try{${loadImplementation}
 }catch(error){console.error('Character creator startup failed',error);root.textContent=renderMessage(window,messages,'loadFailure');}
 })();`;

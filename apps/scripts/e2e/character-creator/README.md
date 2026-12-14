@@ -12,8 +12,8 @@ fixture implementation.
 
 Assemble the Regex with the `build:character-creator` package script, which
 requires `--workshop-origin <http(s)://host>` (the fixture origin; see the build
-command below) and accepts `--out-dir`. Omit `--skip-debug` when HTTP or visual acceptance also needs `debug.html`,
-`vue.runtime.global.prod.js` and `zod.global.js`. Package tests read those files
+command below) and accepts `--out-dir`. Omit `--skip-debug` when HTTP or visual acceptance also needs `debug.html` and
+`vue.runtime.global.prod.js`. Package tests read those files
 without rebuilding or deleting the supplied artifact directory.
 
 The fixture runs SillyTavern 1.19.0 with a matching dependency installation and a
