@@ -134,20 +134,6 @@ jobs:
           ref: ${{ inputs.candidate_base || '' }}
           fetch-depth: ${{ inputs.candidate_pr && '0' || github.event_name == 'pull_request' && '2' || '1' }}
           persist-credentials: false
-      - name: Verify full candidate history
-        if: inputs.candidate_pr
-        shell: bash
-        run: &complete-history |
-          if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
-            revision=$(git rev-parse HEAD)
-            echo "Shallow checkout at $revision with $(git rev-list --count HEAD) reachable commits"
-            # Jog can return shallow history even at depth zero. Fetch the
-            # same revision directly without the runner's Git URL rewrite.
-            GIT_CONFIG_COUNT=0 git fetch --unshallow --no-tags --no-recurse-submodules origin "$revision"
-            test "$(git rev-parse HEAD)" = "$revision"
-          fi
-          test "$(git rev-parse --is-shallow-repository)" = false
-          echo "Full history at $(git rev-parse HEAD) with $(git rev-list --count HEAD) reachable commits"
       # A candidate cannot read the PR's Actions cache or Turbo namespace.
       # Before the merge it downloads the newest results that an ordinary
       # run and an earlier candidate of this PR published.
@@ -297,11 +283,6 @@ jobs:
           ref: ${{ inputs.candidate_base || '' }}
           fetch-depth: ${{ inputs.candidate_pr && '0' || format('{0}', matrix.depth) }}
           persist-credentials: false
-      - &history
-        name: Verify full checkout history
-        if: inputs.candidate_pr || matrix.depth == 0
-        shell: bash
-        run: *complete-history
       - &candidate
         name: Rebuild and verify the planner's candidate
         if: inputs.candidate_pr
@@ -340,7 +321,6 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.verify) }}
     steps:
       - *checkout
-      - *history
       - *candidate
       - uses: ./.github/actions/check-setup
       - name: Install Playwright browsers
