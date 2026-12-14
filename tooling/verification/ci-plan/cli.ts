@@ -27,6 +27,8 @@ import {
  * - `run` runs one shard, given as `CHECK_STATIC` and `CHECK_TEST`.
  * - `weights` records how long each task took in this checkout's cache, the
  *   checked-in weights of tasks no runner has measured yet.
+ * - `groups` rewrites the `test:unit:<name>` tasks of the workspaces with unit
+ *   test groups from what each group loads.
  */
 const stageScripts: Readonly<Record<PlanStage, string>> = { static: 'check:static', test: 'check:test' };
 const weightsFile = fileURLToPath(new URL('./weights.json', import.meta.url));
@@ -300,7 +302,9 @@ async function main(): Promise<number> {
     case 'plan': return plan();
     case 'run': return run();
     case 'weights': return weights();
-    default: throw new Error('Usage: check:ci <plan|run|weights>');
+    // Loaded on demand: the analysis loads TypeScript, which the other commands never need.
+    case 'groups': return (await import('../test-groups/write.ts')).writeTestGroups(root);
+    default: throw new Error('Usage: check:ci <plan|run|weights|groups>');
   }
 }
 
