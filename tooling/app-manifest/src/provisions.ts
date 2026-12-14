@@ -131,8 +131,8 @@ export interface RevalidationSmokeProvision {
 
 /** The deployed image delivery probe, for `verify image-cache`. */
 export interface ImageCacheProvision {
-  /** Validates the URLs; throws a plain error naming the invalid one. */
-  options(request: Readonly<{ origin: string; imageUrl: string }>): unknown;
+  /** Validates the URLs and digest; throws a plain error naming the invalid one. */
+  options(request: Readonly<{ origin: string; imageUrl: string; warmSha256?: string }>): unknown;
   verify(options: unknown): Promise<Readonly<{ verified: boolean; error?: string }>>;
 }
 

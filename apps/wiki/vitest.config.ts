@@ -14,6 +14,7 @@ const probes = [
   'tooling/build/platform/wiki-image-worker.test.ts',
   'tooling/build/vinext/response-store-concurrency.test.ts',
   'tooling/build/vinext/response-store-purge-retry.test.ts',
+  'tooling/build/vinext/response-store-version-key.test.ts',
 ];
 
 // Components and the few TypeScript suites that exercise browser state need a
