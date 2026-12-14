@@ -87,6 +87,9 @@ const environmentTags = new RegExp(environmentSuites.map(({ tag }) => tag).join(
 const performanceBudget = /@performance-budget/u;
 
 export default defineConfig({
+  // Playwright fetches the PR base at depth one for its report, making the
+  // checkout shallow before the Wiki seed can trace catalog source commits.
+  captureGitInfo: { diff: false },
   retries,
   testDir: './e2e',
   ...(suite ? { testMatch: suite.specs.map((spec) => new RegExp(`/e2e/${spec.replaceAll('.', '\\.')}$`, 'u')) } : {}),
@@ -132,8 +135,6 @@ export default defineConfig({
           // Projects catalog images through the origin above. A server started
           // outside Playwright keeps its own asset origin.
           command: webServerCommand,
-          // Turbo forwards each zone's startup errors on stdout. Playwright hides it by default.
-          stdout: localWorkshop && process.env.CI ? 'pipe' : 'ignore',
           env: {
             DAOYUAN_ASSET_ORIGIN: catalogAssetOrigin,
             // The real anonymous session and cookie-probe routes require a

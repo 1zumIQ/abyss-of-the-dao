@@ -224,10 +224,6 @@ or WASM integrity checks. An ignored metadata event publishes no check with
 the name of the planner or either aggregate. Small changes run on the
 planner unless Full jobs are waiting or the shard needs the pinned
 pre-rebaseline migration tree. Only that Fast shard fetches full history.
-Check verifies every depth-zero checkout before using it. If the runner
-returns a shallow repository, Check fetches the missing history directly
-from GitHub for the checked-out SHA and verifies that HEAD stayed put.
-The Wiki seed still traces each input to its original content commit.
 Larger changes use up to six four-core Fast shards. Refresh the
 [weights](../../tooling/verification/ci-plan/weights.json) with
 `pnpm check:ci weights` after a representative run, and the group tasks with
@@ -262,6 +258,11 @@ the files it loads (see [browser suite inputs](#browser-suite-inputs)).
 | Wiki layout | Wiki | 2 / 4 | Layout parity and portrait switching |
 | Wiki cross-zone | Wiki, Scripts, signed Workshop fixture | 3 / 4 | Proxy, locale, embeds and sign-in |
 | Wiki fixtures | None | 2 / 2 | Standalone browser fixtures |
+
+The root Playwright config keeps commit metadata and disables automatic PR
+diff capture. Playwright's depth-one fetch of the PR base marks a full
+checkout as shallow before the Wiki server starts. The Wiki seed requires
+complete Git history to trace each card through renames to its source commit.
 
 Each Wiki-only job warms the routes it needs. Isolated CI shares one 180 s
 warmup budget across all routes. At the deadline the fixture closes the
