@@ -24,7 +24,7 @@ import type { PlanDryRunTask } from './plan.ts';
  */
 export type Verdict = 'pr' | 'recorded' | 'signed' | 'local' | 'absent' | 'forced' | 'unverifiable' | 'expired'
   | 'download-error' | 'invalid-signature' | 'budget';
-export const verdicts: readonly Verdict[] = ['pr', 'recorded', 'signed', 'local', 'absent', 'forced', 'unverifiable',
+const verdicts: readonly Verdict[] = ['pr', 'recorded', 'signed', 'local', 'absent', 'forced', 'unverifiable',
   'expired', 'download-error', 'invalid-signature', 'budget'];
 
 export type TurboTask = PlanDryRunTask & {
@@ -85,14 +85,14 @@ async function signedArtifact(
 }
 
 /** Each batch gets its own budget from its first lookup, not from planner start. */
-export const verificationBudgetMs = 30_000;
+const verificationBudgetMs = 30_000;
 
 /**
  * The PR whose results a run may record and reuse: an ordinary PR run's own
  * merge ref, or the PR a current-base candidate verified before running its
  * code. Trusted and manual runs have none.
  */
-export function resultsRef(env: NodeJS.ProcessEnv): string | undefined {
+function resultsRef(env: NodeJS.ProcessEnv): string | undefined {
   const ref = env.GITHUB_EVENT_NAME === 'pull_request' ? env.GITHUB_REF
     : env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? env.PR_RESULTS_REF : undefined;
   return ref && /^refs\/pull\/[1-9]\d*\/merge$/u.test(ref) ? ref : undefined;

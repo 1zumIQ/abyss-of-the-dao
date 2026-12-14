@@ -191,15 +191,28 @@ job. An isolated smoke test never installs a browser.
 
 Check installs Chromium's headless shell and the requested WebKit builds
 with their system libraries. Builds and tests that use dataset history keep
-full checkouts. The Wiki suite runs as three tasks, each with its own job and
-cache key. [`wiki-suites.ts`](../../e2e/fixtures/wiki-suites.ts) assigns every
-spec by the servers it opens, and Verification's `test:repo-tasks` fails on a
-spec it leaves out. Wiki fixtures starts no zone and runs two workers on a
-two-core runner. Wiki pages starts only the Wiki, and Wiki cross-zone adds
-Scripts and the signed Workshop fixture. Both use three workers on four cores,
-leaving capacity for those zones. Those zones and Chromium previously exhausted
-8 GB on a two-core runner. Each task hashes its own specs, the sources it loads
-and the zones it starts (see [browser suite inputs](#browser-suite-inputs)).
+full checkouts. The five [Wiki suites](../../e2e/fixtures/wiki-suites.ts)
+each have a job and a cache key. Verification's `test:repo-tasks` checks
+that every spec belongs to exactly one suite and that its hash includes
+the files it loads (see [browser suite inputs](#browser-suite-inputs)).
+
+| Job | Zones | Workers / cores | Coverage |
+| --- | --- | --- | --- |
+| Wiki pages | Wiki | 2 / 4 | Gallery, APIs, paint, scrolling and sidebar |
+| Wiki routing | Wiki | 2 / 4 | Modal navigation, history and background identity |
+| Wiki layout | Wiki | 2 / 4 | Layout parity and portrait switching |
+| Wiki cross-zone | Wiki, Scripts, signed Workshop fixture | 3 / 4 | Proxy, locale, embeds and sign-in |
+| Wiki fixtures | None | 2 / 2 | Standalone browser fixtures |
+
+Each Wiki-only job warms the routes it needs. Isolated CI shares one 180 s
+warmup budget across all routes. At the deadline the fixture closes the
+browser and runs the tests, which still enforce their own limits.
+Routing and layout distribute
+cases from the same file across workers, including the 38 parity cases.
+Two browsers per Wiki server leave resources for compilation and hydration.
+Full CI records Playwright traces on the first retry, keeping snapshot
+collection off the normal path through the 1,024-control keyboard test.
+Without retries the Wiki configuration retains traces on failure.
 Each job's arguments are part of its Turbo hash. Capabilities runs
 two browser suites concurrently.
 The focused Navigation cases already run in Capabilities and Workshop composition.
@@ -290,7 +303,9 @@ the cache hit count. A docs-only PR can pass Full with zero matrix jobs even
 on a cold cache. Full and integrity tasks hash the runner distribution,
 architecture, Node and pnpm versions through `DAOYUAN_CI_TOOLCHAIN`. Suites
 that honor the retry setting hash it too. Each Wiki suite passes its own
-arguments to planning and execution. A partial hit schedules only missing
+arguments to planning and execution. Jobs with identical arguments and
+environments share a Turbo dry run. Their cache checks and job selection
+stay independent. A partial hit schedules only missing
 targets, such as one Auth flow. Turbo still restores or rebuilds dependencies
 on the consuming runner. The WASM Git comparison and dependency audit run
 whenever selected, regardless of prior results.
@@ -483,6 +498,60 @@ paths of the 40 dev-cf merges before #1082 changed the old task's hash on 33.
 The new hashes changed on 26 (fixtures), 27 (pages) and 33 (cross-zone),
 mostly through the Wiki's own dependency graph.
 
+### Wiki pages before the second split
+
+The 100 Check runs from [49119469466](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49119469466)
+through [49221071968](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49221071968)
+(December 13–14, 2026 UTC) ended with 78 successes, five failures, nine
+cancellations and eight skips. Seven runs had a second attempt. The table
+uses only first-attempt jobs that finished with success or failure, even
+when a rerun changed the final result. Times include setup and cleanup and exclude queueing.
+
+| Job | Executions | Failures | Median seconds | Max seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Wiki pages | 27 | 3 | 334 | 645 |
+| Wiki cross-zone | 32 | 0 | 280 | 428 |
+| Wiki fixtures | 28 | 2 | 119.5 | 240 |
+| Wiki performance | 21 | 1 | 163 | 215 |
+
+Wiki pages was the longest job in 24 of 27 runs where it completed.
+The median VM CPU busy fraction was 64.1%, median cgroup peak memory
+10,015 MiB and maximum 11,181 MiB. No VM reported an OOM kill.
+[490 s](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49122887046/job/151108398080),
+[645 s](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49200879583/job/151358626657)
+and [519 s](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49213323460/job/151398366342)
+all hit the 30 s Gallery routing limit. Changelog hydration and modal
+paint also failed on at least one attempt in each job. The Gallery test
+now checks history, version switching, direct navigation and internal
+URLs separately. The split keeps the existing timeout overrides for cold modal routes.
+
+Other first-attempt failures had different causes.
+
+- The [portrait keyboard test](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49219327001/job/151417514302)
+  timed out twice. An [earlier change](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49122238970)
+  failed viewport and quota assertions after capacity changes. See the
+  [portrait controls](https://github.com/1zumIQ/abyss-of-the-dao/commit/7e221cd9f)
+  and [quota fixture](https://github.com/1zumIQ/abyss-of-the-dao/commit/a7ad69e6a) fixes.
+- The affected-gate test timed out in [49120433748](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49120433748/job/151100850885)
+  and [49156373709](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49156373709/job/151215054390).
+  Each workspace filter now has its own test and the two Editor cases share one graph.
+- [Suite discovery](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49162094005/job/151233139844)
+  failed to import the suite registry. The focused selector now runs the pinned
+  Playwright CLI directly, with at most two concurrent listings.
+- Character Creator measured the Start button while the sheet was moving in
+  [49125680803](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49125680803/job/151117142349)
+  and [49128082654](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49128082654/job/151124952334).
+  [4733027f8](https://github.com/1zumIQ/abyss-of-the-dao/commit/4733027f8) waits for the animation.
+- [Miniflare](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49218132284/job/151413890162)
+  rejected `cross_version_cache`. The [follow-up](https://github.com/1zumIQ/abyss-of-the-dao/commit/bbd96e2264b34ad147a87ca52565d1d84133c04b)
+  maps the Wrangler setting to `crossVersionCache`.
+- [One failed push](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49124423904)
+  returned no jobs.
+
+For a cold comparison, measure the last of the three Wiki-only jobs and
+their combined runner seconds. Each extra job pays for setup and a Wiki
+server. Compare the Full aggregate separately since cross-zone may finish last.
+
 ### Browser suite inputs
 
 [#1145](https://github.com/1zumIQ/abyss-of-the-dao/issues/1145) keyed the
@@ -499,7 +568,8 @@ inputs of their own, with `pnpm-lock.yaml` for the packages they resolve.
 | Workshop runtime | The Scripts Workshop loaders, the viewport fixture, Workshop stylesheets and the packages they load | |
 | Workshop composition | Its fixtures, Workshop stylesheets and the packages they load | |
 | Wiki fixtures | Wiki sources without its upstream chain, Workshop stylesheets and the packages they load | |
-| Wiki pages | Wiki transit and stylesheets, the development launcher, Workshop stylesheets and the packages its fixtures add | Starts the Wiki development server |
+| Wiki pages, Wiki routing | Wiki transit and stylesheets and the development launcher | Start independent Wiki servers |
+| Wiki layout | The same Wiki inputs plus Workshop stylesheets and the packages its fixtures add | Compares the Wiki with a bundled Workshop fixture |
 | Wiki cross-zone, Workshop Cloudflare preview | Wiki, Scripts and Workshop transit and stylesheets | Build the whole Workshop Worker |
 
 Workshop's `globals.css` asks Tailwind to scan the Workshop app and ten
@@ -518,7 +588,7 @@ toolchain change selects.
 Replaying the changed paths of four December 13 PRs on the narrowed graph
 (append a newline to each file, commit, then run `turbo query affected` between
 the two commits) skips these Full jobs. Tests and runner seconds come from
-each PR's Check run. A complete plan still schedules all 29 executable targets.
+each PR's Check run. The complete plan at that revision scheduled 29 executable targets.
 
 | PR | Change | No longer selected | Tests skipped | Full runner seconds skipped |
 | --- | --- | --- | ---: | ---: |
