@@ -9,7 +9,7 @@ const INVALID_CREDENTIALS = {
   Authorization: 'Bearer cache-verification-invalid',
 };
 
-type ImageCacheOptions = Readonly<{ origin: string; imageUrl: string }>;
+type ImageCacheOptions = Readonly<{ origin: string; imageUrl: string; warmSha256?: string }>;
 type Observation = Readonly<{
   name: string;
   status: number;
@@ -24,12 +24,16 @@ type Receipt = {
   verified: boolean;
   origin: string;
   imageUrl: string;
+  warmSha256?: string;
   observations: Observation[];
   error?: string;
 };
 type Fetch = (request: Request) => Promise<Response>;
 
-/** Validates an HTTPS origin and an existing canonical public image URL on it. */
+/**
+ * Validates an HTTPS origin and an existing canonical public image URL on it,
+ * and the optional SHA-256 of the bytes another deployment cached for it.
+ */
 export function imageCacheOptions(options: ImageCacheOptions): ImageCacheOptions {
   const origin = new URL(options.origin);
   const image = new URL(options.imageUrl);
@@ -43,7 +47,14 @@ export function imageCacheOptions(options: ImageCacheOptions): ImageCacheOptions
   ) {
     throw new Error('Provide an HTTPS origin and an existing canonical public image URL on that origin');
   }
-  return { origin: origin.origin, imageUrl: image.href };
+  if (options.warmSha256 !== undefined && !/^[a-f0-9]{64}$/u.test(options.warmSha256)) {
+    throw new Error('Provide the warm image digest as 64 lowercase hexadecimal characters');
+  }
+  return {
+    origin: origin.origin,
+    imageUrl: image.href,
+    ...(options.warmSha256 === undefined ? {} : { warmSha256: options.warmSha256 }),
+  };
 }
 
 function ensure(condition: unknown, message: string): asserts condition {
@@ -63,7 +74,10 @@ function directives(response: Response): string[] {
  * Run only against an explicitly selected deployment. Local fetch doubles test
  * this verifier; they cannot prove Cloudflare's native entrypoint cache works.
  * X-Wiki-Image-Cache forwards the image entrypoint's native cache status. The
- * page Response Store's X-Vinext-Cache is never image-hit proof.
+ * page Response Store's X-Vinext-Cache is never image-hit proof. With
+ * `warmSha256`, the image was cached by another deployment: the very first
+ * GET must already HIT with those bytes, so a refill that later requests hit
+ * cannot pass.
  */
 export async function verifyImageCache(
   options: ImageCacheOptions,
@@ -141,6 +155,11 @@ export async function verifyImageCache(
     }
 
     const plain = images.slice(0, 3);
+    if (options.warmSha256 !== undefined) {
+      ensure(plain[0]!.imageCacheStatus?.toUpperCase() === 'HIT',
+        'Warm entry unverified: the first GET did not report X-Wiki-Image-Cache: HIT');
+      ensure(plain[0]!.sha256 === options.warmSha256, 'Warm entry unverified: the first GET returned other bytes than the warm digest');
+    }
     ensure(plain[0]!.colo && plain.every((item) => item.colo === plain[0]!.colo), 'Cache hit unverified: repeated requests did not report the same Cloudflare POP');
     ensure(plain.slice(1).some((item) => item.imageCacheStatus?.toUpperCase() === 'HIT'),
       'Cache hit unverified: no subsequent GET reported X-Wiki-Image-Cache: HIT; outer cache headers and X-Vinext-Cache are not image entrypoint evidence');
