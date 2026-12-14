@@ -63,10 +63,11 @@ export const companionFieldsSchema = z.object({
   realm: line.optional(),
 }).strict();
 export const companionSchema = companionFieldsSchema.extend({ name: openingNameSchema });
-export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generated' = 'fixed'): OpeningIssueCode[] {
+
+const openingTextSchema = wellFormedUnicodeTextSchema.max(OPENING_TEXT_MAX_LENGTH);
+
+function openingFormatIssues(text: string, kind: 'fixed' | 'generated'): OpeningIssueCode[] {
   const issues: OpeningIssueCode[] = [];
-  if (!text.trim()) issues.push('openingTextEmpty');
-  if (text.length > OPENING_TEXT_MAX_LENGTH) issues.push('openingTextTooLong');
   // Generated replies follow the player's Tavern preset and World Info rules.
   // Keep the shipped fixed-preset contract separate from those runtime replies.
   if (kind === 'fixed') {
@@ -78,11 +79,18 @@ export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generate
   return issues;
 }
 
-const openingTextSchema = wellFormedUnicodeTextSchema.max(OPENING_TEXT_MAX_LENGTH);
+export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generated' = 'fixed'): OpeningIssueCode[] {
+  const issues: OpeningIssueCode[] = [];
+  if (!text.trim()) issues.push('openingTextEmpty');
+  const result = openingTextSchema.safeParse(text);
+  if (result.error?.issues.some(issue => issue.code === 'too_big')) issues.push('openingTextTooLong');
+  return [...issues, ...openingFormatIssues(text, kind)];
+}
+
 const generatedOpeningSchema = z.object({ kind: z.literal('generated'), scene: openingTextSchema }).strict();
 export const openingSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('fixed'), text: openingTextSchema
-    .refine((text) => !text.trim() || validateOpeningFirstText(text).length === 0, {
+    .refine((text) => !text.trim() || openingFormatIssues(text, 'fixed').length === 0, {
       message: 'A fixed opening must use plain text or basic Markdown', ...openingIssueParams('fixedOpeningFormat'),
     }) }).strict(),
   generatedOpeningSchema,

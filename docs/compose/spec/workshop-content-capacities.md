@@ -6,7 +6,9 @@ Issue #250 raised content validation limits that rejected otherwise readable Tav
 
 ## Supported capacities
 
-Lengths count UTF-16 code units, matching Zod string bounds.
+String limits count Unicode code points, matching Zod 4.6.6. Byte budgets remain independent.
+Previously valid strings still fit. Older Scripts that count UTF-16 units may reject
+new content containing supplementary characters near a field limit.
 
 | Content | Capacity | Owner |
 | --- | ---: | --- |
@@ -150,7 +152,7 @@ Previewer worker protocol and the consumer session derive their ReleaseDocument
 bound from the single constant. The writer uses archive profile v2.
 The Tavern aggregate keeps the shipped multiplicity of eight maximal artifacts.
 The 6 MiB canonical entry budget includes metadata, JSON escaping, script
-`data`, buttons and `info`. Text fields admit 6,291,456 UTF-16 units each.
+`data`, buttons and `info`. Text fields admit 6,291,456 Unicode code points each.
 Script-specific bounds on data depth (32), bracket nesting (256) and syntax
 checks are unchanged.
 

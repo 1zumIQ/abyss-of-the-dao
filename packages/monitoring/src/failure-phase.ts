@@ -345,9 +345,17 @@ function serializeCause(cause: unknown, ancestors: readonly object[]): Serialize
     ? { name: 'Truncated', message: '' } : serializeValue(cause, ancestors);
 }
 
+// Zod formats its lazy message (including any reported input) into the stack.
+// Keep only V8 frames, even when the message getter cannot be read safely.
+function zodStack(stack: string, name: string, message: string): string {
+  const frames = stack.indexOf('\n    at ');
+  return `${name}: ${message}${frames < 0 ? '' : stack.slice(frames)}`;
+}
+
 function serializeValue(value: unknown, ancestors: readonly object[]): SerializedFailure {
   if (!isObject(value)) return { name: value === null ? 'null' : typeof value, message: loggedText(String(value)) };
   const nested = [...ancestors, value];
+  const name = errorName(value);
   const rawMessage = readText(value, 'message') ?? '';
   // A Zod error repeats its issues in its message, its stack header and its
   // internal `_zod`; the record keeps them once, as `issues`, with their count
@@ -360,6 +368,7 @@ function serializeValue(value: unknown, ancestors: readonly object[]): Serialize
     : queryMessage ?? rawMessage;
   const rawStack = readText(value, 'stack');
   const stack = rawStack === undefined ? undefined
+    : issues !== undefined ? loggedText(zodStack(rawStack, name, message))
     : loggedText(rawMessage === '' || message === rawMessage ? rawStack : rawStack.replaceAll(rawMessage, () => message));
   const properties: Record<string, unknown> = issues !== undefined
     ? { issues: issues.slice(0, MAX_COLLECTION_ITEMS).map(zodIssue) }
@@ -373,7 +382,7 @@ function serializeValue(value: unknown, ancestors: readonly object[]): Serialize
     cause = undefined;
   }
   return {
-    name: errorName(value),
+    name,
     message: loggedText(message),
     ...(stack === undefined ? {} : { stack }),
     ...(Object.keys(properties).length === 0 ? {} : { properties }),
