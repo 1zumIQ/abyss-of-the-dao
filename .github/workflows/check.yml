@@ -69,6 +69,9 @@ env:
   TURBO_FORCE: ${{ inputs.force && 'true' || 'false' }}
   TURBO_TELEMETRY_DISABLED: '1'
   pnpm_config_store_dir: /home/runner/pnpm-store
+  # Jog's registry mirror resets some connections in the first burst of a
+  # lockfile verification; pnpm's default first retry waits 10 seconds.
+  pnpm_config_fetch_retry_mintimeout: '1000'
   CARGO_TARGET_DIR: /home/runner/cargo-target
   HUSKY: '0'
   DAOYUAN_E2E_LOCAL_WORKSHOP: 'true'
@@ -146,6 +149,7 @@ jobs:
       - uses: ./.github/actions/check-setup
         with:
           plan-only: ${{ steps.store.outputs.cache-hit == 'true' }}
+          share-lockfile-verification: ${{ inputs.candidate_pr != '' }}
       - name: Restore signed results for this PR
         id: previous
         if: github.event_name == 'pull_request' && env.TURBO_REMOTE_CACHE_SIGNATURE_KEY

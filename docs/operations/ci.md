@@ -33,6 +33,10 @@ entry point calls Check with Full enabled and [read-only Actions cache access](h
 This limit applies to every called job, including implicit post-job saves
 by pnpm/setup. The caller forwards only the Turbo reader and its configuration.
 Ordinary Check runs retain their existing cache policies.
+pnpm skips its lockfile check against registry metadata when its verification
+log for that lockfile is present, and pnpm/setup caches the log. A candidate
+cannot save it, so on a lockfile that `dev-cf` has not verified the planner
+shares its log with the run's later jobs as a one-day artifact.
 
 Before checkout, Check requires the candidate caller on `dev-cf` and the
 requested base SHA at dispatch. Before planning and each rebuild, it reads
