@@ -135,8 +135,8 @@ two-core runner. Wiki pages starts only the Wiki, and Wiki cross-zone adds
 Scripts and the signed Workshop fixture. Both use three workers on four cores,
 leaving capacity for those zones. Those zones and Chromium previously exhausted
 8 GB on a two-core runner. Each task hashes its own specs, the sources it loads
-and the zones it starts, so a Workshop server change replays Wiki pages and
-fixtures. Each job's arguments are part of its Turbo hash. Capabilities runs
+and the zones it starts (see [browser suite inputs](#browser-suite-inputs)).
+Each job's arguments are part of its Turbo hash. Capabilities runs
 two browser suites concurrently.
 The focused Navigation cases already run in Capabilities and Workshop composition.
 
@@ -391,3 +391,45 @@ suite, and Check-IP or notification changes rerun none. Replaying the changed
 paths of the 40 dev-cf merges before #1082 changed the old task's hash on 33.
 The new hashes changed on 26 (fixtures), 27 (pages) and 33 (cross-zone),
 mostly through the Wiki's own dependency graph.
+
+### Browser suite inputs
+
+[#1145](https://github.com/1zumIQ/abyss-of-the-dao/issues/1145) keyed the
+bundled browser suites on what they load. A suite that bundles a few modules
+of a package depends on that workspace's `sources` task instead of its
+`transit` chain. `sources` hashes the workspace's own files, stylesheets
+included, without its upstream packages. App files that a fixture bundles are
+inputs of their own, with `pnpm-lock.yaml` for the packages they resolve.
+
+| Suite | Hashes | Why it stays broad, if it does |
+| --- | --- | --- |
+| Auth cookie flow | Wiki auth routes and the packages they import | |
+| Auth DPoP | Wiki auth routes, the Workshop platform modules its fixtures serve, and the packages they load | |
+| Workshop runtime | The Scripts Workshop loaders, the viewport fixture, Workshop stylesheets and the packages they load | |
+| Workshop composition | Its fixtures, Workshop stylesheets and the packages they load | |
+| Wiki fixtures | Wiki sources without its upstream chain, Workshop stylesheets and the packages they load | |
+| Wiki pages | Wiki transit and stylesheets, the development launcher, Workshop stylesheets and the packages its fixtures add | Starts the Wiki development server |
+| Wiki cross-zone, Workshop Cloudflare preview | Wiki, Scripts and Workshop transit and stylesheets | Build the whole Workshop Worker |
+
+Workshop's `globals.css` asks Tailwind to scan the Workshop app and ten
+packages for class names. A suite hashes the scanned packages it loads but not
+every scanned file. A change elsewhere alters its stylesheet only by adding a
+class its markup doesn't use, or by removing the last use of one it does.
+
+`test:repo-tasks` bundles each suite's specs and fixtures, and the Auth
+fixtures' own bundles, and fails when a module they reach is missing from the
+suite's Turbo hash. Add the workspace's `sources`, or the app file, that it
+names. The same test checks which suites a Script Review, Workshop, Wiki,
+auth, stylesheet, fixture or toolchain change selects.
+
+Replaying the changed paths of four December 13 PRs on the narrowed graph
+(append a newline to each file, commit, then run `turbo query affected` between
+the two commits) skips these Full jobs. Tests and runner seconds come from
+each PR's Check run. A complete plan still schedules all 29 executable targets.
+
+| PR | Change | No longer selected | Tests skipped | Full runner seconds skipped |
+| --- | --- | --- | ---: | ---: |
+| [#1121](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49121922173) | Script Review | Auth DPoP, Workshop runtime | 78 of 211 | 332 of 1,135 |
+| [#1105](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49089485942) | Registry | Workshop runtime | 44 of 446 | 182 of 1,797 |
+| [#1106](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49090289067) | Editor server, Effect Kit | none: Effect Kit reaches every suite | 0 | 0 |
+| [#1107](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49091106548) | Authoring UI | Auth DPoP, Workshop runtime, Workshop composition | 132 of 273 | 572 of 1,284 |

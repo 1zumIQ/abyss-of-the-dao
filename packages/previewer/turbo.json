@@ -18,6 +18,13 @@
         "!testing/preview-panel-fixture.ts"
       ]
     },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!solver/**",
+        "!testing/preview-panel-fixture.ts"
+      ]
+    },
     "typecheck": {
       "inputs": [
         "$TURBO_EXTENDS$",
