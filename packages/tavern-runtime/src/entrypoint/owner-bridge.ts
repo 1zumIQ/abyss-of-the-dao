@@ -1033,10 +1033,13 @@ function durableWorldbookWriter(
         verifyPersistence: !applyPreflightCaptured,
         assertCanSubmit,
       });
-      if (precondition === null && frame.has('updateWorldInfoList')) {
-        // The file is committed; binding retries the reload if the book is still unlisted.
+      // Apply binds the new book next. Its list check already reloads missing
+      // names, so starting a second full settings download here races it.
+      if (precondition === null && frame.has('updateWorldInfoList')
+        && (!applyPreflightCaptured || !frame.has('getWorldbookNames'))) {
         yield* Effect.forkDetach(hostCall(() => frame.reloadWorldbookNames()).pipe(
-          // The file is already committed; a failed list reload only leaves the book unlisted, and binding reloads the list again before it needs it.
+          // Standalone creation and hosts without a list reader still refresh
+          // best-effort. A reload failure cannot undo the committed file.
           Effect.ignore,
         ), { startImmediately: true });
       }

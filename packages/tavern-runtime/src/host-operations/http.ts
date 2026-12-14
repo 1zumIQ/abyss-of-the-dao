@@ -293,6 +293,15 @@ export async function postTavern(
     string,
     string
   >;
+  // On loopback, SillyTavern's streaming compression can spend the entire
+  // deadline waiting for Node to produce chunks. Fetch sets Accept-Encoding
+  // to identity for Range requests. POST ignores Range and returns the full
+  // document (RFC 9110 §14.2). Keep compression for remote hosts.
+  const { protocol, hostname } = sourceWindow.location ?? {};
+  const localRead = (protocol === 'http:' || protocol === 'https:')
+    && (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]')
+    && (pathname === '/api/characters/get' || pathname === '/api/settings/get' || pathname === '/api/worldinfo/get');
+  if (localRead) headers.Range = 'bytes=0-';
   const request: RequestInit = {
     method: 'POST',
     headers,
@@ -311,6 +320,11 @@ export async function postTavern(
     // A cancelled request is its owner's ending or deadline, not a host failure.
     if (signal?.aborted === true) throw readAbortReason(signal);
     throw persistenceFailure('host-request-failed', 'SillyTavern request failed', pathname, startedAt, { cause });
+  }
+  if (localRead && isRecord(response) && response.status === 206) {
+    throw persistenceFailure(
+      'host-response-invalid', 'SillyTavern returned a partial document', pathname, startedAt, undefined, 206,
+    );
   }
   if (
     !isRecord(response)
