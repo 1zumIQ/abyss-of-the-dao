@@ -46,7 +46,7 @@ Environment/config origins are typed explicit inputs; no business host fallback.
 
 ## 6. Cache plane
 
-The `@vinext/cloudflare` Response Store owns independent environment CACHE_BODIES R2 and CACHE_METADATA SQLite Durable Object. Default entry disables Workers Cache so access/routing executes on every request; the generated ResponseStoreBinding and public immutable-image WikiImageBinding entries enable it. Store only admitted complete streamed public response after EOF. Dynamic/private/cold credentialed reads, Set-Cookie/failure/final no-store veto storage. The landing redirect at `/` depends on the visitor's saved version, so its page is `dynamic = 'force-dynamic'`: the request stage bypasses the Response Store before lookup, while the version pages it opens keep their shared cache. Public static content may hit after gate execution without treating unrelated Cookie as new content identity; explicit public handlers can key query and keep Vary/credential rules.
+The `@vinext/cloudflare` Response Store owns independent environment CACHE_BODIES R2 and CACHE_METADATA SQLite Durable Object. Default entry disables Workers Cache so access/routing executes on every request; the generated ResponseStoreBinding and public immutable-image WikiImageBinding entries enable it. Preview shares those entries across Worker versions (`cache.cross_version_cache`, a Worker-wide switch); the Response Store's edge lookups still name the Worker version in `Cloudflare-Workers-Version-Key` ([A07](../development/vinext-patch-regression-tracking.md#a07--key-the-edge-page-lookup-by-worker-version)), so HTML, RSC and data stay per version while images are shared (§6.1). Store only admitted complete streamed public response after EOF. Dynamic/private/cold credentialed reads, Set-Cookie/failure/final no-store veto storage. The landing redirect at `/` depends on the visitor's saved version, so its page is `dynamic = 'force-dynamic'`: the request stage bypasses the Response Store before lookup, while the version pages it opens keep their shared cache. Public static content may hit after gate execution without treating unrelated Cookie as new content identity; explicit public handlers can key query and keep Vary/credential rules.
 
 Hashed search JSON, pinned Modal JSON, Fortune descriptions and applause rankings use the default route mode so their explicit response policies reach the shared response stage. They do not set route-level revalidation: search resources retain one-year immutable caching, while rankings retain only the snapshot's remaining shared freshness (at most 11 seconds within the 15-second propagation budget). Modal JSON uses one day of shared freshness and keeps its immutable browser policy. Fortune descriptions admit only a matching digest in the URL; the unpinned form is uncached and a mismatched digest returns 410. Both sitemaps carry their refresh tags and use the one-hour discovery policy. Invalid resource locators and rejected requests remain no-store. A temporary Applause read failure still renders the Gallery or rankings fallback without admitting that render.
 
@@ -71,6 +71,23 @@ The default entry validates the image method and canonical URL before invoking t
 
 The gateway exposes the inner entry's optional `CF-Cache-Status` as `X-Wiki-Image-Cache`; the diagnostic header does not change request or cache identity. The local workerd/Images tests in `apps/wiki/tooling/build/platform/wiki-image-worker.test.ts` cover transformations, rejection, failures and authentication forwarding. Miniflare does not simulate per-entry Workers Cache, so local repetition cannot prove an edge HIT.
 
+#### Image cache identity across deployments
+
+The gateway invokes `WikiImageBinding` with `WIKI_IMAGE_CACHE_PROPS` (`platform/providers/cloudflare/image-optimization.ts`). Workers Cache keys an image by its canonical URL and those props. Where the Worker shares its cache across versions, the key has no Worker version, so an ordinary deployment keeps warm images; only the first deployment that changes the key refills them.
+
+- **Source bytes** change the immutable source path, and so the URL.
+- **Width and quality** are in the canonical URL.
+- **Fit, format and animation** are `IMAGE_OUTPUT`, which both the transform and the props read: changing one moves every image to new edge entries.
+- **Anything else that changes output bytes** (the source read, an Images service change) needs `IMAGE_CACHE_REVISION` raised in the same change.
+
+Browsers keep each image for a year under its URL alone (`immutable`), and an edge purge cannot recall those copies. A deliberate output change that browsers must also receive therefore needs a new public URL: add a transform version parameter to the shared URL protocol in `@daoyuan/ui/image/cloudflare` and to the Wiki's canonical validation, and keep today's URLs, which carry no version (implicit v1), readable.
+
+**Rollback.** Workers Cache entries are reachable only from code in the entrypoint that stored them; no dashboard, API or zone purge reaches them. If a release stored bad image bytes, rolling the Worker back does not remove them, because the older version uses the same props. Deploy good code with `IMAGE_CACHE_REVISION` raised instead; each image refills once on its next request. If HTML, RSC or data ever leak across versions, remove `cross_version_cache` from the environment and deploy: version-keyed entries return at once, at the cost of a cold cache.
+
+**Cost.** Images analytics counts transformations, one per image MISS; billing counts unique source and transform combinations per calendar month, so a refill after a deployment raises processing without necessarily raising billed transformations. Compare processing per successful image GET in the hours around a deployment.
+
+#### Verification
+
 Read-only edge verification uses an existing deployment and canonical image URL:
 
 ```sh
@@ -78,6 +95,8 @@ pnpm -s daoyuan verify image-cache --origin "$WIKI_ORIGIN" --image-url "$WIKI_IM
 ```
 
 The verifier requires a subsequent GET in the same POP with `X-Wiki-Image-Cache: HIT`, consistent bytes, public image access with invalid credentials, parameter/method rejection, and private no-store session responses. Missing trustworthy image HIT evidence fails verification; outer gateway `CF-Cache-Status`/`Age`, page `X-Vinext-Cache`, and local simulation are not substitutes. Cloudflare builds omit vinext `imagesOptimizer()` so the private Wiki endpoint remains the sole image transformation owner.
+
+Reuse across deployments needs an image the new version has not requested yet. Warm it on version A with the command above and keep the receipt's `sha256`. After `daoyuan deploy status --target <target> --worker wiki` shows version B serving all traffic, probe from the same POP with `--warm-sha256 <digest>`: B's very first GET must report `X-Wiki-Image-Cache: HIT` with A's bytes, so a refill that later requests hit fails the run.
 
 ## Observability and delivery
 

@@ -52,10 +52,15 @@ function addLoreEntry(values: Map<string, string>, revision: string) {
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const configPath = resolve(projectRoot, 'dist/server/wrangler.json');
-const config = JSON.parse(await readFile(configPath, 'utf8')) as Pick<
-  NonNullable<ConstructorParameters<typeof Miniflare>[0]['workers']>[number]['config'],
-  'cache' | 'exports'
->;
+type MiniflareWorkerConfig = NonNullable<ConstructorParameters<typeof Miniflare>[0]['workers']>[number]['config'];
+const config = JSON.parse(await readFile(configPath, 'utf8')) as Pick<MiniflareWorkerConfig, 'exports'> & {
+  // Wrangler's spelling; Miniflare names the cross-version switch `crossVersionCache`.
+  cache?: Readonly<{ enabled: boolean; cross_version_cache?: boolean }>;
+};
+const cache: MiniflareWorkerConfig['cache'] = config.cache && {
+  enabled: config.cache.enabled,
+  ...(config.cache.cross_version_cache === undefined ? {} : { crossVersionCache: config.cache.cross_version_cache }),
+};
 const { workerOptions, externalWorkers, main } = unstable_getMiniflareWorkerOptions(configPath);
 if (!main) throw new Error('Build the Preview Wiki Worker before running cache acceptance');
 const modulesRoot = dirname(main);
@@ -73,7 +78,7 @@ const options = convertV4MiniflareOptions({
     kvNamespaces: { WIKI_DATASETS: 'wiki-cache-acceptance' },
   }, ...externalWorkers],
 });
-Object.assign(options.workers[0]!.config, { cache: config.cache, exports: config.exports });
+Object.assign(options.workers[0]!.config, { cache, exports: config.exports });
 const runtime = new Miniflare(options);
 try {
   const origin = await runtime.ready;
