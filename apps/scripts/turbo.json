@@ -9,7 +9,13 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/.env.preview-origins",
         ".env*",
-        "!.env*.example"
+        "!.env*.example",
+        "!daoyuan.config.ts",
+        "!tooling/cdn/{script-cdn-cache-rules,script-cdn-delivery,script-cdn-region-rules,script-cloudflare-auth,sync-script-cdn-cache}.ts",
+        "!tooling/env/release-env.ts",
+        "!tooling/release/{provision,publish-script-assets,release-script-assets,script-publish-outcome,script-release-ui}.ts",
+        "!tooling/tavern/provision.ts",
+        "!tooling/build/provision.ts"
       ],
       "env": [
         "CI",
@@ -54,7 +60,12 @@
         "!tsconfig.e2e.json",
         "$TURBO_ROOT$/.env.preview-origins",
         ".env*",
-        "!.env*.example"
+        "!.env*.example",
+        "!daoyuan.config.ts",
+        "!tooling/cdn/{script-cdn-cache-rules,script-cdn-delivery,script-cdn-region-rules,script-cloudflare-auth,sync-script-cdn-cache}.ts",
+        "!tooling/env/release-env.ts",
+        "!tooling/release/{provision,publish-script-assets,release-script-assets,script-publish-outcome,script-release-ui}.ts",
+        "!tooling/tavern/provision.ts"
       ],
       "env": [
         "CI",
@@ -102,17 +113,55 @@
       "outputs": []
     },
     "typecheck": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/app-manifest#sources", "@daoyuan/cloudflare-waf#sources"],
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/playwright.ts"]
     },
     "lint": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/app-manifest#sources", "@daoyuan/cloudflare-waf#sources"],
       "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/playwright.ts"]
     },
     "test:unit": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/app-manifest#sources", "@daoyuan/cloudflare-waf#sources"],
       "inputs": [
         "$TURBO_EXTENDS$",
         "!e2e/character-creator/**",
         "!e2e/**/*.spec.ts",
-        "!e2e/**/playwright.config.ts"
+        "!e2e/**/playwright.config.ts",
+        "$TURBO_ROOT$/packages/data/data/catalog/search-pinyin-dictionary.json"
+      ]
+    },
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
+        "!daoyuan.config.ts",
+        "!tooling/cdn/{script-cdn-cache-rules,script-cdn-delivery,script-cdn-region-rules,script-cloudflare-auth,sync-script-cdn-cache}.ts",
+        "!tooling/env/release-env.ts",
+        "!tooling/release/{provision,publish-script-assets,release-script-assets,script-publish-outcome,script-release-ui}.ts",
+        "!tooling/tavern/provision.ts",
+        "!tooling/build/provision.ts"
+      ]
+    },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
+        "!daoyuan.config.ts",
+        "!tooling/cdn/{script-cdn-cache-rules,script-cdn-delivery,script-cdn-region-rules,script-cloudflare-auth,sync-script-cdn-cache}.ts",
+        "!tooling/env/release-env.ts",
+        "!tooling/release/{provision,publish-script-assets,release-script-assets,script-publish-outcome,script-release-ui}.ts",
+        "!tooling/tavern/provision.ts",
+        "!tooling/build/provision.ts"
+      ]
+    },
+    "build:data": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!daoyuan.config.ts",
+        "!tooling/cdn/{script-cdn-cache-rules,script-cdn-delivery,script-cdn-region-rules,script-cloudflare-auth,sync-script-cdn-cache}.ts",
+        "!tooling/env/release-env.ts",
+        "!tooling/release/{provision,publish-script-assets,release-script-assets,script-publish-outcome,script-release-ui}.ts",
+        "!tooling/tavern/provision.ts"
       ]
     }
   }

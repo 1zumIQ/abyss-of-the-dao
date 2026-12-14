@@ -29,7 +29,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "!solver/**",
-        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
@@ -38,7 +38,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "!solver/**",
-        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]

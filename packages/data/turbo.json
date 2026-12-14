@@ -27,8 +27,9 @@
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/packages/config/package.json",
-        "$TURBO_ROOT$/packages/config/tsconfig/**",
-        "$TURBO_ROOT$/packages/config/testing/**",
+        "$TURBO_ROOT$/packages/config/tsconfig/base.json",
+        "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
+        "$TURBO_ROOT$/packages/config/testing/setup/dom.ts",
         "$TURBO_ROOT$/packages/content/package.json",
         "$TURBO_ROOT$/packages/content/src/**",
         "$TURBO_ROOT$/packages/schema/package.json",
@@ -37,6 +38,10 @@
         "$TURBO_ROOT$/packages/i18n/src/**",
         "$TURBO_ROOT$/packages/search/package.json",
         "$TURBO_ROOT$/packages/search/src/**",
+        "$TURBO_ROOT$/packages/effect-kit/package.json",
+        "$TURBO_ROOT$/packages/effect-kit/src/**",
+        "$TURBO_ROOT$/packages/crypto/package.json",
+        "$TURBO_ROOT$/packages/crypto/src/**",
         "!$TURBO_ROOT$/packages/content/src/**/*.test.*",
         "!$TURBO_ROOT$/packages/content/src/**/*.spec.*",
         "!$TURBO_ROOT$/packages/schema/src/**/*.test.*",
@@ -45,16 +50,34 @@
         "!$TURBO_ROOT$/packages/i18n/src/**/*.spec.*",
         "!$TURBO_ROOT$/packages/search/src/**/*.test.*",
         "!$TURBO_ROOT$/packages/search/src/**/*.spec.*",
+        "!$TURBO_ROOT$/packages/effect-kit/src/**/*.test.*",
+        "!$TURBO_ROOT$/packages/crypto/src/**/*.test.*",
         "!$TURBO_ROOT$/**/README.md",
-        "!$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
-        "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
-        "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
+        "!src/**/*[!n].test.ts",
+        "!src/maintenance/**/*.test.ts",
+        "!src/source/**/*.test.ts",
+        "!src/**/testing/**",
+        "!$TURBO_ROOT$/packages/{schema,effect-kit,crypto}/src/**/testing/**",
+        "!$TURBO_ROOT$/packages/{schema,effect-kit,crypto}/src/**/*-testing.ts"
       ]
     },
     "test:unit": {
       "dependsOn": [
         "transit",
-        "build"
+        "build",
+        "^testing"
+      ]
+    },
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!data/catalog/search-pinyin-dictionary.json"
+      ]
+    },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!data/catalog/search-pinyin-dictionary.json"
       ]
     }
   }
