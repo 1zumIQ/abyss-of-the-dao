@@ -1,0 +1,26 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tasks": {
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!src/cache.ts"
+      ]
+    },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!src/cache.ts"
+      ]
+    },
+    "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!src/cache.ts"
+      ]
+    }
+  }
+}

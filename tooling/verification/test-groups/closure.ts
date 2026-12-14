@@ -180,11 +180,18 @@ export function suiteClosure(
 /**
  * The files a Vitest configuration names by string: setup files, alias
  * targets and the shared configuration it builds on, with their imports.
+ * A shared configuration names its own setup files by string too, so the
+ * files it names are followed the same way.
  */
-export function configurationEntries(context: Context, configuration: string): string[] {
+export function configurationEntries(context: Context, configuration: string, seen = new Set<string>()): string[] {
+  if (seen.has(configuration)) return [];
+  seen.add(configuration);
   const source = ts.createSourceFile(configuration, readFileSync(configuration, 'utf8'), ts.ScriptTarget.Latest, true);
   return [configuration, ...stringLiterals(source)
     .flatMap((literal) => resolveLiteral(context, configuration, literal))
     // Suites the configuration lists, such as probes, are not shared setup.
-    .filter((file) => !/\.test\.[cm]?[jt]sx?$/u.test(file))];
+    .filter((file) => !/\.test\.[cm]?[jt]sx?$/u.test(file))
+    .flatMap((file) => sourceFile.test(file) && !file.includes(`${path.sep}node_modules${path.sep}`)
+      ? configurationEntries(context, file, seen)
+      : [file])];
 }
