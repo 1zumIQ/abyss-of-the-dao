@@ -15,7 +15,7 @@ export const WORKSHOP_CONTENT_LIMITS = Object.freeze({
   text: 6 * 1_024 * 1_024,
   /** Items per keyword or trim-string list. */
   keywords: 1_024,
-  /** UTF-16 code units per keyword or trim string. */
+  /** Unicode code points per keyword or trim string. */
   keyword: 16_384,
   /** Packages in one installation closure. */
   packages: 768,

@@ -23,9 +23,10 @@ pnpm build:character-creator \
 ```
 
 Keep debug output enabled. The build directory contains the importable
-`character-creator.regex.json`, `debug.html`, `vue.runtime.global.prod.js` and
-`zod.global.js`. The HTTP suite decodes the Regex through the existing Domain
-schema and exercises its production bootstrap with those exact runtime files.
+`character-creator.regex.json`, `debug.html` and `vue.runtime.global.prod.js`.
+The HTTP suite decodes the Regex through the existing Domain schema and
+exercises its production bootstrap with Vue. It loads a directory with a
+120-code-point package title while access to host Zod is blocked.
 It never builds source or deletes the supplied directory. The isolated
 `https://workshop.example` build origin keeps the LAN-style HTTP check separate
 from any running Workshop fixture and its frame-ancestor policy. Native Tavern

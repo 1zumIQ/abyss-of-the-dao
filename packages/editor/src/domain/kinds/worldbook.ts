@@ -16,9 +16,11 @@ export function deriveTavernWorldbookImportDisplayName(comment: string): string 
   // Worldbook comment; only the separate display name keeps a whole-code-point
   // prefix that fits the entity name capacity.
   let prefix = '';
+  let count = 0;
   for (const character of name) {
-    if (prefix.length + character.length > IMAGE_NAME_MAX_LENGTH) break;
+    if (count === IMAGE_NAME_MAX_LENGTH) break;
     prefix += character;
+    count += 1;
   }
   return prefix.trimEnd();
 }

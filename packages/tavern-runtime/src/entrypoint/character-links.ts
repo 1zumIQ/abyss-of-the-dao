@@ -19,6 +19,8 @@ import { isRecord, projectPersistedCharacterLinks, readPersistedCharacter, type 
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
 
+const cardNameSchema = z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name);
+
 // The Tavern host decodes the request again at its own trust boundary.
 const characterLinksRequestSchema = z.object({
   characterIds: z.array(workshopTavernCharacterIdSchema)
@@ -94,7 +96,7 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
     }
     if (candidates.has(avatar)) return;
     candidates.set(avatar, {
-      displayName: typeof row.name === 'string' && row.name.length <= WORKSHOP_TAVERN_READ_LIMITS.name ? row.name : null,
+      displayName: cardNameSchema.safeParse(row.name).data ?? null,
       primary: durable ? readCharacterPrimaryWorldbook(row) : undefined,
     });
   }
@@ -129,7 +131,8 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
         }
         card.primary = readCharacterPrimaryWorldbook(row);
         if (card.primary === undefined) invalid();
-        if (typeof row.name === 'string' && row.name.length <= WORKSHOP_TAVERN_READ_LIMITS.name) card.displayName = row.name;
+        const name = cardNameSchema.safeParse(row.name);
+        if (name.success) card.displayName = name.data;
       },
       catch: (error) => error,
     })),

@@ -83,6 +83,12 @@ describe('opening preset wire contracts', () => {
     expect(() => openingEditableSchema.parse({ kind: 'fixed', text: '字'.repeat(OPENING_TEXT_MAX_LENGTH + 1) })).toThrow(zodIssue(['text'], 'too_big'));
     expect(() => openingEditableSchema.parse({ kind: 'fixed', text: '\uD800' })).toThrow(zodIssue(['text'], 'custom', { params: { openingIssue: 'malformedText' } }));
   });
+  it('counts an astral character once in both the preset and first reply', () => {
+    const text = '字'.repeat(OPENING_TEXT_MAX_LENGTH - 1) + '😀';
+    expect(openingSchema.safeParse({ kind: 'fixed', text }).success).toBe(true);
+    expect(validateOpeningFirstText(text, 'generated')).toEqual([]);
+    expect(validateOpeningFirstText(text + '字', 'generated')).toEqual(['openingTextTooLong']);
+  });
   it('accepts generated Tavern formatting while rejecting empty, oversized and placeholder replies', () => {
     for (const text of ['<UpdateVariable>[]</UpdateVariable>', '<div>开场</div>', '```html\n<div>开场</div>\n```', '{{user}}在山门前。']) {
       expect(validateOpeningFirstText(text, 'generated')).toEqual([]);
