@@ -224,6 +224,36 @@
         "!src/**/*.css"
       ]
     },
+    "sources": {
+      "env": [
+        "!NEXT_PUBLIC_*"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
+        "!frozen-fixtures.ts",
+        "!knip.workspace.ts",
+        "!lint-baseline.json",
+        "!oxlint-overrides.json",
+        "!module-boundaries.ts",
+        "!**/__fixtures__/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!tests/**",
+        "!turbo.json",
+        "!vitest*.config.*",
+        "!e2e/**",
+        "!tooling/testing/**",
+        "!playwright*.config.*",
+        "!vitest*setup.*",
+        "!tsconfig.test.json",
+        "!tsconfig.e2e.json"
+      ]
+    },
     "stylesheets": {
       "dependsOn": [
         "^stylesheets"

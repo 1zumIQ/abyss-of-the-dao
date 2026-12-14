@@ -127,6 +127,16 @@ export function changedPathsSince(repository: GitRepository, base: string): stri
   ])].sort();
 }
 
+/**
+ * Whether a path was added or removed between `base` and the working tree,
+ * compared as {@link changedPathsSince} compares them: a rename removes one
+ * path and adds another, and an untracked file is new.
+ */
+export function pathListChangedSince(repository: GitRepository, base: string): boolean {
+  return git(repository, ['diff', '--name-only', '--no-renames', '--diff-filter=AD', '-z', base]).length > 0
+    || git(repository, ['ls-files', '-z', '--others', '--exclude-standard']).length > 0;
+}
+
 /** First-parent merges reachable from `ref` and committed in the window, oldest first. */
 export function firstParentMerges(
   repository: GitRepository,

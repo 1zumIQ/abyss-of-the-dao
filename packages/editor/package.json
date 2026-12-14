@@ -82,7 +82,10 @@
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src e2e vitest.config.ts vitest.setup.ts --max-warnings=0",
-    "test:unit": "vitest run --config vitest.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts --project unit",
+    "test:unit:domain": "vitest run --config vitest.config.ts --project unit:domain",
+    "test:unit:server": "vitest run --config vitest.config.ts --project unit:server",
+    "test:unit:ui": "vitest run --config vitest.config.ts --project unit:ui",
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "test:e2e:navigation": "playwright test --config e2e/playwright.config.ts navigation/navigation.spec.ts interaction-motion.spec.ts"
   },

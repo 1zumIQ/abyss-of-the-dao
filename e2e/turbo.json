@@ -24,7 +24,15 @@
     },
     "test:auth-cookie-flow": {
       "dependsOn": [
-        "@daoyuan/wiki#transit"
+        "@daoyuan/auth#sources",
+        "@daoyuan/config#sources",
+        "@daoyuan/crypto#sources",
+        "@daoyuan/effect-kit#sources",
+        "@daoyuan/http#sources",
+        "@daoyuan/i18n#sources",
+        "@daoyuan/monitoring#sources",
+        "@daoyuan/schema#sources",
+        "@daoyuan/wiki-observability#sources"
       ],
       "env": [
         "CI",
@@ -42,16 +50,41 @@
         "fixtures/cookie-auth-server.ts",
         "fixtures/cookie-auth-browser.ts",
         "fixtures/dpop-auth-repositories.ts",
-        "$TURBO_ROOT$/tsconfig.json"
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/apps/wiki/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/apps/wiki/src/app/api/auth/**",
+        "$TURBO_ROOT$/apps/wiki/src/platform/{auth,http}/server/**",
+        "$TURBO_ROOT$/apps/wiki/src/platform/providers/cloudflare/{cache-headers,request-identity}.ts",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "!$TURBO_ROOT$/apps/*/src/**/*.test.*"
       ],
       "outputs": []
     },
     "test:auth-dpop-flow": {
       "dependsOn": [
-        "@daoyuan/scripts#transit",
-        "@daoyuan/wiki#transit",
-        "@daoyuan/workshop#transit",
-        "@daoyuan/workshop#stylesheets"
+        "@daoyuan/applause#sources",
+        "@daoyuan/auth#sources",
+        "@daoyuan/blob#sources",
+        "@daoyuan/config#sources",
+        "@daoyuan/content#sources",
+        "@daoyuan/crypto#sources",
+        "@daoyuan/domain#sources",
+        "@daoyuan/effect-kit#sources",
+        "@daoyuan/embed#sources",
+        "@daoyuan/http#sources",
+        "@daoyuan/i18n#sources",
+        "@daoyuan/modal#sources",
+        "@daoyuan/monitoring#sources",
+        "@daoyuan/redis#sources",
+        "@daoyuan/registry#sources",
+        "@daoyuan/release-presentation#sources",
+        "@daoyuan/schema#sources",
+        "@daoyuan/search#sources",
+        "@daoyuan/ui#sources",
+        "@daoyuan/wiki-observability#sources",
+        "@daoyuan/workshop-client#sources",
+        "@daoyuan/workshop-governance#sources",
+        "@daoyuan/workshop-observability#sources"
       ],
       "env": [
         "CI",
@@ -76,15 +109,42 @@
         "fixtures/host-document.ts",
         "fixtures/weekly-rankings.ts",
         "$TURBO_ROOT$/apps/workshop/tooling/testing/browser-fixtures/auth/**",
-        "$TURBO_ROOT$/tsconfig.json"
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/apps/wiki/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/apps/wiki/src/app/api/auth/**",
+        "$TURBO_ROOT$/apps/wiki/src/platform/{auth,http}/server/**",
+        "$TURBO_ROOT$/apps/wiki/src/platform/providers/cloudflare/{cache-headers,request-identity}.ts",
+        "$TURBO_ROOT$/apps/workshop/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/apps/workshop/src/platform/{access,dymod-keys,registry}/**",
+        "$TURBO_ROOT$/apps/workshop/src/platform/providers/{redis,site-rate-limit}.ts",
+        "$TURBO_ROOT$/apps/workshop/src/platform/providers/cloudflare/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "!$TURBO_ROOT$/apps/*/src/**/*.test.*"
       ],
       "outputs": []
     },
     "test:workshop-runtime": {
       "dependsOn": [
-        "@daoyuan/scripts#transit",
-        "@daoyuan/workshop#transit",
-        "@daoyuan/workshop#stylesheets"
+        "@daoyuan/auth#sources",
+        "@daoyuan/card-data#sources",
+        "@daoyuan/config#sources",
+        "@daoyuan/content#sources",
+        "@daoyuan/crypto#sources",
+        "@daoyuan/domain#sources",
+        "@daoyuan/effect-kit#sources",
+        "@daoyuan/embed#sources",
+        "@daoyuan/i18n#sources",
+        "@daoyuan/modal#sources",
+        "@daoyuan/monitoring#sources",
+        "@daoyuan/notifications#sources",
+        "@daoyuan/previewer#sources",
+        "@daoyuan/rule-engine#sources",
+        "@daoyuan/rules#sources",
+        "@daoyuan/schema#sources",
+        "@daoyuan/tavern-runtime#sources",
+        "@daoyuan/ui#sources",
+        "@daoyuan/workshop-client#sources",
+        "@daoyuan/workshop-observability#sources"
       ],
       "env": [
         "CI",
@@ -107,7 +167,13 @@
         "fixtures/workshop-viewport-server.ts",
         "fixtures/tavern-layout-contract.ts",
         "$TURBO_ROOT$/apps/workshop/tooling/testing/e2e/workshop-viewport-fixture.tsx",
-        "$TURBO_ROOT$/tsconfig.json"
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/apps/scripts/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-{bootstrap,controller}.ts",
+        "$TURBO_ROOT$/apps/workshop/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/apps/workshop/src/app/globals.css",
+        "$TURBO_ROOT$/apps/workshop/src/app/workshop/**/configurations/local-preview-workspace.module.css",
+        "$TURBO_ROOT$/pnpm-lock.yaml"
       ],
       "outputs": []
     },
@@ -130,12 +196,29 @@
     },
     "test:wiki-fixtures": {
       "dependsOn": [
-        "@daoyuan/domain#transit",
-        "@daoyuan/registry#stylesheets",
-        "@daoyuan/registry#transit",
-        "@daoyuan/wiki#stylesheets",
-        "@daoyuan/wiki#transit",
-        "@daoyuan/workshop#stylesheets"
+        "@daoyuan/applause#sources",
+        "@daoyuan/auth#sources",
+        "@daoyuan/config#sources",
+        "@daoyuan/content#sources",
+        "@daoyuan/crypto#sources",
+        "@daoyuan/domain#sources",
+        "@daoyuan/effect-kit#sources",
+        "@daoyuan/embed#sources",
+        "@daoyuan/http#sources",
+        "@daoyuan/i18n#sources",
+        "@daoyuan/modal#sources",
+        "@daoyuan/monitoring#sources",
+        "@daoyuan/notifications#sources",
+        "@daoyuan/registry#sources",
+        "@daoyuan/release-presentation#sources",
+        "@daoyuan/schema#sources",
+        "@daoyuan/search#sources",
+        "@daoyuan/sharing#sources",
+        "@daoyuan/term-popover#sources",
+        "@daoyuan/ui#sources",
+        "@daoyuan/wiki#sources",
+        "@daoyuan/wiki-observability#sources",
+        "@daoyuan/workshop-client#sources"
       ],
       "env": [
         "CI",
@@ -173,19 +256,22 @@
         "fixtures/modal-layout-ssr.tsx",
         "$TURBO_ROOT$/apps/workshop/tsconfig.json",
         "$TURBO_ROOT$/packages/release-presentation/src/ui/workshop-modal.css",
-        "$TURBO_ROOT$/apps/wiki/tooling/testing/browser-fixtures/**"
+        "$TURBO_ROOT$/apps/wiki/tooling/testing/browser-fixtures/**",
+        "$TURBO_ROOT$/apps/workshop/package.json",
+        "$TURBO_ROOT$/apps/workshop/src/app/globals.css"
       ],
       "outputs": []
     },
     "test:wiki-pages": {
       "dependsOn": [
         "@daoyuan/dev-tooling#transit",
-        "@daoyuan/domain#transit",
-        "@daoyuan/registry#stylesheets",
-        "@daoyuan/registry#transit",
+        "@daoyuan/config#sources",
+        "@daoyuan/domain#sources",
+        "@daoyuan/registry#sources",
+        "@daoyuan/release-presentation#sources",
+        "@daoyuan/workshop-client#sources",
         "@daoyuan/wiki#stylesheets",
-        "@daoyuan/wiki#transit",
-        "@daoyuan/workshop#stylesheets"
+        "@daoyuan/wiki#transit"
       ],
       "env": [
         "CI",
@@ -257,7 +343,9 @@
         "fixtures/modal-layout-ssr.tsx",
         "$TURBO_ROOT$/apps/workshop/tsconfig.json",
         "$TURBO_ROOT$/packages/release-presentation/src/ui/workshop-modal.css",
-        "$TURBO_ROOT$/apps/wiki/{.env,.env.local,.env.development*,.env.preview*,.env.cloudflare.preview,.dev.vars*}"
+        "$TURBO_ROOT$/apps/wiki/{.env,.env.local,.env.development*,.env.preview*,.env.cloudflare.preview,.dev.vars*}",
+        "$TURBO_ROOT$/apps/workshop/package.json",
+        "$TURBO_ROOT$/apps/workshop/src/app/globals.css"
       ],
       "outputs": []
     },
