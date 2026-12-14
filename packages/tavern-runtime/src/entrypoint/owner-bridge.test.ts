@@ -82,6 +82,22 @@ function bindingsHost(): OwnerHost {
   return host;
 }
 
+function nativeBindingsHost() {
+  const host = bindingsHost();
+  host.context.menuType = 'character_edit';
+  host.server.worldNames = [...targetBindings.additional];
+  host.page.listedWorldbooks = [...targetBindings.additional];
+  const set = vi.fn((_key: string, names: string[]) => {
+    host.page.pendingAdditional = names.map(name => name.trim());
+    (host.context.saveSettingsDebounced as () => void)();
+  });
+  const load = host.loadWorldInfoModule;
+  host.loadWorldInfoModule = async () => ({
+    ...await load(), get world_names() { return host.page.listedWorldbooks; }, charSetAuxWorlds: set,
+  });
+  return { host, set };
+}
+
 function rebind(writers: Operations, target: unknown = targetBindings): Promise<unknown> {
   return Promise.resolve(writers.rebindWorkshopCharacterWorldbooks!('character.png', currentBindings, target));
 }
@@ -1396,6 +1412,37 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(host.persistedAdditional()).toEqual(targetBindings.additional);
   });
 
+  it.each(['draft', 'unlisted', 'deleted'])('refuses a %s binding target before the native setter can save it', async state => {
+    const { host, set } = nativeBindingsHost();
+    host.hooks.respond = () => {
+      if (state === 'draft') host.context.menuType = 'create';
+      if (state === 'unlisted') host.page.listedWorldbooks = ['Existing'];
+      if (state === 'deleted') host.server.worldNames = ['Existing'];
+      return undefined;
+    };
+
+    await expect(rebind(writersOf(host, 'apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(set).not.toHaveBeenCalled();
+    expect(host.writes).toEqual([]);
+  });
+
+  it('preserves exact Worldbook names that the native setter would trim', async () => {
+    const { host } = nativeBindingsHost();
+    const additional = ['Existing', ' Managed '];
+    host.page.listedWorldbooks = additional;
+    host.server.worldNames = additional;
+    await rebind(ownerBridge(host), { primary: 'Primary', additional });
+    expect(host.persistedAdditional()).toEqual(additional);
+  });
+
+  it('does not submit through Helper after a native binding setter fails', async () => {
+    const { host, set } = nativeBindingsHost();
+    const failure = new Error('Native save failed');
+    set.mockImplementation(() => { throw failure; });
+    await expect(rebind(ownerBridge(host))).rejects.toBe(failure);
+    expect(host.writes).toEqual([]);
+  });
+
   it('confirms a binding save after Helper removes its runner listeners', async () => {
     const host = bindingsHost();
     host.context.eventSource = host.events;
@@ -2685,10 +2732,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   /** A first managed Regex write against one stored card, with every request it makes. */
-  function firstRegexWrite(storedCard: { data: { description?: string; extensions: Record<string, unknown> } }) {
+  function firstRegexWrite(storedCard: { chat?: string; data: { description?: string; extensions: Record<string, unknown> } }) {
     const card = { current: structuredClone(storedCard) };
     const hostSteps: string[] = [];
-    const loaded = () => ({ avatar: 'character.png', data: structuredClone(card.current.data), json_data: JSON.stringify(card.current) });
+    const loaded = () => ({
+      avatar: 'character.png', chat: card.current.chat ?? 'generated-chat',
+      data: structuredClone(card.current.data), json_data: JSON.stringify(card.current),
+    });
+    const characters = { 3: loaded() };
     const fetch = async (pathname: string, init: RequestInit) => {
       if (pathname === '/api/characters/merge-attributes') {
         hostSteps.push('merge');
@@ -2707,13 +2758,13 @@ describe('Workshop Tavern lifecycle bridge', () => {
     };
     const context: Record<string, unknown> = {
       characterId: 3,
-      characters: { 3: loaded() },
+      characters,
       extensionSettings: { disabledExtensions: [], character_allowed_regex: ['character.png'] },
       getRequestHeaders: () => ({}),
       getOneCharacter: async (avatar: string) => {
         hostSteps.push('refresh');
         expect(avatar).toBe('character.png');
-        (context.characters as Record<number, unknown>)[3] = loaded();
+        characters[3] = loaded();
       },
     };
     const bridge = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(ownerSource({
@@ -2746,8 +2797,24 @@ describe('Workshop Tavern lifecycle bridge', () => {
       const base = (json === '' ? {} : JSON.parse(json)) as { data?: Record<string, unknown> };
       card.current = { ...base, data: { extensions: {}, ...base.data, description: form.querySelector('textarea')!.value } };
     };
-    return { card, hostSteps, write, nativeSave };
+    return { card, hostSteps, write, nativeSave, characters };
   }
+
+  it.each([
+    { stored: {}, selected: 'open-chat', expected: 'open-chat' },
+    { stored: { chat: 'saved-chat' }, selected: 'open-chat', expected: 'saved-chat' },
+    { stored: {}, selected: 'different-chat', expected: 'generated-chat' },
+  ])('preserves only a still-selected temporary chat when reloading a card ($expected)', async ({ stored, selected, expected }) => {
+    const host = firstRegexWrite({ ...stored, data: { extensions: {} } });
+    host.characters[3].chat = 'open-chat';
+    const editor = setCharacterEditorJsonData(host.characters[3].json_data);
+    editor.form!.append(Object.assign(document.createElement('input'), { id: 'selected_chat_pole', value: selected }));
+
+    await host.write();
+
+    expect(host.characters[3].chat).toBe(expected);
+    expect(JSON.parse(editor.value).chat).toBe(host.card.current.chat);
+  });
 
   it.each([
     ['current', (stored: unknown) => JSON.stringify(stored)],

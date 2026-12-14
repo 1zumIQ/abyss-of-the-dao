@@ -212,6 +212,8 @@ function observeSteps(page: Page) {
       const extensions = object.parse(object.parse(object.parse(request.postDataJSON()).data).extensions);
       if (extensions.regex_scripts !== undefined) steps.push('regex');
       if (extensions.tavern_helper !== undefined) steps.push('scripts');
+    } else if (pathname === '/api/characters/edit') {
+      steps.push('character-form');
     } else if (pathname === '/api/worldinfo/edit') {
       steps.push('worldbook');
     } else if (pathname === '/api/characters/get') {
@@ -307,31 +309,18 @@ test('first installation keeps its scripts and unsaved chat messages through a b
     await route.continue();
   });
   const observed = observeSteps(page);
-  // The binding's form save is debounced; assert only after it has landed.
-  const installation = Promise.all([
-    page.waitForResponse(async response => {
-      const request = response.request();
-      if (request.method() !== 'POST' || new URL(response.url()).pathname !== '/api/characters/edit') return false;
-      const form = await new Request(request.url(), {
-        method: request.method(), headers: request.headers(), body: Uint8Array.from(request.postDataBuffer()!),
-      }).formData();
-      return form.get('avatar_url') === avatar && form.has('json_data');
-    }),
-    apply(page, [{
-      release: 'mixed@1.0.0',
-      entries: [worldbook, regex, mixedScript].map(entryId => ({
-        entryId, enabled: entryId === worldbook, body: 'restore-signed' as const,
-      })),
-    }]),
-  ]);
-  let formSaved: Awaited<typeof installation>[0];
-  let installed: Awaited<typeof installation>[1];
+  let installed: ApplyResult;
   const heldChatSaveLanded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chats/save');
   heldChatSaveLanded.catch(() => undefined);
   const chatReloaded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chats/get');
   chatReloaded.catch(() => undefined);
   try {
-    [formSaved, installed] = await installation;
+    installed = await apply(page, [{
+      release: 'mixed@1.0.0',
+      entries: [worldbook, regex, mixedScript].map(entryId => ({
+        entryId, enabled: entryId === worldbook, body: 'restore-signed' as const,
+      })),
+    }]);
     // The verified result is out; the refresh waits while the save is in flight.
     await page.waitForTimeout(1_000);
     expect(observed.steps).not.toContain('chat-load');
@@ -358,7 +347,7 @@ test('first installation keeps its scripts and unsaved chat messages through a b
   expect(notices.filter(text => /still saving|仍在保存中/u.test(text))).toEqual([]);
   expectApplied(installed);
   expect(scriptWrites).toBe(1);
-  expect(formSaved.ok()).toBe(true);
+  expect(observed.steps).not.toContain('character-form');
   await settled(page);
   const id = installed.snapshot!.scripts.find(item => item.managed?.entryId === mixedScript)!.script.id;
   expectSignedBody((await storedScripts(page, avatar)).find(item => item.id === id), 'mixed@1.0.0', mixedScript, id, false);

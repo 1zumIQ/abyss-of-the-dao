@@ -135,7 +135,8 @@ must keep both switches and the variable, checked again after a reload
 
 Another case holds a native chat save, carrying a message not stored yet,
 across a first mixed installation. Nothing waits on it or reports SillyTavern's
-"still saving" notice, and the Worldbook binding's form save keeps the scripts.
+"still saving" notice. The Worldbook binding leaves the character form
+untouched and the signed scripts survive a reload.
 The final chat refresh waits while the save is in flight, then reloads the chat
 once from storage that holds the message, and the next chat save stores it
 beside a later one
@@ -169,11 +170,12 @@ keeps the switch
 
 `native-write-order.spec.ts` drives the production owner bridge against stock
 SillyTavern and Tavern Helper. It verifies that an idle tab persists a binding
-with one native settings POST when Web Locks are unavailable; that a tab whose
+with one settings POST and no character form POST when Web Locks are unavailable
+([#159](https://github.com/1zumIQ/abyss-of-the-dao/issues/159)). A tab whose
 settings predate another card's confirmed binding reports a conflict and leaves
-that binding saved ([#884](https://github.com/1zumIQ/abyss-of-the-dao/issues/884));
-that a binding refused while an earlier settings POST of the same tab is
-undelivered succeeds after that POST settles and stays saved; and that a
+that binding saved ([#884](https://github.com/1zumIQ/abyss-of-the-dao/issues/884)).
+A binding refused while an earlier settings POST of the same tab is
+undelivered succeeds after that POST settles and stays saved. A
 Worldbook save the page queued on its debounce before a confirmed deletion
 cannot recreate the book ([#882](https://github.com/1zumIQ/abyss-of-the-dao/issues/882)).
 Each outcome is checked with an independent settings read, and the deletion
@@ -245,6 +247,30 @@ decoded bytes and a character/settings pair whose last chunks arrived 8 ms
 apart. This experiment reproduced neither pattern. The reported machines'
 effective CPU share, the cause of those stalls and the cause of late timers
 in hidden tabs remain unknown.
+
+### Windows binding and read overlap
+
+On December 14, 2026, the same host and Helper versions ran on Windows 11
+with Node 22.12.0, Edge 159 and
+[Launcher 1.0.8](https://github.com/al01cn/sillyTavern-launcher/releases/tag/v1.0.8).
+A local signed mixed install used a 20.9 MB card assembled from real card
+and extension data, 13 enabled character scripts and a 369-entry primary book.
+No CPU quota, response delay or extra log traffic was applied.
+
+The original binding triggered a character form POST and a native card GET.
+During that GET, two synchronous PNG text decodes took 786 and 500 ms.
+The overlapping settings response had a 1,486 ms server write gap and
+a 1,487 ms browser receive gap. No stdout or stderr writes occurred during
+the installation, including controls with WARN logging or direct Node launch.
+This explains one shorter pause during binding. The 30-second failures and
+the repeated 17,881-byte prefix did not recur.
+
+With the same imported card and the two optimizations, the first installation
+made eight character reads and six settings reads, down from nine and seven.
+The six Worldbook reads stayed unchanged. A separate two-tab check on
+SillyTavern 1.19.0 confirmed that binding and unbinding preserved a newer
+description saved by the other tab. For a directly copied PNG with no stored
+chat, both install and removal kept the original chat file.
 
 ### Frame startup regressions
 
