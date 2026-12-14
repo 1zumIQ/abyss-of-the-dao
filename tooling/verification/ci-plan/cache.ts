@@ -152,10 +152,11 @@ function outputFree(task: TurboTask): boolean {
 }
 
 /**
- * The Full tasks one successful run executed itself, for the promoter. Only
+ * The Full tasks one successful run scheduled itself, for the promoter. Only
  * PR runs and candidates publish one. A task it reused from an earlier run,
  * a merged PR or a signed artifact is left out: that evidence stays with
- * the run that produced it.
+ * the run that produced it. A Full job can still restore a scheduled task,
+ * so the promoter keeps only tasks that the jobs' Turbo summaries show ran.
  */
 export function checkManifest(
   env: NodeJS.ProcessEnv, tested: Readonly<{ revision: string; tree: string }>, tasks: readonly TurboTask[],
