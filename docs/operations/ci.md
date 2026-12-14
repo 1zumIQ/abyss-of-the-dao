@@ -241,9 +241,14 @@ and its Worker-only `TURBO_PR_SIGNING_KEY` before switching workflows.
 An eligible PR exchanges its GitHub Actions identity and reader credential
 for a short-lived token on each runner. The Worker checks the shared team
 first and restricts private writes and fallback reads to the signed PR ref.
-No other PR, trusted job or Workers Build reads those results. A failed
-exchange warns and falls back to shared reads. Without secrets, jobs use
-local Turbo only.
+No other PR, trusted job or Workers Build reads those results. Check setup's
+[exchange](../../.github/actions/check-setup/pr-cache.sh) logs the stage
+(`identity`, `exchange` or `response`), HTTP status, attempts and resulting
+cache mode, never a URL, header, credential or body. Timeouts, 429 and 5xx
+retry with a fresh identity for up to three attempts within 45 seconds. A
+401 retries once and any other 4xx is final. A failed exchange warns, adds
+the reason to the job summary and falls back to shared reads. Without
+secrets, jobs use local Turbo only.
 
 | Client | Access to `daoyuan-ci` |
 | --- | --- |
