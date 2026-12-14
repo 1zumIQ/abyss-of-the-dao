@@ -216,6 +216,8 @@ describe('Wiki image worker runtime', () => {
         ResponseStoreBinding: { type: 'worker', cache: { enabled: true } },
         WikiImageBinding: { type: 'worker', cache: { enabled: true } },
       },
+      // Preview shares cached entries across versions; the switch is Worker-wide.
+      env: { preview: { cache: { enabled: true, cross_version_cache: true } } },
     });
   });
 

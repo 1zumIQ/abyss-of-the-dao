@@ -27,6 +27,36 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { wikiResponseHeaders } from '../response-headers';
 
+/**
+ * What IMAGES produces for a canonical URL beyond the width and quality the
+ * URL names. The transform reads these options, and the image cache identity
+ * names them.
+ */
+const IMAGE_OUTPUT = { fit: 'scale-down', format: 'image/webp', anim: false } as const;
+/**
+ * Raise to move every optimized image to new edge cache entries when output
+ * bytes change for a reason `IMAGE_OUTPUT` does not name, such as the source
+ * read, the Images service, or fills a bad release left behind. The next
+ * request for each image refills it once, as every deployment did before
+ * the cache was shared across versions.
+ */
+const IMAGE_CACHE_REVISION = 1;
+
+/**
+ * Props of the cached `WikiImageBinding` invocation. Workers Cache keys an
+ * entry by the URL and these props, not by the Worker version
+ * (`cache.cross_version_cache`), so a deployment keeps warm images until the
+ * output or revision changes.
+ */
+export const WIKI_IMAGE_CACHE_PROPS: Readonly<{ output: string }> = Object.freeze({
+  output: [
+    IMAGE_CACHE_REVISION,
+    IMAGE_OUTPUT.fit,
+    IMAGE_OUTPUT.format,
+    IMAGE_OUTPUT.anim ? 'animated' : 'static',
+  ].join(':'),
+});
+
 const IMAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const IMAGE_CDN_CACHE_CONTROL = 'public, s-maxage=31536000, immutable';
 const IMAGE_CONTENT_SECURITY_POLICY = "script-src 'none'; frame-src 'none'; sandbox;";
@@ -229,7 +259,7 @@ function optimizedImageResponse(response: Response): Response {
   headers.set('Cloudflare-CDN-Cache-Control', IMAGE_CDN_CACHE_CONTROL);
   headers.set('Content-Disposition', 'inline');
   headers.set('Content-Security-Policy', IMAGE_CONTENT_SECURITY_POLICY);
-  headers.set('Content-Type', 'image/webp');
+  headers.set('Content-Type', IMAGE_OUTPUT.format);
   headers.set('X-Content-Type-Options', 'nosniff');
   return new Response(response.body, {
     status: 200,
@@ -367,12 +397,12 @@ export function handleWikiImageOptimization(
         .input(new Blob([sourced]).stream())
         .transform({
           width: imageRequest.width,
-          fit: 'scale-down',
+          fit: IMAGE_OUTPUT.fit,
         })
         .output({
-          format: 'image/webp',
+          format: IMAGE_OUTPUT.format,
           quality: WIKI_IMAGE_QUALITY,
-          anim: false,
+          anim: IMAGE_OUTPUT.anim,
         })).pipe(withFailurePhase('wiki.image.transform'));
       const response = transformed.response();
       if (!response.ok || !response.body) {
