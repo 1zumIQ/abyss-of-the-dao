@@ -331,17 +331,21 @@ describe('monorepo operational safety', () => {
     ['Workshop route the DPoP fixture serves', 'apps/workshop/src/platform/registry/artifact-consumer.ts', ['dpop', 'crossZone', 'cloudflarePreview']],
     ['Workshop database schema', 'packages/database/src/workshop/schema/index.ts', ['crossZone', 'cloudflarePreview']],
     ['authoring UI', 'packages/editor/src/authoring/ui/api/request.ts', ['crossZone', 'cloudflarePreview']],
-    ['Workshop stylesheet', 'apps/workshop/src/app/globals.css', ['runtime', 'composition', 'wikiFixtures', 'wikiPages', 'crossZone', 'cloudflarePreview']],
+    ['Workshop stylesheet', 'apps/workshop/src/app/globals.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
     ['shared stylesheet', 'packages/ui/src/styles/tokens.css', everySuite.filter((suite) => suite !== 'cookie')],
     ['auth contract', 'packages/auth/src/contracts/dpop-consumer.ts', everySuite],
-    ['Wiki auth route', 'apps/wiki/src/app/api/auth/session/route.ts', ['cookie', 'dpop', 'wikiFixtures', 'wikiPages', 'crossZone']],
-    ['Wiki gallery', 'apps/wiki/src/features/gallery/components/CharacterCard.tsx', ['wikiFixtures', 'wikiPages', 'crossZone']],
+    ['Wiki auth route', 'apps/wiki/src/app/api/auth/session/route.ts', ['cookie', 'dpop', 'wikiFixtures', 'wikiPages', 'wikiRouting', 'wikiLayout', 'crossZone']],
+    ['Wiki gallery', 'apps/wiki/src/features/gallery/components/CharacterCard.tsx', ['wikiFixtures', 'wikiPages', 'wikiRouting', 'wikiLayout', 'crossZone']],
     ['Workshop loader', 'apps/scripts/src/entrypoints/workshop-controller.ts', ['runtime', 'crossZone']],
     ['Character Creator loader', 'apps/scripts/src/entrypoints/character-creator.ts', ['crossZone']],
     ['cookie fixture', 'e2e/fixtures/cookie-auth-browser.ts', ['cookie']],
     ['DPoP spec', 'e2e/auth/workshop-login.acceptance.ts', ['dpop']],
     ['composition spec', 'apps/workshop/tooling/testing/browser-tests/composition/preview-panel.spec.ts', ['composition']],
     ['Wiki fixtures spec', 'e2e/mobile-controls.spec.ts', ['wikiFixtures']],
+    ['Wiki page spec', 'e2e/wiki-sidebar-reflow.spec.ts', ['wikiPages']],
+    ['Wiki routing spec', 'e2e/gallery-modal-routing.spec.ts', ['wikiRouting']],
+    ['Wiki layout spec', 'e2e/modal-layout-parity.spec.ts', ['wikiLayout']],
+    ['modal fixture', 'e2e/fixtures/modal-layout-server.ts', ['wikiLayout', 'wikiFixtures']],
     ['Playwright retries', 'packages/config/testing/playwright.ts', everySuite],
     ['shared TypeScript configuration', 'packages/config/tsconfig/base.json', everySuite],
   ])('reruns only the browser suites that load the %s', (_, file, expected) => {
@@ -907,14 +911,14 @@ describe('monorepo operational safety', () => {
     }
   });
 
-  it('widens the affected gate when its filter would skip a changed input', () => {
+  // Read the selection without rehashing the workspace for every filter.
+  const selectedBy = (filters: readonly string[]) => new Set(Array.from(
+    gate([...filters, '--graph']).matchAll(/"\[root\] ([^"]+#[^"]+)"/gu),
+    (node) => node[1]!,
+  ));
+
+  it('includes shared configuration in the unfiltered gate', () => {
     const graph = gateTasks();
-    // Cache keys come from the one dry run above. Which tasks a filter selects
-    // is in Turbo's task graph, which it prints without hashing a file.
-    const selectedBy = (filters: readonly string[]) => new Set(Array.from(
-      gate([...filters, '--graph']).matchAll(/"\[root\] ([^"]+#[^"]+)"/gu),
-      (node) => node[1]!,
-    ));
     expect(selectedBy([])).toEqual(new Set(graph.map(({ taskId }) => taskId)));
     // Knip reads the root agent hooks, GitHub workflows and .gitignore; the CLI
     // suite imports every declaration, which reads its App's Wrangler file.
@@ -931,23 +935,34 @@ describe('monorepo operational safety', () => {
     expect([...hashedFiles(graph, '@daoyuan/ops-cli#test:unit')]).toEqual(expect.arrayContaining(
       ['apps/wiki/wrangler.jsonc', 'tooling/data-operations/daoyuan.config.ts'].map((file) => resolve(root, file)),
     ));
-    // A change to a workspace selects it and its dependents, as `...[<base>]` does.
-    const skippedBy = (file: string, workspace: string) => skippedInput(
-      [file],
-      graph,
-      selectedBy([`--filter=...${workspace}`, '--filter=@daoyuan/verification']),
-    );
-    expect(skippedBy('tooling/verification/lint.mjs', '@daoyuan/verification')).toMatch(/#lint, which the filter skips$/u);
-    expect(skippedBy('apps/wiki/daoyuan.config.ts', '@daoyuan/wiki'))
-      .toBe('apps/wiki/daoyuan.config.ts is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
-    // Scripts has no Wrangler file, the state its deletion would leave; the CLI's declared glob still names it.
-    expect(existsSync(resolve(root, 'apps/scripts/wrangler.jsonc'))).toBe(false);
-    expect(skippedBy('apps/scripts/wrangler.jsonc', '@daoyuan/scripts'))
-      .toBe('apps/scripts/wrangler.jsonc is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
-    expect(skippedBy('packages/schema/src/text.ts', '@daoyuan/schema')).toBeNull();
-    // A workspace's own lint rules stay inside its filter; shared ones widen it.
-    expect(skippedBy('packages/editor/oxlint-overrides.json', '@daoyuan/editor')).toBeNull();
-    expect(skippedBy('.oxlintrc.json', '@daoyuan/editor')).toMatch(/#lint, which the filter skips$/u);
+  });
+
+  // A workspace change selects it and its dependents, as `...[<base>]` does.
+  const filterSelection = (workspace: string) => selectedBy([`--filter=...${workspace}`, '--filter=@daoyuan/verification']);
+
+  it('widens the Verification gate for the shared lint launcher', () => {
+    expect(skippedInput(['tooling/verification/lint.mjs'], gateTasks(), filterSelection('@daoyuan/verification')))
+      .toMatch(/#lint, which the filter skips$/u);
+  });
+
+  it.each([
+    ['@daoyuan/wiki', 'apps/wiki/daoyuan.config.ts'],
+    ['@daoyuan/scripts', 'apps/scripts/wrangler.jsonc'],
+  ])('widens the %s gate for inputs read by the CLI', (workspace, file) => {
+    // Deleting a file still affects a task whose declared glob names it.
+    if (workspace === '@daoyuan/scripts') expect(existsSync(resolve(root, file))).toBe(false);
+    expect(skippedInput([file], gateTasks(), filterSelection(workspace)))
+      .toBe(`${file} is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips`);
+  });
+
+  it('keeps the Schema gate narrow when its dependents cover the change', () => {
+    expect(skippedInput(['packages/schema/src/text.ts'], gateTasks(), filterSelection('@daoyuan/schema'))).toBeNull();
+  });
+
+  it('widens the Editor gate for shared lint rules only', () => {
+    const selected = filterSelection('@daoyuan/editor');
+    expect(skippedInput(['packages/editor/oxlint-overrides.json'], gateTasks(), selected)).toBeNull();
+    expect(skippedInput(['.oxlintrc.json'], gateTasks(), selected)).toMatch(/#lint, which the filter skips$/u);
   });
 
   it('reruns only a workspace’s lint for its own Oxlint overrides, and every lint for shared ones', () => {
@@ -1125,6 +1140,7 @@ describe('monorepo operational safety', () => {
     // new one fails here instead of silently leaving every suite's hash and run.
     expect(unclassifiedSpecs(resolve(root, 'e2e'))).toEqual([]);
     const classified = Object.values(wikiSuites).flatMap((suite): readonly string[] => suite.specs);
+    expect(new Set(classified).size).toBe(classified.length);
     expect(classified.filter((spec) => !existsSync(resolve(root, 'e2e', spec)))).toEqual([]);
     const tasks = browserSuiteTasks();
     const zoneSources = (zone: string) => resolve(root, `apps/${zone === 'notifications' ? 'notification-worker' : zone}/src`);

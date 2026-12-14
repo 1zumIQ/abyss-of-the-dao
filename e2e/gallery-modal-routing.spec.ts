@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import { modalMessages } from '@daoyuan/modal/messages';
-import { wikiModal } from './fixtures/app-copy';
+import { wikiGallery, wikiModal } from './fixtures/app-copy';
 import { changelogUpdateLink } from './fixtures/changelog';
 import { copy } from './fixtures/copy';
 
@@ -99,7 +99,7 @@ test('Embed touch navigation reuses one RSC identity and preserves portrait hist
 });
 
 test('Gallery modal keeps background state across target routes and history', async ({ page }) => {
-  // This history chain spans multiple cold modal routes and a full document navigation.
+  // The history chain spans multiple cold modal routes.
   test.setTimeout(90_000);
   const requestedUrls: string[] = [];
   page.on('request', (pageRequest) => {
@@ -173,8 +173,13 @@ test('Gallery modal keeps background state across target routes and history', as
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
+});
 
+test('switching Gallery versions clears the filter and opens the new version’s result', async ({ page }) => {
+  await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
+  const search = page.getByRole('searchbox', { name: wikiGallery('searchCharacters') });
   await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(search).toHaveValue(TARGET_NAME);
   await page.getByRole('button', { name: 'Version', exact: true }).click();
   await page.getByRole('menuitem', { name: /Older versions/ }).click();
   await page.getByRole('menuitemradio', { name: '4.9', exact: true }).click();
@@ -185,7 +190,9 @@ test('Gallery modal keeps background state across target routes and history', as
   await expectLocation(page, '/v49', `?q=${TARGET_NAME_SEGMENT}`);
   await page.getByRole('link').and(page.locator(`[href="${V49_CHARACTER_PATH}"]`)).click();
   await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
+});
 
+test('a direct character URL opens its detail page', async ({ page }) => {
   await page.goto(V51_CHARACTER_PATH, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
