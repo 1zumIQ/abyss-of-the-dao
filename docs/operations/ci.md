@@ -10,7 +10,7 @@ This personal repository accepts merge groups but cannot enforce a native queue.
 | PR opened, updated, reopened or retargeted to `dev-cf` | Both tiers for affected tasks, including relevant DB lineage, WASM, build and browser checks. Draft and Ready have the same coverage. |
 | Mark ready, convert to draft or remove a label | No new run. In-progress checks continue. |
 | Add `run-full-e2e` | Request a fresh current-base Check, including DB and WASM, on same-repository PRs. Subsequent commits keep the full scope while labelled. |
-| Push to `dev-cf` | Check the integrated revision and populate shared Fast results. When the daily warmup is overdue, one push also runs Full in its place. |
+| Push to `dev-cf` | Check the integrated revision and populate shared Fast results. When the daily warmup is overdue, one push also runs Full in its place. [Promote](#promoted-results-of-merged-prs) the merged PR's Full results for other PRs. |
 | Daily at 08:17 UTC | Warm Full results on the integrated default branch without running browsers on every merge. |
 | Merge group | Both tiers, unconditional DB, WASM and production dependency audit. |
 | Manual | Fast by default. Select `full` for both tiers or `force` to ignore Turbo hits. Manual access is read-only. |
@@ -142,6 +142,49 @@ other, and the next push finds the recovery's marker, so at most one recovery
 runs per overdue day. A failed lookup reports an unknown age and never
 upgrades a push. Without pushes nothing changes on `dev-cf`, so the last
 warmup's hashes stay current until Turbo's seven-day retention.
+
+## Promoted results of merged PRs
+
+Between a merge and the next daily warmup, the merged PR's Full results are
+only in its private namespace, so a later PR with the same task hashes would
+run those browser jobs again. On December 12 to 14, 2026 that was 61 of 647
+Full jobs in PR runs and candidates (3.2 of 33.5 runner hours), mostly in
+PRs that change global inputs and plan every task.
+
+The final aggregate of every successful PR run and candidate publishes a
+seven-day `check-manifest-v1-<tree>` artifact named after the tree it tested.
+It lists the toolchain and the ID and Turbo hash of each output-free Full
+task the run executed or reused. Tasks with outputs, such as builds, never
+appear: a result alone cannot restore files.
+
+[Promote PR checks](../../.github/workflows/check-promote.yml) runs on each
+`dev-cf` push without checking out or running PR code. Its
+[script](../../.github/actions/check-setup/promote.sh) requires exactly one
+PR into `dev-cf` merged as the pushed commit and a manifest named after that
+commit's tree from a successful Check of that PR: a `pull_request` run of
+its branch at its merged head, or a current-base candidate titled with it.
+Equal trees mean the run used the merged workflow and planner, so its
+manifest stands as published. A base that moved after the last Check, a
+missing or mismatched manifest, or any lookup failure promotes nothing.
+Admitted tasks join the previous records in the seven-day
+`check-promoted-v1` artifact, which keeps the newest entry per PR and drops
+entries older than seven days. Promoter runs never overlap. When a later
+push replaces a pending promotion, that merge stays unpromoted.
+
+A PR run's or candidate's planner [downloads](../../.github/actions/check-setup/promoted.sh)
+the newest records from a successful promoter push run on `dev-cf`. A task
+without a usable PR or signed result whose toolchain, task ID and Turbo hash
+match a record skips execution as `promoted`, and the Full summary names the
+PR and merge commit. Turbo's hash already covers the toolchain, retry
+setting, Playwright arguments and `CLOUDFLARE_ENV`. The PR does not record a
+promoted task in its own results or manifest. Pushes, the daily warmup and
+merge groups never read the records, so the warmup still executes and signs
+every task. A forced run ignores them, and missing or unreadable records
+schedule the task as before.
+
+Set the repository variable `DAOYUAN_CHECK_PROMOTION` to `off` to stop both
+the promoter and the planner lookup at once. Removing it resumes from the
+newest records still within retention.
 
 ## CI runs on Jog
 
