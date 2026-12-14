@@ -28,10 +28,10 @@ test('shares same-chat refreshes and releases superseded HTTP bodies before they
       position: 0, depth: 4, order: 100, probability: 100, useProbability: true, disable: false,
     },
   } }));
-  const transfers: { sent: number; closed: boolean }[] = [];
+  const transfers: { sent: number; closed: boolean; encoding: string | undefined }[] = [];
   const server = createServer((request, response) => {
     if (request.url === '/api/worldinfo/get') {
-      const transfer = { sent: 0, closed: false };
+      const transfer = { sent: 0, closed: false, encoding: request.headers['accept-encoding'] };
       transfers.push(transfer);
       response.writeHead(200, { 'content-type': 'application/json', 'content-length': body.length });
       // A finite, continuously progressing download. No lost response or unresolved host promise.
@@ -93,6 +93,8 @@ test('shares same-chat refreshes and releases superseded HTTP bodies before they
       characterId: 'transport.png', worldbookNames: ['DaoYuan Workshop · Transport fixture'],
     });
     expect(entries.data.entries).toEqual([]);
+    // Check the actual wire negotiation for both refreshes and foreground captures.
+    expect(new Set(transfers.map(transfer => transfer.encoding))).toEqual(new Set(['identity']));
 
     const pendingResponse = page.waitForResponse(response => response.url().endsWith('/api/worldinfo/get'));
     await page.evaluate(() => (window as unknown as FixtureWindow).fixture.changeChat());

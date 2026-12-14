@@ -727,17 +727,35 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(host.server.worldbooks.has('Managed')).toBe(false);
   });
 
-  it('resolves a committed creation without waiting on a failing or stalled host list refresh', async () => {
+  it('leaves the new book list refresh to binding instead of racing it with a background reload', async () => {
+    const host = bindingsHost();
+    host.page.listedWorldbooks = ['Existing'];
+    const reload = vi.fn(async () => {
+      host.page.listedWorldbooks = ['Existing', ...host.server.worldbooks.keys()];
+    });
+    host.hooks.reloadWorldbookList = reload;
+    const writers = writersOf(host, 'apply');
+
+    await writers.createOrReplaceWorldbook!('Managed', [], {}, null);
+    expect(reload).not.toHaveBeenCalled();
+    await rebind(writers);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(host.persistedAdditional()).toEqual(targetBindings.additional);
+  });
+
+  it('resolves standalone creation without waiting on a failing or stalled host list refresh', async () => {
     const host = ownerHost();
     host.hooks.reloadWorldbookList = async () => { throw new Error('List unavailable'); };
-    await expect(writersOf(host, 'apply').createOrReplaceWorldbook!('Managed', [], {}, null)).resolves.toBe(true);
+    await expect(writersOf(host, 'historical').createOrReplaceWorldbook!('Managed', [], {}, null)).resolves.toBe(true);
     expect(host.server.worldbooks.get('Managed')).toEqual({ entries: {} });
 
     const stalled = ownerHost();
+    delete stalled.globals.getWorldbookNames;
     let releaseList!: () => void;
     stalled.hooks.reloadWorldbookList = () => new Promise<void>((resolve) => { releaseList = resolve; });
     try {
       await expect(writersOf(stalled, 'apply').createOrReplaceWorldbook!('Managed', [], {}, null)).resolves.toBe(true);
+      expect(releaseList).toBeDefined();
       expect(stalled.server.worldbooks.get('Managed')).toEqual({ entries: {} });
     } finally {
       releaseList?.();

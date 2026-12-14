@@ -207,6 +207,45 @@ finish in about 3.3 seconds if left alone. The test does not inject a permanentl
 pending host function or a lost response.
 `pnpm verify:local` runs it through `pnpm test:e2e:tavern-transport`.
 
+### Loopback response compression
+
+For [#318](https://github.com/1zumIQ/abyss-of-the-dao/issues/318) the server
+also checks the browser's actual `Accept-Encoding` on foreground and background
+reads. The [HTTP reader](../src/host-operations/http.ts) requests identity on
+loopback. The regression checks negotiation and cancellation without a timing
+threshold.
+
+On December 14, 2026, an isolated SillyTavern 1.19.1 (`82b64a45c`) with Helper
+4.13.0 (`9ae1ea4f`) served Edge 159 on macOS. The test used a local copy of
+Scripts `20261214093500-800f5ad` and a locally built Preview controller. Both
+ran in the same native host with a Helper script iframe. This stress test
+limited Linux Node 24.23.0 to 4% of **one** logical CPU and started three
+other character reads alongside each operation. All payloads were synthetic.
+
+Each pair shows Brotli → identity, in milliseconds. Server times start at
+request arrival. Browser times start at the client call and include queueing.
+The last column measures decoded body completion and JSON parse completion.
+
+| Read | Handler | First server body write | Browser headers | Body / parsed |
+| --- | ---: | ---: | ---: | ---: |
+| Character, 11.79 MB | 4,900 → 2,300 | 11,202 → 2,300 | 21,065 → 7,434 | timeout → 7,641 / 7,647 |
+| Settings, 3.73 MB | 5,502 → 5,000 | 6,499 → 5,001 | 21,564 → 13,431 | timeout → 13,541 / 13,548 |
+| Runtime Worldbook, 12.16 MB | 5,605 → 1,699 | 7,701 → 1,700 | 13,947 → 3,428 | timeout → 14,135 / 14,138 |
+
+The binding scan stopped before any write, 2 ms late. Its two requests and
+the separate runtime read all closed on the server with compression still
+incomplete. The Worldbook sent 177 chunks before cancellation, and the browser
+had decoded 3,948,325 bytes. No browser long task overlapped the failed reads.
+The same handler took about 700 ms in both runs with a smaller 3.68 MB book.
+Node wrote 153 compressed chunks over 19.9 seconds from request arrival, or
+handed off the full body at 700 ms and finished at 3.2 seconds with identity.
+This demonstrates a performance improvement under extreme CPU contention.
+The December 14 reports include two transfers stopping at exactly 17,881
+decoded bytes and a character/settings pair whose last chunks arrived 8 ms
+apart. This experiment reproduced neither pattern. The reported machines'
+effective CPU share, the cause of those stalls and the cause of late timers
+in hidden tabs remain unknown.
+
 ### Frame startup regressions
 
 `frame-startup.spec.ts` runs in the same transport suite. It serves two
