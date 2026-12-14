@@ -91,9 +91,10 @@ to 10 MiB and its normalized output to 8 MiB. Publication processes four
 images at a time. Each image can take a Workflow step, so a full release
 requires more than the Free plan's 1,024 steps including orchestration.
 
-The private account allowance is 2 GiB across unpublished images, Regex and
-script resources and outstanding reservations. This gives an author space to
-replace assets while an earlier version is still charged. The separate 16 MiB
+The private account allowance is 512 MiB across unpublished images, Regex and
+script resources and outstanding reservations. Authors above the limit keep
+their existing resources. New uploads require enough free space for the
+reservation. The separate 16 MiB
 unpublished MOD Draft allowance counts stored reference documents instead of
 duplicating the bodies. Neither allowance measures browser heap usage.
 
