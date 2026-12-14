@@ -127,8 +127,8 @@ probe gets its own budget, not a larger timeout.
 
 ## Unit test groups
 
-Workshop splits its unit suites by the application module they test, under
-`groups` in its `defineDaoyuanVitestConfig` options. Each group is the Vitest
+Workshop splits its unit suites by the application module they test, and
+Editor by layer, under `groups` in their `defineDaoyuanVitestConfig` options. Each group is the Vitest
 project `unit:<name>` and the cached Turbo task `test:unit:<name>`. A group
 task hashes only what its suites load: the directories that hold the sources
 they import (without subdirectories or other suites), its own suites by

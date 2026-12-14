@@ -12,4 +12,17 @@ export default defineDaoyuanVitestConfig({
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     setupFiles: ['./vitest.setup.ts'],
   },
-}, { heavy: true });
+}, {
+  heavy: true,
+  // By layer: the draft model, the authoring server and the authoring UI.
+  // After a change here, run `pnpm -s write:test-groups`.
+  groups: {
+    root: new URL('./', import.meta.url),
+    suites: {
+      domain: ['src/authoring/domain/**', 'src/domain/**'],
+      // It loads a module by a computed path, so it stays in `unit`.
+      server: ['src/authoring/server/**', 'src/drafts/**', '!src/authoring/server/package-mutations.test.ts'],
+      ui: ['src/authoring/ui/**', 'src/ui/**'],
+    },
+  },
+});
