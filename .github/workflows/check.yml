@@ -178,6 +178,7 @@ jobs:
         if: steps.inline.outcome == 'success'
         run: bash tooling/agent-environment/bootstrap.sh --ci
       - uses: ./.github/actions/solver-toolchain
+        id: solver
         if: steps.plan.outputs.solver == 'true'
       - name: Verify generated solver artifacts against Git
         if: steps.plan.outputs.wasm == 'true'
@@ -194,6 +195,13 @@ jobs:
           CHECK_STATIC: ${{ steps.plan.outputs.static }}
           CHECK_TEST: ${{ steps.plan.outputs.test }}
         run: pnpm -s check:ci run
+      - &solver-save
+        uses: ./.github/actions/solver-toolchain/save
+        if: steps.solver.outputs.key
+        with:
+          key: ${{ steps.solver.outputs.key }}
+          hit: ${{ steps.solver.outputs.hit }}
+          home: ${{ steps.solver.outputs.home }}
       - &resources
         name: Report runner use
         if: ${{ !cancelled() }}
@@ -230,6 +238,7 @@ jobs:
           expected: ${{ needs.plan.outputs.fresh-revision || 'missing' }}
       - uses: ./.github/actions/check-setup
       - uses: ./.github/actions/solver-toolchain
+        id: solver
         if: matrix.solver
       - name: Verify generated solver artifacts against Git
         if: matrix.wasm
@@ -239,6 +248,7 @@ jobs:
           CHECK_STATIC: ${{ matrix.static }}
           CHECK_TEST: ${{ matrix.test }}
         run: pnpm -s check:ci run
+      - *solver-save
       - *resources
 
   verify:
