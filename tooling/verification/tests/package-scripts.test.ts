@@ -953,7 +953,8 @@ describe('monorepo operational safety', () => {
     expect([...hashedFiles(graph, '@daoyuan/ops-cli#test:unit')]).toEqual(expect.arrayContaining(
       ['apps/wiki/wrangler.jsonc', 'tooling/data-operations/daoyuan.config.ts'].map((file) => resolve(root, file)),
     ));
-  });
+    // The first hashing dry run of the whole gate plus its task graph.
+  }, 90_000);
 
   // A workspace change selects it and its dependents, as `...[<base>]` does.
   const filterSelection = (workspace: string) => selectedBy([`--filter=...${workspace}`, '--filter=@daoyuan/verification']);
