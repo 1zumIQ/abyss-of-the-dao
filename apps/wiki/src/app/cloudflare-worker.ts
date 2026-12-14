@@ -9,6 +9,7 @@ import {
 import {
   handleWikiImageOptimization,
   resolveWikiImageOptimizationRequest,
+  WIKI_IMAGE_CACHE_PROPS,
 } from '#wiki/provider/image-optimization';
 import {
   normalizeModalRscRequest,
@@ -191,7 +192,8 @@ const serveWikiRequest = Effect.fn('wiki.worker.serve-request')(function* (
   if (imageRequest) {
     // Images are public and independent of request headers. Validate before
     // the cache so HEAD and malformed requests retain their existing errors.
-    const imageResponse = yield* portStep(() => context.exports.WikiImageBinding.fetch(
+    // The props name the output, so the cache entry outlives this version.
+    const imageResponse = yield* portStep(() => context.exports.WikiImageBinding({ props: WIKI_IMAGE_CACHE_PROPS }).fetch(
       new Request(request.url),
     ));
     const cacheStatus = imageResponse.headers.get('CF-Cache-Status');
