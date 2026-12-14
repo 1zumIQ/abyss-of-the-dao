@@ -310,11 +310,12 @@ others and `pnpm build` writes the default-target Worker there.
 The full gate runs this without an opt-in flag.
 `pnpm test:e2e:wiki-apps` runs the Wiki suite in `e2e/`, Playwright's
 `chromium-mobile` project and then its `@performance-budget` tests in
-`chromium-mobile-performance` on one worker, as three cached E2E tasks, one
+`chromium-mobile-performance` on one worker, as five cached E2E tasks, one
 after another. [`wiki-suites.ts`](./e2e/fixtures/wiki-suites.ts) assigns every
-spec to one of them by what it opens: `test:wiki-fixtures` starts no zone,
-`test:wiki-pages` starts the Wiki and `test:wiki-cross-zone` the Wiki, Scripts
-and Workshop. Each hashes its own specs, the sources and stylesheets it loads,
+spec to one task. `test:wiki-fixtures` starts no zone. `test:wiki-pages`,
+`test:wiki-routing` and `test:wiki-layout` each start the Wiki.
+`test:wiki-cross-zone` starts the Wiki, Scripts and Workshop.
+Each hashes its own specs, the sources and stylesheets it loads,
 and, when it starts zones, the launcher, so an unchanged branch replays it from
 cache and a change replays only the suites it reaches. Arguments after the
 command reach Playwright in each suite where they select a test, so

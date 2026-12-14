@@ -37,27 +37,37 @@ export const wikiSuites = {
       'wiki-modal-overlays.spec.ts',
     ],
   },
-  // Real Wiki routes and APIs. Workshop modals in the parity cases come from
-  // a fixture that compiles Workshop code; no Workshop or Scripts server runs.
+  // Independent Wiki servers keep Gallery navigation, layout comparisons
+  // and page interactions from competing for one development server.
   pages: {
     zones: ['wiki'],
     specs: [
       'applause-quota.spec.ts',
       'auth/embed-cookie-probe.spec.ts',
       'auth/wiki-runtime.spec.ts',
-      'gallery-modal-routing.spec.ts',
       'gallery-query-state.spec.ts',
-      'modal-background-identity.spec.ts',
-      'modal-layout-parity.spec.ts',
-      'modal-opening-layout.spec.ts',
       'modal-paint-stability.spec.ts',
-      'modal-portrait-switch.spec.ts',
       'shared-markdown-list-markers.spec.ts',
       'wiki-gallery-reorder.spec.ts',
       'wiki-prefetch-budget.spec.ts',
       'wiki-region-navigation.spec.ts',
       'wiki-scroll-navigation.spec.ts',
       'wiki-sidebar-reflow.spec.ts',
+    ],
+  },
+  routing: {
+    zones: ['wiki'],
+    specs: [
+      'gallery-modal-routing.spec.ts',
+      'modal-background-identity.spec.ts',
+      'modal-opening-layout.spec.ts',
+    ],
+  },
+  layout: {
+    zones: ['wiki'],
+    specs: [
+      'modal-layout-parity.spec.ts',
+      'modal-portrait-switch.spec.ts',
     ],
   },
   // Pages that cross from the Wiki into Scripts or Workshop: locale and

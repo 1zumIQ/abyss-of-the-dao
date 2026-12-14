@@ -27,7 +27,7 @@ import type { PlanDryRunTask } from './plan.ts';
  */
 export type Verdict = 'pr' | 'recorded' | 'promoted' | 'signed' | 'local' | 'absent' | 'forced' | 'unverifiable'
   | 'expired' | 'download-error' | 'invalid-signature' | 'budget';
-export const verdicts: readonly Verdict[] = ['pr', 'recorded', 'promoted', 'signed', 'local', 'absent', 'forced',
+const verdicts: readonly Verdict[] = ['pr', 'recorded', 'promoted', 'signed', 'local', 'absent', 'forced',
   'unverifiable', 'expired', 'download-error', 'invalid-signature', 'budget'];
 
 export type TurboTask = PlanDryRunTask & {
@@ -100,7 +100,7 @@ export const verificationBudgetMs = 30_000;
  * merge ref, or the PR a current-base candidate verified before running its
  * code. Trusted and manual runs have none.
  */
-export function resultsRef(env: NodeJS.ProcessEnv): string | undefined {
+function resultsRef(env: NodeJS.ProcessEnv): string | undefined {
   const ref = env.GITHUB_EVENT_NAME === 'pull_request' ? env.GITHUB_REF
     : env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? env.PR_RESULTS_REF : undefined;
   return ref && /^refs\/pull\/[1-9]\d*\/merge$/u.test(ref) ? ref : undefined;
