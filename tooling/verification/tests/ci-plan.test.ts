@@ -261,9 +261,12 @@ describe('Check workflow plan', () => {
       writeFileSync(file, typeof entries === 'string' ? entries : JSON.stringify({ version: 1, entries }));
       return { file, cleanup: () => rmSync(root, { recursive: true, force: true }) };
     };
-    const entry = (tasks: unknown[], changes = {}) => ({ pr: 41, merge, toolchain, tasks, ...changes });
+    const now = Date.parse('2026-12-14T08:00:00Z');
+    const hoursAgo = (hours: number) => now / 1000 - hours * 3600;
+    const entry = (tasks: unknown[], changes = {}) => ({ pr: 41, merge, toolchain, tasks, promotedAt: hoursAgo(1), ...changes });
+    const read = (env: NodeJS.ProcessEnv, file: string) => promotedResults({ ...env, PR_PROMOTED_RESULTS: file }, now);
     const verdicts = async (env: NodeJS.ProcessEnv, tasks: TurboTask[], file: string) => (
-      await planCache(env, [], fetch, verificationBudgetMs, promotedResults({ ...env, PR_PROMOTED_RESULTS: file }))
+      await planCache(env, [], fetch, verificationBudgetMs, read(env, file))
         .verifyHits(tasks)).map((task) => [task.verdict, task.cache.status, task.cache.run]);
 
     it('skips an output-free task whose exact hash a merged PR passed, only in PR runs and candidates', async () => {
@@ -286,16 +289,19 @@ describe('Check workflow plan', () => {
       }
     });
 
-    it("leaves a promoted pass out of the PR's own results and manifest", async () => {
+    it("lists only tasks the run executed, leaving promoted and the PR's earlier results out", async () => {
       const { file, cleanup } = records([entry([[wiki.taskId, wiki.hash]])]);
       try {
         const env = { ...pr, PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-120-1', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(32) };
         const other = { ...wiki, taskId: '@daoyuan/e2e#test:wiki-fixtures' };
-        const cache = planCache(env, [], fetch, verificationBudgetMs, promotedResults({ ...env, PR_PROMOTED_RESULTS: file }));
+        const cache = planCache(env, [], fetch, verificationBudgetMs, read(env, file));
         const checked = await cache.verifyHits([wiki, other]);
         expect(cache.candidate().split(' ')).toHaveLength(1);
+        // A candidate's recorded result came from an earlier run on another tree.
+        const recorded = { ...other, taskId: '@daoyuan/e2e#test:wiki-cross-zone', verdict: 'recorded' as const,
+          cache: { status: 'HIT', source: 'PR', run: 'pr-checks-v2-Linux-X64-42-119-1' } };
         const tested = { revision: 'b'.repeat(40), tree: 'c'.repeat(40) };
-        expect(JSON.parse(checkManifest(env, tested, [...checked, build]))).toEqual({
+        expect(JSON.parse(checkManifest(env, tested, [...checked, recorded, build]))).toEqual({
           version: 1, run: 120, ...tested, toolchain, tasks: [[other.taskId, other.hash]],
         });
       } finally {
@@ -312,11 +318,26 @@ describe('Check workflow plan', () => {
       expect(checkManifest(pr, tested, [build])).toBe('');
     });
 
+    it('accepts an entry for seven days from its admission, even in a newer artifact', () => {
+      // The promoter carries older entries forward, and each upload restarts the artifact's retention.
+      const { file, cleanup } = records([
+        entry([[wiki.taskId, wiki.hash]], { pr: 38, promotedAt: hoursAgo(170) }),
+        entry([[wiki.taskId, '7e80fc666fd1a47f']], { pr: 39, promotedAt: hoursAgo(167) }),
+        entry([['@daoyuan/e2e#test:wiki-fixtures', wiki.hash]], { pr: 40, promotedAt: undefined }),
+        entry([['@daoyuan/e2e#test:wiki-cross-zone', wiki.hash]], { pr: 41, promotedAt: hoursAgo(-1) }),
+      ]);
+      try {
+        expect([...read(pr, file).values()]).toEqual([{ pr: 39, merge }]);
+      } finally {
+        cleanup();
+      }
+    });
+
     it('ignores malformed records and keeps the valid ones', () => {
       for (const contents of ['not json', JSON.stringify({ version: 2, entries: [entry([[wiki.taskId, wiki.hash]])] })]) {
         const { file, cleanup } = records(contents);
         try {
-          expect(promotedResults({ ...pr, PR_PROMOTED_RESULTS: file }).size).toBe(0);
+          expect(read(pr, file).size).toBe(0);
         } finally {
           cleanup();
         }
@@ -326,8 +347,8 @@ describe('Check workflow plan', () => {
         entry([[wiki.taskId, 'ABC'], [wiki.taskId], ['wiki pages', wiki.hash], [wiki.taskId, wiki.hash]], { pr: 40 }),
       ]);
       try {
-        expect([...promotedResults({ ...pr, PR_PROMOTED_RESULTS: file }).values()]).toEqual([{ pr: 40, merge }]);
-        expect(promotedResults({ ...pr, PR_PROMOTED_RESULTS: path.join(path.dirname(file), 'missing.json') }).size).toBe(0);
+        expect([...read(pr, file).values()]).toEqual([{ pr: 40, merge }]);
+        expect(read(pr, path.join(path.dirname(file), 'missing.json')).size).toBe(0);
       } finally {
         cleanup();
       }

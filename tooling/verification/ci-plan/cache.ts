@@ -152,28 +152,33 @@ function outputFree(task: TurboTask): boolean {
 }
 
 /**
- * The Full tasks one successful run certifies, for the promoter. Only PR runs
- * and candidates publish one. A promoted task is left out: its record stays
- * with the run that passed it.
+ * The Full tasks one successful run executed itself, for the promoter. Only
+ * PR runs and candidates publish one. A task it reused from an earlier run,
+ * a merged PR or a signed artifact is left out: that evidence stays with
+ * the run that produced it.
  */
 export function checkManifest(
   env: NodeJS.ProcessEnv, tested: Readonly<{ revision: string; tree: string }>, tasks: readonly TurboTask[],
 ): string {
   const { DAOYUAN_CI_TOOLCHAIN: toolchain, GITHUB_RUN_ID: run } = env;
   if (!resultsRef(env) || !toolchain || !run || !/^[a-f0-9]{40}$/u.test(tested.tree)) return '';
-  const certified = tasks.filter((task) => outputFree(task) && task.verdict !== 'promoted')
+  const certified = tasks.filter((task) => outputFree(task) && task.cache.status !== 'HIT')
     .map((task) => [task.taskId, task.hash]).sort();
   return certified.length ? JSON.stringify({
     version: 1, run: Number(run), revision: tested.revision, tree: tested.tree, toolchain, tasks: certified,
   }) : '';
 }
 
+/** Like Turbo's artifacts, a promoted result lasts seven days from its admission. */
+const promotionSeconds = 7 * 24 * 3600;
+
 /**
  * The promoter's newest admitted results, which a PR run or candidate
- * downloads to `PR_PROMOTED_RESULTS`. Records of another toolchain, a
- * malformed file or any other event contribute nothing.
+ * downloads to `PR_PROMOTED_RESULTS`. Records of another toolchain, entries
+ * admitted more than seven days ago or without a time, a malformed file or
+ * any other event contribute nothing.
  */
-export function promotedResults(env: NodeJS.ProcessEnv): PromotedResults {
+export function promotedResults(env: NodeJS.ProcessEnv, now = Date.now()): PromotedResults {
   const { PR_PROMOTED_RESULTS: file, DAOYUAN_CI_TOOLCHAIN: toolchain } = env;
   const results = new Map<string, PromotedSource>();
   if (!file || !toolchain || !resultsRef(env)) return results;
@@ -185,10 +190,13 @@ export function promotedResults(env: NodeJS.ProcessEnv): PromotedResults {
   }
   const { version, entries } = (state ?? {}) as { version?: unknown; entries?: unknown };
   if (version !== 1 || !Array.isArray(entries)) return results;
-  for (const entry of entries as { pr?: unknown; merge?: unknown; toolchain?: unknown; tasks?: unknown }[]) {
-    const { pr, merge, tasks } = entry ?? {};
+  const seconds = now / 1000;
+  type Entry = { pr?: unknown; merge?: unknown; toolchain?: unknown; tasks?: unknown; promotedAt?: unknown };
+  for (const entry of entries as Entry[]) {
+    const { pr, merge, tasks, promotedAt } = entry ?? {};
     if (entry?.toolchain !== toolchain || !Number.isSafeInteger(pr) || typeof merge !== 'string'
-      || !/^[a-f0-9]{40}$/u.test(merge) || !Array.isArray(tasks)) continue;
+      || !/^[a-f0-9]{40}$/u.test(merge) || !Array.isArray(tasks) || typeof promotedAt !== 'number'
+      || !(promotedAt > seconds - promotionSeconds && promotedAt <= seconds + 300)) continue;
     for (const task of tasks as unknown[]) {
       if (!Array.isArray(task) || task.length !== 2 || !isTaskId(task[0]) || !isHash(task[1])) continue;
       results.set(promotedKey(toolchain, task[0], task[1]), { pr: pr as number, merge });

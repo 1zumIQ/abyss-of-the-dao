@@ -6,12 +6,13 @@
 # merged as this commit, then looks for the `check-manifest-v1-<tree>`
 # artifact named after this commit's tree. Only a successful Check of that
 # PR counts: a pull_request run of its branch at its merged head, or a
-# current-base candidate titled with the PR. Equal trees mean the run used
-# the merged check.yml and planner, so its manifest is trusted as is.
+# current-base candidate titled with the PR whose Check workflows match the
+# merged commit's. Equal trees and workflows mean the run used the merged
+# check.yml and planner, so its manifest is trusted as is.
 # Prints `run`, `pr` and `tree`.
 #
 # `admit` validates the downloaded manifest and adds its tasks to the
-# previous records, dropping that PR's older entry and entries merged more
+# previous records, dropping that PR's older entry and entries promoted more
 # than DAOYUAN_PROMOTION_HOURS ago (default 168, Turbo's retention). Writes
 # RUNNER_TEMP/check-promoted/promoted.json and prints `promoted=true`.
 # When the previous records were named but not downloaded, it writes
@@ -29,7 +30,7 @@ report() {
 }
 
 select_results() {
-  local tree pulls pr branch head artifacts run
+  local tree pulls pr branch head artifacts run kind
   if ! [[ -n $repo && $revision =~ ^[0-9a-f]{40}$ ]] || ! tree=$(git rev-parse "$revision^{tree}" 2> /dev/null); then
     report 'invalid inputs; nothing promoted.'
     return 0
@@ -49,13 +50,26 @@ select_results() {
   for run in $(jq -r '.artifacts[]? | select(.expired == false) | .workflow_run.id' <<< "$artifacts" 2> /dev/null | head -n 5); do
     [[ $run =~ ^[1-9][0-9]*$ ]] || continue
     # shellcheck disable=SC2016 # jq variables
-    if gh api "repos/$repo/actions/runs/$run" 2> /dev/null | jq -e --arg repo "$repo" --argjson pr "$pr" \
+    kind=$(gh api "repos/$repo/actions/runs/$run" 2> /dev/null | jq -r --arg repo "$repo" --argjson pr "$pr" \
       --arg branch "$branch" --arg head "$head" '
-      .conclusion == "success" and .head_repository.full_name == $repo and (
-        (.path == ".github/workflows/check.yml" and .event == "pull_request"
-          and .head_branch == $branch and .head_sha == $head)
-        or (.path == ".github/workflows/check-pr-candidate.yml" and .event == "workflow_dispatch"
-          and .head_branch == "dev-cf" and .display_title == "Check PR #\($pr) on current dev-cf"))' > /dev/null 2>&1; then
+      select(.conclusion == "success" and .head_repository.full_name == $repo)
+      | if .path == ".github/workflows/check.yml" and .event == "pull_request"
+          and .head_branch == $branch and .head_sha == $head then "pr"
+        elif .path == ".github/workflows/check-pr-candidate.yml" and .event == "workflow_dispatch"
+          and .head_branch == "dev-cf" and .display_title == "Check PR #\($pr) on current dev-cf"
+          and (.head_sha | test("^[0-9a-f]{40}$")) then "candidate \(.head_sha)"
+        else empty end' 2> /dev/null)
+    # A candidate runs the Check workflow of the dev-cf commit it was
+    # dispatched on, not the merged one. Its steps match the merged tree's
+    # only when neither workflow changed in between.
+    if [[ $kind == candidate* ]] && ! gh api "repos/$repo/compare/${kind#candidate }...$revision" 2> /dev/null | jq -e '
+      (.files | length) < 300 and all(.files[]; .filename != ".github/workflows/check.yml"
+        and .filename != ".github/workflows/check-pr-candidate.yml"
+        and .previous_filename != ".github/workflows/check.yml")' > /dev/null 2>&1; then
+      report "candidate run $run used a different Check workflow; skipped."
+      continue
+    fi
+    if [[ -n $kind ]]; then
       printf 'run=%s\npr=%s\ntree=%s\n' "$run" "$pr" "$tree" >> "${GITHUB_OUTPUT:-/dev/null}"
       report "PR #$pr, run $run tested tree ${tree:0:9}."
       return 0
