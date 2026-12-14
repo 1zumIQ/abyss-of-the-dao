@@ -250,8 +250,11 @@ daoyuan auth check
 - `login` saves credentials in `$XDG_CONFIG_HOME/daoyuan/credentials.json`
   (default `~/.config/daoyuan/credentials.json`), created with mode 0600 inside a
   0700 directory, keyed by target. A file readable by group or others is refused.
-  `DAOYUAN_WORKSHOP_OPERATOR_TOKEN` always takes precedence, so CD injects it via
-  environment secrets without local state.
+  The CLI checks the process environment first, then the repository-root `.env`,
+  then the stored token for the selected target. Within each environment it prefers
+  `DAOYUAN_WORKSHOP_PREVIEW_OPERATOR_TOKEN` or `DAOYUAN_WORKSHOP_PRODUCTION_OPERATOR_TOKEN`
+  according to `--target`, falling back to `DAOYUAN_WORKSHOP_OPERATOR_TOKEN` for
+  single-target configurations such as CD. Worker bindings remain unchanged.
 - `whoami` resolves the credential, queries `GET /workshop/api/operator/whoami` on the
   target's site origin (`TARGET_SITE_ORIGINS` in `@daoyuan/cli/target`), and reports the
   credential source and fingerprint, the verified administrator identity and the

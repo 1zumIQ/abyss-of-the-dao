@@ -51,9 +51,9 @@ export type OperatorClient = Readonly<{
 }>;
 
 /** The target's operator token; blocks with the variable to set when there is none. */
-export const resolveOperatorCredential: (target: Target, environment: Environment) => Promise<ResolvedCredential> = promiseFunction(
-  Effect.fn('cli.operator.resolve-credential')(function* (target: Target, environment: Environment) {
-    const resolved = yield* portStep(() => resolveOperatorToken(target, environment));
+export const resolveOperatorCredential: (target: Target, environment: Environment, repositoryRoot?: string) => Promise<ResolvedCredential> = promiseFunction(
+  Effect.fn('cli.operator.resolve-credential')(function* (target: Target, environment: Environment, repositoryRoot?: string) {
+    const resolved = yield* portStep(() => resolveOperatorToken(target, environment, repositoryRoot));
     if (!resolved) {
       return yield* Effect.fail(blocked(`No operator token for ${target}; set ${OPERATOR_TOKEN_VARIABLE} or run daoyuan auth login`, {
         missing: [OPERATOR_TOKEN_VARIABLE],
