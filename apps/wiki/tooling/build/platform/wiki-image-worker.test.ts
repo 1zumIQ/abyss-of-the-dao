@@ -209,16 +209,17 @@ describe('Wiki image worker runtime', () => {
 
   it('keeps gateway checks outside the cached image and Response Store entrypoints', () => {
     const config: unknown = parse(readFileSync(fromProjectRoot('wrangler.jsonc'), 'utf8'));
+    // Both environments share cached entries across versions; the switch is Worker-wide.
     expect(config).toMatchObject({
-      cache: { enabled: true },
+      cache: { enabled: true, cross_version_cache: true },
       exports: {
         default: { type: 'worker', cache: { enabled: false } },
         ResponseStoreBinding: { type: 'worker', cache: { enabled: true } },
         WikiImageBinding: { type: 'worker', cache: { enabled: true } },
       },
-      // Preview shares cached entries across versions; the switch is Worker-wide.
-      env: { preview: { cache: { enabled: true, cross_version_cache: true } } },
     });
+    // Preview inherits the top-level block; an override would split the environments.
+    expect(config).not.toHaveProperty('env.preview.cache');
   });
 
   it('runs the production named entrypoint and local Images binding for a public image', async () => {
