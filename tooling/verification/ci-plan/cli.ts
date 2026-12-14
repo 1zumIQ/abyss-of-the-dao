@@ -16,7 +16,7 @@ import {
   type TurboTask,
   type Verdict,
 } from './cache.ts';
-import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from './full.ts';
+import { dryRunGroups, fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from './full.ts';
 import {
   checkPlanLimits,
   integrityChecks,
@@ -137,20 +137,24 @@ async function planStage(stage: PlanStage, database: boolean, { cache, affected,
 }
 
 async function planFull(wasm: boolean, { cache, affected }: Selection) {
-  // One batch metadata request for all jobs with ordinary inputs. Preview
-  // and each Playwright shard need their own environment or arguments; plan
-  // those concurrently so a late dry run cannot start verifying after the
-  // others have finished.
+  // One metadata request for ordinary inputs, then one per distinct
+  // environment and argument list, including the Wiki Playwright options.
   const workloads = selectedWorkloads(affected);
   const common = workloads.filter((job) => !job.preview && !job.args);
   const targets = [...(wasm ? [wasmTask] : []), ...common.flatMap((job) => job.tasks)];
   const shared = targets.length ? await query(turbo, ['run', '--dry=json', ...targets]) : [];
   const verifyShared = cache.verifyHits(requestedTasks(targets, shared, affected), 'Full shared');
-  const separate = new Map(await Promise.all(workloads.filter((job) => !common.includes(job)).map(async (job) => {
-    const env = job.preview ? { ...process.env, CLOUDFLARE_ENV: 'preview' } : process.env;
-    const graph = await query(turbo, ['run', '--dry=json', ...turboArgs(job)], env);
-    return [job, await cache.verifyHits(requestedTasks(job.tasks, graph, affected), `Full ${job.name}`)] as const;
-  })));
+  const groups = dryRunGroups(workloads.filter((job) => !common.includes(job)));
+  const batches = await Promise.all(groups.map(async (jobs) => {
+    const batch = { ...jobs[0]!, tasks: jobs.flatMap((job) => job.tasks) };
+    const env = batch.preview ? { ...process.env, CLOUDFLARE_ENV: 'preview' } : process.env;
+    const graph = await query(turbo, ['run', '--dry=json', ...turboArgs(batch)], env);
+    return Promise.all(jobs.map(async (job) => {
+      const tasks = requestedTasks(job.tasks, graph, affected);
+      return [job, await cache.verifyHits(tasks, `Full ${job.name}`)] as const;
+    }));
+  }));
+  const separate = new Map(batches.flat());
   const verified = new Map((await verifyShared).map((task) => [task.taskId, task]));
   // The Git comparison restores the generated WASM, which a recorded
   // result alone cannot provide.
