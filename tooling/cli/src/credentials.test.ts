@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -47,6 +47,23 @@ describe('operator credentials', () => {
 
     await chmod(operatorCredentialPath(environment), 0o644);
     await expect(resolveOperatorToken('preview', environment)).rejects.toMatchObject({ status: 'blocked' });
+  });
+
+  it('keeps the default Preview token and uses the Production override only for Production', async () => {
+    const mixed = { ...environment, DAOYUAN_WORKSHOP_OPERATOR_TOKEN: token, DAOYUAN_WORKSHOP_PRODUCTION_OPERATOR_TOKEN: 'prod-' + token };
+    expect((await resolveOperatorToken('preview', mixed))?.value).toBe(token);
+    expect((await resolveOperatorToken('production', mixed))?.value).toBe('prod-' + token);
+  });
+
+  it('selects the checkout token by target while preserving process overrides', async () => {
+    await writeFile(join(root, '.env'), [
+      'DAOYUAN_WORKSHOP_PREVIEW_OPERATOR_TOKEN=preview-' + token,
+      'DAOYUAN_WORKSHOP_PRODUCTION_OPERATOR_TOKEN=prod-' + token,
+    ].join('\n'));
+    expect((await resolveOperatorToken('preview', environment, root))?.value).toBe('preview-' + token);
+    expect((await resolveOperatorToken('production', environment, root))?.value).toBe('prod-' + token);
+    const injected = { ...environment, DAOYUAN_WORKSHOP_OPERATOR_TOKEN: token };
+    expect((await resolveOperatorToken('production', injected, root))?.value).toBe(token);
   });
 
   it('removes one target idempotently and deletes the empty file', async () => {

@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { blocked } from '@daoyuan/cli/operation';
-import type { Target } from '@daoyuan/cli/target';
+import { readOptionalEnvironmentFile, type Target } from '@daoyuan/cli/target';
 
 /**
  * Operator bearer credentials. The process environment always wins, so CD
@@ -92,8 +92,15 @@ const writeCredentialFile = Effect.fn('cli.credentials.write-file')(function* (p
   );
 });
 
-const resolveOperatorTokenEffect = Effect.fn('cli.credentials.resolve-token')(function* (target: Target, environment: Environment) {
-  const fromEnvironment = environment[OPERATOR_TOKEN_VARIABLE];
+const resolveOperatorTokenEffect = Effect.fn('cli.credentials.resolve-token')(function* (
+  target: Target,
+  environment: Environment,
+  repositoryRoot?: string,
+) {
+  const name = target === 'production' ? 'DAOYUAN_WORKSHOP_PRODUCTION_OPERATOR_TOKEN' : 'DAOYUAN_WORKSHOP_PREVIEW_OPERATOR_TOKEN';
+  const select = (values: Environment) => values[name] || values[OPERATOR_TOKEN_VARIABLE];
+  const fromEnvironment = select(environment)
+    || (repositoryRoot && select((yield* readOptionalEnvironmentFile(join(repositoryRoot, '.env'))) ?? {}));
   if (fromEnvironment) {
     const value = yield* Effect.try({ try: () => parseOperatorToken(fromEnvironment), catch: (cause) => cause });
     const credential: ResolvedCredential = { value, source: 'environment', fingerprint: credentialFingerprint(value) };
@@ -106,7 +113,7 @@ const resolveOperatorTokenEffect = Effect.fn('cli.credentials.resolve-token')(fu
   return credential;
 });
 
-export const resolveOperatorToken: (target: Target, environment: Environment) => Promise<ResolvedCredential | null> = promiseFunction(resolveOperatorTokenEffect);
+export const resolveOperatorToken: (target: Target, environment: Environment, repositoryRoot?: string) => Promise<ResolvedCredential | null> = promiseFunction(resolveOperatorTokenEffect);
 
 export const storeOperatorToken: (target: Target, token: string, environment: Environment) => Promise<string> = promiseFunction(
   Effect.fn('cli.credentials.store-token')(function* (target: Target, token: string, environment: Environment) {

@@ -27,8 +27,7 @@ database environment (`apps/workshop/.env.database.<target>`) and Cloudflare
 credentials (`apps/workshop/.env.cloudflare.<target>` or
 `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN`) with Workers KV Storage Edit
 and Workers Scripts Edit for the Workflows API. `images` and `generate` call
-the target's Workshop as the operator (`DAOYUAN_WORKSHOP_OPERATOR_TOKEN` or
-`daoyuan auth login`).
+the target's Workshop using the [operator credentials for that target](../compose/spec/workshop-cli-operator-authority.md#cli-credential-management).
 
 | Command | Does |
 | --- | --- |
