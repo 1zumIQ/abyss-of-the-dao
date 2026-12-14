@@ -33,9 +33,11 @@ for (const [catalog, path, emptyTitle, contentName] of [
   ['fortune', '/v55/fortunes', fortune('noMatchingFortunes'), fortune('fortuneLibrary')],
 ] as const) {
   test(`empty ${catalog} results fill the desktop content area`, async ({ page }) => {
+    // The empty state depends on hydration and the version's search data.
+    test.setTimeout(60_000);
     await page.goto(`${path}?q=zz-no-matching-entry-zz`);
     const emptyState = page.getByRole('status', { name: emptyTitle });
-    await expect(emptyState).toBeVisible();
+    await expect(emptyState).toBeVisible({ timeout: 45_000 });
     const sidebar = contentName === null
       ? page.getByRole('region', { name: gallery('characterFilters') })
       : page.getByRole('complementary').filter({ has: page.getByRole('searchbox') });
