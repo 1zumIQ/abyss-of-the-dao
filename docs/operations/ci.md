@@ -230,9 +230,15 @@ For hits without a matching tag, the planner streams the compressed artifact
 and verifies [Turbo's signature](https://github.com/vercel/turborepo/blob/v2.11.14/crates/turborepo-cache/src/signature_authentication.rs#L75-L100)
 without extracting files. This also recovers successful tasks from a partially
 failed run. The first lookup on a PR and trusted runs can download build
-archives. Missing, corrupt or unavailable artifacts and reads exceeding the
-shared 30-second budget schedule the task. The summary identifies the
-certifying PR run and attempt or the uploader-reported SHA. That SHA is
+archives. Missing, expired, corrupt or unavailable artifacts and reads
+exceeding the budget schedule the task. Each lookup batch (each Fast stage,
+the shared Full targets and each Full job with its own arguments or
+environment) has 30 seconds from its first lookup, and the separate Full dry
+runs run concurrently. The Full summary names why each task was scheduled.
+The **Cache verification** table counts each batch's verdicts, when it
+started and the budget it had left, together with the job's cache access, so
+a PR authorization failure reads differently from a slow verification.
+The summary identifies the certifying PR run and attempt or the uploader-reported SHA. That SHA is
 unsigned diagnostic metadata. The Worker does not report which team supplied
 a download. A pnpm store hit only avoids dependency downloads.
 

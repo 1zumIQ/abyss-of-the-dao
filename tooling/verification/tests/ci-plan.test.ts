@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { planCache, type TurboTask } from '../ci-plan/cache.ts';
+import { planCache, verificationSummary, type TurboTask } from '../ci-plan/cache.ts';
 import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from '../ci-plan/full.ts';
 import { wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 import {
@@ -58,7 +58,7 @@ describe('Check workflow plan', () => {
     expect(requiresCompletePlan(['tooling/verification/ci-plan/full.ts'], {})).toBe(true);
   });
 
-  it('schedules remote hits without a valid signature over the exact task and artifact', async () => {
+  describe('signed artifact verification', () => {
     // A signed PUT from Turbo 2.11.14 with a team slug and a fixture key.
     const artifact = Buffer.from(
       'KLUv/QBYdQMAMgUTGoC3OsBmf4UvNCBEhBkAmgtJB98VltBcUC4FNivNCawEGKvp6SbHEg4+hK+wBxI3IlIoyeL7zTH12479d2b71W2spkOhBiTYAbIoKQwA6A78zwAKwOYA2G4DlAOQHGAAra6gAIazOIQiFCM=',
@@ -67,21 +67,66 @@ describe('Check workflow plan', () => {
     const headers = { 'x-artifact-tag': 'WSDCf9xQgyLjvUnCt1GyqNMdpMVOpCXqwcA92J5HKgQ=', 'content-length': String(artifact.length) };
     const env = {
       TURBO_API: 'https://cache.example', TURBO_TEAM: 'daoyuan-ci', TURBO_TOKEN: 'reader',
-      TURBO_REMOTE_CACHE_SIGNATURE_KEY: '0123456789abcdef0123456789abcdef',
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY: '0123456789abcdef0123456789abcdef', TURBO_CACHE: 'local:rw,remote:r',
     };
     const task: TurboTask = {
       ...dryRunTask('e2e#test:wiki-pages'), hash: '7e80fc666fd1a47e',
       resolvedTaskDefinition: { cache: true }, cache: { status: 'HIT', source: 'REMOTE' },
     };
-    const misses = async (response: Response, target = task) => missedTasks(
-      'test', await planCache(env, '', async () => response).verifyHits([target]), {},
-    );
-    expect(await misses(new Response(artifact, { headers }))).toEqual([]);
-    const scheduled = [{ taskId: task.taskId, stage: 'test', weight: 1 }];
-    expect(await misses(new Response(artifact, { headers }), { ...task, hash: '7e80fc666fd1a47f' })).toEqual(scheduled);
-    expect(await misses(new Response(artifact.map(byte => byte ^ 1), { headers }))).toEqual(scheduled);
-    expect(await misses(new Response(artifact))).toEqual(scheduled);
-    expect(await misses(new Response(null, { status: 404 }))).toEqual(scheduled);
+    const signed = () => Promise.resolve(new Response(artifact, { headers }));
+
+    // A cancelled aggregate saves no PR results, so each hit stands on its own bytes.
+    it('schedules remote hits without a valid signature over the exact task and artifact, naming why', async () => {
+      const check = async (response: Response, target = task, changes = {}) => {
+        const [result] = await planCache({ ...env, ...changes }, '', () => Promise.resolve(response)).verifyHits([target]);
+        return [missedTasks('test', [result], {}).length, result.verdict];
+      };
+      expect(await check(new Response(artifact, { headers }))).toEqual([0, 'signed']);
+      expect(await check(new Response(artifact, { headers }), { ...task, hash: '7e80fc666fd1a47f' }))
+        .toEqual([1, 'invalid-signature']);
+      expect(await check(new Response(artifact.map(byte => byte ^ 1), { headers }))).toEqual([1, 'invalid-signature']);
+      expect(await check(new Response(artifact.subarray(1), { headers }))).toEqual([1, 'download-error']);
+      expect(await check(new Response(artifact))).toEqual([1, 'download-error']);
+      expect(await check(new Response(null, { status: 404 }))).toEqual([1, 'expired']);
+      expect(await check(new Response(null, { status: 503 }))).toEqual([1, 'download-error']);
+      expect(await check(new Response(artifact, { headers }), { ...task, cache: { status: 'MISS' } })).toEqual([1, 'absent']);
+      expect(await check(new Response(artifact, { headers }), task, { TURBO_FORCE: 'true' })).toEqual([1, 'forced']);
+      expect(await check(new Response(artifact, { headers }), task, { TURBO_REMOTE_CACHE_SIGNATURE_KEY: '' }))
+        .toEqual([1, 'unverifiable']);
+    });
+
+    it('bounds each batch by its own budget, so a late batch still verifies', async () => {
+      const hang = (_: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
+      });
+      let request: typeof fetch = hang;
+      const cache = planCache(env, '', (url, init) => request(url, init), 50);
+      const [stalled] = await cache.verifyHits([task], 'Fast test');
+      expect(stalled.verdict).toBe('budget');
+      expect(stalled.cache.status).toBe('MISS');
+      // Starts after the first batch's budget has run out.
+      request = signed;
+      const [late] = await cache.verifyHits([task], 'Full Wiki fixtures');
+      expect(late.verdict).toBe('signed');
+      const [first, second] = cache.reports();
+      expect(first).toMatchObject({ label: 'Fast test', counts: { budget: 1 }, leftMs: 0 });
+      expect(second).toMatchObject({ label: 'Full Wiki fixtures', counts: { signed: 1 } });
+      expect(second.leftMs).toBeGreaterThan(0);
+    });
+
+    it('reports verdicts per batch and the cache access without credentials or endpoints', async () => {
+      const cache = planCache(env, '', signed);
+      await cache.verifyHits([task, { ...task, taskId: 'e2e#test:wiki-fixtures', cache: { status: 'MISS' } }], 'Full Wiki pages');
+      const summary = verificationSummary(cache.reports(), env).join('\n');
+      expect(summary).toContain('Cache access: shared read-only (`local:rw,remote:r`)');
+      expect(summary).toMatch(/\| signed \| absent \|/u);
+      expect(summary).toMatch(/\| Full Wiki pages \| [\d.]+ \| 1 \| 1 \| [\d.]+ \|/u);
+      for (const secret of [env.TURBO_API, env.TURBO_TOKEN, env.TURBO_REMOTE_CACHE_SIGNATURE_KEY, task.hash]) {
+        expect(summary).not.toContain(secret);
+      }
+      expect(verificationSummary(cache.reports(), { ...env, TURBO_CACHE: 'local:rw,remote:rw' }).join('\n'))
+        .toContain('Cache access: remote read/write');
+    });
   });
 
   it('reuses only matching tasks from a successful plan on the same PR, attempt key and toolchain', async () => {
