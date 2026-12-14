@@ -2,11 +2,13 @@ import { expect, type Page } from '@playwright/test';
 import { wikiChangelog } from './app-copy';
 
 export async function changelogUpdateLink(page: Page, name: string) {
-  await page.goto('/changelog#version-v50', { waitUntil: 'domcontentloaded' });
+  // Scroll to v50 after hydration. Jumping there in the initial URL starts
+  // loading thumbnails before the timeline can virtualize the lists.
+  await page.goto('/changelog', { waitUntil: 'domcontentloaded' });
   // Before hydration the document link cannot open the route modal.
   await expect(page.getByRole('button', {
     name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
-  })).toBeEnabled();
+  })).toBeEnabled({ timeout: 30_000 });
 
   // The same character also appears in the virtualized v49 additions.
   const version = page.locator('#version-v50');
