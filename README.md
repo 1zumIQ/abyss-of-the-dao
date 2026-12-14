@@ -1,6 +1,6 @@
-# DaoYuan
+# Abyss of the Dao
 
-DaoYuan combines a character and lore Wiki, a Workshop for publishing and
+Abyss of the Dao combines a character and lore Wiki, a Workshop for publishing and
 installing content modules, and scripts that connect those resources to Tavern
 hosts. The interface supports English and Chinese; authored game content keeps
 its original language.
@@ -675,3 +675,11 @@ in English without renaming them.
 The public [authoring guide](./apps/workshop/public/workshop/authoring-guide.md)
 and [MVU field reference](./apps/workshop/public/workshop/mvu-fields.md) follow
 that distinction. Their public URLs remain stable.
+
+## License
+
+The source code of Abyss of the Dao is licensed under the
+[GNU AGPL-3.0-only](./LICENSE).
+
+Technical documentation is licensed under
+[CC BY 4.0](./docs/LICENSE).
