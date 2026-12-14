@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -166,14 +166,17 @@ jq -c --arg key "$key" '.[$key]' "$FAKE/routes.json"
 const repository = '1zumIQ/abyss-of-the-dao';
 type Routes = Record<string, unknown>;
 
-function runScript(file: string, routes: Routes, env: Readonly<Record<string, string>> = {}) {
+function runScript(
+  file: string, routes: Routes, env: Readonly<Record<string, string>> = {}, args: string[] = [], cwd = process.cwd(),
+) {
   writeFileSync(path.join(dir, 'gh'), fakeGh);
   chmodSync(path.join(dir, 'gh'), 0o755);
   writeFileSync(path.join(dir, 'routes.json'), JSON.stringify(routes));
   const files = { output: path.join(dir, 'output'), summary: path.join(dir, 'summary') };
   for (const name of [files.output, files.summary, path.join(dir, 'calls')]) rmSync(name, { force: true });
-  const run = spawnSync('bash', [path.resolve(file)], {
+  const run = spawnSync('bash', [path.resolve(file), ...args], {
     encoding: 'utf8',
+    cwd,
     env: {
       PATH: `${dir}:${process.env.PATH}`, FAKE: dir, GH_TOKEN: 'github-secret', GITHUB_REPOSITORY: repository,
       GITHUB_OUTPUT: files.output, GITHUB_STEP_SUMMARY: files.summary, RUNNER_OS: 'Linux', RUNNER_ARCH: 'X64',
@@ -330,5 +333,235 @@ describe('The daily Full warmup check', () => {
     expect(result.status).toBe(0);
     expect(result.outputs).toEqual({});
     expect(result.summary).toContain('Daily Full warmup: unknown (GitHub API lookup failed).');
+  });
+});
+
+describe('Promoted results of merged PRs', () => {
+  const api = `repos/${repository}`;
+  const promoter = (id: number, changes = {}) => ({
+    id, path: '.github/workflows/check-promote.yml', event: 'push', head_branch: 'dev-cf', conclusion: 'success',
+    head_repository: { full_name: repository }, ...changes,
+  });
+  const records = (...ids: number[]) => ({ artifacts: ids.map((id) => ({
+    name: 'check-promoted-v1', expired: false, workflow_run: { id, head_branch: 'dev-cf' },
+  })) });
+
+  it('names the newest records of a successful promoter run on dev-cf', () => {
+    const run = runScript('.github/actions/check-setup/promoted.sh', {
+      [`${api}/actions/artifacts`]: records(7, 6, 5),
+      [`${api}/actions/runs/7`]: promoter(7, { conclusion: null }),
+      [`${api}/actions/runs/6`]: promoter(6),
+    });
+    expect(run.status).toBe(0);
+    expect(run.outputs).toEqual({ run: '6' });
+    expect(run.calls[0]).toBe(`${api}/actions/artifacts name=check-promoted-v1 per_page=10`);
+  });
+
+  it('ignores records that a candidate, a PR, another workflow or a failed run uploaded', () => {
+    const run = runScript('.github/actions/check-setup/promoted.sh', {
+      [`${api}/actions/artifacts`]: { artifacts: [
+        ...records(1, 2, 3).artifacts, { name: 'check-promoted-v1', expired: true, workflow_run: { id: 4, head_branch: 'dev-cf' } },
+      ] },
+      [`${api}/actions/runs/1`]: promoter(1, { event: 'workflow_dispatch', path: '.github/workflows/check-pr-candidate.yml' }),
+      [`${api}/actions/runs/2`]: promoter(2, { path: '.github/workflows/check.yml' }),
+      [`${api}/actions/runs/3`]: promoter(3, { conclusion: 'failure' }),
+      [`${api}/actions/runs/4`]: promoter(4),
+    });
+    expect(run.outputs).toEqual({});
+    expect(run.stdout).toContain('no successful promoter run has records; none used.');
+    const pr = runScript('.github/actions/check-setup/promoted.sh', {
+      [`${api}/actions/artifacts`]: { artifacts: [{ name: 'check-promoted-v1', expired: false, workflow_run: { id: 8, head_branch: 'feature/x' } }] },
+      [`${api}/actions/runs/8`]: promoter(8),
+    });
+    expect(pr.outputs).toEqual({});
+    const outage = runScript('.github/actions/check-setup/promoted.sh', {});
+    expect(outage.status).toBe(0);
+    expect(outage.stdout).toContain('lookup failed; none used.');
+  });
+
+  describe('after a merge', () => {
+    const merge = 'a'.repeat(40);
+    const head = 'b'.repeat(40);
+    const tree = 'c'.repeat(40);
+    const base = 'd'.repeat(40);
+    const toolchain = '"Ubuntu 24.04.5 LTS"/X64/v24.24.0/11.29.1';
+    const pull = (changes = {}) => ({
+      number: 42, merged_at: '2026-12-14T08:00:00Z', merge_commit_sha: merge,
+      base: { ref: 'dev-cf', repo: { full_name: repository } },
+      head: { ref: 'feature/x', sha: head, repo: { full_name: repository } }, ...changes,
+    });
+    const native = (id: number, changes = {}) => ({
+      id, path: '.github/workflows/check.yml', event: 'pull_request', head_branch: 'feature/x', head_sha: head,
+      conclusion: 'success', head_repository: { full_name: repository }, ...changes,
+    });
+    const candidate = (id: number, changes = {}) => ({
+      id, path: '.github/workflows/check-pr-candidate.yml', event: 'workflow_dispatch', head_branch: 'dev-cf',
+      head_sha: base, display_title: 'Check PR #42 on current dev-cf', conclusion: 'success',
+      head_repository: { full_name: repository }, ...changes,
+    });
+    // The candidate ran on base; the merge changed these files since.
+    const compare = (...files: { filename: string; previous_filename?: string }[]) => ({
+      [`${api}/compare/${base}...${merge}`]: { files: [{ filename: 'e2e/wiki.spec.ts' }, ...files] },
+    });
+    const manifests = (...ids: number[]) => ({ artifacts: ids.map((id) => ({
+      name: `check-manifest-v1-${tree}`, expired: false, workflow_run: { id },
+    })) });
+    // Git only reports the merge commit's tree.
+    const select = (routes: Routes) => {
+      writeFileSync(path.join(dir, 'git'), `#!/usr/bin/env bash\n[[ "$*" == "rev-parse ${merge}^{tree}" ]] && echo ${tree}\n`);
+      chmodSync(path.join(dir, 'git'), 0o755);
+      return runScript('.github/actions/check-setup/promote.sh', {
+        [`${api}/commits/${merge}/pulls`]: [pull()], [`${api}/actions/artifacts`]: manifests(6, 5), ...routes,
+      }, { GITHUB_SHA: merge }, ['select']);
+    };
+
+    it("selects the merged PR's successful run or candidate that tested exactly the merged tree", () => {
+      const run = select({ [`${api}/actions/runs/6`]: native(6, { head_sha: 'e'.repeat(40) }), [`${api}/actions/runs/5`]: native(5) });
+      expect(run.status).toBe(0);
+      expect(run.outputs).toEqual({ run: '5', pr: '42', tree });
+      expect(run.calls).toContain(`${api}/actions/artifacts name=check-manifest-v1-${tree} per_page=10`);
+      expect(select({ [`${api}/actions/runs/6`]: candidate(6), [`${api}/actions/runs/5`]: native(5), ...compare() }).outputs)
+        .toEqual({ run: '6', pr: '42', tree });
+    });
+
+    it('skips a candidate that ran a different Check workflow than the merged one', () => {
+      for (const changed of [
+        compare({ filename: '.github/workflows/check.yml' }), compare({ filename: '.github/workflows/check-pr-candidate.yml' }),
+        compare({ filename: '.github/workflows/checks.yml', previous_filename: '.github/workflows/check.yml' }),
+        { [`${api}/compare/${base}...${merge}`]: { files: Array.from({ length: 300 }, (_, n) => ({ filename: `f${n}` })) } }, {},
+      ]) {
+        const run = select({ [`${api}/actions/runs/6`]: candidate(6), [`${api}/actions/runs/5`]: native(5), ...changed });
+        expect(run.outputs).toEqual({ run: '5', pr: '42', tree });
+        expect(run.stdout).toContain('candidate run 6 used a different Check workflow; skipped.');
+      }
+    });
+
+    it("never promotes another PR's, a failed or a foreign run's manifest", () => {
+      for (const changes of [
+        { head_branch: 'feature/y' }, { conclusion: 'failure' }, { event: 'push' }, { path: '.github/workflows/audit-nightly.yml' },
+        { head_repository: { full_name: 'someone/abyss-of-the-dao' } },
+      ]) {
+        const run = select({ [`${api}/actions/runs/6`]: native(6, changes), [`${api}/actions/runs/5`]: candidate(5, {
+          display_title: 'Check PR #421 on current dev-cf' }) });
+        expect(run.outputs).toEqual({});
+        expect(run.stdout).toContain(`no successful Check of PR #42 tested tree ${tree.slice(0, 9)}`);
+      }
+    });
+
+    it('promotes nothing unless exactly one PR into dev-cf was merged as this commit', () => {
+      for (const pulls of [
+        [], [pull({ merged_at: null })], [pull({ merge_commit_sha: 'f'.repeat(40) })], [pull({ base: { ref: 'main-cf',
+          repo: { full_name: repository } } })], [pull({ head: { ref: 'x', sha: head, repo: { full_name: 'someone/x' } } })],
+        [pull(), pull({ number: 43 })],
+      ]) {
+        const run = select({ [`${api}/commits/${merge}/pulls`]: pulls, [`${api}/actions/runs/6`]: native(6) });
+        expect(run.outputs).toEqual({});
+        expect(run.calls).toEqual([`${api}/commits/${merge}/pulls`]);
+      }
+    });
+
+    describe('execution evidence', () => {
+      const summary = (taskId: string, status: string, exitCode: number) => ({
+        taskId, hash: '7e80fc666fd1a47e', cache: { status }, execution: { exitCode },
+      });
+      const record = (...summaries: unknown[]) => {
+        const job = path.join(dir, 'job');
+        rmSync(job, { recursive: true, force: true });
+        rmSync(path.join(dir, 'check-executed'), { recursive: true, force: true });
+        mkdirSync(path.join(job, '.turbo', 'runs'), { recursive: true });
+        summaries.forEach((tasks, index) => {
+          writeFileSync(path.join(job, '.turbo', 'runs', `${index}.json`), JSON.stringify({ tasks }));
+        });
+        const run = runScript('.github/actions/check-setup/promote.sh', {}, { RUNNER_TEMP: dir }, ['executed'], job);
+        const output = path.join(dir, 'check-executed', 'executed.json');
+        return { ...run, evidence: existsSync(output) ? JSON.parse(readFileSync(output, 'utf8')) : undefined };
+      };
+
+      it('names only the tasks that missed the cache and passed in this job', () => {
+        const run = record([
+          summary('@daoyuan/e2e#test:wiki-pages', 'MISS', 0), summary('@daoyuan/e2e#test:wiki-fixtures', 'HIT', 0),
+          summary('@daoyuan/wiki#test:unit', 'MISS', 1),
+        ], [summary('@daoyuan/e2e#test:wiki-cross-zone', 'MISS', 0)]);
+        expect(run.status).toBe(0);
+        expect(run.evidence).toEqual({ version: 1, tasks: [
+          ['@daoyuan/e2e#test:wiki-cross-zone', '7e80fc666fd1a47e'], ['@daoyuan/e2e#test:wiki-pages', '7e80fc666fd1a47e'],
+        ] });
+      });
+
+      it('names nothing without a readable run summary', () => {
+        expect(record().evidence).toBeUndefined();
+        writeFileSync(path.join(dir, 'job', '.turbo', 'runs', 'broken.json'), '{');
+        const broken = runScript('.github/actions/check-setup/promote.sh', {}, { RUNNER_TEMP: dir }, ['executed'], path.join(dir, 'job'));
+        expect(broken.status).toBe(0);
+        expect(existsSync(path.join(dir, 'check-executed', 'executed.json'))).toBe(false);
+      });
+    });
+
+    describe('admission', () => {
+      const now = 1_800_000_000;
+      const pages = ['@daoyuan/e2e#test:wiki-pages', '7e80fc666fd1a47e'];
+      const manifest = (changes = {}) => ({
+        version: 1, run: 5, revision: 'd'.repeat(40), tree, toolchain, tasks: [pages], ...changes,
+      });
+      const entry = (pr: number, promotedAt: number) => ({ pr, merge: 'f'.repeat(40), tree, run: 1, toolchain, tasks: [], promotedAt });
+      const admit = (contents: unknown, previous?: unknown, env = {}, executed: unknown[][] = [[pages]]) => {
+        const files = { manifest: path.join(dir, 'check-manifest.json'), previous: path.join(dir, 'previous.json') };
+        writeFileSync(files.manifest, JSON.stringify(contents));
+        rmSync(files.previous, { force: true });
+        if (previous !== undefined) writeFileSync(files.previous, JSON.stringify(previous));
+        rmSync(path.join(dir, 'check-promoted'), { recursive: true, force: true });
+        rmSync(path.join(dir, 'executed'), { recursive: true, force: true });
+        executed.forEach((tasks, index) => {
+          mkdirSync(path.join(dir, 'executed', `check-executed-v1-${index}`), { recursive: true });
+          writeFileSync(path.join(dir, 'executed', `check-executed-v1-${index}`, 'executed.json'), JSON.stringify({ version: 1, tasks }));
+        });
+        const run = runScript('.github/actions/check-setup/promote.sh', {}, {
+          GITHUB_SHA: merge, RUNNER_TEMP: dir, PROMOTION_PR: '42', PROMOTION_RUN: '5', PROMOTION_TREE: tree,
+          PROMOTION_MANIFEST: files.manifest, PROMOTION_EXECUTED: path.join(dir, 'executed'),
+          DAOYUAN_PROMOTION_NOW: String(now), ...env,
+          ...(previous === undefined ? {} : { PROMOTION_PREVIOUS: files.previous }),
+        }, ['admit']);
+        const output = path.join(dir, 'check-promoted', 'promoted.json');
+        return { ...run, state: existsSync(output) ? JSON.parse(readFileSync(output, 'utf8')) : undefined };
+      };
+
+      it("adds the PR's tasks to the records and drops its older entry and expired merges", () => {
+        const run = admit(manifest(), { version: 1, entries: [entry(42, now - 60), entry(41, now - 3600), entry(40, now - 169 * 3600)] });
+        expect(run.outputs).toEqual({ promoted: 'true' });
+        expect(run.state).toEqual({ version: 1, entries: [entry(41, now - 3600), {
+          pr: 42, merge, tree, run: 5, toolchain, tasks: manifest().tasks, promotedAt: now,
+        }] });
+        expect(admit(manifest()).state.entries).toHaveLength(1);
+      });
+
+      it('promotes nothing from a mismatched or malformed manifest, or without the previous records', () => {
+        for (const changes of [
+          { run: 6 }, { tree: 'e'.repeat(40) }, { version: 2 }, { toolchain: '' }, { tasks: [] },
+          { tasks: [['wiki pages', '7e80fc666fd1a47e']] }, { tasks: [['@daoyuan/e2e#test:wiki-pages', 'ABC']] },
+        ]) {
+          const run = admit(manifest(changes));
+          expect(run.outputs).toEqual({});
+          expect(run.state).toBeUndefined();
+        }
+        const missing = admit(manifest(), undefined, { PROMOTION_PREVIOUS: path.join(dir, 'missing.json') });
+        expect(missing.state).toBeUndefined();
+        expect(missing.stdout).toContain('previous records unavailable');
+        expect(admit(manifest(), undefined, { PROMOTION_PR: '' }).state).toBeUndefined();
+      });
+
+      it('promotes only the tasks that a Full job ran, not those the planner missed and the job restored', () => {
+        const fixtures = ['@daoyuan/e2e#test:wiki-fixtures', '0123456789abcdef'];
+        const crossZone = ['@daoyuan/e2e#test:wiki-cross-zone', 'fedcba9876543210'];
+        const planned = manifest({ tasks: [crossZone, fixtures, pages] });
+        // Wiki fixtures was a planner miss that its job restored; another job ran the rest.
+        const run = admit(planned, undefined, {}, [[pages], [crossZone, ['@daoyuan/wiki#test:unit', '1111111111111111']]]);
+        expect(run.state.entries[0].tasks).toEqual([crossZone, pages]);
+        for (const executed of [[], [[]], [[[pages[0], '0000000000000000']]]]) {
+          const none = admit(planned, undefined, {}, executed);
+          expect(none.outputs).toEqual({});
+          expect(none.state).toBeUndefined();
+        }
+      });
+    });
   });
 });

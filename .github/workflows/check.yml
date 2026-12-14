@@ -108,6 +108,8 @@ jobs:
       fresh-revision: ${{ steps.current.outputs.revision }}
       reused: ${{ steps.plan.outputs.reused }}
       candidate: ${{ steps.plan.outputs.candidate }}
+      manifest: ${{ steps.plan.outputs.manifest }}
+      tree: ${{ steps.plan.outputs.tree }}
       results-key: ${{ steps.results.outputs.key }}
       fanout: ${{ steps.plan.outputs.fanout }}
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -181,6 +183,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/actions/check-setup/warmup.sh
+      # Merged PRs' Full results that the trusted promoter admitted. Trusted
+      # runs never read them, so the daily warmup still runs every task.
+      - name: Find promoted results of merged PRs
+        id: promoted
+        if: (github.event_name == 'pull_request' || inputs.candidate_pr) && vars.DAOYUAN_CHECK_PROMOTION != 'off'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/actions/check-setup/promoted.sh
+      - name: Download promoted results
+        id: promoted-download
+        if: steps.promoted.outputs.run
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: check-promoted-v1
+          run-id: ${{ steps.promoted.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/check-promoted
       - name: Plan
         id: plan
         env:
@@ -189,6 +210,8 @@ jobs:
           PR_RESULTS_REF: ${{ inputs.candidate_pr && format('refs/pull/{0}/merge', inputs.candidate_pr) || '' }}
           PR_PREVIOUS_KEY: ${{ steps.previous.outputs.cache-matched-key }}
           PR_PREVIOUS_RESULTS: ${{ inputs.candidate_pr && format('{0}/pr-results', runner.temp) || '' }}
+          PR_PROMOTED_RESULTS: >-
+            ${{ steps.promoted-download.outcome == 'success' && format('{0}/check-promoted/promoted.json', runner.temp) || '' }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ inputs.candidate_base }}
           FULL_LABEL: ${{ inputs.candidate_pr != '' || contains(github.event.pull_request.labels.*.name, 'run-full-e2e') }}
@@ -307,10 +330,28 @@ jobs:
         env:
           ARGS: ${{ matrix.args }}
           PREVIEW: ${{ matrix.preview }}
+          # The summary is the promoter's evidence of which tasks ran here.
+          TURBO_RUN_SUMMARY: ${{ (github.event_name == 'pull_request' || inputs.candidate_pr) && 'true' || 'false' }}
         run: |
           if [[ "$PREVIEW" == true ]]; then export CLOUDFLARE_ENV=preview; fi
           read -ra args <<< "$ARGS"
           pnpm exec turbo run "${args[@]}"
+      # The planner lists the tasks it scheduled; a job can still restore
+      # some of them. Only tasks that ran here can be promoted after a merge.
+      - name: Record the tasks that ran here
+        id: executed
+        if: github.event_name == 'pull_request' || inputs.candidate_pr
+        run: bash .github/actions/check-setup/promote.sh executed
+      - name: Publish the tasks that ran here
+        if: steps.executed.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-executed-v1-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/check-executed/executed.json
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore
       - *resources
 
   result:
@@ -368,6 +409,23 @@ jobs:
           name: ${{ needs.plan.outputs.results-key }}
           path: ${{ runner.temp }}/pr-checks
           retention-days: 7
+          if-no-files-found: error
+      # After a merge, the promoter admits these Full results for other PRs
+      # when this run tested exactly the merged tree.
+      - name: Record this run's Full results for promotion
+        id: manifest
+        if: (github.event_name == 'pull_request' || inputs.candidate_pr) && needs.plan.outputs.manifest
+        env:
+          MANIFEST: ${{ needs.plan.outputs.manifest }}
+        run: printf '%s\n' "$MANIFEST" > "$RUNNER_TEMP/check-manifest.json"
+      - name: Publish this run's Full results for promotion
+        if: steps.manifest.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-manifest-v1-${{ needs.plan.outputs.tree }}
+          path: ${{ runner.temp }}/check-manifest.json
+          retention-days: 7
+          overwrite: true
           if-no-files-found: error
       - name: Record the recovered daily warmup
         if: github.event_name == 'push'

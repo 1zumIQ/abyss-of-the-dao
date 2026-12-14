@@ -4,7 +4,15 @@ import path from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { planCache, previousResults, verificationSummary, type TurboTask } from '../ci-plan/cache.ts';
+import {
+  checkManifest,
+  planCache,
+  previousResults,
+  promotedResults,
+  verificationBudgetMs,
+  verificationSummary,
+  type TurboTask,
+} from '../ci-plan/cache.ts';
 import { dryRunGroups, fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from '../ci-plan/full.ts';
 import { wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 import {
@@ -230,6 +238,119 @@ describe('Check workflow plan', () => {
         expect(previousResults({ ...restored, PR_PREVIOUS_RESULTS: results.PR_PREVIOUS_RESULTS })).toHaveLength(1);
       } finally {
         rmSync(root, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe('results that a merged PR passed on its merged tree', () => {
+    const toolchain = '"Ubuntu 24.04.5 LTS"/X64/v24.24.0/11.29.1';
+    const pr = {
+      GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/42/merge', GITHUB_RUN_ID: '120',
+      DAOYUAN_CI_TOOLCHAIN: toolchain,
+    };
+    const candidate = { ...pr, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/dev-cf', PR_RESULTS_REF: 'refs/pull/42/merge' };
+    const merge = 'a'.repeat(40);
+    const wiki: TurboTask = {
+      ...dryRunTask('@daoyuan/e2e#test:wiki-pages'), hash: '7e80fc666fd1a47e',
+      resolvedTaskDefinition: { cache: true, outputs: [] },
+    };
+    const build: TurboTask = { ...wiki, taskId: '@daoyuan/wiki#build', resolvedTaskDefinition: { cache: true, outputs: ['.next/**'] } };
+    const records = (entries: unknown) => {
+      const root = mkdtempSync(path.join(tmpdir(), 'promoted-'));
+      const file = path.join(root, 'promoted.json');
+      writeFileSync(file, typeof entries === 'string' ? entries : JSON.stringify({ version: 1, entries }));
+      return { file, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+    };
+    const now = Date.parse('2026-12-14T08:00:00Z');
+    const hoursAgo = (hours: number) => now / 1000 - hours * 3600;
+    const entry = (tasks: unknown[], changes = {}) => ({ pr: 41, merge, toolchain, tasks, promotedAt: hoursAgo(1), ...changes });
+    const read = (env: NodeJS.ProcessEnv, file: string) => promotedResults({ ...env, PR_PROMOTED_RESULTS: file }, now);
+    const verdicts = async (env: NodeJS.ProcessEnv, tasks: TurboTask[], file: string) => (
+      await planCache(env, [], fetch, verificationBudgetMs, read(env, file))
+        .verifyHits(tasks)).map((task) => [task.verdict, task.cache.status, task.cache.run]);
+
+    it('skips an output-free task whose exact hash a merged PR passed, only in PR runs and candidates', async () => {
+      const { file, cleanup } = records([entry([[wiki.taskId, wiki.hash], [build.taskId, build.hash]])]);
+      try {
+        const promoted = ['promoted', 'HIT', `#41 ${merge}`];
+        expect(await verdicts(pr, [wiki, { ...wiki, hash: '7e80fc666fd1a47f' }], file))
+          .toEqual([promoted, ['absent', 'MISS', undefined]]);
+        expect(await verdicts(candidate, [wiki], file)).toEqual([promoted]);
+        // Builds restore outputs that a recorded pass cannot supply.
+        expect(await verdicts(pr, [build], file)).toEqual([['absent', 'MISS', undefined]]);
+        for (const env of [
+          { ...pr, GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/dev-cf' },
+          { ...pr, GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/dev-cf' },
+          { ...pr, DAOYUAN_CI_TOOLCHAIN: '"Ubuntu 26.04 LTS"/X64/v24.24.0/11.29.1' },
+        ]) expect(await verdicts(env, [wiki], file)).toEqual([['absent', 'MISS', undefined]]);
+        expect(await verdicts({ ...pr, TURBO_FORCE: 'true' }, [wiki], file)).toEqual([['forced', 'MISS', undefined]]);
+      } finally {
+        cleanup();
+      }
+    });
+
+    it("lists only tasks the run executed, leaving promoted and the PR's earlier results out", async () => {
+      const { file, cleanup } = records([entry([[wiki.taskId, wiki.hash]])]);
+      try {
+        const env = { ...pr, PR_RESULTS_KEY: 'pr-checks-v2-Linux-X64-42-120-1', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(32) };
+        const other = { ...wiki, taskId: '@daoyuan/e2e#test:wiki-fixtures' };
+        const cache = planCache(env, [], fetch, verificationBudgetMs, read(env, file));
+        const checked = await cache.verifyHits([wiki, other]);
+        expect(cache.candidate().split(' ')).toHaveLength(1);
+        // A candidate's recorded result came from an earlier run on another tree.
+        const recorded = { ...other, taskId: '@daoyuan/e2e#test:wiki-cross-zone', verdict: 'recorded' as const,
+          cache: { status: 'HIT', source: 'PR', run: 'pr-checks-v2-Linux-X64-42-119-1' } };
+        const tested = { revision: 'b'.repeat(40), tree: 'c'.repeat(40) };
+        expect(JSON.parse(checkManifest(env, tested, [...checked, recorded, build]))).toEqual({
+          version: 1, run: 120, ...tested, toolchain, tasks: [[other.taskId, other.hash]],
+        });
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('publishes a manifest only from a PR run or candidate with certified output-free tasks', () => {
+      const tested = { revision: 'b'.repeat(40), tree: 'c'.repeat(40) };
+      expect(JSON.parse(checkManifest(candidate, tested, [wiki])).tasks).toEqual([[wiki.taskId, wiki.hash]]);
+      expect(checkManifest({ ...pr, GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/dev-cf' }, tested, [wiki])).toBe('');
+      expect(checkManifest({ ...pr, DAOYUAN_CI_TOOLCHAIN: '' }, tested, [wiki])).toBe('');
+      expect(checkManifest(pr, { ...tested, tree: '' }, [wiki])).toBe('');
+      expect(checkManifest(pr, tested, [build])).toBe('');
+    });
+
+    it('accepts an entry for seven days from its admission, even in a newer artifact', () => {
+      // The promoter carries older entries forward, and each upload restarts the artifact's retention.
+      const { file, cleanup } = records([
+        entry([[wiki.taskId, wiki.hash]], { pr: 38, promotedAt: hoursAgo(170) }),
+        entry([[wiki.taskId, '7e80fc666fd1a47f']], { pr: 39, promotedAt: hoursAgo(167) }),
+        entry([['@daoyuan/e2e#test:wiki-fixtures', wiki.hash]], { pr: 40, promotedAt: undefined }),
+        entry([['@daoyuan/e2e#test:wiki-cross-zone', wiki.hash]], { pr: 41, promotedAt: hoursAgo(-1) }),
+      ]);
+      try {
+        expect([...read(pr, file).values()]).toEqual([{ pr: 39, merge }]);
+      } finally {
+        cleanup();
+      }
+    });
+
+    it('ignores malformed records and keeps the valid ones', () => {
+      for (const contents of ['not json', JSON.stringify({ version: 2, entries: [entry([[wiki.taskId, wiki.hash]])] })]) {
+        const { file, cleanup } = records(contents);
+        try {
+          expect(read(pr, file).size).toBe(0);
+        } finally {
+          cleanup();
+        }
+      }
+      const { file, cleanup } = records([
+        null, entry([[wiki.taskId, wiki.hash]], { pr: '41' }), entry([[wiki.taskId, wiki.hash]], { merge: 'main' }),
+        entry([[wiki.taskId, 'ABC'], [wiki.taskId], ['wiki pages', wiki.hash], [wiki.taskId, wiki.hash]], { pr: 40 }),
+      ]);
+      try {
+        expect([...read(pr, file).values()]).toEqual([{ pr: 40, merge }]);
+        expect(read(pr, path.join(path.dirname(file), 'missing.json')).size).toBe(0);
+      } finally {
+        cleanup();
       }
     });
   });
