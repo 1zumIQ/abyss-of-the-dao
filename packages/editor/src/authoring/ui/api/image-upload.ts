@@ -17,8 +17,6 @@ import {
   cancelledImageUploadSchemaV1,
   normalizedImageUploadSchemaV1,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
-  WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
-  WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   detectWorkshopSourceImageMediaType,
   WORKSHOP_SOURCE_IMAGE_SIGNATURE_BYTE_LENGTH,
   type AttachedNormalizedImageV1,
@@ -64,10 +62,13 @@ function cancelImageUploadBestEffort(uploadIntentId: string): Effect.Effect<void
 }
 
 /**
- * Early browser feedback; the Worker inspects the uploaded bytes authoritatively.
- * Returns the media type read from the file's magic number. `File.type` comes
- * from the file name or the picker (Android pickers can label a PNG `.jpg`), so
- * it is never trusted: the detected type is what the intent and request declare.
+ * Early browser feedback from the size and the file's magic number only. The
+ * Worker inspects the uploaded bytes authoritatively, dimensions included, so
+ * the browser never decodes the image: a decoder that rejects a readable file
+ * would otherwise block it before the server could look (#1208).
+ * `File.type` comes from the file name or the picker (Android pickers can label
+ * a PNG `.jpg`), so it is never trusted: the detected type is what the intent
+ * and request declare.
  */
 const validateSourceImageBeforeUpload = Effect.fn('editor.authoring.validate-source-image-before-upload')(function* (file: File) {
   if (file.size <= 0) return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_EMPTY'));
@@ -76,23 +77,12 @@ const validateSourceImageBeforeUpload = Effect.fn('editor.authoring.validate-sou
   }
   const head = yield* portStep(() => file.slice(0, WORKSHOP_SOURCE_IMAGE_SIGNATURE_BYTE_LENGTH).arrayBuffer()).pipe(
     Effect.mapError((error) => (
-      new WorkshopAuthoringValidationError('IMAGE_DIMENSIONS_UNREADABLE', undefined, { cause: error })
+      new WorkshopAuthoringValidationError('IMAGE_UNREADABLE', undefined, { cause: error })
     )),
   );
   const mediaType = detectWorkshopSourceImageMediaType(new Uint8Array(head));
   if (mediaType === null) {
     return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_CONTENT_UNSUPPORTED'));
-  }
-  const bitmap = yield* portStep(() => createImageBitmap(file)).pipe(Effect.mapError((error) => (
-    new WorkshopAuthoringValidationError('IMAGE_DIMENSIONS_UNREADABLE', undefined, { cause: error })
-  )));
-  const { width, height } = bitmap;
-  bitmap.close();
-  if (width > WORKSHOP_SOURCE_IMAGE_MAX_EDGE || height > WORKSHOP_SOURCE_IMAGE_MAX_EDGE) {
-    return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_EDGE_TOO_LARGE'));
-  }
-  if (width * height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
-    return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_PIXEL_COUNT_TOO_LARGE'));
   }
   return mediaType;
 });

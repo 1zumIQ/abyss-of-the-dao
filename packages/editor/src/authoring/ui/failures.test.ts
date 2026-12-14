@@ -151,9 +151,7 @@ describe('authoring failure copy', () => {
     ['IMAGE_EMPTY', /is empty/u, /不能为空/u],
     ['IMAGE_TOO_LARGE', /10 MiB/u, /10 MiB/u],
     ['IMAGE_CONTENT_UNSUPPORTED', /isn’t a JPEG, PNG, or WebP image/u, /实际内容不是 JPEG、PNG 或 WebP/u],
-    ['IMAGE_DIMENSIONS_UNREADABLE', /Couldn’t read the image size/u, /无法读取图片尺寸/u],
-    ['IMAGE_EDGE_TOO_LARGE', /8192 pixels/u, /8192 像素/u],
-    ['IMAGE_PIXEL_COUNT_TOO_LARGE', /40000000 pixels/u, /40000000/u],
+    ['IMAGE_UNREADABLE', /Couldn’t read this file/u, /无法读取该文件/u],
   ] as const)('retains English diagnostics and localized guidance for %s', (code, en, zh) => {
     const error = new WorkshopAuthoringValidationError(code);
     expect(error.message).toMatch(en);
