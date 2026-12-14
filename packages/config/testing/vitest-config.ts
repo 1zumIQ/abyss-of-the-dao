@@ -86,9 +86,9 @@ export function groupSuites(
 /**
  * Splits a configuration's suites into the `unit` project, a `unit:<name>`
  * project for each group and the `probes` project, so every included suite
- * lands in exactly one of them. Verification's repo-tasks suites check that
- * each workerd or heap-capped suite is listed, and that the groups keep the
- * inventory and load only their task's inputs.
+ * lands in exactly one of them. Verification's repo-probes suite checks that
+ * each workerd or heap-capped suite is listed, and its repo-imports suite that
+ * the groups keep the inventory and load only their task's inputs.
  */
 function withUnitProjects(
   config: ViteUserConfig,

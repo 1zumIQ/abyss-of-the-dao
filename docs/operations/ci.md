@@ -275,6 +275,10 @@ between the first parent and the proposed merge. The root
 [`affectedUsingTaskInputs`](https://turborepo.dev/docs/reference/configuration#affectedusingtaskinputs)
 flag selects individual tasks and follows their dependencies across workspaces.
 Keep the task inputs current when moving fixtures or adding cross-package reads.
+Verification's `test:repo-tasks` and `test:repo-docs` read which paths exist
+and hash a digest of the path list rather than every file. The affected query
+matches changed files against task inputs, so the planner also selects them
+when the change adds, deletes or renames a path.
 The planner keeps the path-based DB and WASM requirements. Changes to the
 planner, Check workflow, task definitions or shared toolchain can request all
 tasks. A failed query fails planning. Daily and merge-group runs check the
@@ -503,11 +507,13 @@ packages for class names. A suite hashes the scanned packages it loads but not
 every scanned file. A change elsewhere alters its stylesheet only by adding a
 class its markup doesn't use, or by removing the last use of one it does.
 
-`test:repo-tasks` bundles each suite's specs and fixtures, and the Auth
-fixtures' own bundles, and fails when a module they reach is missing from the
-suite's Turbo hash. Add the workspace's `sources`, or the app file, that it
-names. The same test checks which suites a Script Review, Workshop, Wiki,
-auth, stylesheet, fixture or toolchain change selects.
+Verification's `test:repo-imports` bundles each suite's specs and fixtures,
+and the Auth fixtures' own bundles, and fails when a module they reach is
+missing from the suite's Turbo hash. Add the workspace's `sources`, or the app
+file, that it names. It hashes every source those bundles can reach, so
+`test:repo-tasks`, which reads only manifests and Turbo configuration, checks
+which suites a Script Review, Workshop, Wiki, auth, stylesheet, fixture or
+toolchain change selects.
 
 Replaying the changed paths of four December 13 PRs on the narrowed graph
 (append a newline to each file, commit, then run `turbo query affected` between

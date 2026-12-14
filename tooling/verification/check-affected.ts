@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { changedPathsSince, trunkBase, type GitRepository } from './change-surface/git.ts';
 import { lintSources } from './commit-message/check-staged.ts';
+import { withPathInventory } from './path-inventory.ts';
 
 /**
  * The gates on the workspaces changed since the trunk merge base, their
@@ -228,7 +229,7 @@ export function relatedTestEnvironment(environment: NodeJS.ProcessEnv): NodeJS.P
 
 /** Runs `plan`: Turbo's whole tasks first, then the related Vitest runs, a few at a time. */
 async function runRelated(repository: GitRepository, plan: RelatedPlan, changedFiles: readonly string[]): Promise<number> {
-  const env = { ...process.env, VITEST_MAX_WORKERS: gateVitestMaxWorkers() };
+  const env = withPathInventory(repository.root, { ...process.env, VITEST_MAX_WORKERS: gateVitestMaxWorkers() });
   const testEnv = relatedTestEnvironment(process.env);
   if (plan.whole.length > 0) {
     const result = spawnSync(path.join(repository.root, 'node_modules/.bin/turbo'), [
