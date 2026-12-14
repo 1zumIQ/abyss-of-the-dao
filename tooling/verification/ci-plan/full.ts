@@ -21,12 +21,19 @@ const wikiSuite = (suite: string, workers: number): Workload => ({
   name: `Wiki ${suite}`,
   tasks: [`test:wiki-${suite}`],
   browsers: 'chromium',
-  args: ['--no-deps', `--workers=${workers}`, '--grep-invert', '@performance-budget'],
+  args: [
+    '--no-deps', `--workers=${workers}`, '--grep-invert', '@performance-budget',
+    ...(suite === 'layout' || suite === 'routing' ? ['--fully-parallel'] : []),
+  ],
 });
 export const fullWorkloads: Workload[] = [
   // Four cores leave capacity for the zones and the signed Workshop fixture.
   { ...wikiSuite('cross-zone', 3), runner: 'jog-4vcpu', history: true },
-  { ...wikiSuite('pages', 3), runner: 'jog-4vcpu', history: true },
+  // Each Wiki server serves hundreds of modules per fresh document. Keep
+  // two browsers per server and distribute long specs across both workers.
+  ...['pages', 'routing', 'layout'].map((suite): Workload => ({
+    ...wikiSuite(suite, 2), runner: 'jog-4vcpu', history: true,
+  })),
   {
     name: 'Capabilities',
     tasks: ['ui', 'editor', 'previewer', 'registry', 'release-presentation', 'notifications', 'workshop-client']
@@ -88,6 +95,19 @@ export function turboArgs(job: Workload): string[] {
   return [...job.tasks, `--concurrency=${job.concurrency ?? 1}`, '--output-logs=new-only',
     ...(job.combined ? ['--continue=dependencies-successful'] : []),
     ...(job.args ? ['--', ...job.args] : [])];
+}
+
+// Jobs with identical Turbo options can share a dry run. Keep each job's
+// verification budget and execution decision independent.
+export function dryRunGroups(jobs: readonly Workload[]): Workload[][] {
+  const groups = new Map<string, Workload[]>();
+  for (const job of jobs) {
+    const key = JSON.stringify([job.preview, turboArgs({ ...job, tasks: [] })]);
+    const group = groups.get(key);
+    if (group) group.push(job);
+    else groups.set(key, [job]);
+  }
+  return [...groups.values()];
 }
 
 // Resolve bare task names against the current graph, including requested

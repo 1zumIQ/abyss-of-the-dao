@@ -101,7 +101,9 @@ export default defineConfig({
   fullyParallel: false,
   use: {
     baseURL,
-    trace: 'retain-on-failure',
+    // Taking a DOM snapshot for every action (including 1,023 Tab presses)
+    // competes with the browser. Full CI records the diagnostic retry.
+    trace: retries ? 'on-first-retry' : 'retain-on-failure',
   },
   globalSetup: [
     // Specs build their static fixtures through one compiler for the run.

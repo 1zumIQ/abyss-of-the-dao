@@ -169,7 +169,7 @@
       ]
     },
     "test:repo-wiki-suites": {
-      "dependsOn": ["transit"],
+      "dependsOn": ["transit", "@daoyuan/effect-kit#sources"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
