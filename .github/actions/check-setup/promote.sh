@@ -11,16 +11,24 @@
 # check.yml and planner, so its manifest is trusted as is.
 # Prints `run`, `pr` and `tree`.
 #
-# `admit` validates the downloaded manifest and adds its tasks to the
-# previous records, dropping that PR's older entry and entries promoted more
-# than DAOYUAN_PROMOTION_HOURS ago (default 168, Turbo's retention). Writes
-# RUNNER_TEMP/check-promoted/promoted.json and prints `promoted=true`.
-# When the previous records were named but not downloaded, it writes
-# nothing, so the last good records stay the newest.
+# `executed` runs in each Full job of a PR run or candidate, after Turbo.
+# It writes RUNNER_TEMP/check-executed/executed.json with the tasks that
+# Turbo's run summary shows ran there and passed: a cache miss with exit
+# code 0. The planner lists a task it scheduled; only this evidence shows
+# that the job ran it rather than restoring a result it could read.
+#
+# `admit` validates the downloaded manifest and keeps only its tasks that
+# some Full job's evidence under PROMOTION_EXECUTED names with the same hash.
+# It adds them to the previous records, dropping that PR's older entry and
+# entries promoted more than DAOYUAN_PROMOTION_HOURS ago (default 168,
+# Turbo's retention). Writes RUNNER_TEMP/check-promoted/promoted.json and
+# prints `promoted=true`. When the previous records were named but not
+# downloaded, it writes nothing, so the last good records stay the newest.
 #
 # Any failure promotes nothing and never fails the job: the task falls back
 # to ordinary verification and the daily warmup.
 set -uo pipefail
+shopt -s nullglob
 
 repo=${GITHUB_REPOSITORY:-}
 revision=${GITHUB_SHA:-}
@@ -78,11 +86,27 @@ select_results() {
   report "no successful Check of PR #$pr tested tree ${tree:0:9}; nothing promoted."
 }
 
+executed() {
+  local output=${RUNNER_TEMP:-/tmp}/check-executed summaries=(.turbo/runs/*.json)
+  if ((${#summaries[@]} == 0)); then
+    report 'no Turbo run summary; this job adds no execution evidence.'
+    return 0
+  fi
+  if ! { mkdir -p "$output" && jq -cs '{ version: 1, tasks: ([.[].tasks[]?
+    | select(.cache.status == "MISS" and .execution.exitCode == 0) | [.taskId, .hash]] | unique) }' \
+    "${summaries[@]}" > "$output/executed.json" 2> /dev/null; }; then
+    rm -f "$output/executed.json"
+    report 'unreadable Turbo run summary; this job adds no execution evidence.'
+    return 0
+  fi
+  report "$(jq '.tasks | length' "$output/executed.json") tasks ran in this job."
+}
+
 admit() {
   local manifest=${PROMOTION_MANIFEST:-} previous=${PROMOTION_PREVIOUS:-} hours=${DAOYUAN_PROMOTION_HOURS:-168}
-  local now=${DAOYUAN_PROMOTION_NOW:-$(date -u +%s)} output=${RUNNER_TEMP:-/tmp}/check-promoted state
+  local now=${DAOYUAN_PROMOTION_NOW:-$(date -u +%s)} output=${RUNNER_TEMP:-/tmp}/check-promoted state ran evidence
   if ! [[ ${PROMOTION_PR:-} =~ ^[1-9][0-9]*$ && ${PROMOTION_RUN:-} =~ ^[1-9][0-9]*$ && ${PROMOTION_TREE:-} =~ ^[0-9a-f]{40}$
-    && $revision =~ ^[0-9a-f]{40}$ && $hours =~ ^[1-9][0-9]*$ && -n $manifest ]]; then
+    && $revision =~ ^[0-9a-f]{40}$ && $hours =~ ^[1-9][0-9]*$ && -n $manifest && -n ${PROMOTION_EXECUTED:-} ]]; then
     report 'invalid inputs; nothing promoted.'
     return 0
   fi
@@ -90,19 +114,31 @@ admit() {
     report 'previous records unavailable; nothing promoted.'
     return 0
   fi
+  # One artifact per Full job; a single match may download without its folder.
+  evidence=("$PROMOTION_EXECUTED"/*/executed.json)
+  [[ -f $PROMOTION_EXECUTED/executed.json ]] && evidence+=("$PROMOTION_EXECUTED/executed.json")
+  if ((${#evidence[@]} == 0)) || ! ran=$(jq -cs '[.[] | select(.version == 1) | .tasks[]?
+    | select(type == "array" and length == 2) | "\(.[0]) \(.[1])"] | unique' "${evidence[@]}" 2> /dev/null); then
+    report "no execution evidence from the Full jobs of PR #$PROMOTION_PR; nothing promoted."
+    return 0
+  fi
   # shellcheck disable=SC2016 # jq variables
   if ! state=$(jq -ce --slurpfile previous "${previous:-/dev/null}" --argjson pr "$PROMOTION_PR" \
     --argjson run "$PROMOTION_RUN" --arg tree "$PROMOTION_TREE" --arg merge "$revision" \
-    --argjson now "$now" --argjson window "$((hours * 3600))" '
+    --argjson now "$now" --argjson window "$((hours * 3600))" --argjson ran "$ran" '
     select(.version == 1 and .run == $run and .tree == $tree and (.toolchain | type == "string" and length > 0)
       and (.tasks | type == "array" and length > 0 and all(.[];
         type == "array" and length == 2 and (.[0] | type == "string" and test("^[@\\w./-]+#[\\w:.-]+$"))
         and (.[1] | type == "string" and test("^[0-9a-f]{16}$")))))
+    # A task the planner scheduled may still have been restored on the
+    # runner; promote only what a Full job ran.
+    | .tasks |= map(select("\(.[0]) \(.[1])" | IN($ran[])))
+    | select(.tasks | length > 0)
     | { pr: $pr, merge: $merge, tree, run, toolchain, tasks, promotedAt: $now } as $entry
     | ($previous[0] // {} | if .version == 1 and (.entries | type == "array") then .entries else [] end
       | map(select(type == "object" and .pr != $pr and (.promotedAt | type == "number") and .promotedAt > $now - $window)))
     | { version: 1, entries: (. + [$entry]) }' "$manifest" 2> /dev/null); then
-    report "the manifest of PR #$PROMOTION_PR is missing or does not match; nothing promoted."
+    report "the manifest of PR #$PROMOTION_PR is missing, does not match or names no task its Full jobs ran; nothing promoted."
     return 0
   fi
   mkdir -p "$output" && printf '%s\n' "$state" > "$output/promoted.json" || return 0
@@ -112,6 +148,7 @@ admit() {
 
 case ${1:-} in
   select) select_results ;;
+  executed) executed ;;
   admit) admit ;;
   *) report "unknown command ${1:-}; nothing promoted." ;;
 esac

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -166,7 +166,9 @@ jq -c --arg key "$key" '.[$key]' "$FAKE/routes.json"
 const repository = '1zumIQ/abyss-of-the-dao';
 type Routes = Record<string, unknown>;
 
-function runScript(file: string, routes: Routes, env: Readonly<Record<string, string>> = {}, args: string[] = []) {
+function runScript(
+  file: string, routes: Routes, env: Readonly<Record<string, string>> = {}, args: string[] = [], cwd = process.cwd(),
+) {
   writeFileSync(path.join(dir, 'gh'), fakeGh);
   chmodSync(path.join(dir, 'gh'), 0o755);
   writeFileSync(path.join(dir, 'routes.json'), JSON.stringify(routes));
@@ -174,6 +176,7 @@ function runScript(file: string, routes: Routes, env: Readonly<Record<string, st
   for (const name of [files.output, files.summary, path.join(dir, 'calls')]) rmSync(name, { force: true });
   const run = spawnSync('bash', [path.resolve(file), ...args], {
     encoding: 'utf8',
+    cwd,
     env: {
       PATH: `${dir}:${process.env.PATH}`, FAKE: dir, GH_TOKEN: 'github-secret', GITHUB_REPOSITORY: repository,
       GITHUB_OUTPUT: files.output, GITHUB_STEP_SUMMARY: files.summary, RUNNER_OS: 'Linux', RUNNER_ARCH: 'X64',
@@ -457,22 +460,65 @@ describe('Promoted results of merged PRs', () => {
       }
     });
 
+    describe('execution evidence', () => {
+      const summary = (taskId: string, status: string, exitCode: number) => ({
+        taskId, hash: '7e80fc666fd1a47e', cache: { status }, execution: { exitCode },
+      });
+      const record = (...summaries: unknown[]) => {
+        const job = path.join(dir, 'job');
+        rmSync(job, { recursive: true, force: true });
+        rmSync(path.join(dir, 'check-executed'), { recursive: true, force: true });
+        mkdirSync(path.join(job, '.turbo', 'runs'), { recursive: true });
+        summaries.forEach((tasks, index) => {
+          writeFileSync(path.join(job, '.turbo', 'runs', `${index}.json`), JSON.stringify({ tasks }));
+        });
+        const run = runScript('.github/actions/check-setup/promote.sh', {}, { RUNNER_TEMP: dir }, ['executed'], job);
+        const output = path.join(dir, 'check-executed', 'executed.json');
+        return { ...run, evidence: existsSync(output) ? JSON.parse(readFileSync(output, 'utf8')) : undefined };
+      };
+
+      it('names only the tasks that missed the cache and passed in this job', () => {
+        const run = record([
+          summary('@daoyuan/e2e#test:wiki-pages', 'MISS', 0), summary('@daoyuan/e2e#test:wiki-fixtures', 'HIT', 0),
+          summary('@daoyuan/wiki#test:unit', 'MISS', 1),
+        ], [summary('@daoyuan/e2e#test:wiki-cross-zone', 'MISS', 0)]);
+        expect(run.status).toBe(0);
+        expect(run.evidence).toEqual({ version: 1, tasks: [
+          ['@daoyuan/e2e#test:wiki-cross-zone', '7e80fc666fd1a47e'], ['@daoyuan/e2e#test:wiki-pages', '7e80fc666fd1a47e'],
+        ] });
+      });
+
+      it('names nothing without a readable run summary', () => {
+        expect(record().evidence).toBeUndefined();
+        writeFileSync(path.join(dir, 'job', '.turbo', 'runs', 'broken.json'), '{');
+        const broken = runScript('.github/actions/check-setup/promote.sh', {}, { RUNNER_TEMP: dir }, ['executed'], path.join(dir, 'job'));
+        expect(broken.status).toBe(0);
+        expect(existsSync(path.join(dir, 'check-executed', 'executed.json'))).toBe(false);
+      });
+    });
+
     describe('admission', () => {
       const now = 1_800_000_000;
+      const pages = ['@daoyuan/e2e#test:wiki-pages', '7e80fc666fd1a47e'];
       const manifest = (changes = {}) => ({
-        version: 1, run: 5, revision: 'd'.repeat(40), tree, toolchain,
-        tasks: [['@daoyuan/e2e#test:wiki-pages', '7e80fc666fd1a47e']], ...changes,
+        version: 1, run: 5, revision: 'd'.repeat(40), tree, toolchain, tasks: [pages], ...changes,
       });
       const entry = (pr: number, promotedAt: number) => ({ pr, merge: 'f'.repeat(40), tree, run: 1, toolchain, tasks: [], promotedAt });
-      const admit = (contents: unknown, previous?: unknown, env = {}) => {
+      const admit = (contents: unknown, previous?: unknown, env = {}, executed: unknown[][] = [[pages]]) => {
         const files = { manifest: path.join(dir, 'check-manifest.json'), previous: path.join(dir, 'previous.json') };
         writeFileSync(files.manifest, JSON.stringify(contents));
         rmSync(files.previous, { force: true });
         if (previous !== undefined) writeFileSync(files.previous, JSON.stringify(previous));
         rmSync(path.join(dir, 'check-promoted'), { recursive: true, force: true });
+        rmSync(path.join(dir, 'executed'), { recursive: true, force: true });
+        executed.forEach((tasks, index) => {
+          mkdirSync(path.join(dir, 'executed', `check-executed-v1-${index}`), { recursive: true });
+          writeFileSync(path.join(dir, 'executed', `check-executed-v1-${index}`, 'executed.json'), JSON.stringify({ version: 1, tasks }));
+        });
         const run = runScript('.github/actions/check-setup/promote.sh', {}, {
           GITHUB_SHA: merge, RUNNER_TEMP: dir, PROMOTION_PR: '42', PROMOTION_RUN: '5', PROMOTION_TREE: tree,
-          PROMOTION_MANIFEST: files.manifest, DAOYUAN_PROMOTION_NOW: String(now), ...env,
+          PROMOTION_MANIFEST: files.manifest, PROMOTION_EXECUTED: path.join(dir, 'executed'),
+          DAOYUAN_PROMOTION_NOW: String(now), ...env,
           ...(previous === undefined ? {} : { PROMOTION_PREVIOUS: files.previous }),
         }, ['admit']);
         const output = path.join(dir, 'check-promoted', 'promoted.json');
@@ -501,6 +547,20 @@ describe('Promoted results of merged PRs', () => {
         expect(missing.state).toBeUndefined();
         expect(missing.stdout).toContain('previous records unavailable');
         expect(admit(manifest(), undefined, { PROMOTION_PR: '' }).state).toBeUndefined();
+      });
+
+      it('promotes only the tasks that a Full job ran, not those the planner missed and the job restored', () => {
+        const fixtures = ['@daoyuan/e2e#test:wiki-fixtures', '0123456789abcdef'];
+        const crossZone = ['@daoyuan/e2e#test:wiki-cross-zone', 'fedcba9876543210'];
+        const planned = manifest({ tasks: [crossZone, fixtures, pages] });
+        // Wiki fixtures was a planner miss that its job restored; another job ran the rest.
+        const run = admit(planned, undefined, {}, [[pages], [crossZone, ['@daoyuan/wiki#test:unit', '1111111111111111']]]);
+        expect(run.state.entries[0].tasks).toEqual([crossZone, pages]);
+        for (const executed of [[], [[]], [[[pages[0], '0000000000000000']]]]) {
+          const none = admit(planned, undefined, {}, executed);
+          expect(none.outputs).toEqual({});
+          expect(none.state).toBeUndefined();
+        }
       });
     });
   });

@@ -330,10 +330,28 @@ jobs:
         env:
           ARGS: ${{ matrix.args }}
           PREVIEW: ${{ matrix.preview }}
+          # The summary is the promoter's evidence of which tasks ran here.
+          TURBO_RUN_SUMMARY: ${{ (github.event_name == 'pull_request' || inputs.candidate_pr) && 'true' || 'false' }}
         run: |
           if [[ "$PREVIEW" == true ]]; then export CLOUDFLARE_ENV=preview; fi
           read -ra args <<< "$ARGS"
           pnpm exec turbo run "${args[@]}"
+      # The planner lists the tasks it scheduled; a job can still restore
+      # some of them. Only tasks that ran here can be promoted after a merge.
+      - name: Record the tasks that ran here
+        id: executed
+        if: github.event_name == 'pull_request' || inputs.candidate_pr
+        run: bash .github/actions/check-setup/promote.sh executed
+      - name: Publish the tasks that ran here
+        if: steps.executed.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-executed-v1-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/check-executed/executed.json
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore
       - *resources
 
   result:

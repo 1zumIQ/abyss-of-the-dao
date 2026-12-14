@@ -154,10 +154,15 @@ PRs that change global inputs and plan every task.
 The final aggregate of every successful PR run and candidate publishes a
 seven-day `check-manifest-v1-<tree>` artifact named after the tree it tested.
 It lists the toolchain and the ID and Turbo hash of each output-free Full
-task the run executed itself. Tasks with outputs, such as builds, never
+task the planner scheduled. Tasks with outputs, such as builds, never
 appear: a result alone cannot restore files. Neither do tasks the run reused
 from an earlier run of the PR, a signed artifact or another merged PR,
-because that evidence belongs to the run that produced it.
+because that evidence belongs to the run that produced it. The plan alone
+does not prove that a task ran: when the planner could only read shared
+results, a Full job can still restore the PR's earlier result. So each Full
+job of a PR run or candidate writes Turbo's run summary and publishes a
+seven-day `check-executed-v1-<job index>` artifact with the tasks that missed
+the cache and passed there.
 
 [Promote PR checks](../../.github/workflows/check-promote.yml) runs on each
 `dev-cf` push without checking out or running PR code. Its
@@ -169,8 +174,10 @@ A candidate runs the Check workflow of the `dev-cf` commit it was dispatched
 on, so the promoter also requires that neither `check.yml` nor
 `check-pr-candidate.yml` changed between that commit and the merge.
 Equal trees and workflows mean the run used the merged workflow and planner,
-so its manifest stands as published. A base that moved after the last Check, a
-missing or mismatched manifest, or any lookup failure promotes nothing.
+so its manifest is trusted, but only for the tasks that some job's
+`check-executed-v1` evidence names with the same hash. A base that moved
+after the last Check, a missing or mismatched manifest, missing evidence or
+any lookup failure promotes nothing.
 Admitted tasks join the previous records in the seven-day
 `check-promoted-v1` artifact, which keeps the newest entry per PR and drops
 entries older than seven days. Promoter runs never overlap. When a later
