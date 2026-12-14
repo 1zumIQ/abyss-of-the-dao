@@ -25,7 +25,9 @@
         "!tooling/script-review/{provision,publish-review-sdk}.ts",
         "!tooling/storage/{bucket-cors,private-bucket-lifecycle,provision,sync-private-bucket-cors,sync-public-bucket-cors,sync-script-review-lifecycle}.ts",
         "!tooling/wiki/{export-references,history-provision,provision,publish-wiki-sdk}.ts",
-        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
+        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts",
+        "$TURBO_ROOT$/packages/config/local-environment.ts"
       ],
       "env": [
         "CI",
@@ -68,7 +70,9 @@
         "!tooling/script-review/{provision,publish-review-sdk}.ts",
         "!tooling/storage/{bucket-cors,private-bucket-lifecycle,provision,sync-private-bucket-cors,sync-public-bucket-cors,sync-script-review-lifecycle}.ts",
         "!tooling/wiki/{export-references,history-provision,provision,publish-wiki-sdk}.ts",
-        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
+        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts",
+        "$TURBO_ROOT$/packages/config/local-environment.ts"
       ],
       "env": [
         "$TURBO_EXTENDS$",
@@ -690,7 +694,9 @@
         "!tooling/script-review/{provision,publish-review-sdk}.ts",
         "!tooling/storage/{bucket-cors,private-bucket-lifecycle,provision,sync-private-bucket-cors,sync-public-bucket-cors,sync-script-review-lifecycle}.ts",
         "!tooling/wiki/{export-references,history-provision,provision,publish-wiki-sdk}.ts",
-        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
+        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts",
+        "$TURBO_ROOT$/packages/config/local-environment.ts"
       ]
     },
     "sources": {
@@ -712,7 +718,9 @@
         "!tooling/script-review/{provision,publish-review-sdk}.ts",
         "!tooling/storage/{bucket-cors,private-bucket-lifecycle,provision,sync-private-bucket-cors,sync-public-bucket-cors,sync-script-review-lifecycle}.ts",
         "!tooling/wiki/{export-references,history-provision,provision,publish-wiki-sdk}.ts",
-        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
+        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts",
+        "$TURBO_ROOT$/packages/config/local-environment.ts"
       ]
     },
     "test:unit:administration": {

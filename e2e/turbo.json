@@ -546,10 +546,16 @@
       "outputs": []
     },
     "transit": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts"],
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts", "$TURBO_ROOT$/packages/config/development-ports.ts"],
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "^testing"
+      ]
+    },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/development-ports.ts"
       ]
     }
   }

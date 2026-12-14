@@ -10,7 +10,9 @@
         "!testing/**",
         "!postcss.mjs",
         "!tsconfig/cloudflare-runtime.d.ts",
-        "!tsconfig/next.json"
+        "!tsconfig/next.json",
+        "!development-ports.ts",
+        "!local-environment.ts"
       ]
     },
     "sources": {
@@ -19,13 +21,17 @@
         "!testing/**",
         "!postcss.mjs",
         "!tsconfig/cloudflare-runtime.d.ts",
-        "!tsconfig/next.json"
+        "!tsconfig/next.json",
+        "!development-ports.ts",
+        "!local-environment.ts"
       ]
     },
     "build": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "!postcss.mjs"
+        "!postcss.mjs",
+        "!development-ports.ts",
+        "!local-environment.ts"
       ]
     },
     "testing": {

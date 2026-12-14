@@ -10,7 +10,8 @@
         ".env*",
         "!.env*.example",
         "!daoyuan.config.ts",
-        "!tooling/build/provision.ts"
+        "!tooling/build/provision.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts"
       ]
     },
     "transit": {
@@ -18,7 +19,8 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "!daoyuan.config.ts",
-        "!tooling/build/provision.ts"
+        "!tooling/build/provision.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts"
       ]
     },
     "sources": {
@@ -26,7 +28,8 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "!daoyuan.config.ts",
-        "!tooling/build/provision.ts"
+        "!tooling/build/provision.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts"
       ]
     },
     "typecheck": {
