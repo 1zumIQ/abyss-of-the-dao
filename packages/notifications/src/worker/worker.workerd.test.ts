@@ -416,13 +416,19 @@ describe('administration lists', () => {
 
   it('logs and throws on a malformed list query from an incompatible caller', async () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const failure = await harness.admin('announcements', envelope({ search: '', polls: 'soon', cursor: null }))
-      .then(() => null, (error: unknown) => error);
-    // The service binding carries only the stringified ZodError; its issues are read back from it.
-    const issues: unknown = JSON.parse(String((failure as Error | null)?.message).replace(/^Error: ZodError: /u, ''));
-    expect(issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: ['data', 'polls'] })]);
-    await vi.waitFor(() => expect(output).toHaveBeenCalledWith(expect.stringContaining('admin_announcements')));
-    output.mockRestore();
+    try {
+      await expect(harness.admin('announcements', envelope({ search: '', polls: 'soon', cursor: null })))
+        .rejects.toThrow();
+      // The binding transports an exception, while the Worker records the validation issues.
+      await vi.waitFor(() => expect(output).toHaveBeenCalledWith(expect.stringContaining('admin_announcements')));
+      const record = output.mock.calls.find(([line]) => String(line).includes('admin_announcements'));
+      expect(JSON.parse(String(record?.[0]))).toMatchObject({
+        operation: 'admin_announcements',
+        exception: { properties: { issues: [{ code: 'invalid_value', path: ['data', 'polls'] }] } },
+      });
+    } finally {
+      output.mockRestore();
+    }
   });
 });
 
