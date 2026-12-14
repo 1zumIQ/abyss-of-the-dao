@@ -154,6 +154,17 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
       ]
+    },
+    "test:probes": {
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@daoyuan/app-manifest#sources",
+        "@daoyuan/cloudflare-waf#sources"
+      ],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
+      ]
     }
   }
 }
