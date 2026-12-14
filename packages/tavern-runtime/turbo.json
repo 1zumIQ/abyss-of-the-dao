@@ -18,6 +18,7 @@
         "e2e/fixtures/frame-startup-host.ts",
         "$TURBO_ROOT$/apps/scripts/package.json",
         "$TURBO_ROOT$/apps/scripts/tsconfig.json",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-bootstrap.ts",
         "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-controller.ts",
         "$TURBO_ROOT$/packages/previewer/package.json",

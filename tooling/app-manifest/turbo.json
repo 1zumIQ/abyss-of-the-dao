@@ -1,0 +1,32 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tasks": {
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!src/**"
+      ]
+    },
+    "lint": {
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@daoyuan/cloudflare-waf#sources"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@daoyuan/cloudflare-waf#sources"
+      ]
+    },
+    "test:unit": {
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@daoyuan/cloudflare-waf#sources"
+      ]
+    }
+  }
+}

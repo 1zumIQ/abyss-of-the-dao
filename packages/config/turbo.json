@@ -7,10 +7,37 @@
     "transit": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "!testing/benchmark.ts",
-        "!testing/{browser-fixture,playwright}.ts",
-        "!testing/fixture-app-router.ts",
-        "!testing/text-contrast.ts"
+        "!testing/**",
+        "!postcss.mjs",
+        "!tsconfig/cloudflare-runtime.d.ts",
+        "!tsconfig/next.json",
+        "!development-ports.ts",
+        "!local-environment.ts"
+      ]
+    },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!testing/**",
+        "!postcss.mjs",
+        "!tsconfig/cloudflare-runtime.d.ts",
+        "!tsconfig/next.json",
+        "!development-ports.ts",
+        "!local-environment.ts"
+      ]
+    },
+    "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!postcss.mjs",
+        "!development-ports.ts",
+        "!local-environment.ts"
+      ]
+    },
+    "testing": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!testing/**"
       ]
     }
   }
